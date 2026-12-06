@@ -2,7 +2,7 @@
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
-    ability::{Ability, Effect, Modes, ObjectSelector, Scope, TriggerSubject},
+    ability::{Ability, Effect, Modes, ObjectClause, ObjectSelector, TriggerSubject},
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
         PrintedCharacteristics, StaticAbility, StaticScope,
@@ -73,8 +73,7 @@ fn austere_command() -> CardDefinition {
     let text_box = "Choose two —\n• Destroy all artifacts.\n• Destroy all enchantments.\n• Destroy all creatures with mana value 3 or less.\n• Destroy all creatures with mana value 4 or greater.";
     let destroy_all = |predicate: CardPredicate| {
         vec![Effect::destroy(ObjectSelector::each(
-            Scope::BATTLEFIELD,
-            predicate,
+            ObjectClause::permanent(predicate),
         ))]
     };
     CardDefinition {

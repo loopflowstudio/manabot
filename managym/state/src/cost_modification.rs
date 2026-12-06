@@ -104,16 +104,13 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
     match value {
         EffectValue::Fixed(_) => false,
         EffectValue::Objects { of, in_zone: None } => match of.as_ref() {
-            ObjectSelector::ZoneMatching {
-                zone, except: None, ..
-            } => zones.contains(zone),
-            // Permanents on the battlefield.
             ObjectSelector::Each {
+                clause,
                 except: None,
                 max_mana_value: None,
                 exact_mana_value: None,
                 ..
-            } => zones.contains(&ZoneType::Battlefield),
+            } => zones.into_iter().any(|zone| clause.accepts_zone(zone)),
             _ => true,
         },
         EffectValue::Arithmetic { left, right, .. } => {

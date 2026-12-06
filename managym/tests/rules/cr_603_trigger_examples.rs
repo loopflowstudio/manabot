@@ -14,7 +14,7 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{
-            Ability, Condition, DelayedEvent, Effect, ObjectSelector, PlayerSelector, Scope,
+            Ability, Condition, DelayedEvent, Effect, ObjectClause, ObjectSelector, PlayerSelector,
             TargetSpec, TriggerCondition, TriggerSubject,
         },
         card::{
@@ -47,11 +47,10 @@ fn gain_on(s: &mut Scenario, source: PermanentId, condition: TriggerCondition, l
 fn destroy_permanent_types(s: &mut Scenario, card_types_any: Vec<CardType>) {
     let spell = move_to_hand(s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::each(
-        Scope::BATTLEFIELD,
-        CardPredicate {
+        ObjectClause::permanent(CardPredicate {
             card_types_any,
             ..Default::default()
-        },
+        }),
     ))];
     cast_card(s, spell);
     spend_colorless(s);

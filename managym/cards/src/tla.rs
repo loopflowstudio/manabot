@@ -10,11 +10,11 @@ use managym_state::mana::ManaSpending;
 use managym_state::permission::{PlayCost, PlayDuration, PlayScope, PlayTerms, StaticPlay};
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, AttackSize, Condition, DelayedEvent, DelayedExpiry,
-        DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LibraryEnd, LinkedChooser,
-        LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
-        PlayerSelector, Scope, SpellTargetFilter, TargetRequirement, TargetSpec, TargetsTogether,
-        TriggerCondition, TriggerSubject, TurnStep, Whose,
+        Ability, Actor, Aggregate, AttackSize, BoundController, Condition, DelayedEvent,
+        DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LibraryEnd,
+        LinkedChooser, LinkedExile, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per,
+        PlayerQuantity, PlayerSelector, SpellTargetFilter, TargetRequirement, TargetSpec,
+        TargetsTogether, TriggerCondition, TriggerSubject, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -1313,11 +1313,11 @@ fn avatar_s_wrath() -> CardDefinition {
                     },
                     effects: vec![Effect::Airbend {
                         what: ObjectSelector::Each {
-                            of: Scope::BATTLEFIELD,
-                            predicate: CardPredicate {
+                            clause: ObjectClause::permanent(CardPredicate {
                                 card_type: Some(CardType::Creature),
                                 ..Default::default()
-                            },
+                            }),
+                            controller: None,
                             except: Some(Except::Target),
                             max_mana_value: None,
                             exact_mana_value: None,
@@ -2701,8 +2701,8 @@ fn day_of_black_sun() -> CardDefinition {
                 // "Those creatures": the same set, fixed as each instruction
                 // resolves; nothing resolves between the two.
                 let creatures = ObjectSelector::Each {
-                    of: Scope::BATTLEFIELD,
-                    predicate: CardPredicate::creature(),
+                    clause: ObjectClause::creature(),
+                    controller: None,
                     except: None,
                     max_mana_value: Some(Box::new(EffectValue::X)),
                     exact_mana_value: None,
@@ -2798,7 +2798,7 @@ fn destined_confrontation() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{W}{W}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::EachPlayerChooses {
-                from: ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+                from: ObjectSelector::each(ObjectClause::creature()),
                 own: true,
                 starting_with_you: false,
                 per_chooser: false,
@@ -5114,8 +5114,8 @@ fn how_to_start_a_riot() -> CardDefinition {
                 Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::player()),
                     effects: vec![Effect::until_end_of_turn(
-                        ObjectSelector::each(
-                            Scope::TargetPlayerControls,
+                        ObjectSelector::each_controlled_by(
+                            BoundController::TargetPlayer,
                             CardPredicate::creature(),
                         ),
                         Modification::pump(2, 0),
@@ -5343,10 +5343,7 @@ fn iroh_s_demonstration() -> CardDefinition {
             spell_effects: vec![Effect::choose_one(vec![
                 vec![Effect::deal_damage(
                     1,
-                    ObjectSelector::each(
-                        Scope::controlled_by(Actor::Opponent),
-                        CardPredicate::creature(),
-                    ),
+                    ObjectSelector::each(ObjectClause::creature_opponent_controls()),
                 )],
                 vec![Effect::deal_damage(
                     4,
@@ -5409,13 +5406,15 @@ fn iroh_tea_master() -> CardDefinition {
                                             Effect::put_counters(
                                                 ObjectSelector::CreatedThisWay,
                                                 CounterKind::PlusOnePlusOne,
-                                                ObjectSelector::each(
-                                                    Scope::Permanents(Whose {
+                                                ObjectSelector::each(ObjectClause {
+                                                    whose: Whose {
                                                         controlled_by: Actor::Opponent,
                                                         owned_by: Actor::You,
-                                                    }),
-                                                    CardPredicate::default(),
-                                                )
+                                                    },
+                                                    ..ObjectClause::permanent(
+                                                        CardPredicate::default(),
+                                                    )
+                                                })
                                                 .count(),
                                             ),
                                         ]
@@ -7977,7 +7976,7 @@ fn ruinous_waterbending() -> CardDefinition {
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![
                 Effect::until_end_of_turn(
-                    ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+                    ObjectSelector::each(ObjectClause::creature()),
                     Modification::pump(-2, -2),
                 ),
                 Effect::If {
@@ -9219,10 +9218,9 @@ fn the_fire_nation_drill() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{1}"),
                     effects: vec![Effect::until_end_of_turn(
-                        ObjectSelector::each(
-                            Scope::controlled_by(Actor::Opponent),
+                        ObjectSelector::each(ObjectClause::permanent_opponent_controls(
                             CardPredicate::default(),
-                        ),
+                        )),
                         Modification::LoseKeywords(Keywords::of(&[
                             Keyword::Hexproof,
                             Keyword::Indestructible,
@@ -9478,13 +9476,12 @@ fn the_legend_of_yangchen() -> CardDefinition {
                 Ability::chapter(
                     1,
                     vec![Effect::EachPlayerChooses {
-                        from: ObjectSelector::each(
-                            Scope::controlled_by(Actor::Opponent),
+                        from: ObjectSelector::each(ObjectClause::permanent_opponent_controls(
                             CardPredicate {
                                 min_mana_value: Some(3),
                                 ..Default::default()
                             },
-                        ),
+                        )),
                         own: false,
                         starting_with_you: true,
                         per_chooser: false,
@@ -9656,8 +9653,8 @@ fn the_rise_of_sozin() -> CardDefinition {
                 Ability::chapter(
                     1,
                     vec![Effect::destroy(ObjectSelector::Each {
-                        of: Scope::BATTLEFIELD,
-                        predicate: CardPredicate::creature(),
+                        clause: ObjectClause::creature(),
+                        controller: None,
                         except: None,
                         max_mana_value: None,
                         exact_mana_value: None,

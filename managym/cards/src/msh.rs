@@ -1,9 +1,9 @@
 //! Marvel Super Heroes.
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, Except, LibraryEnd, Modes, ObjectProperty, Per, Scope,
-        ObjectSelector, PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject, WhenKicked,
+        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, Except, LibraryEnd,
+        Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, WhenKicked,
     },
     effect::{EffectDuration, Modification},
     payment::{How, Toward},
@@ -299,9 +299,10 @@ fn power_ups_with_other_abilities() -> Vec<CardDefinition> {
                     Effect::ChooseValue {
                         kind: EntryChoiceKind::Parity,
                         effects: vec![Effect::destroy(ObjectSelector::Each {
-                            of: Scope::BATTLEFIELD,
-                            predicate: CardPredicate::creature()
-                                .with_source(SourceRelation::ChosenParity),
+                            clause: ObjectClause::permanent(
+                                CardPredicate::creature().with_source(SourceRelation::ChosenParity),
+                            ),
+                            controller: None,
                             except: Some(Except::This),
                             max_mana_value: None,
                             exact_mana_value: None,

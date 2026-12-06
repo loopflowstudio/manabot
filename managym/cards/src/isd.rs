@@ -1,8 +1,8 @@
 //! Innistrad.
 use managym_cards_shared::werewolf_upkeeps;
 use managym_state::ability::{
-    Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
-    ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, TargetSpec, TriggerCondition,
+    Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectClause,
+    ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector, TargetSpec, TriggerCondition,
     TriggerSubject, TurnStep,
 };
 use managym_state::card::{
@@ -181,12 +181,12 @@ fn blasphemous_act() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             statics: vec![CostModification::reduce(
                 CostSubject::This,
-                ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()).count(),
+                ObjectSelector::each(ObjectClause::creature()).count(),
             )
             .into()],
             spell_effects: vec![Effect::deal_damage(
                 13,
-                ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+                ObjectSelector::each(ObjectClause::creature()),
             )],
             text_box: text_box.into(),
             ..Default::default()

@@ -7,10 +7,10 @@ use managym_cards_shared::threshold;
 use managym_state::ability::Modes;
 use managym_state::ability::{
     Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind, DamageRecipientFilter,
-    Effect, EffectValue, EntryCounters, Except, KeywordAction, LibraryEnd, ObjectProperty,
-    ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, TargetRelation,
-    TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerSubject, TurnCount,
-    TurnStep,
+    Effect, EffectValue, EntryCounters, Except, KeywordAction, LibraryEnd, ObjectClause,
+    ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector,
+    TargetRelation, TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition,
+    TriggerSubject, TurnCount, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -851,7 +851,7 @@ fn blasphemous_edict() -> CardDefinition {
             additional_costs: vec![AdditionalCost::AlternativeMana {
                 cost: ManaCost::parse("{B}"),
                 condition: Condition::at_least(
-                    ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()).count(),
+                    ObjectSelector::each(ObjectClause::creature()).count(),
                     13,
                 ),
             }],
@@ -2515,10 +2515,7 @@ fn seekers_folly() -> CardDefinition {
                     count: 2,
                 }],
                 vec![Effect::until_end_of_turn(
-                    ObjectSelector::each(
-                        Scope::controlled_by(Actor::Opponent),
-                        CardPredicate::creature(),
-                    ),
+                    ObjectSelector::each(ObjectClause::creature_opponent_controls()),
                     Modification::pump(-1, -1),
                 )],
             ])],
@@ -4185,15 +4182,13 @@ fn raise_the_past() -> CardDefinition {
             // One move of every card: the creatures enter together and see
             // each other enter (CR 603.6a).
             spell_effects: vec![Effect::put_onto_battlefield(
-                ObjectSelector::ZoneMatching {
-                    except: None,
-                    zone: ZoneType::Graveyard,
-                    owner: Actor::You,
-                    predicate: CardPredicate {
+                ObjectSelector::graveyard(
+                    Actor::You,
+                    CardPredicate {
                         max_mana_value: Some(2),
                         ..CardPredicate::creature()
                     },
-                },
+                ),
                 false,
             )],
             text_box: text_box.into(),
@@ -5066,12 +5061,12 @@ fn abyssal_harvester() -> CardDefinition {
                         tapped_and_attacking: false,
                     },
                     Effect::exile(ObjectSelector::Each {
-                        of: Scope::controlled_by(Actor::You),
-                        predicate: CardPredicate {
+                        clause: ObjectClause::permanent_you_control(CardPredicate {
                             token: true,
                             subtype: Some("Nightmare".into()),
                             ..Default::default()
-                        },
+                        }),
+                        controller: None,
                         except: Some(Except::CreatedThisWay),
                         max_mana_value: None,
                         exact_mana_value: None,

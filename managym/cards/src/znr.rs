@@ -2,8 +2,8 @@
 use managym_state::ability::Modes;
 use managym_state::ability::TriggerProgram;
 use managym_state::ability::{
-    Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
-    PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Aggregate, Condition, Effect, EffectValue, ObjectClause, ObjectProperty,
+    ObjectSelector, PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
@@ -315,10 +315,9 @@ fn glasspool_mimic() -> CardDefinition {
             toughness: Some(0),
             modal_back: true,
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::controlled_by(Actor::You),
-                    predicate: CardPredicate::creature(),
-                },
+                on: managym_state::card::EntryCopyScope::This(ObjectClause::permanent_you_control(
+                    CardPredicate::creature(),
+                )),
                 exceptions: vec![CopyException::AddSubtypes(vec![
                     "Shapeshifter".into(),
                     "Rogue".into(),

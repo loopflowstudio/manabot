@@ -11,12 +11,12 @@ use managym_state::mana::ManaSpending;
 use managym_state::permission::{PlayCost, PlayDuration, PlayScope, PlayTerms, StaticPlay};
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
-        DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
-        Except, HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
-        ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
-        SpellTargetQuantifier, TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition,
-        TriggerSubject, TurnStep, Whose,
+        Ability, Actor, Aggregate, AttackSize, AttackedKind, BoundController, CompareOp, Condition,
+        DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+        EffectValue, Except, HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser, LinkedExile,
+        ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
+        PlayerSelector, SpellTargetFilter, SpellTargetQuantifier, TargetRequirement, TargetSpec,
+        TargetsTogether, TriggerCondition, TriggerSubject, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -1418,10 +1418,9 @@ fn no_admittance() -> CardDefinition {
 
 fn overwrite_the_multiverse() -> CardDefinition {
     let text_box = "Exile all creatures. Empower Jace X, where X is the number of creatures exiled this way. (Put that many loyalty counters on a Jace token you control. If you don't control one, first create a blue Jace planeswalker token with \"[−1]: Surveil 1\" and \"[−3]: Draw a card.\")";
-    let mut effects = vec![Effect::exile(ObjectSelector::each(
-        Scope::BATTLEFIELD,
-        CardPredicate::creature(),
-    ))];
+    let mut effects = vec![Effect::exile(
+        ObjectSelector::each(ObjectClause::creature()),
+    )];
     effects.extend(Effect::empower_jace(EffectValue::Objects {
         of: Box::new(ObjectSelector::Moved),
         in_zone: Some(ZoneType::Exile),
@@ -2241,8 +2240,8 @@ fn ajani_unrelenting() -> CardDefinition {
                     vec![Effect::deal_damage(
                         4,
                         ObjectSelector::Each {
-                            of: Scope::BATTLEFIELD,
-                            predicate: CardPredicate::creature(),
+                            clause: ObjectClause::creature(),
+                            controller: None,
                             except: Some(Except::Matching {
                                 whose: Whose::controlled_by(Actor::You),
                                 predicate: Box::new(CardPredicate {
@@ -2663,10 +2662,9 @@ fn fulminous_forte() -> CardDefinition {
             spell_effects: vec![Effect::choose_one(vec![
                 vec![Effect::deal_damage(
                     1,
-                    ObjectSelector::each(
-                        Scope::controlled_by(Actor::Opponent),
+                    ObjectSelector::each(ObjectClause::permanent_opponent_controls(
                         CardPredicate::creature_or_planeswalker(),
-                    ),
+                    )),
                 )],
                 vec![Effect::deal_damage(
                     5,
@@ -2787,8 +2785,10 @@ fn break_under_pressure() -> CardDefinition {
                     player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                     effects: vec![Effect::select_cards(
                         ObjectSelector::Each {
-                            of: Scope::controlled_by(Actor::You),
-                            predicate: CardPredicate::creature_or_planeswalker(),
+                            clause: ObjectClause::permanent_you_control(
+                                CardPredicate::creature_or_planeswalker(),
+                            ),
+                            controller: None,
                             except: None,
                             max_mana_value: None,
                             exact_mana_value: Some(Box::new(max_mv)),
@@ -3432,7 +3432,10 @@ fn face_yourself() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::CreateTokenCopy {
                 count: 1.into(),
-                of: ObjectSelector::each(Scope::TargetPlayerControls, CardPredicate::creature()),
+                of: ObjectSelector::each_controlled_by(
+                    BoundController::TargetPlayer,
+                    CardPredicate::creature(),
+                ),
                 exceptions: vec![
                     CopyException::AddKeywords(Keywords::of(&[Keyword::Haste])),
                     CopyException::GrantTriggered(Box::new(Ability::Triggered {
@@ -3543,8 +3546,8 @@ fn guiding_hydra() -> CardDefinition {
                     },
                     if_paid: vec![Effect::put_counters(
                         ObjectSelector::Each {
-                            of: Scope::controlled_by(Actor::You),
-                            predicate: CardPredicate::creature(),
+                            clause: ObjectClause::creature_you_control(),
+                            controller: None,
                             except: Some(Except::This),
                             max_mana_value: None,
                             exact_mana_value: None,
@@ -3581,11 +3584,15 @@ fn gallia_tragic_host() -> CardDefinition {
                 zone: ActivationZone::Graveyard,
                 mana_cost: ManaCost::parse("{4}{B}"),
                 costs: vec![PaymentCost::Exile {
-                    what: ObjectSelector::ZoneMatching {
+                    what: ObjectSelector::Each {
+                        clause: ObjectClause::graveyard_card_by(
+                            Actor::You,
+                            CardPredicate::creature(),
+                        ),
+                        controller: None,
                         except: Some(Except::This),
-                        zone: ZoneType::Graveyard,
-                        owner: Actor::You,
-                        predicate: CardPredicate::creature(),
+                        max_mana_value: None,
+                        exact_mana_value: None,
                     },
                 }],
                 effects: vec![Effect::Move {
@@ -4310,7 +4317,7 @@ fn rise_of_the_deathbringer() -> CardDefinition {
                     amount: EffectValue::CardsDrawnThisWay,
                 }],
                 vec![Effect::until_end_of_turn(
-                    ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+                    ObjectSelector::each(ObjectClause::creature()),
                     Modification::pump(-3, -3),
                 )],
             ] , ..Default::default()})],
@@ -4491,8 +4498,8 @@ fn kindred_judgment() -> CardDefinition {
                 kind: EntryChoiceKind::CreatureType,
                 effects: vec![Effect::Destroy {
                     what: ObjectSelector::Each {
-                        of: Scope::BATTLEFIELD,
-                        predicate: CardPredicate::creature(),
+                        clause: ObjectClause::creature(),
+                        controller: None,
                         except: Some(Except::Matching {
                             whose: Whose::ANY,
                             predicate: Box::new(
@@ -4544,13 +4551,10 @@ fn return_to_the_light_realms() -> CardDefinition {
             text_box: "Return all nonland permanent cards from your graveyard to the battlefield."
                 .into(),
             spell_effects: vec![Effect::put_onto_battlefield(
-                ObjectSelector::ZoneMatching {
-                    zone: ZoneType::Graveyard,
-                    owner: Actor::You,
-                    except: None,
-                    predicate: CardPredicate::permanent()
-                        .and_not(CardPredicate::card_type(CardType::Land)),
-                },
+                ObjectSelector::graveyard(
+                    Actor::You,
+                    CardPredicate::permanent().and_not(CardPredicate::card_type(CardType::Land)),
+                ),
                 false,
             )],
             ..Default::default()
@@ -5186,8 +5190,7 @@ fn the_echoverse_fulcrum() -> CardDefinition {
                 ],
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::destroy(ObjectSelector::each(
-                    Scope::BATTLEFIELD,
-                    CardPredicate::creature(),
+                    ObjectClause::creature(),
                 ))],
                 ..Default::default()
             }],
@@ -6167,11 +6170,11 @@ fn command_the_stage() -> CardDefinition {
                 Effect::create_tokens("token.cadet", 1),
                 Effect::put_counters(
                     ObjectSelector::Each {
-                        of: Scope::controlled_by(Actor::You),
-                        predicate: CardPredicate {
+                        clause: ObjectClause::permanent_you_control(CardPredicate {
                             token: true,
                             ..CardPredicate::subtype("Wizard")
-                        },
+                        }),
+                        controller: None,
                         except: Some(Except::CreatedThisWay),
                         max_mana_value: None,
                         exact_mana_value: None,
@@ -6393,8 +6396,8 @@ fn roiling_canopy() -> CardDefinition {
     let text_box = "This land enters tapped.\nWhenever a Forest you control enters, if you control at least five other Forests, target creature you control gets +3/+3 until end of turn.\n{T}: Add {G}.";
     let forest = CardPredicate::subtype("Forest");
     let other_forests = ObjectSelector::Each {
-        of: Scope::controlled_by(Actor::You),
-        predicate: forest.clone(),
+        clause: ObjectClause::permanent_you_control(forest.clone()),
+        controller: None,
         except: Some(Except::Triggering),
         max_mana_value: None,
         exact_mana_value: None,
@@ -8503,10 +8506,7 @@ fn twisted_fates() -> CardDefinition {
                 Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::player()),
                     effects: vec![Effect::put_counters(
-                        ObjectSelector::each(
-                            Scope::TargetPlayerControls,
-                            CardPredicate::creature(),
-                        ),
+                        ObjectSelector::each_controlled_by(BoundController::TargetPlayer, CardPredicate::creature()),
                         CounterKind::PlusOnePlusOne,
                         1,
                     )],

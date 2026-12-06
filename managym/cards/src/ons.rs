@@ -2,7 +2,7 @@
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
-    ability::{Actor, Effect, ObjectSelector, PlayerSelector, Scope},
+    ability::{Actor, Effect, ObjectClause, ObjectSelector, PlayerSelector},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, DamageRecipient,
         DamageSource, DamageTransform, Keyword, Keywords, PrintedCharacteristics,
@@ -94,7 +94,7 @@ fn insurrection() -> CardDefinition {
 
 /// "All creatures": every creature on the battlefield.
 fn creatures() -> ObjectSelector {
-    ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature())
+    ObjectSelector::each(ObjectClause::creature())
 }
 
 fn arcanis_the_omnipotent() -> CardDefinition {
