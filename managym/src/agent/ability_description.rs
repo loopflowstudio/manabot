@@ -964,9 +964,6 @@ pub(crate) fn condition_text(noun: &'static str, condition: &Condition) -> Strin
 fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
     match condition {
         Condition::YourTurn => "it is your turn".into(),
-        Condition::PutLoreCounterOnSourceThisTurn => {
-            "you put a lore counter on this permanent this turn".into()
-        }
         Condition::PutCounterOnSourceThisTurn { kind: None } => {
             "you put a counter on this permanent this turn".into()
         }

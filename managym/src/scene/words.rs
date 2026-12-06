@@ -109,6 +109,7 @@ scene_words!(AskTerm {
 scene_words!(TextTerm {
     AnswerTerm => field("answer_term"),
     CountersOnDecline => field("counters_on_decline"),
+    CounterPutThisTurn => field("counter_put_this_turn"),
     EffectiveCharacteristics => field("effective_characteristics"),
     Face => field("face"),
     FaceDown => field("face_down"),

@@ -1055,8 +1055,7 @@ impl ReadSet {
             | Condition::PerformedThisTurn { .. }
             | Condition::FirstOfTurn(_)
             | Condition::SourceDealtCombatDamage => self.state.history = true,
-            Condition::PutLoreCounterOnSourceThisTurn
-            | Condition::PutCounterOnSourceThisTurn { .. } => {
+            Condition::PutCounterOnSourceThisTurn { .. } => {
                 self.state.counters = true;
                 self.state.history = true;
             }

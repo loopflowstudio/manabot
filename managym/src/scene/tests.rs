@@ -1649,6 +1649,35 @@ fn every_permanent_entry_choice_changes_scene() {
 }
 
 #[test]
+fn a_counter_put_this_turn_is_a_scene_program_on_the_permanent() {
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    let ogre = game
+        .scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
+        .unwrap();
+    let put = vec![
+        TextTerm::CounterPutThisTurn.word(),
+        variant("CounterKind::lore"),
+    ];
+    let has_put = |game: &Game| {
+        let mut game = game.clone();
+        game.publish_action_space(game.priority_action_space(PlayerId(0)));
+        project(&game)
+            .unwrap()
+            .nodes
+            .iter()
+            .any(|node| node.programs.contains(&put))
+    };
+    assert!(!has_put(&game), "no counter was put on the Ogre");
+    let object = game.permanent_object(ogre).unwrap();
+    game.state
+        .turn
+        .record_counter_put(object, PlayerId(0), CounterKind::Lore);
+    assert!(has_put(&game), "the Ogre's controller put a lore counter this turn");
+    game.state.turn.counters_put_this_turn.clear();
+    assert!(!has_put(&game), "a counter from a prior turn leaves no program");
+}
+
+#[test]
 fn brynhildr_scene_carries_put_lore_counter_on_source() {
     use crate::state::{
         ability::Condition,
@@ -1672,7 +1701,9 @@ fn brynhildr_scene_carries_put_lore_counter_on_source() {
         PlayerId(0),
         PlayDuration::WhileInZone,
         PlayTerms {
-            condition: Some(Condition::PutLoreCounterOnSourceThisTurn),
+            condition: Some(Condition::PutCounterOnSourceThisTurn {
+                kind: Some(CounterKind::Lore),
+            }),
             ..PlayTerms::default()
         },
     );

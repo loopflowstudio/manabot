@@ -642,7 +642,7 @@ impl TurnState {
         }
     }
 
-    pub(crate) fn record_counter_put(
+    pub fn record_counter_put(
         &mut self,
         object: ObjectId,
         by: PlayerId,
@@ -655,6 +655,21 @@ impl TurnState {
             self.counters_put_this_turn
                 .insert(index, (object, by, kind));
         }
+    }
+
+    /// Kinds `by` put on `object` this turn, in kind order.
+    pub fn counters_put_by(
+        &self,
+        object: ObjectId,
+        by: PlayerId,
+    ) -> impl Iterator<Item = crate::state::permanent::CounterKind> + '_ {
+        let start = self
+            .counters_put_this_turn
+            .partition_point(|&(obj, player, _)| (obj, player) < (object, by));
+        self.counters_put_this_turn[start..]
+            .iter()
+            .take_while(move |&&(obj, player, _)| obj == object && player == by)
+            .map(|&(_, _, kind)| kind)
     }
 
     pub fn put_counter_on(
@@ -679,9 +694,6 @@ impl TurnState {
         }
     }
 
-    pub fn put_lore_counter_on(&self, by: PlayerId, saga: ObjectId) -> bool {
-        self.put_counter_on(by, saga, Some(crate::state::permanent::CounterKind::Lore))
-    }
 
     /// Whether `crewer` crewed `vehicle` this turn, both as these exact appearances.
     pub fn crewed_by(&self, crewer: ObjectId, vehicle: ObjectId) -> bool {

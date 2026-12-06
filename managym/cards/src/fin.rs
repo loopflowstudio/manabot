@@ -1505,7 +1505,9 @@ fn summon_brynhildr() -> CardDefinition {
                         until: PlayDuration::WhileInZone,
                         terms: Box::new(PlayTerms {
                             play_lands: true,
-                            condition: Some(Condition::PutLoreCounterOnSourceThisTurn),
+                            condition: Some(Condition::PutCounterOnSourceThisTurn {
+                                kind: Some(CounterKind::Lore),
+                            }),
                             ..PlayTerms::default()
                         }),
                     },

@@ -93,6 +93,9 @@ pub enum FactKind {
     /// player, as it was then (CR 510.2): source_definition its shown
     /// definition, value 1 if it was legendary.
     CombatDamageSource = 23,
+    /// A counter kind (id) its controller put on this permanent's current
+    /// appearance this turn (CR 122.6); value: 1.
+    CounterPutThisTurn = 24,
 }
 
 impl FactKind {
@@ -104,7 +107,7 @@ impl FactKind {
         }
     }
 
-    pub const ALL: [FactKind; 22] = [
+    pub const ALL: [FactKind; 23] = [
         FactKind::Counter,
         FactKind::AddedSubtype,
         FactKind::SetName,
@@ -127,6 +130,7 @@ impl FactKind {
         FactKind::ChosenOpponent,
         FactKind::ChosenParity,
         FactKind::CombatDamageSource,
+        FactKind::CounterPutThisTurn,
     ];
 }
 
@@ -1098,6 +1102,14 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 FactKind::Counter,
                 name_value(&format!("CounterKind::{kind}")),
                 i64::from(*count),
+            );
+        }
+        for kind in &permanent.counters_put_this_turn {
+            push(
+                object,
+                FactKind::CounterPutThisTurn,
+                name_value(&format!("CounterKind::{kind}")),
+                1,
             );
         }
         if let Some(colors) = &permanent.colors {

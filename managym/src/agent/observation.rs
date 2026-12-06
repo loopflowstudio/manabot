@@ -1051,6 +1051,9 @@ pub struct PermanentData {
     /// Counters other than +1/+1 by kind (CR 122.1; `CounterKind` names in
     /// snake case), only the kinds present.
     pub counters: BTreeMap<String, i32>,
+    /// Counter kinds (`CounterKind` names in snake case) this permanent's
+    /// controller put on this appearance this turn (CR 122.6, 400.7).
+    pub counters_put_this_turn: Vec<String>,
     /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
     /// 303.4); a player is named by its player id.
     pub attached_to: Option<i32>,
@@ -1988,6 +1991,12 @@ impl Observation {
                 .iter()
                 .filter(|(kind, _)| *kind != CounterKind::PlusOnePlusOne)
                 .map(|(kind, count)| (kind.name().to_string(), count))
+                .collect(),
+            counters_put_this_turn: game
+                .state
+                .turn
+                .counters_put_by(permanent.object, permanent.controller)
+                .map(|kind| kind.name().to_string())
                 .collect(),
             // An enchanted player is named by its player id, which shares
             // the object reference space (CR 303.4, 702.5d).

@@ -265,6 +265,12 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "TriggerCondition::CardsLeaveYourGraveyard",
         Some("TriggerCondition::LeavesGraveyard"),
     ),
+    // A Saga's lore counter is the `Lore` kind of the generic counter-put check.
+    (
+        Variant,
+        "Condition::PutLoreCounterOnSourceThisTurn",
+        Some("Condition::PutCounterOnSourceThisTurn"),
+    ),
     // "Discard a card at random" is a random `SelectCards` from the hand.
     (Variant, "Effect::DiscardAtRandom", None),
     // Counter removal costs use the existing RemoveCounters token.

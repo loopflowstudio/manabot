@@ -1932,6 +1932,14 @@ impl PyPermanent {
         self.data.attacking = value;
     }
     #[getter]
+    fn counters_put_this_turn(&self) -> Vec<String> {
+        self.data.counters_put_this_turn.clone()
+    }
+    #[setter]
+    fn set_counters_put_this_turn(&mut self, value: Vec<String>) {
+        self.data.counters_put_this_turn = value;
+    }
+    #[getter]
     fn exhausted_abilities(&self) -> i32 {
         self.data.exhausted_abilities
     }

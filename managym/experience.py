@@ -596,6 +596,11 @@ class LegacyPermanentView(ProtocolModel):
     counters: dict[str, UInt32] = Field(
         default_factory=dict, exclude_if=lambda value: not value
     )
+    counters_put_this_turn: list[str] = Field(
+        default_factory=list,
+        exclude_if=lambda value: not value,
+        description="Counter kinds its controller put on it this turn (CR 122.6).",
+    )
     attached_to: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

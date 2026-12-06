@@ -982,7 +982,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 57] {
         ),
         (
             "counters_put_this_turn",
-            Seen::Via("the put_lore_counter_on_source term of each play grant and counter-placement turn checks"),
+            Seen::Via("counter_put_this_turn fact rows on the permanent and the put_lore_counter_on_source term of each play grant"),
         ),
         (
             "crewed_this_turn",
@@ -1941,7 +1941,6 @@ fn ability_token(ability: &Ability) -> &'static str {
 fn condition_token(condition: &Condition) -> &'static str {
     match condition {
         Condition::YourTurn => "Condition::YourTurn",
-        Condition::PutLoreCounterOnSourceThisTurn => "Condition::PutLoreCounterOnSourceThisTurn",
         Condition::HasEnduringStory => "Condition::HasEnduringStory",
         Condition::DayNight(_) => "Condition::DayNight",
         Condition::DuringCombat => "Condition::DuringCombat",
@@ -2040,7 +2039,6 @@ fn condition_witnesses() -> Vec<Condition> {
             turn: managym::state::ability::HistoryTurn::LastTurn,
         },
         Condition::SourceDealtCombatDamage,
-        Condition::PutLoreCounterOnSourceThisTurn,
         Condition::PutCounterOnSourceThisTurn { kind: None },
         Condition::DealtCombatDamageBy {
             who: Actor::Opponent,
@@ -4203,6 +4201,7 @@ fn fact_field(kind: FactKind) -> &'static str {
         | FactKind::ChosenOpponent
         | FactKind::ChosenParity => "PermanentData.chosen",
         FactKind::CombatDamageSource => "PlayerData.combat_damage_sources",
+        FactKind::CounterPutThisTurn => "PermanentData.counters_put_this_turn",
         FactKind::EffectiveColor => "PermanentData.colors",
         FactKind::KeywordCounterTimestamp => "PermanentData.keyword_counter_timestamps",
         FactKind::Counter => "PermanentData.counters",
@@ -4532,6 +4531,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
             Columns(Facts, fact::ID_HIGH, 2),
             column(Facts, fact::VALUE),
         ],
+        counters_put_this_turn => [Fact(FactKind::CounterPutThisTurn)],
         attached_to => [
             Join(Permanent, permanent::ATTACHED_TO),
             column(Permanent, permanent::ATTACHED_TO_ME),
@@ -5319,6 +5319,33 @@ fn each_counter_kind_reaches_a_fact_row() {
         }
         assert_facts_alone_see(&baseline, &changed, 0);
     }
+}
+
+#[test]
+fn a_counter_put_this_turn_reaches_a_fact_row_the_prior_turn_does_not() {
+    let (baseline, ogre) = ogre_state();
+    let (mut changed, _) = ogre_state();
+    let object = changed.game().permanent_object(ogre).unwrap();
+    changed
+        .game_mut()
+        .state
+        .turn
+        .record_counter_put(object, PlayerId(1), CounterKind::Lore);
+    let index = object_index(&changed, 0, ogre);
+    let id = name_value(&format!("CounterKind::{}", CounterKind::Lore.name()));
+    let row = fact_row(
+        &facts_about(&changed, 0, index),
+        FactKind::CounterPutThisTurn,
+        id,
+    );
+    assert_eq!(row[fact::VALUE], 1.0);
+    assert!(
+        facts_about(&baseline, 0, object_index(&baseline, 0, ogre))
+            .iter()
+            .all(|row| row[fact::KIND] != FactKind::CounterPutThisTurn as u8 as f32),
+        "a counter from a prior turn leaves no row"
+    );
+    assert_facts_alone_see(&baseline, &changed, 0);
 }
 
 #[test]
