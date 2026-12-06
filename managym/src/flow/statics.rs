@@ -2368,6 +2368,8 @@ impl Game {
             Condition::PutLoreCounterOnSourceThisTurn => {
                 source.is_some_and(|saga| self.state.turn.put_lore_counter_on(controller, saga))
             }
+            Condition::PutCounterOnSourceThisTurn { kind } => source
+                .is_some_and(|object| self.state.turn.put_counter_on(controller, object, *kind)),
             Condition::HasEnduringStory => self.state.players[controller.0].enduring_story,
             Condition::DayNight(when) => self.state.turn.day_night == Some(*when),
             Condition::AnyGraveyardAtLeast { count } => [PlayerId(0), PlayerId(1)]

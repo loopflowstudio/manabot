@@ -2213,6 +2213,62 @@ impl Game {
                 frame.batch = Some(self.event_batch(EventBinding::None, events));
                 None
             }
+            Effect::MoveCounters {
+                from,
+                to,
+                kind,
+                count,
+            } => {
+                // CR 122.5 & CR 609.3: moving removes up to the available
+                // counters from `from` and puts that many onto `to` in one
+                // event batch so replacements and triggers apply to both.
+                let requested = self.effect_value(count, frame);
+                if requested <= 0 {
+                    return None;
+                }
+                let from_ids = self.selected_permanents(from, frame);
+                let to_ids = self.selected_permanents(to, frame);
+                let ([from_id], [to_id]) = (from_ids.as_slice(), to_ids.as_slice()) else {
+                    return None;
+                };
+                if from_id == to_id {
+                    return None;
+                }
+                let available = self.state.permanents[*from_id]
+                    .as_ref()
+                    .map_or(0, |permanent| permanent.counter_count(*kind));
+                let amount = available.min(requested);
+                if amount <= 0 {
+                    return None;
+                }
+                let (Some(from_object), Some(to_object)) = (
+                    self.permanent_object(*from_id),
+                    self.permanent_object(*to_id),
+                ) else {
+                    return None;
+                };
+                let provenance = crate::flow::proposed_event::CounterProvenance::new(
+                    crate::flow::proposed_event::EventCause::Effect,
+                );
+                let events = [
+                    ProposedEvent::CounterChange {
+                        provenance,
+                        target: from_object,
+                        kind: *kind,
+                        delta: -amount,
+                        by: Some(frame.controller),
+                    },
+                    ProposedEvent::CounterChange {
+                        provenance,
+                        target: to_object,
+                        kind: *kind,
+                        delta: amount,
+                        by: Some(frame.controller),
+                    },
+                ];
+                frame.batch = Some(self.event_batch(EventBinding::None, events));
+                None
+            }
             Effect::Sacrifice {
                 who,
                 what,

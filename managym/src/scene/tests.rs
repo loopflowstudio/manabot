@@ -1642,7 +1642,9 @@ fn brynhildr_scene_carries_put_lore_counter_on_source() {
         "without a lore counter this turn, put_lore_counter_on_source stays absent"
     );
 
-    game.state.turn.record_lore_counter(saga_obj, PlayerId(0));
+    game.state
+        .turn
+        .record_counter_put(saga_obj, PlayerId(0), CounterKind::Lore);
     let after = project(&game).unwrap().admit().unwrap();
     assert!(
         has_field(&after),

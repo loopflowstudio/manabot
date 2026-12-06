@@ -1055,6 +1055,11 @@ impl ReadSet {
             | Condition::PerformedThisTurn { .. }
             | Condition::FirstOfTurn(_)
             | Condition::SourceDealtCombatDamage => self.state.history = true,
+            Condition::PutLoreCounterOnSourceThisTurn
+            | Condition::PutCounterOnSourceThisTurn { .. } => {
+                self.state.counters = true;
+                self.state.history = true;
+            }
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
             Condition::AnyGraveyardAtLeast { .. } => self.state.graveyard.any = true,
             Condition::ObjectsShareColor { of } => {

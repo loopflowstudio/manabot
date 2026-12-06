@@ -923,6 +923,12 @@ pub enum Condition {
     /// resolving player controls, or last controlled once it has left ("If
     /// you controlled it").
     TargetControlledByYou,
+    /// You put a counter (of `kind`, or any kind when `None`) on this
+    /// permanent's current battlefield appearance this turn (CR 122.6, 400.7).
+    PutCounterOnSourceThisTurn {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        kind: Option<CounterKind>,
+    },
 }
 
 impl TriggerCondition {
@@ -1167,6 +1173,7 @@ impl Condition {
             | Self::SourceSaddled
             | Self::SourceDealtCombatDamage
             | Self::PutLoreCounterOnSourceThisTurn
+            | Self::PutCounterOnSourceThisTurn { .. }
             | Self::SourceMatches(_) => Needs::SOURCE,
             Self::AttachedMatches(predicate) => Needs::SOURCE.union(Needs::predicate(predicate)),
             Self::CastFrom { .. } => Needs::FRAME.union(Needs::SOURCE),
@@ -3584,6 +3591,16 @@ pub enum Effect {
         kind: CounterKind,
         amount: EffectValue,
     },
+    /// Move `count` `kind` counters from `from` onto `to` (CR 122.5, 609.3).
+    /// Moving removes up to the available count from `from` and puts that many
+    /// onto `to`; if either permanent is absent or both are the same object,
+    /// nothing happens.
+    MoveCounters {
+        from: ObjectSelector,
+        to: ObjectSelector,
+        kind: CounterKind,
+        count: EffectValue,
+    },
 }
 
 /// The event a delayed triggered ability created by
@@ -4547,6 +4564,7 @@ impl Effect {
             | Self::GainLife { amount }
             | Self::PutCounters { amount, .. }
             | Self::AddSpellEntryCounters { amount, .. }
+            | Self::MoveCounters { count: amount, .. }
             | Self::DrawCards { count: amount, .. }
             | Self::Discard { count: amount, .. }
             | Self::MillCards { count: amount, .. }
@@ -4647,6 +4665,7 @@ impl Effect {
         match self {
             Effect::CreateDelayedTrigger { remember, .. } => remember.iter().find_map(f),
             Effect::PutCountersFrom { from, on }
+            | Effect::MoveCounters { from, to: on, .. }
             | Effect::Fight {
                 first: from,
                 second: on,
@@ -4893,6 +4912,7 @@ impl Effect {
             | Effect::CreateTokenCopy { .. }
             | Effect::PutCounters { .. }
             | Effect::AddSpellEntryCounters { .. }
+            | Effect::MoveCounters { .. }
             | Effect::Train
             | Effect::PutCountersFrom { .. }
             | Effect::Sacrifice { .. }

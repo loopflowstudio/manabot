@@ -947,6 +947,15 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::PutLoreCounterOnSourceThisTurn => {
             "you put a lore counter on this permanent this turn".into()
         }
+        Condition::PutCounterOnSourceThisTurn { kind: None } => {
+            "you put a counter on this permanent this turn".into()
+        }
+        Condition::PutCounterOnSourceThisTurn { kind: Some(kind) } => {
+            format!(
+                "you put a {} counter on this permanent this turn",
+                counter_description(*kind)
+            )
+        }
         Condition::HasEnduringStory => "you have an enduring story".into(),
         Condition::DayNight(DayNight::Day) => "it's day".into(),
         Condition::DayNight(DayNight::Night) => "it's night".into(),
@@ -2676,6 +2685,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         AddSpellEntryCounters { spell, kind, amount } => format!("{} enters with {} additional {} counters on it", selector_subject(triggering, spell), value_description(triggering, amount), counter_description(*kind)),
         Train => "Put a +1/+1 counter on this creature (training)".into(),
         PutCountersFrom { from, on } => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
+        MoveCounters { from, to, kind, count } => format!("Move {} {} counters from {} onto {}", value_description(triggering, count), counter_description(*kind), selector_description(triggering, from), selector_description(triggering, to)),
         Sacrifice { who, what, optional, exploit } => match who {
             PlayerSelector::You => format!("{}{}acrifice {}", if *exploit { "Exploit: " } else { "" }, if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
             _ => format!("{} sacrifices {} they control", player_description(triggering, who), selector_description(triggering, what)),

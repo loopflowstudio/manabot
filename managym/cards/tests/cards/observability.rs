@@ -756,7 +756,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 56] {
         ability_triggers_this_turn: _,
         attacks_this_turn: _,
         crewed_this_turn: _,
-        lore_counters_put_this_turn: _,
+        counters_put_this_turn: _,
         damage_pairs: _,
         combat_hit_sources: _,
         ability_resolutions_this_turn: _,
@@ -962,8 +962,8 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 56] {
             "damage_pairs", Seen::Via("damage source and recipient relation"),
         ),
         (
-            "lore_counters_put_this_turn",
-            Seen::Via("the put_lore_counter_on_source term of each play grant it links"),
+            "counters_put_this_turn",
+            Seen::Via("the put_lore_counter_on_source term of each play grant and counter-placement turn checks"),
         ),
         (
             "crewed_this_turn",
@@ -1044,6 +1044,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::PutCounters { .. } => "Effect::PutCounters",
         Effect::AddSpellEntryCounters { .. } => "Effect::AddSpellEntryCounters",
         Effect::PutCountersFrom { .. } => "Effect::PutCountersFrom",
+        Effect::MoveCounters { .. } => "Effect::MoveCounters",
         Effect::Train => "Effect::Train",
         Effect::Move { .. } => "Effect::Move",
         Effect::Prepare { .. } => "Effect::Prepare",
@@ -1111,7 +1112,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 110;
+const EFFECT_VARIANTS: usize = 111;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1155,6 +1156,12 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::PutCountersFrom {
             from: ObjectSelector::Triggering,
             on: ObjectSelector::This,
+        },
+        Effect::MoveCounters {
+            from: ObjectSelector::This,
+            to: ObjectSelector::Target(target()),
+            kind: CounterKind::PlusOnePlusOne,
+            count: EffectValue::X,
         },
         Effect::AddSpellEntryCounters {
             spell: ObjectSelector::Triggering,
@@ -1943,6 +1950,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::Moved => "Condition::Moved",
         Condition::WonFlip => "Condition::WonFlip",
         Condition::TargetControlledByYou => "Condition::TargetControlledByYou",
+        Condition::PutCounterOnSourceThisTurn { .. } => "Condition::PutCounterOnSourceThisTurn",
     }
 }
 
@@ -1994,6 +2002,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::SourceDealtCombatDamage,
         Condition::PutLoreCounterOnSourceThisTurn,
+        Condition::PutCounterOnSourceThisTurn { kind: None },
         Condition::DealtCombatDamageBy {
             who: Actor::Opponent,
             source: CardPredicate::creature(),

@@ -3752,10 +3752,8 @@ impl Game {
                 .turn_history_mut(by)
                 .plus_one_counters_put_on_creatures += count.unsigned_abs();
         }
-        if kind == CounterKind::Lore {
-            if let Some(saga) = self.permanent_object(permanent) {
-                self.state.turn.record_lore_counter(saga, by);
-            }
+        if let Some(object) = self.permanent_object(permanent) {
+            self.state.turn.record_counter_put(object, by, kind);
         }
         self.emit(GameEvent::CountersPut {
             permanent,

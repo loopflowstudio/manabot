@@ -61,7 +61,7 @@ struct HistoryFold {
     dealt_combat: HashSet<ObjectId>,
     took_damage: HashSet<PermanentId>,
     attacks: BTreeMap<ObjectId, u32>,
-    lore: BTreeSet<(ObjectId, PlayerId)>,
+    counters_put: BTreeSet<(ObjectId, PlayerId, CounterKind)>,
     graveyard: Vec<(ObjectId, bool, Option<ObjectId>)>,
 }
 
@@ -99,7 +99,7 @@ impl HistoryFold {
                     self.combat_hits.clear();
                     self.took_damage.clear();
                     self.attacks.clear();
-                    self.lore.clear();
+                    self.counters_put.clear();
                     self.graveyard.clear();
                 }
                 self.number = turn_number;
@@ -285,15 +285,11 @@ impl HistoryFold {
                 if count <= 0 {
                     return Err(format!("non-positive CountersPut: {count}"));
                 }
-                match kind {
-                    CounterKind::PlusOnePlusOne => {
-                        self.turn.plus_one_counters[by.0] += count as u32
-                    }
-                    CounterKind::Lore => {
-                        self.lore.insert((permanent_object(game, permanent)?, by));
-                    }
-                    _ => {}
+                if kind == CounterKind::PlusOnePlusOne {
+                    self.turn.plus_one_counters[by.0] += count as u32;
                 }
+                self.counters_put
+                    .insert((permanent_object(game, permanent)?, by, kind));
             }
             GameEvent::PermanentSacrificed { controller, .. } => {
                 history[controller.0].permanents_sacrificed += 1
@@ -348,11 +344,11 @@ impl HistoryFold {
             .map(|(&object, &count)| (object, count))
             .collect();
         equal("turn.attacks_this_turn", &attacks, &turn.attacks_this_turn)?;
-        let lore: Vec<_> = self.lore.iter().copied().collect();
+        let counters_put: Vec<_> = self.counters_put.iter().copied().collect();
         equal(
-            "turn.lore_counters_put_this_turn",
-            &lore,
-            &turn.lore_counters_put_this_turn,
+            "turn.counters_put_this_turn",
+            &counters_put,
+            &turn.counters_put_this_turn,
         )?;
         self.compare_combat_hits(game, &turn.combat_hit_sources)?;
         self.compare_graveyard(&turn.graveyard_arrivals)?;
@@ -636,12 +632,12 @@ mod tests {
                 let object = g.state.permanents[PermanentId(0)].as_ref().unwrap().object;
                 g.state.turn.attacks_this_turn.push((object, 1));
             }),
-            ("turn.lore_counters_put_this_turn", |g| {
+            ("turn.counters_put_this_turn", |g| {
                 let object = g.state.permanents[PermanentId(0)].as_ref().unwrap().object;
                 g.state
                     .turn
-                    .lore_counters_put_this_turn
-                    .push((object, PlayerId(0)));
+                    .counters_put_this_turn
+                    .push((object, PlayerId(0), CounterKind::Lore));
             }),
             ("turn.graveyard_arrivals", |g| {
                 let object = g.state.permanents[PermanentId(0)].as_ref().unwrap().object;
