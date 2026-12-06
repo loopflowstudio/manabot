@@ -117,6 +117,69 @@ fn drogskol_reaver_draws_once_in_each_damage_step() {
 }
 
 #[test]
+fn drogskol_reaver_draws_for_each_lifelink_source_not_each_damage_recipient() {
+    use crate::support::{
+        game::combat_priority_setup,
+        play::{attack_with_group, choose},
+    };
+
+    for trample in [false, true] {
+        let mut s = combat_priority_setup(&["Drogskol Reaver", "Healer's Hawk"]);
+        let reaver = s.force_permanent_on_battlefield(0, "Drogskol Reaver");
+        let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+        let hawk_blocker = s.force_permanent_on_battlefield(1, "Healer's Hawk");
+        for id in [reaver, hawk] {
+            clear_summoning_sickness(&mut s, id);
+        }
+        if trample {
+            until_end_of_turn(
+                &mut s,
+                reaver,
+                Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+            );
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let before = hand(&s, 0).len();
+        attack_with_group(&mut s, &[reaver, hawk]);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        choose(&mut s, |a| {
+            matches!(a, Action::DeclareBlocker {
+            blocker, attacker: Some(attacker), ..
+        } if *blocker == hawk_blocker && *attacker == reaver)
+        });
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert_eq!(hand(&s, 0).len(), before + if trample { 3 } else { 2 });
+        s.assert_life(0, if trample { 27 } else { 24 });
+        s.assert_life(1, if trample { 14 } else { 19 });
+    }
+}
+
+#[test]
+fn drogskol_reaver_draws_once_for_one_gain_of_any_size() {
+    use crate::support::play::play_and_settle;
+    let mut s = five_color_setup(&["Drogskol Reaver", "Dazzling Angel", "Gray Ogre", "Fumigate"]);
+    let reaver = s.force_permanent_on_battlefield(0, "Drogskol Reaver");
+    until_end_of_turn(
+        &mut s,
+        reaver,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+    );
+    s.force_permanent_on_battlefield(0, "Dazzling Angel");
+    let before = hand(&s, 0).len();
+    play_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(0, 21);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+    }
+    s.set_player_mana_pool(0, "3WW");
+    cast(&mut s, "Fumigate");
+    settle(&mut s);
+    s.assert_life(0, 25);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+}
+
+#[test]
 fn first_strike_assignment_names_the_next_step_and_participant_in_learning_tokens() {
     let mut s = five_color_setup(&["Drogskol Reaver", "Healer's Hawk"]);
     let reaver = s.force_permanent_on_battlefield(0, "Drogskol Reaver");

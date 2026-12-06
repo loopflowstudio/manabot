@@ -10,7 +10,7 @@
 - Keep printing metadata outside card definitions and digests; after adding cards, rebuild and run `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>`. Checked-in collations (`managym/cards/src/collation/<set>.json`) own booster membership for collated sets (`refresh_printings.py` omits them from `boosters.tsv`); keep `SHEETS` in `scripts/cards/limited_sheets.py` for uncollated sets only (by set code or release date).
 - Keep `managym/state/src/subtype.rs` aligned with CR 205.3m (not Scryfall's broader catalog); check creature types via `is_creature_type`, never by excluding other subtypes.
 - Test keyword-storage changes across word boundaries without widening frozen observations; non-evergreen keywords use fact rows.
-- Support is definition (world pool = all non-fixture `DefinitionKind::Card`). Restrict sets via `world::set_cards`/`managym.set_cards`, never per-pack allowlists. Tests never gate cards, and known rules bugs never disable playable cards (file bug Tasks).
+- Support is definition (world pool = all non-fixture `DefinitionKind::Card`). Restrict sets via `world::set_cards`/`managym.set_cards`, never per-pack allowlists. Test status and known rules bugs never change a card's eligibility (file bug Tasks).
 - Test CR examples with the catalog cards they name (define missing cards alongside the test, or log a missing mechanic in the CR example ledger).
 
 ## Effects, triggers, and mana

@@ -3,6 +3,7 @@ from dataclasses import replace
 import gzip
 from itertools import combinations
 import json
+import sys
 from uuid import UUID
 
 import pytest
@@ -135,11 +136,14 @@ def wave(tmp_path, inventory):
 
 
 @pytest.fixture
-def render(tmp_path, wave, inventory, capsys):
-    cards_dir = tmp_path / "cards"
+def cards_dir(tmp_path):
+    cards_dir = tmp_path / "managym/cards"
     tests = cards_dir / "tests/cards"
     tests.mkdir(parents=True)
-    (tests / "fin.rs").write_text('/// "Guest" docs only\nassert_card(r#"Hero"#);')
+    (tests / "fin.rs").write_text(
+        '/// "Guest" docs only\nassert_card(r#"Hero"#);\nhelper("Banned Hero");'
+    )
+    (tests / "fca.rs").write_text('helper("Relic");')
     (tests / "old.rs").write_text('helper("Guest");')
     src = cards_dir / "src"
     src.mkdir()
@@ -148,6 +152,11 @@ def render(tmp_path, wave, inventory, capsys):
         f"fin.hero\t{identity(1)}\nfca.relic\t{identity(2)}\n"
         f"fin.banned\t{identity(97)}\n"
     )
+    return cards_dir
+
+
+@pytest.fixture
+def render(cards_dir, wave, inventory, capsys):
     catalog = coverage.Catalog(
         [
             {"key": "fin.hero", "registry_name": "Hero", "scryfall_id": None},
@@ -176,7 +185,7 @@ def render(tmp_path, wave, inventory, capsys):
         )
         return capsys.readouterr().out
 
-    run.collation = src / "collation"
+    run.collation = cards_dir / "src/collation"
     run.failures = set()
     return run
 
@@ -364,6 +373,98 @@ def test_collation_gates_only_closed_or_closing_sets(render, wave):
     }
 
 
+def test_report_gates_only_selected_untested_cards(cards_dir, inventory, render):
+    tests = cards_dir / "tests/cards"
+    (tests / "fin.rs").write_text('// helper("Banned Hero");\n')
+    (tests / "old.rs").write_text('helper("Banned Hero");')
+    (tests / "fca.rs").write_text('helper("Banned Hero");')
+    pool = coverage.Catalog(
+        [
+            {
+                "key": "fin.banned",
+                "registry_name": "Banned Hero",
+                "scryfall_id": identity(29),
+            },
+            {
+                "key": "lea.mountain",
+                "registry_name": "Mountain",
+                "scryfall_id": identity(20),
+            },
+        ],
+        {},
+    )
+    banned = (
+        "admitted_untested: fin.banned (Banned Hero) — no literal in fin.rs "
+        "(also named in fca.rs, old.rs)"
+    )
+    basic = "admitted_untested: lea.mountain (Mountain) — no literal in lea.rs"
+    for bulk in (None, inventory):
+        result = render(bulk=bulk, pool=pool, closed=set())
+        problems = result.split("## Problems", 1)[1]
+        assert [
+            line for line in problems.splitlines() if "admitted_untested" in line
+        ] == [
+            f"- {banned}",
+            f"- {basic}",
+        ]
+        assert render.failures == {banned, basic}
+
+    for target in ("fin", "fin-boosters"):
+        render(target, bulk=None, pool=pool)
+        assert render.failures == {banned}
+    result = render("lea", bulk=None, pool=pool)
+    assert "## lea — Authored set" in result
+    assert render.failures == {basic}
+    render("sos", bulk=None, pool=pool)
+    assert not render.failures
+
+
+def test_cli_reports_untested_failures_but_detail_views_do_not_gate(
+    monkeypatch, tmp_path, cards_dir, wave, capsys
+):
+    monkeypatch.setattr(coverage, "ROOT", tmp_path)
+    monkeypatch.setattr(coverage, "RECORDS", wave)
+    names = cards_dir / "tests/cards/fin.rs"
+    names.unlink()
+    card = {
+        "key": "fin.hero",
+        "registry_name": "Hero",
+        "scryfall_id": None,
+        "eligibility": "eligible",
+    }
+    snapshot = tmp_path / "catalog.json"
+    snapshot.write_text(json.dumps({"pool": {"definitions": [card]}, "sets": {}}))
+    argv = ["coverage.py", "report", "--set", "FIN", "--catalog-json", str(snapshot)]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit) as error:
+        coverage.main()
+    failure = "admitted_untested: fin.hero (Hero) — no literal in fin.rs"
+    assert error.value.code == 1
+    output = capsys.readouterr()
+    assert failure in output.out.split("## Problems", 1)[1]
+    assert output.err.splitlines() == [failure]
+
+    for mode in ("--missing", "--members"):
+        monkeypatch.setattr(sys, "argv", [*argv, mode])
+        coverage.main()
+        assert not capsys.readouterr().err
+
+    names.write_text('helper("Hero");')
+    monkeypatch.setattr(sys, "argv", argv)
+    coverage.main()
+    output = capsys.readouterr()
+    assert failure not in output.out
+    assert not output.err
+
+
+def test_live_catalog_has_no_admitted_untested_cards():
+    catalog = coverage.Catalog.load(None, ())
+    untested = coverage.untested_cards(
+        catalog.definitions, coverage.ROOT / "managym/cards/tests/cards"
+    )
+    assert not untested, "\n".join(sorted(untested.values()))
+
+
 def test_defects_and_standard_gaps_in_filtered_reports(render):
     result = render("fin", tasks=set())
     assert "| Standard | fin | 2 | 2 | 0 | 1 | 1 | 1 | 1 |" in result
@@ -508,25 +609,10 @@ def test_refresh_printings_keeps_only_uncollated_booster_rows(tmp_path, monkeypa
 
 
 def test_rust_strings_count_helper_literals_and_ignore_comments():
-    source = r"""
-        // "Only on a line"
-        /// "Only in docs"
-        /* "Outer" /* "Nested" */ "Still in a comment" */
-        let quote = '"';
-        helper("Spinner of Souls", "Part in Friendship");
-        helper(r##"Keep /* these */ and "quotes""##, "Card\u{27}s name");
-        helper("Line\
-            break", "A\x20B", "\\u{27}");
-    """
-    assert coverage.rust_strings(source) == {
-        "Spinner of Souls",
-        "Part in Friendship",
-        'Keep /* these */ and "quotes"',
-        "Card's name",
-        "Linebreak",
-        "A B",
-        r"\u{27}",
-    }
+    fixture = coverage.ROOT / "managym/cards/tests/fixtures/rust_literals"
+    source = fixture.with_suffix(".txt").read_text(encoding="utf-8")
+    expected = json.loads(fixture.with_suffix(".json").read_text(encoding="utf-8"))
+    assert coverage.rust_strings(source) == set(expected)
 
 
 def test_catalog_requires_unique_oracle_joins():

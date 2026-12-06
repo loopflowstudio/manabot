@@ -2,9 +2,11 @@
 //! every token its first token printing unless it was never printed.
 //! The Python snapshot check compares printing structure and shell fields,
 //! and `conformance_tests` compares Oracle text and keywords. The checks here
-//! validate ids, definition keys, reprints and booster pools.
+//! validate ids, definition keys, reprints, booster pools and test coverage.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
 
 use managym_cards::{cards_in_booster, cards_printed_in, catalog, collations, token_catalog};
 
@@ -56,6 +58,173 @@ fn every_card_key_names_its_set_and_is_unique() {
             definition.key
         );
     }
+}
+
+fn after_block_comment(mut source: &str) -> Option<&str> {
+    let mut depth = 1;
+    while depth > 0 {
+        let index = source.find(['/', '*'])?;
+        let (mark, rest) = source[index..].split_at(1);
+        source = match (mark, rest.as_bytes().first()) {
+            ("/", Some(b'*')) => {
+                depth += 1;
+                &rest[1..]
+            }
+            ("*", Some(b'/')) => {
+                depth -= 1;
+                &rest[1..]
+            }
+            _ => rest,
+        };
+    }
+    Some(source)
+}
+
+fn string_escape(escape: char, source: &mut &str) -> Option<char> {
+    Some(match escape {
+        'n' => '\n',
+        'r' => '\r',
+        't' => '\t',
+        '0' => '\0',
+        '\\' | '"' | '\'' => escape,
+        'x' => {
+            let digits = source.get(..2)?;
+            let value = u8::from_str_radix(digits, 16).ok()?;
+            *source = &source[2..];
+            char::from(value)
+        }
+        'u' => {
+            let (digits, rest) = source.strip_prefix('{')?.split_once('}')?;
+            let value = u32::from_str_radix(&digits.replace('_', ""), 16).ok()?;
+            *source = rest;
+            char::from_u32(value)?
+        }
+        _ => return None,
+    })
+}
+
+fn cooked_string(mut source: &str) -> Option<(Option<String>, &str)> {
+    let mut value = String::new();
+    let mut valid = true;
+    while let Some(index) = source.find(['"', '\\']) {
+        value.push_str(&source[..index]);
+        let (mark, rest) = source[index..].split_at(1);
+        if mark == "\"" {
+            return Some((valid.then_some(value), rest));
+        }
+        let escape = rest.chars().next()?;
+        source = &rest[escape.len_utf8()..];
+        if escape == '\n' {
+            source = source.trim_start_matches([' ', '\t', '\r', '\n']);
+        } else if let Some(decoded) = string_escape(escape, &mut source) {
+            value.push(decoded);
+        } else {
+            valid = false;
+        }
+    }
+    None
+}
+
+// Keep the literal and comment rules aligned with scripts/cards/coverage.py.
+fn rust_strings(source: &str) -> BTreeSet<String> {
+    let normalized;
+    let mut source = if source.contains("\r\n") {
+        normalized = source.replace("\r\n", "\n");
+        &normalized
+    } else {
+        source
+    };
+    let mut strings = BTreeSet::new();
+    while let Some(index) = source.find(['/', '\'', '"', 'r']) {
+        let (mark, rest) = source[index..].split_at(1);
+        source = rest;
+        match mark {
+            "/" if rest.starts_with('/') => {
+                source = rest.split_once('\n').map_or("", |(_, tail)| tail);
+            }
+            "/" if rest.starts_with('*') => {
+                source = after_block_comment(&rest[1..]).unwrap_or("");
+            }
+            "'" => {
+                // Skip a character literal, but leave a lifetime like 'a alone.
+                let body = rest.strip_prefix('\\').unwrap_or(rest);
+                if let Some(tail) = body
+                    .chars()
+                    .next()
+                    .filter(|c| rest.starts_with('\\') || !matches!(c, '\'' | '\n'))
+                    .and_then(|c| body[c.len_utf8()..].strip_prefix('\''))
+                {
+                    source = tail;
+                }
+            }
+            "r" => {
+                let after_hashes = rest.trim_start_matches('#');
+                if let Some(body) = after_hashes.strip_prefix('"') {
+                    let hashes = &rest[..rest.len() - after_hashes.len()];
+                    if let Some((value, tail)) = body.split_once(&format!("\"{hashes}")) {
+                        strings.insert(value.to_owned());
+                        source = tail;
+                    }
+                }
+            }
+            "\"" => {
+                if let Some((value, tail)) = cooked_string(rest) {
+                    strings.extend(value);
+                    source = tail;
+                }
+            }
+            _ => {}
+        }
+    }
+    strings
+}
+
+#[test]
+fn rust_strings_matches_python_audit_corpus() {
+    let expected: BTreeSet<String> =
+        serde_json::from_str(include_str!("../fixtures/rust_literals.json")).unwrap();
+    let source = include_str!("../fixtures/rust_literals.txt");
+    assert_eq!(rust_strings(source), expected);
+}
+
+#[test]
+fn every_admitted_card_is_named_in_its_definition_set_tests() {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cards");
+    let mut test_sets = BTreeMap::new();
+    for entry in fs::read_dir(directory).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|extension| extension == "rs") {
+            let set = path.file_stem().unwrap().to_str().unwrap().to_owned();
+            let source =
+                fs::read_to_string(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
+            test_sets.insert(set, rust_strings(&source));
+        }
+    }
+
+    let mut failures = Vec::new();
+    for card in catalog() {
+        let key = card.key;
+        let name = card.printed.name.as_str();
+        let (set, _) = key.split_once('.').expect("<set>.<card> key");
+        if test_sets.get(set).is_some_and(|names| names.contains(name)) {
+            continue;
+        }
+        let hints = test_sets
+            .iter()
+            .filter(|(_, names)| names.contains(name))
+            .map(|(other, _)| format!("{other}.rs"))
+            .collect::<Vec<_>>();
+        let hint = if hints.is_empty() {
+            String::new()
+        } else {
+            format!(" (also named in {})", hints.join(", "))
+        };
+        failures.push(format!(
+            "admitted_untested: {key} ({name}) — no literal in {set}.rs{hint}"
+        ));
+    }
+    failures.sort();
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
 
 #[test]
