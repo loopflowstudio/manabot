@@ -5090,8 +5090,9 @@ fn loot_counts_signed_distinct_powers_through_the_mana_planner() {
         five_color_unfunded_setup(&["Loot, the Nexus", "Bear Cub", "Gray Ogre", "Lightning Bolt"]);
     let loot = s.force_permanent_on_battlefield(0, "Loot, the Nexus");
     clear_summoning_sickness(&mut s, loot);
-    s.force_permanent_on_battlefield(0, "Bear Cub");
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(&mut s, bear, Modification::pump(0, 1));
     until_end_of_turn(
         &mut s,
         ogre,
@@ -5112,7 +5113,7 @@ fn loot_counts_signed_distinct_powers_through_the_mana_planner() {
     assert_eq!(
         s.game().state.players[0].mana_pool.total(),
         1,
-        "2 and -2 contribute once each"
+        "the 2/2 and 2/3 share one power; the -2/2 contributes another"
     );
 }
 
@@ -6508,9 +6509,13 @@ fn signed_power_controls_blocking_and_combat_assignment_uses_the_active_rule() {
         game::{
             clear_summoning_sickness, enter_battlefield, five_color_unfunded_setup, move_to_hand,
         },
-        play::{attack_with_group, cast_card, castable, settle},
+        inspect::permanent,
+        play::{attack_with_group, cast_card, castable, settle, spend_colorless},
     };
-    use managym::{flow::turn::StepKind, state::card::Keyword};
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, target::Target},
+    };
 
     for ghalta in [false, true] {
         let mut s = five_color_unfunded_setup(&[
@@ -6518,6 +6523,7 @@ fn signed_power_controls_blocking_and_combat_assignment_uses_the_active_rule() {
             "Loot, the Anomaly",
             "Tetsuko Umezawa, Fugitive",
             "Rune-Sealed Wall",
+            "Bite Down",
         ]);
         let loot = enter_battlefield(&mut s, "Loot, the Anomaly");
         let wall = enter_battlefield(&mut s, "Rune-Sealed Wall");
@@ -6540,6 +6546,26 @@ fn signed_power_controls_blocking_and_combat_assignment_uses_the_active_rule() {
             .has(Keyword::Defender));
         assert_eq!(s.game().characteristics(loot).power, -2);
         assert!(s.game().cant_be_blocked(loot));
+
+        let mut noncombat = s.clone();
+        let victim = noncombat.force_permanent_on_battlefield(1, "Rune-Sealed Wall");
+        let bite = move_to_hand(&mut noncombat, "Bite Down");
+        noncombat.set_player_mana_pool(0, "CG");
+        cast_card(&mut noncombat, bite);
+        assert!(noncombat.choose_target(Target::Permanent(loot)));
+        assert!(noncombat.choose_target(Target::Permanent(victim)));
+        spend_colorless(&mut noncombat);
+        settle(&mut noncombat);
+        assert_eq!(permanent(&noncombat, victim).damage, 0);
+
+        if ghalta {
+            let mut loot_alone = s.clone();
+            loot_alone.advance_to_active_step(0, StepKind::DeclareAttackers);
+            let life = loot_alone.life(1);
+            attack_with_group(&mut loot_alone, &[loot]);
+            loot_alone.advance_to_active_step(0, StepKind::End);
+            loot_alone.assert_life(1, life - 4);
+        }
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         let life = s.life(1);
         let attackers = [loot, wall];
@@ -7386,6 +7412,100 @@ fn ghalta_the_unstoppable_reduces_cost_by_greatest_signed_power_and_grants_tramp
     settle(&mut s);
     assert!(keywords(&s, loot).has(Keyword::Trample));
     assert_eq!(s.game().characteristics(loot).power, -2);
+}
+
+#[test]
+fn ghalta_prices_after_leaving_the_hand() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::top_spell,
+        play::{cast_card, castable, spend_colorless},
+    };
+
+    for (name, short, exact) in [
+        ("Ghalta the Immovable", "5W", "6W"),
+        ("Ghalta the Unstoppable", "5G", "6G"),
+    ] {
+        let mut s = five_color_unfunded_setup(&[name, "Maro"]);
+        let spell = move_to_hand(&mut s, name);
+        move_to_hand(&mut s, "Island");
+        move_to_hand(&mut s, "Swamp");
+        let maro = s.force_permanent_on_battlefield(0, "Maro");
+        assert_eq!(s.game().characteristics(maro).pt(), (3, 3));
+
+        s.set_player_mana_pool(0, short);
+        assert!(!castable(&mut s, spell), "Maro will be 2/2 on announcement");
+        s.set_player_mana_pool(0, exact);
+        cast_card(&mut s, spell);
+        assert_eq!(s.game().characteristics(maro).pt(), (2, 2));
+        spend_colorless(&mut s);
+        assert_eq!(top_spell(&s).spent.total(), 7);
+    }
+}
+
+#[test]
+fn ghalta_keeps_the_locked_cost_and_opens_responses_only_after_payment() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand, set_counters},
+        inspect::{can_cast, card_of, top_spell, zone_of},
+        play::{activate, cast_card, castable, choose_mode, pay_rest, select_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
+    };
+
+    for (name, pip) in [
+        ("Ghalta the Immovable", "W"),
+        ("Ghalta the Unstoppable", "G"),
+    ] {
+        let mut s =
+            five_color_unfunded_setup(&[name, "Bolg's Company", "Raging Goblin", "Lightning Bolt"]);
+        let company = s.force_permanent_on_battlefield(0, "Bolg's Company");
+        let goblin = s.force_permanent_on_battlefield(0, "Raging Goblin");
+        let sacrifice = card_of(&s, goblin);
+        set_counters(&mut s, goblin, CounterKind::PlusOnePlusOne, 5);
+        let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        s.set_player_mana_pool(1, "R");
+        let spell = move_to_hand(&mut s, name);
+        s.set_player_mana_pool(0, pip);
+
+        cast_card(&mut s, spell);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert_ne!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert!(!can_cast(&s, bolt));
+        activate(&mut s, company, 0);
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            select_card(&mut s, sacrifice);
+        }
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            choose_mode(&mut s, 0);
+        }
+        pay_rest(&mut s);
+        assert_eq!(zone_of(&s, sacrifice), Some(ZoneType::Graveyard));
+        assert_eq!(s.game().characteristics(company).pt(), (2, 2));
+        let cast = top_spell(&s);
+        assert_eq!(cast.spent.total(), 3, "the sacrificed 6/6 set the cost");
+        assert_eq!(s.game().state[cast.object].mana_value_with_x(cast.x), 9);
+        s.pass_priority();
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert!(can_cast(&s, bolt));
+
+        let mut s = five_color_unfunded_setup(&[name, "Bolg's Company"]);
+        let creature = s.force_permanent_on_battlefield(0, "Bolg's Company");
+        set_counters(&mut s, creature, CounterKind::PlusOnePlusOne, 7);
+        let spell = move_to_hand(&mut s, name);
+        s.set_player_mana_pool(0, "9C");
+        assert!(
+            !castable(&mut s, spell),
+            "generic reduction can't pay the colored pip"
+        );
+        s.set_player_mana_pool(0, pip);
+        cast_card(&mut s, spell);
+        let cast = top_spell(&s);
+        assert_eq!(cast.spent.total(), 1);
+        assert_eq!(s.game().state[cast.object].mana_value_with_x(cast.x), 9);
+    }
 }
 
 #[test]
