@@ -550,6 +550,33 @@ fn cruel_alliance_is_forced_to_teamwork_for_a_big_target_and_gains_life() {
     assert_eq!(s.life(0), 20);
 }
 
+/// CR 608.2b: a teamwork Cruel Alliance whose target is gone does nothing, so
+/// its "you gain 3 life" does not happen; the tap for teamwork was already paid.
+#[test]
+fn cruel_alliance_fizzles_with_teamwork_and_gains_no_life() {
+    use crate::support::game::move_card;
+    use managym::state::zone::ZoneType;
+    let names = ["Cruel Alliance", "Hill Giant", "Ironheart, Clever Champion"];
+    let mut s = five_color_unfunded_setup(&names);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let big = s.force_permanent_on_battlefield(1, "Ironheart, Clever Champion");
+    hand_card(&mut s, "Cruel Alliance", "2B");
+    let giant_object = card_of(&s, giant);
+    let big_object = card_of(&s, big);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == big),
+    );
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == giant_object),
+    );
+    move_card(&mut s, big_object, ZoneType::Hand);
+    settle(&mut s);
+    assert!(tapped(&s, giant));
+    assert_eq!(s.life(0), 20, "the spell fizzled before gaining life");
+}
+
 #[test]
 fn repulsor_blast_hits_the_controller_only_with_teamwork() {
     let names = ["Repulsor Blast", "Hill Giant", "Gray Ogre"];
