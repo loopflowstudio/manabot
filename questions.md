@@ -14,3 +14,5 @@
 4. **Does an Orc-subtype fixture establish Amass Orcs?** Use it only as evidence that amassing Goblins adds Goblin without removing Orc. Neither an Orc Army token nor a card that amasses Orcs is cataloged, so classify that release note as `needs: amass-orcs` in both ledgers without expanding the catalog in this Task.
 
 5. **Which test should cite the Uneasy Partings ordering ruling?** Use the joint FIN Ragnarok departure witness for both the HOB card ruling and the FIN meld ruling. It can share the meld setup for a lethal-damage branch and the real Uneasy Partings branch, while the HOB witness checks the cost and position of a single target.
+
+6. **Which cards witness the linked-exile examples?** Use the built Roads Go Ever, Ever On for Gogo's source link instead of the unbuilt Clive's Hideaway. That proves both cards remain linked, not the example's free casts. For the sum, give Ori a fixture exile-and-read pair and run the real Bifur and Wizard's Staff separately so neither can hide a failure in the other.
