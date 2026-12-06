@@ -6810,7 +6810,9 @@ impl Game {
             let Some(cost) = self.unpriced_spell_cost(object_id, cast) else {
                 continue;
             };
-            let followup = if cost.monocolored_hybrid().is_empty() {
+            let followup = if cost.monocolored_hybrid().is_empty()
+                && !self.price_depends_on_hybrid_colors(player, object_id, cast, &cost)
+            {
                 self.price_spell_cost(player, object_id, cast, None, cost)
             } else if let Some(cost) = self.payable_spell_cost(player, object_id, cast, None) {
                 cost

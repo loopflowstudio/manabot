@@ -1162,7 +1162,11 @@ impl Game {
             PendingChoice::SpellMode { object, .. } => {
                 self.fill_announced_spell(*object, viewer, &mut frame)?;
             }
-            PendingChoice::AnnounceHybrid { object, cast, .. } => {
+            PendingChoice::AnnounceHybrid {
+                player,
+                object,
+                cast,
+            } => {
                 frame.decision = obligation::ANNOUNCE_HYBRID;
                 frame.source = self.object_reference(*object, viewer);
                 frame.kicked = cast.kicked;
@@ -1170,8 +1174,10 @@ impl Game {
                 frame.x = i32::from(cast.x);
                 let hybrid = cast.hybrid.unwrap_or_default();
                 frame.mode = Some(hybrid.count());
-                if let Some(cost) = self.unpriced_spell_cost(*object, *cast) {
-                    frame.cost(&cost.with_announced_hybrid(hybrid.count(), hybrid.mana));
+                if let Some((cost, _)) =
+                    self.spell_cost_after_hybrid_choices(*player, *object, *cast)
+                {
+                    frame.cost(&cost);
                 }
             }
             PendingChoice::AdditionalCost { object, cast, .. }

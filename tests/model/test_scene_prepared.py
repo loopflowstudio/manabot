@@ -39,7 +39,6 @@ def test_soul_tether_links_its_preparer_then_resolves_twice() -> None:
         ("Codie, Ravenous Codex", "Forest") + ("Mountain",) * 6 + ("Island",) * 2,
     )
     choose(env, f"({creatures[0]})")
-    choose(env, "Choose {R} for {R/G}")
     resolve(env)
     choose(env, f"({creatures[1]})")
     resolve(env)

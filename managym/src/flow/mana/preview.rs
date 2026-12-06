@@ -202,7 +202,7 @@ impl Game {
                     cast
                 };
                 let mut cast = cast;
-                while self.hybrid_options(*object, cast).is_some() {
+                while self.hybrid_options(player, *object, cast).is_some() {
                     let mode = match self.payable_hybrid_options(player, *object, cast) {
                         [false, true] => 1,
                         [true, false] => 0,
@@ -213,7 +213,9 @@ impl Game {
                             ))
                         }
                     };
-                    cast = self.cast_with_hybrid_side(*object, cast, mode).unwrap();
+                    cast = self
+                        .cast_with_hybrid_side(player, *object, cast, mode)
+                        .unwrap();
                 }
                 let owed = self.spell_cost_components(player, *object, cast, &[]);
                 if will_owe_a_choice(&owed) {
