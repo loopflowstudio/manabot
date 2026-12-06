@@ -375,7 +375,7 @@ fn clone_copy_survives_suspended_entry_and_keeps_its_printed_base() {
     let villager = s.force_permanent_on_battlefield(1, "Wolf Cove Villager");
     let source = s.game().state.permanents[villager].as_ref().unwrap().object;
     s.game_mut().state[source].replacement_effects = vec![
-        ReplacementEffect::EntersTapped,
+        ReplacementEffect::enters_tapped(),
         ReplacementEffect::EntersWithCounters {
             on: EntryScope::This,
             condition: None,

@@ -17,7 +17,7 @@ use super::{
 use crate::state::{
     ability::{Actor, DayNight, EffectValue, LibraryEnd},
     card::{
-        CardType, DamageRecipient, DamageSource, DamageTransform, EntersUnder, EntryCopyScope,
+        CardType, DamageRecipient, DamageSource, DamageTransform, EntryCopyScope,
         EntryScope, EntryUnless, GraveyardMover, Redirect, SpellProfile,
     },
 };
@@ -726,7 +726,7 @@ impl ReplacementCandidate {
                     format!("Prevent the damage and remove {} counters", kind.name())
                 }
             },
-            ReplacementEffect::EntersTapped | ReplacementEffect::EntersTappedUnless(_) => {
+            ReplacementEffect::EntersTapped { .. } | ReplacementEffect::EntersTappedUnless(_) => {
                 "Enter tapped".into()
             }
             ReplacementEffect::EntersWithCounters { kind, count, .. } => {
@@ -2711,20 +2711,25 @@ impl Game {
         sources: impl Iterator<Item = ReplacementSource<'a>> + 'a,
     ) -> impl Iterator<Item = ReplacementCandidate> + 'a {
         let face = self.state.entry_object(object);
+        // CR 108.4a: a card with no controller (hand, library) is asked
+        // about its owner.
+        let mover_controller = self
+            .lookup_current_permanent(object)
+            .ok()
+            .and_then(|id| self.state.permanents[id].as_ref().map(|p| p.controller))
+            .or_else(|| self.spell_info(object).map(|spell| spell.controller))
+            .unwrap_or(face.owner);
         matching_sources(sources, move |source, controller, effect| match effect {
             ReplacementEffect::GraveyardInstead {
                 what: GraveyardMover::This | GraveyardMover::ThisPermanent,
                 ..
             } => !in_hand && source == object,
             ReplacementEffect::GraveyardInstead {
-                what: GraveyardMover::OwnedBy(owner),
-                ..
-            } => owner.includes(controller, face.owner),
-            ReplacementEffect::GraveyardInstead {
-                what: GraveyardMover::Matching(predicate),
+                what: GraveyardMover::Matching { whose, predicate },
                 ..
             } => {
-                face.is_card()
+                matches!(face.kind(), ObjectKind::Card | ObjectKind::Token)
+                    && whose.matches(controller, mover_controller, || Some(face.owner))
                     && if in_hand {
                         self.printing_matches_predicate(object, predicate, Asker::Source(source))
                     } else {
@@ -3124,7 +3129,9 @@ impl Game {
             .filter_map(|(definition_index, effect)| {
                 let effect = match effect {
                     ReplacementEffect::EntersPrepared
-                    | ReplacementEffect::EntersTapped
+                    | ReplacementEffect::EntersTapped {
+                        on: EntryScope::This,
+                    }
                     | ReplacementEffect::EntersAsCopy {
                         on: EntryCopyScope::This(_),
                         ..
@@ -3152,7 +3159,7 @@ impl Game {
                             object,
                         ) =>
                     {
-                        ReplacementEffect::EntersTapped
+                        ReplacementEffect::enters_tapped()
                     }
                     ReplacementEffect::EntersTappedUnless(EntryUnless::Pay(_)) => effect.clone(),
                     _ => return None,
@@ -3217,49 +3224,72 @@ impl Game {
         // Keep own replacements before battlefield/command-zone grants.
         entries.extend(
             self.matching_replacements(None, |source, controller, effect| {
-                let (whose, predicate, condition) = match effect {
+                let condition = match effect {
                     ReplacementEffect::EntersAsCopy {
                         on: EntryCopyScope::Matching { whose, predicate },
                         ..
-                    } => (whose, predicate, None),
-                    ReplacementEffect::EntersWithCounters {
-                        on: EntryScope::Matching { whose, predicate },
-                        condition,
-                        ..
-                    } => (whose, predicate, condition.as_ref()),
+                    } => {
+                        return whose.matches(controller, entering_controller, || {
+                            Some(self.state.entry_object(object).owner)
+                        }) && entering.matches(predicate, source)
+                            && self.entry_condition(None, object, entry, controller, source);
+                    }
+                    ReplacementEffect::EntersTapped { on } => {
+                        return self.entry_scope_matches(
+                            on,
+                            source,
+                            controller,
+                            entering,
+                            entering_controller,
+                        );
+                    }
+                    ReplacementEffect::EntersWithCounters { on, condition, .. } => {
+                        if !self.entry_scope_matches(
+                            on,
+                            source,
+                            controller,
+                            entering,
+                            entering_controller,
+                        ) {
+                            return false;
+                        }
+                        condition.as_ref()
+                    }
                     _ => return false,
                 };
-                whose.matches(controller, entering_controller, || {
-                    Some(self.state.entry_object(object).owner)
-                }) && entering.matches(predicate, source)
-                    && self.entry_condition(condition, object, entry, controller, source)
+                self.entry_condition(condition, object, entry, controller, source)
             }),
         );
-        self.for_each_functioning_static(None, |source, ability| {
-            let StaticAbility::EntersTapped { under, predicate } = ability else {
-                return;
-            };
-            let applies = match under {
-                EntersUnder::AnyPlayer => true,
-                EntersUnder::Opponent => source.controller != entering_controller,
-                EntersUnder::EnchantedPlayer => {
-                    source
-                        .permanent
-                        .and_then(|aura| self.state.permanents[aura].as_ref())
-                        .and_then(|aura| aura.attached_player())
-                        == Some(entering_controller)
-                }
-            };
-            if applies && entering.matches(predicate, source.object) {
-                entries.push(ReplacementCandidate::printed_static(
-                    source.object,
-                    source.index,
-                    ability,
-                    ReplacementEffect::EntersTapped,
-                ));
-            }
-        });
         entries
+    }
+
+    /// Whether a battlefield source's `scope` covers the entering permanent
+    /// (CR 614.12). `EntryScope::This` is the entering object's own text,
+    /// collected by `own_entry_replacements`.
+    fn entry_scope_matches(
+        &self,
+        scope: &EntryScope,
+        source: ObjectId,
+        controller: PlayerId,
+        entering: &ProspectiveEntry<'_>,
+        entering_controller: PlayerId,
+    ) -> bool {
+        match scope {
+            EntryScope::This => false,
+            EntryScope::Matching { whose, predicate } => {
+                whose.matches(controller, entering_controller, || {
+                    Some(self.state.entry_object(entering.object).owner)
+                }) && entering.matches(predicate, source)
+            }
+            EntryScope::EnchantedPlayer(predicate) => {
+                self.lookup_current_permanent(source)
+                    .ok()
+                    .and_then(|aura| self.state.permanents[aura].as_ref())
+                    .and_then(|aura| aura.attached_player())
+                    == Some(entering_controller)
+                    && entering.matches(predicate, source)
+            }
+        }
     }
 
     fn damage_target_controller(&self, target: ProposedDamageTarget) -> Option<PlayerId> {
@@ -3520,7 +3550,7 @@ impl Game {
             ) => {
                 pending.entry_payment = Some(cost.clone());
             }
-            (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersTapped) => {
+            (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersTapped { .. }) => {
                 entry.tapped = true;
             }
             (
@@ -4131,7 +4161,7 @@ mod tests {
             let mut game = game.clone();
             let life_player = game.next_player(entry_player);
             let entrant = game.library_from_top(life_player).next().unwrap();
-            game.state[entrant].replacement_effects = vec![ReplacementEffect::EntersTapped; 2];
+            game.state[entrant].replacement_effects = vec![ReplacementEffect::enters_tapped(); 2];
             let entry = game.zone_move_proposal(
                 entrant,
                 ZoneType::Battlefield,
@@ -4616,7 +4646,7 @@ mod tests {
 
         let emblem = game.create_emblem("emblem.chandra_torch_of_defiance", PlayerId(1));
         game.state[emblem].replacement_effects = vec![ReplacementEffect::GraveyardInstead {
-            what: GraveyardMover::Matching(CardPredicate::creature()),
+            what: GraveyardMover::all(CardPredicate::creature()),
             to: Redirect::Exile,
         }];
         assert_eq!(arrivals(&game), [false, true]);

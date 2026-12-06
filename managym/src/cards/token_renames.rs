@@ -818,8 +818,17 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Text, "Forest Tentacle", Some("Forest Tentacle Token")),
     (Text, "Human Soldier", Some("Human Soldier Token")),
     (Text, "Phyrexian Goblin", Some("Phyrexian Goblin Token")),
-    // "Enters tapped" statics are one `EntersTapped { under, predicate }`;
-    // an opponent's entry reads `EntersUnder::Opponent`.
+    // "Enters tapped" for permanents other than the source is a replacement
+    // effect over an `EntryScope` (`ReplacementEffect::EntersTapped { on }`),
+    // not a static ability; graveyard replacements over cards and tokens are
+    // one `GraveyardMover::Matching { whose, predicate }`.
+    (Variant, "StaticAbility::EntersTapped", None),
+    (Structure, "/StaticAbility::EntersTapped", None),
+    (Variant, "EntersUnder::AnyPlayer", None),
+    (Variant, "EntersUnder::Opponent", None),
+    (Variant, "EntersUnder::EnchantedPlayer", Some("EntryScope::EnchantedPlayer")),
+    (Variant, "GraveyardMover::OwnedBy", None),
+    (Structure, "/GraveyardMover::OwnedBy", None),
     (Variant, "StaticAbility::OpponentsEnterTapped", None),
     (Structure, "/StaticAbility::OpponentsEnterTapped", None),
     // Play permissions describe scope, limits and terms independently.

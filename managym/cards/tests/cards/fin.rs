@@ -191,10 +191,11 @@ fn esper_origins_reveals_a_sorcery_and_stays_exiled_on_an_ordinary_return() {
     // A creature-entry replacement must inspect the Saga face while it is still in exile.
     let land = s.force_permanent_on_battlefield(1, "Plains");
     let land_object = crate::support::inspect::card_of(&s, land);
-    s.game_mut().state[land_object].statics.push(
-        managym::state::card::StaticAbility::EntersTapped {
-            under: managym::state::card::EntersUnder::AnyPlayer,
-            predicate: managym::state::predicate::CardPredicate::creature(),
+    s.game_mut().state[land_object].replacement_effects.push(
+        managym::state::card::ReplacementEffect::EntersTapped {
+            on: managym::state::card::EntryScope::all(
+                managym::state::predicate::CardPredicate::creature(),
+            ),
         },
     );
     let grave = crate::support::game::plant_in_graveyard(&mut s, 0, "Esper Origins");
@@ -8441,7 +8442,7 @@ fn ragnarok_enters_as_a_new_object_with_only_the_combined_face() {
     use managym::{
         cards::content_pack::default_content_pack,
         state::{
-            card::{EntersUnder, StaticAbility},
+            card::{EntryScope, ReplacementEffect},
             effect::Modification,
             game_object::AttachmentTarget,
             predicate::CardPredicate,
@@ -8470,13 +8471,12 @@ fn ragnarok_enters_as_a_new_object_with_only_the_combined_face() {
     // An entry replacement looking for the combined name sees it before entry.
     let mut enters_tapped = s.clone();
     enters_tapped.game_mut().state[source]
-        .statics
-        .push(StaticAbility::EntersTapped {
-            under: EntersUnder::AnyPlayer,
-            predicate: CardPredicate {
+        .replacement_effects
+        .push(ReplacementEffect::EntersTapped {
+            on: EntryScope::all(CardPredicate {
                 named: Some(RAGNAROK.into()),
                 ..Default::default()
-            },
+            }),
         });
     pay_for_meld(&mut enters_tapped);
     let tapped = ragnarok_parts(&enters_tapped).0;

@@ -25,7 +25,7 @@ fn dryad_militant() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             replacement_effects: vec![ReplacementEffect::GraveyardInstead {
-                what: GraveyardMover::Matching(CardPredicate::instant_or_sorcery()),
+                what: GraveyardMover::all(CardPredicate::instant_or_sorcery()),
                 to: Redirect::Exile,
             }],
             text_box: text_box.into(),

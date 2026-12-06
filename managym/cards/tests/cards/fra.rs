@@ -9519,7 +9519,7 @@ fn jiang_yanggu_alone_and_titanbones_towering_heart_use_committed_discards() {
     let dryad = s.force_permanent_on_battlefield(1, "Dryad Militant");
     let dryad = s.game().permanent_object(dryad).unwrap();
     s.game_mut().state[dryad].replacement_effects = vec![ReplacementEffect::GraveyardInstead {
-        what: GraveyardMover::Matching(CardPredicate::creature()),
+        what: GraveyardMover::all(CardPredicate::creature()),
         to: Redirect::Exile,
     }];
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");

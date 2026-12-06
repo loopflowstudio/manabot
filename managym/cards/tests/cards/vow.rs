@@ -1606,10 +1606,11 @@ fn entry_replacements_see_the_face_a_werewolf_enters_with_at_night() {
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let ogre_card = card_of(&s, ogre);
     s.game_mut().state[ogre_card]
-        .statics
-        .push(StaticAbility::EntersTapped {
-            under: managym::state::card::EntersUnder::Opponent,
-            predicate: CardPredicate::subtype("Human"),
+        .replacement_effects
+        .push(managym::state::card::ReplacementEffect::EntersTapped {
+            on: managym::state::card::EntryScope::opponents_control(CardPredicate::subtype(
+                "Human",
+            )),
         });
     s.game_mut().scenario_set_day_night(DayNight::Night);
     cast(&mut s, "Fearful Villager");
@@ -7507,6 +7508,10 @@ fn radiant_grace_returns_as_restraints_on_the_opponent() {
         settle(&mut s);
         assert!(permanent(&s, permanent_of(&s, theirs).unwrap()).tapped);
         assert!(!permanent(&s, permanent_of(&s, mine).unwrap()).tapped);
+        // Only creatures: the enchanted player's land enters untapped.
+        let land = move_from_library(&mut s, 1, "Mountain", ZoneType::Battlefield);
+        settle(&mut s);
+        assert!(!permanent(&s, permanent_of(&s, land).unwrap()).tapped);
     }
 }
 

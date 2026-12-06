@@ -2313,7 +2313,7 @@ fn crossroads_village() -> CardDefinition {
         PrintedCharacteristics {
             name: "Crossroads Village".into(),
             replacement_effects: vec![
-                ReplacementEffect::EntersTapped,
+                ReplacementEffect::enters_tapped(),
                 ReplacementEffect::AsEntersChoose {
                     kind: EntryChoiceKind::Color,
                     look_at_opponent_hand: false,
@@ -2348,7 +2348,7 @@ fn fin_tapped_dual_town(
         scryfall_id,
         PrintedCharacteristics {
             name: name.into(),
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: tap_source(),
                 effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
@@ -2863,7 +2863,7 @@ fn elixir() -> CardDefinition {
             name: "Elixir".into(),
             mana_cost: Some(ManaCost::parse("{1}")),
             types: CardTypes::new([CardType::Artifact]),
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{5}"),
                 costs: vec![
@@ -5250,7 +5250,7 @@ fn balamb_garden_seed_academy() -> CardDefinition {
             name: "Balamb Garden, SeeD Academy".into(),
             types: CardTypes::new([CardType::Land]),
             subtypes: subtypes(&["Town"]),
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
                     costs: tap_source(),
@@ -5722,7 +5722,7 @@ fn emet_selch_unsundered() -> CardDefinition {
                 },
             )))],
             replacement_effects: vec![ReplacementEffect::GraveyardInstead {
-                what: managym_state::card::GraveyardMover::OwnedBy(Actor::You),
+                what: managym_state::card::GraveyardMover::owned_by(Actor::You),
                 to: managym_state::card::Redirect::Exile,
             }],
             text_box: back_text.into(),
