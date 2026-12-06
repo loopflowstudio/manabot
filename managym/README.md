@@ -743,13 +743,14 @@ deduplicated WotC ruling by `(card, ruling_hash)`. Sort rows by
   the same `summary` and classification (`status`, `needs`/`reason`); `tested`
   rows may point to one shared mechanic test or card-specific witnesses.
 - **`summary`** — one-line paraphrase (`ledger_guard::valid_summary`).
-- **`status`** — shares `ledger_guard::Status` with the other two ledgers:
+- **`status`** — shares `ledger_guard::Status` with the other rules ledgers:
   - **`tested`** — names an unconditional `#[test]` in a registered module
     (`cards::<set>::<fn>` or `rules::<mod>::<fn>`). Expected outcomes come
     strictly from the ruling text and the Comprehensive Rules; other engines
     are never an oracle. Fix localized card or engine bugs inline; for a larger
     divergence, file a bug Task and keep a faithful reproducing witness marked
-    `#[ignore = "MTG-<n>: <reason>"]`.
+    `#[ignore = "<bug task ID>: <reason>"]` (legacy `MTG-<n>` or six lowercase
+    hex digits).
   - **`needs`** — one or more lowercase kebab-case slugs naming missing
     mechanics, subsystems, or cards, reusing slugs from `cr_examples.jsonl` and
     `external_scenarios.jsonl`.
@@ -759,8 +760,7 @@ deduplicated WotC ruling by `(card, ruling_hash)`. Sort rows by
 
 `tests/fixtures/oracle_rulings_none.txt` lists one sorted `<set>.<card>` key
 per line for built cards confirmed to carry zero WotC rulings. Keeping those
-cards outside the JSONL keeps status counts directly comparable across all
-three ledgers.
+cards outside the JSONL keeps status counts directly comparable across ledgers.
 
 The offline guard in `rules_tests` checks JSON schema, date and hash format,
 row ordering, `(card, ruling_hash)` uniqueness, cross-card consistency for
@@ -797,7 +797,7 @@ When adding new cards:
    audit a Rust test for every testable ruling, and verify both
    `oracle_rulings_ledger` and `scripts/rulings_census.py --set <set>` pass.
 
-Query rulings across sets or across all three rules ledgers:
+Query rulings across sets or find a blocker across the rules ledgers:
 
 ```bash
 # Check the entire catalog against live Scryfall rulings, or offline with a local file.
@@ -810,15 +810,69 @@ jq -r 'select(.card=="vow.arm_the_cathars")|[.published_at,.ruling_hash,.status,
 jq -r '[(.card|split(".")[0]), .status] | @tsv' \
   managym/tests/fixtures/oracle_rulings.jsonl | sort | uniq -c
 
-# Find every row blocked on one mechanic across all three rules ledgers.
-jq -r 'select(.needs|index("multi-blocking")?)|(.rule // .card)' \
-  managym/tests/fixtures/{cr_examples,external_scenarios,oracle_rulings}.jsonl
+# Find every row blocked on one mechanic across the rules ledgers.
+jq -r 'select(.needs|index("multi-blocking")?)|(.url // .rule // .card)' \
+  managym/tests/fixtures/{cr_examples,external_scenarios,oracle_rulings,judge_qa}.jsonl
 ```
 
 The ledger covers card-attached WotC rulings for `catalog()` deck-entry cards.
 Meld-result rulings already appear on their deck-entry component cards; tokens,
 emblems, Scryfall non-WotC editorial notes, and general non-card release-note
 mechanic essays sit outside this ledger.
+
+### Judge rules Q&A ledger
+
+The ledger covers English Cranial Insertion columns from January 2021 through
+the July 2025 hiatus. Verify each interaction against current Oracle text and
+the Comprehensive Rules effective November 6, 2026.
+[Judge Q&A ledger](tests/fixtures/judge_qa.jsonl) ·
+[Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt) ·
+[Cranial Insertion](https://www.cranial-insertion.com/)
+
+The census uses card links in the prompt and quiz choices. All linked nonbasic
+cards must be catalogued, and at least one must belong to a closed set in
+`SETS` (`fdn`, `tla`, `fra`, `hob`). Selected `QUIZ_COLUMNS` waive the
+closed-set requirement and can include cardless questions. The two
+`FOUNDATIONS_COLUMNS` (4314 and 4318) qualify in full. Record any unbuilt
+card or mechanic the interaction requires, including cards named without links.
+
+Each row has a unique question permalink (`url`), publication `date`,
+one-line `summary`, and current CR subrule (`rule`). Sort by numeric rule,
+then URL. An out-of-scope question governed solely by tournament policy can
+omit the rule and sorts first. The rules ledgers share these coverage statuses.
+
+- `tested` names a Rust witness as `rules::<module>::<test>` or
+  `cards::<set>::<test>`. Fix divergences or tag a reproducing witness with
+  `#[ignore = "<bug task ID>: <reason>"]`.
+- `needs` lists missing mechanics or cards as lowercase kebab-case slugs.
+  The report counts these questions as blocked.
+- `out-of-scope` gives the `reason`, such as multiplayer or tournament policy.
+
+Record CR numbers printed in the answer under `cites`. Use `disagreement`
+for an answer that was wrong when published, or `superseded` to name a later
+rules or Oracle change. Both apply alongside the coverage status. For example,
+the Bear Cub witness tests damage assignment under CR 510.1c, and its
+`superseded` note records when Foundations removed blocker ordering.
+[Bear Cub question](https://www.cranial-insertion.com/article/4302#q5)
+
+From the repository root, run the offline guard to check the ledger and its
+test references. To audit archive completeness, fetch once into
+`.cache/judge_qa/`. The fetcher reuses cached files and spaces requests by
+1.5 seconds by default. After changing scope, use `mine` to list candidates
+and `check` to identify missing rows, stale rows, and newly catalogued cards.
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(judge_qa_ledger)' --test-threads 2
+uv run --no-project python scripts/judge_qa_census.py fetch
+uv run --no-project python scripts/judge_qa_census.py mine
+uv run --no-project python scripts/judge_qa_census.py check
+```
+
+The census found 50 qualifying questions across 236 columns (4,307 questions).
+45 are tested, 3 are blocked, and 2 are out of scope. One tested answer is
+superseded. There are no disagreements, ignored divergences, or missing or
+stale rows.
 
 ### Ability coverage fuzzing
 

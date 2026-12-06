@@ -62,20 +62,25 @@ def inventory(tmp_path):
 
     write(
         "managym/cards/tests/cards/abc.rs",
-        '#[test]\n#[ignore = "MTG-123: known gap"]\nfn is_a_spell() {}\n',
+        "#[test]\nfn is_a_spell() {}\n",
     )
     return write, write_ledger, check, bolt, other
 
 
+@pytest.mark.parametrize("bug_id", ["MTG-123", "12ab34"])
 def test_reprints_join_to_earliest_wotc_ruling_and_share_classification(
-    inventory, capsys
+    inventory, capsys, bug_id
 ):
-    _, write_ledger, check, bolt, other = inventory
+    write, write_ledger, check, bolt, other = inventory
+    write(
+        "managym/cards/tests/cards/abc.rs",
+        f'#[test]\n#[ignore = "{bug_id}: known gap"]\nfn is_a_spell() {{}}\n',
+    )
     write_ledger(bolt)
     assert not check("abc", dump=True)
     output = capsys.readouterr()
     assert json.loads(output.out) == {**other, "comment": "It's a spell."}
-    assert "1 tested (1 ignored MTG-)" in output.err
+    assert "1 tested (1 ignored)" in output.err
     assert "missing rulings: 1" in output.err
     assert "missing zero-ruling cards: 0" in output.err
 

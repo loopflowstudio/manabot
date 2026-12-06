@@ -27,7 +27,7 @@ NONE = FIXTURES / "oracle_rulings_none.txt"
 BULK_URL = "https://api.scryfall.com/bulk-data/rulings"
 QUOTES = str.maketrans("’‘“”", "''\"\"")
 TICKETED_TEST = re.compile(
-    r'^#\[ignore = "MTG-\d+: [^\n]+"\]\n'
+    r'^#\[ignore = "(?:MTG-[0-9]+|[0-9a-f]{6}): [^\n]+"\]\n'
     r"(?:^#\[[^\n]+\]\n)*^(?:pub )?fn (\w+)\(",
     re.M,
 )
@@ -203,7 +203,7 @@ def check(
     )
     print(
         f"ledger rows: {statuses['tested']} tested "
-        f"({sum(test in ignored for test in tested_rows)} ignored MTG-), "
+        f"({sum(test in ignored for test in tested_rows)} ignored), "
         f"{statuses['needs']} needs, {statuses['out-of-scope']} out-of-scope",
         file=report,
     )

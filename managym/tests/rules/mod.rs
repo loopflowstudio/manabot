@@ -36,6 +36,7 @@ pub mod decklist_disclosure;
 pub mod engine_events;
 pub mod event_observations;
 mod external_scenarios_ledger;
+mod judge_qa_ledger;
 mod ledger_guard;
 mod oracle_rulings_ledger;
 pub mod presentation_events;

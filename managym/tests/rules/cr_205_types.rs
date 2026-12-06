@@ -49,12 +49,21 @@ fn cr_205_3e_choose_one_actual_creature_type() {
             }
         }
     }
-    for name in ["Merfolk Wizard", "artifact", "opponent", "Swamp", "truck"] {
+    for name in [
+        "Merfolk Wizard",
+        "artifact",
+        "opponent",
+        "Swamp",
+        "truck",
+        "Food",
+        "Shrine",
+        "Vehicle",
+    ] {
         assert!(!choices
             .iter()
             .any(|choice| choice.eq_ignore_ascii_case(name)));
     }
-    for name in ["Merfolk", "Wizard"] {
+    for name in ["Merfolk", "Wizard", "Construct"] {
         assert!(choices.iter().any(|choice| choice == name));
         let mut branch = s.clone();
         choose_entry_value(&mut branch, name);
