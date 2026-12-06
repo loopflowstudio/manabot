@@ -6593,6 +6593,52 @@ fn desert_were_worm_triggers_on_first_12_power_attack_only() {
 }
 
 #[test]
+fn desert_were_worm_counts_power_before_attack_triggers_resolve() {
+    use crate::support::{
+        game::{clear_summoning_sickness, set_counters},
+        inspect::tapped,
+        play::attack_with_group,
+    };
+
+    for starting_power in [11, 12] {
+        let mut s = five_color_setup(&["Desert Were-Worm", "Wargling"]);
+        for _ in 0..4 {
+            s.force_permanent_on_battlefield(0, "Mountain");
+        }
+        let worm = s.force_permanent_on_battlefield(0, "Desert Were-Worm");
+        let wargling = s.force_permanent_on_battlefield(0, "Wargling");
+        set_counters(
+            &mut s,
+            wargling,
+            CounterKind::PlusOnePlusOne,
+            starting_power - 10,
+        );
+        for id in [worm, wargling] {
+            clear_summoning_sickness(&mut s, id);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[worm, wargling]);
+        pass_until(&mut s, ActionSpaceKind::Priority);
+        let qualifies = starting_power == 12;
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            1 + usize::from(qualifies)
+        );
+        settle(&mut s);
+
+        let total_power =
+            s.game().characteristics(worm).pt().0 + s.game().characteristics(wargling).pt().0;
+        assert_eq!(total_power, starting_power + 1);
+        assert_eq!(
+            s.game().state.turn.additional_combats.len(),
+            usize::from(qualifies)
+        );
+        assert_eq!(tapped(&s, wargling), !qualifies);
+    }
+}
+
+#[test]
 fn gollum_parity_counts_x_on_the_stack_and_spends_each_mode_once() {
     use crate::support::{
         game::force_new_card_in_hand,
@@ -7371,108 +7417,117 @@ fn desolation_prowler_and_dreaded_bat_cloud() {
     assert!(castable(&mut s, bat), "a creature died this turn");
 }
 
-/// Ferocious attack triggers check only as the creature attacks: they
-/// resolve after the big creature leaves. Nasty Little Rabbit's
-/// intervening "if" checks again and does nothing.
 #[test]
-fn ferocious_attack_triggers_survive_losing_the_big_creature_but_the_rabbit_does_not() {
+fn nasty_little_rabbit_checks_power_at_trigger_and_resolution() {
+    use crate::support::{game::set_counters, inspect::counters};
+
+    for (at_trigger, at_resolution) in [(false, true), (true, false), (true, true)] {
+        let mut s = five_color_setup(&["Nasty Little Rabbit", "Gray Ogre"]);
+        let rabbit = s.force_permanent_on_battlefield(0, "Nasty Little Rabbit");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        set_counters(
+            &mut s,
+            ogre,
+            CounterKind::PlusOnePlusOne,
+            2 * i32::from(at_trigger),
+        );
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        assert_eq!(s.game().state.stack_objects.len(), usize::from(at_trigger));
+        set_counters(
+            &mut s,
+            ogre,
+            CounterKind::PlusOnePlusOne,
+            2 * i32::from(at_resolution),
+        );
+        settle(&mut s);
+        assert_eq!(counters(&s, rabbit), i32::from(at_trigger && at_resolution));
+    }
+}
+
+#[test]
+fn ferocious_warg_triggers_check_power_only_at_declaration() {
     use crate::support::{
-        game::{clear_summoning_sickness, move_card, set_counters},
-        inspect::{card_of, counters, hand},
+        game::{clear_summoning_sickness, set_counters},
+        inspect::hand,
         play::attack_with_group,
     };
-    use managym::state::zone::ZoneType;
-    for remove in [false, true] {
+    for ferocious in [false, true] {
         let mut s = five_color_setup(&[
-            "Nasty Little Rabbit",
             "Nighthowl Pursuer",
             "Ravening Warg",
             "The Chief Warg",
             "Gray Ogre",
         ]);
-        let rabbit = s.force_permanent_on_battlefield(0, "Nasty Little Rabbit");
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
-        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-        assert_eq!(s.game().state.stack_objects.len(), 1, "the Rabbit triggers");
-        if remove {
-            let card = card_of(&s, ogre);
-            move_card(&mut s, card, ZoneType::Hand);
-        }
-        settle(&mut s);
-        assert_eq!(counters(&s, rabbit), i32::from(!remove));
-    }
-
-    let mut s = five_color_setup(&[
-        "Nighthowl Pursuer",
-        "Ravening Warg",
-        "The Chief Warg",
-        "Gray Ogre",
-    ]);
-    let pursuer = s.force_permanent_on_battlefield(0, "Nighthowl Pursuer");
-    let warg = s.force_permanent_on_battlefield(0, "Ravening Warg");
-    s.force_permanent_on_battlefield(0, "The Chief Warg");
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
-    for id in [pursuer, warg] {
-        clear_summoning_sickness(&mut s, id);
-    }
-    let life = s.game().state.players[0].life;
-    let cards = hand(&s, 0).len();
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    s.advance_until(
-        |sc| sc.action_space().kind == ActionSpaceKind::DeclareAttacker,
-        "declare attackers".into(),
-    );
-    attack_with_group(&mut s, &[pursuer, warg]);
-    let card = card_of(&s, ogre);
-    move_card(&mut s, card, ZoneType::Hand);
-    settle(&mut s);
-    assert_eq!(s.game().characteristics(pursuer).pt(), (3, 3));
-    // Ravening Warg gains 2; The Chief Warg draws and loses 1, once.
-    s.assert_life(0, life + 2 - 1);
-    assert_eq!(
-        hand(&s, 0).len(),
-        cards + 1 + 1,
-        "the Chief Warg's draw and the Ogre"
-    );
-}
-
-/// Wargling and Wilderland Scrounger grow the whole team on a ferocious
-/// attack, and do nothing without a power-4 creature.
-#[test]
-fn wargling_and_wilderland_scrounger_grow_the_team() {
-    use crate::support::{
-        game::{clear_summoning_sickness, set_counters},
-        inspect::{counters, keywords},
-        play::attack_with_group,
-    };
-    for ferocious in [false, true] {
-        let mut s = five_color_setup(&["Wargling", "Wilderland Scrounger", "Gray Ogre"]);
-        let wargling = s.force_permanent_on_battlefield(0, "Wargling");
-        let scrounger = s.force_permanent_on_battlefield(0, "Wilderland Scrounger");
+        let pursuer = s.force_permanent_on_battlefield(0, "Nighthowl Pursuer");
+        let warg = s.force_permanent_on_battlefield(0, "Ravening Warg");
+        s.force_permanent_on_battlefield(0, "The Chief Warg");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         if ferocious {
             set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
         }
-        for id in [wargling, scrounger] {
+        for id in [pursuer, warg] {
             clear_summoning_sickness(&mut s, id);
         }
+        let life = s.life(0);
+        let cards = hand(&s, 0).len();
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        s.advance_until(
-            |sc| sc.action_space().kind == ActionSpaceKind::DeclareAttacker,
-            "declare attackers".into(),
-        );
-        attack_with_group(&mut s, &[wargling, scrounger]);
-        settle(&mut s);
-        let grown = i32::from(ferocious);
-        assert_eq!(counters(&s, scrounger), grown);
-        assert_eq!(counters(&s, wargling), grown);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[pursuer, warg]);
+        pass_until(&mut s, ActionSpaceKind::Priority);
         assert_eq!(
-            s.game().characteristics(wargling).pt(),
-            (2 + 2 * grown, 2 + grown)
+            s.game().state.stack_objects.len(),
+            if ferocious { 3 } else { 0 }
         );
-        assert_eq!(keywords(&s, ogre).has(Keyword::Trample), ferocious);
+
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 0);
+        settle(&mut s);
+        let pt = if ferocious { (3, 3) } else { (1, 1) };
+        assert_eq!(s.game().characteristics(pursuer).pt(), pt);
+        s.assert_life(0, life + i32::from(ferocious)); // Ravening gains 2, Chief loses 1.
+        assert_eq!(hand(&s, 0).len(), cards + usize::from(ferocious));
+    }
+}
+
+#[test]
+fn wargling_and_wilderland_scrounger_check_power_only_at_declaration() {
+    use crate::support::{
+        game::{clear_summoning_sickness, set_counters},
+        inspect::{counters, keywords},
+        play::attack_with,
+    };
+    // Attack separately so the Scrounger's counters can't satisfy Wargling's check.
+    for name in ["Wargling", "Wilderland Scrounger"] {
+        for ferocious in [false, true] {
+            let mut s = five_color_setup(&[name, "Gray Ogre"]);
+            let wolf = s.force_permanent_on_battlefield(0, name);
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            if ferocious {
+                set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+            }
+            clear_summoning_sickness(&mut s, wolf);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+            attack_with(&mut s, wolf);
+            assert_eq!(
+                s.game().state.stack_objects.len(),
+                usize::from(ferocious),
+                "{name}"
+            );
+
+            set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 0);
+            settle(&mut s);
+            let grows = ferocious && name == "Wilderland Scrounger";
+            let tramples = ferocious && name == "Wargling";
+            assert_eq!(counters(&s, wolf), i32::from(grows), "{name}");
+            assert_eq!(counters(&s, ogre), i32::from(grows), "{name}");
+            assert_eq!(keywords(&s, ogre).has(Keyword::Trample), tramples, "{name}");
+            if name == "Wargling" {
+                assert_eq!(
+                    s.game().characteristics(wolf).pt(),
+                    (2 + i32::from(tramples), 2)
+                );
+            }
+        }
     }
 }
 
@@ -9090,15 +9145,14 @@ fn offers_attack(
     offered
 }
 
-/// Chief Warg's Company attacks only with two other Wolves as attackers
-/// are declared, can always block, stays attacking once declared, and makes
-/// a Wolf each upkeep.
+/// Chief Warg's Company needs two other Wolves on the battlefield to attack,
+/// can always block, stays attacking once declared, and makes a Wolf each upkeep.
 #[test]
 fn chief_wargs_company_attack_restriction_and_upkeep_wolf() {
     use crate::support::{
         game::{clear_summoning_sickness, move_card},
         inspect::{card_of, permanent},
-        play::{attack_with, attack_with_group},
+        play::attack_with,
     };
     use managym::state::zone::ZoneType;
     let wolves = |s: &crate::support::game::Scenario| {
@@ -9135,16 +9189,19 @@ fn chief_wargs_company_attack_restriction_and_upkeep_wolf() {
             "{others}"
         );
         if others == 2 {
-            attack_with_group(&mut attack, &packs);
+            attack_with(&mut attack, warg);
             // Losing the other Wolves after declaration doesn't remove it
-            // from combat (CR 508.1c).
+            // from combat (CR 506.4a).
             for &pack in &packs[1..] {
                 let object = card_of(&attack, pack);
                 move_card(&mut attack, object, ZoneType::Graveyard);
             }
             settle(&mut attack);
+            assert_eq!(wolves(&attack), 1);
             let combat = attack.game().state.combat.as_ref().unwrap();
             assert!(combat.attackers().any(|id| id == warg));
+            attack.advance_to_active_step(0, StepKind::PostcombatMain);
+            attack.assert_life(1, 15);
         }
 
         // It can block whatever the count.
