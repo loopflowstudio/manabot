@@ -1323,7 +1323,9 @@ fn kang_ban_binds_the_granted_turn_not_kang_or_an_intervening_extra_turn() {
             crate::support::play::cast(&mut s, "Hero's Downfall");
             assert!(s.choose_target(managym::state::game_object::Target::Permanent(kang)));
             settle(&mut s);
-            assert!(s.battlefield_permanents_named(0, "Kang the Conqueror").is_empty());
+            assert!(s
+                .battlefield_permanents_named(0, "Kang the Conqueror")
+                .is_empty());
         } else {
             let gambit = force_new_card_in_hand(&mut s, 0, "Alchemist's Gambit");
             s.set_player_mana_pool(0, "4UUR");
@@ -1337,10 +1339,17 @@ fn kang_ban_binds_the_granted_turn_not_kang_or_an_intervening_extra_turn() {
             assert!(can(&s, quick), "the intervening extra turn is unbarred");
         }
         next_main(&mut s);
-        assert_eq!(s.active_player(), 0, "Kang's extra turn, kang_dies={kang_dies}");
+        assert_eq!(
+            s.active_player(),
+            0,
+            "Kang's extra turn, kang_dies={kang_dies}"
+        );
         s.set_player_mana_pool(0, "4R");
         s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(!can(&s, quick), "barred in Kang's turn, kang_dies={kang_dies}");
+        assert!(
+            !can(&s, quick),
+            "barred in Kang's turn, kang_dies={kang_dies}"
+        );
     }
 }
 
@@ -1806,8 +1815,8 @@ fn the_incredible_hulk_dying_while_attacking_still_grants_the_extra_combat() {
         inspect::{permanent, zone_of},
         play::{attack_with, bolt},
     };
-    use managym::state::zone::ZoneType;
     use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
     let mut s = five_color_unfunded_setup(&["Bruce Banner", "Lightning Bolt"]);
     let hulk = hulk(&mut s);
     let object = card_of(&s, hulk);
@@ -2221,7 +2230,9 @@ fn iron_man_drops_an_artifact_from_hand_at_beginning_of_combat() {
     assert_eq!(staffs.len(), 1);
     assert_eq!(
         permanent(&s, staffs[0]).attached_to,
-        Some(managym::state::game_object::AttachmentTarget::Permanent(iron_object)),
+        Some(managym::state::game_object::AttachmentTarget::Permanent(
+            iron_object
+        )),
         "an Equipment dropped by Iron Man enters attached to him"
     );
 }
@@ -2256,6 +2267,72 @@ fn she_hulk_redirects_damage_dealt_to_a_creature_you_control() {
     settle(&mut s);
     assert_eq!(permanent(&s, she_hulk).damage, 3);
     assert_eq!(s.game().state.players[1].life, 17);
+}
+
+/// "Do this only once each turn" counts uses, not offers: declining the first
+/// damage event leaves the redirect available for the second, and after one
+/// use there is no third offer.
+#[test]
+fn she_hulk_decline_does_not_use_up_the_once_each_turn_redirect() {
+    use crate::support::{game::five_color_setup, inspect::permanent, play::cast};
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        flow::zones::TransformCause,
+        state::game_object::Target,
+    };
+
+    let mut s = five_color_setup(&["Jennifer Walters", "Lightning Strike"]);
+    let she_hulk = s.force_permanent_on_battlefield(0, "Jennifer Walters");
+    s.game_mut()
+        .transform_permanent(she_hulk, TransformCause::Instruction);
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        she_hulk,
+        managym::state::effect::Modification::pump(0, 6),
+    );
+    // Strike 1: decline; strike 2: use; strike 3: no offer.
+    for (strike, answer) in [
+        (1, ActionType::DeclineChoice),
+        (2, ActionType::PayCost),
+        (3, ActionType::PayCost),
+    ] {
+        s.set_player_mana_pool(0, "1R");
+        cast(&mut s, "Lightning Strike");
+        assert!(
+            s.choose_target(Target::Permanent(she_hulk)),
+            "strike {strike}: {:?}",
+            s.action_space()
+        );
+        let spend = s
+            .game()
+            .semantic_decision_frame()
+            .unwrap()
+            .offers
+            .iter()
+            .any(|o| o.label.contains("Spend {R}"));
+        if spend {
+            pick_offer(&mut s, "Spend {R}");
+        }
+        let mut asked = false;
+        for _ in 0..8 {
+            if s.choose_target(Target::Player(PlayerId(1))) {
+                continue;
+            }
+            if s.action_space().kind == ActionSpaceKind::PayOrNot {
+                asked = true;
+                assert!(s.take_action_by_type(answer), "strike {strike}");
+                break;
+            }
+            if s.game().state.stack_objects.is_empty() {
+                break;
+            }
+            s.pass_priority();
+        }
+        settle(&mut s);
+        assert_eq!(asked, strike != 3, "strike {strike}");
+    }
+    assert_eq!(permanent(&s, she_hulk).damage, 9);
+    assert_eq!(s.game().state.players[1].life, 17, "exactly one redirect");
 }
 
 /// Each simple power-up pays its printed cost less the mana cost on the turn
