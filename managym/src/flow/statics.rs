@@ -73,6 +73,15 @@ impl Asker<'_> {
         source.map_or(Self::SourceNotKept, Self::Source)
     }
 
+    /// The linked ability whose exiled cards this asker names (CR 607.2a).
+    pub(super) fn linked_source(self, game: &Game) -> Option<LinkedAbilitySource> {
+        match self {
+            Self::Linked(linked) => Some(linked),
+            Self::Frame(frame) => game.linked_ability_source(frame),
+            other => other.object().map(|object| game.linked_to_printed(object)),
+        }
+    }
+
     fn object(self) -> Option<ObjectId> {
         match self {
             Self::Source(object) | Self::Entering(object, _) => Some(object),

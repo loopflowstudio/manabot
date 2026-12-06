@@ -193,7 +193,7 @@ impl<'a> ReferenceCensus<'a> {
         match target {
             Target::Player(_) | Target::StackAbility(_) => {}
             Target::Permanent(id) => self.mark_permanent(id),
-            Target::StackSpell(object) | Target::GraveyardCard(object) => {
+            Target::StackSpell(object) | Target::GraveyardCard(object) | Target::ExiledCard(object) => {
                 self.mark_object(object);
             }
         }
@@ -3076,7 +3076,10 @@ impl Game {
                 Target::GraveyardCard(object) => self
                     .zone_card_bucket(object, Some(ZoneType::Graveyard))
                     .map(|bucket| (SubjectBucket::Card(bucket), object)),
-                Target::Player(_) | Target::StackSpell(_) | Target::StackAbility(_) => None,
+                Target::Player(_)
+                | Target::StackSpell(_)
+                | Target::StackAbility(_)
+                | Target::ExiledCard(_) => None,
             })
             .collect();
         let Some(rep_of) = self.find_interchangeable_reps(buckets.len(), |i| {

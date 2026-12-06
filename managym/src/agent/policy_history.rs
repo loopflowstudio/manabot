@@ -113,7 +113,7 @@ fn target_reference(game: &Game, target: Target) -> HistoryReference {
             .stack_ability_source(id)
             .map(|object_id| object_reference(game, object_id))
             .unwrap_or(HistoryReference::Unavailable),
-        Target::GraveyardCard(object) => object_reference(game, object),
+        Target::GraveyardCard(object) | Target::ExiledCard(object) => object_reference(game, object),
         Target::Permanent(id) => game
             .permanent_object(id)
             .map(|exact| object_reference(game, exact))

@@ -1673,7 +1673,7 @@ impl Game {
                 |_| types_mask(&self.layer_view(id).types),
                 |lki| types_mask(&lki.battlefield.types),
             ),
-            Target::GraveyardCard(object) => self
+            Target::GraveyardCard(object) | Target::ExiledCard(object) => self
                 .state
                 .object(object)
                 .ok()
@@ -1691,6 +1691,10 @@ impl Game {
             Target::GraveyardCard(object) => {
                 self.state.card_of(object).is_some()
                     && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
+            }
+            Target::ExiledCard(object) => {
+                self.state.card_of(object).is_some()
+                    && self.state.zones.zone_of(object) == Some(ZoneType::Exile)
             }
             Target::StackSpell(_) | Target::StackAbility(_) => {
                 self.stack_index_of(target).is_some()
@@ -5039,7 +5043,7 @@ impl Game {
     pub(crate) fn target_object(&self, target: Target) -> Option<ObjectId> {
         match target {
             Target::Permanent(id) => self.permanent_object(id),
-            Target::GraveyardCard(object) => Some(object),
+            Target::GraveyardCard(object) | Target::ExiledCard(object) => Some(object),
             Target::StackSpell(object_id) => self.state.live(object_id),
             Target::Player(_) | Target::StackAbility(_) => None,
         }
@@ -5261,6 +5265,20 @@ impl Game {
                                 || self.object_matches_predicate(object, predicate, asker)
                         })
             }
+            // Face-down exile is hidden information, never a public target.
+            Target::ExiledCard(object) => {
+                spec.exiled_with_source
+                    && self.state.card_of(object).is_some()
+                    && self.state.zones.zone_of(object) == Some(ZoneType::Exile)
+                    && !self.is_face_down_in_exile(object)
+                    && asker
+                        .linked_source(self)
+                        .is_some_and(|linked| self.exiled_with(linked, object))
+                    && spec.exile_predicates().any(|predicate| {
+                        predicate.is_default()
+                            || self.object_matches_predicate(object, predicate, asker)
+                    })
+            }
         }
     }
 
@@ -5271,7 +5289,8 @@ impl Game {
         targeting: TargetingSource,
         x: i32,
     ) -> impl Iterator<Item = Target> + 'a {
-        self.target_candidates(&requirement.spec, targeting.controller)
+        let linked = self.linked_to_printed(source.object());
+        self.target_candidates(&requirement.spec, targeting.controller, Some(linked))
             .filter(self.target_clause_filter(
                 requirement,
                 targeting,
@@ -5332,7 +5351,10 @@ impl Game {
             }
             if let Some(max) = &requirement.max_mana_value {
                 let mana_value = match target {
-                    Target::Permanent(_) | Target::StackSpell(_) | Target::GraveyardCard(_) => {
+                    Target::Permanent(_)
+                    | Target::StackSpell(_)
+                    | Target::GraveyardCard(_)
+                    | Target::ExiledCard(_) => {
                         self.target_mana_value(target)
                     }
                     Target::Player(_) | Target::StackAbility(_) => return false,
@@ -5350,6 +5372,7 @@ impl Game {
     fn target_is_source(&self, target: Target, source: AbilitySource) -> bool {
         match target {
             Target::Permanent(id) => self.permanent_object(id) == Some(source.object()),
+            Target::ExiledCard(card) => card == source.object(),
             Target::GraveyardCard(card) => {
                 card == source.object()
                     || source.reference().is_some_and(|object| {

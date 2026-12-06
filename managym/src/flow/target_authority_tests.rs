@@ -333,7 +333,7 @@ fn single_target_graveyard_branch_admits_nothing() {
         single_target: true,
         ..graveyard
     };
-    assert!(game.target_candidates(&spec, you).next().is_none());
+    assert!(game.target_candidates(&spec, you, None).next().is_none());
     assert!(game.legal_targets_for_spec(&spec, you).is_empty());
     assert!(!game.test_target_is_legal(target, &spec, you));
 }

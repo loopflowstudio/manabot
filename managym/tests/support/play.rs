@@ -155,7 +155,7 @@ impl Scenario {
         let direct = |action: &Action| matches!(action, Action::ChooseTarget { target: t, .. } if *t == target);
         let alias_object = match target {
             Target::Permanent(id) => self.game.state.permanents[id].as_ref().map(|p| p.object),
-            Target::GraveyardCard(obj) => Some(obj),
+            Target::GraveyardCard(obj) | Target::ExiledCard(obj) => Some(obj),
             _ => None,
         };
         let index = match alias_object {

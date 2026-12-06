@@ -9676,6 +9676,55 @@ fn the_darkness_crystal_exiles_opposing_creatures_gains_life_and_reanimates() {
     assert_eq!(counters_of(&s, back, CounterKind::PlusOnePlusOne), 2);
 }
 
+/// With nothing exiled with it there is no legal target, so The Darkness
+/// Crystal cannot be activated (CR 602.2b, 601.2c).
+#[test]
+fn the_darkness_crystal_cannot_activate_without_an_exiled_creature() {
+    let mut s = five_color_setup(&["The Darkness Crystal"]);
+    let crystal = s.force_permanent_on_battlefield(0, "The Darkness Crystal");
+    clear_summoning_sickness(&mut s, crystal);
+    s.set_player_mana_pool(0, "4BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!crate::support::inspect::can_activate(&s, crystal));
+}
+
+/// The activation targets one exiled creature card; the rest stay exiled.
+#[test]
+fn the_darkness_crystal_targets_one_of_several_exiled_creatures() {
+    use managym::state::game_object::Target;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "The Darkness Crystal",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Day of Judgment",
+    ]);
+    let crystal = s.force_permanent_on_battlefield(0, "The Darkness Crystal");
+    clear_summoning_sickness(&mut s, crystal);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre = card_of(&s, ogre);
+    let bears = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let bears = card_of(&s, bears);
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, bears), Some(ZoneType::Exile));
+
+    s.set_player_mana_pool(0, "4BB");
+    activate(&mut s, crystal, 0);
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert_eq!(offered.len(), 2, "{offered:?}");
+    assert!(offered.iter().all(|t| matches!(t, Target::ExiledCard(_))));
+    let pick = Target::ExiledCard(crate::support::inspect::now(&s, bears));
+    assert!(s.choose_target(pick));
+    settle(&mut s);
+    resolve_everything(&mut s);
+    assert!(permanent_of(&s, bears).is_some());
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+}
+
 /// The Wind Crystal doubles the life The Darkness Crystal's replacement gains.
 #[test]
 fn the_wind_crystal_doubles_the_darkness_crystal_life_gain() {

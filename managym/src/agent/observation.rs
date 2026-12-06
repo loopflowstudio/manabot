@@ -1265,7 +1265,7 @@ impl crate::flow::game::PendingChoice {
                 ..
             } => match parent.chosen().get(slots[*next])? {
                 Target::Permanent(id) => game.permanent_object(*id),
-                Target::StackSpell(object) | Target::GraveyardCard(object) => Some(*object),
+                Target::StackSpell(object) | Target::GraveyardCard(object) | Target::ExiledCard(object) => Some(*object),
                 Target::Player(_) | Target::StackAbility(_) => None,
             },
             Self::ActivatedTarget(targeting) => game.activation_object(targeting.source),
@@ -2389,7 +2389,7 @@ impl Observation {
                     card_id: None,
                 })
             }
-            Target::GraveyardCard(object) => Some(StackTargetData {
+            Target::GraveyardCard(object) | Target::ExiledCard(object) => Some(StackTargetData {
                 kind: StackTargetKindData::Card,
                 player_id: None,
                 permanent_id: None,
@@ -2900,7 +2900,8 @@ impl Observation {
                     .as_ref()
                     .map(|perm| vec![perm.id])
                     .unwrap_or_default(),
-                crate::state::target::Target::GraveyardCard(object) => {
+                crate::state::target::Target::GraveyardCard(object)
+                | crate::state::target::Target::ExiledCard(object) => {
                     vec![game.state[object].id]
                 }
                 crate::state::target::Target::StackSpell(object_id) => {

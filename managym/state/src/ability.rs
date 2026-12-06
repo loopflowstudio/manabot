@@ -3860,6 +3860,10 @@ pub struct TargetSpec {
     /// Require a stack object with exactly one target.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub single_target: bool,
+    /// Admit only exile cards exiled with the targeting ability's source
+    /// (CR 607.2a); the exile branch of `objects` carries their predicate.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub exiled_with_source: bool,
 }
 
 impl From<ObjectClause> for TargetSpec {
@@ -3918,6 +3922,21 @@ impl TargetSpec {
 
     pub fn graveyard_card_opponent_owns(predicate: CardPredicate) -> Self {
         ObjectClause::graveyard_card_by(Actor::Opponent, predicate).into()
+    }
+
+    /// "Target card exiled with this permanent" (CR 607.2a).
+    pub fn exiled_with_source(predicate: CardPredicate) -> Self {
+        Self {
+            objects: ObjectClause::new(ZoneSet::single(ZoneType::Exile), predicate),
+            exiled_with_source: true,
+            ..Self::default()
+        }
+    }
+
+    pub fn exile_predicates(&self) -> impl Iterator<Item = &CardPredicate> {
+        self.object_clause(ZoneType::Exile)
+            .into_iter()
+            .flat_map(|clause| clause.branches_in(ZoneType::Exile).map(|b| &b.predicate))
     }
 
     pub fn player() -> Self {

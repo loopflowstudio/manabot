@@ -566,6 +566,8 @@ pub enum Target {
     /// An activated or triggered ability on the stack, by its stack object id.
     StackAbility(PublicId),
     GraveyardCard(#[serde(serialize_with = "exact")] ObjectId),
+    /// A card in exile, linked to the targeting ability's source (CR 607.2a).
+    ExiledCard(#[serde(serialize_with = "exact")] ObjectId),
 }
 
 // Typed index wrappers — prevent accidental cross-collection indexing.

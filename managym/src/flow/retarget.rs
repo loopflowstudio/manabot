@@ -129,7 +129,11 @@ impl Game {
                 requirements
                     .get(stacked.target_clause(slot))
                     .map_or_else(Vec::new, |requirement| {
-                        self.target_candidates(&requirement.spec, controller)
+                        self.target_candidates(
+                            &requirement.spec,
+                            controller,
+                            Some(self.linked_to_printed(source.object())),
+                        )
                             .filter(|&target| {
                                 target != *current
                                     && Some(target) != live

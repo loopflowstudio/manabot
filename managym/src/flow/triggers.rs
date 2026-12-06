@@ -817,7 +817,7 @@ impl Game {
         spec: &TargetSpec,
         controller: PlayerId,
     ) -> Vec<Target> {
-        self.target_candidates(spec, controller)
+        self.target_candidates(spec, controller, None)
             .filter(|&target| self.test_target_is_legal(target, spec, controller))
             .collect()
     }
@@ -828,6 +828,7 @@ impl Game {
         &'a self,
         spec: &'a TargetSpec,
         controller: PlayerId,
+        linked: Option<LinkedAbilitySource>,
     ) -> impl Iterator<Item = Target> + 'a {
         const SEATS: [PlayerId; 2] = [PlayerId(0), PlayerId(1)];
         let players = SEATS
@@ -849,6 +850,11 @@ impl Game {
                     .copied()
             })
             .map(Target::GraveyardCard);
+        let exiled = linked
+            .filter(|_| spec.exiled_with_source)
+            .into_iter()
+            .flat_map(|linked| self.state.exiled_with(linked))
+            .map(Target::ExiledCard);
 
         let spells = spec.accepts_zone(ZoneType::Stack);
         let abilities = spec.accepts_abilities();
@@ -872,7 +878,11 @@ impl Game {
             .flat_map(move |clause| clause.battlefield_seats(controller))
             .flat_map(|seat| self.iter_battlefield_permanents(seat))
             .map(Target::Permanent);
-        players.chain(graveyards).chain(stack).chain(battlefield)
+        players
+            .chain(graveyards)
+            .chain(exiled)
+            .chain(stack)
+            .chain(battlefield)
     }
 
     /// Collect occurrences in order without placing them on the stack.
