@@ -111,14 +111,14 @@ def _job(
     population: Population,
     source: Input,
     environment: Environment,
-    checkpoints: Sequence[CheckpointRecord],
+    checkpoint: CheckpointRecord,
     deals: range,
     opponent: Code | Aligned,
     games: int,
 ) -> EvalJob:
     return EvalJob(
         play_batch=play_batch,
-        checkpoints=tuple(checkpoints),
+        checkpoints=(checkpoint,),
         tournament=Benchmark(
             name=name,
             environment=environment,
@@ -170,14 +170,14 @@ def held_out_jobs(
     targets = {
         run.line: _target(run, default_updates) for run in runs if run.continues is None
     }
-    checkpoints: dict[str, list[CheckpointRecord]] = {}
+    checkpoints: list[tuple[str, CheckpointRecord]] = []
     endpoints: dict[tuple[int, str, int], tuple[str, CheckpointRecord]] = {}
     for run in runs:
         limit = targets.get(run.line, default_updates)
         for checkpoint in run.checkpoints:
             update = checkpoint.at.get("updates", 0)
             if update == limit or (update < limit and update in ladder):
-                checkpoints.setdefault(run.job, []).append(checkpoint)
+                checkpoints.append((run.job, checkpoint))
             if update == limit and run.seed is not None:
                 endpoints[limit, run.launch, run.seed] = (run.job, checkpoint)
     if not checkpoints:
@@ -204,14 +204,15 @@ def held_out_jobs(
                 "card_digest": card_digest,
             },
         )
-        for job, saves in checkpoints.items():
+        for job, checkpoint in checkpoints:
+            update = int(checkpoint.at["updates"])
             jobs.append(
                 _job(
-                    f"{prefix}-native-v4-32-{job}",
+                    f"{prefix}-native-v4-32-{checkpoint.run}-u{update}",
                     population,
                     source,
                     environment,
-                    saves,
+                    checkpoint,
                     BASE_DEALS,
                     heuristic,
                     line_count[job],
@@ -224,7 +225,7 @@ def held_out_jobs(
                     population,
                     source,
                     environment,
-                    (checkpoint,),
+                    checkpoint,
                     EXTRA_DEALS,
                     heuristic,
                     line_count[job],
@@ -249,7 +250,7 @@ def held_out_jobs(
                         population,
                         source,
                         environment,
-                        (checkpoint,),
+                        checkpoint,
                         BASE_DEALS,
                         Aligned(
                             clock="updates",
