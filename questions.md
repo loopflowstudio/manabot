@@ -9,3 +9,15 @@
    - **Chosen:** Default to Scryfall `POST /cards/collection` (75-ID batches, 0.15 s paced, ~5 s total, matching `scripts/cards/arena_ids.py`) alongside `--bulk <default-cards.jsonl.gz>` for offline refreshes.
    - **Passed over:** Downloading the 78 MB `default_cards` bulk archive by default on every run (slower, 13x more bandwidth, lags behind newly spoiled printings).
    - **Reversible:** Adding or switching to a bulk-download fallback is isolated to `scripts/refresh_card_fixture.py`.
+
+# Concept review assumptions (headless, plan stage)
+
+3. **Verifiers split by fact instead of both checking everything:**
+   - **Chosen:** `check_scryfall.problems()` owns printing structure, shell fields and the exception table for every kind; `conformance_tests.rs` owns rules text and keywords for every face and drops its mana, colors, type-line, P/T and loyalty comparisons.
+   - **Passed over:** The earlier plan, which re-implemented `problems()` in Rust (layout, token naming, inset colors, exceptions) so each new layout would be taught twice. Also passed over: porting text and keywords to Python for a single comparer (larger, loses cargo-only feedback).
+   - **Reversible:** Restoring Rust shell comparisons is a self-contained diff in one test file. Note it removes checks from a Rust test the Task brief only said to update.
+
+4. **One Scryfall reader, in `check_scryfall.py`:**
+   - **Chosen:** `printings(ids, bulk)` serves both the refresher and the live check; the live check moves from per-ID GETs to batched `/cards/collection`. The refresher's `USER_AGENT` with a contact email is dropped for the checker's generic one.
+   - **Passed over:** Separate `fetch_collection()`/`load_bulk()`/`registered_printing_ids()` in the refresher beside the checker's `fetch()`/`bulk_printings()`/`build_entries()`.
+   - **Reversible:** Yes. If Scryfall asks automated clients for a contact address, restoring one is a one-line change that a person should choose.
