@@ -60,3 +60,8 @@
 - The locked Etude has no `etude train --smoke`. Its launcher-backed smoke can publish refs. A temporary import-only recipe exercises the canonical local training path on its CPU smoke config without publishing, without a parent, and without unlocking or spending on production jobs.
 - Etude `Series` plots logged keys only. Display the contributing deciles in early (0–2), mid (3–6), and late (7–9) panels and take available-bin means in the written readout, with no new training metrics. Pre-register 55% against each control and relative improvements of 10% in the corresponding contested lens slice and 5% in mid-progress fresh Brier for late restarts.
 - A standalone `etude train` leaves the learner file on disk but does not produce the courier's `out.json`. Production gating deliberately uses the courier's delivered membership rather than local file discovery. The CPU smoke verifies export and lens consumption, and declaration tests supply stored learner membership.
+
+## Implementation pass 5
+
+- Preserve the prior 10% GapRMSE effect size as a 19% GapMSE decrease in the matching late and midgame slices. Use a smaller 10% GapMSE decrease for the new pre-late transfer prediction. It is a prospective choice, not a conversion of fresh Brier or an estimate from a scored run.
+- Combine the two printed marginal errors in quadrature for the requested screen. Shared roots and scoring seeds mean this is not a paired confidence interval or a measure of seed-to-seed variation.
