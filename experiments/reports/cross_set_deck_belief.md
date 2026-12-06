@@ -109,12 +109,25 @@ uv run --extra artifacts python -m experiments.cross_set_deck_belief --smoke
 The two Etude jobs run their optimizer seeds serially inside one allocation
 each (`workers=1`, `threads=1`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`).
 The post-merge launch uses a 1-slot tuck-in on an already packed
-`colab-g4-s8` host.
+`colab-g4-s8` host. Fetch the four corpora, set the experiment's ceiling and
+quote first. `e0-tla` launches and `e0-rotate` queues behind it. With no free
+slot on a running host, `--rent` rents a new eight-slot machine for one job.
 
 ```sh
+uv run --extra artifacts python -m manabot.data fetch \
+  experiments/data/{mtg540,vow,fra}/pools-v1/corpus.json \
+  experiments/data/mtg409/pools-v2/corpus.json
+uv run etude limit set cross_set_deck_belief --max-usd 3
 uv run etude launch experiments/cross_set_deck_belief.py --revision <COMMIT> \
-  --rent colab-g4-s8 --max-usd 3.00
+  --rent colab-g4-s8 --source r2://manabot/jobs --quote
+uv run etude launch experiments/cross_set_deck_belief.py --revision <COMMIT> \
+  --rent colab-g4-s8 --source r2://manabot/jobs
 ```
+
+R2 credentials are in Doppler `manabot/prd`. A launcher database written by a
+newer Etude refuses the locked client; run those commands with
+`uv run --with 'etude-sdk[s3,eval]==<VERSION>' --extra artifacts etude`, at the
+version the refusal names.
 
 Etude retains each milestone checkpoint and writes paired per-pool matrices
 under `out/<target>/{dev,held-out}/`. The `eval/score_rows`,

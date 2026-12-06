@@ -55,9 +55,11 @@ def test_jobs_bundle_the_four_fits_without_multiplying_rental_caps() -> None:
             assert given.key == f"sha256/{entry.sha256}"
     panels = report().ml
     assert panels[0].keys[:2] == (
-        "eval/held_out_nats/flat",
-        "eval/held_out_nats/format",
+        "eval/held_out_nats/tla/flat",
+        "eval/held_out_nats/tla/format",
     )
+    # A rotation fits three targets in one run; their losses never share a chart.
+    assert panels[1].keys[0] == "eval/held_out_nats/fra/format"
 
 
 def test_dev_selection_is_stable_disjoint_and_does_not_read_held_out(

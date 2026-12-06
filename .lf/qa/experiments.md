@@ -13,6 +13,16 @@ Read when the change touches experiment launches or reports (`experiments/`).
   add --detach /private/tmp/<x> HEAD` instead, running `uv run --project
   <checkout>` there, then `cmp` its files with the checkout's. Recompute the
   report's table cells from the fetched CSVs.
+- Offline fit experiments (`experiments/cross_set_deck_belief.py`): run
+  `--smoke` (about 40 s, 1.1 GiB), then both jobs through `etude train` with
+  `ETUDE_HOME` and `ETUDE_TRACK_DIR` under `.runs/` and a `--config` setting
+  `targets`, `smoke`, `device: cpu` and `workers: 1`; draw `etude report
+  --source <track>`. For the real corpora, import the module in a `.runs/`
+  script (`PYTHONPATH=.`), subclass `Config` to 2 steps and one seed, cut both
+  dev rows and `Population.corpus` to 64 train decks (frozen held-out stays
+  unscored), and call `run_fold` with a tracker stub that JSON-dumps every table
+  with `allow_nan=False`. Uncut dev rows alone take over ten minutes a fit on
+  CPU. Peak is 2.3 GiB.
 - Staged experiment launches (`etude launch ... --quote`): run each documented
   command verbatim under `doppler run -p etude -c prd -- doppler run -p manabot
   -c prd --preserve-env=RUNPOD_API_KEY --`; the locked client reads the launcher
@@ -20,9 +30,10 @@ Read when the change touches experiment launches or reports (`experiments/`).
   then refuses or prices; confirm with `etude runs --experiment <name>` that
   nothing launched. `etude report` exits 1 until the experiment has a run.
   With the locked etude-sdk 0.5.1 a quote against `~/.etude` refuses at once
-  with `launcher.sqlite needs etude >= 0.5.3` (2026-12-04); an empty
-  `ETUDE_HOME` under `.runs/` does not help (the quote hung past five
-  minutes). Check presets with `etude check` and the `ValueError` a
+  with `launcher.sqlite needs etude >= 0.5.3`; quote with `uv run --with
+  'etude-sdk[s3,eval]==0.5.3' --extra artifacts etude` instead. Run documented
+  commands verbatim first: `launch` has no `--max-usd` (use `etude limit set`)
+  and a server launch needs `--source`. Check presets with `etude check` and the `ValueError` a
   mismatched `Config(updates=…)` raises instead.
   An experiment-file edit while runs are launched must keep their resume
   identity: for each `etude.launch.client.default().standing(<experiment>)`

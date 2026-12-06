@@ -830,7 +830,7 @@ def publish_phase(
         if name == target and tracker is not None and phase == "held-out":
             tracker.log(
                 {
-                    f"eval/held_out_nats/{arm}": float(
+                    f"eval/held_out_nats/{target}/{arm}": float(
                         np.mean([s.iwae_nll.sum() for s in seeds.values()])
                         / remaining.sum()
                     )
@@ -1164,10 +1164,16 @@ def report() -> Report:
         evals=(),
         perf=(),
         ml=(
-            Series(
-                title="Target held-out IWAE",
-                unit="nats/draw",
-                keys=tuple(f"eval/held_out_nats/{arm}" for arm in arm_names("tla")),
+            *(
+                Series(
+                    title=f"{target.upper()} zero-shot held-out IWAE",
+                    unit="nats/draw",
+                    keys=tuple(
+                        f"eval/held_out_nats/{target}/{arm}"
+                        for arm in arm_names(target)
+                    ),
+                )
+                for target in reversed(SETS)
             ),
             Series(
                 title="Optimizer losses (successive fits)",
