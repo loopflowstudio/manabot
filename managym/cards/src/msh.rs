@@ -1862,7 +1862,7 @@ fn aim_scientists() -> CardDefinition {
             subtypes: vec!["Human".into(), "Scientist".into(), "Villain".into()],
             power: Some(3),
             toughness: Some(3),
-            abilities: vec![Ability::enters(Effect::connive(ObjectSelector::This))],
+            abilities: vec![Ability::enters(vec![Effect::connive(ObjectSelector::This)])],
             activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
                 ManaCost::parse("{2}"),
                 CardPredicate::basic_land(),
@@ -1885,7 +1885,7 @@ fn red_room_recruit() -> CardDefinition {
             subtypes: vec!["Human".into(), "Spy".into(), "Villain".into()],
             power: Some(1),
             toughness: Some(2),
-            abilities: vec![Ability::enters(Effect::connive(ObjectSelector::This))],
+            abilities: vec![Ability::enters(vec![Effect::connive(ObjectSelector::This)])],
             text_box: CONNIVE_REMINDER.into(),
             ..Default::default()
         },
@@ -1908,7 +1908,7 @@ fn madame_masque() -> CardDefinition {
             power: Some(3),
             toughness: Some(2),
             abilities: vec![
-                Ability::enters(Effect::connive(ObjectSelector::This)),
+                Ability::enters(vec![Effect::connive(ObjectSelector::This)]),
                 Ability::on_second_draw(vec![Effect::create_tokens("token.villain", 1)]),
             ],
             text_box: format!("When Madame Masque enters, she connives. {CONNIVE_THIS}\nWhenever you draw your second card each turn, create a 2/1 black Villain creature token with menace. (It can't be blocked except by two or more creatures.)").into(),
@@ -1934,7 +1934,7 @@ fn kang_temporal_tyrant() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                     intervening_if: None,
-                    program: Effect::connive(ObjectSelector::This).into(),
+                    program: vec![Effect::connive(ObjectSelector::This)].into(),
                 },
                 Ability::on_second_draw(vec![
                     Effect::LoseLife { player: PlayerSelector::EachOpponent, amount: 1.into() },
@@ -1967,7 +1967,7 @@ fn tricksters_stratagem() -> CardDefinition {
                 ),
                 up_to_one(
                     TargetSpec::creature_you_control(),
-                    Effect::connive(ObjectSelector::Target(TargetSpec::creature_you_control())),
+                    vec![Effect::connive(ObjectSelector::Target(TargetSpec::creature_you_control()))],
                 ),
             ],
             text_box: "The owner of target creature an opponent controls puts it into their library second from the top or on the bottom. Then up to one target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)".into(),
@@ -2002,7 +2002,7 @@ fn modok() -> CardDefinition {
                     own_turn_only: true,
                     ..Default::default()
                 },
-                effects: Effect::connive(ObjectSelector::This),
+                effects: vec![Effect::connive(ObjectSelector::This)],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -2032,7 +2032,7 @@ fn baron_strucker() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::another_you_control(CardPredicate::subtype("Villain")),
                 vec![Effect::MayOnceEachTurn {
-                    effects: Effect::connive(ObjectSelector::Triggering),
+                    effects: vec![Effect::connive(ObjectSelector::Triggering)],
                 }],
             )],
             text_box: "Villain spells you cast cost {1} less to cast.\nWhenever another Villain you control enters, you may have it connive. Do this only once each turn. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)".into(),
@@ -2067,7 +2067,7 @@ fn leader_super_genius() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(managym_state::ability::TurnStep::Combat, Actor::You),
                 intervening_if: None,
-                program: Effect::connive(ObjectSelector::Target(TargetSpec::creature_you_control())).into(),
+                program: vec![Effect::connive(ObjectSelector::Target(TargetSpec::creature_you_control()))].into(),
             }],
             text_box: "If a creature you control would connive, instead you draw a card, then that creature connives.\nAt the beginning of combat on your turn, target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)".into(),
             ..Default::default()
@@ -2102,9 +2102,9 @@ fn villainous_hideout() -> CardDefinition {
                     restrictions: ActivationRestrictions::sorcery(),
                     effects: vec![on_target(
                         TargetSpec::permanent_you_control(villain()),
-                        Effect::connive(ObjectSelector::Target(
+                        vec![Effect::connive(ObjectSelector::Target(
                             TargetSpec::permanent_you_control(villain()),
-                        )),
+                        ))],
                     )],
                     ..Default::default()
                 },
@@ -2157,7 +2157,7 @@ fn swordsman_sharp_scoundrel() -> CardDefinition {
                         Per::Object,
                     ),
                     intervening_if: None,
-                    program: Effect::connive(ObjectSelector::Triggering).into(),
+                    program: vec![Effect::connive(ObjectSelector::Triggering)].into(),
                 },
             ],
             text_box: "Whenever another Villain you control enters, attach up to one target Equipment you control to target creature you control.\nWhenever an equipped creature you control attacks, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)".into(),

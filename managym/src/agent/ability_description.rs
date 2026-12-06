@@ -505,10 +505,10 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             attached_controller,
         } => {
             let whose = match whose {
-                _ if *attached_controller => "enchanted creature's controller's",
-                Actor::You => "your",
-                Actor::Opponent => "each opponent's",
-                Actor::AnyPlayer => "each player's",
+                _ if *attached_controller => format!("{attached}'s controller's"),
+                Actor::You => "your".into(),
+                Actor::Opponent => "each opponent's".into(),
+                Actor::AnyPlayer => "each player's".into(),
             };
             let step = match step {
                 TurnStep::Upkeep => "upkeep",

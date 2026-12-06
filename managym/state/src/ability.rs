@@ -5327,8 +5327,8 @@ impl Effect {
     /// instructions resolve in one frame, so no player gets priority between
     /// them and the counter follows the card actually discarded, even when a
     /// replacement sent it to exile instead.
-    pub fn connive(what: ObjectSelector) -> Vec<Self> {
-        vec![Self::Connive { what }]
+    pub fn connive(what: ObjectSelector) -> Self {
+        Self::Connive { what }
     }
 
     /// What a creature does when it connives and nothing replaces that:
