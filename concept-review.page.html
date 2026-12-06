@@ -1,143 +1,65 @@
-<h1>Concept review: Oracle rulings ledger, HOB and FIN 1–3</h1>
+<h1>Concept review: Oracle rulings ledger, HOB and FIN 1–3 (built)</h1>
 
 <p>
-  Area: the card-attached Oracle rulings ledger (<code>oracle_rulings.jsonl</code>, <code>oracle_rulings_none.txt</code>,
-  the <code>CLOSED_SETS</code> gate, <code>scripts/rulings_census.py</code>) as it is used by one closure Task (this one)
-  running beside four FIN card-batch Tasks, one of which (MTG-714) is building right now. This is a plan review:
-  the branch holds no code yet. <code>plan.md</code> has no <code>## Review targets</code>, so there is nothing to mark.
+  Area: the card-attached Oracle rulings ledger and its <code>CLOSED_SETS</code> gate, as closed by this branch for
+  HOB (553 rulings) and built FIN (615), run by one closure Task beside four FIN card-batch Tasks. Built review at
+  <code data-no-check>ba4a2f1603</code>. Live census (snapshot 2026-12-06T10:00:32Z, four sets): 2153 tested, 1 ignored, 33 needs,
+  47 out-of-scope, 0 missing, 0 stale. <code>plan.md</code> had no <code>## Review targets</code>; this pass adds them.
 </p>
 
 <h2>Domain vs code concepts</h2>
-
 <table>
   <thead><tr><th>Domain concept</th><th>In code</th><th>Verdict</th></tr></thead>
   <tbody>
-    <tr>
-      <td>A WotC ruling (text → one classification)</td>
-      <td>Repeated on every <code>(card, ruling_hash)</code> row; a guard in Rust and a second in Python assert the copies agree</td>
-      <td>Split. Named Task 81d2a5 sits on this type. See finding 2.</td>
-    </tr>
-    <tr>
-      <td>A card carries a ruling</td>
-      <td><code>(card, published_at, ruling_hash)</code> row key</td>
-      <td>Match.</td>
-    </tr>
-    <tr>
-      <td>A closed set</td>
-      <td>Gate: every <em>built</em> card printed in the set is in the ledger, and the row count equals a pin. Docs: “when a set's census closes”.</td>
-      <td><strong>The plan uses a third meaning</strong> (“every target card is built”). See finding 1.</td>
-    </tr>
-    <tr>
-      <td>Who audits a new card's rulings</td>
-      <td><code>card-implement</code> and <code>card-review</code> skills: the batch that builds the card, with <code>rulings_census.py --set &lt;set&gt;</code> passing</td>
-      <td>Match in prose, unenforced for any set outside <code>CLOSED_SETS</code>.</td>
-    </tr>
-    <tr>
-      <td>A witness proves a ruling for a card</td>
-      <td><code>tested</code> row names any registered <code>#[test]</code>; shared hashes may cite a witness that uses another card</td>
-      <td>Fine for engine-shared behavior, weak where the ruling's truth lives in each card's data. See finding 3.</td>
-    </tr>
+    <tr><td>A closed set</td><td>Every built card printed in it is audited; count pinned. FIN and HOB now pinned, docs say “built cards”.</td><td>Match. The plan-review mismatch is fixed.</td></tr>
+    <tr><td><code>needs</code>: the catalog cannot stage this ruling</td><td>A free-text slug. The census only checks the slug is not a catalog card key.</td><td><strong>Mismatch.</strong> Eight FIN rows name gaps the catalog does not have. See below.</td></tr>
+    <tr><td>A copy effect replaces the copy's card types (CR 707.9b, 205.1a)</td><td>New <code>CopyException::SetTypes</code>, mirroring <code>Modification::SetTypes</code>; registered in the record vocabulary; Ardyn uses it.</td><td>Match. The subtype-survival rule now lives twice (copy time and layer 4). Deferred.</td></tr>
+    <tr><td>A divergence is fixed or filed</td><td>Ardyn fixed in branch; Gift spell-copy payout filed as <code data-no-check>3acdbe</code> with an ignored witness.</td><td>Match.</td></tr>
+    <tr><td>One ruling, one classification</td><td>Still one row per carrying card (2,234 rows).</td><td>Split, owned by Task 81d2a5. Unchanged.</td></tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: “closed” means built cards are audited, and the plan leaves FIN outside it</h2>
-
+<h2>Biggest mismatch: <code>needs</code> rows that the branch's own tests disprove</h2>
 <p>
-  The gate never asks whether a set is fully built. It asks whether every card the catalog already prints in that set
-  has been audited. After this Task, that is true of FIN: <code>rulings_census.py --set fin</code> reports zero missing.
-  By the gate's own definition FIN closes here, and the Task title says so too.
-</p>
-
-<lf-file path="managym/tests/rules/oracle_rulings_ledger.rs" lines="152-169"></lf-file>
-
-<p>
-  The plan declines to pin FIN because MTG-714 would fail the gate on merge. That failure is the gate doing its job.
-  The shipped skills already hand each batch its own rulings:
-</p>
-
-<lf-file path=".lf/skills/card-review.md" lines="9-9"></lf-file>
-
-<p>
-  MTG-714's checkout predates the ledger commit, and its plan mentions only <code>mechanic_rulings.jsonl</code>. With FIN
-  ungated, its ~51 cards can merge unaudited. The next batch (MTG-710) then inherits a failing
-  <code>--set fin</code> census for cards it did not build, and nobody owns the debt: 795ee9 covers “remaining built
-  sets” and does not name FIN 4–7.
+  The last FIN slices closed 64 rows in sixteen minutes of commits, and FIN was pinned on the result. Eight of the
+  <code>needs</code> rows state a missing ingredient that is in the catalog, in most cases already used by a witness on
+  this branch. A <code>needs</code> row is a claim that the engine cannot be asked the question yet. These can be asked
+  today, so the set is not audited for them and any divergence behind them stays hidden.
 </p>
 
 <lf-component name="before-after">
   <div slot="before">
-    <p><strong>Plan as written</strong></p>
-    <pre>CLOSED_SETS = [("fra", 703), ("hob", 553), ("vow", 363)]</pre>
-    <ul>
-      <li>156 audited FIN cards have no offline gate.</li>
-      <li>FIN 4–7 rulings are owned by prose in a skill.</li>
-      <li>A later Task must exist to “close FIN”; none is filed.</li>
-    </ul>
+    <lf-file path="managym/tests/fixtures/oracle_rulings.jsonl" lines="380-380"></lf-file>
+    <p>“no built permanent has {X} in its cost”</p>
   </div>
   <div slot="after">
-    <p><strong>Recommended (applied to plan.md)</strong></p>
-    <pre>CLOSED_SETS = [("fin", 615), ("fra", 703), ("hob", 553), ("vow", 363)]</pre>
-    <ul>
-      <li>Each FIN batch audits its own cards and bumps one number.</li>
-      <li>The failure message names the unaudited cards.</li>
-      <li>No “close FIN” Task is ever needed.</li>
-    </ul>
+    <lf-file path="managym/cards/src/m21.rs" lines="317-326"></lf-file>
+    <p>Wildwood Scourge is {X}{G}, and this branch casts it in three witnesses. Mega Flare should count it as 1.</p>
   </div>
 </lf-component>
 
-<p>
-  Cost: MTG-714, on its next sync with main, must classify its cards' rulings before it merges, as
-  <code>card-implement</code> on main already tells it to. Parallel batches touch the same count line; the conflict is one
-  number. Fallback written into the plan: if a FIN batch has already merged unaudited cards when this Task does its final
-  sync, leave <code>fin</code> unpinned, list those cards in the PR, and do not absorb another Task's audit.
-</p>
-
-<div data-choice="q1" data-label="1. Gate FIN now">
-  <p>1. Pin <code>("fin", 615)</code> in this Task so FIN 4–7 batches audit inline?</p>
-  <button data-value="a">a. Yes (plan now says this)</button>
-  <button data-value="b">b. No, keep FIN ungated and file a “close FIN 4–7 rulings” Task</button>
-</div>
+<table>
+  <thead><tr><th>Row</th><th>Claimed gap</th><th>What the catalog has</th></tr></thead>
+  <tbody>
+    <tr><td><code data-no-check>fin.summon_bahamut 5692bceaf294</code></td><td>x-cost-permanent</td><td><code>m21.wildwood_scourge</code> ({X}{G})</td></tr>
+    <tr><td><code data-no-check>fin.kuja_genome_sorcerer 5bd93f4cb50f</code></td><td>trample-wizard</td><td><code>tmp.overrun</code> gives Kuja or its Wizard tokens trample; the HOB flicker witness already uses it</td></tr>
+    <tr><td><code data-no-check>fin.kuja_genome_sorcerer c8065865a898</code></td><td>non-Kuja Wizard source</td><td>Kuja's own Wizard tokens; <code>trance_kuja_doubles_wizard_damage_to_players</code> already doubles a token's ping</td></tr>
+    <tr><td><code data-no-check>fin.kuja_genome_sorcerer e4b1da5da2cd</code></td><td>damage-prevention-shield</td><td>Prevention in <code>fdn</code>, <code>usg</code>, <code>hob</code> (“in this set” is not a ledger constraint)</td></tr>
+    <tr><td><code data-no-check>fin.dion_bahamuts_dominant a19dad3fe870</code></td><td>creature-type-removal</td><td><code>Modification::SetCreatureTypes</code> on built cards (<code>j22</code>, <code>fdn</code>, <code>usg</code>); other witnesses here use fixture modifiers</td></tr>
+    <tr><td><code data-no-check>fin.emet_selch_unsundered 329836653f36</code></td><td>discard-trigger-card</td><td><code>TriggerCondition::Discards</code> on built <code>fra</code> and <code>vow</code> cards</td></tr>
+    <tr><td><code data-no-check>fin.clive_ifrits_dominant 7b8d69d51196</code></td><td>red-aura-or-siege</td><td><code>roe.splinter_twin</code> ({2}{R}{R} Aura), already cast in a HOB witness</td></tr>
+    <tr><td>Seven <code>clives-hideaway</code> rows</td><td>unbuilt card</td><td>True gap. Note: three restate free-cast rules (X is 0, no alternative cost, land needs a land play) that HOB witnesses under other hashes. Leaving them <code>needs</code> is conservative and fine.</td></tr>
+  </tbody>
+</table>
 
 <h2>Findings</h2>
+<ol>
+  <li><strong>Seven staged-today rulings are parked as <code>needs</code></strong> (the table above, minus Hideaway). <em>This work.</em> Witness each against CR and Oracle text, reclassify, fix or file what diverges. Cost: one implement pass, about seven tests in <code>fin.rs</code>.</li>
+  <li><strong>Pass 4 has not run.</strong> The branch changed <code>managym/state/src/effect.rs</code>, the record vocabulary and Ardyn's definition, so the plan's own extension rebuild, receipt and fixture refresh, <code>verify_plan.py</code>, <code>card_tests.py</code>, fmt and clippy are owed, along with the closure report. <em>This work.</em></li>
+  <li><strong><code>needs</code> has no check that the gap is real.</strong> <em>Note, separate outcome.</em> A slug is validated only against card keys. Review is the only guard; the fix belongs with 81d2a5 if anywhere.</li>
+  <li><strong>CR 205.1a subtype survival is written twice</strong>, in <code>CopyException::apply</code> and in layer 4 (<code>layers.rs</code>), sharing only the subtype predicates. <em>Deferred to ship-review.</em> They act on different types (printed characteristics vs layer view); a shared “which subtypes survive” function is about 20 lines.</li>
+  <li><strong>Scratch has 70 pass files.</strong> Note: delete <code>.lf/scratch</code> before landing.</li>
+</ol>
 
-<lf-component name="decision" id="f1" title="1. Pin FIN in CLOSED_SETS; a set is closed when its built cards are audited" recommendation="Fix here">
-  <p><em>This work.</em> One line plus the README sentence “VOW and FRA are closed”. Reversible. It changes what an active
-  Task (MTG-714) must do before merging, which is why it is question 1 above and in <code>questions.md</code>.</p>
-</lf-component>
-
-<lf-component name="decision" id="f2" title="2. One ruling is stored once per carrying card" recommendation="File Task">
-  <p><em>Separate outcome, existing Task 81d2a5.</em> The ledger today is 1,066 rows over 383 rulings; this Task adds
-  1,168 rows over 362. The eight nonmodal-DFC boilerplate rulings alone become 232 rows, each repeating the same summary
-  and classification, with <code>same_classification</code> in Rust and <code>ledger()</code> in Python both policing the
-  copies. 43 of the 46 shared tested hashes on main cite a single witness, so per-card witness freedom is barely used.</p>
-  <p>A ruling table keyed by hash plus a card→hash membership list would delete both guards and most of the bytes.
-  That is the same join 81d2a5 names against <code>mechanic_rulings.jsonl</code>. Recommendation: widen 81d2a5 to
-  normalize the Oracle ledger and run it before 610f86 (TLA), f90b3f (FDN) and 795ee9 start, since each of those adds
-  another thousand denormalized rows. Cost: roughly 300 lines across the Rust guard, the census and its tests, plus a
-  mechanical fixture rewrite. Not this work: the rows written here convert mechanically.</p>
-  <p>What this Task takes from it now: author by hash. Classify 362 rulings in a scratch table and expand to rows from
-  <code>--dump-missing</code>, which already prefills the 15 known hashes.</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="3. A one-card witness does not prove a ruling whose truth is card data" recommendation="Fix here">
-  <p><em>This work.</em> “The back face usually has a color indicator that defines its color” (<code data-no-check>ce5beda4cc2f</code>,
-  29 cards) is true or false per card definition. So are front-face mana value and per-face characteristics. A witness
-  on one transforming card leaves 28 definitions unchecked. The plan now asks for a table-driven witness over every
-  carrier when the ruling reads card data, and keeps one shared witness when the behavior lives in shared engine code
-  (lore-counter removal, casting as an Adventure).</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. Plan counts did not add up" recommendation="Fix here">
-  <p><em>This work, fixed in plan.md.</em> Recount from <code>hob_fin_missing.jsonl</code>: 15 already-classified hashes
-  (54 rows), 72 new shared hashes (839 rows), 275 new singletons (133 hob, 134 fin, 4 xln, 3 ogw, 1 por). The plan's 284
-  counted nine prefilled single-row hashes twice, and Pass 1 cited “78 hashes, 884 rows”.</p>
-</lf-component>
-
-<h2>Notes</h2>
-<ul>
-  <li>Out-of-scope reasons must match exactly per hash. Reuse the strings on main (<code>informational note</code>,
-    <code>multiplayer (Two-Headed Giant)</code>) and pick one string for Commander color identity before the first row.</li>
-  <li>The pinned count only detects a deleted row offline; new WotC rulings are found by the live census, which CI does
-    not run. Speculative, no change proposed.</li>
-  <li><code>.lf/scratch/mtg-737/</code> is unrelated scratch from another Task.</li>
-</ul>
+<h2>Decision</h2>
+<p><strong>Iterate.</strong> Targets are in <code>plan.md</code> under <code>## Review targets</code>.</p>

@@ -146,9 +146,28 @@ From live snapshot `2026-12-06T10:00:32.711+00:00` (dumped to `.lf/scratch/hob_f
 3. Run `uv run --no-sync python scripts/verify_plan.py run`, `uv run --no-project python scripts/card_tests.py`, `cargo fmt --all -- --check`, and `cargo clippy --all-targets --all-features -- -D warnings`.
 4. Compile the per-set counts table (built cards, WotC rulings, active tested, ignored witnesses, needs, out-of-scope, snapshot timestamp) and list every fixed or filed divergence for the PR summary.
 
+## Review targets
+
+Built review at `ba4a2f1603` (2026-12-06). Census is clean and both sets are pinned, but FIN was pinned over `needs` rows whose stated gap is false. Each target is checkable with `uv run --no-project python scripts/rulings_census.py --set fin` plus the named witness.
+
+1. **Reclassify seven FIN `needs` rows the catalog can stage today.** For each, add or extend a witness in `managym/cards/tests/cards/fin.rs`, verify the expected outcome against CR and Oracle text, and move the row to `tested` (fix a divergence in-branch or file it with an `#[ignore = "<id>: <reason>"]` witness). Keep `needs` only with a reason that survives a grep of `managym/cards/src/`.
+   - `fin.summon_bahamut 5692bceaf294` (X counts 0 for mana value): `m21.wildwood_scourge` is {X}{G} and already cast in this file; Mega Flare counts it as 1.
+   - `fin.kuja_genome_sorcerer 5bd93f4cb50f` (assignment split before doubling): give Kuja or a Kuja Wizard token trample with `tmp.overrun` against a blocker.
+   - `fin.kuja_genome_sorcerer c8065865a898` (doubled damage keeps its source): Kuja's own Wizard tokens are non-Kuja Wizard sources (`trance_kuja_doubles_wizard_damage_to_players` already doubles a token ping).
+   - `fin.kuja_genome_sorcerer e4b1da5da2cd` (damaged player orders prevention vs doubling): prevention exists in `fdn`, `usg` and `hob`; use one that prevents a fixed amount or all, in both orders if the engine offers the choice.
+   - `fin.dion_bahamuts_dominant a19dad3fe870` (flying without Knight): `Modification::SetCreatureTypes` is on built cards, or use a fixture modifier as other witnesses here do.
+   - `fin.emet_selch_unsundered 329836653f36` (discard under Hades still counts as a discard): `TriggerCondition::Discards` is on built `fra` and `vow` cards.
+   - `fin.clive_ifrits_dominant 7b8d69d51196` (your Aura on an opponent's permanent counts toward devotion): `roe.splinter_twin` is a red Aura.
+2. **Run Pass 4.** The branch changed `managym/state/src/effect.rs`, `record_vocabulary.rs` and Ardyn's definition: rebuild the extension, refresh receipts and Academy fixtures if they move, run `verify_plan.py run`, `card_tests.py`, fmt and clippy, then write the closure counts table and divergence list (Ardyn fixed; Gift spell-copy `3acdbe` ignored).
+
+The seven `clives-hideaway` rows and `job-select` are true gaps and stay.
+
 ## Deferred findings
 
 - **One ruling is stored once per carrying card** (concept review, 2026-12-06). After this Task the ledger is ~2,234 rows over ~700 rulings, with the same summary and classification repeated per card and policed by `same_classification` (Rust) and `ledger()` (Python). 43 of 46 shared tested hashes on main cite a single witness. A ruling table keyed by hash plus card→hash membership removes both guards. Belongs to `81d2a5`; recommend widening it and running it before `610f86`, `f90b3f` and `795ee9` add more rows. Estimated ~300 lines across guard, census and tests plus a mechanical fixture rewrite.
+- **CR 205.1a subtype survival is written twice** (built review, 2026-12-06): `CopyException::SetTypes` in `managym/state/src/effect.rs` and `Modification::SetTypes` in `managym/src/flow/layers.rs` share only the subtype predicates. A shared "which subtypes survive" function is ~20 lines.
+- **`needs` slugs are checked only against card keys**, so a false gap passes the census. Review is the only guard; consider with `81d2a5`.
+- **Delete `.lf/scratch` before landing** (70 pass files).
 - **The pinned count only catches deleted rows offline.** New WotC rulings on closed sets are found only by the live census, which CI does not run. Note, no change proposed.
 
 ### Pass 3a: FIN illegal-target slice — done
