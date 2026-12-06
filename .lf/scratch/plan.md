@@ -99,9 +99,11 @@ timed out and no remote scoring ran. See the
 
 Only the seven fresh run addresses are pinned for scoring. Etude admitted
 all seven at 06:18 UTC from `efec347c4326` and placed them on
-`rp-pro6000-s8-963915a63b69`, rented through 10:28 UTC. They use their own
-setup gates. Admission and placement are verified, not yet CUDA parity or
-training. See the
+`rp-pro6000-s8-963915a63b69`, rented through 10:28 UTC. Six gates passed and
+six learners reached u1–u3. The w384l8-p2-m4 arm failed its regrouped critic
+gate before Adam. Worker deadlines are 06:57 UTC because the queue
+allocates each attempt at the solo price, despite the grouped quote.
+The full sweep cannot run as planned. See the
 [replacement receipts](../../experiments/reports/tla_scene_allocation.md#runpod-blackwell-placement).
 
 ## Review targets
@@ -129,4 +131,5 @@ Built review at `f97a86a0af`, against the MTG-737 stack parent `31333ef7a9`. The
 
 7. **Done — RunPod preflight** (`efec347c43`): Etude priced seven co-located 3.9 h slots at USD 11.16 including startup and rejected the USD 0.50 solo probe. No rental, CUDA parity or strength result. The standalone gate was superseded by the seven per-job setup gates.
 
-8. **Replacement queue and placement** (base `efec347c43`): live quote USD 11.16, actual commitment about USD 15.36 including the original cohort, preserving USD 4.64 for scoring. The seven attempts landed on one RunPod Blackwell after retrying source preparation with one frozen receipt. The paid declaration test passed in 97.04 s and the public API check, Ruff and `git diff --check` passed. The diff verifier was interrupted during a redundant native rebuild, so the full integration receipt is deferred to CI. Read each setup gate and verify positive updates before treating the sweep as training.
+8. **Done — replacement queue and placement** (`373226fe99`): seven arms on one RunPod Blackwell at USD 11.16 quoted. The exact-checkout paid declaration test passed in 97.04 s, and the public API check, Ruff and `git diff --check` passed. The diff verifier was interrupted during a redundant native rebuild, deferring the full integration receipt to CI.
+9. **Replan — CUDA gate and attempt windows** (base `373226fe99`): the three original CUDA failures pass, but w384l8-p2-m4 fails at retained row 13 (`4.36437e-3`); freezing printed vectors leaves the critic input discrepancy intact and the fixed-input scalar GEMM error is zero. Trace the board/readout path in `manabot/backends/torch/scene_policy.py` with the checks in `manabot/training/scene_collection_check.py`. Etude's asynchronous queue prices the attempt solo, cutting the worker limit to 06:57 UTC rather than the quoted 3.9 hours. Preserve the six passing learners and their exact receipts, verify positive raw milestones and final billing/deletion when the attempts end, and replan from evidence before scoring or a new grouped launch. No tolerance or cap change, and no strength evidence yet.

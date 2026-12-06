@@ -263,7 +263,50 @@ placement, CUDA parity, or training progress.
 
 At 06:19:36 UTC the launcher confirmed `rp-pro6000-s8-963915a63b69`.
 All seven landed on that Blackwell and entered setup on attempt 1 of 4.
-Etude lists the rental deadline as 10:28 UTC. The requested 3.9-hour
-per-arm limit corresponds to 17.55 seconds per update for u800 before setup
-overhead. Use observed warm update times and the actual time remaining before
-recommending a longer window. No cap was raised.
+Etude listed the rental deadline as 10:28 UTC, but all seven worker logs
+recorded a 06:57 UTC attempt deadline. In Etude 0.5.3, the quote and immediate
+`launch` use grouped cost shares. The asynchronous `queue` scheduler prices
+each attempt as if it occupied the GPU alone. At USD 1.65 and USD 2.69/hour,
+that bound is 36.8 minutes including setup. The actual first attempt needs
+under 2.76 seconds per update to reach u800 even before setup, versus 17.55
+seconds for the quoted 3.9-hour window. A higher study ceiling would not
+change the active workers' deadlines. For a future paid attempt, verify a
+grouped launch's actual deadlines, then use observed warm steps to size it.
+No cap was raised.
+
+### Replacement CUDA BF16 gate
+
+On the same Blackwell (capability 12.0), six arms passed setup and reached u1
+or later. At 06:27 UTC the launcher listed those six between u1 and u3 with
+about USD 13.76 committed study-wide after the failed arm closed. This is
+not a final bill or a warm throughput measurement. All three of the
+original setup failures passed this time.
+`scene-w384l8-p2-m4-critic-fix@40902` failed before Adam and did not train.
+The Scene gate still requires absolute error at most `2e-3`. The v11 control
+passed its two-row collection-to-learner check.
+
+| Scene arm | Setup | Max legal log-probability error logged | Max critic error logged | Reopened fixture SHA-256 prefix |
+| --- | --- | ---: | ---: | --- |
+| w160l8-p2 | Pass | 0 | `3.54350e-4` | `a6048a67ee9b` |
+| w160l8-p6 | Pass | `4.07696e-5` | `8.87036e-4` | `1bcc7c78df04` |
+| w160l12-p4 | Pass | `2.41995e-5` | `1.39141e-3` | `52cfd02bc69a` |
+| w256l8-p4 | Pass | `2.03848e-5` | `7.96705e-4` | `289e5d588158` |
+| w384l8-p2-m4 | Fail before Adam | `4.08888e-5` | `4.36437e-3` | — |
+| w384l8-p6-m4 | Pass | `3.05176e-5` | `1.39752e-3` | `e42540c2c368` |
+
+For the failing arm, the full batch agreed exactly before Adam in all three
+cache states. In the five-row learner batch, four values missed tolerance.
+The largest error was at subset row 0, retained row 13. The critic's MLP
+input changed by up to `8.76488e-3`, its final projection input by
+`7.30896e-3`. Freezing the printing vectors changed neither error. The
+fixed-input scalar GEMM discrepancy was zero. This failure is upstream of
+the scalar projection and remains with printing vectors held fixed. The
+earlier CPU repair does not explain it, and the different catalog and
+failing row prevent attributing the original Blackwell failures from this
+receipt.
+
+The primary seven-arm screen and both complete-roster endpoints remain
+unavailable without a trained milestone for w384l8-p2-m4. Let the six
+passing learners keep whatever trained milestones they deliver. Do not
+substitute the older cohort or present this batch as a complete allocation
+comparison. No TLA or FDN scoring has run.
