@@ -1327,7 +1327,10 @@ fn the_incredible_hulk_enrage_grows_and_extra_combats_only_when_attacking() {
     use managym::flow::turn::StepKind;
     let mut s = five_color_unfunded_setup(&["Bruce Banner", "Lightning Bolt"]);
     let hulk = hulk(&mut s);
-    assert_eq!(s.game().state[card_of(&s, hulk)].name, "The Incredible Hulk");
+    assert_eq!(
+        s.game().state[card_of(&s, hulk)].name,
+        "The Incredible Hulk"
+    );
     bolt(&mut s, hulk);
     settle(&mut s);
     assert_eq!(counters(&s, hulk), 1);
@@ -1363,7 +1366,11 @@ fn tony_stark_takes_an_artifact_from_the_top_four() {
     activate(&mut s, tony, 0);
     for _ in 0..10 {
         let frame = s.game().semantic_decision_frame().unwrap();
-        if let Some(i) = frame.offers.iter().position(|o| o.label.contains("Sol Ring")) {
+        if let Some(i) = frame
+            .offers
+            .iter()
+            .position(|o| o.label.contains("Sol Ring"))
+        {
             s.step_action(i);
             break;
         }
@@ -1394,7 +1401,10 @@ fn evils_thrall_extends_control_only_beneath_a_greater_villain() {
             s.force_permanent_on_battlefield(0, "Volcanic Villain");
         }
         let defector = s.force_permanent_on_battlefield(1, "Humble Defector");
-        s.game_mut().state.permanents[defector].as_mut().unwrap().tapped = true;
+        s.game_mut().state.permanents[defector]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
         cast(&mut s, "Evil's Thrall");
         assert!(s.choose_target(Target::Permanent(defector)));
         spend_colorless(&mut s);
@@ -1404,7 +1414,11 @@ fn evils_thrall_extends_control_only_beneath_a_greater_villain() {
         assert!(keywords(&s, defector).has(Keyword::Haste));
         s.advance_to_active_step(1, StepKind::Upkeep);
         let expected = if villain { PlayerId(0) } else { PlayerId(1) };
-        assert_eq!(permanent(&s, defector).controller, expected, "villain={villain}");
+        assert_eq!(
+            permanent(&s, defector).controller,
+            expected,
+            "villain={villain}"
+        );
         assert!(!keywords(&s, defector).has(Keyword::Haste));
         if villain {
             s.advance_to_active_step(0, StepKind::Upkeep);
@@ -1483,7 +1497,10 @@ fn alien_invasion_makes_growing_hasty_aliens_that_must_attack() {
         assert_eq!(aliens.len(), turn + 1, "turn {turn}");
         let newest = *aliens.last().unwrap();
         assert!(keywords(&s, newest).has(Keyword::Haste));
-        assert_eq!(permanent(&s, newest).counter_count(CounterKind::PlusOnePlusOne), turn as i32);
+        assert_eq!(
+            permanent(&s, newest).counter_count(CounterKind::PlusOnePlusOne),
+            turn as i32
+        );
         assert_eq!(
             permanent(&s, invasion).counter_count(CounterKind::Invasion),
             turn as i32 + 1
@@ -1496,8 +1513,8 @@ fn alien_invasion_makes_growing_hasty_aliens_that_must_attack() {
 fn super_adaptoid_copies_missing_keywords_as_counters_and_counts_legends() {
     use crate::support::{
         game::{enter_battlefield, five_color_setup},
-        play::enter_and_settle,
         inspect::{keywords, permanent},
+        play::enter_and_settle,
     };
     use managym::state::{card::Keyword, permanent::CounterKind};
 
@@ -1526,9 +1543,80 @@ fn black_panther_prevents_all_damage_dealt_to_him() {
     let panther = s.force_permanent_on_battlefield(0, "King T'Challa");
     s.game_mut()
         .transform_permanent(panther, TransformCause::Instruction);
-    assert_eq!(s.game().state[card_of(&s, panther)].name, "Black Panther, Hope Enduring");
+    assert_eq!(
+        s.game().state[card_of(&s, panther)].name,
+        "Black Panther, Hope Enduring"
+    );
     cast(&mut s, "Lightning Strike");
     assert!(s.choose_target(Target::Permanent(panther)));
     settle(&mut s);
     assert_eq!(permanent(&s, panther).damage, 0);
+}
+
+fn pick_offer(s: &mut Table, needle: &str) {
+    for _ in 0..10 {
+        let frame = s.game().semantic_decision_frame().unwrap();
+        if let Some(i) = frame.offers.iter().position(|o| o.label.contains(needle)) {
+            s.step_action(i);
+            return;
+        }
+        s.pass_priority();
+    }
+    panic!("no offer containing {needle}");
+}
+
+/// The Invincible Iron Man puts an artifact from hand onto the battlefield at
+/// the beginning of combat on his controller's turn.
+#[test]
+fn iron_man_drops_an_artifact_from_hand_at_beginning_of_combat() {
+    use crate::support::inspect::permanent;
+    use managym::{
+        flow::{turn::StepKind, zones::TransformCause},
+        state::zone::ZoneType,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Tony Stark", "Glider Staff"]);
+    let iron = s.force_permanent_on_battlefield(0, "Tony Stark");
+    s.game_mut()
+        .transform_permanent(iron, TransformCause::Instruction);
+    let staff = force_new_card_in_hand(&mut s, 0, "Glider Staff");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    pick_offer(&mut s, "Glider Staff");
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+    let _ = (staff, permanent(&s, iron));
+    assert_eq!(s.battlefield_permanents_named(0, "Glider Staff").len(), 1);
+}
+
+/// The Sensational She-Hulk turns damage dealt to a creature her controller
+/// controls into damage to any target.
+#[test]
+fn she_hulk_redirects_damage_dealt_to_a_creature_you_control() {
+    use crate::support::{game::five_color_setup, inspect::permanent, play::cast};
+    use managym::{flow::zones::TransformCause, state::game_object::Target};
+
+    let mut s = five_color_setup(&["Jennifer Walters", "Lightning Strike"]);
+    let she_hulk = s.force_permanent_on_battlefield(0, "Jennifer Walters");
+    s.game_mut()
+        .transform_permanent(she_hulk, TransformCause::Instruction);
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(she_hulk)));
+    pick_offer(&mut s, "Spend {R}");
+    for _ in 0..6 {
+        if s.choose_target(Target::Player(PlayerId(1))) {
+            break;
+        }
+        s.pass_priority();
+    }
+    for _ in 0..6 {
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::PayOrNot {
+            assert!(s.take_action_by_type(managym::agent::action::ActionType::PayCost));
+            break;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    assert_eq!(permanent(&s, she_hulk).damage, 3);
+    assert_eq!(s.game().state.players[1].life, 17);
 }

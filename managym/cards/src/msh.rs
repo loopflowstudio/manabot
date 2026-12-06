@@ -785,11 +785,9 @@ fn jennifer_walters() -> CardDefinition {
         "Reach, trample\n{cant_cast}\nWhenever a creature you control is dealt damage, you may have The Sensational She-Hulk deal that much damage to any target. Do this only once each turn."
     );
     let redirect = Ability::Triggered {
-        condition: TriggerCondition::OnceEachTurn {
-            condition: Box::new(TriggerCondition::IsDealtDamage {
-                subject: TriggerSubject::you_control(CardPredicate::creature()),
-                kind: managym_state::ability::DamageKind::Any,
-            }),
+        condition: TriggerCondition::IsDealtDamage {
+            subject: TriggerSubject::you_control(CardPredicate::creature()),
+            kind: managym_state::ability::DamageKind::Any,
         },
         intervening_if: None,
         program: vec![Effect::MayOnceEachTurn {
