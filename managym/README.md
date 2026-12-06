@@ -1023,10 +1023,11 @@ compare the original step, action tape, last matching checkpoint and error.
 
 `semantic_conformance` runs three differential invariant checks inside `fuzz`,
 `coverage`, `replay` and `semantic_conformance_tests`. The checks live in
-`src/conformance/differential.rs` and are never called from `Game::step`,
-Python bindings, `VectorEnv` or benchmarks, so release engine loops pay zero
-runtime cost. Run a bounded fuzz pass and the targeted differential tests in
-debug (without `--release`) so `debug_assert!` invariants stay live:
+`src/conformance/differential.rs` and its `proposals` module. None are
+called from `Game::step`, Python bindings, `VectorEnv` or benchmarks, so
+release engine loops pay zero runtime cost. Run a bounded fuzz pass and the
+targeted differential tests in debug (without `--release`) so
+`debug_assert!` invariants stay live:
 
 ```bash
 cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
@@ -1073,22 +1074,22 @@ under `semantic_conformance replay <receipt.json>`:
   and terminal state, seeded deterministically with
   `mix_seed(choice_seed, step)`). Applies no-op state writes — tapping a tapped
   permanent, untapping an untapped permanent (including with stun counters),
-  zero or prohibited life change, zero counter change or removing from zero
+  zero life change, zero counter change or removing from zero
   (even with `ModifyCounters` active), zero player-counter change, zero damage,
-  zero tokens, same-zone move, setting day/night to its current value and
-  destroying an indestructible permanent — and asserts that the conformance
+  zero tokens, same-zone move and setting day/night to its current value —
+  and asserts that the conformance
   `Checkpoint` (`state_hash` and
   `[events, pending_events, observation_events]` counts) stays byte-identical.
 - **Replacement and prohibition dispatch** (on the same sampled clones, plus
-  constructed-board integration tests in `semantic_conformance_tests`). Checks
-  CR 614.17 (prohibited events leave `Checkpoint` byte-identical and apply no
-  replacement, with `pending.applied` empty), CR 614.5 (distinct
+  constructed-board tests). Checks CR 614.17 (prohibited life changes and
+  destruction of indestructible permanents leave `Checkpoint` byte-identical
+  and apply no replacement, with `pending.applied` empty), CR 614.5 (distinct
   `ReplacementId`s within one candidate set, no re-application and termination),
-  CR 616.1a–g precedence with APNAP ordering (CR 101.4), and CR 616.1
+  CR 616.1c–g precedence with APNAP ordering (CR 101.4), and CR 616.1
   affected-player routing on constructed boards (stolen permanents, stack
   spells, off-battlefield cards and explicit `entry.controller`). Integration
-  tests assert nonzero exercise counts for every checked property so probes
-  cannot pass vacuously.
+  tests assert nonzero exercise counts and require the expected decisions
+  and outcomes so the probes cannot pass vacuously.
 
 The history comparator destructures `PlayerTurnHistory` exhaustively without
 `..`, so adding a new turn-history field fails to compile until it is either

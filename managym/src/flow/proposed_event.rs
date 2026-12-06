@@ -593,7 +593,7 @@ pub(crate) struct ReplacementId {
 /// creature's own printed replacement, stay distinct.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ReplacementCandidate {
-    identity: ReplacementId,
+    pub(crate) identity: ReplacementId,
     pub(crate) effect: ReplacementEffect,
     #[serde(skip)]
     printed: bool,
@@ -1329,9 +1329,13 @@ impl Game {
         let mut questions = Vec::new();
         while let Some(pending) = batch.events.get_mut(batch.cursor) {
             let member = batch.cursor;
-            if let Some(question) =
-                self.member_question(member, pending, &batch.binding, effect_controller)
-            {
+            if let Some(question) = self.member_question(
+                member,
+                pending,
+                &batch.binding,
+                effect_controller,
+                |_, _| true,
+            ) {
                 questions.push(question);
             } else if let ProposedEvent::CreateTokens {
                 definition,
@@ -1357,12 +1361,15 @@ impl Game {
         self.next_question(batch, questions)
     }
 
-    fn member_question(
+    /// Inspect the unfiltered round before choosing or applying a replacement.
+    /// Normal play supplies a no-op observer. Conformance may stop a bad round.
+    pub(crate) fn member_question(
         &mut self,
         member: usize,
         pending: &mut PendingEvent,
         binding: &EventBinding,
         effect_controller: Option<PlayerId>,
+        mut inspect: impl FnMut(&PendingEvent, &[ReplacementCandidate]) -> bool,
     ) -> Option<MemberQuestion> {
         loop {
             // Nothing can replace a prevented event. A shielded destruction
@@ -1373,6 +1380,9 @@ impl Game {
             // Rebuilt each round: an applied replacement changes the entry.
             let entering = ProspectiveEntry::of(self, &pending.event);
             let mut candidates = self.collect_replacements(&pending.event, entering.as_ref());
+            if !inspect(pending, &candidates) {
+                return None;
+            }
             candidates.retain(|c| !pending.applied.contains(&c.identity));
             let mut copy_choices = self.entry_copy_choices(pending, &candidates);
             if let [(candidate, models)] = copy_choices.as_mut_slice() {

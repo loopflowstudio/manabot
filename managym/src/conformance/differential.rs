@@ -1,5 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+mod proposals;
+pub use proposals::{
+    check_noop_write_silence, check_replacement_and_prohibition_invariants, ReplacementChecks,
+};
+
 use crate::{
     flow::{
         event::{DamageTarget, GameEvent},
