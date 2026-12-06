@@ -12,3 +12,5 @@
 3. **Can the Gandalf, Party Guest example be played as printed?** That card is not built. Use Burglar's Plot with a fixture permission that checks the same type and mana-value ceiling, proving both sides of the ceiling and both free and alternate mana costs. Use a separate exact grant on an opponent-owned card already in exile to set up a different owner and caster. This isolates the Adventure's own exile grant when the card returns as a new object.
 
 4. **Does an Orc-subtype fixture establish Amass Orcs?** Use it only as evidence that amassing Goblins adds Goblin without removing Orc. Neither an Orc Army token nor a card that amasses Orcs is cataloged, so classify that release note as `needs: amass-orcs` in both ledgers without expanding the catalog in this Task.
+
+5. **Which test should cite the Uneasy Partings ordering ruling?** Use the joint FIN Ragnarok departure witness for both the HOB card ruling and the FIN meld ruling. It can share the meld setup for a lethal-damage branch and the real Uneasy Partings branch, while the HOB witness checks the cost and position of a single target.
