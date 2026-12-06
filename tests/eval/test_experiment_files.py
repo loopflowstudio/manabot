@@ -289,6 +289,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "tla_frontier_snapshots",
         "tla_learning_utilization",
         "tla_nested_curriculum",
+        "tla_scene_encoder_2x2",
         "tla_scene_l4_parity",
         "tla_scene_object_stats",
         "tla_scene_parity",
