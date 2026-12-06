@@ -34,29 +34,16 @@ use crate::{
     },
 };
 
-/// A spell's choices through targeting, division and payment (CR 601.2b–h).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct AnnouncedSpell {
-    #[serde(rename = "card")]
-    pub object: ObjectId,
-    #[serde(flatten)]
-    pub cast: CastChoices,
-    #[serde(
-        flatten,
-        serialize_with = "crate::state::stack_object::serialize_spell_modes"
-    )]
-    pub chosen_modes: Vec<usize>,
-    pub targets: Vec<Target>,
-    pub target_req_indices: Vec<usize>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub target_divisions: Vec<i32>,
-}
-
 /// A fully announced spell or activation (CR 601.2a-e, 602.2).
 /// Live activations own the finalized definition. Feasibility probes borrow it.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Operation<A = Box<ActivatedAbilityDefinition>> {
-    Spell(AnnouncedSpell),
+    Spell {
+        #[serde(rename = "card")]
+        object: ObjectId,
+        #[serde(flatten)]
+        cast: CastChoices,
+    },
     Activation {
         source: ActivationSource,
         ability_index: usize,
@@ -102,7 +89,7 @@ impl<A> Operation<A> {
     /// The spell being cast, if this is a cast.
     pub fn spell(&self) -> Option<ObjectId> {
         match self {
-            Self::Spell(AnnouncedSpell { object, .. }) => Some(*object),
+            Self::Spell { object, .. } => Some(*object),
             Self::Activation { .. } => None,
         }
     }
@@ -1236,7 +1223,7 @@ impl Game {
         player: PlayerId,
         payment: &Payment,
     ) -> Vec<ObjectId> {
-        let Operation::Spell(AnnouncedSpell { object, cast, .. }) = payment.operation else {
+        let Operation::Spell { object, cast, .. } = payment.operation else {
             unreachable!("an exile alternative pays for a spell")
         };
         self.exile_alternative_objects(player, object, cast)
@@ -1257,7 +1244,7 @@ impl Game {
                     .filter_map(|id| self.permanent_object(id)),
             );
         }
-        let Operation::Spell(AnnouncedSpell { object: spell, .. }) = payment.operation else {
+        let Operation::Spell { object: spell, .. } = payment.operation else {
             unreachable!("forage pays for a spell")
         };
         let cards =
@@ -1441,8 +1428,8 @@ impl Game {
     ) -> Vec<ObjectId> {
         let chosen: Vec<_> = payment.receipt.paid_as(How::Discarded).collect();
         match &payment.operation {
-            Operation::Spell(spell) => self
-                .discard_candidates(player, Some(spell.object))
+            Operation::Spell { object, .. } => self
+                .discard_candidates(player, Some(*object))
                 .filter(|object| !chosen.contains(object))
                 .collect(),
             Operation::Activation {
@@ -1532,6 +1519,44 @@ impl Game {
         self.removable_counters(object, kind).map(|(kind, _)| kind)
     }
 
+    /// Price a cast with the supplied targets, or with none for a preview.
+    pub(crate) fn spell_cost_components(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        targets: &[Target],
+    ) -> Vec<CostComponent> {
+        let mut owed = Vec::new();
+        if self.uses_exile_alternative(object, cast) {
+            owed.push(CostComponent::ExileFromHand);
+        }
+        let card = cast.spell(&self.state[object]);
+        if cast.kicked && card.bargain() {
+            owed.push(CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
+        }
+        // The selected branch's mana is priced with the spell's;
+        // its life is paid as the payment completes.
+        let (after_mana, chosen): (Vec<_>, Vec<_>) = self
+            .spell_extra_costs(object, cast)
+            .into_iter()
+            .filter(|component| !matches!(component, CostComponent::Mana { .. }))
+            .partition(|component| {
+                matches!(
+                    component,
+                    CostComponent::Life(_) | CostComponent::ExileFromGraveyard { .. }
+                )
+            });
+        owed.extend(chosen);
+        let cost = self
+            .effective_spell_cost(player, object, cast, Some(targets))
+            .unwrap_or_default();
+        let help = self.spell_help(player, object, cast, &cost);
+        owed.push(CostComponent::Mana { cost, help });
+        owed.extend(after_mana);
+        owed
+    }
+
     /// The parts of `operation`'s total cost its payer chooses how to pay,
     /// in the order they are paid, ending with its mana. The total is fixed
     /// here, once announcement is over (CR 601.2f, 602.2b).
@@ -1540,40 +1565,10 @@ impl Game {
         player: PlayerId,
         operation: &Operation<impl Borrow<ActivatedAbilityDefinition>>,
     ) -> Vec<CostComponent> {
-        let mut owed = Vec::new();
         match operation {
-            Operation::Spell(AnnouncedSpell {
-                object,
-                cast,
-                targets,
-                ..
-            }) => {
-                if self.uses_exile_alternative(*object, *cast) {
-                    owed.push(CostComponent::ExileFromHand);
-                }
-                let card = cast.spell(&self.state[*object]);
-                if cast.kicked && card.bargain() {
-                    owed.push(CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
-                }
-                // The selected branch's mana is priced with the spell's;
-                // its life is paid as the payment completes.
-                let (after_mana, chosen): (Vec<_>, Vec<_>) = self
-                    .spell_extra_costs(*object, *cast)
-                    .into_iter()
-                    .filter(|component| !matches!(component, CostComponent::Mana { .. }))
-                    .partition(|component| {
-                        matches!(
-                            component,
-                            CostComponent::Life(_) | CostComponent::ExileFromGraveyard { .. }
-                        )
-                    });
-                owed.extend(chosen);
-                let cost = self
-                    .effective_spell_cost(player, *object, *cast, Some(targets))
-                    .unwrap_or_default();
-                let help = self.spell_help(player, *object, *cast, &cost);
-                owed.push(CostComponent::Mana { cost, help });
-                owed.extend(after_mana);
+            Operation::Spell { object, cast } => {
+                let spell = self.announced_spell(*object);
+                self.spell_cost_components(player, *object, *cast, &spell.targets)
             }
             Operation::Activation {
                 source,
@@ -1582,6 +1577,7 @@ impl Game {
                 targets,
                 ..
             } => {
+                let mut owed = Vec::new();
                 let ability = ability.borrow();
                 if let Some((power, toward)) = ability.tap_power().filter(|(power, _)| *power > 0) {
                     owed.push(CostComponent::TapPower {
@@ -1688,9 +1684,9 @@ impl Game {
                         CostComponent::mana(ManaCost::default()),
                     ];
                 }
+                owed
             }
         }
-        owed
     }
 
     /// Announcement is over: fix the operation's cost and start paying it.
@@ -2328,7 +2324,7 @@ impl Game {
         let tap = payment.owes(&CostComponent::Source(How::Tapped));
         let mut frame = EffectFrame::new(player, Vec::new());
         frame.completion = match payment.operation {
-            Operation::Spell(_) => {
+            Operation::Spell { .. } => {
                 frame.batch = Some(self.announced_cost_batch(&payment.receipt, exiles));
                 FrameCompletion::Paid { player, payment }
             }
@@ -2609,7 +2605,7 @@ impl Game {
 
     pub(crate) fn payment_source_object<A>(&self, operation: &Operation<A>) -> Option<ObjectId> {
         match operation {
-            Operation::Spell(AnnouncedSpell { object, .. }) => Some(*object),
+            Operation::Spell { object, .. } => Some(*object),
             Operation::Activation { source, .. } => self.activation_object(*source),
         }
     }

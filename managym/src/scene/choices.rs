@@ -153,8 +153,8 @@ impl<'game> Projection<'game> {
     /// for it. The question is asked on that node.
     fn announce(&mut self, object: ObjectId) -> Result<usize, SceneReadError> {
         let node = *self
-            .cards
-            .get(&object)
+            .targets
+            .get(&Target::StackSpell(object))
             .ok_or_else(|| SceneReadError::projection("announced spell is not on the stack"))?;
         self.ask_on(node);
         Ok(node)
@@ -358,7 +358,7 @@ impl<'game> Projection<'game> {
         payment: &Payment,
     ) -> Result<usize, SceneReadError> {
         let node = match &payment.operation {
-            Operation::Spell(spell) => self.announce(spell.object)?,
+            Operation::Spell { object, .. } => self.announce(*object)?,
             Operation::Activation {
                 ability,
                 source,

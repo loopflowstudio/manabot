@@ -29,7 +29,7 @@ use crate::{
         },
         event::GameEvent,
         game::{ActivationSource, CastChoices, DivisionParent, Game, PendingChoice},
-        payment::{AnnouncedSpell, CostComponent, Operation, Payment},
+        payment::{CostComponent, Operation, Payment},
         proposed_event::{
             EntryFace, EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent, TokenSource,
             ZoneEntry,
@@ -893,14 +893,8 @@ impl<'a> Projection<'a> {
 
     fn payment(&mut self, payment: &Payment) {
         match &payment.operation {
-            Operation::Spell(AnnouncedSpell {
-                object,
-                cast,
-                chosen_modes,
-                targets,
-                target_req_indices,
-                target_divisions,
-            }) => {
+            Operation::Spell { object, cast } => {
+                let spell = self.visible.game.announced_spell(*object);
                 self.object_id("paid spell", *object);
                 // Storage keys identify the chosen permission only within the game.
                 // The payment already gives its cost. Project a quota source as a
@@ -909,6 +903,8 @@ impl<'a> Projection<'a> {
                     "cast choices",
                     &CastChoices {
                         route: None,
+                        x: spell.x,
+                        kicked: spell.kicked,
                         ..*cast
                     },
                 );
@@ -921,10 +917,10 @@ impl<'a> Projection<'a> {
                     self.object("grantor", source);
                     self.field("quota type", &kind);
                 }
-                self.spell_modes(chosen_modes);
-                self.field("target clauses", target_req_indices);
-                self.division(targets, target_divisions);
-                for target in targets {
+                self.spell_modes(&spell.chosen_modes);
+                self.field("target clauses", &spell.target_req_indices);
+                self.division(&spell.targets, &spell.target_divisions);
+                for target in &spell.targets {
                     self.target("target", *target);
                 }
             }
@@ -999,11 +995,13 @@ impl<'a> Projection<'a> {
     fn announced_receipt(&mut self, payment: &Payment) {
         let game = self.visible.game;
         self.receipt(&payment.receipt, None, || match &payment.operation {
-            Operation::Spell(spell) => spell_face(&game.state[spell.object], spell.cast.profile)
-                .is_some_and(|face| {
+            Operation::Spell { object, cast } => {
+                let spell = game.announced_spell(*object);
+                spell_face(&game.state[*object], cast.profile).is_some_and(|face| {
                     ContextRead::PaidCost
                         .in_effects(face.spell_effects_in_modes(&spell.chosen_modes))
-                }),
+                })
+            }
             Operation::Activation { ability, .. } => {
                 ContextRead::PaidCost.in_effects(&ability.effects)
             }
@@ -1628,7 +1626,10 @@ pub(crate) fn receipt_matters(
 /// Project the outstanding cost and committed payment onto its announcement frame.
 fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) {
     match &payment.operation {
-        Operation::Spell(spell) => out.division(&spell.targets, &spell.target_divisions),
+        Operation::Spell { object, .. } => {
+            let spell = out.visible.game.announced_spell(*object);
+            out.division(&spell.targets, &spell.target_divisions);
+        }
         Operation::Activation {
             targets,
             target_divisions,
@@ -3062,20 +3063,14 @@ mod tests {
             },
         }));
 
+        let (object, cast) = game.announce_spell_on_stack(viewer, spell, CastChoices::default());
         let mut receipt = PaymentReceipt::default();
         receipt.contribute(departed[1], How::Tapped, Toward::Waterbend);
         game.pending_choice = Some(PendingChoice::Pay {
             player: viewer,
             payment: Box::new(Payment {
                 stage: Default::default(),
-                operation: Operation::Spell(AnnouncedSpell {
-                    object: spell,
-                    cast: CastChoices::default(),
-                    chosen_modes: Vec::new(),
-                    targets: Vec::new(),
-                    target_req_indices: Vec::new(),
-                    target_divisions: Vec::new(),
-                }),
+                operation: Operation::Spell { object, cast },
                 owed: vec![CostComponent::Mana {
                     cost: ManaCost::parse("{1}"),
                     help: Default::default(),

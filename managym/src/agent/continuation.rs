@@ -20,7 +20,7 @@ use crate::{
     flow::{
         decision::{Decision, EffectFrame, ManaProduction, ResolutionRef, SuspendedResolution},
         game::{ActivationSource, DivisionParent, Game, PendingChoice},
-        payment::{AnnouncedSpell, CostComponent, Operation},
+        payment::{CostComponent, Operation},
         selection_sampling::VisibleObjects,
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
@@ -1385,22 +1385,19 @@ impl Game {
         frame: &mut ContinuationFrame,
     ) {
         match operation {
-            Operation::Spell(AnnouncedSpell {
-                object,
-                cast,
-                chosen_modes,
-                targets,
-                target_req_indices,
-                target_divisions,
-                ..
-            }) => {
+            Operation::Spell { object, cast } => {
+                let spell = self.announced_spell(*object);
                 frame.source = self.object_reference(*object, viewer);
-                frame.kicked = cast.kicked;
+                frame.kicked = spell.kicked;
                 frame.spell_profile = spell_profile_code(cast.profile);
-                frame.x = i32::from(cast.x);
-                frame.spell_modes(cast.spell(&self.state[*object]), chosen_modes);
-                frame.targets =
-                    self.clause_targets(targets, target_req_indices, target_divisions, viewer);
+                frame.x = i32::from(spell.x);
+                frame.spell_modes(cast.spell(&self.state[*object]), &spell.chosen_modes);
+                frame.targets = self.clause_targets(
+                    &spell.targets,
+                    &spell.target_req_indices,
+                    &spell.target_divisions,
+                    viewer,
+                );
             }
             Operation::Activation {
                 source,

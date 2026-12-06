@@ -1078,10 +1078,11 @@ applies to this cost; then ordinary mana; last, mana whose rider this cost
 would waste. Manual payment offers every class in its usual order.
 
 A spell moves to the stack when announced (CR 601.2a). Its stack entry
-shows X, kicker, modes and targets as the caster chooses them. Permissions,
-alternative costs and exile links use the recorded origin. When the move can
-change a cost reduction, the affordability check prices the spell on a fork
-after the same move.
+shows X, kicker, modes, targets and their divided amounts as the caster
+chooses them. Payment refers to that entry for the announced targets instead
+of keeping its own copy. Permissions, alternative costs and exile links use
+the recorded origin. When the move can change a cost reduction, the
+affordability check prices the spell on a fork after the same move.
 
 For casts and activations, `Payment` holds the announced operation, its
 ordered list of costs still owed and one receipt. Mana abilities happen

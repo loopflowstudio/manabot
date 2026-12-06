@@ -26,8 +26,8 @@ use crate::{
         knowledge::Announcement,
         modes::ModeSelection,
         payment::{
-            bargain_cost, forage_food_cost, AnnouncedSpell, CostComponent, CostPermissionContext,
-            GraveyardExile, Help, Operation, Payment, FORAGE_CARDS,
+            bargain_cost, forage_food_cost, CostComponent, CostPermissionContext, GraveyardExile,
+            Help, Operation, Payment, FORAGE_CARDS,
         },
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         statics::{Asker, CastProhibition, PlayerPlayRules},
@@ -102,27 +102,14 @@ fn copiable_activation(ability: &ActivatedAbilityDefinition) -> Arc<CopyExceptio
     Arc::new(CopyException::GrantActivated(Box::new(retained)))
 }
 
-impl From<SpellTargeting> for AnnouncedSpell {
-    fn from(targeting: SpellTargeting) -> Self {
-        Self {
-            object: targeting.object,
-            cast: targeting.cast,
-            chosen_modes: targeting.chosen_modes,
-            targets: targeting.targets.chosen,
-            target_req_indices: targeting.targets.clauses,
-            target_divisions: targeting.targets.divisions,
-        }
-    }
-}
-
-impl AnnouncedSpell {
+impl SpellTargeting {
     fn write_choices_to(self, spell: &mut SpellOnStack) {
         spell.x = self.cast.x;
         spell.kicked = self.cast.kicked;
         spell.chosen_modes = self.chosen_modes;
-        spell.targets = self.targets;
-        spell.target_req_indices = self.target_req_indices;
-        spell.target_divisions = self.target_divisions;
+        spell.targets = self.targets.chosen;
+        spell.target_req_indices = self.targets.clauses;
+        spell.target_divisions = self.targets.divisions;
     }
 }
 
@@ -1024,7 +1011,7 @@ impl Game {
 
     /// CR 601.2a. Later choices name the stack object, while permissions and
     /// exile links still name the appearance it left.
-    fn announce_spell_on_stack(
+    pub(crate) fn announce_spell_on_stack(
         &mut self,
         player: PlayerId,
         object: ObjectId,
@@ -1868,8 +1855,14 @@ impl Game {
     }
 
     pub(super) fn finish_casting(&mut self, targeting: SpellTargeting) -> Result<(), AgentError> {
-        let player = targeting.player;
-        self.begin_payment(player, Operation::Spell(targeting.into()))
+        let SpellTargeting {
+            player,
+            object,
+            cast,
+            ..
+        } = targeting;
+        targeting.write_choices_to(self.spell_on_stack_mut(object).expect("announced spell"));
+        self.begin_payment(player, Operation::Spell { object, cast })
     }
 
     /// Whether `cast` takes `card`'s exile-from-hand alternative cost: such a
@@ -1911,61 +1904,83 @@ impl Game {
             .collect()
     }
 
-    /// The announcement in progress, as far as it has been made.
-    pub(crate) fn pending_spell_announcement(&self) -> Option<AnnouncedSpell> {
-        let bare = |object: ObjectId, cast: CastChoices| AnnouncedSpell {
-            object,
-            cast,
-            chosen_modes: Vec::new(),
-            targets: Vec::new(),
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
-        };
+    /// The stack object and casting provenance for the active announcement.
+    pub(crate) fn pending_spell_cast(&self) -> Option<(ObjectId, CastChoices)> {
         match self.pending_choice.as_ref()? {
             PendingChoice::AnnounceX { object, cast, .. }
             | PendingChoice::KickerChoice { object, cast, .. }
             | PendingChoice::AdditionalCost { object, cast, .. }
-            | PendingChoice::AnnounceHybrid { object, cast, .. } => Some(bare(*object, *cast)),
-            PendingChoice::SpellMode {
-                object,
-                cast,
-                chosen_modes,
-                ..
-            } => Some(AnnouncedSpell {
-                chosen_modes: chosen_modes.clone(),
-                ..bare(*object, *cast)
-            }),
-            PendingChoice::ChooseTargets { targeting: t, .. } => Some(t.clone().into()),
+            | PendingChoice::AnnounceHybrid { object, cast, .. }
+            | PendingChoice::SpellMode { object, cast, .. } => Some((*object, *cast)),
+            PendingChoice::ChooseTargets { targeting, .. } => {
+                Some((targeting.object, targeting.cast))
+            }
             PendingChoice::DivideAmount { parent, .. } => match parent.as_ref() {
-                DivisionParent::Spell(t) => Some(t.clone().into()),
+                DivisionParent::Spell(t) => Some((t.object, t.cast)),
                 DivisionParent::Activation(_) | DivisionParent::Trigger { .. } => None,
             },
             PendingChoice::Pay { payment, .. } => match &payment.operation {
-                Operation::Spell(spell) => Some(spell.clone()),
-                _ => None,
+                Operation::Spell { object, cast } => Some((*object, *cast)),
+                Operation::Activation { .. } => None,
             },
             PendingChoice::ActivatedTarget(_) | PendingChoice::ActivationX { .. } => None,
         }
     }
 
-    /// CR 601.2a–d: the spell has been on the stack since it was
-    /// announced, and each choice is part of it as soon as it is made, so
-    /// every viewer reads the announced X, kicker, mode and targets there.
+    /// CR 601.2a–d: publish the partial announcement while choices are open.
+    /// Once payment starts, the finalized choices are already on the stack.
     pub(super) fn write_announced_choices(&mut self) {
-        let Some(announced) = self.pending_spell_announcement() else {
-            return;
+        let targeting = match &self.pending_choice {
+            Some(PendingChoice::ChooseTargets { targeting, .. }) => targeting.clone(),
+            Some(PendingChoice::DivideAmount { parent, .. }) => {
+                let DivisionParent::Spell(targeting) = parent.as_ref() else {
+                    return;
+                };
+                targeting.clone()
+            }
+            Some(PendingChoice::SpellMode {
+                player,
+                object,
+                cast,
+                chosen_modes,
+                ..
+            }) => SpellTargeting::new(*player, *object, *cast, chosen_modes.clone()),
+            Some(PendingChoice::AnnounceX {
+                player,
+                object,
+                cast,
+                ..
+            })
+            | Some(PendingChoice::KickerChoice {
+                player,
+                object,
+                cast,
+                ..
+            })
+            | Some(PendingChoice::AdditionalCost {
+                player,
+                object,
+                cast,
+                ..
+            })
+            | Some(PendingChoice::AnnounceHybrid {
+                player,
+                object,
+                cast,
+                ..
+            }) => SpellTargeting::new(*player, *object, *cast, Vec::new()),
+            _ => return,
         };
-        let Some(spell) = self.spell_on_stack_mut(announced.object) else {
-            return;
-        };
-        announced.write_choices_to(spell);
+        let spell = self
+            .spell_on_stack_mut(targeting.object)
+            .expect("announced spell");
+        targeting.write_choices_to(spell);
     }
 
     pub(super) fn commit_spell_payment(&mut self, player: PlayerId, payment: Payment) {
-        let Operation::Spell(announced) = payment.operation else {
+        let Operation::Spell { object, cast } = payment.operation else {
             unreachable!("activation prepared before costs")
         };
-        let AnnouncedSpell { object, cast, .. } = announced;
         self.state.turn.casts_mut().this_turn[player.0].push(crate::flow::turn::RecordedCast {
             object,
             profile: cast.profile,
@@ -1986,8 +2001,7 @@ impl Game {
         // CR 601.2i — the spell, on the stack since 601.2a, becomes cast.
         let spell = self.spell_on_stack_mut(object).expect("announced spell");
         let paid = u32::from(payment.receipt.total());
-        let targets = announced.targets.clone();
-        announced.write_choices_to(spell);
+        let targets = spell.targets.clone();
         spell.spent = payment.receipt;
         let total = &mut self.state.turn_history_mut(player).mana_spent_casting;
         let spend_before = *total;

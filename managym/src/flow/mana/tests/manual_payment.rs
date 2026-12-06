@@ -835,14 +835,14 @@ fn fixed_mana_tap_can_open_a_bonus_choice() {
         }) if *chooser == player && *source == heartbeat_object
             && choices == &colors
     ));
-    let Operation::Spell(spell) = &game.pending_payment(player).unwrap().operation else {
+    let Operation::Spell { object, .. } = &game.pending_payment(player).unwrap().operation else {
         panic!("an announced spell");
     };
     crate::scene::tests::check_bonus_mana_choice(
         &game,
         heartbeat_object,
         mountain_object,
-        game.state[spell.object].definition_id,
+        game.state[*object].definition_id,
     );
     for (mode, color) in colors.into_iter().enumerate() {
         let mut fork = game.clone();

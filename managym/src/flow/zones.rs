@@ -1937,6 +1937,11 @@ impl Game {
         })
     }
 
+    /// A live spell announcement always names the stack appearance.
+    pub(crate) fn announced_spell(&self, object: ObjectId) -> &SpellOnStack {
+        self.spell_on_stack(object).expect("announced spell")
+    }
+
     pub(crate) fn spell_on_stack_mut(&mut self, object: ObjectId) -> Option<&mut SpellOnStack> {
         self.state
             .stack_objects_mut()
