@@ -129,7 +129,7 @@ passing. The next review passes when:
 10. G4 probe declarations (`b621492f4c`) and default raw/native-v4 anchors with shared-deal CLI reports (`51878d6ec7`).
 11. G4 probes queued on `f701db935c66` during the controller outage (`0fb6691810`).
 12. G4 readback (48/48 legs) and L40S eager shards, including multi-launch anchor reporting (`dc5ef9e744`).
-13. **Sync, fold findings 1–4, queue one L40S screen.** Sync onto
+13. **(a–d done in `f9dcf52098`; w384l8 screen queued on rp-l40s-s6, see questions.md; w64 only raw shard queued, cap-bound; read back next.)** **Sync, fold findings 1–4, queue one L40S screen.** Sync onto
     origin/main; land targets 1, 2, 4 with their fixtures; requeue
     `.lf/scratch/search-ladder/w384l8-l40s-screen-1.json` (and w64) on
     `rp-l40s-s6` after a fresh quote. Launch `b210e6d58b6f` failed in source

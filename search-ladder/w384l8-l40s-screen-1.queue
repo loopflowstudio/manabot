@@ -1,3 +1,7 @@
 search_ladder: state from r2://manabot/jobs/search_ladder: 0 training runs, 10 eval runs; ~$1.42 of $20.00 committed
-etude: launch b210e6d58b6f for search_ladder/evals-11d2dba53b63, search_ladder/evals-f867814ed3f9, search_ladder/evals-926df10b1742, search_ladder/evals-3ff751e84f5f, search_ladder/evals-370b7ab4b139, search_ladder/evals-c31403e3e587: LauncherError: etude: launch b210e6d58b6f already failed; inspect retained evidence
-server.py:467 _submit <- server.py:449 _prepare_sources <- server.py:441 _request; inspect etude logs --run search_ladder/evals-11d2dba53b63
+eval w384l8-screen-l40s-eager-screen-1-raw-raw-vs-raw: 16 new, 0 running, 0 failed, queued search_ladder/evals-11d2dba53b63
+eval w384l8-screen-l40s-eager-screen-1-raw-raw-vs-heuristic: 16 new, 0 running, 0 failed, queued search_ladder/evals-f867814ed3f9
+eval w384l8-screen-l40s-eager-screen-1-flat-96-flat_mirror-vs-raw: 16 new, 0 running, 0 failed, queued search_ladder/evals-926df10b1742
+eval w384l8-screen-l40s-eager-screen-1-flat-96-flat_mirror-vs-heuristic: 16 new, 0 running, 0 failed, queued search_ladder/evals-3ff751e84f5f
+eval w384l8-screen-l40s-eager-screen-1-tree-256-mirror_tree-vs-raw: 16 new, 0 running, 0 failed, queued search_ladder/evals-370b7ab4b139
+eval w384l8-screen-l40s-eager-screen-1-tree-256-mirror_tree-vs-heuristic: 16 new, 0 running, 0 failed, queued search_ladder/evals-c31403e3e587

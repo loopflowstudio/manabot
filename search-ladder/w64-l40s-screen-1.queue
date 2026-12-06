@@ -1,0 +1,7 @@
+search_ladder: state from r2://manabot/jobs/search_ladder: 0 training runs, 16 eval runs; ~$16.42 of $20.00 committed
+eval w64-screen-l40s-eager-screen-1-raw-raw-vs-raw: 16 new, 0 running, 0 failed, queued search_ladder/evals-59b5019d2c65
+eval w64-screen-l40s-eager-screen-1-raw-raw-vs-heuristic: 16 new, 0 running, 0 failed, not queued: limit $20.00: ~$18.92 committed; asks $2.50
+eval w64-screen-l40s-eager-screen-1-flat-128-flat_mirror-vs-raw: 16 new, 0 running, 0 failed, not queued: limit $20.00: ~$18.92 committed; asks $2.50
+eval w64-screen-l40s-eager-screen-1-flat-128-flat_mirror-vs-heuristic: 16 new, 0 running, 0 failed, not queued: limit $20.00: ~$18.92 committed; asks $2.50
+eval w64-screen-l40s-eager-screen-1-tree-384-mirror_tree-vs-raw: 16 new, 0 running, 0 failed, not queued: limit $20.00: ~$18.92 committed; asks $2.50
+eval w64-screen-l40s-eager-screen-1-tree-384-mirror_tree-vs-heuristic: 16 new, 0 running, 0 failed, not queued: limit $20.00: ~$18.92 committed; asks $2.50
