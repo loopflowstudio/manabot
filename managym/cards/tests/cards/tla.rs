@@ -15819,6 +15819,36 @@ fn the_legend_of_kuruk_returns_transformed_as_avatar_kuruk() {
     assert_eq!(s.game().state[kuruk_card].name, "The Legend of Kuruk");
 }
 
+/// A nonmodal double-faced card has its front face's mana value on every
+/// zone and face, and only the face that is up counts on the battlefield.
+#[test]
+fn the_legend_of_kuruk_keeps_front_mana_value_and_front_characteristics_off_the_battlefield() {
+    let mut s = five_color_setup(&["The Legend of Kuruk"]);
+    let saga = put_onto_battlefield(&mut s, 0, "The Legend of Kuruk");
+    let card = card_of(&s, saga);
+    let front_value = s.game().state[card].mana_value_with_x(0);
+    assert_eq!(front_value, 4, "front face {{2}}{{U}}{{U}}");
+    assert!(!current_object(&s, card).is_transformed());
+    set_counters(&mut s, saga, CounterKind::Lore, 2);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    next_main_phase(&mut s);
+    settle(&mut s);
+    let kuruk = permanent_of(&s, card).unwrap();
+    assert!(current_object(&s, card).is_transformed());
+    assert_eq!(s.game().characteristics(kuruk).name, "Avatar Kuruk");
+    assert!(s.game().characteristics(kuruk).is_creature());
+    assert_eq!(
+        current_object(&s, card).mana_value_with_x(0),
+        front_value,
+        "back face up still has the front face's mana value"
+    );
+
+    let card = move_card(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(s.game().state[card].name, "The Legend of Kuruk");
+    assert!(!s.game().state[card].is_transformed());
+    assert_eq!(s.game().state[card].mana_value_with_x(0), front_value);
+}
+
 /// Avatar Kuruk makes a Spirit for each spell its controller casts, and its
 /// exhaust waterbend grants an extra turn after this one (CR 500.7).
 #[test]
