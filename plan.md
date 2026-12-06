@@ -323,3 +323,8 @@ Concrete, checkable targets remaining from `card-review` Pass 2 (tested at `8620
 Handoff checks green: oracle_rulings, catalog scryfall::, mechanic_rulings (connive 3/3, infinity 3/3, 0 needs), state_edit (25), rulings_census --set msh (122 cards, 0 missing), Python text_observation (18) + input_scales (14). Coverage 117 msh admitted, no admitted_untested. Fixes: 9bbe1d8c16, f637856bca, 32657104bf.
 Open (optional polish): ability_description.rs hardcoded "enchanted creature's controller's"; APNAP for multi-connive; Effect::connive -> Self.
 Deferred to CI: GameEvent::Connived decision, check_scryfall.py, judge_qa_census, conformance/semantic_conformance suites, academy/managym tests on refreshed fixtures.
+
+## Pass 20 result
+- Done: Hero in Training printing id fixed (check_scryfall needs the rebuilt extension to confirm), unused mut removed, cargo fmt; `Effect::connive -> Self`; `{attached}'s controller's` wording. msh:: 137 and mechanic_rulings_ledger pass.
+- Decided against `GameEvent::Connived`/APNAP multi-connive: no card watches connive or connives several objects; msh/connive #3 summary reworded to what its test witnesses. Add both with the first card that needs them.
+- Remaining: target 4 (Phase/Forge/XMage edge tests: Leader/Connive, Harnessed/∞, MSH-01 incl. Pym Particles at msh.rs ~3512, Arc Reactor Improvise, dmu.take_up_the_shield), target 5 (judge_qa_census fetch+check, rebuild extension, check_scryfall, fixtures/conformance, final SHA+counts).
