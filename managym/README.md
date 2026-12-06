@@ -785,6 +785,10 @@ use half the cap.
 - **Graveyard.** The card can activate abilities, trigger from the graveyard
   (such as playing a land for graveyard landfall), or take a legal cast route
   such as Disturb or Flashback, including routes to a transformed back face.
+  Follow-ups can supply printed prerequisites without moving the card out of
+  the graveyard. They can stage sacrifice fodder for a creature-death count,
+  Blood for a sacrifice cost, or a spell to scry, surveil, or deal noncombat
+  damage to the opponent.
 - **Hand.** Extra opposing mana and cheap spells create opportunities for
   counterspells, Ward and `as it enters` choices. Prerequisites such as raid
   or opponent life loss before a creature enters are staged from the

@@ -321,7 +321,8 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         battlefield.extend(support(&[PLANESWALKER]));
     }
     let mut tapped_blockers = false;
-    if let Some((ZoneType::Battlefield, wanted)) = followup {
+    if let Some((origin @ (ZoneType::Battlefield | ZoneType::Graveyard), wanted)) = followup {
+        let starts_on_board = origin == ZoneType::Battlefield;
         let mut fodder = false;
         let mut creature_deaths = 0;
         let mut tokens = BTreeMap::new();
@@ -330,27 +331,27 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         let mut first_lore = None;
         let mut loyalty_to_spend = 0;
         let mut fold = |need: &Need| match *need {
-            Need::CounterAtLeast(kind, count) => {
+            Need::CounterAtLeast(kind, count) if starts_on_board => {
                 counters
                     .entry(kind)
                     .and_modify(|n: &mut i32| *n = (*n).max(count))
                     .or_insert(count);
             }
-            Need::InitialCounter(kind, count) => {
+            Need::InitialCounter(kind, count) if starts_on_board => {
                 counters.entry(kind).or_insert(count);
             }
-            Need::SpendLoyalty(count) => loyalty_to_spend += count,
-            Need::BeforeChapter(chapter) => {
+            Need::SpendLoyalty(count) if starts_on_board => loyalty_to_spend += count,
+            Need::BeforeChapter(chapter) if starts_on_board => {
                 let count = i32::from(chapter) - 1;
                 first_lore = Some(first_lore.map_or(count, |n: i32| n.min(count)));
             }
             Need::StartingLife(count) => life = life.max(count),
-            Need::MeldPartner(name) => {
+            Need::MeldPartner(name) if starts_on_board => {
                 if !battlefield.contains(&name) {
                     battlefield.push(name);
                 }
             }
-            Need::Fodder => fodder = true,
+            Need::Fodder if starts_on_board => fodder = true,
             Need::CreatureDeaths(count) => creature_deaths = creature_deaths.max(count),
             Need::GainLife { .. } => {
                 tokens.entry(FOOD_TOKEN).or_insert(1);
@@ -361,13 +362,14 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
                     .and_modify(|n: &mut usize| *n = (*n).max(count))
                     .or_insert(count);
             }
-            Need::TappedBlockers => tapped_blockers = true,
+            Need::TappedBlockers if starts_on_board => tapped_blockers = true,
             _ => {}
         };
         wanted.values().flat_map(|needs| *needs).for_each(&mut fold);
         for (index, ability) in printed.abilities.iter().enumerate() {
-            if meld_result(ability.trigger_rule().program.all_effects())
-                .is_some_and(|result| wanted.keys().any(|key| key.0 == result))
+            if starts_on_board
+                && meld_result(ability.trigger_rule().program.all_effects())
+                    .is_some_and(|result| wanted.keys().any(|key| key.0 == result))
             {
                 let issuer = CoverageKey(id, AbilityKind::Triggered, index);
                 if let Some(issuer_needs) = wanted.get(&issuer) {
@@ -820,6 +822,7 @@ enum BurnTiming {
     WithSource,
     BeforeEntry(u32),
     BeforeEndStep(u32),
+    NoncombatDamage,
 }
 
 impl BurnTiming {
@@ -1011,6 +1014,19 @@ fn static_grants_mana(ability: &StaticAbility) -> bool {
 }
 
 fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Option<Need> {
+    match condition {
+        Condition::DealtNoncombatDamage {
+            who: Actor::Opponent,
+            turn: HistoryTurn::ThisTurn,
+        } => return Some(Need::BurnOpponent(BurnTiming::NoncombatDamage)),
+        Condition::PerformedThisTurn { who, any_of } => {
+            return any_of
+                .iter()
+                .find_map(LibraryEvent::for_keyword)
+                .map(|event| Need::LibraryEvent { who: *who, event });
+        }
+        _ => {}
+    }
     let Condition::Compare { left, op, right } = condition else {
         return None;
     };
@@ -1959,6 +1975,19 @@ fn choose(
     let source_for = |key: &CoverageKey| {
         on_board.filter(|&(_, object)| game.state[object].definition_id == key.0)
     };
+    let graveyard_source = if followup == Some(ZoneType::Graveyard) {
+        game.state
+            .zones
+            .zone_objects(ZoneType::Graveyard, PlayerId(0))
+            .iter()
+            .copied()
+            .find(|&object| is_card(object))
+    } else {
+        None
+    };
+    let in_graveyard = |key: &CoverageKey| {
+        graveyard_source.is_some_and(|object| game.state[object].definition_id == key.0)
+    };
     let wants_food = followup.is_some()
         && player
         && priority
@@ -2004,8 +2033,7 @@ fn choose(
             .iter()
             .filter(|(key, _)| unresolved(key))
             .any(|(key, needs)| {
-                let source_ready =
-                    on_board.is_some_and(|(_, object)| game.state[object].definition_id == key.0);
+                let source_ready = source_for(key).is_some();
                 needs.iter().any(|need| match *need {
                     Need::BurnOpponent(BurnTiming::WithSource) => source_ready,
                     Need::BurnOpponent(BurnTiming::BeforeEntry(min)) => {
@@ -2016,6 +2044,10 @@ fn choose(
                             && life_lost < min
                             && game.state.turn.active_player == PlayerId(0)
                             && game.state.turn.current_step_kind() < StepKind::End
+                    }
+                    Need::BurnOpponent(BurnTiming::NoncombatDamage) => {
+                        (source_ready || in_graveyard(key))
+                            && game.state.turn.history[1].noncombat_damage_taken == 0
                     }
                     _ => false,
                 })
@@ -2030,12 +2062,7 @@ fn choose(
         && active_needs().any(|need| matches!(need, Need::PermanentEntry { .. }))
     {
         if followup == Some(ZoneType::Graveyard) {
-            game.state
-                .zones
-                .zone_objects(ZoneType::Graveyard, PlayerId(0))
-                .iter()
-                .copied()
-                .find(|&object| is_card(object))
+            graveyard_source
         } else {
             on_board.map(|(_, object)| object)
         }
@@ -2157,9 +2184,12 @@ fn choose(
         && priority
         && player
         && keyed_needs().any(|(key, need)| *need == Need::Fodder && source_for(key).is_some());
-    let wants_creature_deaths = followup == Some(ZoneType::Battlefield) && player && {
+    let wants_creature_deaths = player && {
         let deaths = game.state.turn.history[0].creatures_died;
-        active_needs().any(|need| matches!(need, Need::CreatureDeaths(count) if deaths < *count))
+        keyed_needs().any(|(key, need)| {
+            matches!(need, Need::CreatureDeaths(count) if deaths < *count)
+                && (followup == Some(ZoneType::Battlefield) || in_graveyard(key))
+        })
     };
     let wants_inset = followup.is_some() && needs(Need::CastInset);
     // A tapped source or summoning-sick creature may need another untap.
@@ -2278,7 +2308,7 @@ fn choose(
                     Need::LibraryEvent { who, event }
                         if who.includes(PlayerId(0), caster) && name == event.spell() =>
                     {
-                        source().is_some() && event.ready(game, caster)
+                        (source().is_some() || in_graveyard(key)) && event.ready(game, caster)
                     }
                     Need::TimedCast(window) if caster == PlayerId(0) && name == TIMED_INSTANT => {
                         source().is_some_and(|(permanent, _)| match window {
@@ -3280,6 +3310,10 @@ mod tests {
             ("Felidar Sovereign", false, Triggered, 0, Battlefield),
             ("Faithbound Judge", true, Triggered, 0, Graveyard),
             ("Esper Origins", true, Triggered, 0, Graveyard),
+            ("Darklight Phoenix", false, Triggered, 0, Graveyard),
+            ("Grim Repriser", false, Activated, 0, Graveyard),
+            ("Proctor of Potential", false, Activated, 0, Graveyard),
+            ("Falkenrath Forebear", false, Activated, 0, Graveyard),
             ("Counterspell", false, Spell, 0, Hand),
             ("Mossborn Hydra", false, Triggered, 0, Battlefield),
             ("Drake Hatcher", false, Triggered, 1, Battlefield),
