@@ -8,3 +8,4 @@
 - Pass 56: Grimoire tapped-and-attacking test committed. Remaining: Absolute Virtue CR 615.12/Curse falloff, Diamond Weapon combat prevention, Adamantoise 615.12, Masamune DoJ, Quina tapped Frog; then rebuild .so, pytest, review.jsonl.
 - Pass 57: Diamond Weapon combat prevention test committed. Remaining: Absolute Virtue 615.12/Curse, Adamantoise 615.12, Masamune DoJ, Quina tapped Frog; then rebuild .so, pytest, review.jsonl.
 - Pass 58: Adamantoise KeepMarkedDamage test committed. Remaining: Absolute Virtue/Curse falloff, Masamune DoJ, Quina tapped Frog; then rebuild .so, pytest, review.jsonl.
+- Pass 59: Absolute Virtue/Curse falloff test committed (advance a step to run SBAs after a forced entry). Remaining: Masamune DoJ, Quina tapped Frog; then rebuild .so, pytest, review.jsonl.
