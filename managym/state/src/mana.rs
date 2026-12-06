@@ -951,20 +951,40 @@ impl ManaCost {
         self
     }
 
-    /// This cost less `reduction` (CR 118.7b, 118.7c): each colored symbol removes
-    /// one of that color, or one generic when none of that color is left;
-    /// generic in `reduction` removes generic.
+    /// This cost less `reduction` (CR 118.7b-e): each colored symbol removes
+    /// one of that color, else one generic;
+    /// generic in `reduction` removes generic. A hybrid symbol removes the
+    /// same hybrid pip, else both of its colors' pips, else one of them,
+    /// else one generic.
     pub fn reduced_by(&self, reduction: &ManaCost) -> ManaCost {
         let mut out = self.clone();
         let generic = Color::Generic as usize;
         for (slot, &count) in reduction.cost.iter().enumerate() {
-            let colored = if slot == generic {
-                0
+            let mut left = count;
+            if slot != generic {
+                let colored = out.cost[slot].min(left);
+                out.cost[slot] -= colored;
+                left -= colored;
+            }
+            out.cost[generic] = out.cost[generic].saturating_sub(left);
+        }
+        for pip in &reduction.hybrid {
+            if let Some(at) = out.hybrid.iter().position(|p| p == pip) {
+                out.hybrid.remove(at);
+                continue;
+            }
+            let [a, b] = pip.map(|c| c as usize);
+            if a != b && out.cost[a] > 0 && out.cost[b] > 0 {
+                out.cost[a] -= 1;
+                out.cost[b] -= 1;
+                out.hybrid.push(*pip);
+            } else if out.cost[a] > 0 {
+                out.cost[a] -= 1;
+            } else if out.cost[b] > 0 {
+                out.cost[b] -= 1;
             } else {
-                out.cost[slot].min(count)
-            };
-            out.cost[slot] -= colored;
-            out.cost[generic] = out.cost[generic].saturating_sub(count - colored);
+                out.cost[generic] = out.cost[generic].saturating_sub(1);
+            }
         }
         out.update_mana_value();
         out
@@ -2075,6 +2095,24 @@ mod tests {
             ("{1}{U}{U}", "{W}{W}{W}", "{U}{U}"),
             ("{3}{G}", "{2}{G}{G}", "{0}"),
             ("{X}{2}{R/W}{R}", "{R}{R}{R}", "{X}{R/W}"),
+        ] {
+            assert_eq!(
+                ManaCost::parse(cost).reduced_by(&ManaCost::parse(reduction)),
+                ManaCost::parse(expected),
+                "{cost} less {reduction}"
+            );
+        }
+    }
+
+    #[test]
+    fn hybrid_reductions_follow_cr_118_7e() {
+        for (cost, reduction, expected) in [
+            ("{5}{R/G}{R/G}", "{3}{R/G}", "{2}{R/G}"),
+            ("{R}{G}", "{R/G}", "{R/G}"),
+            ("{2}{R}", "{R/G}", "{2}"),
+            ("{3}", "{R/G}", "{2}"),
+            ("{2}{R/G}", "{R}", "{R/G}"),
+            ("{C}{W}{U}{B}{R}{G}", "{R}{W}{B}", "{C}{U}{G}"),
         ] {
             assert_eq!(
                 ManaCost::parse(cost).reduced_by(&ManaCost::parse(reduction)),
