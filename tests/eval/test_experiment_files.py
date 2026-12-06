@@ -17,7 +17,6 @@ from pathlib import Path
 from types import ModuleType
 
 from etude.checkpoints import CheckpointRecord
-from etude.controller.declarations import asked, read_experiment, read_training_jobs
 from etude.errors import EtudeError
 from etude.eval.records import (
     TOURNAMENT_FILE,
@@ -37,7 +36,7 @@ from etude.jobs import (
     checkpoint_inputs,
     evaluation_group,
 )
-from etude.page import experiment_files
+from etude.reconciler.declarations import asked, read_experiment, read_training_jobs
 from etude.records import ArtifactRef, Continuation, RunRecord, SourceKey
 from etude.report import Curve, Matches, Ranking, Series
 from etude.train.read import RunData
@@ -91,6 +90,20 @@ from manabot.training.deck_schedule import active_group_weights, active_stage
 
 ROOT = Path(__file__).resolve().parents[2]
 EXPERIMENTS = ROOT / "experiments"
+
+
+def experiment_files(directory: Path) -> list[Path]:
+    """Return Python experiment files under `directory` declaring Etude hooks."""
+    hooks = {"training_jobs", "eval_jobs", "report"}
+    found: list[Path] = []
+    for path in sorted(directory.glob("*.py")):
+        if path.name.startswith("_"):
+            continue
+        if defined_functions(path) & hooks:
+            found.append(path)
+    return found
+
+
 FRONTIER_JOBS = {"tla-frontier-c5fba4-w64": 1, "tla-frontier-c5fba4-w160l8": 1}
 # Each file, the flags its declaration needs, and its runs per job.
 DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
