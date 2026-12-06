@@ -1572,12 +1572,13 @@ impl Game {
                 exiled_name: None,
                 exiled_card_types: None,
                 legendary_name_you_control: None,
+                power: None,
             });
         }
         let object = asker.object()?;
         let permanent = self.state.permanent_of(object);
-        let name = permanent
-            .and_then(view)
+        let view = permanent.and_then(view);
+        let name = view
             .map(|view| view.name.as_str())
             .or_else(|| {
                 self.object_lki(object)
@@ -1596,6 +1597,10 @@ impl Game {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            power: (predicate.source_relation
+                == Some(crate::state::predicate::SourceRelation::ManaValueAtMostSourcePower))
+            .then(|| view.map(|view| view.power))
+            .flatten(),
         })
     }
 

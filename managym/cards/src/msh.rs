@@ -1,21 +1,21 @@
 //! Marvel Super Heroes.
 use managym_state::{
     ability::{
-        Ability, Aggregate, CompareOp, Condition, Effect, EffectValue, Modes, ObjectProperty,
+        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, Except, LibraryEnd, Modes, ObjectProperty, Per, Scope,
         ObjectSelector, PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
         TriggerSubject, WhenKicked,
     },
     effect::Modification,
-    payment::Toward,
+    payment::{How, Toward},
     permanent::CounterKind,
     zone::ZoneType,
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-        Keywords, PrintedCharacteristics, StaticAbility,
+        EntryChoiceKind, Keywords, PrintedCharacteristics, StaticAbility,
     },
     cost_modification::{CostModification, CostSubject},
     mana::ManaCost,
-    predicate::CardPredicate,
+    predicate::{CardPredicate, SourceRelation},
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -34,6 +34,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 fn power_up_cards() -> Vec<CardDefinition> {
     let mut cards = vec![wonder_man_hollywood_hero(), hulk_gamma_goliath(), kang_the_conqueror()];
     cards.extend(simple_power_ups());
+    cards.extend(power_ups_with_other_abilities());
     cards
 }
 
@@ -189,6 +190,249 @@ fn simple_power_ups() -> Vec<CardDefinition> {
     .into_iter()
     .map(PowerUpCard::define)
     .collect()
+}
+
+
+fn hero() -> CardPredicate {
+    CardPredicate::subtype("Hero")
+}
+
+/// "[effects] up to one target [spec]": a clause that resolves with no target.
+fn up_to_one(spec: TargetSpec, effects: Vec<Effect>) -> Effect {
+    Effect::TargetClause { requirement: TargetRequirement::up_to(1, spec), effects }
+}
+
+fn power_ups_with_other_abilities() -> Vec<CardDefinition> {
+    const CREATURE: &[CardType] = &[CardType::Creature];
+    let ability = |card: PowerUpCard, extra: Vec<Ability>, statics: Vec<StaticAbility>| {
+        let mut card = card.define();
+        card.printed.abilities = extra;
+        card.printed.statics = statics;
+        card
+    };
+    let opposing_creature = TargetSpec::creature_opponent_controls();
+    let power = || ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
+    let mut loki = ability(
+        PowerUpCard {
+            key: "msh.loki_laufeyson", id: "53b795a7-11f8-423a-b021-f811007fc82f",
+            name: "Loki Laufeyson", cost: "{1}{R}", types: CREATURE, legendary: true,
+            subtypes: &["God", "Sorcerer", "Villain"], pt: (2, 1), keywords: &[],
+            power_up_cost: "{4}{R}", effects: vec![counters(2)],
+            text: "",
+        },
+        vec![],
+        vec![],
+    );
+    loki.printed.activated_abilities.insert(
+        0,
+        ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Tapped)],
+            mana_cost: ManaCost::parse("{1}"),
+            effects: vec![Effect::copy_next_spell_this_turn(
+                CardPredicate::instant_or_sorcery()
+                    .with_source(SourceRelation::ManaValueAtMostSourcePower),
+            )],
+            ..Default::default()
+        },
+    );
+    loki.printed.text_box = "{1}, {T}: When you next cast an instant or sorcery spell with mana value less than or equal to Loki's power this turn, copy that spell. You may choose new targets for the copy.\nPower-up — {4}{R}: Put two +1/+1 counters on Loki. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)".into();
+    vec![
+        ability(
+            PowerUpCard {
+                key: "msh.thanos_the_mad_titan", id: "29e82e97-79b3-4495-9aa0-a90242d594b2",
+                name: "Thanos, the Mad Titan", cost: "{R}{W}{B}", types: CREATURE, legendary: true,
+                subtypes: &["Eternal", "Villain"], pt: (4, 4),
+                keywords: &[Keyword::Deathtouch, Keyword::Lifelink],
+                power_up_cost: "{C}{W}{U}{B}{R}{G}",
+                effects: vec![
+                    counters(2),
+                    Effect::ChooseValue {
+                        kind: EntryChoiceKind::Parity,
+                        effects: vec![Effect::destroy(ObjectSelector::Each {
+                            of: Scope::BATTLEFIELD,
+                            predicate: CardPredicate::creature()
+                                .with_source(SourceRelation::ChosenParity),
+                            except: Some(Except::This),
+                            max_mana_value: None,
+                            exact_mana_value: None,
+                        })],
+                    },
+                ],
+                text: "Deathtouch, lifelink\nPower-up — {C}{W}{U}{B}{R}{G}: Put two +1/+1 counters on Thanos. Choose odd or even. Destroy each other creature with mana value of the chosen quality. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn. Zero is even.)",
+            },
+            vec![],
+            vec![],
+        ),
+        ability(
+            PowerUpCard {
+                key: "msh.abomination_terrifying_titan", id: "2c6ab9bb-dba2-4b5b-a4d9-54735f65ac21",
+                name: "Abomination, Terrifying Titan", cost: "{3}{R/G}", types: CREATURE, legendary: true,
+                subtypes: &["Gamma", "Villain"], pt: (4, 4), keywords: &[Keyword::Trample],
+                power_up_cost: "{5}{R/G}{R/G}",
+                effects: vec![
+                    counters(1),
+                    up_to_one(
+                        opposing_creature.clone(),
+                        vec![Effect::Fight {
+                            first: ObjectSelector::This,
+                            second: ObjectSelector::Target(opposing_creature),
+                        }],
+                    ),
+                ],
+                text: "Trample\nPower-up — {5}{R/G}{R/G}: Put a +1/+1 counter on Abomination. He fights up to one target creature an opponent controls. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)",
+            },
+            vec![],
+            vec![],
+        ),
+        {
+            let spec = TargetSpec::permanent(CardPredicate {
+                card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                ..Default::default()
+            });
+            ability(
+                PowerUpCard {
+                    key: "msh.she_hulk_jade_defender", id: "d22a8d02-023c-4f71-a771-16b5aa2a05d7",
+                    name: "She-Hulk, Jade Defender", cost: "{3}{G}", types: CREATURE, legendary: true,
+                    subtypes: &["Gamma", "Hero"], pt: (4, 4),
+                    keywords: &[Keyword::Reach, Keyword::Trample],
+                    power_up_cost: "{4}{G}{G}",
+                    effects: vec![
+                        up_to_one(spec.clone(), vec![Effect::destroy(ObjectSelector::Target(spec))]),
+                        counters(1),
+                    ],
+                    text: "Reach, trample\nPower-up — {4}{G}{G}: Destroy up to one target artifact or enchantment. Put a +1/+1 counter on She-Hulk. (Activate each power-up ability only once. Reduce the cost by her mana cost if she entered this turn.)",
+                },
+                vec![],
+                vec![],
+            )
+        },
+        ability(
+            PowerUpCard {
+                key: "msh.human_torch_johnny_storm", id: "2fa8010c-3f88-4fbe-880e-7facfea06893",
+                name: "Human Torch, Johnny Storm", cost: "{2}{R}", types: CREATURE, legendary: true,
+                subtypes: &["Human", "Hero"], pt: (2, 2), keywords: &[Keyword::Flying],
+                power_up_cost: "{6}{R}", effects: vec![counters(3)],
+                text: "Flying\nWhenever you draw a card, if you control another Hero, Human Torch deals 1 damage to target opponent.\nPower-up — {6}{R}: Put three +1/+1 counters on Human Torch. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)",
+            },
+            vec![Ability::Triggered {
+                condition: TriggerCondition::Draws { who: Actor::You, nth: None },
+                intervening_if: Some(Condition::compare(
+                    ObjectSelector::each_other_you_control(hero()).count(),
+                    CompareOp::Ge,
+                    1,
+                )),
+                program: vec![on_target(
+                    TargetSpec::opponent(),
+                    vec![Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::opponent()))],
+                )]
+                .into(),
+            }],
+            vec![],
+        ),
+        {
+            let wanted = CardPredicate {
+                any_of: vec![
+                    hero(),
+                    CardPredicate::subtype("Equipment"),
+                    CardPredicate::subtype("Vehicle"),
+                ],
+                ..Default::default()
+            };
+            ability(
+                PowerUpCard {
+                    key: "msh.nick_fury_agent_of_shield", id: "307db766-8d25-485d-81da-eb72548f9ce0",
+                    name: "Nick Fury, Agent of S.H.I.E.L.D.", cost: "{W}", types: CREATURE, legendary: true,
+                    subtypes: &["Human", "Spy", "Hero"], pt: (2, 1), keywords: &[],
+                    power_up_cost: "{W}{U}{B}{R}{G}",
+                    effects: vec![
+                        counters(2),
+                        Effect::select_cards(
+                            ObjectSelector::LibraryTop(Box::new(7.into())),
+                            wanted,
+                            0,
+                            EffectValue::Fixed(1),
+                            vec![
+                                Effect::put_onto_battlefield(ObjectSelector::Selected, false),
+                                Effect::Transform { what: ObjectSelector::Moved, may: true },
+                                Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom),
+                            ],
+                            vec![Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom)],
+                        ),
+                    ],
+                    text: "Power-up — {W}{U}{B}{R}{G}: Put two +1/+1 counters on Nick Fury, then look at the top seven cards of your library. You may put a Hero, Equipment, or Vehicle card from among them onto the battlefield. If it's a double-faced card, you may transform it. Put the rest on the bottom of your library in a random order. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)",
+                },
+                vec![],
+                vec![],
+            )
+        },
+        loki,
+        {
+            let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+            ability(
+                PowerUpCard {
+                    key: "msh.unliving_legionnaire", id: "ce08f4bb-7da3-4199-8b90-fcdb29e84e98",
+                    name: "Unliving Legionnaire", cost: "{3}{B}", types: CREATURE, legendary: false,
+                    subtypes: &["Vampire", "Villain"], pt: (3, 2), keywords: &[Keyword::Flying],
+                    power_up_cost: "{5}{B}{B}",
+                    effects: vec![
+                        up_to_one(
+                            spec.clone(),
+                            vec![Effect::return_to_hand(ObjectSelector::Target(spec))],
+                        ),
+                        counters(2),
+                    ],
+                    text: "Flying\nPower-up — {5}{B}{B}: Return up to one target creature card from your graveyard to your hand. Put two +1/+1 counters on this creature. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+                },
+                vec![],
+                vec![],
+            )
+        },
+        ability(
+            PowerUpCard {
+                key: "msh.viv_vision_teen_synthezoid", id: "85cc170a-ecd2-4870-b675-7ece88813995",
+                name: "Viv Vision, Teen Synthezoid", cost: "{3}",
+                types: &[CardType::Artifact, CardType::Creature], legendary: true,
+                subtypes: &["Robot", "Hero"], pt: (2, 2), keywords: &[Keyword::Flying],
+                power_up_cost: "{7}", effects: vec![counters(2)],
+                text: "Flying\nCybernetic Senses — Whenever Viv Vision attacks, draw a card if her power is 4 or greater.\nPower-up — {7}: Put two +1/+1 counters on Viv Vision. (Activate each power-up ability only once. Reduce the cost by her mana cost if she entered this turn.)",
+            },
+            vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::If {
+                    condition: Condition::at_least(power(), 4),
+                    then: vec![Effect::draw_cards(1.into())],
+                    otherwise: vec![],
+                }]
+                .into(),
+            }],
+            vec![],
+        ),
+        ability(
+            PowerUpCard {
+                key: "msh.white_tiger_ava_ayala", id: "c1589e2e-32a8-48b8-93eb-a9af344e7084",
+                name: "White Tiger, Ava Ayala", cost: "{1}{G}", types: CREATURE, legendary: true,
+                subtypes: &["Human", "Hero"], pt: (2, 2), keywords: &[],
+                power_up_cost: "{5}{G}",
+                effects: vec![counters(1), Effect::create_tokens("token.the_tiger_god", 1)],
+                text: "Power-up — {5}{G}: Put a +1/+1 counter on White Tiger and create The Tiger God, a legendary 4/4 green Cat God creature token with \"The Tiger God can't be blocked by more than one creature.\" (Activate each power-up ability only once. Reduce the cost by her mana cost if she entered this turn.)",
+            },
+            vec![],
+            vec![],
+        ),
+        ability(
+            PowerUpCard {
+                key: "msh.stature_size_shifter", id: "fe692959-64ca-4065-9f9e-1abe590e3d0f",
+                name: "Stature, Size Shifter", cost: "{U}", types: CREATURE, legendary: true,
+                subtypes: &["Human", "Hero"], pt: (1, 1), keywords: &[],
+                power_up_cost: "{X}{U}{U}",
+                effects: vec![Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, EffectValue::X)],
+                text: "Stature can't be blocked if her power is 1 or less.\nPower-up — {X}{U}{U}: Put X +1/+1 counters on Stature. (Activate each power-up ability only once. Reduce the cost by her mana cost if she entered this turn.)",
+            },
+            vec![],
+            vec![StaticAbility::CantBeBlockedIf(Condition::compare(power(), CompareOp::Le, 1))],
+        ),
+    ]
 }
 
 fn wonder_man_hollywood_hero() -> CardDefinition {

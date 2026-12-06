@@ -60,6 +60,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         soldier_haste(),
         hero_3_2_w_vigilance(),
         robot_villain_2_2(),
+        the_tiger_god(),
         white_soldier(),
         spirit(),
         treasure(),
@@ -1669,6 +1670,27 @@ fn hero_3_2_w_vigilance() -> TokenDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Vigilance]),
             ..creature(face([CardType::Creature], &["Hero"], "Vigilance"), 3, 2, [Color::White])
+        },
+    )
+}
+
+fn the_tiger_god() -> TokenDefinition {
+    let base = named_face(
+        "The Tiger God",
+        [CardType::Creature],
+        &["Cat", "God"],
+        "The Tiger God can't be blocked by more than one creature.",
+    );
+    token(
+        "token.the_tiger_god",
+        "4d1ca2ed-c987-4f92-ad7b-991d7a64d145",
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBeBlockedByMoreThanOne,
+            )],
+            ..creature(base, 4, 4, [Color::Green])
         },
     )
 }

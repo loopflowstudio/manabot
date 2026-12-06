@@ -964,3 +964,136 @@ fn ultron_drone_and_captain_marvel_power_ups_resolve() {
     assert_eq!(counters(&s, marvel, CounterKind::Indestructible), 1);
     assert!(CounterKind::Indestructible.keyword() == Some(Keyword::Indestructible));
 }
+
+fn counter_count(s: &Table, id: PermanentId, kind: managym::state::permanent::CounterKind) -> u32 {
+    s.game().state.permanents[id].as_ref().unwrap().counter_count(kind) as u32
+}
+
+/// Thanos's power-up chooses odd or even and destroys each other creature of
+/// that mana value, his own counters included in the survivors.
+#[test]
+fn thanos_power_up_destroys_other_creatures_of_the_chosen_parity() {
+    use crate::support::{game::enter_battlefield, play::{activate, choose_entry_value}};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Thanos, the Mad Titan", "Gray Ogre", "Brave Brawler"]);
+    let thanos = enter_battlefield(&mut s, "Thanos, the Mad Titan");
+    let ogre = enter_battlefield(&mut s, "Gray Ogre");
+    let bears = enter_battlefield(&mut s, "Brave Brawler");
+    s.set_player_mana_pool(0, "CWUBRG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, thanos, 0);
+    settle_until_choice(&mut s);
+    choose_entry_value(&mut s, "odd");
+    settle(&mut s);
+    assert_eq!(counter_count(&s, thanos, CounterKind::PlusOnePlusOne), 2);
+    assert!(gone(&s, ogre), "Gray Ogre has odd mana value 3");
+    assert!(!gone(&s, bears), "Brave Brawler has even mana value 2");
+    assert!(!gone(&s, thanos), "Thanos is not an other creature");
+}
+
+fn settle_until_choice(s: &mut Table) {
+    for _ in 0..20 {
+        let frame = s.game().semantic_decision_frame().unwrap();
+        if frame.offers.iter().any(|offer| offer.label.starts_with("Choose ")) {
+            return;
+        }
+        s.pass_priority();
+    }
+    panic!("no value choice offered");
+}
+
+/// Abomination's power-up fights up to one opposing creature; White Tiger's
+/// creates The Tiger God.
+#[test]
+fn abomination_fights_and_white_tiger_creates_the_tiger_god() {
+    use crate::support::{game::enter_battlefield, play::activate};
+    let mut s = five_color_unfunded_setup(&[
+        "Abomination, Terrifying Titan",
+        "White Tiger, Ava Ayala",
+        "Gray Ogre",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let abomination = enter_battlefield(&mut s, "Abomination, Terrifying Titan");
+    let tiger = enter_battlefield(&mut s, "White Tiger, Ava Ayala");
+    let bears = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "RRGG5");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, abomination, 0);
+    settle_targeting_creature(&mut s, bears);
+    assert!(gone(&s, bears));
+    s.set_player_mana_pool(0, "G5");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, tiger, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "The Tiger God").len(), 1);
+}
+
+fn settle_targeting_creature(s: &mut Table, target: PermanentId) {
+    for _ in 0..20 {
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(target)));
+        } else {
+            s.pass_priority();
+        }
+        if s.game().state.permanents[target].is_none() {
+            return;
+        }
+    }
+}
+
+/// Nick Fury's power-up puts a Hero from the top seven onto the battlefield
+/// and the rest on the bottom.
+#[test]
+fn nick_fury_puts_a_hero_from_the_top_seven_onto_the_battlefield() {
+    use crate::support::{game::{enter_battlefield, pin_library_top}, play::activate};
+    let mut s = five_color_unfunded_setup(&["Nick Fury, Agent of S.H.I.E.L.D.", "Brave Brawler", "Gray Ogre"]);
+    let fury = enter_battlefield(&mut s, "Nick Fury, Agent of S.H.I.E.L.D.");
+    pin_library_top(&mut s, 0, &["Gray Ogre", "Brave Brawler"]);
+    s.set_player_mana_pool(0, "WUBRG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, fury, 0);
+    for _ in 0..10 {
+        let frame = s.game().semantic_decision_frame().unwrap();
+        if let Some(i) = frame.offers.iter().position(|o| o.label.contains("Brave Brawler")) {
+            s.step_action(i);
+            break;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Brave Brawler").len(), 1);
+}
+
+/// Loki Laufeyson's next-spell copy reads his power: a mana value 1 spell is
+/// copied at power 2.
+#[test]
+fn loki_laufeyson_copies_the_next_spell_with_mana_value_at_most_his_power() {
+    use crate::support::{
+        game::{clear_summoning_sickness, enter_battlefield, force_new_card_in_hand},
+        play::activate,
+    };
+    use managym::state::stack_object::StackObject;
+    let mut s = five_color_unfunded_setup(&["Loki Laufeyson", "Lightning Bolt", "Gray Ogre"]);
+    let loki = enter_battlefield(&mut s, "Loki Laufeyson");
+    clear_summoning_sickness(&mut s, loki);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, loki, 0);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    for _ in 0..6 {
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority
+            || s.game().state.stack_objects.iter().all(|o| matches!(o, StackObject::Spell(_)))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    // The copy resolves its trigger by offering new targets, which may be declined.
+    let frame = s.game().semantic_decision_frame().unwrap();
+    assert!(frame.offers.iter().any(|offer| offer.label == "DeclineChoice"), "{:?}", frame.offers);
+}

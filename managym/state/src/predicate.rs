@@ -34,6 +34,10 @@ pub enum SourceRelation {
     /// Mana value of the parity the source chose (CR 107.1b, 202.3e: zero is
     /// even, and a spell's X counts on the stack).
     ChosenParity,
+    /// Mana value at most the asking source's current power (Loki
+    /// Laufeyson's "mana value less than or equal to Loki's power"). Read
+    /// from the source's battlefield power; a source that left reads nothing.
+    ManaValueAtMostSourcePower,
 }
 
 #[derive(Clone, Copy)]
@@ -47,6 +51,8 @@ pub struct PredicateSource<'a> {
     /// Whether the asking source's controller controls a legendary
     /// permanent with the given name, as its characteristics are now.
     pub legendary_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
+    /// The asking source's current power, when it is on the battlefield.
+    pub power: Option<i32>,
 }
 
 impl SourceRelation {
@@ -89,6 +95,9 @@ impl SourceRelation {
             }
             Self::ChosenParity => matches!(source.chosen,
                 Some(EntryChoice::Parity(parity)) if Parity::of(u32::from(mana_value())) == *parity),
+            Self::ManaValueAtMostSourcePower => {
+                source.power.is_some_and(|power| i32::from(mana_value()) <= power)
+            }
         }
     }
 }
@@ -511,7 +520,10 @@ impl CardPredicate {
     /// Whether matching compares mana value, here or in an alternative.
     pub fn reads_mana_value(&self) -> bool {
         self.even_mana_value
-            || self.source_relation == Some(SourceRelation::ChosenParity)
+            || matches!(
+                self.source_relation,
+                Some(SourceRelation::ChosenParity | SourceRelation::ManaValueAtMostSourcePower)
+            )
             || self.min_mana_value.is_some()
             || self.max_mana_value.is_some()
             || self.children().any(Self::reads_mana_value)
@@ -646,6 +658,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            power: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches =
@@ -741,6 +754,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            power: None,
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
@@ -758,6 +772,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            power: None,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));
