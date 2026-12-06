@@ -8745,6 +8745,8 @@ fn job_select_equipment_makes_and_equips_a_hero() {
         ("Red Mage's Rapier", (1, 1), "Wizard", &[][..]),
         ("Dark Knight's Greatsword", (4, 1), "Knight", &[][..]),
         ("Astrologian's Planisphere", (1, 1), "Wizard", &[][..]),
+        ("Ninja's Blades", (2, 2), "Ninja", &[][..]),
+        ("Summoner's Grimoire", (1, 1), "Shaman", &[][..]),
     ] {
         let mut s = five_color_setup(&[name, "Gray Ogre"]);
         let equipment = enter_and_settle(&mut s, name);

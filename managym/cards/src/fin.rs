@@ -98,6 +98,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         paladins_arms(),
         machinists_arsenal(),
         samurais_katana(),
+        ninjas_blades(),
+        summoners_grimoire(),
         white_mages_staff(),
         sages_nouliths(),
         thiefs_knife(),
@@ -465,6 +467,7 @@ struct Job {
     grants: Vec<Modification<EffectValue>>,
     during_your_turn: Vec<Modification<EffectValue>>,
     equip: ActivatedAbilityDefinition,
+    subtypes: &'static [&'static str],
     text_box: &'static str,
 }
 
@@ -486,8 +489,15 @@ impl Job {
             grants: Vec::new(),
             during_your_turn: Vec::new(),
             equip: ActivatedAbilityDefinition::default(),
+            subtypes: &["Equipment"],
             text_box,
         }
+    }
+
+    /// The Equipment's own subtypes, for a "Book Equipment".
+    fn subtypes(mut self, subtypes: &'static [&'static str]) -> Self {
+        self.subtypes = subtypes;
+        self
     }
 
     fn pump(mut self, power: i32, toughness: i32) -> Self {
@@ -542,7 +552,7 @@ fn job_equipment(job: Job) -> CardDefinition {
             name: job.name.into(),
             mana_cost: Some(ManaCost::parse(job.cost)),
             types: CardTypes::new([CardType::Artifact]),
-            subtypes: subtypes(&["Equipment"]),
+            subtypes: subtypes(job.subtypes),
             abilities: vec![job_select()],
             statics,
             activated_abilities: vec![job.equip],
@@ -649,6 +659,60 @@ fn samurais_katana() -> CardDefinition {
             .pump(2, 2)
             .keywords(&[Keyword::Trample, Keyword::Haste])
             .equip("{5}"),
+    )
+}
+
+fn ninjas_blades() -> CardDefinition {
+    // "draw a card, then discard a card. That player loses life equal to the
+    // discarded card's mana value": the discard binds `Moved`.
+    job_equipment(
+        Job::new("fin.ninjas_blades", "a6b5af82-3646-44f9-ac12-1d7fa698f037", "Ninja's Blades", "{2}{B}", "Ninja",
+            "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+1, is a Ninja in addition to its other types, and has \"Whenever this creature deals combat damage to a player, draw a card, then discard a card. That player loses life equal to the discarded card's mana value.\"\nMutsunokami \u{2014} Equip {2}")
+            .pump(1, 1)
+            .trigger(when_this_hits_a_player(vec![
+                Effect::draw_cards(EffectValue::Fixed(1)),
+                Effect::discard(),
+                Effect::LoseLife {
+                    player: PlayerSelector::TriggeringPlayer,
+                    amount: ObjectSelector::Moved.property(ObjectProperty::ManaValue, Aggregate::Sum),
+                },
+            ]))
+            .equip("{2}"),
+    )
+}
+
+fn summoners_grimoire() -> CardDefinition {
+    let enchantment = CardPredicate {
+        card_type: Some(CardType::Enchantment),
+        ..Default::default()
+    };
+    let enter = |tapped_and_attacking: bool| {
+        let mut put = Effect::put_onto_battlefield(ObjectSelector::Selected, tapped_and_attacking);
+        if let Effect::Move { attacking, .. } = &mut put {
+            *attacking = tapped_and_attacking;
+        }
+        put
+    };
+    job_equipment(
+        Job::new("fin.summoners_grimoire", "d9fda3fc-569d-49f8-a2ed-e0b1d6668426", "Summoner's Grimoire", "{3}{G}", "Shaman",
+            "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature is a Shaman in addition to its other types and has \"Whenever this creature attacks, you may put a creature card from your hand onto the battlefield. If that card is an enchantment card, it enters tapped and attacking.\"\nAbraxas \u{2014} Equip {3}")
+            .subtypes(&["Book", "Equipment"])
+            .trigger(when_this_attacks(vec![Effect::select_cards(
+                ObjectSelector::Zone(ZoneType::Hand),
+                CardPredicate::creature(),
+                0,
+                1.into(),
+                vec![Effect::If {
+                    condition: Condition::at_least(
+                        ObjectSelector::Selected.matching(enchantment).count(),
+                        1,
+                    ),
+                    then: vec![enter(true)],
+                    otherwise: vec![enter(false)],
+                }],
+                vec![],
+            )]))
+            .equip("{3}"),
     )
 }
 
