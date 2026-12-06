@@ -4950,7 +4950,7 @@ fn vaynes_treachery() -> CardDefinition {
 }
 
 fn chocobo_kick() -> CardDefinition {
-    let text_box = "Kicker\u{2014}Return a land you control to its owner's hand. (You may return a land you control to its owner's hand in addition to any other costs as you cast this spell.)\nTarget creature you control deals damage equal to its power to target creature you don't control. If this spell was kicked, it deals twice that much damage instead.";
+    let text_box = "Kicker\u{2014}Return a land you control to its owner's hand. (You may return a land you control to its owner's hand in addition to any other costs as you cast this spell.)\nTarget creature you control deals damage equal to its power to target creature an opponent controls. If this spell was kicked, the creature you control deals twice that much damage instead.";
     let attacker = TargetSpec::creature_you_control();
     let victim = TargetSpec::permanent_opponent_controls(CardPredicate::creature());
     let power = || ObjectSelector::ClauseTarget(0).property(ObjectProperty::Power, Aggregate::Sum);
@@ -9271,7 +9271,7 @@ fn valkyrie_aerial_unit() -> CardDefinition {
         key: "fin.valkyrie_aerial_unit",
         scryfall_id: "b40a055f-ea66-44d4-b058-a328a3d10994",
         printed: PrintedCharacteristics {
-            name: "Valkyrie, Aerial Unit".into(),
+            name: "Valkyrie Aerial Unit".into(),
             mana_cost: Some(ManaCost::parse("{5}{U}{U}")),
             types: CardTypes::new([CardType::Artifact, CardType::Creature]),
             subtypes: subtypes(&["Construct"]),

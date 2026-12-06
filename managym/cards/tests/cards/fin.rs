@@ -16041,8 +16041,8 @@ fn aurons_inspiration_pays_flashback_and_exiles_on_any_departure() {
 
 #[test]
 fn valkyrie_costs_one_less_per_artifact_you_control() {
-    let mut s = five_color_setup(&["Valkyrie, Aerial Unit", "Elixir"]);
-    let valkyrie = force_new_card_in_hand(&mut s, 0, "Valkyrie, Aerial Unit");
+    let mut s = five_color_setup(&["Valkyrie Aerial Unit", "Elixir"]);
+    let valkyrie = force_new_card_in_hand(&mut s, 0, "Valkyrie Aerial Unit");
     s.set_player_mana_pool(0, "3UU");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!castable(&mut s, valkyrie), "no artifacts: full {{5}}{{U}}{{U}}");
