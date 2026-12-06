@@ -402,7 +402,15 @@ fn automatic_source_uses_all_six_tiers_and_preserves_the_known_hand_minimum() {
     let granted = game.state.object_of(granted_card);
     let mut entry = ZoneEntry::default();
     entry.counters.change(CounterKind::Stash, 1);
-    let countered = game.move_object_with_entry(countered, ZoneType::Exile, entry);
+    let countered = game
+        .move_object_with_entry(
+            game.latest_appearance(countered).unwrap(),
+            ZoneType::Exile,
+            entry,
+        )
+        .unwrap()
+        .arrival
+        .into_id();
     let plain = place(&mut game, plain, ZoneType::Exile);
     let graveyard = place(&mut game, graveyard, ZoneType::Graveyard);
     game.process_game_events();
@@ -867,11 +875,16 @@ fn quiet_exile_departure_prefers_a_copy_without_grants_or_counters() {
 
     let mut entry = ZoneEntry::default();
     entry.counters.change(CounterKind::Stash, 1);
-    let stashed = game.move_object_with_entry(
-        outside_battlefield(&game, HERO, name),
-        ZoneType::Exile,
-        entry,
-    );
+    let stashed = game
+        .move_object_with_entry(
+            game.latest_appearance(outside_battlefield(&game, HERO, name))
+                .unwrap(),
+            ZoneType::Exile,
+            entry,
+        )
+        .unwrap()
+        .arrival
+        .into_id();
     let plain = game.move_object(outside_battlefield(&game, HERO, name), ZoneType::Exile);
     assert_eq!(
         game.state

@@ -2899,7 +2899,9 @@ for each side of a move:
   handle and returns `None`; a caller that still needs the object re-acquires
   it with `latest_appearance`. Infallible appearance mints
   (`TrackedState::mint_appearance`, `renew_library_appearance` for CR 701.20d)
-  return `Transition`.
+  return `Transition`. The arrival names the appearance the move made, even
+  if a follow-up has already moved it again. Stack announcement and library
+  placement return just the next appearance.
 - **Cessation** goes through `Game::cease_object(handle, from, owner) -> DepartedObject`,
   which removes the object from its zone and records the quiet transition in
   physical-copy capture in one call.
@@ -2912,7 +2914,8 @@ for each side of a move:
 - **Paid-object selectors** (`ObjectSelector::Paid(how)`) resolve through one
   shared helper across `select`, `GameValueEnv::property` and
   `Effect::BecomeCopy`: the paying appearance's battlefield LKI when present
-  (CR 608.2h), otherwise `paid_appearance` (CR 400.7j).
+  (CR 608.2h), then for an exile cost its immediate successor if still in
+  exile (CR 400.7j), otherwise the paying appearance if still in a zone.
 - **Public wrappers and limits:** `Game::move_object` and `Game::manifest` keep
   their `ObjectId -> ObjectId` signatures (returning the original id when no
   move happens), and `ObjectId` stays `Copy` in stored state and wire types.

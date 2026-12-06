@@ -3330,8 +3330,16 @@ mod characteristics_tests {
     fn copied_spells_keep_identity_and_x_without_becoming_cards() {
         let mut game = game();
         let source = game.state.zones.latest().next().unwrap();
-        let spell =
-            game.push_spell_to_stack(source, PlayerId(0), vec![], vec![], Default::default());
+        let spell = game
+            .push_spell_to_stack(
+                game.latest_appearance(source).unwrap(),
+                PlayerId(0),
+                vec![],
+                vec![],
+                Default::default(),
+            )
+            .unwrap()
+            .into_id();
         let target = Target::StackSpell(spell);
         game.copy_stack_object(target, PlayerId(0)).unwrap();
         for (index, object) in game.state.stack_objects.iter_mut().enumerate() {
@@ -3650,14 +3658,18 @@ mod tests {
         let mut object = game.state.zones.zone_objects(ZoneType::Hand, owner)[0];
         for to in [ZoneType::Hand, ZoneType::Library] {
             for face_down in [false, true] {
-                let exiled = game.move_object_with_entry(
-                    object,
-                    ZoneType::Exile,
-                    ZoneEntry {
-                        face_down,
-                        ..ZoneEntry::default()
-                    },
-                );
+                let exiled = game
+                    .move_object_with_entry(
+                        game.latest_appearance(object).unwrap(),
+                        ZoneType::Exile,
+                        ZoneEntry {
+                            face_down,
+                            ..ZoneEntry::default()
+                        },
+                    )
+                    .unwrap()
+                    .arrival
+                    .into_id();
                 game.take_observation_events();
                 object = game.move_object(exiled, to);
                 let events = game.take_observation_events();

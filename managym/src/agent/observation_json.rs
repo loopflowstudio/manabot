@@ -762,7 +762,14 @@ mod tests {
             .map(|card| game.state.object_of(card))
             .find(|object| game.state[*object].name == "Lightning Bolt")
             .expect("a spell in the deck");
-        game.push_spell_to_stack(spell, first, vec![], vec![], Default::default());
+        game.push_spell_to_stack(
+            game.latest_appearance(spell).unwrap(),
+            first,
+            vec![],
+            vec![],
+            Default::default(),
+        )
+        .unwrap();
         let current = Observation::for_player(&game, PlayerId(0));
         assert!(!current.historical());
         // The same observation as a capture written before card records.

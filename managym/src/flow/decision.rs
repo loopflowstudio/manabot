@@ -25,6 +25,7 @@ use crate::{
     flow::{
         event::GameEvent,
         game::{CastChoices, Game},
+        identity::LatestAppearance,
         knowledge::Announcement,
         payment::{CostComponent, Payment, PaymentProgress},
         proposed_event::{
@@ -3643,7 +3644,13 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("illegal named-search card".into()));
                 }
-                self.move_object(*object_id, ZoneType::Exile);
+                let moved = self
+                    .latest_appearance(*object_id)
+                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile));
+                if moved.is_none() {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("named-search card did not move".into()));
+                }
                 if let Some(remaining) = remaining {
                     *remaining -= 1;
                 }
@@ -4622,7 +4629,9 @@ impl Game {
                 }
                 let definition = self.state.entry_object(*object_id).retained_base().0;
                 self.remember_sideboard_card(*player, definition);
-                self.reveal_object_to_hand(*object_id, *player, ZoneEntry::default());
+                if let Some(appearance) = self.latest_appearance(*object_id) {
+                    let _ = self.reveal_object_to_hand(appearance, *player, ZoneEntry::default());
+                }
                 self.run_frame(suspended.frame);
                 Ok(())
             }
@@ -4922,9 +4931,11 @@ impl Game {
                 }
                 _ => {
                     for object in objects {
-                        let renewed = self.reorder_in_library(object, end);
-                        if end == LibraryEnd::Top {
-                            self.remember_placed_top(renewed, object, frame);
+                        if let Some(appearance) = self.latest_appearance(object) {
+                            let renewed = self.reorder_in_library(appearance, end);
+                            if end == LibraryEnd::Top {
+                                self.remember_placed_top(renewed.into_id(), object, frame);
+                            }
                         }
                     }
                 }
@@ -5152,20 +5163,34 @@ impl Game {
                     for object in objects {
                         if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
                             let owner = self.state[object].owner;
-                            self.reveal_object_to_hand(object, owner, ZoneEntry::default());
+                            if let Some(appearance) = self.latest_appearance(object) {
+                                let _ = self.reveal_object_to_hand(
+                                    appearance,
+                                    owner,
+                                    ZoneEntry::default(),
+                                );
+                            }
                         }
                     }
                 }
             }
             Leftover::Bottom(mut objects) => {
-                objects.retain(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile));
-                for object in &mut objects {
-                    *object = self.move_object_with_entry(
-                        *object,
-                        ZoneType::Library,
-                        ZoneEntry::default(),
-                    );
-                }
+                objects.retain_mut(|object| {
+                    if self.state.zones.zone_of(*object) != Some(ZoneType::Exile) {
+                        return false;
+                    }
+                    let Some(moved) = self.latest_appearance(*object).and_then(|appearance| {
+                        self.move_object_with_entry(
+                            appearance,
+                            ZoneType::Library,
+                            ZoneEntry::default(),
+                        )
+                    }) else {
+                        return false;
+                    };
+                    *object = moved.arrival.into_id();
+                    true
+                });
                 for (owner, mut arrivals) in self.by_library_owner(objects) {
                     self.place_library_order(owner, &mut arrivals, LibraryEnd::BottomRandom);
                 }
@@ -5227,10 +5252,14 @@ impl Game {
     /// Put a card already in its owner's library at one end: a reorder
     /// within one zone, so no zone change (CR 400.7) and no zone-move
     /// inverse applies. Index 0 is the bottom; the last card is the top.
-    pub(crate) fn reorder_in_library(&mut self, object: ObjectId, end: LibraryEnd) -> ObjectId {
-        let owner = self.state[object].owner;
+    pub(crate) fn reorder_in_library(
+        &mut self,
+        appearance: LatestAppearance,
+        end: LibraryEnd,
+    ) -> LatestAppearance {
+        let owner = self.state[appearance.id()].owner;
         let index = self.library_index(owner, end, 1);
-        self.reposition_library_object(owner, object, index)
+        self.reposition_library_object(owner, appearance, index)
     }
 
     /// A card the resolution put on top of its owner's library: the
@@ -5285,14 +5314,15 @@ impl Game {
     pub(crate) fn reposition_library_object(
         &mut self,
         owner: PlayerId,
-        object: ObjectId,
+        appearance: LatestAppearance,
         index: usize,
-    ) -> ObjectId {
+    ) -> LatestAppearance {
         self.forget_library_order(owner);
-        let appearance = self.latest_appearance(object).expect("library object");
-        let object = self.place_in_library(owner, appearance, index).into_id();
-        self.state.library_order_pins_mut(owner).insert(object);
-        object
+        let arrival = self.place_in_library(owner, appearance, index);
+        self.state
+            .library_order_pins_mut(owner)
+            .insert(arrival.id());
+        arrival
     }
 }
 
@@ -6590,7 +6620,11 @@ mod event_result_tests {
             .library_from_top(player)
             .find(|&object| root.state[object].definition_id != root.state[top].definition_id)
             .unwrap();
-        root.reposition_library_object(player, different, usize::MAX);
+        root.reposition_library_object(
+            player,
+            root.latest_appearance(different).unwrap(),
+            usize::MAX,
+        );
         let library = root.library_top_objects(player, 40);
         let [first, second] = [library[0], library[1]];
         let discard = root.state.zones.zone_objects(ZoneType::Hand, player)[0];

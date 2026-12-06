@@ -3971,8 +3971,16 @@ impl Game {
                 );
             }
             ProposedEvent::Draw { player, draw_step } => {
-                result.moved[0] = self.commit_draw(player, draw_step);
-                result.moved[0].is_some()
+                if let Some(drawn) = self.commit_draw(player, draw_step) {
+                    result.departed = drawn.departed;
+                    result.moved = [
+                        Some(drawn.arrival.into_id()),
+                        drawn.meld_arrival.map(|arrival| arrival.into_id()),
+                    ];
+                    true
+                } else {
+                    false
+                }
             }
             ProposedEvent::Connive { .. } => true,
         };
@@ -4619,14 +4627,31 @@ mod tests {
         let result = default_content_pack()
             .definition_id("Ragnarok, Divine Deliverance")
             .unwrap();
-        let melded = game.move_object_with_entry(
-            first,
-            ZoneType::Battlefield,
-            ZoneEntry {
-                face: EntryFace::Melded { partner, result },
-                ..Default::default()
-            },
+        let melded = game
+            .move_object_with_entry(
+                game.latest_appearance(first).unwrap(),
+                ZoneType::Battlefield,
+                ZoneEntry {
+                    face: EntryFace::Melded { partner, result },
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .arrival
+            .into_id();
+        let mut direct = game.clone();
+        let split = direct
+            .move_appearance(direct.latest_appearance(melded).unwrap(), ZoneType::Exile)
+            .unwrap();
+        assert_eq!(split.departed.unwrap().id(), melded);
+        assert_eq!(split.arrival.id(), direct.state.object_of(primary));
+        let separated = split.meld_arrival.unwrap();
+        assert_eq!(separated.id(), direct.state.object_of(partner));
+        assert_eq!(
+            direct.state.zones.zone_of(separated.id()),
+            Some(ZoneType::Exile)
         );
+
         let ogre = game
             .scenario_force_battlefield(active, "Gray Ogre", true)
             .unwrap();

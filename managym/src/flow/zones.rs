@@ -346,12 +346,17 @@ impl Game {
     /// Reveal before moving; public hand knowledge retains definition counts,
     /// never the identity of the physical copy. `entry` says whether the
     /// card's library position was public as it left.
+    #[must_use]
     pub(crate) fn reveal_object_to_hand(
         &mut self,
-        object: ObjectId,
+        appearance: LatestAppearance,
         player: PlayerId,
         entry: ZoneEntry,
-    ) {
+    ) -> Option<Transition> {
+        let object = appearance.id();
+        if !self.state.zones.is_latest(object) {
+            return None;
+        }
         let definition = self.state.entry_object(object).definition_id;
         self.remember_decklist(player, &[object]);
         self.emit(GameEvent::CardRevealed {
@@ -363,12 +368,15 @@ impl Game {
             .get(&definition)
             .copied()
             .unwrap_or(0);
-        let moved = self.move_object_with_entry(object, ZoneType::Hand, entry);
-        if self.state.object(moved).is_ok()
-            && self.state.zones.contains(moved, ZoneType::Hand, player)
+        let moved = self.move_object_with_entry(appearance, ZoneType::Hand, entry)?;
+        if self
+            .state
+            .zones
+            .contains(moved.arrival.id(), ZoneType::Hand, player)
         {
             self.set_known_hand_count(player, definition, before + 1);
         }
+        Some(moved)
     }
 
     /// `player` reveals their hand: every card in it becomes public
@@ -489,9 +497,13 @@ impl Game {
         }
     }
 
-    pub(super) fn put_library_top_in_hand(&mut self, object: ObjectId) -> ObjectId {
+    #[must_use]
+    pub(super) fn put_library_top_in_hand(
+        &mut self,
+        appearance: LatestAppearance,
+    ) -> Option<Transition> {
         self.move_object_with_entry(
-            object,
+            appearance,
             ZoneType::Hand,
             ZoneEntry {
                 library_top_departure: true,
@@ -550,23 +562,26 @@ impl Game {
     /// after its replacements (CR 121.1). From an empty library it draws
     /// nothing and the player loses at the next state-based check (CR 121.4,
     /// 704.5b).
-    pub(super) fn commit_draw(&mut self, player: PlayerId, draw_step: bool) -> Option<ObjectId> {
+    #[must_use]
+    pub(super) fn commit_draw(&mut self, player: PlayerId, draw_step: bool) -> Option<Transition> {
         self.refresh_visible_cards();
         let Some(object) = self.state.zones.top(ZoneType::Library, player) else {
             self.state.players[player.0].drew_when_empty = true;
             return None;
         };
+        let appearance = self.latest_appearance(object)?;
         if self.card_capture.is_some() || self.statistics.is_some() {
             self.capture_drawing = Some(object);
         }
-        let drawn = self.put_library_top_in_hand(object);
+        let drawn = self.put_library_top_in_hand(appearance);
         self.capture_drawing = None;
+        let drawn = drawn?;
         let nth_this_turn = self.state.record_draw(player);
         self.emit(GameEvent::CardDrawn {
             player,
             nth_this_turn,
         });
-        self.presentation_drawn(player, drawn, draw_step);
+        self.presentation_drawn(player, drawn.arrival.id(), draw_step);
         self.refresh_visible_cards();
         Some(drawn)
     }
@@ -965,28 +980,34 @@ impl Game {
         self.state.observation_events_mut().push(event);
     }
 
+    #[must_use]
     pub(crate) fn push_spell_to_stack(
         &mut self,
-        object: ObjectId,
+        appearance: LatestAppearance,
         controller: PlayerId,
         targets: Vec<Target>,
         target_req_indices: Vec<usize>,
         cast: CastChoices,
-    ) -> ObjectId {
-        self.spend_play_route(controller, cast);
-        let cast_from = self
-            .cast_origin_zone(object, cast)
-            .expect("cast source zone");
+    ) -> Option<LatestAppearance> {
+        let prior = appearance.id();
+        let cast_from = self.cast_origin_zone(prior, cast)?;
         // CR 400.7g, h: the spell is the object the card became on the stack.
-        let object = self.move_object_with_entry(
-            object,
-            ZoneType::Stack,
-            ZoneEntry {
-                profile: cast.profile,
-                library_top_departure: self.is_library_top(object),
-                ..Default::default()
-            },
-        );
+        let arrival = self
+            .move_object_with_entry(
+                appearance,
+                ZoneType::Stack,
+                ZoneEntry {
+                    profile: cast.profile,
+                    library_top_departure: self.is_library_top(prior),
+                    ..Default::default()
+                },
+            )?
+            .arrival;
+        let object = arrival.id();
+        if self.state.zones.zone_of(object) != Some(ZoneType::Stack) {
+            return None;
+        }
+        self.spend_play_route(controller, cast);
         let id = self.state.id_gen_mut().next_id();
         let source_definition_id = self.state[object].definition_id;
         self.push_to_stack(StackObject::Spell(SpellOnStack {
@@ -1006,7 +1027,7 @@ impl Game {
             chosen_modes: Vec::new(),
             spent: Default::default(),
         }));
-        object
+        Some(arrival)
     }
 
     pub(crate) fn push_to_stack(&mut self, stack_object: StackObject) {
@@ -1151,36 +1172,55 @@ impl Game {
     /// event moves it again. A move that does not happen (the object is
     /// already there, or already gone) returns `object` itself.
     pub fn move_object(&mut self, object: ObjectId, to_zone: ZoneType) -> ObjectId {
-        let arrival = self.move_object_with_entry(object, to_zone, ZoneEntry::default());
+        let Some(appearance) = self.latest_appearance(object) else {
+            self.refresh_visible_cards();
+            return object;
+        };
+        self.move_appearance(appearance, to_zone)
+            .map_or(object, |moved| moved.arrival.into_id())
+    }
+
+    #[must_use]
+    pub(crate) fn move_appearance(
+        &mut self,
+        appearance: LatestAppearance,
+        to_zone: ZoneType,
+    ) -> Option<Transition> {
+        let arrival = self.move_object_with_entry(appearance, to_zone, ZoneEntry::default());
         self.refresh_visible_cards();
         arrival
     }
 
     /// Put the selected card onto the battlefield face down in a fixture.
     pub fn manifest(&mut self, object: ObjectId, controller: PlayerId) -> ObjectId {
-        self.move_object_with_entry(
-            object,
-            ZoneType::Battlefield,
-            ZoneEntry::manifested(controller),
-        )
+        self.latest_appearance(object)
+            .and_then(|appearance| {
+                self.move_object_with_entry(
+                    appearance,
+                    ZoneType::Battlefield,
+                    ZoneEntry::manifested(controller),
+                )
+            })
+            .map_or(object, |moved| moved.arrival.into_id())
     }
 
+    #[must_use]
     pub(crate) fn move_object_with_entry(
         &mut self,
-        object: ObjectId,
+        appearance: LatestAppearance,
         to_zone: ZoneType,
         entry: ZoneEntry,
-    ) -> ObjectId {
+    ) -> Option<Transition> {
+        let object = appearance.into_id();
         if !self.state.zones.is_latest(object) {
-            return object;
+            return None;
         }
         let event = self.zone_move_proposal(object, to_zone, entry);
         let batch = self.event_batch(EventBinding::None, [event]);
         self.complete_immediate_batch(batch)
             .into_iter()
             .next()
-            .and_then(|result| result.arrivals().next())
-            .unwrap_or(object)
+            .and_then(Transition::from_event_result)
     }
 
     pub(crate) fn zone_move_proposal(
@@ -1375,7 +1415,7 @@ impl Game {
             .map(|index| self.state.stack_objects_mut().remove(index))
         {
             Some(StackObject::Spell(spell)) => {
-                let lki = self.spell_lki(&spell);
+                let lki = self.snapshot_spell_lki(&spell);
                 let cast = (to_zone == ZoneType::Battlefield).then(|| SpellEntry {
                     x: spell.x,
                     kicked: spell.kicked,
@@ -1910,14 +1950,6 @@ impl Game {
         }
     }
 
-    /// A spell as it is on the stack now, or as it last existed there
-    /// (CR 608.2h): countered, resolved, copied or stolen spells alike.
-    pub(crate) fn spell_info(&self, object: ObjectId) -> Option<SpellLki> {
-        self.spell_on_stack(object)
-            .map(|spell| self.spell_lki(spell))
-            .or_else(|| self.state.spell_lki.get(&object).cloned())
-    }
-
     /// Capture the final face and choices only when a trigger names the spell.
     fn retain_departed_spell(&mut self, spell: SpellOnStack) {
         let context = Some(Target::StackSpell(spell.object));
@@ -1955,7 +1987,7 @@ impl Game {
         }
     }
 
-    fn spell_lki(&self, spell: &SpellOnStack) -> SpellLki {
+    pub(super) fn snapshot_spell_lki(&self, spell: &SpellOnStack) -> SpellLki {
         let object = &self.state[spell.object];
         SpellLki {
             object: spell.object,

@@ -536,8 +536,16 @@ mod tests {
             let (source, destination) = (objects[source], objects[destination]);
             game.scenario_clear_hand(PlayerId(0));
             game.scenario_clear_hand(PlayerId(1));
-            let source =
-                game.push_spell_to_stack(source, PlayerId(0), vec![], vec![], Default::default());
+            let source = game
+                .push_spell_to_stack(
+                    game.latest_appearance(source).unwrap(),
+                    PlayerId(0),
+                    vec![],
+                    vec![],
+                    Default::default(),
+                )
+                .unwrap()
+                .into_id();
             let destination = game.move_object(destination, ZoneType::Battlefield);
             let target = game.state.permanent_of(destination).unwrap();
             game.emit(GameEvent::SpellCast {

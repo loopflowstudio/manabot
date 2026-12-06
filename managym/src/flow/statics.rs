@@ -3000,7 +3000,16 @@ mod cache_tests {
         let player = PlayerId(0);
         let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
         let hand_size = game.hand_size(player);
-        let spell = game.push_spell_to_stack(card, player, vec![], vec![], Default::default());
+        let spell = game
+            .push_spell_to_stack(
+                game.latest_appearance(card).unwrap(),
+                player,
+                vec![],
+                vec![],
+                Default::default(),
+            )
+            .unwrap()
+            .into_id();
         assert_eq!(game.state.zones.zone_of(spell), Some(ZoneType::Stack));
         assert_eq!(game.hand_size(player), hand_size - 1);
     }
@@ -3279,7 +3288,14 @@ mod cache_tests {
         let hand_size = game.hand_size(player);
         assert_eq!(game.characteristics(ogre).power, hand_size);
         let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
-        game.push_spell_to_stack(card, player, vec![], vec![], Default::default());
+        game.push_spell_to_stack(
+            game.latest_appearance(card).unwrap(),
+            player,
+            vec![],
+            vec![],
+            Default::default(),
+        )
+        .unwrap();
         assert_eq!(game.characteristics(ogre).power, hand_size - 1);
     }
 
@@ -3292,11 +3308,28 @@ mod cache_tests {
         let player = game.active_player();
         let top = game.state.zones.top(ZoneType::Library, player).unwrap();
         let mut moved = game.clone();
-        let in_hand = moved.put_library_top_in_hand(top);
+        let in_hand = moved
+            .put_library_top_in_hand(moved.latest_appearance(top).unwrap())
+            .unwrap();
         let mut expected = moved.state.revisions();
         expected.history += 1;
 
-        assert_eq!(game.commit_draw(player, true), Some(in_hand));
+        let batch = game.event_batch(
+            crate::flow::proposed_event::EventBinding::None,
+            [crate::flow::proposed_event::ProposedEvent::Draw {
+                player,
+                draw_step: true,
+            }],
+        );
+        let results = game.complete_immediate_batch(batch);
+        let drawn = &results[0];
+        assert!(drawn.committed);
+        assert_eq!(drawn.departed.unwrap().id(), top);
+        assert_eq!(drawn.moved, [Some(in_hand.arrival.id()), None]);
+        assert_eq!(
+            game.state.zones.zone_of(in_hand.arrival.id()),
+            Some(ZoneType::Hand)
+        );
         assert_eq!(game.state.revisions(), expected);
     }
 

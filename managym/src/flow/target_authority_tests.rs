@@ -81,9 +81,26 @@ fn fixture() -> (Game, ObjectId, ObjectId, Target, Target) {
     };
     let bolt = card_named("Lightning Bolt");
     let ogre_spell = card_named("Gray Ogre");
-    let bolt = game.push_spell_to_stack(bolt, PlayerId(1), vec![], vec![], Default::default());
-    let ogre_spell =
-        game.push_spell_to_stack(ogre_spell, PlayerId(1), vec![], vec![], Default::default());
+    let bolt = game
+        .push_spell_to_stack(
+            game.latest_appearance(bolt).unwrap(),
+            PlayerId(1),
+            vec![],
+            vec![],
+            Default::default(),
+        )
+        .unwrap()
+        .into_id();
+    let ogre_spell = game
+        .push_spell_to_stack(
+            game.latest_appearance(ogre_spell).unwrap(),
+            PlayerId(1),
+            vec![],
+            vec![],
+            Default::default(),
+        )
+        .unwrap()
+        .into_id();
     (
         game,
         bolt,
@@ -531,7 +548,14 @@ fn recast_spell_resolves_before_the_old_targeted_ability() {
         .unwrap();
     assert!(game.flush_triggers().is_none());
     let ogre = game.move_object(ogre, ZoneType::Hand);
-    game.push_spell_to_stack(ogre, PlayerId(1), vec![], vec![], Default::default());
+    game.push_spell_to_stack(
+        game.latest_appearance(ogre).unwrap(),
+        PlayerId(1),
+        vec![],
+        vec![],
+        Default::default(),
+    )
+    .unwrap();
     assert_ne!(game.state.now(ogre), original);
 
     // CR 405.2 / 608.2b: the recast object is above the older ability, so
@@ -2441,17 +2465,20 @@ fn exude_toxin_target_threshold_uses_the_announced_x() {
             .state
             .zones
             .zone_objects(ZoneType::Library, PlayerId(0))[0];
-        let spell = game.push_spell_to_stack(
-            card,
-            PlayerId(0),
-            vec![],
-            vec![],
-            CastChoices {
-                profile: SpellProfile::Omen,
-                x,
-                ..Default::default()
-            },
-        );
+        let spell = game
+            .push_spell_to_stack(
+                game.latest_appearance(card).unwrap(),
+                PlayerId(0),
+                vec![],
+                vec![],
+                CastChoices {
+                    profile: SpellProfile::Omen,
+                    x,
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .into_id();
         let spec = TargetSpec::spell_or_permanent(CardPredicate {
             min_mana_value: Some(3),
             ..Default::default()
@@ -3396,7 +3423,16 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         .unwrap()
         .0;
     game.move_object(first, ZoneType::Graveyard);
-    let second = game.push_spell_to_stack(second, caster, vec![], vec![], Default::default());
+    let second = game
+        .push_spell_to_stack(
+            game.latest_appearance(second).unwrap(),
+            caster,
+            vec![],
+            vec![],
+            Default::default(),
+        )
+        .unwrap()
+        .into_id();
     game.state.turn.casts_mut().this_turn[caster.0] = [first, bolt, second]
         .map(|object| RecordedCast {
             object,

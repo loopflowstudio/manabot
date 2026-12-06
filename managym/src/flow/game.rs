@@ -189,7 +189,7 @@ impl GameState {
     }
 
     /// Put the same appearance in a zone without a zone change. Callers own
-    /// rules events; ordinary play uses `Game::move_object`.
+    /// rules events. Ordinary play commits a `ZoneMove` instead.
     pub fn place_object(&mut self, object: ObjectId, holder: PlayerId, zone: ZoneType) {
         if self.zones.zone_of(object) == Some(ZoneType::Library) {
             self.library_order_pins[self.objects[object.slot()].owner.0].remove(&object);

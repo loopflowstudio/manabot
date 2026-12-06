@@ -7,6 +7,7 @@ use crate::{
     flow::{
         event::ObjectEventRef,
         game::{Game, GameState},
+        proposed_event::EventResult,
     },
     state::{
         card::{CardDefId, ObjectDefinition},
@@ -14,12 +15,13 @@ use crate::{
             BattlefieldFacts, ObjectId, ObjectLki, ObjectLookupError, PermanentId, PlayerId,
             PublicId,
         },
+        stack_object::SpellLki,
         zone::ZoneType,
     },
 };
 
-/// An appearance whose generation matched its slot when acquired. It may
-/// not be in a zone yet, and another move can retire it before it is used.
+/// An appearance whose generation matched its slot at acquisition or commit.
+/// It may not be in a zone yet, and another move can retire it before use.
 #[derive(Debug)]
 #[repr(transparent)]
 pub(crate) struct LatestAppearance(ObjectId);
@@ -62,6 +64,10 @@ impl DepartedObject {
     pub(crate) fn lki(self, game: &Game) -> Option<&ObjectLki> {
         game.object_lki(self.0)
     }
+
+    pub(crate) fn spell_lki(self, game: &Game) -> Option<&SpellLki> {
+        game.state.spell_lki.get(&self.0)
+    }
 }
 
 #[must_use]
@@ -69,6 +75,7 @@ impl DepartedObject {
 pub(crate) struct Transition {
     pub(crate) departed: Option<DepartedObject>,
     pub(crate) arrival: LatestAppearance,
+    pub(crate) meld_arrival: Option<LatestAppearance>,
 }
 
 impl Transition {
@@ -77,7 +84,17 @@ impl Transition {
         Self {
             departed: (prior != arrival).then_some(DepartedObject(prior)),
             arrival: LatestAppearance(arrival),
+            meld_arrival: None,
         }
+    }
+
+    pub(super) fn from_event_result(result: EventResult) -> Option<Self> {
+        let [arrival, meld_arrival] = result.moved;
+        Some(Self {
+            departed: result.departed,
+            arrival: LatestAppearance(arrival?),
+            meld_arrival: meld_arrival.map(LatestAppearance),
+        })
     }
 }
 
@@ -103,6 +120,13 @@ pub(crate) struct ObservedIdentity {
 impl Game {
     pub(crate) fn latest_appearance(&self, object: ObjectId) -> Option<LatestAppearance> {
         self.state.latest_appearance(object)
+    }
+
+    /// A spell on the stack, or as it last existed there (CR 608.2h).
+    pub(crate) fn spell_info(&self, object: ObjectId) -> Option<SpellLki> {
+        self.spell_on_stack(object)
+            .map(|spell| self.snapshot_spell_lki(spell))
+            .or_else(|| DepartedObject(object).spell_lki(self).cloned())
     }
 
     /// Remove an object without an arrival and keep physical-copy capture in sync.
@@ -461,5 +485,77 @@ impl Game {
             }
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::player::PlayerConfig;
+
+    fn game() -> Game {
+        let players =
+            ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 20)].into()));
+        Game::new(Vec::from(players), 400_007, false)
+    }
+
+    #[test]
+    fn direct_move_rejects_a_second_handle_to_a_departed_appearance() {
+        let mut game = game();
+        let player = PlayerId(0);
+        let permanent = game.create_token("token.spirit", player).unwrap();
+        let token = game.permanent_object(permanent).unwrap();
+        let first = game.latest_appearance(token).unwrap();
+        let second = game.latest_appearance(token).unwrap();
+
+        let moved = game.move_appearance(first, ZoneType::Graveyard).unwrap();
+        let departed = moved.departed.unwrap();
+        assert_eq!(departed.id(), token);
+        assert_eq!(departed.lki(&game).unwrap().permanent, permanent);
+        let graveyard = moved.arrival.id();
+        assert!(game.move_appearance(second, ZoneType::Hand).is_none());
+        // CR 111.8: the arrival still can't move once it has left the battlefield.
+        assert!(game
+            .move_appearance(moved.arrival, ZoneType::Exile)
+            .is_none());
+        assert_eq!(
+            game.state.zones.zone_of(graveyard),
+            Some(ZoneType::Graveyard)
+        );
+    }
+
+    #[test]
+    fn direct_move_into_first_zone_has_no_departure() {
+        let mut game = game();
+        let token = game
+            .prepare_token("token.spirit", PlayerId(0), None)
+            .unwrap();
+        let appearance = game.latest_appearance(token).unwrap();
+        let moved = game
+            .move_appearance(appearance, ZoneType::Battlefield)
+            .unwrap();
+        assert!(moved.departed.is_none());
+        assert!(moved.meld_arrival.is_none());
+        assert_eq!(moved.arrival.id(), token);
+        assert!(game.lookup_current_permanent(token).is_ok());
+    }
+
+    #[test]
+    fn renewing_library_appearance_retires_the_old_handle_without_reordering() {
+        let mut game = game();
+        let player = PlayerId(0);
+        let top = game.state.zones.top(ZoneType::Library, player).unwrap();
+        let appearance = game.latest_appearance(top).unwrap();
+        let stale_after_renewal = game.latest_appearance(top).unwrap();
+        let renewed = game.renew_library_appearance(player, appearance);
+        assert_eq!(renewed.departed.unwrap().id(), top);
+        assert_ne!(renewed.arrival.id(), top);
+        assert_eq!(
+            game.state.zones.top(ZoneType::Library, player),
+            Some(renewed.arrival.id())
+        );
+        assert!(game
+            .move_appearance(stale_after_renewal, ZoneType::Hand)
+            .is_none());
     }
 }
