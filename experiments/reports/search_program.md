@@ -3,9 +3,9 @@
 How much does flat mirror search gain as decision time increases, and does a
 mirror tree improve on it at the same time budget? The earlier
 [MTG-183 study](search-mirror.md) found diminishing returns from additional
-world draws. Measure the gain against raw and compare flat and tree both
-head-to-head and against raw at matched time. Choose a default from the
-observed effect, uncertainty and cost. The cumulative Etude rental cap is **USD 20** for probes,
+world draws. Measure the gain against raw and native-v4 and compare flat and
+tree head-to-head at matched time. Choose a default from the observed effect,
+uncertainty and cost. The cumulative Etude rental cap is **USD 20** for probes,
 calibration, confirmation, and retries.
 
 ## Deployments
@@ -76,9 +76,27 @@ On December 5, both one-deal G4 probe declarations passed offline Etude
 discovery. The w64 probe seats raw, flat-32 and tree-128 on deal 41092. The
 w384l8 probe seats raw, flat-20 and tree-128 on deal 41104, where L4 flat-20
 missed its deadline. Each probe declares six matches, one per candidate
-against each anchor. The Etude launcher still times out before returning
-status, so the study commitment could not be refreshed and neither probe
-has been submitted.
+against each anchor.
+
+On December 6 UTC, `mini-heart` recovered SSH and the Etude request endpoint.
+Before probe submission, the launcher showed approximately USD 2.57 committed
+against the USD 20 cap. Etude quoted both probe groups on the existing shared
+`colab-g4-s8-1fbbb017ce74` lease at USD 0.34 planned rental cost per group,
+with USD 2.40 per group in rental caps. These are quotes, not bills or
+allocations. Both groups were accepted into the `colab-g4-s8` queue on
+scorer `f701db935c66`, with one worker and one native search thread per group.
+
+| Deployment | Etude launch | State at 00:37 UTC on December 6 |
+| --- | --- | --- |
+| w64 | `search_ladder/evals-fbb46d19b6af` | Queued, no allocation or replay |
+| w384l8 | `search_ladder/evals-a407fb4a0444` | Queued, no allocation or replay |
+
+Etude showed approximately USD 7.37 committed against USD 20. Both probe
+runs showed USD 0.00 in usage, and neither supplied calibration data. The
+scheduler's last heartbeat was December 5 at 21:25 UTC. Its service exits
+because the controller database lacks the `run_identity` and
+`experiment_declarations` migrations. Resume from the existing queue after
+the scheduler recovers. Read the probe deliveries before sizing the screens.
 
 ## L4 run history
 
@@ -296,10 +314,11 @@ These times describe the original L4 series only. The exit was read from the
 bucket after the launcher connection timed out, so final billed spend was
 not available.
 
-New evaluation placement is limited to shared Colab G4 or mini-r2. The
-held CUDA L4 timings do not calibrate either replacement. Keep the L4
-measurements as deployment evidence and choose a fresh single-placement
-screen before freezing any replacement budgets. No confirmation has
+New evaluations run on rented CUDA GPUs only. `mini-heart` hosts the Etude
+controller and does not run evaluations. The held CUDA L4 timings do not
+calibrate Colab G4 or RunPod. Keep the L4 measurements as deployment
+evidence and use a fresh single-placement screen before freezing any
+replacement budgets. No confirmation has
 been quoted or scored. MTG-739's first confirmation on indices 240–271
 scored 0 of 32 deals, and its retry is queued. Check that delivery again
 before labeling the shared panel fresh.
