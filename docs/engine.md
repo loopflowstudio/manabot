@@ -1392,7 +1392,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   (`PutsCounters { who, kind, on }`). Object events name a `TriggerSubject`
   instead. `TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false)`
   matches a creature an opponent controls. The subject uses the same
-  `Whose` restriction as targeting and battlefield selectors.
+  `Whose` restriction as `ObjectClause`, static and entry scopes, and
+  graveyard replacements.
   Object events include
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
   `Blocks { subject, attacker }`, `BecomesBlocked { subject, by }`,
@@ -1497,11 +1498,11 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   ```
 
   - **Object reads.** `selector.count()` (`EffectValue::Objects`) counts the
-    objects an `ObjectSelector` names (`Each`, `ZoneMatching`, `Zone`,
-    `Matching`, etc.). Use `Scope::Permanents(Whose { owned_by: Actor::You,
-    controlled_by: Actor::Opponent })` for permanents you own that an opponent
-    controls. `Moved.count()` counts committed
-    moves. A filtered `Moved` count and a `Moved` property read both consider
+    objects an `ObjectSelector` names (`Each`, `Zone`, `Matching`, etc.).
+    To count permanents you own that an opponent controls, give the battlefield
+    clause `Whose { owned_by: Actor::You, controlled_by: Actor::Opponent }`.
+    [Object clauses](#object-clauses)
+    `Moved.count()` counts committed moves. A filtered `Moved` count and a `Moved` property read both consider
     battlefield departures using last known information and other live
     arrivals using their current characteristics. A sacrificed token can
     count even after it ceases to exist, and a departing card and its successor
@@ -1664,50 +1665,72 @@ game.object_matches_predicate(candidate, &CardPredicate::creature(), Asker::Rule
   `any_of` and `none_of`, before matching. A missing required source triggers a
   debug assertion and fails the entire predicate in release builds.
 
-### Targets
+### Object clauses
 
-A [`TargetSpec`](../managym/state/src/ability.rs) selects players, objects in
-a [`ZoneSet`](../managym/state/src/zone.rs), or abilities on the stack. The
-default spec matches nothing. Zones serialize in declaration order. Use a
-constructor for a common wording, such as
-`creature_you_control()`, `opponent()` or `spell_matching(predicate)`.
-
-Use one spec when the same predicate applies across zones. The clause's
-`Whose` specifies the owner and controller relative to the source's
-controller. Both default to `Actor::AnyPlayer`. Trigger subjects and
-`Scope::Permanents` use the same restriction. For example, this clause includes
-a creature you own even after an opponent takes control of it.
+An [`ObjectClause`](../managym/state/src/ability.rs) selects card objects by
+zone, owner, controller, and `CardPredicate`. An empty clause matches nothing.
+The same clause can describe four instructions.
 
 ```rust
-let owned_creature = TargetSpec {
-    zones: ZoneSet::of(&[ZoneType::Battlefield, ZoneType::Graveyard]),
-    whose: Whose::owned_by(Actor::You),
-    predicate: CardPredicate::creature(),
-    ..Default::default()
-};
+let creature = ObjectClause::creature_opponent_controls();
+let target = ObjectSelector::Target(creature.clone().into());
+let chosen = ObjectSelector::chosen_matching(creature.clone());
+let each = ObjectSelector::each(creature.clone());
+let copy_model = EntryCopyScope::This(creature);
 ```
 
-Use flat alternatives when the conditions differ. Graveyard cards have no
-controller (CR 109.4), so “target creature you control or creature card in
-your graveyard” needs two branches. The constructor rejects nested alternatives.
+Only `target` checks hexproof, shroud, and protection from targeting. Choosing
+a creature, affecting each creature, or choosing a copy model can include an
+opponent's hexproof creature. Only targeting can trigger ward.
+
+`Whose` defaults to any owner and controller. It reads “you” as the source's
+controller for targets, the acting frame's controller for choices and batches,
+and the entering permanent's controller for copy models. A single branch can
+admit several zones. Use flat alternatives when the restrictions differ, as
+when a graveyard card has an owner but no controller (CR 109.4).
 
 ```rust
-let controlled_or_graveyard = TargetSpec::any_of(vec![
-    TargetSpec::creature_you_control(),
-    TargetSpec::graveyard_card_you_own(CardPredicate::creature()),
+let controlled_or_graveyard = ObjectClause::any_of(vec![
+    ObjectClause::creature_you_control(),
+    ObjectClause::graveyard_card_you_own(CardPredicate::creature()),
 ]);
 ```
 
-The engine enumerates three object zones today. Offers visit players and
-graveyards in seat order, then the stack newest first, then permanents in
-battlefield order. An object matching two branches is offered once.
-`ZoneType::Stack` admits spells. Set `abilities` to include activated and
-triggered abilities, which have a controller and no owner.
-`single_target` restricts the clause to stack objects with exactly one target.
+`Chosen` and `EntryCopyScope::This` use battlefield clauses. The
+`chosen(predicate)` and `another_chosen(predicate)` constructors select among
+permanents you control. `Each` can also visit graveyards and exile.
+`ObjectSelector::graveyard(owner, predicate)` selects each matching card in
+those graveyards. A `BoundController` narrows the battlefield matches to
+permanents controlled by the target player, the chosen player, or a player
+dealt combat damage by the source this turn. Cards in graveyards and exile
+have no controller and cannot match that restriction.
+[Catalog zone checks](../managym/cards/tests/cards/definitions.rs)
 
-Targeting restrictions apply when offering and rechecking targets.
-`ObjectSelector::Chosen` and `ObjectSelector::Each` can still select
-permanents with hexproof or protection from the source.
+### Targets
+
+A [`TargetSpec`](../managym/state/src/ability.rs) can admit players, card
+objects, and stack abilities. An `AbilityTarget` specifies a controller and
+optional ability kind. `single_target` admits only spells or abilities with
+exactly one target. For example, Consign to Memory can counter either a
+triggered ability or a colorless spell.
+
+```rust
+let consign = TargetSpec {
+    objects: ObjectClause::spell_matching(CardPredicate::colorless()),
+    ..TargetSpec::ability_matching(StackAbilityKind::Triggered)
+};
+```
+
+Offers visit players and graveyards in seat order, then the stack newest first,
+then permanents in battlefield order. An object matching several branches is
+offered once. `not_cast_from_owners_hand` restricts the spell's casting origin.
+
+The engine checks hexproof (CR 702.11), shroud (CR 702.18), and protection
+from targeting (CR 702.16b) at announcement, on retargeting, and when
+rechecking targets on resolution (CR 608.2b). Ward triggers when an opponent's
+spell or ability targets the permanent (CR 702.21). An Aura entering without being cast can attach
+to a hexproof or shrouded permanent. Protection still restricts what can
+enchant it (CR 303.4, 702.16c).
 
 `TargetRequirement` sets the count, dynamic bounds, division, and relations to
 earlier clauses. A minimum of zero offers a decline. Alesha's reanimation
@@ -1807,6 +1830,107 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
+
+### Static and entry scopes
+
+A static ability's `StaticScope::Matching` selects battlefield permanents
+by `CardPredicate` and `Whose`. The `another` flag excludes the source.
+Use `StaticScope::other_you_control(CardPredicate::subtype("Elf"))` for
+“other Elves you control”. To include creatures you own even when an opponent
+controls them, use
+`StaticScope::matching(Whose::owned_by(Actor::You), CardPredicate::creature(), false)`.
+Attachment, spell and combat relations have their own variants.
+[Scope types](../managym/state/src/card.rs)
+
+Entry replacements check the entering object's prospective controller and
+characteristics (CR 614.12). Every “enters tapped” rule uses
+`ReplacementEffect::EntersTapped { on: EntryScope }` rather than a static
+ability:
+
+```rust
+// Unhallowed Phalanx: modifies its own entry (EntryScope::This).
+ReplacementEffect::enters_tapped()
+
+// Authority of the Consuls: opponents' creatures enter tapped.
+ReplacementEffect::EntersTapped {
+    on: EntryScope::opponents_control(CardPredicate::creature()),
+}
+
+// Radiant Restraints: creatures entering under the enchanted player enter tapped (CR 303.4).
+ReplacementEffect::EntersTapped {
+    on: EntryScope::enchanted_player(CardPredicate::creature()),
+}
+```
+
+With `EntryScope::This` the source modifies its own entry; with
+`EntryCopyScope::This(clause)` it chooses a battlefield model matching that
+[`ObjectClause`](#object-clauses) without targeting (for example, Copy Artifact
+uses
+`EntryCopyScope::This(ObjectClause::permanent(CardPredicate::card_type(CardType::Artifact)))`).
+With `EntryScope::Matching` (`all`, `other_you_control`, `opponents_control`,
+`matching`), `EntryScope::EnchantedPlayer`, or `EntryCopyScope::Matching`, the
+source functions only while already on the battlefield. Orb of Dreams
+(`EntryScope::all(CardPredicate::default())`) therefore enters untapped itself
+and taps every permanent entering after it, and Radiant Restraints taps only
+creatures entering under the player it currently enchants (matching nothing if
+unattached). Conditions and counts read “you” as the replacement source's
+controller.
+
+Giada, Font of Hope uses `EntryScope::other_you_control` to put counters
+on each entering Angel. Giada enters alone with zero counters, and the next
+Angel you control enters with one. Essence of the Wild uses
+`EntryCopyScope::other_you_control(CardPredicate::creature())` to make each
+creature entering under your control a copy of Essence.
+[Orb of Dreams](../managym/cards/src/bok.rs) ·
+[Authority of the Consuls](../managym/cards/src/kld.rs) ·
+[Radiant Restraints](../managym/cards/src/vow.rs) ·
+[Giada](../managym/cards/src/psnc.rs) ·
+[Essence of the Wild](../managym/cards/src/isd.rs)
+
+### Graveyard replacements
+
+`ReplacementEffect::GraveyardInstead { what: GraveyardMover, to: Redirect }`
+redirects objects that would be put into a graveyard (CR 400.6). Use
+`GraveyardMover::Matching { whose, predicate, include_tokens }` for
+battlefield permanents that redirect other objects — `cards` / `all_cards`
+default to cards only (`include_tokens: false`), and `cards_or_tokens` /
+`cards_or_tokens_owned_by` opt tokens in (`include_tokens: true`) only when
+the card's Oracle text says "card or token":
+
+```rust
+// Necrodominance: "If a card or token would be put into your graveyard from anywhere, exile it instead."
+ReplacementEffect::GraveyardInstead {
+    what: GraveyardMover::cards_or_tokens_owned_by(Actor::You),
+    to: Redirect::Exile,
+}
+
+// Dryad Militant: "If an instant or sorcery card would be put into a graveyard from anywhere, exile it instead."
+ReplacementEffect::GraveyardInstead {
+    what: GraveyardMover::all_cards(CardPredicate::instant_or_sorcery()),
+    to: Redirect::Exile,
+}
+```
+
+With Necrodominance on the battlefield, a card you discard or a token you own
+that would go to your graveyard is exiled instead (so your token never dies,
+CR 700.4), while an opponent's cards and tokens still reach their graveyard.
+With Dryad Militant on the battlefield, an instant or sorcery card resolving,
+countered, milled, or discarded is exiled instead, while tokens still die
+normally and spell copies still cease to exist rather than being exiled
+(CR 707.10a).
+
+- `GraveyardMover::This` watches the source from any zone;
+  `GraveyardMover::ThisPermanent` watches only while the source is on the
+  battlefield.
+- `GraveyardMover::Matching` functions from the battlefield and matches cards
+  (`ObjectKind::Card`) by default, adding tokens (`ObjectKind::Token`) only
+  when `include_tokens` is true, and always excluding spell copies (CR 707.10a)
+  and emblems (CR 114.4).
+- Ownership names the destination graveyard (CR 400.3). When `Whose` also
+  restricts controller, a card in a zone without a controller (such as a hand
+  or library) falls back to its owner (CR 108.4a).
+
+[Necrodominance](../managym/cards/src/mh3.rs) · [Dryad Militant](../managym/cards/src/prtr.rs)
 
 ### Play permissions
 
@@ -1984,6 +2108,34 @@ ActivatedAbilityDefinition {
   evaluate (such as activation increases, target-dependent spell taxes, or
   non-equip alternatives).
 
+### Mana spending restrictions
+
+A `ManaRestriction::Only` admits a payment if any of its spending predicates
+matches (CR 106.6). Freya Crescent's mana pays for an Equipment spell or an
+equip ability (CR 702.6a).
+
+```rust
+ManaRestriction::only_predicates(
+    [
+        SpendPredicate::Spell(CardPredicate::subtype("Equipment")),
+        SpendPredicate::equip(),
+    ]
+    .into(),
+)
+```
+
+Use `SpendPredicate::activated(source)` for abilities of matching sources.
+The constructor checks that the predicate reads only the card types and
+subtypes captured at activation. Cargo Ship uses the same artifact predicate
+for spells and activation sources. [Card definitions](../managym/cards/src/fin.rs)
+
+For simple subtype restrictions use `ManaRestriction::spell(["Angel"])`
+or `ManaRestriction::only(["Ally"], ["Ally"])` for both spells and abilities.
+These construct the canonical `CardPredicate::subtype(name)`. The policy's
+player columns represent four classes exactly (Lesson spells, Lesson or Shrine
+spells, Ally spells or abilities, and Powerstone mana). Other restrictions
+appear in `pooled_mana_classes` facts.
+
 ### Maximum hand size
 
 Use `Modification::MaxHandSize` in `StaticAbility::ControllerHas` on a
@@ -2049,9 +2201,9 @@ power and toughness X/X until end of turn.
 
 When Boiling Rock Rioter asks which Ally to tap, Scene keeps the ability's
 graveyard target in view. Harmonized Trio shows how many creatures still need
-to tap and links each creature that has already paid to the announced ability.
-Each tap commits before the next choice. The stacked ability keeps the links
-to the permanents that paid, and resolving the Trio prepares Brainstorm.
+to tap and links each reserved creature to the announced ability. The chosen
+creatures tap together when the chosen costs commit. The stacked ability keeps
+the links to the permanents that paid, and resolving the Trio prepares Brainstorm.
 
 Professor Zei's discard cost offers each card in hand. Solitary Cell's cost
 shows the legendary filter and offers only matching cards. The discard
@@ -2852,11 +3004,12 @@ prepare spell, if it has one. A prepared Goblin Glasswright copying Quill-Blade
 Laureate loses Craft with Pride on phase-out and gets Twofold Intent on
 phase-in. If it phases in as Gray Ogre, it stays prepared with no copy.
 
-Casting the copy ends preparation when payment commits, even if the spell is
-later countered. Leaving the battlefield also ends preparation, and the next
-state-based check removes the exiled copy. A returning Angel creates a fresh
-copy. A Command bound to the departed Angel is stale even at the current
-decision revision.
+Casting the copy ends preparation when payment commits, even if another
+permission supplies an alternative cost or the spell is later countered.
+Leaving the battlefield also ends preparation, and the next state-based
+check removes the exiled copy. A returning Angel creates a fresh copy.
+A Command bound to the departed Angel is stale even at the current decision
+revision.
 
 Skycoach Waypoint can target any creature. When its ability resolves, an
 unprepared creature with a prepare spell becomes prepared and creates its copy.
@@ -2998,6 +3151,10 @@ creature and the bullet that asks for it. Once chosen, the same binding is
 a committed answer. For an announced payment or combat damage assignment the
 holder carries the current balance. Each offer gives the proposed payment
 or amount. The next decision shows the new balance.
+Flashback offers carry the selected permission's effective mana cost and
+additional costs. An announced or stacked spell cast with flashback shows
+that it will be exiled on any stack exit. An exile-from-hand payment binds
+each choice to the card its payer can see.
 
 Scene has six edge kinds. Answers bind choices and established context to
 text. Source edges connect a spell copy or ability to its origin. Affects
@@ -3011,9 +3168,16 @@ for the pile, with edges to members the chooser can see. Concealed cards
 have no join to their exact occurrence. During priority the turn's question
 points to the top stack item, if any.
 
-The Scene policy encodes each holder's program with a contextual packed GRU
-(the default encoder) and pools the contextual token states inside the edge's
-span. That span, the literal, and the committed or offered status contribute
+The Scene policy encodes each holder's program longer than two tokens with
+either a contextual packed GRU (`encoder="gru"`) or the default two-layer
+pre-norm Transformer (`encoder="transformer"`), then pools the contextual token
+states inside each edge's span; shorter programs bypass the sequence encoder
+and pool raw token embeddings directly. The Transformer encoder runs packed
+variable-length attention with the same head count as the board blocks
+(`SceneConfig.heads`), per-head QK RMSNorm, FP32 rotary position embeddings
+(requiring an even head width), a `2 × width` ReLU feed-forward layer per
+block, and a final `LayerNorm` before pooling, without padded length buckets.
+That span, the literal, and the committed or offered status contribute
 to the edge binding. Each node kind projects its columns through a two-layer
 projection and normalizes its printed card content, summed live text, and
 column streams separately before combining them; absent streams remain zero
@@ -3032,9 +3196,13 @@ chooser's player node and the turn node, and maps that through a hidden ReLU
 layer to a scalar value. Both the 20-column (`card_frames=False`) and
 47-column (`card_frames=True`) layouts load through the Scene checkpoint
 reader; checkpoints written before `card_frames` was recorded infer it from
-their saved object-node columns. Serving gives installed words absent from the
-checkpoint's learned keys a zero embedding. Private Scene checkpoints with any
-other architecture or node layout report their writing revision on load.
+their saved object-node columns. Checkpoints with `encoder="transformer"`
+record `program_encoder: "rope_qk_norm"` in their architecture receipt; earlier
+transformer checkpoints without it are refused on load with their writing
+revision, while `encoder="gru"` checkpoints keep their existing receipt
+unchanged. Serving gives installed words absent from the checkpoint's learned
+keys a zero embedding. Private Scene checkpoints with any other architecture or
+node layout report their writing revision on load.
 
 Printings have no learned card-ID embedding and no identity dropout: every
 card is encoded from its public printed program and rules-derived object
@@ -3069,8 +3237,21 @@ authority before priority is published: collect triggers from committed events,
 commit one simultaneous batch of state-based actions, repeat until none fire,
 put waiting triggers on the stack in APNAP order, and publish priority only
 when nothing remains. State-based actions discovered together share one
-pre-batch trigger snapshot and commit in `ObjectId` order; a stale id
-is rejected rather than followed after a zone change.
+pre-batch trigger snapshot. A departure's last known information still sees
+both kinds of opposing counters removed in that batch (CR 704.8). Departures
+commit in `ObjectId` order; a stale id is rejected rather than followed after
+a zone change.
+
+A player who casts a spell, activates an ability, or takes a special action
+while holding priority keeps it and resets the pass count (CR 117.3c).
+A mana ability used during payment leaves the count alone until the enclosing
+action or resolution finishes. For example, after the active player passes,
+the count stays at one while the other player taps an Island or sacrifices a
+Treasure to cast an instant. It returns to zero when the cast completes.
+Placing waiting triggers on the stack keeps the holder and restarts the pass
+count, since earlier passes were over a smaller stack (CR 117.4, 117.5). The
+active player receives priority first in steps that grant priority and after a
+spell or non-mana ability resolves (CR 117.3a–b).
 
 Time Stop and Sundial of the Infinite end the turn during resolution. The
 engine drops earlier waiting triggers, exiles the stack, and checks state-based
@@ -3313,6 +3494,14 @@ grants them. On the caster’s turn the offer carries those terms, including
 flash timing and permission to spend mana of any type. If Azula leaves, the
 cards stay in exile and her permission ends.
 
+Scene keeps priority cast offers in native order and points each to the
+physical card. A route with different terms shows its mana price, additional
+costs and what happens when the spell leaves the stack. The announced spell
+and the spell on the stack retain that last term. Iroh can give Inspiration
+from Beyond a second flashback price, while equivalent routes for Revenge of
+the Rats appear as one offer. A payment that exiles a card from hand points to
+each eligible payment card for the chooser.
+
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
 with a `PaymentCost` (mana, waterbend taps against a generic obligation, or
 life) and `if_paid` / `if_declined` effect lists. `PaymentProgress` owns the payer, the
@@ -3336,9 +3525,11 @@ are chosen. With five Mountains and no modifiers these are {4}{R} and {R}.
 The announced spell and the spell on the stack both show whether it was
 kicked, so the responding player can distinguish four damage from two.
 
-While paying for an announced spell or ability, Scene shows the mana still
-owed. A direct payment tap points to the permanent and shows the payment
-method and the pip it can pay. If several pips
+Scene keeps the full unspent cost in the question, including at a spend
+choice. A separate `remaining` program on the payer's node shows the pips
+not covered by eligible floating mana beside the whole pool. The balance
+never spends mana or removes offers. A direct payment tap points to the
+permanent and shows the payment method and the pip it can pay. If several pips
 are eligible for the same tap, as with a white creature convoking a spell
 that owes both {W} and {1}, Scene shows each possibility. The next prompt
 keeps the tapped permanent in view and offers the choice of which pip it pays.

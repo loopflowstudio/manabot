@@ -1,7 +1,7 @@
 //! Betrayers of Kamigawa.
 use managym_state::{
     card::{
-        CardDefinition, CardType, CardTypes, EntersUnder, PrintedCharacteristics, StaticAbility,
+        CardDefinition, CardType, CardTypes, EntryScope, PrintedCharacteristics, ReplacementEffect,
     },
     mana::ManaCost,
     predicate::CardPredicate,
@@ -20,9 +20,8 @@ fn orb_of_dreams() -> CardDefinition {
             name: "Orb of Dreams".into(),
             mana_cost: Some(ManaCost::parse("{3}")),
             types: CardTypes::new([CardType::Artifact]),
-            statics: vec![StaticAbility::EntersTapped {
-                under: EntersUnder::AnyPlayer,
-                predicate: CardPredicate::default(),
+            replacement_effects: vec![ReplacementEffect::EntersTapped {
+                on: EntryScope::all(CardPredicate::default()),
             }],
             text_box: text_box.into(),
             ..Default::default()

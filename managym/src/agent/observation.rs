@@ -4,7 +4,7 @@ use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
 use crate::state::permission::LeaveStack;
 use crate::{
-    agent::action::{Action, ActionSpaceKind, ActionType},
+    agent::action::{Action, ActionSpaceKind, ActionType, AgentError},
     agent::observation_encoder::representable,
     cards::content_pack::default_content_pack,
     flow::{
@@ -20,7 +20,7 @@ use crate::{
         card::{CardDefId, CardType, CardTypes},
         effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
-        mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
+        mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicates},
         permanent::{CounterKind, Permanent},
         stack_object::StackObject,
         zone::ZoneType,
@@ -218,13 +218,10 @@ impl RestrictedManaData {
         if self.except_nonartifact_spells {
             return ManaRestriction::ExceptNonartifactSpells;
         }
-        let spells = self.spells.iter().cloned().map(SpendPredicate::CastSubtype);
-        let sources = self
-            .abilities
-            .iter()
-            .cloned()
-            .map(SpendPredicate::ActivateSubtype);
-        ManaRestriction::only_predicates(spells.chain(sources).collect())
+        ManaRestriction::Only(SpendPredicates::from_subtypes(
+            self.spells.iter().map(String::as_str),
+            self.abilities.iter().map(String::as_str),
+        ))
     }
 
     /// Whether this mana may pay for a spell or an ability source with `subtype`.
@@ -295,6 +292,9 @@ pub struct CastPermissionData {
     /// "Pay life equal to its mana value rather than pay its mana cost."
     #[serde(default)]
     pub pay_life: bool,
+    /// This turn the permitted player put a lore counter on the permanent that granted it.
+    #[serde(default)]
+    pub put_lore_counter_on_source: bool,
     /// Ends as the permitted player's next end step begins.
     #[serde(default)]
     pub until_your_next_end_step: bool,
@@ -719,7 +719,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 52] = [
+pub const MODIFICATION_NAMES: [&str; 55] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -772,6 +772,9 @@ pub const MODIFICATION_NAMES: [&str; 52] = [
     "PreventDamageDealtBy",
     "CantCast",
     "Prepared",
+    "EntersWithCounters",
+    "PreventDamageTo",
+    "CantActivatePowerUp",
 ];
 
 impl ContinuousEffectData {
@@ -834,6 +837,7 @@ impl ContinuousEffectData {
             }
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
+            | Modification::PreventDamageTo(_)
             | Modification::SetName(_)
             | Modification::AddTypes(_)
             | Modification::SetTypes { .. }
@@ -853,6 +857,7 @@ impl ContinuousEffectData {
                 match modification {
                     Modification::LoyaltyAtInstantSpeed(_) => "LoyaltyAtInstantSpeed",
                     Modification::CantCast(_) => "CantCast",
+                    Modification::PreventDamageTo(_) => "PreventDamageTo",
                     Modification::SetName(_) => "SetName",
                     Modification::AddTypes(_) => "AddTypes",
                     Modification::SetTypes { .. } => "SetTypes",
@@ -914,6 +919,7 @@ impl ContinuousEffectData {
             Modification::NextCreatureCastFlash => "NextCreatureCastFlash",
             Modification::SkipsCombatPhasesNextTurn => "SkipsCombatPhasesNextTurn",
             Modification::LifeTotalCantChange => "LifeTotalCantChange",
+            Modification::CantActivatePowerUp => "CantActivatePowerUp",
             Modification::Hexproof => "Hexproof",
             Modification::ProtectionFromEverything => "ProtectionFromEverything",
             Modification::PhasedOut => "PhasedOut",
@@ -945,6 +951,18 @@ impl ContinuousEffectData {
             }
             Modification::DamageCantBePrevented => "DamageCantBePrevented",
             Modification::PreventDamageDealtBy => "PreventDamageDealtBy",
+            Modification::EntersWithCounters { count, .. } => {
+                data.amount = Some(*count);
+                data.program =
+                    crate::cards::tokens::rules_tokens(modification, default_content_pack())
+                        .expect("registered entry counter modification");
+                data.description = Some(super::ability_description::continuous_description(
+                    &crate::state::ability::ObjectSelector::Triggering,
+                    &modification.map_amount(|n| (*n).into()),
+                    crate::state::effect::EffectDuration::Indefinite,
+                ));
+                "EntersWithCounters"
+            }
         };
         debug_assert!(
             MODIFICATION_NAMES.contains(&name),
@@ -1054,6 +1072,8 @@ pub struct PermanentData {
     pub damaged_permanents: Vec<i32>,
     /// The live Vehicles this exact permanent crewed this turn (CR 702.122a).
     pub crewed_vehicles: Vec<i32>,
+    /// The live permanents this one chose, for its linked abilities (CR 607.2).
+    pub chosen_permanents: Vec<i32>,
     pub ability_resolutions: Vec<(usize, u32)>,
     /// It was dealt damage this turn, whether or not that damage is still
     /// marked.
@@ -1264,7 +1284,14 @@ impl Observation {
     where
         I: IntoIterator<Item = &'a GameEvent>,
     {
-        Self::build(game, game.agent_player(), recent_events, true)
+        Self::try_new(game, recent_events).expect("valid observation state")
+    }
+
+    pub(crate) fn try_new<'a, I>(game: &Game, recent_events: I) -> Result<Self, AgentError>
+    where
+        I: IntoIterator<Item = &'a GameEvent>,
+    {
+        Self::try_build(game, game.agent_player(), recent_events, true)
     }
 
     /// Build a fixed-player, current-state projection.
@@ -1275,20 +1302,24 @@ impl Observation {
     /// player is deciding, the prompt kind remains public but its candidates
     /// and focus are suppressed.
     pub fn for_player(game: &Game, viewer: PlayerId) -> Self {
-        Self::for_player_with_events(game, viewer, &[])
+        Self::try_for_player(game, viewer).expect("valid observation state")
     }
 
-    pub(crate) fn for_player_with_events(
+    pub(crate) fn try_for_player(game: &Game, viewer: PlayerId) -> Result<Self, AgentError> {
+        Self::try_for_player_with_events(game, viewer, &[])
+    }
+
+    pub(crate) fn try_for_player_with_events(
         game: &Game,
         viewer: PlayerId,
         recent_events: &[GameEvent],
-    ) -> Self {
+    ) -> Result<Self, AgentError> {
         assert!(
             viewer.0 < game.state.players.len(),
             "viewer must name a player"
         );
         let expose_actions = game.action_space().and_then(|space| space.player) == Some(viewer);
-        Self::build(game, viewer, recent_events, expose_actions)
+        Self::try_build(game, viewer, recent_events, expose_actions)
     }
 
     /// Common knowledge in native seat order. The public group read supplies
@@ -1378,12 +1409,12 @@ impl Observation {
         }
     }
 
-    fn build<'a, I>(
+    fn try_build<'a, I>(
         game: &Game,
         agent_player: PlayerId,
         recent_events: I,
         expose_actions: bool,
-    ) -> Self
+    ) -> Result<Self, AgentError>
     where
         I: IntoIterator<Item = &'a GameEvent>,
     {
@@ -1429,7 +1460,7 @@ impl Observation {
 
         let mut obs = Self {
             shared_effects: Some(super::shared_effects::project(game)),
-            continuation: game.continuation_frames(agent_player),
+            continuation: game.try_build_continuation_frames(agent_player, false)?,
             decklists_closed: !game.state.disclosure.is_open(),
             game_over,
             won,
@@ -1454,7 +1485,7 @@ impl Observation {
         obs.populate_cards(game, &visible);
         obs.populate_permanents(game, agent_player, Some(agent_player));
         obs.populate_stack_objects(game, Some(agent_player));
-        obs
+        Ok(obs)
     }
 
     /// Copies of each definition id among `objects`.
@@ -1864,7 +1895,10 @@ impl Observation {
         let printed_abilities = AbilityKey::printed(permanent.object, face, 0)
             ..=AbilityKey::printed(permanent.object, face, usize::MAX);
         let pdat = PermanentData {
-            chosen: permanent.chosen.as_deref().cloned(),
+            chosen: match permanent.chosen.as_deref() {
+                Some(crate::state::permanent::EntryChoice::Objects(_)) => None,
+                choice => choice.cloned(),
+            },
             back_face_up: default_content_pack()
                 .transforming_faces(&object)
                 .map(|faces| faces.back_up),
@@ -2040,6 +2074,17 @@ impl Observation {
                 vehicles.sort_unstable();
                 vehicles
             },
+            chosen_permanents: {
+                let mut chosen: Vec<_> = game
+                    .chosen_objects(permanent.object)
+                    .iter()
+                    .filter_map(|&object| game.state.permanent_of(object))
+                    .filter_map(|id| game.state.permanents[id].as_ref())
+                    .map(|chosen| chosen.id.0 as i32)
+                    .collect();
+                chosen.sort_unstable();
+                chosen
+            },
             ability_resolutions: if game.state.turn.ability_resolutions_this_turn.is_empty() {
                 Vec::new()
             } else {
@@ -2054,7 +2099,13 @@ impl Observation {
                 .activated_abilities
                 .iter()
                 .enumerate()
-                .filter(|(index, ability)| permanent.activation_used(*index, ability, false))
+                .filter(|(index, ability)| {
+                    permanent.activation_used(
+                        *index,
+                        ability,
+                        game.activation_limits(permanent.controller),
+                    )
+                })
                 .map(|(index, _)| index)
                 .collect(),
             effects: ContinuousEffectData::list(game, game.affected_permanent(perm_id)),

@@ -1,8 +1,8 @@
 //! Stronghold.
 use managym_state::{
     ability::{
-        Ability, Aggregate, Effect, ObjectProperty, ObjectSelector, PaymentCost, Scope, TargetSpec,
-        TriggerCondition, TriggerSubject,
+        Ability, Aggregate, Effect, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost,
+        TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         AdditionalCost, CardDefinition, CardType, CardTypes, Keyword, Keywords,
@@ -56,7 +56,7 @@ fn intruder_alarm() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![StaticAbility::Restriction(StaticRestriction {
-                scope: StaticScope::All(CardPredicate::creature()),
+                scope: StaticScope::all(CardPredicate::creature()),
                 kind: Restriction::DoesntUntap,
                 unless: None,
             })],
@@ -65,10 +65,9 @@ fn intruder_alarm() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::another(CardPredicate::creature()),
                 },
-                program: vec![Effect::untap(ObjectSelector::each(
-                    Scope::BATTLEFIELD,
-                    CardPredicate::creature(),
-                ))]
+                program: vec![Effect::untap(
+                    ObjectSelector::each(ObjectClause::creature()),
+                )]
                 .into(),
             }],
             text_box: text_box.into(),

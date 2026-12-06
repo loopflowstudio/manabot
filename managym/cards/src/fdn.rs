@@ -7,10 +7,10 @@ use managym_cards_shared::threshold;
 use managym_state::ability::Modes;
 use managym_state::ability::{
     Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind, DamageRecipientFilter,
-    Effect, EffectValue, EntryCounters, Except, KeywordAction, LibraryEnd, ObjectProperty,
-    ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, TargetRelation,
-    TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerSubject, TurnCount,
-    TurnStep,
+    Effect, EffectValue, EntryCounters, Except, KeywordAction, LibraryEnd, ObjectClause,
+    ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector,
+    TargetRelation, TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition,
+    TriggerSubject, TurnCount, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -630,6 +630,7 @@ fn chandra_flameshaper() -> CardDefinition {
                                 program: vec![Effect::sacrifice_this()].into(),
                             })),
                         ],
+                        tapped: false,
                         tapped_and_attacking: false,
                     }],
                 ),
@@ -850,7 +851,7 @@ fn blasphemous_edict() -> CardDefinition {
             additional_costs: vec![AdditionalCost::AlternativeMana {
                 cost: ManaCost::parse("{B}"),
                 condition: Condition::at_least(
-                    ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()).count(),
+                    ObjectSelector::each(ObjectClause::creature()).count(),
                     13,
                 ),
             }],
@@ -1826,6 +1827,7 @@ fn wardens_of_the_cycle() -> CardDefinition {
                     ],
                     up_to: None,
                     unchosen: false,
+                    when_kicked: None,
                 }),
             }],
             text_box: text_box.into(),
@@ -2210,7 +2212,7 @@ fn arahbo_the_first_fang() -> CardDefinition {
             toughness: Some(2),
             supertypes: vec!["Legendary".into()],
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(cat),
+                StaticScope::other_you_control(cat),
                 None,
                 vec![Modification::pump(1, 1)],
             )],
@@ -2279,7 +2281,7 @@ fn anthem_of_champions() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{G}{W}")),
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate::creature()),
+                StaticScope::you_control(CardPredicate::creature()),
                 None,
                 vec![Modification::pump(1, 1)],
             )],
@@ -2513,10 +2515,7 @@ fn seekers_folly() -> CardDefinition {
                     count: 2,
                 }],
                 vec![Effect::until_end_of_turn(
-                    ObjectSelector::each(
-                        Scope::controlled_by(Actor::Opponent),
-                        CardPredicate::creature(),
-                    ),
+                    ObjectSelector::each(ObjectClause::creature_opponent_controls()),
                     Modification::pump(-1, -1),
                 )],
             ])],
@@ -2692,7 +2691,7 @@ fn inspiring_paladin() -> CardDefinition {
                     ]))],
                 ),
                 StaticAbility::continuous(
-                    StaticScope::YouControl(CardPredicate {
+                    StaticScope::you_control(CardPredicate {
                         with_counter: Some(CounterKind::PlusOnePlusOne),
                         ..CardPredicate::creature()
                     }),
@@ -3378,6 +3377,7 @@ fn apothecary_stomper() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: false,
+                    when_kicked: None,
                     modes: vec![
                         vec![Effect::put_counters(
                             ObjectSelector::Target(TargetSpec::creature_you_control()),
@@ -3834,7 +3834,7 @@ fn dropkick_bomber() -> CardDefinition {
             power: Some(2),
             toughness: Some(3),
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate::subtype("Goblin")),
+                StaticScope::other_you_control(CardPredicate::subtype("Goblin")),
                 None,
                 vec![Modification::pump(1, 1)],
             )],
@@ -3921,6 +3921,7 @@ fn electroduplicate() -> CardDefinition {
                         program: vec![Effect::sacrifice_this()].into(),
                     })),
                 ],
+                tapped: false,
                 tapped_and_attacking: false,
             }],
             text_box: text_box.into(),
@@ -4101,6 +4102,7 @@ fn kykar_zephyr_awakener() -> CardDefinition {
                 program: TriggerProgram::Modes(Modes {
                     min: 0,
                     unchosen: false,
+                    when_kicked: None,
                     up_to: None,
                     modes: vec![
                         vec![Effect::TargetClause {
@@ -4180,15 +4182,13 @@ fn raise_the_past() -> CardDefinition {
             // One move of every card: the creatures enter together and see
             // each other enter (CR 603.6a).
             spell_effects: vec![Effect::put_onto_battlefield(
-                ObjectSelector::ZoneMatching {
-                    except: None,
-                    zone: ZoneType::Graveyard,
-                    owner: Actor::You,
-                    predicate: CardPredicate {
+                ObjectSelector::graveyard(
+                    Actor::You,
+                    CardPredicate {
                         max_mana_value: Some(2),
                         ..CardPredicate::creature()
                     },
-                },
+                ),
                 false,
             )],
             text_box: text_box.into(),
@@ -4715,6 +4715,7 @@ fn sylvan_scavenging() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: false,
+                    when_kicked: None,
                     modes: vec![
                         vec![Effect::put_counters(
                             ObjectSelector::Target(TargetSpec::creature_you_control()),
@@ -5056,15 +5057,16 @@ fn abyssal_harvester() -> CardDefinition {
                         count: 1.into(),
                         of: ObjectSelector::Target(target),
                         exceptions: vec![CopyException::AddSubtypes(vec!["Nightmare".into()])],
+                        tapped: false,
                         tapped_and_attacking: false,
                     },
                     Effect::exile(ObjectSelector::Each {
-                        of: Scope::controlled_by(Actor::You),
-                        predicate: CardPredicate {
+                        clause: ObjectClause::permanent_you_control(CardPredicate {
                             token: true,
                             subtype: Some("Nightmare".into()),
                             ..Default::default()
-                        },
+                        }),
+                        controller: None,
                         except: Some(Except::CreatedThisWay),
                         max_mana_value: None,
                         exact_mana_value: None,
@@ -5106,7 +5108,7 @@ fn banner_of_kinship() -> CardDefinition {
                 },
             ],
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(chosen),
+                StaticScope::you_control(chosen),
                 None,
                 vec![Modification::ModifyPt {
                     power: bonus.clone(),

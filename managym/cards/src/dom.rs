@@ -1,7 +1,7 @@
 //! Dominaria.
 use std::sync::Arc;
 
-use managym_state::ability::{Actor, EffectValue, Scope};
+use managym_state::ability::{Actor, EffectValue, ObjectClause};
 use managym_state::permission::{PlayLimit, PlayScope, PlayTerms, StaticPlay};
 use managym_state::zone::ZoneType;
 use managym_state::{
@@ -131,7 +131,7 @@ fn lyra_dawnbringer() -> CardDefinition {
         scryfall_id: "93be6799-7b9d-44d4-84dc-2961692b5a85",
         printed: PrintedCharacteristics {
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate::subtype("Angel")),
+                StaticScope::other_you_control(CardPredicate::subtype("Angel")),
                 None,
                 vec![
                     Modification::pump(1, 1),
@@ -260,13 +260,10 @@ fn knight_of_grace() -> CardDefinition {
                 StaticAbility::continuous(
                     StaticScope::This,
                     Some(Condition::at_least(
-                        ObjectSelector::each(
-                            Scope::BATTLEFIELD,
-                            CardPredicate {
-                                colors_any: vec![Color::Black],
-                                ..Default::default()
-                            },
-                        )
+                        ObjectSelector::each(ObjectClause::permanent(CardPredicate {
+                            colors_any: vec![Color::Black],
+                            ..Default::default()
+                        }))
                         .count(),
                         1,
                     )),
@@ -298,13 +295,10 @@ fn knight_of_malice() -> CardDefinition {
                 StaticAbility::continuous(
                     StaticScope::This,
                     Some(Condition::at_least(
-                        ObjectSelector::each(
-                            Scope::BATTLEFIELD,
-                            CardPredicate {
-                                colors_any: vec![Color::White],
-                                ..Default::default()
-                            },
-                        )
+                        ObjectSelector::each(ObjectClause::permanent(CardPredicate {
+                            colors_any: vec![Color::White],
+                            ..Default::default()
+                        }))
                         .count(),
                         1,
                     )),
@@ -381,7 +375,7 @@ fn tetsuko_umezawa_fugitive() -> CardDefinition {
             power: Some(1),
             toughness: Some(3),
             statics: vec![StaticAbility::Restriction(StaticRestriction {
-                scope: StaticScope::YouControl(CardPredicate {
+                scope: StaticScope::you_control(CardPredicate {
                     any_of: vec![
                         CardPredicate {
                             max_power: Some(1),

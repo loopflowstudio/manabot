@@ -1093,6 +1093,7 @@ class Keywords:
     daybound: bool
     nightbound: bool
     storied: bool
+    shroud: bool
 
 class Player:
     player_index: int
@@ -1213,6 +1214,8 @@ class CastPermission:
     play_lands: bool
     # Casting with it pays life equal to mana value rather than the mana cost.
     pay_life: bool
+    # This turn the permitted player put a lore counter on the permanent that granted it.
+    put_lore_counter_on_source: bool
     # Ends as the permitted player's next end step begins.
     until_your_next_end_step: bool
     condition: Optional[str]
@@ -1365,6 +1368,7 @@ class Permanent:
     combat_damage_to_players: list[int]
     damaged_permanents: list[int]
     crewed_vehicles: list[int]
+    chosen_permanents: list[int]
     ability_resolutions: list[tuple[int, int]]
     used_abilities: list[int]
     entered_this_turn: bool
@@ -1533,6 +1537,10 @@ class ClauseTarget:
     clause: int
     division: int
 
+class UnfundedMana:
+    cost: list[int]
+    hybrid: list[list[int]]
+
 class ContinuationFrame:
     effect_execution: list[tuple[int, int]]
     effect_execution_references: list[VisibleReference]
@@ -1561,6 +1569,7 @@ class ContinuationFrame:
     sacrifice: VisibleReference | None
     cost: list[int] | None
     hybrid: list[list[int]]
+    mana_remaining: UnfundedMana | None
     lesson: bool
     waterbend: bool
     can_decline: bool

@@ -215,6 +215,7 @@ fn source_relative_cast_prohibition_filters_announced_x() {
                 ..Default::default()
             }
             .and_not(CardPredicate::default().with_source(SourceRelation::ChosenColor)),
+            condition: None,
         }];
         s.set_player_mana_pool(0, "1RR");
         s.game_mut().scenario_refresh_priority().unwrap();
@@ -297,4 +298,9 @@ fn void_winnower_beside_a_creature_that_cant_block_reports_each_source_once() {
     let mut sources = cant_block_sources(&s, interloper);
     sources.sort();
     assert_eq!(sources, [None, Some("Void Winnower".to_owned())]);
+}
+
+#[test]
+fn stasis_snare_exiles_its_target_until_it_leaves_and_binds_both_appearances() {
+    crate::support::cards::assert_linked_exile_departure("Stasis Snare", false, 0);
 }

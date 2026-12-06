@@ -1,4 +1,8 @@
 //! Tests for cards filed in `src/dmu.rs`, in card order.
+use crate::support::game::five_color_setup;
+use managym::agent::action::Action;
+use managym::agent::action::ActionSpaceKind;
+use managym::state::game_object::PlayerId;
 
 /// Tolarian Terror costs {1} less for each instant and sorcery card in its
 /// caster's graveyard, and no less for a creature card there.
@@ -280,7 +284,47 @@ fn foundations_discard_pilfer() {
 fn foundations_5d_micromancer() {
     crate::assert_optional_revealed_search(
         "Micromancer",
-        &["Lightning Bolt", "Duress"],
+        &["Lightning Bolt", "Duress", "Primal Might"],
         &["Ghitu Lavarunner", "Day of Judgment"],
     );
+}
+
+/// With two Doubling Seasons the controller orders the replacements; the
+/// pending creation reads one Soldier token, in the singular.
+#[test]
+fn resolute_reinforcements_pending_token_is_counted_in_the_singular() {
+    use crate::support::play::cast;
+
+    let mut s = five_color_setup(&["Resolute Reinforcements", "Doubling Season"]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    cast(&mut s, "Resolute Reinforcements");
+    let mut lines = Vec::new();
+    for _ in 0..20 {
+        let context = s.game().decision_context(PlayerId(0));
+        lines.extend(
+            context
+                .into_iter()
+                .flat_map(|context| context.pending)
+                .filter(|line| line.starts_with("Pending: create")),
+        );
+        let settled = s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty();
+        if !lines.is_empty() || settled {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    assert_eq!(lines, ["Pending: create 1 Soldier token."], "{lines:?}");
+}
+
+#[test]
+fn prayer_of_binding_exiles_its_target_until_it_leaves_and_binds_both_appearances() {
+    crate::support::cards::assert_linked_exile_departure("Prayer of Binding", true, 2);
 }

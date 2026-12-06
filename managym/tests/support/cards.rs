@@ -4,6 +4,37 @@ use crate::game::Scenario;
 use managym::state::game_object::{ObjectId, PermanentId};
 use managym_engine as managym;
 
+/// A slow land checks only lands already on the battlefield, even when
+/// Genesis Wave puts several slow lands onto the battlefield together.
+pub fn slow_lands_ignore_simultaneous_entrants(lands: [&str; 2]) {
+    use crate::{
+        game::{five_color_unfunded_setup, force_lands, move_to_hand, pin_top},
+        inspect::{permanent_of, tapped},
+        play::{cast_card, choose_mode, pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+
+    for existing in [1, 2] {
+        let mut s = five_color_unfunded_setup(&["Genesis Wave", lands[0], lands[1]]);
+        force_lands(&mut s, 0, "Mountain", existing);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2GGG");
+        let top = pin_top(&mut s, &lands);
+        let wave = move_to_hand(&mut s, "Genesis Wave");
+        cast_card(&mut s, wave);
+        choose_mode(&mut s, 2);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        for &card in &top {
+            select_card(&mut s, card);
+        }
+        settle(&mut s);
+        for card in top {
+            let id = permanent_of(&s, card).expect("selected land entered");
+            assert_eq!(tapped(&s, id), existing == 1);
+        }
+    }
+}
+
 /// Resolve Airbender Ascension's four-counter end-step trigger up to any entry choice.
 pub fn blink_with_ascension(s: &mut Scenario, target: PermanentId) {
     use managym::{
@@ -1065,4 +1096,312 @@ pub fn blocks_against(
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     crate::play::attack_with(s, attacker);
     walk_block_declaration(s)
+}
+
+/// Both printed names can be chosen. Only the main name has a card definition.
+pub fn assert_nameable_inset(card: &str, inset: &str) {
+    let names = managym::cards::content_pack::default_content_pack().name_candidates();
+    let definition = |name: &str| {
+        names
+            .iter()
+            .find(|row| row.name == name)
+            .unwrap_or_else(|| panic!("missing name candidate {name}"))
+            .definition
+    };
+    assert!(definition(card).is_some());
+    assert!(definition(inset).is_none());
+}
+
+/// Flashback uses an alternative cost, accepts ordinary cost modifiers and
+/// replaces any move off the stack, not just the move on resolution.
+pub fn flashback_cast_and_departure(name: &str, price: &str, mana_value: u8) {
+    use crate::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::{now, top_spell, zone_of},
+        play::{cast_card, castable, settle},
+    };
+    use managym::state::{
+        game_object::Target, mana::Mana, permission::LeaveStack, player::ManaPayment,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        name,
+        "Thalia, Guardian of Thraben",
+        "Archmage of Runes",
+        "Counterspell",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let card = move_from_library(&mut s, 0, name, ZoneType::Graveyard);
+    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    s.set_player_mana_pool(0, price);
+    s.set_player_mana_pool(1, "UU");
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    assert!(!castable(&mut s, card), "the flashback cost is taxed");
+    s.force_permanent_on_battlefield(0, "Archmage of Runes");
+    cast_card(&mut s, card);
+    let spell = top_spell(&s);
+    assert_eq!(spell.cast_from, ZoneType::Graveyard);
+    assert_eq!(spell.leave_stack, LeaveStack::Exile);
+    assert_eq!(spell.spent.amounts(), Mana::parse(price).mana);
+    assert_eq!(
+        s.game().state[spell.object].mana_value_with_x(spell.x),
+        mana_value
+    );
+
+    let mut countered = s.clone();
+    // Thalia taxes the opponent's Counterspell too.
+    countered.set_player_mana_pool(1, "1UU");
+    countered.pass_priority();
+    cast_card(&mut countered, counter);
+    assert!(countered.choose_target(Target::StackSpell(now(&countered, card))));
+    settle(&mut countered);
+    assert_eq!(zone_of(&countered, counter), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&countered, card), Some(ZoneType::Exile));
+
+    let mut bounced = s.clone();
+    crate::game::move_card(&mut bounced, card, ZoneType::Hand);
+    assert_eq!(zone_of(&bounced, card), Some(ZoneType::Exile));
+
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+/// A resolving Saga mills a fresh flashback card. The active player gets
+/// priority first and can use it immediately, but only at the normal timing.
+pub fn flashback_after_mill(instant: &str, sorcery: &str) {
+    use crate::{
+        game::{five_color_setup, move_from_library, pin_top},
+        inspect::{can_cast, top_spell, zone_of},
+        play::{cast, cast_card, castable, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Leaves from the Vine", instant, sorcery]);
+    s.force_permanent_on_battlefield(0, "Forest");
+    let top = pin_top(&mut s, &[instant, sorcery, "Island"]);
+    cast(&mut s, "Leaves from the Vine");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Graveyard));
+    assert!(can_cast(&s, top[0]));
+    assert!(can_cast(&s, top[1]));
+    let mut first_sorcery = s.clone();
+    cast_card(&mut first_sorcery, top[1]);
+    settle(&mut first_sorcery);
+    assert_eq!(zone_of(&first_sorcery, top[1]), Some(ZoneType::Exile));
+    cast_card(&mut s, top[0]);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
+    assert!(!can_cast(&s, top[1]), "sorcery still needs an empty stack");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    let instant = move_from_library(&mut s, 0, instant, ZoneType::Graveyard);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "12BBRGU");
+    assert!(castable(&mut s, instant));
+    assert!(
+        !can_cast(&s, top[1]),
+        "sorcery still needs your own main phase"
+    );
+}
+
+/// A Food's subtype belongs to its artifact half. Either an artifact card
+/// or a token can pay a Food sacrifice, but the token cannot pay twice.
+pub fn food_subtype_and_sacrifice(s: &mut Scenario) {
+    use crate::{
+        game::{move_to_hand, until_end_of_turn},
+        inspect::{can_activate, offered_targets, permanent_named, zone_of},
+        play::{activate, cast_card, castable, pay_rest, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{effect::Modification, game_object::Target, zone::ZoneType},
+    };
+
+    let token = permanent_named(s, "Food Token");
+    let cookie = s.force_permanent_on_battlefield(0, "Solemn Simulacrum");
+    until_end_of_turn(s, cookie, Modification::AddSubtypes(vec!["Food".into()]));
+    for food in [token, cookie] {
+        let view = s.game().characteristics(food);
+        assert!(view.types.is_artifact() && view.has_subtype("Food"));
+        assert!(!view
+            .creature_types
+            .listed()
+            .iter()
+            .any(|name| name == "Food"));
+    }
+    let prey = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = move_to_hand(s, "Feed the Cycle");
+
+    let mut ate = s.clone();
+    // With only one black mana, the spell needs a Food. Eating the only
+    // Food spends it before the player can try to forage with it.
+    let cookie_card = crate::inspect::card_of(&ate, cookie);
+    crate::game::move_card(&mut ate, cookie_card, ZoneType::Exile);
+    ate.set_player_mana_pool(0, "3B");
+    assert!(castable(&mut ate, spell));
+    activate(&mut ate, token, 0);
+    spend_colorless(&mut ate);
+    assert!(!can_activate(&ate, token));
+    assert!(!castable(&mut ate, spell));
+    settle(&mut ate);
+    ate.assert_life(0, 23);
+
+    s.set_player_mana_pool(0, "1B");
+    cast_card(s, spell);
+    // Choose forage if the payment mode still needs to be specified.
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ChooseMode { .. }))
+    {
+        crate::play::choose_mode(s, 0);
+    }
+    assert!(offered_targets(s).contains(&Target::Permanent(prey)));
+    assert!(s.choose_target(Target::Permanent(prey)));
+    let cookie_card = crate::inspect::card_of(s, cookie);
+    select_card(s, cookie_card);
+    pay_rest(s);
+    settle(s);
+    assert_eq!(zone_of(s, cookie_card), Some(ZoneType::Graveyard));
+    assert!(crate::inspect::permanent_of(s, crate::inspect::card_of(s, token)).is_some());
+}
+
+/// Exercise a pair of landfall triggers, one of which targets a creature.
+pub fn landfall_entry_and_trigger_order(sources: [&str; 2], target_seat: usize) {
+    use crate::{
+        game::{five_color_setup, until_end_of_turn},
+        inspect::{card_of, library_card},
+        play::{activate, pass_until, play_land, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            card::CardType, effect::Modification, game_object::Target, stack_object::StackObject,
+        },
+    };
+    let mut s = five_color_setup(&[sources[0], sources[1], "Evolving Wilds", "Gray Ogre"]);
+    let objects = sources.map(|name| {
+        let source = s.force_permanent_on_battlefield(0, name);
+        card_of(&s, source)
+    });
+    let target = s.force_permanent_on_battlefield(target_seat, "Gray Ogre");
+    let old_permanent = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        old_permanent,
+        Modification::AddTypes(vec![CardType::Land]),
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.pending_triggers.is_empty());
+
+    let check_order = |s: &mut Scenario, order| {
+        assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+        s.step_action(order);
+        assert!(s.choose_target(Target::Permanent(target)));
+        let [StackObject::TriggeredAbility(bottom), StackObject::TriggeredAbility(top)] =
+            &s.game().state.stack_objects[..]
+        else {
+            panic!("both landfall triggers must be stacked");
+        };
+        let pair = [bottom.source_object(), top.source_object()];
+        resolve_top(s);
+        let [StackObject::TriggeredAbility(remaining)] = &s.game().state.stack_objects[..] else {
+            panic!("only the landfall trigger put on first remains");
+        };
+        assert_eq!(remaining.source_object(), pair[0]);
+        pair
+    };
+    let check_both_orders = |s: &mut Scenario| {
+        let alternate = check_order(&mut s.clone(), 1);
+        let chosen = check_order(s, 0);
+        assert!(chosen == objects || chosen == [objects[1], objects[0]]);
+        assert_eq!(alternate, [chosen[1], chosen[0]]);
+        settle(s);
+    };
+    let wilds = play_land(&mut s, "Evolving Wilds");
+    check_both_orders(&mut s);
+    activate(&mut s, wilds, 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let forest = library_card(&s, 0, "Forest");
+    select_card(&mut s, forest);
+    check_both_orders(&mut s);
+}
+
+/// A linked-exile enchantment ("exile target ... until this leaves") binds its
+/// target count and both appearances; `may_decline` marks the optional "you
+/// may" form that still triggers with no target and offers Decline, and
+/// `life_gain` is the life gained on resolution.
+pub fn assert_linked_exile_departure(name: &str, may_decline: bool, life_gain: i32) {
+    use crate::{
+        game::{enter_battlefield, five_color_setup, move_card},
+        inspect::{card_of, zone_of},
+        play::{command, settle, stack_departures},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&[name, "Gray Ogre"]);
+    let empty_board = s.snapshot();
+    enter_battlefield(&mut s, name);
+    stack_departures(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), usize::from(may_decline));
+    settle(&mut s);
+    s.assert_life(0, 20 + life_gain);
+    s.restore(&empty_board);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let target = card_of(&s, ogre);
+    let enchantment = enter_battlefield(&mut s, name);
+    let source = card_of(&s, enchantment);
+    if s.action_space().kind != ActionSpaceKind::ChooseTarget {
+        s.pass_priority();
+    }
+    let choosing = s.snapshot();
+    assert_eq!(
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::Decline { .. })),
+        may_decline
+    );
+    if may_decline {
+        command(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        s.assert_life(0, 20 + life_gain);
+        assert_eq!(zone_of(&s, target), Some(ZoneType::Battlefield));
+        s.restore(&choosing);
+    }
+    command(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget {target: Target::Permanent(id), ..} if *id == ogre),
+    );
+    let stacked = s.snapshot();
+    move_card(&mut s, source, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, target), Some(ZoneType::Battlefield));
+    s.restore(&stacked);
+    move_card(&mut s, target, ZoneType::Hand);
+    settle(&mut s);
+    s.assert_life(0, 20);
+    s.restore(&stacked);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, target), Some(ZoneType::Exile));
+    let exiled = s.snapshot();
+    move_card(&mut s, source, ZoneType::Hand);
+    assert_eq!(zone_of(&s, target), Some(ZoneType::Battlefield));
+    s.restore(&exiled);
+    move_card(&mut s, target, ZoneType::Hand);
+    let later = move_card(&mut s, target, ZoneType::Exile);
+    move_card(&mut s, source, ZoneType::Hand);
+    assert_eq!(s.game().state.zones.zone_of(later), Some(ZoneType::Exile));
 }

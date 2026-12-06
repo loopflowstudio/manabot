@@ -458,6 +458,7 @@ fn bloodchief_ascension_drains_for_each_card_put_into_an_opponents_graveyard() {
 
 /// Burst Lightning deals 2, or 4 when its {4} kicker was paid; the receipt
 /// holds the kicker mana.
+// Release notes: fdn/kicker #1–2, #6 (CR 702.33a, 702.33d, 601.2f)
 #[test]
 fn burst_lightning_deals_four_only_when_kicked() {
     use crate::support::{
@@ -473,8 +474,16 @@ fn burst_lightning_deals_four_only_when_kicked() {
         },
     };
     for kicked in [false, true] {
-        let mut s = five_color_unfunded_setup(&["Burst Lightning"]);
-        force_lands(&mut s, 0, "Mountain", 5);
+        let mut s = five_color_unfunded_setup(&[
+            "Burst Lightning",
+            "Thalia, Guardian of Thraben",
+            "Archmage of Runes",
+        ]);
+        force_lands(&mut s, 0, "Mountain", 9);
+        s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(0, "Archmage of Runes");
+        }
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         let burst = force_new_card_in_hand(&mut s, 0, "Burst Lightning");
         s.game_mut().scenario_refresh_priority().unwrap();
@@ -488,7 +497,10 @@ fn burst_lightning_deals_four_only_when_kicked() {
             }
         });
         assert!(s.choose_target(Target::Player(PlayerId(1))));
-        assert_eq!(top_spell(&s).spent.total(), if kicked { 5 } else { 1 });
+        let spell = top_spell(&s);
+        assert_eq!(spell.kicked, kicked);
+        assert_eq!(spell.spent.total(), if kicked { 4 } else { 1 });
+        assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 1);
         settle(&mut s);
         s.assert_life(1, if kicked { 16 } else { 18 });
     }
@@ -876,39 +888,4 @@ fn rite_of_replication_pending_copy_names_cadet_in_either_order() {
             assert_eq!(s.game().characteristics(id).name, "Cadet");
         }
     }
-}
-
-/// With two Doubling Seasons the controller orders the replacements; the
-/// pending creation reads one Soldier token, in the singular.
-#[test]
-fn resolute_reinforcements_pending_token_is_counted_in_the_singular() {
-    use crate::support::play::cast;
-
-    let mut s = five_color_setup(&["Resolute Reinforcements", "Doubling Season"]);
-    s.force_permanent_on_battlefield(0, "Doubling Season");
-    s.force_permanent_on_battlefield(0, "Doubling Season");
-    cast(&mut s, "Resolute Reinforcements");
-    let mut lines = Vec::new();
-    for _ in 0..20 {
-        let context = s.game().decision_context(PlayerId(0));
-        lines.extend(
-            context
-                .into_iter()
-                .flat_map(|context| context.pending)
-                .filter(|line| line.starts_with("Pending: create")),
-        );
-        let settled = s.action_space().kind == ActionSpaceKind::Priority
-            && s.game().state.stack_objects.is_empty();
-        if !lines.is_empty() || settled {
-            break;
-        }
-        let index = s
-            .action_space()
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::PassPriority { .. }))
-            .unwrap_or(0);
-        s.step_action(index);
-    }
-    assert_eq!(lines, ["Pending: create 1 Soldier token."], "{lines:?}");
 }

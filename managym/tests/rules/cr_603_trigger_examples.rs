@@ -14,7 +14,7 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{
-            Ability, Condition, DelayedEvent, Effect, ObjectSelector, PlayerSelector, Scope,
+            Ability, Condition, DelayedEvent, Effect, ObjectClause, ObjectSelector, PlayerSelector,
             TargetSpec, TriggerCondition, TriggerSubject,
         },
         card::{
@@ -47,11 +47,10 @@ fn gain_on(s: &mut Scenario, source: PermanentId, condition: TriggerCondition, l
 fn destroy_permanent_types(s: &mut Scenario, card_types_any: Vec<CardType>) {
     let spell = move_to_hand(s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::each(
-        Scope::BATTLEFIELD,
-        CardPredicate {
+        ObjectClause::permanent(CardPredicate {
             card_types_any,
             ..Default::default()
-        },
+        }),
     ))];
     cast_card(s, spell);
     spend_colorless(s);
@@ -107,6 +106,7 @@ fn cr_603_2e_entering_tapped_is_not_becoming_tapped() {
         watcher,
         TriggerCondition::BecomesTapped {
             subject: TriggerSubject::any(CardPredicate::default()),
+            toward: None,
         },
     );
     let land = play_land(&mut s, "Scoured Barrens");
@@ -172,7 +172,7 @@ fn cr_603_6b_entry_uses_continuous_types_and_abilities() {
     animate.game_mut().state[source]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::All(CardPredicate {
+            StaticScope::all(CardPredicate {
                 card_type: Some(CardType::Land),
                 ..Default::default()
             }),
@@ -198,7 +198,7 @@ fn cr_603_6b_entry_uses_continuous_types_and_abilities() {
             s.game_mut().state[source]
                 .statics
                 .push(StaticAbility::continuous(
-                    StaticScope::All(CardPredicate::creature()),
+                    StaticScope::all(CardPredicate::creature()),
                     None,
                     vec![Modification::LoseAllAbilities],
                 ));
@@ -422,7 +422,7 @@ fn cr_603_6b_land_uses_type_granted_by_simultaneous_entrant() {
     s.game_mut().state[forest]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::All(CardPredicate::card_type(CardType::Land)),
+            StaticScope::all(CardPredicate::card_type(CardType::Land)),
             None,
             vec![Modification::AddSubtypes(vec!["Forest".into()])],
         ));
@@ -552,9 +552,49 @@ fn double_triggers_you_control(s: &mut Scenario, card: ObjectId, condition: Opti
     s.game_mut().state[card]
         .statics
         .push(StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
-            scope: StaticScope::YouControl(CardPredicate::default()),
+            scope: StaticScope::you_control(CardPredicate::default()),
             condition,
         }));
+}
+
+#[test]
+fn cr_603_6c_death_and_graveyard_arrival_use_different_trigger_snapshots() {
+    use managym::state::ability::Actor;
+
+    let mut s = five_color_setup(&[
+        "Day of Judgment",
+        "Wedding Announcement",
+        "Sol Ring",
+        "Bear Cub",
+    ]);
+    let watcher = s.force_permanent_on_battlefield(0, "Wedding Announcement");
+    let doubler = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let [doubler, cub] = [doubler, cub].map(|id| card_of(&s, id));
+    gain_on(
+        &mut s,
+        watcher,
+        TriggerCondition::dies(TriggerSubject::any(CardPredicate::creature())),
+        1,
+    );
+    gain_on(
+        &mut s,
+        watcher,
+        TriggerCondition::PutIntoGraveyard {
+            whose: Actor::You,
+            predicate: CardPredicate::creature(),
+            except_from: None,
+        },
+        10,
+    );
+    double_triggers_you_control(&mut s, doubler, None);
+    destroy_permanent_types(&mut s, vec![CardType::Artifact, CardType::Creature]);
+    for card in [doubler, cub] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+    settle(&mut s);
+    // The doubler sees the death but is gone when the creature card arrives.
+    s.assert_life(0, 32);
 }
 
 #[test]
@@ -623,7 +663,7 @@ fn cr_603_10a_doubler_without_abilities_before_the_batch_does_not_double() {
     s.game_mut().state[card]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::All(CardPredicate::card_type(CardType::Artifact)),
+            StaticScope::all(CardPredicate::card_type(CardType::Artifact)),
             None,
             vec![Modification::LoseAllAbilities],
         ));

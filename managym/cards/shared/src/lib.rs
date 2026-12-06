@@ -48,7 +48,7 @@ pub fn guildgate(
                 effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
                 ..Default::default()
             }],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -125,7 +125,7 @@ pub fn temple(
                 effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
                 ..Default::default()
             }],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -193,7 +193,7 @@ pub fn werewolf_upkeeps() -> [(Ability, &'static str); 2] {
             op,
             count,
         )),
-        program: vec![Effect::TransformSource].into(),
+        program: vec![Effect::transform_this()].into(),
     };
     [
         (

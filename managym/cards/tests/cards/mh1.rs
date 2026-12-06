@@ -227,3 +227,48 @@ fn springbloom_druid_optional_land_sacrifice_fetches_two_tapped_basics() {
     assert!(tapped(&s, permanent_of(&s, first).unwrap()));
     assert!(tapped(&s, permanent_of(&s, second).unwrap()));
 }
+
+/// Fists of Flame draws a card and gives +1/+0 per card its controller has
+/// drawn this turn, counting its own draw, plus trample.
+#[test]
+fn fists_of_flame_counts_every_card_drawn_this_turn() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Fists of Flame", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let base = s.game().characteristics(ogre).pt();
+    let mut power = base.0;
+    for drawn_total in [1, 2] {
+        cast(&mut s, "Fists of Flame");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        power += drawn_total;
+        assert_eq!(s.game().characteristics(ogre).pt(), (power, base.1));
+        assert!(keywords(&s, ogre).has(Keyword::Trample));
+    }
+}
+
+/// Prismatic Vista taps, costs 1 life and is sacrificed to put a basic land
+/// onto the battlefield untapped.
+#[test]
+fn prismatic_vista_fetches_an_untapped_basic_for_a_life() {
+    use crate::support::{
+        inspect::{library_card, offered_cards, permanent_of, tapped},
+        play::{activate, pass_until, select_card},
+    };
+    let mut s = five_color_setup(&["Prismatic Vista"]);
+    let vista = s.force_permanent_on_battlefield(0, "Prismatic Vista");
+    let vista_card = crate::support::inspect::card_of(&s, vista);
+    activate(&mut s, vista, 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let island = library_card(&s, 0, "Island");
+    assert!(offered_cards(&s).contains(&island));
+    select_card(&mut s, island);
+    settle(&mut s);
+    assert_eq!(s.life(0), 19);
+    assert_eq!(zone_of(&s, vista_card), Some(ZoneType::Graveyard));
+    let land = permanent_of(&s, island).expect("fetched land entered");
+    assert!(!tapped(&s, land));
+}

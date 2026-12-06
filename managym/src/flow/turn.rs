@@ -268,6 +268,7 @@ impl PlayerTurnHistory {
             TurnCount::PermanentsSacrificed => self.permanents_sacrificed,
             TurnCount::PlusOneCountersPutOnCreatures => self.plus_one_counters_put_on_creatures,
             TurnCount::DamageTaken => self.combat_damage_taken + self.noncombat_damage_taken,
+            TurnCount::CombatDamageTaken => self.combat_damage_taken,
         })
     }
 
@@ -465,6 +466,13 @@ pub struct TurnState {
         serialize_with = "crate::state::game_object::exact"
     )]
     pub crewed_this_turn: Vec<(ObjectId, ObjectId)>,
+    /// Exact battlefield appearances each player put a lore counter on this
+    /// turn, sorted and deduplicated; a Saga's entry counter included.
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    pub lore_counters_put_this_turn: Vec<(ObjectId, PlayerId)>,
     /// Once-each-turn uses by exact source, ability set and slot. A
     /// `TriggerCondition::OnceEachTurn` is recorded as it fires, an
     /// `Effect::MayOnceEachTurn` option as it is taken.
@@ -627,6 +635,18 @@ impl TurnState {
         }
     }
 
+    pub(crate) fn record_lore_counter(&mut self, saga: ObjectId, by: PlayerId) {
+        if let Err(index) = self.lore_counters_put_this_turn.binary_search(&(saga, by)) {
+            self.lore_counters_put_this_turn.insert(index, (saga, by));
+        }
+    }
+
+    pub fn put_lore_counter_on(&self, by: PlayerId, saga: ObjectId) -> bool {
+        self.lore_counters_put_this_turn
+            .binary_search(&(saga, by))
+            .is_ok()
+    }
+
     /// Whether `crewer` crewed `vehicle` this turn, both as these exact appearances.
     pub fn crewed_by(&self, crewer: ObjectId, vehicle: ObjectId) -> bool {
         self.crewed_this_turn
@@ -655,6 +675,7 @@ impl TurnState {
 
             attacks_this_turn: Vec::new(),
             crewed_this_turn: Vec::new(),
+            lore_counters_put_this_turn: Vec::new(),
             damage_pairs: Default::default(),
             combat_hit_sources: Vec::new(),
             history: Default::default(),
@@ -798,7 +819,10 @@ impl TurnState {
     pub fn advance_step(&mut self) {
         self.end_control_interval(self.current_step_kind());
         self.advance_step_position();
-        // This runs before the new interval's turn-based actions or triggers.
+    }
+
+    /// Begin pending intervals only after the game commits to taking this step.
+    pub(super) fn start_control_interval(&mut self) {
         let started = self.current_step_kind();
         for control in &mut self.player_controls {
             if control.player == self.active_player && !control.active {
@@ -811,7 +835,7 @@ impl TurnState {
         }
     }
 
-    fn reset_step(&mut self) {
+    pub(super) fn reset_step(&mut self) {
         self.cleanup_priority = false;
         self.active_drew_this_step = false;
         self.step_initialized = false;
@@ -868,6 +892,7 @@ impl TurnState {
         self.combat_hit_sources.clear();
         self.attacks_this_turn.clear();
         self.crewed_this_turn.clear();
+        self.lore_counters_put_this_turn.clear();
         let history = std::mem::take(&mut self.history);
         self.graveyard_arrivals.clear();
         let active_player = self.active_player;

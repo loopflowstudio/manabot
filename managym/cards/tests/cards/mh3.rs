@@ -475,4 +475,22 @@ fn necrodominance_exiled_creatures_do_not_die() {
     bolt(&mut s, theirs);
     settle(&mut s);
     s.assert_life(0, 21);
+
+    // Necrodominance says "If a card or token would be put into your graveyard
+    // from anywhere, exile it instead": your token is exiled without dying
+    // (CR 700.4), while an opponent's token still dies and triggers dies.
+    let my_token = s
+        .game_mut()
+        .create_token("token.saproling", PlayerId(0))
+        .unwrap();
+    let their_token = s
+        .game_mut()
+        .create_token("token.saproling", PlayerId(1))
+        .unwrap();
+    bolt(&mut s, my_token);
+    settle(&mut s);
+    s.assert_life(0, 21);
+    bolt(&mut s, their_token);
+    settle(&mut s);
+    s.assert_life(0, 22);
 }

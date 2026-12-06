@@ -135,7 +135,7 @@ def test_named_layout_describes_tagged_rows_and_history() -> None:
     assert raw["facts"]["row_kind_names"]["chosen_parity"] == 22
     assert raw["facts"]["row_kind_names"]["combat_damage_source"] == 23
     assert raw["effect_details"]["shape"] == [None, 3]
-    assert set(raw["relations"]["row_kinds"]) == set(range(1, 13))
+    assert set(raw["relations"]["row_kinds"]) == set(range(1, 14))
     assert raw["name_candidates"]["columns"]["group_last"]["index"] == 3
     assert raw["events"]["columns"]["source_id"]["kind"] == "id"
     assert history["events"]["columns"]["source_context"]["kind"] == "reference"

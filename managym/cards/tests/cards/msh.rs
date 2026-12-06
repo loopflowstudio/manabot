@@ -3,7 +3,7 @@
 use crate::support::{
     game::{five_color_unfunded_setup, force_new_card_in_hand},
     inspect::{can_cast, card_of, has_action, tapped, top_spell},
-    play::{cast_card, choose, settle},
+    play::{cast_card, choose, choose_mode, resolve_top, settle},
 };
 use managym::{
     agent::action::Action,
@@ -231,13 +231,23 @@ fn construct_a_cosmic_cube_requires_the_plan_to_be_sacrificed() {
     s.advance_to_active_step(1, StepKind::Main);
     let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
     let mountain = s.force_permanent_on_battlefield(1, "Mountain");
-    s.force_permanent_on_battlefield(1, "Mountain");
-    s.game_mut().mana_payment[1] = ManaPayment::Manual;
+    s.game_mut().skip_trivial = false;
+    // The chooser's payment setting applies, but the controlled seat pays.
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
     s.set_player_mana_pool(1, "2");
     s.set_player_mana_pool(0, "RRR");
+    s.allow_priority_floats();
     cast_card(&mut s, ogre);
     let frame = s.game().semantic_decision_frame().unwrap();
     assert_eq!(frame.actor, 0);
+    let progress = s
+        .game()
+        .decision_context(PlayerId(0))
+        .unwrap()
+        .mana_progress
+        .unwrap();
+    assert_eq!(progress.remaining, "{R}");
+    assert_eq!(progress.floating, "{C}{C}");
     let victim = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
     assert!(victim.action_space.actions.is_empty());
     let tap = Action::TapForMana {
@@ -249,7 +259,12 @@ fn construct_a_cosmic_cube_requires_the_plan_to_be_sacrificed() {
         .actions
         .iter()
         .position(|a| a == &tap)
-        .unwrap();
+        .unwrap_or_else(|| {
+            panic!(
+                "expected a tap by the controlled payer: {:?}",
+                s.action_space().actions
+            )
+        });
     let command = managym::decision::Command {
         command_id: "controlled-payment".into(),
         expected_revision: frame.revision,
@@ -329,4 +344,2462 @@ fn monica_and_photon_cast_for_their_own_cost_and_keep_the_chosen_face() {
         let grave = move_card(&mut branch, object, ZoneType::Graveyard);
         assert_eq!(branch.game().state[grave].name, "Monica Rambeau");
     }
+}
+
+/// Outside the stack and battlefield a modal card has only its front face's
+/// name, mana value and colors, in every non-battlefield zone.
+#[test]
+fn a_modal_card_outside_stack_and_battlefield_has_only_front_characteristics() {
+    use crate::support::game::{move_card, move_from_library};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Monica Rambeau"]);
+    let mut card = move_from_library(&mut s, 0, "Monica Rambeau", ZoneType::Hand);
+    for zone in [
+        ZoneType::Hand,
+        ZoneType::Graveyard,
+        ZoneType::Exile,
+        ZoneType::Library,
+    ] {
+        if zone != ZoneType::Hand {
+            card = move_card(&mut s, card, zone);
+        }
+        let printed = &s.game().state[card];
+        assert_eq!(printed.name, "Monica Rambeau", "{zone:?}");
+        assert_eq!(printed.mana_value_cost().unwrap().mana_value, 3, "{zone:?}");
+        assert_eq!(
+            printed.mana_value_cost().unwrap().color_bits(),
+            1 << managym::state::mana::Color::White as u8,
+            "{zone:?}"
+        );
+    }
+}
+
+use managym::state::game_object::{ObjectId, PermanentId, Target};
+
+/// Take the teamwork option, choose `targets` in order, then tap `taps`.
+fn cast_with_teamwork(
+    s: &mut crate::support::game::Scenario,
+    targets: &[PermanentId],
+    taps: &[ObjectId],
+) {
+    choose(s, |a| matches!(a, Action::PayCost { .. }));
+    for &target in targets {
+        choose(
+            s,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == target),
+        );
+    }
+    for &object in taps {
+        choose(
+            s,
+            |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
+        );
+    }
+    // Spare creatures may still be tapped, so the selection stays open.
+    if offers_teamwork(s) {
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+    }
+}
+
+#[test]
+fn go_nuts_with_teamwork_chooses_both_and_maria_hill_trips_on_the_tap() {
+    use crate::support::inspect::counters_of;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Agent Maria Hill", "Gray Ogre"]);
+    let maria = s.force_permanent_on_battlefield(0, "Agent Maria Hill");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Go Nuts!");
+    s.set_player_mana_pool(0, "G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, card);
+    let maria_object = card_of(&s, maria);
+    let ogre_object = card_of(&s, ogre);
+    cast_with_teamwork(&mut s, &[ogre, ogre, foe], &[maria_object, ogre_object]);
+    settle(&mut s);
+    assert!(tapped(&s, maria) && tapped(&s, ogre));
+    assert_eq!(counters_of(&s, maria, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert!(
+        s.game().state.permanents[foe].is_none(),
+        "the fight killed the opposing Ogre"
+    );
+}
+
+type Table = crate::support::game::Scenario;
+
+/// Whether the teamwork option is on offer right now.
+fn offers_teamwork(s: &Table) -> bool {
+    has_action(s, |a| matches!(a, Action::PayCost { .. }))
+}
+
+fn hand_card(s: &mut Table, name: &str, pool: &str) -> ObjectId {
+    let card = force_new_card_in_hand(s, 0, name);
+    s.set_player_mana_pool(0, pool);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, card);
+    card
+}
+
+#[test]
+fn maria_hill_ignores_taps_that_are_not_teamwork_and_declined_teamwork() {
+    use crate::support::inspect::counters_of;
+    use managym::state::permanent::CounterKind;
+    let mut s =
+        five_color_unfunded_setup(&["Go Nuts!", "Agent Maria Hill", "Hill Giant", "Gray Ogre"]);
+    let maria = s.force_permanent_on_battlefield(0, "Agent Maria Hill");
+    let ogre = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    // Tapping only the Ogre (3 power) pays teamwork 3; Maria stays untapped.
+    let before = s.snapshot();
+    hand_card(&mut s, "Go Nuts!", "G");
+    let ogre_object = card_of(&s, ogre);
+    cast_with_teamwork(&mut s, &[ogre, ogre, foe], &[ogre_object]);
+    settle(&mut s);
+    assert!(tapped(&s, ogre) && !tapped(&s, maria));
+    assert_eq!(counters_of(&s, maria, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    s.restore(&before);
+    // Declining teamwork chooses one mode and taps nothing.
+    hand_card(&mut s, "Go Nuts!", "G");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose_mode(&mut s, 0);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == maria),
+    );
+    settle(&mut s);
+    assert!(!tapped(&s, maria) && !tapped(&s, ogre));
+    assert_eq!(counters_of(&s, maria, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, foe, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// A mana creature's tap cannot pay both teamwork and the spell's mana.
+#[test]
+fn teamwork_is_not_offered_when_the_mana_creature_must_pay_the_mana() {
+    let mut s =
+        five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    crate::support::game::clear_summoning_sickness(&mut s, elves);
+    s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let before = s.snapshot();
+    hand_card(&mut s, "Go Nuts!", "");
+    assert!(
+        !offers_teamwork(&s),
+        "Elves must tap for {{G}}: only 2 power remains"
+    );
+    s.restore(&before);
+    s.force_permanent_on_battlefield(0, "Forest");
+    hand_card(&mut s, "Go Nuts!", "");
+    assert!(
+        offers_teamwork(&s),
+        "the Forest pays {{G}}, freeing the Elves"
+    );
+}
+
+/// Teamwork is offered when some mana creature can tap for the power while
+/// another still pays the spell's mana.
+#[test]
+fn teamwork_is_offered_when_one_of_two_mana_creatures_pays_the_mana() {
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+    s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    for _ in 0..2 {
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        crate::support::game::clear_summoning_sickness(&mut s, elves);
+    }
+    s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    hand_card(&mut s, "Go Nuts!", "");
+    assert!(
+        offers_teamwork(&s),
+        "Bear and one Elves tap for 3; the other Elves pays {{G}}"
+    );
+}
+
+/// A summoning-sick Llanowar Elves cannot tap for {G}, so teamwork taps it
+/// for free and leaves the ready copy to pay the spell.
+#[test]
+fn teamwork_taps_the_summoning_sick_elves_and_keeps_the_ready_one() {
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+    s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let ready = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    crate::support::game::clear_summoning_sickness(&mut s, ready);
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    hand_card(&mut s, "Go Nuts!", "");
+    assert!(
+        offers_teamwork(&s),
+        "Bear and the sick Elves tap for 3; the ready Elves pays {{G}}"
+    );
+}
+
+/// CR 118.9d: casting a teamwork spell without paying its mana cost still
+/// offers teamwork, which is paid by tapping creatures, not by mana.
+#[test]
+fn a_free_cast_still_offers_teamwork() {
+    use crate::support::inspect::keywords;
+    use managym::state::{
+        ability::Actor,
+        card::{Keyword, StaticAbility},
+        permission::{PlayCost, PlayScope, PlayTerms, StaticPlay},
+        predicate::CardPredicate,
+        zone::ZoneType,
+    };
+    let mut s = five_color_unfunded_setup(&["Team Tactics", "Hill Giant", "Omniscience"]);
+    let omniscience = s.force_permanent_on_battlefield(0, "Omniscience");
+    let source = s.game().permanent_object(omniscience).unwrap();
+    s.game_mut().state[source].statics = vec![StaticAbility::PlayPermission(std::sync::Arc::new(
+        StaticPlay::new(
+            PlayScope::Zone {
+                zone: ZoneType::Hand,
+                owner: Actor::You,
+            },
+            PlayTerms {
+                predicate: CardPredicate::instant_or_sorcery(),
+                max_mana_value: Some(6.into()),
+                cost: PlayCost::WithoutPayingManaCost,
+                ..PlayTerms::default()
+            },
+        ),
+    ))];
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    hand_card(&mut s, "Team Tactics", "");
+    assert!(offers_teamwork(&s), "free casts still offer teamwork");
+    let giant_object = card_of(&s, giant);
+    cast_with_teamwork(&mut s, &[giant], &[giant_object]);
+    settle(&mut s);
+    assert!(tapped(&s, giant));
+    assert!(keywords(&s, giant).has(Keyword::Trample));
+}
+
+/// Past sixteen untapped mana creatures the teamwork tap check falls back to
+/// tapping the weakest first, and still finds the spell payable.
+#[test]
+fn teamwork_is_offered_among_more_than_sixteen_mana_creatures() {
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+    for _ in 0..17 {
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        crate::support::game::clear_summoning_sickness(&mut s, elves);
+    }
+    s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    hand_card(&mut s, "Go Nuts!", "");
+    assert!(
+        offers_teamwork(&s),
+        "three Elves tap for 3 and any other Elves pays {{G}}"
+    );
+}
+
+/// Whether tapping `object` is currently offered as teamwork payment.
+fn offers_tap(s: &Table, object: ObjectId) -> bool {
+    has_action(
+        s,
+        |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
+    )
+}
+
+/// Cast Go Nuts! with `{G}` coming only from the board's mana creatures and
+/// stop at the first teamwork tap choice.
+fn go_nuts_at_tap_choice(s: &mut Table, mine: PermanentId) {
+    let foe = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    hand_card(s, "Go Nuts!", "");
+    choose(s, |a| matches!(a, Action::PayCost { .. }));
+    for target in [mine, mine, foe] {
+        choose(
+            s,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == target),
+        );
+    }
+}
+
+/// Different creatures with the same power and mana production keep their
+/// own Commands. Whichever pays teamwork, the other must supply the green.
+#[test]
+fn teamwork_preserves_distinct_mana_creatures_and_reserves_the_last_green() {
+    use crate::support::{
+        game::clear_summoning_sickness, inspect::offered_cards, play::selection_command,
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Go Nuts!",
+        "Llanowar Elves",
+        "Druid of the Cowl",
+        "Runeclaw Bear",
+    ]);
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let [elf, druid] = ["Llanowar Elves", "Druid of the Cowl"].map(|name| {
+        let id = s.force_permanent_on_battlefield(0, name);
+        clear_summoning_sickness(&mut s, id);
+        card_of(&s, id)
+    });
+    go_nuts_at_tap_choice(&mut s, bear);
+    let bear = card_of(&s, bear);
+    assert_eq!(offered_cards(&s), [bear, elf, druid]);
+    for contributor in [elf, druid] {
+        let command = selection_command(&s, contributor);
+        s.clone().assert_exact_restore(|branch| {
+            branch
+                .game_mut()
+                .execute_semantic_command(&command)
+                .unwrap();
+            assert_eq!(offered_cards(branch), [bear]);
+        });
+    }
+}
+
+#[test]
+fn teamwork_keeps_folded_elves_selectable_and_reserves_the_last_green_source() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::offered_cards,
+        play::{pay_rest, selection_command},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+    let bears = [(); 2].map(|_| s.force_permanent_on_battlefield(0, "Runeclaw Bear"));
+    let ready = [(); 3].map(|_| {
+        let elf = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        clear_summoning_sickness(&mut s, elf);
+        card_of(&s, elf)
+    });
+    let sick = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let sick = card_of(&s, sick);
+    go_nuts_at_tap_choice(&mut s, bears[0]);
+
+    // Go Nuts! targets one Bear, so both Bears retain distinct offers.
+    let [target, other] = bears.map(|id| card_of(&s, id));
+    assert_eq!(offered_cards(&s), [target, other, ready[0], sick]);
+    assert_eq!(s.game().action_aliases(), &[(2, ready[1]), (2, ready[2])]);
+    for &elf in &ready[..2] {
+        let command = selection_command(&s, elf);
+        s.game_mut().execute_semantic_command(&command).unwrap();
+    }
+    // The second tap used the former alias. Only the sick Elf can still
+    // contribute power while leaving a source of {G} for the spell.
+    assert_eq!(offered_cards(&s), [target, other, sick]);
+    assert!(s.game().action_aliases().is_empty());
+    let command = selection_command(&s, sick);
+    s.game_mut().execute_semantic_command(&command).unwrap();
+    pay_rest(&mut s);
+    assert_eq!(
+        top_spell(&s)
+            .spent
+            .contributed(How::Tapped, Toward::Teamwork)
+            .collect::<Vec<_>>(),
+        [ready[0], ready[1], sick],
+    );
+}
+
+/// If tapping a contributor changes which mana the remaining land makes,
+/// teamwork must price the mana on that board.
+#[test]
+fn teamwork_checks_the_land_type_after_tapping_the_creature() {
+    use managym::state::{
+        ability::Condition,
+        card::{CardType, StaticAbility, StaticLandType},
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Hill Giant", "Runeclaw Bear", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Forest");
+    let ordinary = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let source = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let source = card_of(&s, source);
+    s.game_mut().state[source]
+        .statics
+        .push(StaticAbility::SetsLandType(StaticLandType {
+            predicate: CardPredicate::card_type(CardType::Land),
+            subtype: "Mountain".into(),
+            condition: Condition::SourceTapped,
+        }));
+    go_nuts_at_tap_choice(&mut s, ordinary);
+    assert!(offers_tap(&s, card_of(&s, ordinary)));
+    assert!(!offers_tap(&s, source));
+}
+
+/// A 1/1 mana creature cannot be chosen when the power it leaves behind is
+/// still short because the remaining creatures must pay the mana.
+#[test]
+fn teamwork_does_not_offer_a_tap_that_strands_the_remaining_power() {
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let mut elves = Vec::new();
+    for _ in 0..2 {
+        let e = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        crate::support::game::clear_summoning_sickness(&mut s, e);
+        elves.push(e);
+    }
+    go_nuts_at_tap_choice(&mut s, bear);
+    let (first, second) = (card_of(&s, elves[0]), card_of(&s, elves[1]));
+    // Identical Elves are one offer.
+    assert!(offers_tap(&s, first) || offers_tap(&s, second));
+    let bear_object = card_of(&s, bear);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object: o, .. } if *o == bear_object),
+    );
+    // Owed 1 remains: an Elves covers it while the other pays {G}.
+    assert!(offers_tap(&s, first) || offers_tap(&s, second));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object: o, .. } if *o == first),
+    );
+    assert!(!offers_tap(&s, second));
+}
+
+/// `names` plus enough Llanowar Elves to put sixteen on the battlefield
+/// (the stock setup holds four copies of each name).
+fn sixteen_elves_table(names: &[&str]) -> Table {
+    use managym::flow::turn::StepKind;
+    let mut deck: std::collections::BTreeMap<String, usize> =
+        ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+            .into_iter()
+            .map(|name| (name.into(), 16))
+            .collect();
+    for name in names {
+        deck.insert((*name).into(), 4);
+    }
+    deck.insert("Llanowar Elves".into(), 16);
+    let mut s = Table::new(deck.clone(), deck, 161);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut()
+        .scenario_clear_hand(managym::state::game_object::PlayerId(0));
+    s.game_mut()
+        .scenario_clear_hand(managym::state::game_object::PlayerId(1));
+    s
+}
+
+/// Sixteen identical mana creatures collapse into one kind: the offer is
+/// found without enumerating subsets or cloning the game per subset.
+#[test]
+fn sixteen_identical_mana_creatures_check_quickly() {
+    let mut s = sixteen_elves_table(&["Go Nuts!", "Runeclaw Bear"]);
+    for _ in 0..16 {
+        let e = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        crate::support::game::clear_summoning_sickness(&mut s, e);
+    }
+    s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let started = std::time::Instant::now();
+    hand_card(&mut s, "Go Nuts!", "");
+    assert!(offers_teamwork(&s));
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+}
+
+/// An earthbent Forest is a creature that taps for {G}: teamwork can tap the
+/// Hill Giant and the animated Forest's power, or leave the Forest to pay {G}.
+#[test]
+fn an_earthbent_forest_pays_go_nuts_while_hill_giant_covers_teamwork() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Hill Giant", "Runeclaw Bear"]);
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    crate::support::game::animate(&mut s, forest);
+    crate::support::game::set_counters(&mut s, forest, CounterKind::PlusOnePlusOne, 4);
+    crate::support::game::clear_summoning_sickness(&mut s, forest);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    hand_card(&mut s, "Go Nuts!", "");
+    assert!(
+        offers_teamwork(&s),
+        "Hill Giant taps for 3; the earthbent Forest still pays {{G}}"
+    );
+}
+
+/// Sixteen Elves pay Earth's Mightiest Heroes' {4}{G}{G} and offer teamwork
+/// without subset enumeration; five Elves cannot pay it and it is not castable.
+#[test]
+fn sixteen_elves_cast_earths_mightiest_heroes_quickly_and_five_cannot() {
+    let mut s = sixteen_elves_table(&["Earth's Mightiest Heroes"]);
+    for _ in 0..5 {
+        let e = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        crate::support::game::clear_summoning_sickness(&mut s, e);
+    }
+    let card = force_new_card_in_hand(&mut s, 0, "Earth's Mightiest Heroes");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, card), "five {{G}} cannot pay {{4}}{{G}}{{G}}");
+    for _ in 0..10 {
+        let e = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        crate::support::game::clear_summoning_sickness(&mut s, e);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let started = std::time::Instant::now();
+    cast_card(&mut s, card);
+    assert!(offers_teamwork(&s));
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+}
+
+fn gone(s: &Table, permanent: PermanentId) -> bool {
+    s.game().state.permanents[permanent].is_none()
+}
+
+#[test]
+fn murdocks_crusade_offers_teamwork_only_when_both_modes_have_targets() {
+    let names = [
+        "Murdock's Crusade",
+        "Hill Giant",
+        "Agent Maria Hill",
+        "Ironheart, Clever Champion",
+    ];
+    let mut s = five_color_unfunded_setup(&names);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Agent Maria Hill");
+    let big = s.force_permanent_on_battlefield(1, "Ironheart, Clever Champion");
+    hand_card(&mut s, "Murdock's Crusade", "1W");
+    assert!(
+        !offers_teamwork(&s),
+        "no enchantment of mana value 4 or more to choose both"
+    );
+    choose_mode(&mut s, 0);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == big),
+    );
+    settle(&mut s);
+    assert!(gone(&s, big));
+}
+
+#[test]
+fn cruel_alliance_is_forced_to_teamwork_for_a_big_target_and_gains_life() {
+    let names = [
+        "Cruel Alliance",
+        "Hill Giant",
+        "Ironheart, Clever Champion",
+        "Gray Ogre",
+    ];
+    let mut s = five_color_unfunded_setup(&names);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let big = s.force_permanent_on_battlefield(1, "Ironheart, Clever Champion");
+    let before = s.snapshot();
+    // Only a mana value 5 target: the cast is possible only with teamwork.
+    hand_card(&mut s, "Cruel Alliance", "2B");
+    assert!(
+        !has_action(&s, |a| matches!(a, Action::Decline { .. })),
+        "declining is illegal"
+    );
+    let giant_object = card_of(&s, giant);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == big),
+    );
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == giant_object),
+    );
+    settle(&mut s);
+    assert!(gone(&s, big) && tapped(&s, giant));
+    assert_eq!(s.life(0), 23);
+    // With a cheap target in play, teamwork is a choice; declining exiles only it.
+    s.restore(&before);
+    let cheap = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    hand_card(&mut s, "Cruel Alliance", "2B");
+    assert!(offers_teamwork(&s));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    let targets = s.action_space().actions.len();
+    assert_eq!(targets, 1, "only the cheap creature is a legal target");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == cheap),
+    );
+    settle(&mut s);
+    assert!(gone(&s, cheap) && !gone(&s, big));
+    assert_eq!(s.life(0), 20);
+}
+
+/// CR 608.2b: a teamwork Cruel Alliance whose target is gone does nothing, so
+/// its "you gain 3 life" does not happen; the tap for teamwork was already paid.
+#[test]
+fn cruel_alliance_fizzles_with_teamwork_and_gains_no_life() {
+    use crate::support::game::move_card;
+    use managym::state::zone::ZoneType;
+    let names = ["Cruel Alliance", "Hill Giant", "Ironheart, Clever Champion"];
+    let mut s = five_color_unfunded_setup(&names);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let big = s.force_permanent_on_battlefield(1, "Ironheart, Clever Champion");
+    hand_card(&mut s, "Cruel Alliance", "2B");
+    let giant_object = card_of(&s, giant);
+    let big_object = card_of(&s, big);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == big),
+    );
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == giant_object),
+    );
+    move_card(&mut s, big_object, ZoneType::Hand);
+    settle(&mut s);
+    assert!(tapped(&s, giant));
+    assert_eq!(s.life(0), 20, "the spell fizzled before gaining life");
+}
+
+#[test]
+fn repulsor_blast_hits_the_controller_only_with_teamwork() {
+    let names = ["Repulsor Blast", "Hill Giant", "Gray Ogre"];
+    let mut s = five_color_unfunded_setup(&names);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let before = s.snapshot();
+    hand_card(&mut s, "Repulsor Blast", "3R");
+    let giant_object = card_of(&s, giant);
+    cast_with_teamwork(&mut s, &[foe], &[giant_object]);
+    settle(&mut s);
+    assert!(gone(&s, foe));
+    assert_eq!(s.life(1), 18);
+    s.restore(&before);
+    hand_card(&mut s, "Repulsor Blast", "3R");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == foe),
+    );
+    settle(&mut s);
+    assert!(gone(&s, foe));
+    assert_eq!(s.life(1), 20);
+}
+
+#[test]
+fn team_tactics_adds_trample_with_teamwork() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Team Tactics", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let before = s.snapshot();
+    hand_card(&mut s, "Team Tactics", "1R");
+    let giant_object = card_of(&s, giant);
+    cast_with_teamwork(&mut s, &[giant], &[giant_object]);
+    settle(&mut s);
+    let kept = keywords(&s, giant);
+    assert!(kept.has(Keyword::DoubleStrike) && kept.has(Keyword::Trample));
+    s.restore(&before);
+    hand_card(&mut s, "Team Tactics", "1R");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant),
+    );
+    settle(&mut s);
+    let kept = keywords(&s, giant);
+    assert!(kept.has(Keyword::DoubleStrike) && !kept.has(Keyword::Trample));
+}
+
+#[test]
+fn widows_bite_chooses_both_with_teamwork() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Widow's Bite", "Hill Giant", "Gray Ogre"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    hand_card(&mut s, "Widow's Bite", "1B");
+    let giant_object = card_of(&s, giant);
+    cast_with_teamwork(&mut s, &[giant, foe], &[giant_object]);
+    settle(&mut s);
+    assert!(keywords(&s, giant).has(Keyword::Deathtouch));
+    assert!(gone(&s, foe), "-2/-2 killed the 2/2");
+}
+
+#[test]
+fn hulk_smash_with_teamwork_destroys_the_artifact_and_bites() {
+    let mut s =
+        five_color_unfunded_setup(&["HULK SMASH!", "Hill Giant", "Gray Ogre", "Glider Staff"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let staff = s.force_permanent_on_battlefield(1, "Glider Staff");
+    hand_card(&mut s, "HULK SMASH!", "1R");
+    let (giant_object, ogre_object) = (card_of(&s, giant), card_of(&s, ogre));
+    // Teamwork 4: the Giant (3) and the Ogre (2).
+    cast_with_teamwork(&mut s, &[staff, giant, foe], &[giant_object, ogre_object]);
+    settle(&mut s);
+    assert!(gone(&s, staff) && gone(&s, foe));
+}
+
+#[test]
+fn too_evil_to_stay_dead_returns_any_creature_only_with_teamwork() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_unfunded_setup(&[
+        "Too Evil to Stay Dead",
+        "Hill Giant",
+        "Gray Ogre",
+        "Ironheart, Clever Champion",
+    ]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let big = plant_in_graveyard(&mut s, 0, "Ironheart, Clever Champion");
+    // Mana value 5 is out of reach unkicked: teamwork is forced.
+    hand_card(&mut s, "Too Evil to Stay Dead", "2B");
+    assert!(!has_action(&s, |a| matches!(a, Action::Decline { .. })));
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    for creature in [giant, ogre] {
+        let object = card_of(&s, creature);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
+        );
+    }
+    settle(&mut s);
+    let _ = big;
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Ironheart, Clever Champion")
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn atlantis_attacks_with_teamwork_makes_a_leviathan_and_bounces() {
+    let mut s = five_color_unfunded_setup(&["Atlantis Attacks", "Hill Giant", "Gray Ogre"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    hand_card(&mut s, "Atlantis Attacks", "5UU");
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    // Target yourself for the token and the opposing Ogre for the bounce.
+    while has_action(&s, |a| matches!(a, Action::ChooseTarget { .. })) {
+        let player = has_action(&s, |a| {
+            matches!(
+                a,
+                Action::ChooseTarget {
+                    target: Target::Player(PlayerId(0)),
+                    ..
+                }
+            )
+        });
+        choose(&mut s, |a| match a {
+            Action::ChooseTarget {
+                target: Target::Player(PlayerId(0)),
+                ..
+            } => player,
+            Action::ChooseTarget {
+                target: Target::Permanent(p),
+                ..
+            } => !player && *p == foe,
+            Action::Decline { .. } => !player,
+            _ => false,
+        });
+    }
+    if has_action(&s, |a| {
+        matches!(a, Action::Decline { .. } | Action::PayCost { .. })
+    }) {
+        choose(&mut s, |a| {
+            matches!(a, Action::Decline { .. } | Action::PayCost { .. })
+        });
+    }
+    let (giant_object, ogre_object) = (card_of(&s, giant), card_of(&s, ogre));
+    for object in [giant_object, ogre_object] {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
+        );
+    }
+    settle(&mut s);
+    assert!(gone(&s, foe), "bounced to its owner's hand");
+    let leviathans = s.battlefield_permanents_named(0, "Leviathan Token");
+    assert_eq!(leviathans.len(), 1);
+    assert_eq!(s.game().characteristics(leviathans[0]).pt(), (6, 5));
+}
+
+#[test]
+fn earths_mightiest_heroes_puts_one_creature_or_any_number_with_teamwork() {
+    use crate::support::game::pin_library_top;
+    use managym::state::zone::ZoneType;
+    let top = [
+        "Gray Ogre",
+        "Gray Ogre",
+        "Hill Giant",
+        "Gray Ogre",
+        "Forest",
+        "Forest",
+        "Forest",
+        "Forest",
+    ];
+    let names = [
+        "Earth's Mightiest Heroes",
+        "Hill Giant",
+        "Gray Ogre",
+        "Forest",
+    ];
+    let mut s = five_color_unfunded_setup(&names);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let before = s.snapshot();
+    let creatures = |s: &Table| {
+        ["Gray Ogre", "Hill Giant"]
+            .iter()
+            .map(|name| s.battlefield_permanents_named(0, name).len())
+            .sum::<usize>()
+    };
+    // Teamwork: every creature card among the top eight may come in.
+    pin_library_top(&mut s, 0, &top);
+    hand_card(&mut s, "Earth's Mightiest Heroes", "4GG");
+    let (giant_object, ogre_object) = (card_of(&s, giant), card_of(&s, ogre));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    for object in [giant_object, ogre_object] {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
+        );
+    }
+    resolve_top(&mut s);
+    for _ in 0..4 {
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    settle(&mut s);
+    assert_eq!(creatures(&s), 6, "all four creature cards entered");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Graveyard),
+        5,
+        "the four Forests and the spell"
+    );
+    // Without teamwork, only one creature card may enter.
+    s.restore(&before);
+    pin_library_top(&mut s, 0, &top);
+    hand_card(&mut s, "Earth's Mightiest Heroes", "4GG");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(creatures(&s), 3);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Graveyard),
+        8,
+        "seven revealed cards and the spell"
+    );
+}
+
+#[test]
+fn helicarrier_strike_deals_four_with_teamwork_and_two_without() {
+    use crate::support::game::clear_summoning_sickness;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Helicarrier Strike", "Hill Giant", "Gray Ogre"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    crate::support::play::attack_with(&mut s, attacker);
+    let before = s.snapshot();
+    let damage = |s: &Table| s.game().state.permanents[attacker].as_ref().unwrap().damage;
+    // Tapping the Ogre pays teamwork 2; the attacker stays in combat.
+    hand_card(&mut s, "Helicarrier Strike", "W");
+    let ogre_object = card_of(&s, ogre);
+    cast_with_teamwork(&mut s, &[attacker], &[ogre_object]);
+    resolve_top(&mut s);
+    assert!(gone(&s, attacker), "4 damage kills the 3/3");
+    s.restore(&before);
+    hand_card(&mut s, "Helicarrier Strike", "W");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == attacker),
+    );
+    resolve_top(&mut s);
+    assert_eq!(damage(&s), 2);
+}
+
+#[test]
+fn we_say_thee_nay_taxes_four_with_teamwork_and_two_without() {
+    use managym::state::player::ManaPayment;
+    let names = ["We Say Thee Nay!", "Giant Growth", "Gray Ogre"];
+    let mut s = five_color_unfunded_setup(&names);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let growth = force_new_card_in_hand(&mut s, 0, "Giant Growth");
+    s.set_player_mana_pool(0, "G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, growth);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    let before = s.snapshot();
+    let nay = force_new_card_in_hand(&mut s, 0, "We Say Thee Nay!");
+    // Three spare mana: the {2} tax is payable, the {4} tax is not.
+    s.set_player_mana_pool(0, "3U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, nay);
+    let ogre_object = card_of(&s, ogre);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre_object),
+    );
+    resolve_top(&mut s);
+    assert!(
+        !has_action(&s, |a| matches!(a, Action::PayCost { .. })),
+        "{{4}} cannot be paid from three mana: the spell is countered outright"
+    );
+    s.restore(&before);
+    s.set_player_mana_pool(0, "3U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let nay = force_new_card_in_hand(&mut s, 0, "We Say Thee Nay!");
+    cast_card(&mut s, nay);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    resolve_top(&mut s);
+    assert!(
+        has_action(&s, |a| matches!(a, Action::PayCost { .. })),
+        "{{2}} can be paid, so the controller is asked"
+    );
+}
+
+/// Wonder Man lets each power-up ability be activated one more time, per Wonder
+/// Man; losing him after one use blocks the second.
+#[test]
+fn wonder_man_allows_one_more_power_up_activation_per_copy() {
+    use crate::support::{game::enter_battlefield, play::activate};
+    use managym::state::permanent::CounterKind;
+    let name = "Wonder Man, Hollywood Hero";
+    let mut s = five_color_unfunded_setup(&[name, "Quicksilver, Brash Blur"]);
+    let wonder = enter_battlefield(&mut s, name);
+    let quick = enter_battlefield(&mut s, "Quicksilver, Brash Blur");
+    let activations = |s: &Table, id: PermanentId| {
+        has_action(
+            s,
+            |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == id),
+        )
+    };
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "4R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(activations(&s, quick));
+        activate(&mut s, quick, 0);
+        settle(&mut s);
+    }
+    let source = s.game().state.permanents[quick].as_ref().unwrap();
+    assert_eq!(source.counter_count(CounterKind::PlusOnePlusOne), 2);
+    s.set_player_mana_pool(0, "4R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !activations(&s, quick),
+        "third activation needs a second Wonder Man"
+    );
+    assert!(wonder != quick);
+}
+
+/// Wonder Man raises only the power-up limit: an exhaust ability is still
+/// activated once per object.
+#[test]
+fn wonder_man_does_not_raise_the_exhaust_limit() {
+    use crate::support::{game::enter_battlefield, play::activate};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Wonder Man, Hollywood Hero", "Elvish Refueler"]);
+    enter_battlefield(&mut s, "Wonder Man, Hollywood Hero");
+    let refueler = enter_battlefield(&mut s, "Elvish Refueler");
+    let can = |s: &Table| {
+        has_action(
+            s,
+            |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == refueler),
+        )
+    };
+    s.set_player_mana_pool(0, "1G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can(&s));
+    activate(&mut s, refueler, 0);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can(&s), "a second exhaust activation stays illegal");
+    assert_eq!(
+        s.game().state.permanents[refueler]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::PlusOnePlusOne),
+        1
+    );
+}
+
+/// Hulk makes other creatures' power-up abilities cost {3} less, not his own.
+#[test]
+fn hulk_discounts_other_creatures_power_up_only() {
+    use crate::support::{game::enter_battlefield, play::activate};
+    let mut s = five_color_unfunded_setup(&["Hulk, Gamma Goliath", "Quicksilver, Brash Blur"]);
+    let quick = enter_battlefield(&mut s, "Quicksilver, Brash Blur");
+    let hulk = enter_battlefield(&mut s, "Hulk, Gamma Goliath");
+    let can = |s: &Table, id: PermanentId| {
+        has_action(
+            s,
+            |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == id),
+        )
+    };
+    s.set_player_mana_pool(0, "1R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can(&s, quick),
+        "{{4}}{{R}} minus {{3}} is payable with {{1}}{{R}}"
+    );
+    assert!(!can(&s, hulk), "his own power-up is not discounted");
+    activate(&mut s, quick, 0);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can(&s, quick), "once per object without a Wonder Man");
+}
+
+/// Kang's power-up takes an extra turn during which neither player can
+/// activate power-up abilities; the next turn allows them again.
+#[test]
+fn kang_extra_turn_bars_power_up_for_both_players() {
+    use crate::support::{game::enter_battlefield, play::activate};
+    use managym::flow::turn::StepKind;
+    let next_main = |s: &mut Table| {
+        let turn = s.game().state.turn.turn_number;
+        s.advance_until(
+            |s| s.game().state.turn.turn_number > turn && s.current_step() == StepKind::Main,
+            "failed to reach the next main phase".to_string(),
+        );
+    };
+    let mut s = five_color_unfunded_setup(&["Kang the Conqueror", "Quicksilver, Brash Blur"]);
+    let kang = enter_battlefield(&mut s, "Kang the Conqueror");
+    let quick = enter_battlefield(&mut s, "Quicksilver, Brash Blur");
+    let can = |s: &Table, id: PermanentId| {
+        has_action(
+            s,
+            |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == id),
+        )
+    };
+    s.set_player_mana_pool(0, "UUU4UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can(&s, kang),
+        "entry turn: {{5}}{{U}}{{U}}{{U}} minus {{2}}{{U}}{{U}}"
+    );
+    activate(&mut s, kang, 0);
+    settle(&mut s);
+    next_main(&mut s);
+    assert_eq!(s.active_player(), 0, "the extra turn");
+    s.set_player_mana_pool(0, "4R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !can(&s, quick),
+        "power-up can't be activated during the extra turn"
+    );
+    next_main(&mut s);
+    next_main(&mut s);
+    assert_eq!(s.active_player(), 0);
+    s.set_player_mana_pool(0, "4R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can(&s, quick), "allowed again afterwards");
+}
+
+/// The ban binds the extra turn Kang granted, not Kang: it survives him
+/// dying, and an extra turn taken in between (Alchemist's Gambit, newest
+/// first) allows power-up abilities.
+#[test]
+fn kang_ban_binds_the_granted_turn_not_kang_or_an_intervening_extra_turn() {
+    use crate::support::{
+        game::{enter_battlefield, force_new_card_in_hand},
+        play::{activate, cast_profile, resolve_top},
+    };
+    use managym::{flow::turn::StepKind, state::card::SpellProfile};
+    let next_main = |s: &mut Table| {
+        let turn = s.game().state.turn.turn_number;
+        s.advance_until(
+            |s| s.game().state.turn.turn_number > turn && s.current_step() == StepKind::Main,
+            "failed to reach the next main phase".to_string(),
+        );
+    };
+    let can = |s: &Table, id: PermanentId| {
+        has_action(
+            s,
+            |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == id),
+        )
+    };
+    for kang_dies in [true, false] {
+        let mut s = five_color_unfunded_setup(&[
+            "Kang the Conqueror",
+            "Quicksilver, Brash Blur",
+            "Hero's Downfall",
+            "Alchemist's Gambit",
+        ]);
+        let kang = enter_battlefield(&mut s, "Kang the Conqueror");
+        let quick = enter_battlefield(&mut s, "Quicksilver, Brash Blur");
+        s.set_player_mana_pool(0, "UUU4UU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, kang, 0);
+        settle(&mut s);
+        if kang_dies {
+            s.set_player_mana_pool(0, "1BB");
+            crate::support::play::cast(&mut s, "Hero's Downfall");
+            assert!(s.choose_target(managym::state::game_object::Target::Permanent(kang)));
+            settle(&mut s);
+            assert!(s
+                .battlefield_permanents_named(0, "Kang the Conqueror")
+                .is_empty());
+        } else {
+            let gambit = force_new_card_in_hand(&mut s, 0, "Alchemist's Gambit");
+            s.set_player_mana_pool(0, "4UUR");
+            cast_profile(&mut s, gambit, SpellProfile::Cleaved);
+            resolve_top(&mut s);
+            settle(&mut s);
+            // Newest extra turn first: Gambit's turn has no ban.
+            next_main(&mut s);
+            s.set_player_mana_pool(0, "4R");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(can(&s, quick), "the intervening extra turn is unbarred");
+        }
+        next_main(&mut s);
+        assert_eq!(
+            s.active_player(),
+            0,
+            "Kang's extra turn, kang_dies={kang_dies}"
+        );
+        s.set_player_mana_pool(0, "4R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !can(&s, quick),
+            "barred in Kang's turn, kang_dies={kang_dies}"
+        );
+    }
+}
+
+/// Ultron Drone's power-up puts two counters on it and makes a 2/2 Robot
+/// Villain; Captain Marvel's indestructible counter grants the keyword.
+#[test]
+fn ultron_drone_and_captain_marvel_power_ups_resolve() {
+    use crate::support::{game::enter_battlefield, play::activate};
+    use managym::state::{card::Keyword, permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&["Ultron Drone", "Captain Marvel, Earth's Protector"]);
+    let drone = enter_battlefield(&mut s, "Ultron Drone");
+    let marvel = enter_battlefield(&mut s, "Captain Marvel, Earth's Protector");
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, drone, 0);
+    settle(&mut s);
+    let counters = |s: &Table, id: PermanentId, kind| {
+        s.game().state.permanents[id]
+            .as_ref()
+            .unwrap()
+            .counter_count(kind)
+    };
+    assert_eq!(counters(&s, drone, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Robot Villain Token")
+            .len(),
+        1
+    );
+    s.set_player_mana_pool(0, "WW5");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, marvel, 0);
+    settle(&mut s);
+    assert_eq!(counters(&s, marvel, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters(&s, marvel, CounterKind::Indestructible), 1);
+    assert!(CounterKind::Indestructible.keyword() == Some(Keyword::Indestructible));
+}
+
+fn counter_count(s: &Table, id: PermanentId, kind: managym::state::permanent::CounterKind) -> u32 {
+    s.game().state.permanents[id]
+        .as_ref()
+        .unwrap()
+        .counter_count(kind) as u32
+}
+
+/// Thanos's power-up chooses odd or even and destroys each other creature of
+/// that mana value, his own counters included in the survivors.
+#[test]
+fn thanos_power_up_destroys_other_creatures_of_the_chosen_parity() {
+    use crate::support::{
+        game::enter_battlefield,
+        play::{activate, choose_entry_value},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Thanos, the Mad Titan", "Gray Ogre", "Brave Brawler"]);
+    let thanos = enter_battlefield(&mut s, "Thanos, the Mad Titan");
+    let ogre = enter_battlefield(&mut s, "Gray Ogre");
+    let bears = enter_battlefield(&mut s, "Brave Brawler");
+    s.set_player_mana_pool(0, "CWUBRG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, thanos, 0);
+    settle_until_choice(&mut s);
+    choose_entry_value(&mut s, "odd");
+    settle(&mut s);
+    assert_eq!(counter_count(&s, thanos, CounterKind::PlusOnePlusOne), 2);
+    assert!(gone(&s, ogre), "Gray Ogre has odd mana value 3");
+    assert!(!gone(&s, bears), "Brave Brawler has even mana value 2");
+    assert!(!gone(&s, thanos), "Thanos is not an other creature");
+}
+
+fn settle_until_choice(s: &mut Table) {
+    for _ in 0..20 {
+        let frame = s.game().semantic_decision_frame().unwrap();
+        if frame
+            .offers
+            .iter()
+            .any(|offer| offer.label.starts_with("Choose "))
+        {
+            return;
+        }
+        s.pass_priority();
+    }
+    panic!("no value choice offered");
+}
+
+/// Abomination's power-up fights up to one opposing creature; White Tiger's
+/// creates The Tiger God.
+#[test]
+fn abomination_fights_and_white_tiger_creates_the_tiger_god() {
+    use crate::support::{game::enter_battlefield, play::activate};
+    let mut s = five_color_unfunded_setup(&[
+        "Abomination, Terrifying Titan",
+        "White Tiger, Ava Ayala",
+        "Gray Ogre",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let abomination = enter_battlefield(&mut s, "Abomination, Terrifying Titan");
+    let tiger = enter_battlefield(&mut s, "White Tiger, Ava Ayala");
+    let bears = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "RRGG5");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, abomination, 0);
+    settle_targeting_creature(&mut s, bears);
+    assert!(gone(&s, bears));
+    s.set_player_mana_pool(0, "G5");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, tiger, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "The Tiger God").len(), 1);
+}
+
+fn settle_targeting_creature(s: &mut Table, target: PermanentId) {
+    for _ in 0..20 {
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(target)));
+        } else {
+            s.pass_priority();
+        }
+        if s.game().state.permanents[target].is_none() {
+            return;
+        }
+    }
+}
+
+/// Nick Fury's power-up puts a Hero from the top seven onto the battlefield
+/// and the rest on the bottom.
+#[test]
+fn nick_fury_puts_a_hero_from_the_top_seven_onto_the_battlefield() {
+    use crate::support::{
+        game::{enter_battlefield, pin_library_top},
+        play::activate,
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Nick Fury, Agent of S.H.I.E.L.D.",
+        "Brave Brawler",
+        "Gray Ogre",
+    ]);
+    let fury = enter_battlefield(&mut s, "Nick Fury, Agent of S.H.I.E.L.D.");
+    pin_library_top(&mut s, 0, &["Gray Ogre", "Brave Brawler"]);
+    s.set_player_mana_pool(0, "WUBRG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, fury, 0);
+    for _ in 0..10 {
+        let frame = s.game().semantic_decision_frame().unwrap();
+        if let Some(i) = frame
+            .offers
+            .iter()
+            .position(|o| o.label.contains("Brave Brawler"))
+        {
+            s.step_action(i);
+            break;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Brave Brawler").len(), 1);
+}
+
+/// Loki Laufeyson's next-spell copy reads his power: a mana value 1 spell is
+/// copied at power 2.
+#[test]
+fn loki_laufeyson_copies_the_next_spell_with_mana_value_at_most_his_power() {
+    use crate::support::{
+        game::{clear_summoning_sickness, enter_battlefield, force_new_card_in_hand},
+        play::activate,
+    };
+    use managym::state::stack_object::StackObject;
+    let mut s = five_color_unfunded_setup(&["Loki Laufeyson", "Lightning Bolt", "Gray Ogre"]);
+    let loki = enter_battlefield(&mut s, "Loki Laufeyson");
+    clear_summoning_sickness(&mut s, loki);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, loki, 0);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    for _ in 0..6 {
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority
+            || s.game()
+                .state
+                .stack_objects
+                .iter()
+                .all(|o| matches!(o, StackObject::Spell(_)))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    // The copy resolves its trigger by offering new targets, which may be declined.
+    let frame = s.game().semantic_decision_frame().unwrap();
+    assert!(
+        frame
+            .offers
+            .iter()
+            .any(|offer| offer.label == "DeclineChoice"),
+        "{:?}",
+        frame.offers
+    );
+}
+
+/// CR 707.10 + 702.194: Loki's copy of a spell cast using teamwork is also
+/// cast using teamwork, so it keeps both modes without choosing them again.
+#[test]
+fn loki_laufeyson_copy_keeps_teamwork_and_both_modes() {
+    use crate::support::{
+        game::{clear_summoning_sickness, enter_battlefield},
+        play::activate,
+    };
+    use managym::state::stack_object::StackObject;
+    let mut s =
+        five_color_unfunded_setup(&["Loki Laufeyson", "Widow's Bite", "Hill Giant", "Gray Ogre"]);
+    let loki = enter_battlefield(&mut s, "Loki Laufeyson");
+    clear_summoning_sickness(&mut s, loki);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, loki, 0);
+    settle(&mut s);
+    hand_card(&mut s, "Widow's Bite", "1B");
+    let giant_object = card_of(&s, giant);
+    cast_with_teamwork(&mut s, &[giant, foe], &[giant_object]);
+    for _ in 0..6 {
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority
+            || s.game()
+                .state
+                .stack_objects
+                .iter()
+                .all(|o| matches!(o, StackObject::Spell(_)))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    // Keep the copy's targets, then it is on the stack above the original.
+    while s.take_action_by_type(managym::agent::action::ActionType::DeclineChoice) {}
+    let spells: Vec<_> = s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .filter_map(|o| match o {
+            StackObject::Spell(spell) => Some(spell),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(spells.len(), 2, "the original and its copy");
+    assert!(spells
+        .iter()
+        .all(|spell| spell.kicked && spell.chosen_modes.len() == 2));
+}
+
+/// CR 608.2h: Loki's delayed copy still reads his last known power after he
+/// leaves the battlefield.
+#[test]
+fn loki_laufeyson_copy_uses_last_known_power_after_he_dies() {
+    use crate::support::{
+        game::{clear_summoning_sickness, enter_battlefield, force_new_card_in_hand},
+        play::activate,
+    };
+    use managym::state::stack_object::StackObject;
+    let mut s = five_color_unfunded_setup(&["Loki Laufeyson", "Lightning Bolt", "Gray Ogre"]);
+    let loki = enter_battlefield(&mut s, "Loki Laufeyson");
+    clear_summoning_sickness(&mut s, loki);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, loki, 0);
+    settle(&mut s);
+    s.game_mut().state.permanents[loki].as_mut().unwrap().damage = 9;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    s.pass_priority();
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Loki Laufeyson")
+        .is_empty());
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    for _ in 0..6 {
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority
+            || s.game()
+                .state
+                .stack_objects
+                .iter()
+                .all(|o| matches!(o, StackObject::Spell(_)))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    let frame = s.game().semantic_decision_frame().unwrap();
+    assert!(
+        frame
+            .offers
+            .iter()
+            .any(|offer| offer.label == "DeclineChoice"),
+        "{:?}",
+        frame.offers
+    );
+}
+
+/// The ten MSH gain lands enter tapped, gain 1 life and pay either of their colors.
+#[test]
+fn msh_gain_lands_enter_tapped_gain_one_life_and_supply_either_color() {
+    use crate::support::play::tapped_dual_land_pays_either_color;
+    let lands = [
+        ("A.I.M. Labs", "UB"),
+        ("Asgardian Citadel", "RW"),
+        ("Avengers Hangar", "WU"),
+        ("Birnin Zana Plaza", "GW"),
+        ("Fisk Tower", "WB"),
+        ("Hell's Kitchen", "BR"),
+        ("Los Diablos Missile Base", "RG"),
+        ("Pym Technologies", "GU"),
+        ("Stark Industries", "UR"),
+        ("Subterranean Cavern", "BG"),
+    ];
+    for (name, colors) in lands {
+        tapped_dual_land_pays_either_color(name, colors, |s, _| {
+            settle(s);
+            s.assert_life(0, 21);
+        });
+    }
+}
+
+/// Jennifer Walters (and She-Hulk) shut opponents out of casting only on
+/// their controller's turn.
+#[test]
+fn jennifer_walters_stops_opponent_casts_only_during_her_controllers_turn() {
+    use crate::support::game::response_priority_setup;
+    let mut s = response_priority_setup(&["Jennifer Walters", "Giant Growth", "Lightning Strike"]);
+    s.force_permanent_on_battlefield(0, "Forest");
+    let jennifer = s.force_permanent_on_battlefield(0, "Jennifer Walters");
+    let growth = force_new_card_in_hand(&mut s, 0, "Giant Growth");
+    let strike = force_new_card_in_hand(&mut s, 1, "Lightning Strike");
+    s.force_permanent_on_battlefield(1, "Mountain");
+    s.force_permanent_on_battlefield(1, "Mountain");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(s.active_player(), 0);
+    cast_card(&mut s, growth);
+    s.choose_target(managym::state::game_object::Target::Permanent(jennifer));
+    // The opponent holds priority on her controller's turn and has the mana.
+    assert!(!can_cast(&s, strike));
+    settle(&mut s);
+    // On her own turn the same opponent casts freely.
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    assert!(can_cast(&s, strike));
+}
+
+#[test]
+fn she_hulk_can_take_only_one_of_two_simultaneous_damage_triggers() {
+    use crate::support::play::{activate, pass_until, target_opponent};
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_unfunded_setup(&["Jennifer Walters", "Hill Giant", "Pyroclasm"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let jennifer = s.force_permanent_on_battlefield(0, "Jennifer Walters");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.set_player_mana_pool(0, "3GWW");
+    activate(&mut s, jennifer, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "The Sensational She-Hulk"),
+        [jennifer]
+    );
+
+    let pyroclasm = force_new_card_in_hand(&mut s, 0, "Pyroclasm");
+    s.set_player_mana_pool(0, "1R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, pyroclasm);
+    resolve_top(&mut s);
+    for _ in 0..4 {
+        match s.action_space().kind {
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::ChooseTarget => target_opponent(&mut s),
+            _ => break,
+        }
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.assert_life(1, 18);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+    s.assert_life(1, 18);
+}
+
+/// King T'Challa draws a card for his controller when a player draws their
+/// second card of a turn, not their first.
+#[test]
+fn king_tchalla_draws_on_a_second_draw_only() {
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["King T'Challa", "Think Twice"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "King T'Challa");
+    let first = force_new_card_in_hand(&mut s, 0, "Think Twice");
+    let second = force_new_card_in_hand(&mut s, 0, "Think Twice");
+    s.set_player_mana_pool(0, "2UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast_card(&mut s, first);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 1);
+    s.set_player_mana_pool(0, "1U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, second);
+    settle(&mut s);
+    // Second Think Twice drew one, and the second draw drew another.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 2 + 3);
+}
+
+/// Bruce Banner's {X}{X}, {T} draws X cards at sorcery speed.
+#[test]
+fn bruce_banner_draws_x_cards_for_two_x() {
+    use crate::support::{game::clear_summoning_sickness, play::activate};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Bruce Banner"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let bruce = s.force_permanent_on_battlefield(0, "Bruce Banner");
+    clear_summoning_sickness(&mut s, bruce);
+    s.set_player_mana_pool(0, "UUUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, bruce, 0);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+    assert!(tapped(&s, bruce));
+}
+
+fn hulk(s: &mut crate::support::game::Scenario) -> managym::state::game_object::PermanentId {
+    use managym::flow::zones::TransformCause;
+    let hulk = s.force_permanent_on_battlefield(0, "Bruce Banner");
+    s.game_mut()
+        .transform_permanent(hulk, TransformCause::Instruction);
+    hulk
+}
+
+/// A modal double-faced card transforms through its own ability because the
+/// other face is a permanent (CR 712.11a).
+#[test]
+fn bruce_banner_transforms_into_the_incredible_hulk() {
+    use crate::support::{game::clear_summoning_sickness, play::activate};
+    let mut s = five_color_unfunded_setup(&["Bruce Banner"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let bruce = s.force_permanent_on_battlefield(0, "Bruce Banner");
+    clear_summoning_sickness(&mut s, bruce);
+    s.set_player_mana_pool(0, "2RRGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, bruce, 1);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state[card_of(&s, bruce)].name,
+        "The Incredible Hulk"
+    );
+}
+
+/// Enrage always adds a counter; only an attacking Hulk untaps and earns an
+/// additional combat phase.
+#[test]
+fn the_incredible_hulk_enrage_grows_and_extra_combats_only_when_attacking() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::counters,
+        play::{attack_with, bolt},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Bruce Banner", "Lightning Bolt"]);
+    let hulk = hulk(&mut s);
+    assert_eq!(
+        s.game().state[card_of(&s, hulk)].name,
+        "The Incredible Hulk"
+    );
+    bolt(&mut s, hulk);
+    settle(&mut s);
+    assert_eq!(counters(&s, hulk), 1);
+    assert!(s.game().state.turn.additional_combats.is_empty());
+
+    clear_summoning_sickness(&mut s, hulk);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, hulk);
+    assert!(tapped(&s, hulk));
+    bolt(&mut s, hulk);
+    settle(&mut s);
+    assert_eq!(counters(&s, hulk), 2);
+    assert!(!tapped(&s, hulk));
+    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+}
+
+/// A dying attacking Hulk still earns the extra combat: enrage reads his last
+/// known state as an attacker.
+#[test]
+fn the_incredible_hulk_dying_while_attacking_still_grants_the_extra_combat() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{permanent, zone_of},
+        play::{attack_with, bolt},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Bruce Banner", "Lightning Bolt"]);
+    let hulk = hulk(&mut s);
+    let object = card_of(&s, hulk);
+    clear_summoning_sickness(&mut s, hulk);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, hulk);
+    let lethal = s.game().characteristics(hulk).toughness - 1;
+    s.game_mut().state.permanents[hulk].as_mut().unwrap().damage = lethal;
+    bolt(&mut s, hulk);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    let _ = permanent;
+}
+
+/// Tony Stark digs four deep for an artifact and buries the rest.
+#[test]
+fn tony_stark_takes_an_artifact_from_the_top_four() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_library_top},
+        play::activate,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Tony Stark", "Sol Ring", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let tony = s.force_permanent_on_battlefield(0, "Tony Stark");
+    clear_summoning_sickness(&mut s, tony);
+    pin_library_top(&mut s, 0, &["Gray Ogre", "Sol Ring"]);
+    s.set_player_mana_pool(0, "U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, tony, 0);
+    for _ in 0..10 {
+        let frame = s.game().semantic_decision_frame().unwrap();
+        if let Some(i) = frame
+            .offers
+            .iter()
+            .position(|o| o.label.contains("Sol Ring"))
+        {
+            s.step_action(i);
+            break;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    // The reveal is public: it is in the event log and the viewer ledger now
+    // knows Sol Ring is in Tony's controller's hand.
+    let ring = s.game().state.players[0]
+        .known_hand
+        .iter()
+        .find(|(_, n)| **n == 1)
+        .map(|(definition, _)| *definition)
+        .expect("Sol Ring is known to be in Tony's hand");
+    assert!(s.game().state.events.iter().any(|e| matches!(
+        e,
+        managym::flow::event::GameEvent::CardRevealed { owner: PlayerId(0), definition }
+            if *definition == ring
+    )));
+}
+
+/// Evil's Thrall (CR 611.2a): without a Villain of greater mana value the
+/// control ends this turn; with one it lasts through the end of the
+/// controller's next turn, while haste still ends this turn.
+#[test]
+fn evils_thrall_extends_control_only_beneath_a_greater_villain() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, permanent},
+        play::{cast, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target},
+    };
+
+    for villain in [false, true] {
+        let mut s = five_color_setup(&["Evil's Thrall", "Volcanic Villain", "Humble Defector"]);
+        if villain {
+            s.force_permanent_on_battlefield(0, "Volcanic Villain");
+        }
+        let defector = s.force_permanent_on_battlefield(1, "Humble Defector");
+        s.game_mut().state.permanents[defector]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        cast(&mut s, "Evil's Thrall");
+        assert!(s.choose_target(Target::Permanent(defector)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(permanent(&s, defector).controller, PlayerId(0));
+        assert!(!tapped(&s, defector));
+        assert!(keywords(&s, defector).has(Keyword::Haste));
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        let expected = if villain { PlayerId(0) } else { PlayerId(1) };
+        assert_eq!(
+            permanent(&s, defector).controller,
+            expected,
+            "villain={villain}"
+        );
+        assert!(!keywords(&s, defector).has(Keyword::Haste));
+        if villain {
+            s.advance_to_active_step(0, StepKind::Upkeep);
+            assert_eq!(permanent(&s, defector).controller, PlayerId(0));
+            s.advance_to_active_step(1, StepKind::Upkeep);
+            assert_eq!(permanent(&s, defector).controller, PlayerId(1));
+        }
+    }
+}
+
+#[test]
+fn captain_america_shield_replaces_damage_then_destruction_and_grants_hexproof() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{keywords, permanent, zone_of},
+        play::cast,
+    };
+    use managym::state::{
+        card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&[
+        "Captain America, Super-Soldier",
+        "Wonder Man, Hollywood Hero",
+        "Lightning Strike",
+        "Hero's Downfall",
+    ]);
+    let captain = enter_battlefield(&mut s, "Captain America, Super-Soldier");
+    let ally = enter_battlefield(&mut s, "Wonder Man, Hollywood Hero");
+    let object = card_of(&s, captain);
+    let shields = |s: &_| permanent(s, captain).counter_count(CounterKind::Shield);
+    assert_eq!(shields(&s), 1);
+    assert!(keywords(&s, ally).has(Keyword::Hexproof));
+    assert!(!keywords(&s, captain).has(Keyword::Hexproof));
+
+    // Damage: the shield is removed and no damage is dealt.
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(captain)));
+    settle(&mut s);
+    assert_eq!(shields(&s), 0);
+    assert_eq!(permanent(&s, captain).damage, 0);
+    assert!(!keywords(&s, ally).has(Keyword::Hexproof));
+
+    // Destruction: with a fresh shield the permanent stays, shield spent.
+    crate::support::game::set_counters(&mut s, captain, CounterKind::Shield, 1);
+    cast(&mut s, "Hero's Downfall");
+    assert!(s.choose_target(Target::Permanent(captain)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
+    assert_eq!(shields(&s), 0);
+
+    // Without a shield, destruction works.
+    cast(&mut s, "Hero's Downfall");
+    assert!(s.choose_target(Target::Permanent(captain)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+}
+
+/// Each damage event or destruction removes one shield counter (CR 122.1c):
+/// two shields survive two lethal hits, and the third kills.
+#[test]
+fn captain_america_two_shields_spend_one_per_event() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{permanent, zone_of},
+        play::cast,
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Captain America, Super-Soldier", "Lightning Strike"]);
+    let captain = enter_battlefield(&mut s, "Captain America, Super-Soldier");
+    let object = card_of(&s, captain);
+    crate::support::game::set_counters(&mut s, captain, CounterKind::Shield, 2);
+    for expected in [1, 0] {
+        cast(&mut s, "Lightning Strike");
+        assert!(s.choose_target(Target::Permanent(captain)));
+        settle(&mut s);
+        assert_eq!(
+            permanent(&s, captain).counter_count(CounterKind::Shield),
+            expected
+        );
+        assert_eq!(permanent(&s, captain).damage, 0);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
+    }
+
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(captain)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+}
+
+/// A shield counter only replaces damage and destruction (CR 122.1c): being
+/// sacrificed as a cost or dying to 0 toughness leaves it unspent.
+#[test]
+fn captain_america_shield_does_not_stop_sacrifice_or_zero_toughness() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{permanent, zone_of},
+        play::{cast, select_card, spend_colorless, target_opponent},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    // Sacrifice (Fling's cost).
+    let mut s = five_color_setup(&["Captain America, Super-Soldier", "Fling"]);
+    let captain = enter_battlefield(&mut s, "Captain America, Super-Soldier");
+    let object = card_of(&s, captain);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Fling");
+    target_opponent(&mut s);
+    if zone_of(&s, object) != Some(ZoneType::Graveyard) {
+        select_card(&mut s, object);
+    }
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+
+    // Zero toughness (Widow's Bite's -2/-2 on the 3/2).
+    let mut s = five_color_setup(&["Captain America, Super-Soldier", "Widow's Bite"]);
+    let captain = enter_battlefield(&mut s, "Captain America, Super-Soldier");
+    let object = card_of(&s, captain);
+    assert_eq!(permanent(&s, captain).counter_count(CounterKind::Shield), 1);
+    cast(&mut s, "Widow's Bite");
+    if offers_teamwork(&s) {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(captain)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+}
+
+/// CR 615.12 + 122.1c + 704.5g: unpreventable lethal damage still spends one
+/// shield counter, and the lethal-damage check then destroys without spending
+/// the second.
+#[test]
+fn unpreventable_lethal_damage_spends_one_shield_then_destroys() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, set_counters},
+        inspect::zone_of,
+        play::cast,
+    };
+    use managym::state::{
+        effect::{Affected, EffectDuration, Modification},
+        game_object::Target,
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Captain America, Super-Soldier", "Lightning Strike"]);
+    let captain = enter_battlefield(&mut s, "Captain America, Super-Soldier");
+    let object = card_of(&s, captain);
+    set_counters(&mut s, captain, CounterKind::Shield, 2);
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [Affected::Player(PlayerId(0))],
+        Modification::DamageCantBePrevented,
+        EffectDuration::EndOfTurn,
+    );
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(captain)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+}
+
+/// CR 616.1: with Black Panther's prevention and a shield counter both
+/// applying, the affected player's order decides which one is used.
+#[test]
+fn black_panther_ordered_before_the_shield_keeps_the_counter() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::permanent,
+        play::cast,
+    };
+    use managym::{
+        flow::zones::TransformCause,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+
+    for (pick, shields) in [(0, 1), (1, 0)] {
+        let mut s = five_color_setup(&["King T'Challa", "Lightning Strike"]);
+        let panther = s.force_permanent_on_battlefield(0, "King T'Challa");
+        s.game_mut()
+            .transform_permanent(panther, TransformCause::Instruction);
+        set_counters(&mut s, panther, CounterKind::Shield, 1);
+        cast(&mut s, "Lightning Strike");
+        assert!(s.choose_target(Target::Permanent(panther)));
+        crate::support::play::spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_mode(&mut s, pick);
+        settle(&mut s);
+        assert_eq!(permanent(&s, panther).damage, 0, "pick={pick}");
+        assert_eq!(
+            permanent(&s, panther).counter_count(CounterKind::Shield),
+            shields,
+            "pick={pick}"
+        );
+    }
+}
+
+#[test]
+fn alien_invasion_makes_growing_hasty_aliens_that_must_attack() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{keywords, permanent},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, permanent::CounterKind},
+    };
+
+    let mut s = five_color_setup(&["Alien Invasion"]);
+    let invasion = enter_battlefield(&mut s, "Alien Invasion");
+    for turn in 0..2 {
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        settle(&mut s);
+        let aliens = s.battlefield_permanents_named(0, "Alien Token");
+        assert_eq!(aliens.len(), turn + 1, "turn {turn}");
+        let newest = *aliens.last().unwrap();
+        assert!(keywords(&s, newest).has(Keyword::Haste));
+        assert_eq!(
+            permanent(&s, newest).counter_count(CounterKind::PlusOnePlusOne),
+            turn as i32
+        );
+        assert_eq!(
+            permanent(&s, invasion).counter_count(CounterKind::Invasion),
+            turn as i32 + 1
+        );
+        s.advance_to_active_step(0, StepKind::Upkeep);
+    }
+}
+
+#[test]
+fn super_adaptoid_copies_missing_keywords_as_counters_and_counts_legends() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{keywords, permanent},
+        play::enter_and_settle,
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Super-Adaptoid", "Hulk, Gamma Goliath"]);
+    enter_battlefield(&mut s, "Hulk, Gamma Goliath");
+    // Hulk is the only legal target, so the trigger takes it.
+    let object = enter_and_settle(&mut s, "Super-Adaptoid");
+    let adaptoid = s.game().state.permanent_of(object).unwrap();
+    let counters = |kind| permanent(&s, adaptoid).counter_count(kind);
+    assert_eq!(counters(CounterKind::Reach), 1);
+    assert_eq!(counters(CounterKind::Trample), 1);
+    assert_eq!(counters(CounterKind::Flying), 0);
+    let view = keywords(&s, adaptoid);
+    assert!(view.has(Keyword::Reach) && view.has(Keyword::Trample));
+    assert_eq!(s.game().characteristics(adaptoid).power, 2);
+}
+
+/// Black Panther prevents all damage dealt to him; Lightning Strike leaves
+/// no damage marked.
+#[test]
+fn black_panther_prevents_all_damage_dealt_to_him() {
+    use crate::support::{game::five_color_setup, inspect::permanent, play::cast};
+    use managym::{flow::zones::TransformCause, state::game_object::Target};
+
+    let mut s = five_color_setup(&["King T'Challa", "Lightning Strike"]);
+    let panther = s.force_permanent_on_battlefield(0, "King T'Challa");
+    s.game_mut()
+        .transform_permanent(panther, TransformCause::Instruction);
+    assert_eq!(
+        s.game().state[card_of(&s, panther)].name,
+        "Black Panther, Hope Enduring"
+    );
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(panther)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, panther).damage, 0);
+}
+
+fn pick_offer(s: &mut Table, needle: &str) {
+    for _ in 0..10 {
+        let frame = s.game().semantic_decision_frame().unwrap();
+        if let Some(i) = frame.offers.iter().position(|o| o.label.contains(needle)) {
+            s.step_action(i);
+            return;
+        }
+        s.pass_priority();
+    }
+    panic!("no offer containing {needle}");
+}
+
+/// The Invincible Iron Man puts an artifact from hand onto the battlefield at
+/// the beginning of combat on his controller's turn.
+#[test]
+fn iron_man_drops_an_artifact_from_hand_at_beginning_of_combat() {
+    use crate::support::inspect::permanent;
+    use managym::{
+        flow::{turn::StepKind, zones::TransformCause},
+        state::zone::ZoneType,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Tony Stark", "Glider Staff"]);
+    let iron = s.force_permanent_on_battlefield(0, "Tony Stark");
+    s.game_mut()
+        .transform_permanent(iron, TransformCause::Instruction);
+    let staff = force_new_card_in_hand(&mut s, 0, "Glider Staff");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    pick_offer(&mut s, "Glider Staff");
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+    let _ = staff;
+    let iron_object = s.game().permanent_object(iron).expect("Iron Man object");
+    let staffs = s.battlefield_permanents_named(0, "Glider Staff");
+    assert_eq!(staffs.len(), 1);
+    assert_eq!(
+        permanent(&s, staffs[0]).attached_to,
+        Some(managym::state::game_object::AttachmentTarget::Permanent(
+            iron_object
+        )),
+        "an Equipment dropped by Iron Man enters attached to him"
+    );
+}
+
+/// The Sensational She-Hulk turns damage dealt to a creature her controller
+/// controls into damage to any target.
+#[test]
+fn she_hulk_redirects_damage_dealt_to_a_creature_you_control() {
+    use crate::support::{game::five_color_setup, inspect::permanent, play::cast};
+    use managym::{flow::zones::TransformCause, state::game_object::Target};
+
+    let mut s = five_color_setup(&["Jennifer Walters", "Lightning Strike"]);
+    let she_hulk = s.force_permanent_on_battlefield(0, "Jennifer Walters");
+    s.game_mut()
+        .transform_permanent(she_hulk, TransformCause::Instruction);
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(she_hulk)));
+    pick_offer(&mut s, "Spend {R}");
+    for _ in 0..6 {
+        if s.choose_target(Target::Player(PlayerId(1))) {
+            break;
+        }
+        s.pass_priority();
+    }
+    for _ in 0..6 {
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::PayOrNot {
+            assert!(s.take_action_by_type(managym::agent::action::ActionType::PayCost));
+            break;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    assert_eq!(permanent(&s, she_hulk).damage, 3);
+    assert_eq!(s.game().state.players[1].life, 17);
+}
+
+/// "Do this only once each turn" counts uses, not offers: declining the first
+/// damage event leaves the redirect available for the second, and after one
+/// use there is no third offer.
+#[test]
+fn she_hulk_decline_does_not_use_up_the_once_each_turn_redirect() {
+    use crate::support::{game::five_color_setup, inspect::permanent, play::cast};
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        flow::zones::TransformCause,
+        state::game_object::Target,
+    };
+
+    let mut s = five_color_setup(&["Jennifer Walters", "Lightning Strike"]);
+    let she_hulk = s.force_permanent_on_battlefield(0, "Jennifer Walters");
+    s.game_mut()
+        .transform_permanent(she_hulk, TransformCause::Instruction);
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        she_hulk,
+        managym::state::effect::Modification::pump(0, 6),
+    );
+    // Strike 1: decline; strike 2: use; strike 3: no offer.
+    for (strike, answer) in [
+        (1, ActionType::DeclineChoice),
+        (2, ActionType::PayCost),
+        (3, ActionType::PayCost),
+    ] {
+        s.set_player_mana_pool(0, "1R");
+        cast(&mut s, "Lightning Strike");
+        assert!(
+            s.choose_target(Target::Permanent(she_hulk)),
+            "strike {strike}: {:?}",
+            s.action_space()
+        );
+        let spend = s
+            .game()
+            .semantic_decision_frame()
+            .unwrap()
+            .offers
+            .iter()
+            .any(|o| o.label.contains("Spend {R}"));
+        if spend {
+            pick_offer(&mut s, "Spend {R}");
+        }
+        let mut asked = false;
+        for _ in 0..8 {
+            if s.choose_target(Target::Player(PlayerId(1))) {
+                continue;
+            }
+            if s.action_space().kind == ActionSpaceKind::PayOrNot {
+                asked = true;
+                assert!(s.take_action_by_type(answer), "strike {strike}");
+                break;
+            }
+            if s.game().state.stack_objects.is_empty() {
+                break;
+            }
+            s.pass_priority();
+        }
+        settle(&mut s);
+        assert_eq!(asked, strike != 3, "strike {strike}");
+    }
+    assert_eq!(permanent(&s, she_hulk).damage, 9);
+    assert_eq!(s.game().state.players[1].life, 17, "exactly one redirect");
+}
+
+/// Each simple power-up pays its printed cost less the mana cost on the turn
+/// the creature entered, and puts its counters on it.
+#[test]
+fn simple_power_ups_put_their_counters_and_keywords() {
+    use crate::support::{game::enter_battlefield, play::activate};
+    use managym::state::{card::Keyword, permanent::CounterKind};
+    // (card, pool after the entry-turn discount, +1/+1 counters)
+    let table = [
+        ("Serpent Specialist", "3", 2),
+        ("Aerial Doombot", "5", 3),
+        ("Hercules, Prince of Power", "2", 1),
+        ("Pet Avengers", "3", 1),
+    ];
+    for (name, pool, counters) in table {
+        let mut s = five_color_unfunded_setup(&[name]);
+        let id = enter_battlefield(&mut s, name);
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, id, 0);
+        settle(&mut s);
+        assert_eq!(
+            counter_count(&s, id, CounterKind::PlusOnePlusOne),
+            counters,
+            "{name}"
+        );
+    }
+    let mut s = five_color_unfunded_setup(&["Hercules, Prince of Power"]);
+    let hercules = enter_battlefield(&mut s, "Hercules, Prince of Power");
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, hercules, 0);
+    settle(&mut s);
+    let keywords = crate::support::inspect::keywords(&s, hercules);
+    for keyword in [Keyword::Vigilance, Keyword::Indestructible, Keyword::Haste] {
+        assert!(keywords.has(keyword), "{keyword:?}");
+    }
+}
+
+/// Bold Biochemist's power-up draws two, and Human Torch pings the opponent
+/// once per draw while another Hero is in play.
+#[test]
+fn human_torch_pings_per_draw_with_another_hero() {
+    use crate::support::{game::enter_battlefield, play::activate};
+    let mut s = five_color_unfunded_setup(&[
+        "Human Torch, Johnny Storm",
+        "Brave Brawler",
+        "Bold Biochemist",
+    ]);
+    enter_battlefield(&mut s, "Human Torch, Johnny Storm");
+    let alone = enter_battlefield(&mut s, "Bold Biochemist");
+    s.set_player_mana_pool(0, "4");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, alone, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[1].life,
+        20,
+        "no other Hero, no damage"
+    );
+
+    enter_battlefield(&mut s, "Brave Brawler");
+    let drawer = enter_battlefield(&mut s, "Bold Biochemist");
+    s.set_player_mana_pool(0, "4");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, drawer, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[1].life,
+        18,
+        "one ping per drawn card"
+    );
+}
+
+/// Viv Vision draws on attacking only at power four or more; Stature is
+/// unblockable at power one or less only.
+#[test]
+fn viv_vision_draws_at_power_four_and_stature_evades_at_power_one() {
+    use crate::support::{
+        cards::blocks_against,
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::hand,
+        play::attack_with,
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    for (counters, draws) in [(0, 0), (2, 1)] {
+        let mut s = five_color_setup(&["Viv Vision, Teen Synthezoid"]);
+        let viv = s.force_permanent_on_battlefield(0, "Viv Vision, Teen Synthezoid");
+        set_counters(&mut s, viv, CounterKind::PlusOnePlusOne, counters);
+        clear_summoning_sickness(&mut s, viv);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let before = hand(&s, 0).len();
+        attack_with(&mut s, viv);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + draws, "{counters} counters");
+    }
+    for (counters, blockable) in [(0, false), (1, true)] {
+        let mut s = five_color_setup(&["Stature, Size Shifter", "Gray Ogre"]);
+        let stature = s.force_permanent_on_battlefield(0, "Stature, Size Shifter");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        set_counters(&mut s, stature, CounterKind::PlusOnePlusOne, counters);
+        let asked = blocks_against(&mut s, stature);
+        assert_eq!(
+            asked.iter().any(|(_, offered)| !offered.is_empty()),
+            blockable,
+            "{counters} counters"
+        );
+    }
+}
+
+/// Ninja of the Hand makes each opponent discard; Unliving Legionnaire
+/// returns a creature card from its controller's graveyard; She-Hulk, Jade
+/// Defender destroys an artifact. Each also grows by its counters.
+#[test]
+fn ninja_legionnaire_and_jade_defender_power_ups_resolve() {
+    use crate::support::{
+        game::{enter_battlefield, plant_in_graveyard},
+        inspect::hand,
+        play::activate,
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    let mut s = five_color_unfunded_setup(&["Ninja of the Hand", "Gray Ogre"]);
+    let ninja = enter_battlefield(&mut s, "Ninja of the Hand");
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let before = hand(&s, 1).len();
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, ninja, 0);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before - 1);
+    assert_eq!(counter_count(&s, ninja, CounterKind::PlusOnePlusOne), 1);
+
+    let mut s = five_color_unfunded_setup(&["Unliving Legionnaire", "Gray Ogre"]);
+    let legionnaire = enter_battlefield(&mut s, "Unliving Legionnaire");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let hand_before = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "3BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, legionnaire, 0);
+    for _ in 0..20 {
+        if s.choose_target(Target::GraveyardCard(ogre)) {
+            break;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    assert_eq!(
+        counter_count(&s, legionnaire, CounterKind::PlusOnePlusOne),
+        2
+    );
+
+    let mut s = five_color_unfunded_setup(&["She-Hulk, Jade Defender", "Glider Staff"]);
+    let she_hulk = enter_battlefield(&mut s, "She-Hulk, Jade Defender");
+    let staff = s.force_permanent_on_battlefield(1, "Glider Staff");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "GGGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, she_hulk, 0);
+    settle_targeting_creature(&mut s, staff);
+    assert!(gone(&s, staff));
+    assert_eq!(counter_count(&s, she_hulk, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// CR 608.2b: a power-up ability whose only target became illegal does
+/// nothing, yet its once-per-object use is spent.
+#[test]
+fn abomination_power_up_fizzles_on_an_illegal_target_and_stays_spent() {
+    use crate::support::{
+        game::{enter_battlefield, move_card},
+        play::activate,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Abomination, Terrifying Titan", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let abomination = enter_battlefield(&mut s, "Abomination, Terrifying Titan");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_object = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "RRGG5");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, abomination, 0);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == ogre),
+    );
+    move_card(&mut s, ogre_object, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.permanents[abomination]
+            .as_ref()
+            .unwrap()
+            .damage,
+        0
+    );
+    s.set_player_mana_pool(0, "RRGG5");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(
+        &s,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == abomination)
+    ));
+}
+
+/// CR 702.194a: teamwork is paid once per spell, and a creature that entered
+/// this turn may be tapped for it.
+#[test]
+fn teamwork_is_paid_once_with_a_summoning_sick_creature() {
+    let mut s = five_color_unfunded_setup(&["Team Tactics", "Hill Giant", "Gray Ogre"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    hand_card(&mut s, "Team Tactics", "1R");
+    let giant_object = card_of(&s, giant);
+    cast_with_teamwork(&mut s, &[giant], &[giant_object]);
+    assert!(tapped(&s, giant), "summoning-sick creatures can pay");
+    assert!(!tapped(&s, ogre), "paid once: no second payment");
+    assert!(!offers_teamwork(&s));
+}
+
+/// CR 508.1f: tapping an attacking creature for teamwork does not remove it
+/// from combat.
+#[test]
+fn tapping_an_attacker_for_teamwork_keeps_it_attacking() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = combat_priority_setup(&["Team Tactics", "Serra Angel"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, angel);
+    assert!(
+        !tapped(&s, angel),
+        "vigilance: still untapped when declared"
+    );
+    hand_card(&mut s, "Team Tactics", "1R");
+    // The Angel is the only creature: skip_trivial picks it as target and tap.
+    cast_with_teamwork(&mut s, &[], &[]);
+    assert!(tapped(&s, angel));
+    assert!(s.game().state.permanents[angel].as_ref().unwrap().attacking);
+}
+
+/// Nick Fury may transform a double-faced Hero he puts onto the battlefield;
+/// declining leaves it front face up.
+#[test]
+fn nick_fury_may_transform_a_double_faced_hero_it_puts_onto_the_battlefield() {
+    use crate::support::{
+        game::{enter_battlefield, pin_library_top},
+        play::activate,
+    };
+    for accept in [true, false] {
+        let mut s =
+            five_color_unfunded_setup(&["Nick Fury, Agent of S.H.I.E.L.D.", "Bruce Banner"]);
+        let fury = enter_battlefield(&mut s, "Nick Fury, Agent of S.H.I.E.L.D.");
+        pin_library_top(&mut s, 0, &["Bruce Banner"]);
+        s.set_player_mana_pool(0, "WUBRG");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, fury, 0);
+        let mut seen = Vec::new();
+        for _ in 0..12 {
+            let frame = s.game().semantic_decision_frame().unwrap();
+            let labels: Vec<String> = frame.offers.iter().map(|o| o.label.clone()).collect();
+            seen.push(labels.clone());
+            let want = |l: &str| labels.iter().position(|x| x.contains(l));
+            if let Some(i) = want("Bruce Banner") {
+                s.step_action(i);
+            } else if let Some(i) = want(if accept { "PayCost" } else { "DeclineChoice" }) {
+                s.step_action(i);
+                break;
+            } else {
+                if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+                    panic!("stuck {seen:?}");
+                }
+                s.pass_priority();
+            }
+        }
+        settle(&mut s);
+        let bruce = s.battlefield_permanents_named(
+            0,
+            if accept {
+                "The Incredible Hulk"
+            } else {
+                "Bruce Banner"
+            },
+        );
+        assert_eq!(bruce.len(), 1, "accept={accept}: {seen:?}");
+    }
+}
+
+/// Losing Wonder Man after one activation takes the extra activation with him.
+#[test]
+fn removing_wonder_man_takes_the_extra_power_up_activation_with_him() {
+    use crate::support::{game::enter_battlefield, play::activate};
+    let mut s = five_color_unfunded_setup(&[
+        "Wonder Man, Hollywood Hero",
+        "Quicksilver, Brash Blur",
+        "Lightning Strike",
+    ]);
+    let wonder = enter_battlefield(&mut s, "Wonder Man, Hollywood Hero");
+    let quick = enter_battlefield(&mut s, "Quicksilver, Brash Blur");
+    let activations = |s: &Table| {
+        has_action(
+            s,
+            |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == quick),
+        )
+    };
+    s.set_player_mana_pool(0, "4R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, quick, 0);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "4RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(activations(&s), "Wonder Man grants a second activation");
+    // Wonder Man is 4/4: two Strikes.
+    for _ in 0..2 {
+        let strike = force_new_card_in_hand(&mut s, 0, "Lightning Strike");
+        s.set_player_mana_pool(0, "4RR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, strike);
+        assert!(s.choose_target(managym::state::target::Target::Permanent(wonder)));
+        choose_mode(&mut s, 0);
+        resolve_top(&mut s);
+        settle(&mut s);
+    }
+    assert!(
+        s.game().state.permanents[wonder].is_none(),
+        "Wonder Man died"
+    );
+    s.set_player_mana_pool(0, "4R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!activations(&s));
 }

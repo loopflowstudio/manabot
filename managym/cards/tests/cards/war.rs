@@ -36,6 +36,68 @@ fn mayhem_keeps_granted_lifelink_after_it_is_sacrificed() {
 }
 
 #[test]
+fn mayhem_devil_any_target_includes_battles_but_not_ordinary_artifacts() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{card_of, offered_targets_with_aliases},
+        play::{activate, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            card::{CardType, CardTypes},
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+        },
+    };
+
+    let mut s = five_color_setup(&[
+        "Mayhem Devil",
+        "Gray Ogre",
+        "Ajani, Caller of the Pride",
+        "Sol Ring",
+    ]);
+    let devil = s.force_permanent_on_battlefield(0, "Mayhem Devil");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let walker = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 3);
+    let artifact = s.force_permanent_on_battlefield(1, "Sol Ring");
+
+    // The catalog has no battle yet. Set up one with defense to exercise the
+    // same target and damage path without requiring a battle's siege ability.
+    let battle = s.force_permanent_on_battlefield(1, "Island");
+    let card = card_of(&s, battle);
+    s.game_mut().state[card].types = CardTypes::new([CardType::Battle]);
+    set_counters(&mut s, battle, CounterKind::Defense, 3);
+
+    let food = s
+        .game_mut()
+        .create_token("token.food", PlayerId(0))
+        .unwrap();
+    activate(&mut s, food, 0);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let offered = offered_targets_with_aliases(&s);
+    for target in [
+        Target::Player(PlayerId(0)),
+        Target::Player(PlayerId(1)),
+        Target::Permanent(devil),
+        Target::Permanent(ogre),
+        Target::Permanent(walker),
+        Target::Permanent(battle),
+    ] {
+        assert!(offered.contains(&target), "{target:?}");
+    }
+    assert!(!offered.contains(&Target::Permanent(artifact)));
+    assert!(s.choose_target(Target::Permanent(battle)));
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, battle, CounterKind::Defense),
+        2
+    );
+}
+
+#[test]
 fn liliana_dreadhorde_general_loyalty_abilities() {
     use crate::support::{
         game::{enter_battlefield, five_color_setup, set_counters},

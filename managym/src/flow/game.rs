@@ -383,8 +383,8 @@ pub struct CastChoices {
     /// The announced permission spends a turn allowance when the play commits.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub limited_route: bool,
-    /// Cast from a prepared copy: a prepared spell (Codie). Read from the
-    /// preparation grant while the copy is still in exile.
+    /// Cast from a prepared copy: a prepared spell (Codie), regardless of
+    /// which permission supplies its casting cost.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
     /// The caster chose or needed the printed permission to cast with flash.
@@ -424,10 +424,12 @@ pub struct CastChoices {
 pub struct CastOrigin {
     pub object: ObjectId,
     pub zone: ZoneType,
+    /// The permanent appearance that prepared this copy, if any (CR 723.3d).
+    pub prepared_source: Option<ObjectId>,
 }
 
-/// A prefix of the announced hybrid symbols. Only the total obligation of
-/// the chosen sides affects the spell's price (CR 107.4e, 601.2b).
+/// A prefix of the hybrid symbols fixed before pricing. Only the total
+/// obligation of the chosen sides affects the spell's price (CR 601.2f).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct HybridAnnouncement {
     pub count: u16,

@@ -36,7 +36,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 fn scavenger_regent() -> CardDefinition {
     use managym_state::{
-        ability::{ObjectSelector, PaymentCost, Scope},
+        ability::{ObjectClause, ObjectSelector, PaymentCost},
         card::InsetSpell,
         effect::Modification,
     };
@@ -46,10 +46,7 @@ fn scavenger_regent() -> CardDefinition {
         types: CardTypes::new([CardType::Sorcery]),
         subtypes: vec!["Omen".into()],
         spell_effects: vec![Effect::until_end_of_turn(
-            ObjectSelector::each(
-                Scope::BATTLEFIELD,
-                CardPredicate::creature().and_not(CardPredicate::subtype("Dragon")),
-            ),
+            ObjectSelector::each(ObjectClause::permanent(CardPredicate::creature().and_not(CardPredicate::subtype("Dragon")))),
             Modification::ModifyPt { power: EffectValue::X.negated(), toughness: EffectValue::X.negated() },
         )],
         text_box: "Each non-Dragon creature gets -X/-X until end of turn. (Then shuffle this card into its owner's library.)".into(),

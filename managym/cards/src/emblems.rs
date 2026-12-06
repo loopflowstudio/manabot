@@ -1,8 +1,8 @@
 //! Command-zone abilities granted by planeswalker ultimates (CR 114).
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, TargetSpec,
-        TriggerCondition,
+        Ability, Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, PlayerSelector,
+        TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         EmblemDefinition, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
@@ -39,6 +39,7 @@ pub fn emblem_catalog() -> &'static [EmblemDefinition] {
                 Effect::deal_damage(5, ObjectSelector::Target(TargetSpec::any_target())),
             ),
             chandra_dressed_to_kill(),
+            sephiroth(),
             cast_trigger(
                 "emblem.kaito_cunning_infiltrator",
                 "Emblem — Kaito, Cunning Infiltrator",
@@ -79,7 +80,7 @@ fn anthem(
         printed: PrintedCharacteristics {
             text_box: text.into(),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::YouControl(CardPredicate::creature()),
+                scope: StaticScope::you_control(CardPredicate::creature()),
                 condition: None,
                 characteristic_defining: false,
                 modifications,
@@ -105,6 +106,31 @@ fn cast_trigger(
                 condition: TriggerCondition::casts(who, CardPredicate::default()),
                 intervening_if: None,
                 program: vec![effect].into(),
+            }],
+            ..Default::default()
+        },
+    }
+}
+
+fn sephiroth() -> EmblemDefinition {
+    let opponent = TargetSpec::opponent();
+    EmblemDefinition {
+        key: "emblem.sephiroth",
+        label: "Emblem — Sephiroth, One-Winged Angel",
+        printed: PrintedCharacteristics {
+            text_box: "Whenever a creature dies, target opponent loses 1 life and you gain 1 life."
+                .into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::any(CardPredicate::creature())),
+                intervening_if: None,
+                program: vec![
+                    Effect::LoseLife {
+                        player: PlayerSelector::Target(Box::new(opponent)),
+                        amount: 1.into(),
+                    },
+                    Effect::gain_life(1),
+                ]
+                .into(),
             }],
             ..Default::default()
         },

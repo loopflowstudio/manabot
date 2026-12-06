@@ -17,6 +17,7 @@ use managym::{
     },
     state::{
         ability::{Effect, ObjectSelector, TargetSpec},
+        card::SpellProfile,
         game_object::{ObjectId, PermanentId, PlayerId},
         payment::{How, Toward},
         player::ManaPayment,
@@ -1133,12 +1134,26 @@ pub fn counter_stacked_ability(s: &mut Scenario) {
     settle(s);
 }
 
+/// Refresh priority and collect the offered spell profiles for this card.
+pub fn cast_profiles(s: &mut Scenario, object: ObjectId) -> Vec<SpellProfile> {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let object = now(s, object);
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::CastSpell {
+                object: offered,
+                profile,
+                ..
+            } if *offered == object => Some(*profile),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Select a printed spell on the card's current appearance.
-pub fn cast_profile(
-    s: &mut Scenario,
-    object: ObjectId,
-    profile: managym::state::card::SpellProfile,
-) {
+pub fn cast_profile(s: &mut Scenario, object: ObjectId, profile: SpellProfile) {
     s.game_mut().scenario_refresh_priority().unwrap();
     let object = now(s, object);
     let i = find_object_action(
@@ -1151,4 +1166,12 @@ pub fn cast_profile(
         |action| matches!(action, Action::CastSpell { profile: offered, .. } if *offered == profile),
     );
     s.step_action(i);
+}
+
+/// Flush real zone-move triggers from a constructed position before passing.
+pub fn stack_departures(s: &mut Scenario) {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !s.game().state.pending_triggers.is_empty() {
+        s.pass_priority();
+    }
 }

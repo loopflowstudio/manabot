@@ -4,6 +4,7 @@ from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
 from managym._managym import _Scene, _scene as observe
+from managym.decision import Command, DecisionFrame
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,
@@ -104,13 +105,64 @@ def test_card_frame_follows_cda_from_scry_through_casting() -> None:
     for land in mana:
         choose(env, f"({land})")
     choose(env, suki)
-    announced = observe(env, card_frames=True)
-    check_suki(announced, about(announced))
-    for _ in range(2):
+    paying = observe(env, card_frames=True)
+    check_suki(paying, about(paying))
+    for _ in range(3):
         choose(env, "Spend {W}")
     stacked = observe(env, card_frames=True)
     check_suki(stacked, about(stacked))
     assert columns(stacked, about(stacked))["stack_depth"] == 1
+
+
+def test_floating_hybrid_payment_replays_the_cast_command_from_a_cold_root() -> None:
+    suki = "Suki, Kyoshi Warrior"
+    deck = {suki: 27, "Plains": 8, "Forest": 8}
+    env = managym.Env(seed=23, skip_trivial=False)
+    actor = reset_to_first_main(
+        env,
+        managym.GameSetup(
+            [managym.PlayerConfig(seat, deck) for seat in ("a", "b")],
+            mana_floats=("all", "all"),
+        ),
+    )
+    lands = ("Plains",) * 3 + ("Forest",) * 2
+    env.edit_game_state(
+        [managym.GameStateEdit.move_to_battlefield(actor, land) for land in lands]
+    )
+    for land in lands:
+        env.step(
+            next(
+                i
+                for i, label in enumerate(choices(env))
+                if label.startswith("Tap for mana") and f"({land})" in label
+            )
+        )
+    frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
+    offer = next(
+        offer
+        for offer in frame.offers
+        if offer.get("public_commitment") == {"kind": "cast", "card": suki}
+    )
+    cast = Command("cast-suki", frame.revision, offer["id"]).to_json()
+    cold = managym.GameSnapshot.from_replay_json(
+        env.snapshot().to_replay_json()
+    ).restore()
+    assert env.execute_semantic_command_json(
+        cast
+    ) == cold.execute_semantic_command_json(cast)
+    for _ in range(3):
+        frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
+        offer = next(
+            offer for offer in frame.offers if offer["label"].startswith("Spend {W}")
+        )
+        spend = Command(
+            f"spend-{frame.revision}", frame.revision, offer["id"]
+        ).to_json()
+        assert env.execute_semantic_command_json(
+            spend
+        ) == cold.execute_semantic_command_json(spend)
+    assert cold.state_digest() == env.state_digest()
+    assert env.observation_for_player(actor).stack_objects[0].mana_spent == 4
 
 
 def test_only_playing_a_land_uses_the_turn_allowance() -> None:

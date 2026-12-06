@@ -17,7 +17,7 @@ use crate::{
         cast_permission::PlayRoute,
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
-        payment::{CostComponent, Operation, Payment, TapPayment},
+        payment::{CostComponent, Operation, Payment, TapPayment, TapPip},
         statics::{CastProhibition, LayerBoard, PlayerPlayRules},
     },
     state::{
@@ -366,15 +366,21 @@ impl Game {
                             "Pay {} more to cast as though it had flash",
                             cost_description(cost)
                         )),
+                        CastOption::Teamwork(power) => Some(format!(
+                            "Teamwork {power}: tap creatures with total power {power} or more"
+                        )),
                         CastOption::Kicker => None,
                     }
                 }
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
-                    CostComponent::TapPower { toward, .. } => Some(if *toward == Toward::Saddle {
-                        "Finish saddling".into()
-                    } else {
-                        "Finish crewing".into()
-                    }),
+                    CostComponent::TapPower { toward, .. } => Some(
+                        match toward {
+                            Toward::Saddle => "Finish saddling",
+                            Toward::Teamwork => "Finish teamwork",
+                            _ => "Finish crewing",
+                        }
+                        .into(),
+                    ),
                     _ => None,
                 },
                 _ => None,
@@ -394,6 +400,10 @@ impl Game {
                         toward: Toward::Saddle,
                         ..
                     } => Some(format!("Tap {name} to saddle")),
+                    CostComponent::TapPower {
+                        toward: Toward::Teamwork,
+                        ..
+                    } => Some(format!("Tap {name} for teamwork")),
                     CostComponent::TapPower { .. } => Some(format!("Tap {name} to crew")),
                     CostComponent::Tap(_, Toward::Station) => {
                         Some(format!("Tap {name} to station"))
@@ -452,7 +462,9 @@ impl Game {
                             "Remove a {} counter from {name}",
                             counter_description(*kind)
                         )),
-                        Some(CostComponent::Exile { .. }) => Some(format!("Exile {name} to pay")),
+                        Some(
+                            CostComponent::Exile { .. } | CostComponent::ExileFromGraveyard { .. },
+                        ) => Some(format!("Exile {name} to pay")),
                         Some(CostComponent::Behold(_)) => Some(self.behold_label(*object_id)),
                         _ => None,
                     }
@@ -847,11 +859,14 @@ impl Game {
                         .get(mode)
                         .map(|parts| CostComponent::branch_label(parts));
                 }
-                if let Some(PendingChoice::AnnounceHybrid { object, cast, .. }) =
-                    self.pending_choice
+                if let Some(PendingChoice::AnnounceHybrid {
+                    player,
+                    object,
+                    cast,
+                }) = self.pending_choice
                 {
                     use crate::state::mana::Color;
-                    let options = self.hybrid_options(object, cast)?;
+                    let options = self.hybrid_options(player, object, cast)?;
                     let symbol = |(color, amount): (Color, u8)| {
                         if color == Color::Generic {
                             amount.to_string()
@@ -1070,7 +1085,7 @@ impl Game {
                     || permanent.activation_used(
                         ability_index,
                         ability,
-                        ability.restrictions.exhaust && self.exhaust_reuse_available(player),
+                        self.activation_limits(player),
                     )
                 {
                     continue;
@@ -1254,13 +1269,13 @@ impl Game {
         if self.cast_source_prohibited(player, object) {
             return None;
         }
+        let cast = self.cast_with_available_targets(player, object, cast)?;
         if matches!(
             self.spell_mode_selection(player, object, cast, &[]),
             super::modes::ModeSelection::Impossible
         ) {
             return None;
         }
-        let cast = self.cast_with_available_targets(player, object, cast)?;
         if !prohibitions.is_empty() {
             self.check_cast_prohibitions(player, object, cast, prohibitions)
                 .ok()?;
@@ -1453,7 +1468,7 @@ impl Game {
                 power, selected, ..
             } => {
                 let mut actions = select(permanents(
-                    self.crew_candidates(player, payment, *power, selected)
+                    self.crew_candidates(player, payment, *power, selected, None)
                         .into_iter()
                         .map(|(id, _)| id)
                         .collect(),
@@ -1466,10 +1481,7 @@ impl Game {
             CostComponent::Tap(cost, toward) => (
                 ActionSpaceKind::LookAndSelect,
                 select(permanents(
-                    self.tap_component_candidates(player, &payment.operation, cost, *toward)
-                        .into_iter()
-                        .filter(|id| self.activation_payment_possible(player, payment, Some(*id)))
-                        .collect(),
+                    self.tap_payment_choices(player, payment, cost, *toward),
                 )),
                 Vec::new(),
             ),
@@ -1606,7 +1618,7 @@ impl Game {
             return Ok(());
         }
         self.dispatch_action(action)?;
-        self.write_announced_choices();
+        self.write_announced_choices()?;
         self.refresh_visible_cards();
         self.presentation_cut();
         Ok(())
@@ -1622,11 +1634,7 @@ impl Game {
                 player,
                 object,
                 route,
-            } => {
-                self.play_land(*player, self.chosen_card(*object)?, *route, *profile)?;
-                self.restart_priority_round();
-                Ok(())
-            }
+            } => self.play_land(*player, self.chosen_card(*object)?, *route, *profile),
             Action::CastSpell { .. } if self.state.suspended_decision.is_some() => {
                 self.execute_decision_action(action)
             }
@@ -1876,11 +1884,18 @@ fn tap_payments_text(options: &[TapPayment]) -> String {
         if index > 0 {
             text.push_str(" or ");
         }
-        let symbol = match paid.color {
-            Color::Generic => "1",
-            color => color.symbol(),
-        };
-        text.push_str(&format!("{{{symbol}}}"));
+        match paid.pip {
+            TapPip::Fixed { color } => {
+                let symbol = match color {
+                    Color::Generic => "1",
+                    color => color.symbol(),
+                };
+                text.push_str(&format!("{{{symbol}}}"));
+            }
+            TapPip::Hybrid { hybrid: [a, b] } => {
+                text.push_str(&format!("{{{}/{}}}", a.symbol(), b.symbol()));
+            }
+        }
         if options
             .get(index + 1)
             .is_none_or(|next| next.toward != paid.toward)

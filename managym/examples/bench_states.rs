@@ -6,10 +6,14 @@
 //! setup and forks remain outside the counted region.
 #[path = "bench_states/fin.rs"]
 mod fin;
+#[path = "bench_states/fin_faces.rs"]
+mod fin_faces;
 #[path = "bench_states/hob.rs"]
 mod hob;
 #[path = "bench_states/hob_history.rs"]
 mod hob_history;
+#[path = "bench_states/msh.rs"]
+mod msh;
 #[path = "bench_states/spg.rs"]
 mod spg;
 #[path = "bench_states/vow.rs"]
@@ -184,7 +188,9 @@ fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
     STATES
         .iter()
         .chain(spg::STATES)
+        .chain(msh::STATES)
         .chain(fin::STATES)
+        .chain(fin_faces::STATES)
         .chain(hob_history::STATES)
         .copied()
 }
@@ -310,6 +316,7 @@ struct Recipe {
 fn recipe(name: &str, size: usize) -> Recipe {
     let mut seats = [Seat::default(), Seat::default()];
     match name {
+        name if msh::contains(name) => msh::seats(name, size, &mut seats),
         name if hob::is_state(name) => hob::seats(name, size, &mut seats),
         name if hob_history::contains(name) => hob_history::seats(name, size, &mut seats),
         "disturb-offers" => {
@@ -379,6 +386,7 @@ fn recipe(name: &str, size: usize) -> Recipe {
         | "kaya-tokens"
         | "dollhouse-constructs" => vow::seats(name, size, &mut seats),
         name if spg::contains(name) => spg::seats(name, size, &mut seats),
+        name if fin_faces::contains(name) => fin_faces::seats(name, size, &mut seats),
         name if fin::contains(name) => fin::seats(name, size, &mut seats),
         "blood-payment" | "forebear-graveyard" => {
             seats[0].add("Restless Bloodseeker", 1);
@@ -1783,7 +1791,7 @@ fn build(recipe: &Recipe) -> Env {
                 unreachable!()
             };
             game.state[mountain].statics.push(StaticAbility::continuous(
-                StaticScope::All(CardPredicate::creature()),
+                StaticScope::all(CardPredicate::creature()),
                 None,
                 vec![Modification::LoseAllAbilities],
             ));
@@ -1799,8 +1807,14 @@ fn build(recipe: &Recipe) -> Env {
     hob_history::prepare(recipe, &mut env);
     vow::prepare(recipe, &mut env);
     spg::prepare(recipe, &mut env);
+    if msh::contains(&recipe.state) {
+        msh::prepare(recipe, &mut env);
+    }
     if fin::contains(&recipe.state) {
         fin::prepare(recipe, &mut env);
+    }
+    if fin_faces::contains(&recipe.state) {
+        fin_faces::prepare(recipe, &mut env);
     }
     env.scenario_refresh().unwrap();
     env
@@ -2119,6 +2133,9 @@ fn settle(mut env: Env) -> Env {
 }
 
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
+    if msh::contains(&recipe.state) {
+        return msh::checkpoints(root, recipe);
+    }
     if hob_history::contains(&recipe.state) {
         return hob_history::checkpoints(root, recipe);
     }
@@ -2294,6 +2311,10 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         }
         name if spg::contains(name) => {
             result.extend(spg::checkpoints(recipe, root));
+            return result;
+        }
+        name if fin_faces::contains(name) => {
+            result.extend(fin_faces::checkpoints(recipe, root));
             return result;
         }
         name if fin::contains(name) => {
@@ -3029,6 +3050,17 @@ fn run(
                 config.layout.limits.cards_per_player.max(deck_size);
         }
     }
+    if matches!(
+        recipe.state.as_str(),
+        "esper-terra-saga-copies" | "sephiroth-emblem-deaths"
+    ) {
+        // A response can add a spell above the whole batch of chapters or drains.
+        config.layout.limits.stack_objects = config
+            .layout
+            .limits
+            .stack_objects
+            .max(obs.stack_objects.len() + 1);
+    }
     if recipe.state == "orcrist-treasures" {
         config.layout.limits.permanents_per_player = config
             .layout
@@ -3067,9 +3099,27 @@ fn run(
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("heroes-entry" | "heroes-entry-observers", "commit-entry", "step:choice") => {
+                actions(&mut probe).iter().position(|a| {
+                    if recipe.state == "heroes-entry" && recipe.size == 8 {
+                        matches!(a, Action::SelectCard { .. })
+                    } else {
+                        matches!(a, Action::Decline { .. })
+                    }
+                })
+            }
             ("elrond-mana-triggers-and-bee-wipe", "choose-x", "step:choice") => {
                 Some(hob_history::zenith_x(&mut probe, recipe.size))
             }
+            ("gogo-ping-copies", "choose-x", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size)),
+            ("esper-terra-saga-copies", "extra-lore", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::ChooseMode { mode: 2, .. })),
+            ("clive-red-devotion", "discard-and-draw", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::PayCost { .. })),
             ("burglars-plot", _, "step:cast") => first_action(&mut probe, "adventure"),
             _ => layer
                 .strip_prefix("step:")
@@ -3208,6 +3258,8 @@ fn run(
             let payment = benchmark_payments::snapshot();
             let counters = benchmark_layers::snapshot();
             work = json!({"plans":payment.plans,"calls":payment.calls,"states":payment.states,"max_plan_calls":payment.max_plan_calls,"cache_hits":payment.cache_hits,"cache_misses":payment.cache_misses,"witness_digest":payment.witness_digest,
+                "coupled_forks":payment.coupled_forks,"coupled_source_models":payment.coupled_source_models,
+                "supply_indexes":payment.supply_indexes,"reserved_source_copies":payment.reserved_source_copies,
                 "boards":counters.boards,"source_plans":counters.source_plans,"comparisons":counters.comparisons,"trigger_sources":counters.trigger_sources,"triggers_found":counters.triggers_found});
             if sample == 0 {
                 digest.update(
@@ -3328,6 +3380,7 @@ fn main() {
         }
         let sizes = match (name, &sizes) {
             (_, Some(given)) => given.clone(),
+            ("heroes-entry" | "shield-blockers", None) => vec![2, 4, 8],
             ("staff-prowess", None) => vec![1, 2, 4],
             ("getaway-barrel", None) => vec![4, 8, 13],
             ("lathril-elves", None) => vec![10, 11, 12],
@@ -3490,6 +3543,22 @@ mod tests {
     }
 
     #[test]
+    fn msh_boards_reach_each_mechanic_at_size() {
+        for &(name, _) in msh::STATES {
+            let sizes: &[usize] = match name {
+                "heroes-entry" => &[1, 2, 4, 8],
+                "shield-blockers" => &[2, 4, 8],
+                _ => &[4, 8, 16],
+            };
+            for &size in sizes {
+                let recipe = recipe(name, size);
+                let points = checkpoints(&build(&recipe), &recipe);
+                assert!(points.len() >= 3, "{name} at {size}");
+            }
+        }
+    }
+
+    #[test]
     fn spg_stress_shapes_reach_their_choices_at_every_size() {
         for &(name, _) in spg::STATES {
             assert_choices_at_every_size(name);
@@ -3498,7 +3567,7 @@ mod tests {
 
     #[test]
     fn fin_stress_shapes_reach_their_choices_at_every_size() {
-        for &(name, _) in fin::STATES {
+        for &(name, _) in fin::STATES.iter().chain(fin_faces::STATES) {
             assert_choices_at_every_size(name);
         }
     }

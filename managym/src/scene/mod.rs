@@ -47,7 +47,8 @@ use crate::{
             AttachmentTarget, Object, ObjectId, ObjectKind, ObjectLki, PlayerId, Target,
         },
         payment::{How, PaymentReceipt, Toward},
-        permanent::CounterKind,
+        permanent::{CounterKind, EntryChoice},
+        permission::LeaveStack,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -423,17 +424,20 @@ impl Projection<'_> {
         definition: CardDefId,
         profile: SpellProfile,
         effects: &[Effect],
-        exile_instead_of_graveyard: bool,
+        leave_stack: LeaveStack,
     ) -> Result<usize, SceneReadError> {
         let node = self.node(NodeData::Object(data), Some(definition), program(&effects)?);
         if let Some(word) = inset_word(profile) {
             self.nodes[node].programs.push(vec![word]);
         }
-        if exile_instead_of_graveyard {
-            self.nodes[node]
-                .programs
-                .push(replacements::exile_instead_of_graveyard()?);
-        }
+        let consequence = match leave_stack {
+            LeaveStack::Normal => None,
+            LeaveStack::ExileInsteadOfGraveyard => {
+                Some(replacements::exile_instead_of_graveyard()?)
+            }
+            route => Some(program(&route)?),
+        };
+        self.nodes[node].programs.extend(consequence);
         Ok(node)
     }
 
@@ -687,7 +691,7 @@ impl Projection<'_> {
                     card.definition_id,
                     s.profile,
                     &card.spell_effects_for_modes(&s.chosen_modes),
-                    s.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard,
+                    s.leave_stack,
                 )?
             }
             StackObject::TriggeredAbility(t) => self.node(
@@ -745,6 +749,21 @@ impl Projection<'_> {
                         (EdgeKind::Attached, None),
                     );
                 }
+                if let Some(EntryChoice::Objects(chosen)) = permanent.chosen.as_deref() {
+                    let source = self.cards[&permanent.object];
+                    let mut targets: Vec<_> = chosen
+                        .iter()
+                        .filter_map(|&object| {
+                            let id = game.state.permanent_of(object)?;
+                            let target = game.state.permanents[id].as_ref()?;
+                            Some((target.id, object))
+                        })
+                        .collect();
+                    targets.sort_unstable_by_key(|&(id, _)| id);
+                    for (_, object) in targets {
+                        self.object_edge(source, object, answer(AnswerLabel::Chosen));
+                    }
+                }
             }
         }
     }
@@ -764,7 +783,11 @@ impl Projection<'_> {
             let role = match (paid.how, paid.toward) {
                 (
                     How::Tapped,
-                    Toward::Crew | Toward::Saddle | Toward::Printed | Toward::Station,
+                    Toward::Crew
+                    | Toward::Saddle
+                    | Toward::Printed
+                    | Toward::Station
+                    | Toward::Teamwork,
                 ) => answer(AnswerLabel::Tapped),
                 (How::Discarded, _) => answer(AnswerLabel::Discarded),
                 (How::Beheld, _) => answer(AnswerLabel::Beheld),

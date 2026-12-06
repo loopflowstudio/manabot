@@ -26,7 +26,7 @@ use crate::{
             ActivatedTargeting, ActivationSource, DivisionParent, PendingChoice, SpellTargeting,
         },
         opening::{OpeningChoice, Stage as OpeningStage},
-        payment::{CostComponent, Operation, Payment, PaymentProgress, TapPayment},
+        payment::{CostComponent, Operation, Payment, PaymentProgress, TapPayment, TapPip},
         retarget::Retargeted,
         trigger::{PendingTrigger, TriggerPlacement},
     },
@@ -36,6 +36,7 @@ use crate::{
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
         payment::{How, Toward},
+        permission::{LeaveStack, PlayKeyword},
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -81,7 +82,10 @@ fn activation_program(
 }
 
 fn tap_payment(paid: TapPayment) -> Result<Program, SceneReadError> {
-    program(&(paid.toward, paid.color))
+    match paid.pip {
+        TapPip::Fixed { color } => program(&(paid.toward, color)),
+        TapPip::Hybrid { hybrid } => program(&(paid.toward, hybrid)),
+    }
 }
 
 fn resolution_costs(payment: &PaymentProgress) -> Result<Program, SceneReadError> {
@@ -152,8 +156,8 @@ impl<'game> Projection<'game> {
     /// for it. The question is asked on that node.
     fn announce(&mut self, object: ObjectId) -> Result<usize, SceneReadError> {
         let node = *self
-            .cards
-            .get(&object)
+            .targets
+            .get(&Target::StackSpell(object))
             .ok_or_else(|| SceneReadError::projection("announced spell is not on the stack"))?;
         self.ask_on(node);
         Ok(node)
@@ -324,7 +328,7 @@ impl<'game> Projection<'game> {
                     && !game.cast_needs_x_announcement(*object, cast)
                     && !game.spell_priced_by_targets(*object, cast)
                     && game.spell_cost_branches(*object, cast).len() <= 1
-                    && game.hybrid_options(*object, cast).is_none())
+                    && game.hybrid_options(player, *object, cast).is_none())
                 .then(|| game.fixed_cast_cost_choices(player, *object, cast))
                 .flatten();
                 if let Some(cost) =
@@ -335,8 +339,7 @@ impl<'game> Projection<'game> {
                         literal(Some(TextTerm::PayCost.word()), pips(&cost)?),
                     );
                 }
-                if cast.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard
-                {
+                if cast.leave_stack == LeaveStack::ExileInsteadOfGraveyard {
                     append_term(
                         &mut operands,
                         literal(
@@ -358,7 +361,7 @@ impl<'game> Projection<'game> {
         payment: &Payment,
     ) -> Result<usize, SceneReadError> {
         let node = match &payment.operation {
-            Operation::Spell(spell) => self.announce(spell.object)?,
+            Operation::Spell { object, .. } => self.announce(*object)?,
             Operation::Activation {
                 ability,
                 source,
@@ -400,6 +403,17 @@ impl<'game> Projection<'game> {
         self.select_cards(actions, vec![TextTerm::Tap.word()], None)
     }
 
+    fn mana_balance(&mut self, payer: PlayerId, cost: &ManaCost) -> Result<(), SceneReadError> {
+        // Keep the full owed cost in the ask. Show the active balance next to
+        // the payer's pool without changing the ask or the offer operands.
+        let mut balance = vec![AnswerLabel::Remaining.word()];
+        balance.extend(pips(&self.game.unfunded_mana(payer, cost))?);
+        self.nodes[self.targets[&Target::Player(payer)]]
+            .programs
+            .push(balance);
+        Ok(())
+    }
+
     fn announced_mana_payment(
         &mut self,
         player: PlayerId,
@@ -408,6 +422,7 @@ impl<'game> Projection<'game> {
     ) -> Result<(), SceneReadError> {
         let (cost, _) = payment.mana();
         self.ask_text = pips(cost)?;
+        self.mana_balance(player, cost)?;
         self.payment_subject(player, payment)?;
         if let CostComponent::TapPays { tapped, options } = &payment.owed[0] {
             self.ask_term = Some(AskTerm::TapPays);
@@ -473,6 +488,8 @@ impl<'game> Projection<'game> {
             if let Some(&target) = choosing_from.as_ref().and_then(|id| self.cards.get(id)) {
                 self.context.push((answer(AnswerLabel::Selected), target));
             }
+        } else if matches!(component, CostComponent::ExileFromHand) {
+            self.ask_term = Some(AskTerm::ExileFromHand);
         } else {
             self.ask_text = program(component)?;
         }
@@ -521,6 +538,9 @@ impl<'game> Projection<'game> {
         }
         self.ask_term = Some(AskTerm::MayPay);
         self.ask_text = resolution_costs(payment)?;
+        if let Some(CostComponent::Mana { cost, .. }) = payment.current() {
+            self.mana_balance(payment.player, cost)?;
+        }
         let paid = effect_program(&payment.if_paid)?;
         let declined = effect_program(&payment.if_declined)?;
         if let Some(target) = payment.counters_on_decline {
@@ -612,12 +632,17 @@ impl<'game> Projection<'game> {
                 .collect(),
             ..Default::default()
         };
-        Ok(self.announce_activation(
+        let node = self.announce_activation(
             player,
             ActivationSource::Permanent(permanent),
             activation_program(&terms, None)?,
             0,
-        ))
+        );
+        self.cost_objects(node, &activation.chosen);
+        for object in activation.sacrificed() {
+            self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
+        }
+        Ok(node)
     }
 
     fn mana_upfront(
@@ -637,7 +662,7 @@ impl<'game> Projection<'game> {
         else {
             unreachable!("expected a mana activation fee");
         };
-        let node = self.upfront_subject(*player, *permanent, activation)?;
+        self.upfront_subject(*player, *permanent, activation)?;
         self.interrupted_payment(*player, suspended, resume.as_deref())?;
         if *tap_remaining > 0 {
             let tap = activation.tap_cost.as_ref().expect("counted tap cost");
@@ -645,9 +670,6 @@ impl<'game> Projection<'game> {
         }
         if *sacrifice_remaining > 0 {
             let cost = activation.sacrifice.as_ref().expect("chosen sacrifice");
-            for object in activation.sacrificed() {
-                self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
-            }
             self.ask_term = Some(AskTerm::Sacrifice);
             self.ask_text = program(&(&cost.predicate, cost.another, Toward::Printed))?;
             self.remaining = Some(*sacrifice_remaining as i32);
@@ -662,6 +684,7 @@ impl<'game> Projection<'game> {
 
         self.ask_term = Some(AskTerm::Mana);
         self.ask_text = pips(&activation.mana_cost)?;
+        self.mana_balance(*player, &activation.mana_cost)?;
         self.offers(actions, |view, action| match action {
             Action::PayCost { .. } => {
                 Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
@@ -1466,6 +1489,7 @@ impl<'game> Projection<'game> {
                 } => {
                     self.ask_term = Some(AskTerm::Mana);
                     self.ask_text = pips(cost)?;
+                    self.mana_balance(*player, cost)?;
                     match completion.as_ref() {
                         SpendCompletion::Announced(payment) => {
                             self.payment_subject(*player, payment)?;
@@ -1711,11 +1735,18 @@ impl<'game> Projection<'game> {
                     ))
                 })
             }
-            (Some(PendingChoice::AnnounceHybrid { object, cast, .. }), _) => {
+            (
+                Some(PendingChoice::AnnounceHybrid {
+                    player,
+                    object,
+                    cast,
+                }),
+                _,
+            ) => {
                 self.ask_term = Some(AskTerm::Hybrid);
                 self.announce(*object)?;
                 let options = game
-                    .hybrid_options(*object, *cast)
+                    .hybrid_options(*player, *object, *cast)
                     .expect("hybrid announcement");
                 self.ask_text = program(&options)?;
                 self.offers(actions, |_, action| {
@@ -1809,7 +1840,7 @@ impl<'game> Projection<'game> {
                     }
                 };
                 self.ask_term = match toward {
-                    Toward::Crew | Toward::Saddle => Some(AskTerm::TapPower),
+                    Toward::Crew | Toward::Saddle | Toward::Teamwork => Some(AskTerm::TapPower),
                     _ => return Err(SceneReadError::projection("unknown tap-for-power cost")),
                 };
                 self.ask_text = program(toward)?;
@@ -1956,44 +1987,79 @@ impl<'game> Projection<'game> {
                     Action::CastSpell {
                         object,
                         profile,
-                        route,
                         player,
+                        ..
                     }
                     | Action::PlayLand {
                         object,
                         profile,
-                        route,
                         player,
+                        ..
                     } => {
-                        let grant = match game.resolved_play_route(a) {
-                            Some(PlayRoute::Grant(key))
-                                if game.state.zones.zone_of(*object) == Some(ZoneType::Exile) =>
-                            {
-                                Some(
-                                    game.grant_by_key(*object, key)
-                                        .ok_or_else(|| unsupported(a))?,
-                                )
-                            }
+                        let route = game.resolved_play_route(a);
+                        let grant = match route {
+                            Some(PlayRoute::Grant(key)) => game.grant_by_key(*object, key),
                             _ => None,
                         };
-                        if route.is_some() && grant.is_none() {
-                            return Err(unsupported(a));
-                        }
-                        let role = if matches!(a, Action::PlayLand { .. }) {
-                            Some(TextTerm::PlayLand.word())
-                        } else if grant.is_some_and(|g| {
-                            g.is_keyword(crate::state::permission::PlayKeyword::Prepared)
-                        }) {
-                            Some(TextTerm::Prepared.word())
+                        let land = matches!(a, Action::PlayLand { .. });
+                        let prepared = grant.is_some_and(|g| g.is_keyword(PlayKeyword::Prepared));
+                        let role = if land {
+                            TextTerm::PlayLand
+                        } else if prepared {
+                            TextTerm::Prepared
                         } else {
-                            Some(TextTerm::CastSpell.word())
+                            TextTerm::CastSpell
                         };
-                        let permission = grant
-                            .filter(|g| {
-                                !g.is_keyword(crate::state::permission::PlayKeyword::Prepared)
-                            })
-                            .map(|g| (g, *player));
-                        view.play_offer(*object, *profile, role, permission)
+                        let permission = grant.filter(|_| !prepared).map(|g| (g, *player));
+                        let (mut text, focus) =
+                            view.play_offer(*object, *profile, Some(role.word()), permission)?;
+                        if let Some(price) = (!land)
+                            .then(|| game.priority_cast_price(*player, *object, *profile, route))
+                            .flatten()
+                        {
+                            let mut terms = price
+                                .mana
+                                .as_ref()
+                                .map(pips)
+                                .transpose()?
+                                .unwrap_or_default();
+                            if price.leave_stack == LeaveStack::Exile {
+                                match route {
+                                    Some(PlayRoute::SelfCard(_)) => {
+                                        terms.push(TextTerm::PrintedFlashback.word());
+                                    }
+                                    Some(PlayRoute::Grant(_) | PlayRoute::Static { .. }) => {
+                                        terms.push(TextTerm::GrantedFlashback.word());
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            if !price.additional.is_empty() {
+                                terms.extend(program(&price.additional)?);
+                            }
+                            if let Some(spending) = price.spending {
+                                terms.extend(program(&spending)?);
+                            }
+                            if price.waterbend {
+                                terms.push(TextTerm::Waterbend.word());
+                            }
+                            if !terms.is_empty() {
+                                append_term(
+                                    &mut text,
+                                    literal(Some(TextTerm::PayCost.word()), terms),
+                                );
+                            }
+                            if price.leave_stack != LeaveStack::Normal {
+                                append_term(
+                                    &mut text,
+                                    literal(
+                                        Some(TextTerm::Permission.word()),
+                                        program(&price.leave_stack)?,
+                                    ),
+                                );
+                            }
+                        }
+                        Ok((text, focus))
                     }
                     _ => view.permanent_ability_offer(a),
                 })

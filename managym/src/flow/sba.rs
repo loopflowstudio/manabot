@@ -174,12 +174,6 @@ impl Game {
     }
 
     fn perform_state_based_batch(&mut self, legend_losers: &[ObjectId]) -> SbaProgress {
-        let mut performed = false;
-        // CR 704.5q — +1/+1 and -1/-1 counters on one permanent annihilate
-        // in pairs. Power and toughness are unchanged, so the simultaneous
-        // checks below read the same characteristics either way.
-        performed |= self.annihilate_opposing_counters();
-
         // Candidate discovery uses exact object identities. The mutable
         // storage slot is resolved only while inspecting the current object;
         // no later commit can accidentally follow a re-entered card.
@@ -239,18 +233,16 @@ impl Game {
                     PresentationRule::LethalDamage
                 };
                 rules.push((object_ref, rule));
-                candidates.push((object_ref, destroy));
+                candidates.push(object_ref);
             }
-            candidates.sort_by_key(|(object_ref, _)| *object_ref);
+            candidates.sort();
 
             let mut events: Vec<_> = candidates
                 .into_iter()
-                .map(|(target, destroy)| {
-                    if destroy {
-                        ProposedEvent::Destroy { target }
-                    } else {
-                        self.zone_move_proposal(target, ZoneType::Graveyard, Default::default())
-                    }
+                .map(|target| {
+                    // State-based destruction is not an effect, so a shield
+                    // counter does not replace it (CR 122.1c, 704.5g-h).
+                    self.zone_move_proposal(target, ZoneType::Graveyard, Default::default())
                 })
                 .collect();
             events.extend(
@@ -281,17 +273,17 @@ impl Game {
                 SbaProgress::Changed
             };
         }
-        if self.finish_state_based_batch() {
-            performed = true;
-        }
-        if performed {
+        let canceled_counters = self.annihilate_opposing_counters();
+        if self.finish_state_based_batch() || canceled_counters {
             SbaProgress::Changed
         } else {
             SbaProgress::Stable
         }
     }
 
-    fn annihilate_opposing_counters(&mut self) -> bool {
+    /// CR 704.5q. A batch with departures calls this at commit, after
+    /// capturing the pre-batch battlefield (CR 704.8).
+    pub(super) fn annihilate_opposing_counters(&mut self) -> bool {
         let pairs: Vec<(PermanentId, i32)> = self
             .state
             .permanents
@@ -495,12 +487,14 @@ impl Game {
         !self.attached_permanent(aura).is_some_and(|object| {
             object != aura
                 && !self.protected_from_permanent(object, aura)
-                && self.permanent_matches_spec(
-                    object,
-                    enchant,
-                    permanent.controller,
-                    Asker::Source(permanent.object),
-                )
+                && enchant.permanent_clause().is_some_and(|clause| {
+                    self.permanent_matches_clause(
+                        object,
+                        clause,
+                        permanent.controller,
+                        Asker::Source(permanent.object),
+                    )
+                })
         })
     }
 }
@@ -606,7 +600,7 @@ mod tests {
         printed.name = "Emblem — Test".into();
         printed.statics = vec![StaticAbility::StateBasedActionDoesntApply {
             action: StateBasedAction::ZeroLoyalty,
-            scope: StaticScope::YouControl(CardPredicate::card_type(CardType::Planeswalker)),
+            scope: StaticScope::you_control(CardPredicate::card_type(CardType::Planeswalker)),
         }];
         let emblem = Object::from_definition(
             id,
@@ -661,13 +655,7 @@ mod tests {
 
         // Phasing out Sanctum Lurker removes its static ability from layers.
         let affected_lurker = game.affected_permanent(lurker).unwrap();
-        game.apply_continuous(
-            None,
-            PlayerId(0),
-            [affected_lurker],
-            Modification::PhasedOut,
-            EffectDuration::EndOfTurn,
-        );
+        game.phase_out(None, PlayerId(0), [affected_lurker]);
         assert!(!game
             .characteristics(walker)
             .exempt_sbas
