@@ -9474,6 +9474,22 @@ fn the_water_crystal_adds_four_to_opponent_mills_and_not_yours() {
     assert_eq!(library(&s, 0).len(), you_before);
 }
 
+/// An empty hand mills nothing: the replacement only modifies a mill of one
+/// or more cards, so no "plus four" appears.
+#[test]
+fn water_crystal_with_an_empty_hand_mills_nothing() {
+    let mut s = five_color_setup(&["The Water Crystal"]);
+    let crystal = s.force_permanent_on_battlefield(0, "The Water Crystal");
+    clear_summoning_sickness(&mut s, crystal);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    let before = library(&s, 1).len();
+    s.set_player_mana_pool(0, "4UU");
+    activate(&mut s, crystal, 0);
+    settle(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(library(&s, 1).len(), before);
+}
+
 /// The Darkness Crystal exiles opposing nontoken creatures that die, linked to
 /// it, and gains 2 life for each; its own side's creatures still die. Its
 /// activation returns a linked creature tapped with two +1/+1 counters.
