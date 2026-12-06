@@ -1,4 +1,4 @@
-"""Refresh set and booster membership for installed cards from Scryfall.
+"""Refresh Oracle IDs, set membership, and booster membership from Scryfall.
 
 Pass the downloaded .jsonl.gz file after rebuilding the extension for the
 current catalog. Join the authored printing by Scryfall ID, then collect the
@@ -72,17 +72,20 @@ def refresh(bulk: Path) -> None:
     header = f"# Scryfall Default Cards ({bulk.name})\n"
     reprint_rows = [header]
     booster_rows = [header]
+    oracle_rows = [header]
     for key, oracle in sorted(oracle_by_key.items()):
         authored_set = key.split(".", 1)[0]
         sets = sets_by_oracle[oracle]
         if authored_set not in sets:
             raise ValueError(f"{key} has no Scryfall printing in {authored_set}")
+        oracle_rows.append(f"{key}\t{oracle}\n")
         if reprints := sorted(sets - {authored_set}):
             reprint_rows.append(f"{key}\t{' '.join(reprints)}\n")
         if boosters := sorted(boosters_by_oracle.get(oracle, ())):
             booster_rows.append(f"{key}\t{' '.join(boosters)}\n")
     (PRINTINGS / "reprints.tsv").write_text("".join(reprint_rows), encoding="utf-8")
     (PRINTINGS / "boosters.tsv").write_text("".join(booster_rows), encoding="utf-8")
+    (PRINTINGS / "oracle_ids.tsv").write_text("".join(oracle_rows), encoding="utf-8")
 
 
 def main() -> None:

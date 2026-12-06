@@ -393,7 +393,15 @@ impl CopyException {
         match self {
             Self::AddSubtypes(subtypes) => {
                 for subtype in subtypes {
-                    if !definition.subtypes.contains(subtype) {
+                    // CR 205.3d: the copied card types, not the original
+                    // permanent's animation or other layer effects, matter.
+                    if definition
+                        .types
+                        .types
+                        .iter()
+                        .any(|&kind| crate::subtype::subtype_corresponds_to(subtype, kind))
+                        && !definition.subtypes.contains(subtype)
+                    {
                         definition.subtypes.push(subtype.clone());
                     }
                 }

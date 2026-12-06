@@ -128,7 +128,8 @@ fn blazing_crescendo_is_a_fra_reprint_and_lets_you_play_an_exiled_land_next_turn
     assert!(managym_cards::cards_printed_in("fra")
         .unwrap()
         .contains("one.blazing_crescendo"));
-    let mut s = five_color_setup(&["Blazing Crescendo", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Blazing Crescendo", "Gray Ogre", "Opt"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     play_land(&mut s, "Mountain");
     let forest = pin_top(&mut s, &["Forest"])[0];
@@ -150,6 +151,13 @@ fn blazing_crescendo_is_a_fra_reprint_and_lets_you_play_an_exiled_land_next_turn
     assert!(!has_action(&s, play_exiled), "land timing still applies");
     s.advance_to_active_step(0, StepKind::Main);
     assert!(has_action(&s, play_exiled));
+    let mut responding = s.clone();
+    responding.set_player_mana_pool(0, "U");
+    cast(&mut responding, "Opt");
+    assert!(
+        !has_action(&responding, play_exiled),
+        "land play requires an empty stack"
+    );
     let mut expired = s.clone();
     expired.advance_to_active_step(1, StepKind::Main);
     expired.advance_to_active_step(0, StepKind::Main);
@@ -158,4 +166,44 @@ fn blazing_crescendo_is_a_fra_reprint_and_lets_you_play_an_exiled_land_next_turn
 
     choose(&mut s, play_exiled);
     assert_eq!(zone_of(&s, forest), Some(ZoneType::Battlefield));
+
+    let ogre_card = pin_top(&mut s, &["Gray Ogre"])[0];
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Blazing Crescendo");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "");
+    assert!(!crate::support::play::castable(&mut s, ogre_card));
+    s.set_player_mana_pool(0, "2R");
+    assert!(crate::support::play::castable(&mut s, ogre_card));
+    crate::support::play::cast_card(&mut s, ogre_card);
+    assert_eq!(crate::support::inspect::top_spell(&s).spent.mana().len(), 3);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn blazing_crescendo_does_not_exile_if_its_target_leaves() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, pin_top},
+        inspect::zone_of,
+        play::{cast, cast_card, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Blazing Crescendo", "Gray Ogre", "Unsummon"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let top = pin_top(&mut s, &["Forest"])[0];
+    let bounce = force_new_card_in_hand(&mut s, 1, "Unsummon");
+    let crescendo = cast(&mut s, "Blazing Crescendo");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::spend_colorless(&mut s);
+    s.pass_priority();
+    cast_card(&mut s, bounce);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+    assert_eq!(zone_of(&s, crescendo), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
 }

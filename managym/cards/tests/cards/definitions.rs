@@ -82,6 +82,11 @@ fn walk_values(
                         | "triggered_mana_abilities",
                     ) => Needs::default(),
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
+                    ("Prohibit", "condition")
+                        if fields.get("what").is_some_and(|what| what == "CastSource") =>
+                    {
+                        Needs::SOURCE
+                    }
                     (_, "FlashIf")
                     | ("AlternativeMana" | "Prohibit", "condition")
                     | ("Modes", "up_to") => Needs::default(),
