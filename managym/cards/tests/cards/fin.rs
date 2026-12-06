@@ -6339,6 +6339,30 @@ fn firion_copies_a_nontoken_equipment_with_a_cheaper_equip_and_sacrifices_it_at_
     );
 }
 
+/// The copy is made from the Equipment as it last existed (CR 603.10, 707.12):
+/// destroying the original in response still yields the token.
+#[test]
+fn firion_still_copies_an_equipment_destroyed_in_response() {
+    let mut s = five_color_setup(&["Firion, Wild Rose Warrior", "Colossus Hammer"]);
+    s.force_permanent_on_battlefield(0, "Firion, Wild Rose Warrior");
+    let hammer = force_new_card_in_hand(&mut s, 0, "Colossus Hammer");
+    move_card(&mut s, hammer, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    assert!(
+        !s.game().state.stack_objects.is_empty(),
+        "Firion's trigger is on the stack"
+    );
+    let on_battlefield = now(&s, hammer);
+    move_card(&mut s, on_battlefield, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, hammer)), Some(ZoneType::Graveyard));
+    let copies = s.battlefield_permanents_named(0, "Colossus Hammer");
+    assert_eq!(copies.len(), 1, "only the token copy remains");
+    assert!(is_token(&s, copies[0]));
+}
+
 /// A token Equipment entering does not trigger Firion again.
 #[test]
 fn firion_ignores_token_equipment() {
