@@ -1,0 +1,2 @@
+search_ladder: state from r2://manabot/jobs/search_ladder: 0 training runs, 10 eval runs; ~$1.42 of $20.00 committed
+etude: etude: cannot launch on rp-l40s-s6: at its machine limit; etude queue would wait

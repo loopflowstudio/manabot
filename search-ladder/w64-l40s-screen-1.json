@@ -1,0 +1,35 @@
+{
+  "deployment": "w64",
+  "pass_id": "l40s-eager-screen-1",
+  "workers": 1,
+  "search_execution": {
+    "placement": "rp-l40s-s6",
+    "threads": 1
+  },
+  "max_hours_per_job": 2.0,
+  "max_usd_per_job": "2.50",
+  "comparisons": [
+    {
+      "name": "raw",
+      "candidate": {
+        "algorithm": "raw"
+      }
+    },
+    {
+      "name": "flat-128",
+      "candidate": {
+        "algorithm": "flat_mirror",
+        "budget": 128
+      },
+      "target_seconds": 0.5
+    },
+    {
+      "name": "tree-384",
+      "candidate": {
+        "algorithm": "mirror_tree",
+        "budget": 384
+      },
+      "target_seconds": 0.5
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+search_ladder: state from r2://manabot/jobs/search_ladder: 0 training runs, 10 eval runs; ~$1.42 of $20.00 committed
+etude: launch b210e6d58b6f for search_ladder/evals-11d2dba53b63, search_ladder/evals-f867814ed3f9, search_ladder/evals-926df10b1742, search_ladder/evals-3ff751e84f5f, search_ladder/evals-370b7ab4b139, search_ladder/evals-c31403e3e587: LauncherError: etude: launch b210e6d58b6f already failed; inspect retained evidence
+server.py:467 _submit <- server.py:449 _prepare_sources <- server.py:441 _request; inspect etude logs --run search_ladder/evals-11d2dba53b63

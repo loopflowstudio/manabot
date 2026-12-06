@@ -462,3 +462,25 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   questions, concept review, tour and ladder stages in this checkout as
   ignored scratch. Take main's decision to stop tracking scratch, including
   this branch's stage JSON. Keep main's conformance receipts unchanged.
+
+- **First eager L40S screen (reversible).** Start w384l8 at flat-96 and
+  tree-256, each vs raw and native-v4 alongside raw itself, on exact deals
+  192–207. Use six jobs of two hours and USD 2.50. Etude groups identical
+  worker environments into a serial machine job, so declare unique shard
+  names as environment variables and read all six launch IDs together.
+  G4 is a compiled one-deal probe only. It verified seed 41104 but showed
+  raw means dominated by slow outliers, so carry over neither intercept.
+  Hold scorer `dc5ef9e74448` across calibration and confirmation.
+
+  A RunPod availability query returned provider-side `RUNPOD_API_KEY is
+  not set` despite the documented nested Doppler wrapper supplying it to
+  the client. The quote itself refused on the one-machine L40S limit.
+  Queue only on the approved target and do not change credentials,
+  controller configuration, or someone else's active lease from this task.
+
+## 2026-12-06 L40S six-shard queue failed at source preparation
+Launch b210e6d58b6f (six shards, rp-l40s-s6) failed: source preparation did not finish
+before the reservation expired (12:34 -> 12:40 UTC), then retries hit "already failed".
+No job command started; no spend billed for it. Not retried headlessly: a retry repeats the
+multi-minute source publish and needs a fresh quote/commitment refresh. Next operator step:
+refresh quote, re-queue with the same stage file, and read back via search_ladder summarize.

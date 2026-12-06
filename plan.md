@@ -6,9 +6,9 @@ Brief: "Build the shared meta-search evaluation harness and incumbent ladder so 
 
 A researcher evaluating a search idea (`MTG-720`, `MTG-739`, `MTG-740`, `MTG-641`, later ones) writes a small chooser, names it in the shared internal harness `manabot/eval/search_benchmark.py`, and runs it through one open-deck TLA protocol: a 16-deal screen that calibrates its integer budget to a target decision latency, then a frozen confirmation panel scored with paired whole-deal bootstrap 95% CIs. `experiments/reports/search_program.md` is the living leaderboard and roadmap, seeded with the `raw → ~0.1 s → ~0.5 s → ~2.0 s/decision` ladder for two deployments:
 
-- w64 `tla_trophies_floor/tau-x2@40902` u1000, fp32, on shared Colab CUDA (L4 series measured; G4 series next).
+- w64 `tla_trophies_floor/tau-x2@40902` u1000, fp32, on eager RunPod L40S CUDA (compiled Colab L4/G4 evidence retained).
   `r2://manabot/jobs/tla_trophies_floor/tau-x2@40902/out/policies/00001000-raw.safetensors` (sha256 `e99899b9…0bd`, 5,671,666 B).
-- w384l8 `tla_fdn_champion/w384l8@65501` u800, bf16, on shared Colab (L4 series measured; G4 series next) with MTG-693's compact CUDA default.
+- w384l8 `tla_fdn_champion/w384l8@65501` u800, bf16, on eager RunPod L40S with MTG-693's compact CUDA default.
   `r2://manabot/jobs/tla_fdn_champion/w384l8@65501/out/policies/00000800-raw.safetensors` (sha256 `07581df3…29b`, 106,746,778 B).
 
 These are **two deployment curves**, not a width effect: checkpoint, seed, update and precision differ. A width ablation is a separate study.
@@ -52,7 +52,14 @@ recorded in `e76cfa1d25`.
 - **Records.** Decision rows, four terminal play receipts and Command records live under one match. The report starts from the held schedule and attaches its own deliveries in the recorded environment, shows missing reasons, and retries the same deal under the same keys; deliberate remeasurements get distinct keys (`pass_id` in the tournament/seating key, never in deal seeds). Only complete four-leg blocks enter estimates; arms pair by common deal key.
 - **Statistics.** Bootstrap (2,000 resamples, seed 738, shared indices across arms) the per-deal candidate score in a direct duel, or the per-deal difference vs a common opponent. 256 games ≈ ±6.1 pp half-width in the independent balanced case; within-deal covariance moves it either way. Inconclusive is a valid verdict; a 48-deal panel is labeled preliminary.
 - **Strength anchors.** Raw and native-v4 are the default opponents for each candidate, including raw itself, on the same screen and confirmation panels. The two scores share the intersection of replay-complete deals. Only raw-opponent results set the budget.
-- **Placement and cost.** One placement class and one native search thread count per series, fixed from raw baseline through confirmation and recorded in the scheduled environment (review 3). New runs: shared Colab G4 (`colab-g4-s8`) or shared RunPod CUDA (`rp-pro6000-s8`), workers=1, threads=1, max_hours ≤ 16. `mini-heart` is the Etude controller only. Never bespoke templates or local benchmarks. One resident evaluator per worker, shared by both seats. Price from a replay-verified G4 probe (verified legs per elapsed job hour, peak memory, absolute latency), then size each reservation from remaining spend under the cumulative USD 20. Reference: at 372 hero decisions/deal, one 16-deal pass at 2.0 s is 3.31 worker-hours before opponent play and replay. If a 2.0 s rung does not fit, run 48 deals (preliminary) or drop it and say so.
+- **Placement and cost.** New runs use `rp-l40s-s6` only, with one evaluator,
+  one native search thread, eager Torch and one OpenMP/MKL thread per slot.
+  Pack 4–6 shards, each at least 2 h / USD 2.50, and keep compile mode and
+  placement fixed from baseline through confirmation. Use launcher commitments
+  under the cumulative USD 20. Colab L4/G4 measurements only seed initial
+  estimates. At 372 hero decisions/deal, one 16-deal pass at 2.0 s is 3.31
+  worker-hours before opponent play and replay. If a rung does not fit,
+  quote 48 deals (preliminary) or drop the rung with its estimate and reason.
 
 Module split (reversible): reusable contracts, runner, calibration, statistics and schedule builders in `manabot/eval/search_benchmark.py` (no `__all__`, no `manabot.backends.*`/torch/mlx imports); `experiments/search_ladder.py` holds checkpoint pins, panels, the name table and Markdown. Per-match `play(match)` with in-decision batching, not `manabot/eval/vector.py` cross-game pooling.
 
@@ -163,24 +170,20 @@ and API/boundary checks. Keep them passing. The next review passes when:
    Etude retries that preserve an original failure even when the member name
    repeats (`1307fd441a`).
 10. G4 probe declarations (`b621492f4c`) and default raw/native-v4 anchors with shared-deal CLI reports (`51878d6ec7`).
-11. G4 probes queued on frozen scorer `f701db935c66` (receipt `0fb6691810`):
-    w64 `evals-fbb46d19b6af`, w384l8 `evals-a407fb4a0444`, USD 7.37 of USD 20
-    committed. No allocations or G4 replays yet. `mini-heart` accepts SSH
-    requests but its scheduler daemon exits with pending `run_identity` and
-    `experiment_declarations` database migrations. Last loop December 5 21:25 UTC.
-12. **Read G4 probes and price screens.** Resume once the controller loop
-    advances. Use the grouped IDs and stages in `questions.md`, not a
-    resubmission. Require four legs per matchup, including w384l8 flat-20
-    on seed 41104, then quote exact 16-deal G4 screens on the held scorer
-    using verified legs per job hour and peak memory.
-13. **Calibrate and confirm.** Iterate screen proposals; freeze budgets. Recheck
-    MTG-739 exposure on 240–271 and choose the confirm panel (or reserve indices)
-    before reading any confirmation score. Run the priority list above within
-    the remaining USD 20.
+11. G4 probes queued on `f701db935c66` during the controller outage (`0fb6691810`).
+12. G4 readback (48/48 legs) and L40S eager shards, including multi-launch anchor reporting (`dc5ef9e744`).
+13. **Calibrate and confirm on L40S.** Read all six w384l8 screen shards
+    together using `.lf/scratch/search-ladder/w384l8-l40s-screen-1.json`. Require
+    exact replayed deals and pass only raw-opponent shards to `calibrate`.
+    After commitments settle, quote `w64-l40s-screen-1.json` and the w384l8
+    calibration proposals under the remaining cap. Freeze closest measured
+    budgets. Check MTG-739 exposure on 240–271 before choosing confirm or
+    reserve indices. Prioritize the 0.50 s tree-vs-flat duel and both anchors
+    on the same panel before lower-priority rungs.
 14. **Report, publish, ledger.** `summarize` into
-    `experiments/reports/search_program.md` with conclusions (inconclusive is
-    valid), publish `experiments/data/search_ladder/`, append
-    `experiments/ledger.tsv`, run the demo checks.
+    `experiments/reports/search_program.md` with a default recommendation
+    accounting for uncertainty. Publish `experiments/data/search_ladder/`,
+    append `experiments/ledger.tsv`, and run the demo checks.
 
 ## Verification receipts
 
@@ -228,6 +231,13 @@ and API/boundary checks. Keep them passing. The next review passes when:
   scorer and no allocation. `git diff --check` passed. `verify_plan.py plan`
   selected a native rebuild and representative integration tests for the
   report-only diff. Execution deferred to CI under the low-load constraint.
+
+- Eager L40S slice (base `0fb6691810`): 58 focused and package-boundary
+  tests passed in 31.73 s. Four-leg replay against both anchors passed its
+  focused test in 71.20 s. Ruff, public API and Git whitespace passed.
+  `verify_plan.py plan --base 0fb6691810` selected a native rebuild and
+  integration checks; both deferred to CI. Used an existing native binary
+  from the same engine sources for the bounded checks.
 
 ## Exclusions
 
