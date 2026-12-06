@@ -519,6 +519,7 @@ impl Game {
         self.end_effects(|effect| {
             effect.duration == EffectDuration::UntilYourNextTurn && effect.controller == player
         });
+        self.state.effects.begin_end_of_your_next_turn(player);
         if self.state.delayed_triggers.iter().any(|trigger| {
             trigger.expiry == crate::state::ability::DelayedExpiry::UntilYourNextTurn
                 && trigger.controller == player

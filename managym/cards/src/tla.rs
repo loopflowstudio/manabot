@@ -363,7 +363,7 @@ fn aang_at_the_crossroads() -> CardDefinition {
                         event: DelayedEvent::Upkeep,
                         frequency: DelayedFrequency::Once,
                         expiry: DelayedExpiry::Never,
-                        program: vec![Effect::TransformSource].into(),
+                        program: vec![Effect::transform_this()].into(),
                     }]
                     .into(),
                 },
@@ -529,7 +529,7 @@ fn aang_swift_savior() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 waterbend: true,
                 mana_cost: ManaCost::parse("{8}"),
-                effects: vec![Effect::TransformSource],
+                effects: vec![Effect::transform_this()],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -992,6 +992,7 @@ fn appa_loyal_sky_bison() -> CardDefinition {
             min: 0,
             up_to: None,
             unchosen: false,
+            when_kicked: None,
             modes: vec![
                 vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature_you_control()),
@@ -1137,7 +1138,7 @@ fn avatar_aang() -> CardDefinition {
                         Effect::draw_cards(EffectValue::Fixed(1)),
                         Effect::If {
                             condition: Condition::BentAllFourThisTurn,
-                            then: vec![Effect::TransformSource],
+                            then: vec![Effect::transform_this()],
                             otherwise: vec![],
                         },
                     ]
@@ -1165,7 +1166,7 @@ fn avatar_aang() -> CardDefinition {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::AnyPlayer),
                 program: vec![Effect::choose_one(vec![
                     vec![
-                        Effect::TransformSource,
+                        Effect::transform_this(),
                         Effect::gain_life(4),
                         Effect::draw_cards(EffectValue::Fixed(4)),
                         Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 4),
@@ -1352,6 +1353,7 @@ fn azula_always_lies() -> CardDefinition {
                 min: 1,
                 up_to: Some(2.into()),
                 unchosen: false,
+                when_kicked: None,
                 modes: vec![
                     vec![Effect::TargetClause {
                         requirement: TargetRequirement::one(TargetSpec::creature()),
@@ -2018,6 +2020,7 @@ fn bumi_king_of_three_trials() -> CardDefinition {
                     min: 0,
                     up_to: Some(lessons_in_your_graveyard()),
                     unchosen: false,
+                    when_kicked: None,
                     modes: vec![
                         vec![Effect::put_counters(
                             ObjectSelector::This,
@@ -2374,6 +2377,7 @@ fn compassionate_healer() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::BecomesTapped {
                     subject: TriggerSubject::This,
+                    toward: None,
                 },
                 program: vec![Effect::gain_life(1), Effect::Scry { count: 1 }].into(),
             }],
@@ -4620,6 +4624,7 @@ fn gran_gran() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::BecomesTapped {
                     subject: TriggerSubject::This,
+                    toward: None,
                 },
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::discard()].into(),
             }],
@@ -6370,6 +6375,7 @@ fn master_pakku() -> CardDefinition {
                     intervening_if: None,
                     condition: TriggerCondition::BecomesTapped {
                         subject: TriggerSubject::This,
+                        toward: None,
                     },
                     program: vec![Effect::MillCards {
                         count: lessons_in_your_graveyard(),
@@ -6662,6 +6668,7 @@ fn momo_playful_pet() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: false,
+                    when_kicked: None,
                     modes: vec![
                         vec![Effect::create_tokens("token.food", 1)],
                         vec![Effect::put_counters(
@@ -11383,6 +11390,7 @@ fn zuko_conflicted() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: true,
+                    when_kicked: None,
                     modes: vec![
                         mode(vec![Effect::draw_cards(EffectValue::Fixed(1))]),
                         mode(vec![Effect::put_counters(

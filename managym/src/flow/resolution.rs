@@ -3000,12 +3000,44 @@ impl Game {
                 self.process_game_events();
                 None
             }
-            Effect::TransformSource => {
-                let id = self.source_permanent_id(frame)?;
-                // CR 701.27g: only if it hasn't turned over since this ability
-                // went on the stack.
-                if frame.source_transforms == self.state.permanents[id].as_ref()?.transforms {
-                    self.transform_permanent(id, crate::flow::zones::TransformCause::Instruction);
+            Effect::Transform { what, may } => {
+                let cause = crate::flow::zones::TransformCause::Instruction;
+                let selected = if *what == ObjectSelector::This {
+                    // CR 701.27g: only if it hasn't turned over since this
+                    // ability went on the stack.
+                    let id = self.source_permanent_id(frame)?;
+                    let unchanged =
+                        frame.source_transforms == self.state.permanents[id].as_ref()?.transforms;
+                    if unchanged {
+                        vec![id]
+                    } else {
+                        Vec::new()
+                    }
+                } else {
+                    self.selected_permanents(what, frame)
+                };
+                let selected: Vec<_> = selected
+                    .into_iter()
+                    .filter(|id| !*may || self.can_transform(*id, cause))
+                    .collect();
+                if selected.is_empty() {
+                    return None;
+                }
+                if *may {
+                    let mut payment = PaymentProgress::new(
+                        frame.controller,
+                        vec![CostComponent::mana(ManaCost::default())],
+                        vec![Effect::Transform {
+                            what: what.clone(),
+                            may: false,
+                        }],
+                        Vec::new(),
+                    );
+                    payment.spends = None;
+                    return Some(payment.decision());
+                }
+                for id in selected {
+                    self.transform_permanent(id, cause);
                 }
                 None
             }

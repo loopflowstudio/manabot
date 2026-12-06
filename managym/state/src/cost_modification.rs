@@ -149,13 +149,23 @@ pub enum CostSubject {
     },
     Activated {
         source: CardPredicate,
-        equip: bool,
+        ability: Option<ActivatedKind>,
+        /// "Other": not abilities of the permanent granting this modifier.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        other: bool,
     },
     /// "This Equipment's equip abilities": activations of this permanent's
-    /// own abilities, only its equip abilities with `equip`.
-    ThisActivated {
-        equip: bool,
-    },
+    /// own abilities, only those of `ability` when given.
+    ThisActivated { ability: Option<ActivatedKind> },
+}
+
+/// A keyword activated ability that cost effects name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum ActivatedKind {
+    /// Equip (CR 702.6a).
+    Equip,
+    /// Power-up (CR 702.193a).
+    PowerUp,
 }
 
 impl CostSubject {
@@ -169,14 +179,25 @@ impl CostSubject {
     pub fn activated(source: CardPredicate) -> Self {
         Self::Activated {
             source,
-            equip: false,
+            ability: None,
+            other: false,
         }
     }
 
     pub fn equip() -> Self {
         Self::Activated {
             source: CardPredicate::default(),
-            equip: true,
+            ability: Some(ActivatedKind::Equip),
+            other: false,
+        }
+    }
+
+    /// "Power-up abilities of other creatures you control."
+    pub fn other_power_up(source: CardPredicate) -> Self {
+        Self::Activated {
+            source,
+            ability: Some(ActivatedKind::PowerUp),
+            other: true,
         }
     }
 }

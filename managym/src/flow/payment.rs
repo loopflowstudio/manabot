@@ -1590,6 +1590,13 @@ impl Game {
                 if cast.kicked && card.bargain() {
                     owed.push(CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
                 }
+                if let Some(power) = card.teamwork().filter(|_| cast.kicked) {
+                    owed.push(CostComponent::TapPower {
+                        power: i64::from(power),
+                        toward: Toward::Teamwork,
+                        selected: Vec::new(),
+                    });
+                }
                 // The selected branch's mana is priced with the spell's;
                 // its life is paid as the payment completes.
                 let (after_mana, chosen): (Vec<_>, Vec<_>) = self
@@ -1782,7 +1789,7 @@ impl Game {
         {
             if power <= 0
                 && self
-                    .crew_candidates(player, &payment, power, selected)
+                    .crew_candidates(player, &payment, power, selected, None)
                     .is_empty()
             {
                 self.finish_tap_power(&mut payment);
@@ -1958,10 +1965,12 @@ impl Game {
                 toward,
                 mut selected,
             } => {
-                let (_, contribution) = self
-                    .crew_candidates(player, &payment, power, &selected)
-                    .into_iter()
-                    .find(|(id, _)| Some(*id) == permanent)
+                let contribution = permanent
+                    .and_then(|id| {
+                        self.crew_candidates(player, &payment, power, &selected, Some(id))
+                            .pop()
+                            .map(|(_, power)| power)
+                    })
                     .ok_or_else(|| AgentError("creature cannot pay this tap cost".into()))?;
                 selected.push(object);
                 payment.owed[0] = CostComponent::TapPower {
@@ -2205,10 +2214,10 @@ impl Game {
                 self.state.permanent_of(object).expect("selected creature")
             })
             .collect();
-        self.commit_cost_taps(tapped);
+        self.commit_cost_taps(tapped, Some(toward));
     }
 
-    pub(super) fn commit_cost_taps(&mut self, tapped: Vec<PermanentId>) {
+    pub(super) fn commit_cost_taps(&mut self, tapped: Vec<PermanentId>, toward: Option<Toward>) {
         for &permanent in &tapped {
             assert!(self.state.tap(permanent), "selected tap payer is untapped");
         }
@@ -2217,6 +2226,7 @@ impl Game {
             self.emit(GameEvent::PermanentTapped {
                 permanent,
                 for_mana: false,
+                toward,
             });
         }
     }
@@ -2342,7 +2352,7 @@ impl Game {
                     })
             })
             .collect::<Result<Vec<_>, _>>()?;
-        self.commit_cost_taps(taps);
+        self.commit_cost_taps(taps, None);
         Ok(())
     }
 
@@ -2551,43 +2561,55 @@ impl Game {
         self.event_batch(EventBinding::None, sacrifices.chain(source_costs))
     }
 
-    /// Untapped creatures whose inclusion still leaves a payable crew or
-    /// saddle cost. Only positive power helps complete the remaining cost.
+    /// Legal physical taps for crew, saddle or teamwork, in battlefield order.
+    /// Execution checks only the selected creature's completion.
     pub(crate) fn crew_candidates(
         &self,
         player: PlayerId,
         payment: &Payment,
         owed: i64,
         selected: &[ObjectId],
+        only: Option<PermanentId>,
     ) -> Vec<(PermanentId, i64)> {
-        let Operation::Activation {
-            source: ActivationSource::Permanent(source),
-            ..
-        } = payment.operation
-        else {
-            unreachable!("a permanent's ability taps creatures for power")
+        // A permanent's ability cannot tap its own source; a spell's
+        // teamwork (CR 702.194a) has none.
+        let source = match payment.operation {
+            Operation::Activation {
+                source: ActivationSource::Permanent(source),
+                ..
+            } => Some(source),
+            _ => None,
         };
+        let teamwork = source.is_none() && payment.owes_mana();
+        let mut available = 0;
         let mut candidates: Vec<_> = self
-            .untapped_crew(player, source)
-            .filter(|(id, _)| {
-                !selected.contains(&self.state.permanents[*id].as_ref().unwrap().object)
-            })
+            .untapped_creature_powers(player, source)
+            .filter(|(id, _)| !selected.contains(&self.live_permanent(*id).object))
+            .inspect(|(_, power)| available += (*power).max(0))
+            .filter(|(id, _)| only.is_none_or(|chosen| chosen == *id))
             .collect();
-        let available: i64 = candidates.iter().map(|(_, power)| (*power).max(0)).sum();
         candidates.retain(|(_, power)| available + (*power).min(0) >= owed);
+        if teamwork {
+            self.retain_payable_teamwork_taps(
+                player,
+                payment.mana().0,
+                owed,
+                selected,
+                &mut candidates,
+            );
+        }
         candidates
     }
 
-    fn untapped_crew(
+    pub(super) fn untapped_creature_powers(
         &self,
         player: PlayerId,
-        source: PermanentId,
+        source: Option<PermanentId>,
     ) -> impl Iterator<Item = (PermanentId, i64)> + '_ {
-        self.battlefield_permanents(player)
-            .into_iter()
+        self.iter_battlefield_permanents(player)
             .filter_map(move |id| {
                 let permanent = self.state.permanents[id].as_ref()?;
-                if id == source || permanent.tapped {
+                if Some(id) == source || permanent.tapped {
                     return None;
                 }
                 let view = self.characteristics(id);
@@ -2596,7 +2618,7 @@ impl Game {
     }
 
     pub(crate) fn crew_power_available(&self, player: PlayerId, source: PermanentId) -> i64 {
-        self.untapped_crew(player, source)
+        self.untapped_creature_powers(player, Some(source))
             .map(|(_, power)| power.max(0))
             .sum()
     }
