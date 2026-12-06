@@ -765,3 +765,77 @@ fn earths_mightiest_heroes_puts_one_creature_or_any_number_with_teamwork() {
         "seven revealed cards and the spell"
     );
 }
+
+#[test]
+fn helicarrier_strike_deals_four_with_teamwork_and_two_without() {
+    use crate::support::game::clear_summoning_sickness;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Helicarrier Strike", "Hill Giant", "Gray Ogre"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    crate::support::play::attack_with(&mut s, attacker);
+    let before = s.snapshot();
+    let damage = |s: &Table| s.game().state.permanents[attacker].as_ref().unwrap().damage;
+    // Tapping the Ogre pays teamwork 2; the attacker stays in combat.
+    hand_card(&mut s, "Helicarrier Strike", "W");
+    let ogre_object = card_of(&s, ogre);
+    cast_with_teamwork(&mut s, &[attacker], &[ogre_object]);
+    resolve_top(&mut s);
+    assert!(gone(&s, attacker), "4 damage kills the 3/3");
+    s.restore(&before);
+    hand_card(&mut s, "Helicarrier Strike", "W");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == attacker),
+    );
+    resolve_top(&mut s);
+    assert_eq!(damage(&s), 2);
+}
+
+#[test]
+fn we_say_thee_nay_taxes_four_with_teamwork_and_two_without() {
+    use managym::state::player::ManaPayment;
+    let names = ["We Say Thee Nay!", "Giant Growth", "Gray Ogre"];
+    let mut s = five_color_unfunded_setup(&names);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let growth = force_new_card_in_hand(&mut s, 0, "Giant Growth");
+    s.set_player_mana_pool(0, "G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, growth);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    let before = s.snapshot();
+    let nay = force_new_card_in_hand(&mut s, 0, "We Say Thee Nay!");
+    // Three spare mana: the {2} tax is payable, the {4} tax is not.
+    s.set_player_mana_pool(0, "3U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, nay);
+    let ogre_object = card_of(&s, ogre);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre_object),
+    );
+    resolve_top(&mut s);
+    assert!(
+        !has_action(&s, |a| matches!(a, Action::PayCost { .. })),
+        "{{4}} cannot be paid from three mana: the spell is countered outright"
+    );
+    s.restore(&before);
+    s.set_player_mana_pool(0, "3U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let nay = force_new_card_in_hand(&mut s, 0, "We Say Thee Nay!");
+    cast_card(&mut s, nay);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    resolve_top(&mut s);
+    assert!(
+        has_action(&s, |a| matches!(a, Action::PayCost { .. })),
+        "{{2}} can be paid, so the controller is asked"
+    );
+}
