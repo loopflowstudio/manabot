@@ -767,8 +767,10 @@ use half the cap.
   it at the source, a friendly creature, or the opponent.
   A follow-up can aim Lightning Bolt at the opponent to trigger life loss or
   noncombat damage, or to satisfy a life-loss condition before the end step.
-  For triggers that watch another permanent enter, follow-ups can cast a
-  matching Shrine or flying creature after the source is in play.
+  For triggers that watch a spell being cast or another permanent entering,
+  follow-ups can cast a matching card after the source is in play. For
+  example, they can cast a Shrine, a legendary Elf, or a creature with
+  enough power to trigger the ability on entry.
   An Adventure supplies a cast from exile, while a return directly to the
   battlefield supplies an entry from exile. A staged Lantern of the Lost
   can move cards out of the graveyard to exercise zone-dependent abilities.

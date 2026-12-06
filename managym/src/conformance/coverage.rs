@@ -249,6 +249,7 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
             let (who, name) = match need {
                 Need::Cast(prop) => (Actor::You, prop.name()),
                 Need::TargetedCast(aim) => (Actor::You, aim.spell()),
+                Need::CharacteristicCast(name) => (Actor::You, *name),
                 Need::BurnOpponent(_) => (Actor::You, BURN_SPELL),
                 Need::LibraryEvent { who, event } => (*who, event.spell()),
                 Need::TimedCast(_) => (Actor::You, TIMED_INSTANT),
@@ -849,6 +850,7 @@ enum Need {
     NonChangelingTarget,
     Cast(CastProp),
     TargetedCast(CastAim),
+    CharacteristicCast(&'static str),
     BurnOpponent(BurnTiming),
     LibraryEvent {
         who: Actor,
@@ -1001,18 +1003,37 @@ fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Op
     }
 }
 
-fn entry_prop(front: CardDefId, predicate: &CardPredicate) -> Option<&'static str> {
+fn characteristic_prop(
+    front: CardDefId,
+    predicate: &CardPredicate,
+    fits_route: impl Fn(&PrintedCharacteristics) -> bool,
+) -> Option<&'static str> {
+    if predicate.reads_source() {
+        return None;
+    }
     let candidates: &[_] = match predicate.subtype.as_deref() {
         Some("Gate") => &[GATE_LAND],
         Some("Shrine") => &["Northern Air Temple", "Crescent Island Temple"],
+        Some("Elf") if predicate.supertype.is_some() => &["Lathril, Blade of the Elves"],
         _ if predicate.keyword == Some(Keyword::Flying) => &["Wind Drake"],
+        _ if predicate.card_type == Some(CardType::Enchantment) => &["Honor of the Pure"],
+        _ if predicate.min_power.is_some() || predicate.min_mana_value.is_some() => {
+            &["Hill Giant", "Magnigoth Sentry", "Craw Wurm"]
+        }
+        _ if predicate.card_type == Some(CardType::Creature) && !predicate.none_of.is_empty() => {
+            &["Hill Giant", "Magnigoth Sentry", "Wind Drake"]
+        }
         _ => return None,
     };
     let pack = default_content_pack();
     candidates.iter().copied().find(|name| {
-        let id = pack.definition_id(name).expect("coverage entry prop");
+        let id = pack
+            .definition_id(name)
+            .expect("coverage characteristic prop");
+        let printed = pack.definition(id).unwrap();
         id != front
-            && predicate.matches_printed_spell(pack.definition(id).unwrap(), ObjectKind::Card, None)
+            && fits_route(printed)
+            && predicate.matches_printed_spell(printed, ObjectKind::Card, None)
     })
 }
 
@@ -1463,6 +1484,17 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                     needs.push(Need::StartInHand);
                     needs.push(Need::CastChosenColor(*who));
                 }
+                TriggerCondition::Casts {
+                    who: Actor::You,
+                    predicate,
+                    nth: None,
+                    targets,
+                } if from.is_none() && targets.is_any() => {
+                    needs.extend(
+                        characteristic_prop(front, predicate, |card| card.types.is_castable())
+                            .map(Need::CharacteristicCast),
+                    );
+                }
                 TriggerCondition::Chapter { chapter } if face == front => {
                     needs.push(Need::BeforeChapter(*chapter));
                 }
@@ -1487,7 +1519,9 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                         }
                         None => needs.push(Need::PermanentEntry {
                             predicate: predicate.clone(),
-                            prop: entry_prop(front, predicate),
+                            prop: characteristic_prop(front, predicate, |card| {
+                                card.types.is_permanent()
+                            }),
                         }),
                         _ => {}
                     }
@@ -2072,6 +2106,13 @@ fn choose(
                         if caster == PlayerId(0)
                             && profile == SpellProfile::Front
                             && name == aim.spell() =>
+                    {
+                        source().is_some()
+                    }
+                    Need::CharacteristicCast(prop)
+                        if caster == PlayerId(0)
+                            && profile == SpellProfile::Front
+                            && name == prop =>
                     {
                         source().is_some()
                     }
@@ -3255,6 +3296,14 @@ mod tests {
     #[test]
     fn coverage_followups_reach_staged_programs() {
         let cards = [
+            ("hob.thranduil_the_elvenking", AbilityKind::Triggered, 0),
+            ("ori.elemental_bond", AbilityKind::Triggered, 0),
+            ("m21.garruks_uprising", AbilityKind::Triggered, 1),
+            ("vow.steelclad_spirit", AbilityKind::Triggered, 0),
+            ("vow.ascendant_packleader", AbilityKind::Triggered, 0),
+            ("vow.dawnhart_geist", AbilityKind::Triggered, 0),
+            ("vow.hallowed_haunting", AbilityKind::Triggered, 0),
+            ("eld.wildborn_preserver", AbilityKind::Triggered, 0),
             ("fra.danitha_sword_of_hope", AbilityKind::Triggered, 0),
             ("fra.danitha_spear_of_agony", AbilityKind::Triggered, 0),
             ("m20.gnarlback_rhino", AbilityKind::Triggered, 0),
