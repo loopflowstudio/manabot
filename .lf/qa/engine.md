@@ -839,7 +839,7 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   with Solstice in the graveyard (or exile after Flashback, with eight
   Mountains).
 - Viewer event redaction (`Observation::event_data`): pair seeded random games
-  on branch and merge-base release wheels (`maturin build --release` on a
+  on branch and merge-base release wheels (`uv run maturin build --release` on a
   `git archive` of the base, own `CARGO_TARGET_DIR`). Per decision compare
   `state_digest()`, `toJSON()` without `recent_events`, and the event rows;
   only the intended rows may differ. Check the waiting seat through
@@ -848,3 +848,16 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   says "chooses for Seat"). MTG-519: 800 games (random pool decks, authored
   packs) in about a minute per engine. Hot clones keep the batch; a cold
   `from_replay_json` restore starts empty.
+
+- Card capture (`managym/src/flow/card_capture.rs`, `managym/card_capture.py`):
+  a record can stop at any decision, so play random games with
+  `env.enable_card_capture()` and call `captured_cards(env)` before every step.
+  Deal both seats a deck that suspends token entries and fetches from outside:
+  Self-Reflection, Sakashima of a Thousand Faces, Gray Ogre, Orb of Dreams,
+  Authority of the Consuls, Pop Quiz and Extrapolate the Impossible with a
+  Lesson sideboard, and edit six lands onto each battlefield after the opening
+  hands (edits are refused until then, so retry). Add authored decks and TLA
+  `human_build`s for breadth. 310 games and 80,000 captures took about 100 s
+  and 105 MB on a debug build. Record some with `ScalarCapture`, stop them
+  early, and compare `walk(record, capture_cards=True).cards()` with the live
+  `card_capture_json()`.
