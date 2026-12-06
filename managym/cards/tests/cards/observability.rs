@@ -2110,7 +2110,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "beorn_adds_bear_and_keeps_trample_after_kellan_replaces_types",
         ),
         StaticAbility::PlayPermission(_) => witnessed(
-            "StaticAbility::PlayPermission", Seen::Actions("paid and free hand casts have distinct prices"), "Omniscience", "fdn", "omniscience_offers_paid_and_free_casts_with_optional_costs",
+            "StaticAbility::PlayPermission", Seen::Actions("paid and free hand casts have distinct prices"), "Omniscience", "m13", "omniscience_offers_paid_and_free_casts_with_optional_costs",
         ),
         StaticAbility::CastSpellsAsThoughFlash { .. } => witnessed(
             "StaticAbility::CastSpellsAsThoughFlash", Seen::Actions("instant timing still requires permission for the zone"), "High Fae Trickster", "fdn", "high_fae_trickster_changes_timing_after_zone_permission",
@@ -2442,7 +2442,7 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "fra",
             "countersculpt_announces_payable_additional_costs",
         ),
-        AdditionalCost::FlashSurcharge(_) => witnessed("AdditionalCost::FlashSurcharge", Seen::Actions("timing-dependent total casting cost"), "Harbinger of the Tides","fdn","harbinger_requires_its_surcharge_only_for_its_own_flash_permission"),
+        AdditionalCost::FlashSurcharge(_) => witnessed("AdditionalCost::FlashSurcharge", Seen::Actions("timing-dependent total casting cost"), "Harbinger of the Tides","ori","harbinger_requires_its_surcharge_only_for_its_own_flash_permission"),
         AdditionalCost::Kicker(_) => witnessed(
             "AdditionalCost::Kicker",
             Seen::Card(card::KICKER_COST),

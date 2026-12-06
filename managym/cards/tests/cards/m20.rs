@@ -507,3 +507,23 @@ fn angel_of_vitality_moves_elenda_across_each_life_threshold() {
         assert!(view.keywords.has(Keyword::Menace));
     }
 }
+
+/// Colossus Hammer gives the equipped creature +10/+10 and removes flying,
+/// both ending when the Hammer is destroyed.
+#[test]
+fn colossus_hammer_grows_the_creature_and_takes_its_flying_until_it_leaves() {
+    use crate::support::{inspect::keywords, play::equip_hammer};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Colossus Hammer", "Wind Drake"]);
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+    assert!(keywords(&s, drake).has(Keyword::Flying));
+    equip_hammer(&mut s, hammer, drake);
+    assert_eq!(s.game().characteristics(drake).pt(), (12, 12));
+    assert!(!keywords(&s, drake).has(Keyword::Flying));
+    let card = crate::support::inspect::card_of(&s, hammer);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(drake).pt(), (2, 2));
+    assert!(keywords(&s, drake).has(Keyword::Flying));
+}

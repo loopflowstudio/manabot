@@ -1,6 +1,8 @@
 //! Streets of New Capenna triggers through the public decision interface.
+use crate::support::game::Scenario;
 use crate::support::game::{five_color_setup, move_card};
 use crate::support::inspect::{card_of, keywords, observed};
+use crate::support::play::stack_departures;
 use crate::support::play::{cast, command, resolve_until_priority, settle};
 use managym::agent::action::Action;
 use managym::agent::observation::Observation;
@@ -270,4 +272,70 @@ fn witness_protection_removes_the_enchantment_trigger_it_would_cause() {
         let view = s.game().characteristics(drake);
         assert_eq!(view.pt(), if protect { (1, 1) } else { (2, 2) });
     }
+}
+
+#[test]
+fn fake_your_own_death_returns_the_owners_card_gives_the_treasure_and_ends_with_the_appearance() {
+    use crate::support::{
+        game::enter_battlefield,
+        inspect::{permanent_of, tapped, zone_of},
+        play::{cast, command},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::game_object::Target,
+    };
+    let mut s = five_color_setup(&["Fake Your Own Death", "Gray Ogre", "Agent of Treachery"]);
+    let root = s.snapshot();
+
+    // A stolen creature returns tapped to its owner; the trigger's controller
+    // gets the Treasure.
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_battlefield(&mut s, "Agent of Treachery");
+    if s.action_space().kind != ActionSpaceKind::ChooseTarget {
+        s.pass_priority();
+    }
+    command(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == ogre),
+    );
+    settle(&mut s);
+    let controller = |s: &Scenario, id: managym::state::game_object::PermanentId| {
+        s.game().state.permanents[id].as_ref().unwrap().controller
+    };
+    assert_eq!(controller(&s, ogre), PlayerId(0));
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Fake Your Own Death");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
+    move_card(&mut s, card, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    settle(&mut s);
+    let returned = permanent_of(&s, card).unwrap();
+    assert_eq!(controller(&s, returned), PlayerId(1));
+    assert!(tapped(&s, returned));
+    assert_eq!(s.game().characteristics(returned).pt(), (2, 2));
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    // The grant belonged to the departed appearance.
+    move_card(&mut s, card, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+
+    // A dying token cannot return, but still makes Treasure.
+    s.restore(&root);
+    let token = s
+        .game_mut()
+        .create_token("token.flying_spirit", PlayerId(0))
+        .unwrap();
+    let token_object = card_of(&s, token);
+    cast(&mut s, "Fake Your Own Death");
+    assert!(s.choose_target(Target::Permanent(token)));
+    settle(&mut s);
+    s.game_mut().move_object(token_object, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Spirit Token").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }

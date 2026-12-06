@@ -1189,3 +1189,11 @@ pub fn cast_profile(s: &mut Scenario, object: ObjectId, profile: SpellProfile) {
     );
     s.step_action(i);
 }
+
+/// Flush real zone-move triggers from a constructed position before passing.
+pub fn stack_departures(s: &mut Scenario) {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !s.game().state.pending_triggers.is_empty() {
+        s.pass_priority();
+    }
+}

@@ -294,3 +294,23 @@ fn vizier_cannot_cast_or_play_a_land_creature_from_the_top() {
         ));
     }
 }
+
+/// Anointed Procession doubles tokens created under its controller's control
+/// and leaves the opponent's token creation alone.
+#[test]
+fn anointed_procession_doubles_only_its_controllers_tokens() {
+    use crate::support::play::play_and_settle;
+    for (owner, goblins) in [(0, 4), (1, 2)] {
+        let mut s = five_color_setup(&["Anointed Procession", "Dragon Fodder"]);
+        s.force_permanent_on_battlefield(owner, "Anointed Procession");
+        play_and_settle(&mut s, "Dragon Fodder");
+        crate::assert_creature_tokens(
+            &s,
+            "Goblin",
+            goblins,
+            (1, 1),
+            &[managym::state::mana::Color::Red],
+            &[],
+        );
+    }
+}

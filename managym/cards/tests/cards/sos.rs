@@ -989,3 +989,189 @@ fn copying_a_prepare_spell_preserves_its_rules_identity() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
 }
+
+fn prepared_copy(s: &Scenario, name: &str) -> Option<ObjectId> {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))
+        .iter()
+        .copied()
+        .find(|id| s.game().state[*id].name == name)
+}
+
+/// Cast `copy`, aim it at `target` when it takes one, and resolve it.
+fn cast_copy(s: &mut Scenario, copy: ObjectId, target: Option<Target>) {
+    assert!(castable(s, copy));
+    cast_card(s, copy);
+    // A lone legal target is chosen for the caster.
+    if let Some(target) = target {
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(target), "{:?}", s.action_space());
+        }
+    }
+    settle(s);
+}
+
+#[test]
+fn encouraging_aviator_prepares_on_attack_and_jump_grants_flying() {
+    use crate::support::{game::clear_summoning_sickness, inspect::keywords, play::attack_with};
+    let mut s = response_priority_setup(&["Encouraging Aviator", "Gray Ogre"]);
+    let aviator = s.force_permanent_on_battlefield(0, "Encouraging Aviator");
+    clear_summoning_sickness(&mut s, aviator);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(keywords(&s, aviator).has(Keyword::Flying));
+    assert!(!is_prepared(&s, aviator));
+    assert!(prepared_copy(&s, "Jump").is_none());
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, aviator);
+    settle(&mut s);
+    assert!(is_prepared(&s, aviator));
+    let jump = prepared_copy(&s, "Jump").expect("attacking prepares Jump");
+    assert!(!keywords(&s, ogre).has(Keyword::Flying));
+    s.set_player_mana_pool(0, "U");
+    cast_copy(&mut s, jump, Some(Target::Permanent(ogre)));
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+    assert!(!is_prepared(&s, aviator));
+    assert!(prepared_copy(&s, "Jump").is_none());
+}
+
+#[test]
+fn scathing_shadelock_prepares_each_first_main_and_venomous_words_pumps_deathtouch() {
+    use crate::support::{
+        inspect::{keywords, pt_modifications},
+        play::settle,
+    };
+    let mut s = response_priority_setup(&["Scathing Shadelock", "Gray Ogre"]);
+    let shadelock = s.force_permanent_on_battlefield(0, "Scathing Shadelock");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!is_prepared(&s, shadelock));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(
+        !is_prepared(&s, shadelock),
+        "the opponent's main phase is not ours"
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    assert!(is_prepared(&s, shadelock));
+    let words = prepared_copy(&s, "Venomous Words").expect("first main prepares it");
+    s.set_player_mana_pool(0, "B");
+    cast_copy(&mut s, words, Some(Target::Permanent(ogre)));
+    assert_eq!(pt_modifications(&s, ogre), (2, 0));
+    assert!(keywords(&s, ogre).has(Keyword::Deathtouch));
+    assert!(!is_prepared(&s, shadelock));
+}
+
+#[test]
+fn tam_prepares_on_landfall_only_and_deep_sight_draws_and_gains_life() {
+    use crate::support::{inspect::hand, play::enter_and_settle};
+    let mut s = response_priority_setup(&["Tam, Observant Sequencer", "Gray Ogre"]);
+    let tam = s.force_permanent_on_battlefield(0, "Tam, Observant Sequencer");
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert!(!is_prepared(&s, tam), "a nonland entering is not landfall");
+    enter_and_settle(&mut s, "Forest");
+    assert!(is_prepared(&s, tam));
+    let sight = prepared_copy(&s, "Deep Sight").expect("landfall prepares Deep Sight");
+    let (cards, life) = (hand(&s, 0).len(), s.life(0));
+    cast_copy(&mut s, sight, None);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+    s.assert_life(0, life + 1);
+    assert!(!is_prepared(&s, tam));
+}
+
+#[test]
+fn abigale_prepares_on_a_creature_spell_and_heroic_stanza_adds_a_counter() {
+    use crate::support::{inspect::counters_of, play::play_and_settle};
+    use managym::state::permanent::CounterKind;
+    let mut s = response_priority_setup(&["Abigale, Poet Laureate", "Gray Ogre"]);
+    let abigale = s.force_permanent_on_battlefield(0, "Abigale, Poet Laureate");
+    assert!(!is_prepared(&s, abigale));
+    let cast = play_and_settle(&mut s, "Gray Ogre");
+    let ogre = crate::support::inspect::permanent_of(&s, cast).expect("the creature resolved");
+    assert!(is_prepared(&s, abigale));
+    let stanza = prepared_copy(&s, "Heroic Stanza").expect("casting a creature prepares it");
+    cast_copy(&mut s, stanza, Some(Target::Permanent(ogre)));
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert!(!is_prepared(&s, abigale));
+}
+
+#[test]
+fn emeritus_of_abundance_enters_prepared_and_reprepares_only_with_eight_lands() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_lands, plant_in_graveyard},
+        inspect::hand,
+        play::attack_with,
+    };
+    let mut s = response_priority_setup(&["Emeritus of Abundance", "Gray Ogre"]);
+    let emeritus = enter_battlefield(&mut s, "Emeritus of Abundance");
+    settle(&mut s);
+    clear_summoning_sickness(&mut s, emeritus);
+    assert!(is_prepared(&s, emeritus));
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let regrowth = prepared_copy(&s, "Regrowth").expect("enters prepared");
+    cast_copy(&mut s, regrowth, Some(Target::GraveyardCard(ogre)));
+    assert_eq!(hand(&s, 0).len(), 1);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    assert!(!is_prepared(&s, emeritus));
+
+    let mut many = s.clone();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, emeritus);
+    settle(&mut s);
+    assert!(!is_prepared(&s, emeritus), "fewer than eight lands");
+
+    force_lands(&mut many, 0, "Forest", 7);
+    many.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut many, emeritus);
+    settle(&mut many);
+    assert!(is_prepared(&many, emeritus), "eight lands re-prepare it");
+}
+
+#[test]
+fn emeritus_of_conflict_prepares_on_the_third_spell_and_bolts() {
+    use crate::support::play::cast;
+    let mut s = response_priority_setup(&["Emeritus of Conflict", "Gray Ogre"]);
+    let emeritus = s.force_permanent_on_battlefield(0, "Emeritus of Conflict");
+    for spells in 1..=3 {
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert_eq!(is_prepared(&s, emeritus), spells == 3, "spell {spells}");
+    }
+    let bolt = prepared_copy(&s, "Lightning Bolt").expect("third spell prepares it");
+    cast_copy(&mut s, bolt, Some(Target::Player(PlayerId(1))));
+    s.assert_life(1, 17);
+    assert!(!is_prepared(&s, emeritus));
+}
+
+#[test]
+fn emeritus_of_truce_prepares_only_when_outnumbered_and_swords_exiles() {
+    use crate::support::play::enter_until_target;
+    let mut s = response_priority_setup(&["Emeritus of Truce", "Gray Ogre"]);
+    let mut even = s.clone();
+    let foes: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"))
+        .collect();
+    let before = s.zone_size(0, ZoneType::Battlefield);
+    enter_until_target(&mut s, "Emeritus of Truce");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Battlefield, before + 2);
+    let truce = s.battlefield_permanents_named(0, "Emeritus of Truce")[0];
+    assert!(
+        is_prepared(&s, truce),
+        "three opposing creatures outnumber two"
+    );
+    let swords = prepared_copy(&s, "Swords to Plowshares").expect("prepared");
+    let doomed = card_of(&s, foes[0]);
+    cast_copy(&mut s, swords, Some(Target::Permanent(foes[0])));
+    assert_eq!(zone_of(&s, doomed), Some(ZoneType::Exile));
+    s.assert_life(1, 22);
+    assert!(!is_prepared(&s, truce));
+
+    enter_until_target(&mut even, "Emeritus of Truce");
+    assert!(even.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut even);
+    let truce = even.battlefield_permanents_named(0, "Emeritus of Truce")[0];
+    assert!(!is_prepared(&even, truce), "no opposing creatures");
+    assert!(prepared_copy(&even, "Swords to Plowshares").is_none());
+}
