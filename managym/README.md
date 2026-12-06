@@ -373,10 +373,11 @@ descriptions, once-each-turn uses and departed spell copies.
 
 Mode and target choices, changes of target, and resolution all check
 source-relative restrictions. A power bound reads the live source's
-effective power or its last battlefield power after departure. “Another”
-excludes both graveyard arrivals of a departed melded source until each
-changes zones again. Illegal slots remain positional, and zero optional
-targets still resolve.
+effective power or its last battlefield power after departure. On a
+departure-following trigger (CR 400.7e, f), “another” also excludes a
+departed source's immediate graveyard arrival—including both halves of a
+melded source—until each changes zones again. Illegal slots remain
+positional, and zero optional targets still resolve.
 A predicate for a creature that entered this turn reads that exact
 battlefield appearance. A creature that leaves and returns can qualify as
 the new appearance. Gallia and Mabel can target a qualifying creature
@@ -1723,10 +1724,16 @@ status (CR 608.2h), and a creature that becomes legendary later does not. The
 damaged player's `combat_damage_sources` shows each source's definition (none
 face down) and legendary status then; v11 writes one `combat_damage_source`
 fact per entry on that player's row.
-Arcanis uses `ObjectSelector::ExactSource` to return the battlefield object
-that activated its ability. A zone change ends that identity. Avatar Destiny
-uses `ObjectSelector::This` to return the Aura from the graveyard after the
-enchanted creature dies.
+Both Arcanis and Avatar Destiny use `ObjectSelector::This`. The engine derives
+at trigger firing whether an occurrence follows a departed battlefield source
+into its immediate graveyard or exile arrival (CR 400.7e, f; see
+[Source identity](../docs/engine.md#source-identity)): Arcanis's activated
+ability stays bound to the live battlefield permanent (so a zone change or
+phasing out ends that identity), Avatar Destiny's Aura `Dies` trigger follows
+the Aura into its graveyard arrival, and Cemetery Desecrator's compound
+`AnyOf([ETB, Dies])` trigger follows only on its `Dies` occurrence. Cost and
+same-resolution moves use `Paid`, `Moved`, or `Remembered`, not `This`
+(CR 400.7j).
 An effect on the enchanted or equipped permanent uses `ObjectSelector::Attached`.
 It reads the attachment at resolution. If the source left in response, its last
 known attachment identifies the exact permanent it last enchanted or equipped.
