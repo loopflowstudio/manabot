@@ -24,6 +24,7 @@ const DURATIONS: Record<string, string> = {
   UntilYourNextTurn: 'until your next turn',
   WhileYouControlSource: 'while its source is controlled',
   WhileSourceOnBattlefield: 'while its source remains on the battlefield',
+  WhileAffectedHasCounter: 'while it has the counter',
 };
 
 export function effectLabel(effect: ContinuousEffect): string {

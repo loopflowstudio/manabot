@@ -562,6 +562,9 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "LifeTotalCantChange": "life total can't change",
         "Hexproof": "has hexproof",
         "ProtectionFromEverything": "protection from everything",
+        "ProtectionFromOpponents": "protection from opponents",
+        "DoubleDamageReceived": "damage it would be dealt is doubled",
+        "LoseLandTypes": "loses all land types",
         "PhasedOut": "phased out (treated as though it doesn't exist)",
         "Control": "controlled by the effect’s controller",
         "ControlChanged": f"control changed from seat {(effect.amount or 0) + 1}",
@@ -1406,6 +1409,7 @@ class _Renderer:
             "UntilSourceCastFromExile": "until its source card is cast from exile: ",
             "ControllersNextUntapStep": "through its controller's next untap step: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
+            "WhileAffectedHasCounter": "while it has the counter: ",
         }.get(effect.duration, "")
         source = (
             f" (from {self.definition(effect.source_registry_key)})"
