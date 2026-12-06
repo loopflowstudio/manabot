@@ -161,6 +161,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
         | StaticAbility::EntersTapped { .. }
+        | StaticAbility::EntersUntapped { .. }
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::TriggeredGrant(_)

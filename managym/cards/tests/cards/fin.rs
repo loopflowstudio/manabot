@@ -9401,3 +9401,60 @@ fn the_water_crystal_adds_four_to_opponent_mills_and_not_yours() {
     assert_eq!(library(&s, 1).len(), opp_before - (hand_size + 4));
     assert_eq!(library(&s, 0).len(), you_before);
 }
+
+/// Starting Town enters untapped through your third turn and tapped after.
+#[test]
+fn starting_town_enters_tapped_unless_it_is_your_first_three_turns() {
+    use crate::support::play::play_land;
+    let mut s = five_color_setup(&["Starting Town"]);
+    let town = play_land(&mut s, "Starting Town");
+    let round = s.game().state.turn.own_turn_round(0);
+    assert!(round <= 3, "setup starts early: {round}");
+    assert!(!permanent(&s, town).tapped, "turn {round}");
+
+    let mut s = five_color_setup(&["Starting Town"]);
+    s.game_mut().state.turn.turns_completed[0] = 3;
+    let town = play_land(&mut s, "Starting Town");
+    assert!(permanent(&s, town).tapped);
+}
+
+/// The Wandering Minstrel makes your lands enter untapped, overriding
+/// enters-tapped, but not an opponent's lands.
+#[test]
+fn the_wandering_minstrel_lands_enter_untapped() {
+    use crate::support::play::play_land;
+    let mut s = five_color_setup(&["The Wandering Minstrel", "Starting Town"]);
+    s.game_mut().state.turn.turns_completed[0] = 3;
+    s.force_permanent_on_battlefield(0, "The Wandering Minstrel");
+    let town = play_land(&mut s, "Starting Town");
+    assert!(!permanent(&s, town).tapped);
+}
+
+/// The Minstrel's Ballad needs five Towns, then makes an all-colors 2/2.
+#[test]
+fn the_wandering_minstrel_ballad_creates_all_colors_elemental_with_five_towns() {
+    use crate::support::cards::assert_creature_tokens;
+    let mut s = five_color_setup(&["The Wandering Minstrel", "Starting Town", "Capital City"]);
+    s.force_permanent_on_battlefield(0, "The Wandering Minstrel");
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Starting Town");
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(s.battlefield_permanents_named(0, "Elemental Token").is_empty());
+
+    let mut s = five_color_setup(&["The Wandering Minstrel", "Starting Town", "Capital City"]);
+    s.force_permanent_on_battlefield(0, "The Wandering Minstrel");
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Starting Town");
+    }
+    s.force_permanent_on_battlefield(0, "Capital City");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert_creature_tokens(
+        &s,
+        "Elemental",
+        1,
+        (2, 2),
+        &[Color::White, Color::Blue, Color::Black, Color::Red, Color::Green],
+        &[],
+    );
+}

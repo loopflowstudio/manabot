@@ -14,7 +14,7 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
-        CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind,
+        CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind, EntryUnless,
         Keyword, Keywords, ManaAbility, MeldResultDefinition, PrintedCharacteristics,
         EntryScope, Restriction, ReplacementEffect, SacrificeCost, StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction,
         StaticScope, TransformAction,
@@ -119,6 +119,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         the_earth_crystal(),
         the_wind_crystal(),
         the_water_crystal(),
+        the_wandering_minstrel(),
+        starting_town(),
         summoners_grimoire(),
         white_mages_staff(),
         sages_nouliths(),
@@ -7206,4 +7208,70 @@ fn the_water_crystal() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn starting_town() -> CardDefinition {
+    typed_card(
+        "fin.starting_town",
+        "fc7d1912-7e27-49ef-bd98-375d975a42b0",
+        [CardType::Land],
+        PrintedCharacteristics {
+            name: "Starting Town".into(),
+            subtypes: subtypes(&["Town"]),
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
+                EntryUnless::Condition(Condition::at_least(
+                    3,
+                    EffectValue::player(PlayerSelector::You, PlayerQuantity::TurnsTaken),
+                )),
+            )],
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::parse("C"),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Life(1)],
+                effects: vec![Effect::any_color_mana()],
+                ..Default::default()
+            }],
+            text_box: "This land enters tapped unless it's your first, second, or third turn of the game.\n{T}: Add {C}.\n{T}, Pay 1 life: Add one mana of any color.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_wandering_minstrel() -> CardDefinition {
+    let towns = ObjectSelector::each_you_control(CardPredicate::subtype("Town")).count();
+    typed_card(
+        "fin.the_wandering_minstrel",
+        "77bc419d-ff69-4e7c-afe6-faca383a5ed7",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "The Wandering Minstrel".into(),
+            mana_cost: Some(ManaCost::parse("{G}{U}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Human", "Bard"]),
+            power: Some(1),
+            toughness: Some(3),
+            statics: vec![StaticAbility::EntersUntapped {
+                predicate: CardPredicate::card_type(CardType::Land),
+            }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: Some(Condition::at_least(towns.clone(), 5)),
+                program: vec![Effect::create_tokens("token.all_colors_elemental", 1)].into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}{W}{U}{B}{R}{G}"),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_other_you_control(CardPredicate::creature()),
+                    Modification::ModifyPt {
+                        power: towns.clone(),
+                        toughness: towns,
+                    },
+                )],
+                ..Default::default()
+            }],
+            text_box: "Lands you control enter untapped.\nThe Minstrel's Ballad \u{2014} At the beginning of combat on your turn, if you control five or more Towns, create a 2/2 Elemental creature token that's all colors.\n{3}{W}{U}{B}{R}{G}: Other creatures you control get +X/+X until end of turn, where X is the number of Towns you control.".into(),
+            ..Default::default()
+        },
+    )
 }

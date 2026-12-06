@@ -995,7 +995,7 @@ impl ReadSet {
             } => self.state.life = true,
             EffectValue::TurnHistory { .. }
             | EffectValue::Player {
-                quantity: PlayerQuantity::CreaturesAttackedThisTurn,
+                quantity: PlayerQuantity::CreaturesAttackedThisTurn | PlayerQuantity::TurnsTaken,
                 ..
             } => self.state.history = true,
             _ => {}

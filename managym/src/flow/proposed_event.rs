@@ -3284,6 +3284,16 @@ impl Game {
                 ));
             }
         });
+        let mut untapped = false;
+        self.for_each_functioning_static(None, |source, ability| {
+            if let StaticAbility::EntersUntapped { predicate } = ability {
+                untapped |= source.controller == entering_controller
+                    && entering.matches(predicate, source.object);
+            }
+        });
+        if untapped {
+            entries.retain(|candidate| candidate.effect != ReplacementEffect::EntersTapped);
+        }
         entries
     }
 

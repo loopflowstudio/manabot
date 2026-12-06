@@ -1792,6 +1792,9 @@ pub enum PlayerQuantity {
     LifeTotal,
     StartingLife,
     CardsInHand,
+    /// Turns this player has begun, including the current one ("your first,
+    /// second, or third turn of the game").
+    TurnsTaken,
     /// Distinct creatures this player declared as attackers this turn (CR 508.1, 508.4).
     CreaturesAttackedThisTurn,
 }

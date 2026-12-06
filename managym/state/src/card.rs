@@ -2028,6 +2028,10 @@ pub enum StaticAbility {
         under: EntersUnder,
         predicate: CardPredicate,
     },
+    /// "[predicate] permanents you control enter untapped" (CR 614.1c):
+    /// Wandering Minstrel's lands. Entering under its controller, a matching
+    /// permanent skips every enters-tapped replacement.
+    EntersUntapped { predicate: CardPredicate },
     /// "As long as this has [threshold], [predicate] lands are [subtype]"
     /// (CR 305.7): they lose all other land types and abilities and have
     /// that basic land type's mana ability.
@@ -2108,7 +2112,7 @@ impl StaticAbility {
     pub fn coverage_rating(&self) -> AbilityRating {
         use crate::effect::Modification;
         match self {
-            Self::EntersTapped { .. } | Self::Protection(_) => AbilityRating::Application,
+            Self::EntersTapped { .. } | Self::EntersUntapped { .. } | Self::Protection(_) => AbilityRating::Application,
             Self::AttachedHas(_)
             | Self::GrantsAnyColorManaAbility(_)
             | Self::HasActivatedAbilitiesOf { .. }

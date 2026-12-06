@@ -154,6 +154,7 @@ impl BoardArithmeticProfile {
             | AttackTax { .. }
             | SuppressEntersTriggers(_)
             | EntersTapped { .. }
+            | EntersUntapped { .. }
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
