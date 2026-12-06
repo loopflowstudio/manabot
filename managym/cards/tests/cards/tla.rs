@@ -18651,6 +18651,36 @@ fn cr_724_5a_discard_cost_uses_the_controlled_players_hand() {
 }
 
 #[test]
+fn secret_of_bloodbending_waits_through_a_skipped_combat() {
+    let mut s = five_color_setup(&["Secret of Bloodbending", "Empty City Ruse", "Gray Ogre"]);
+    cast_bloodbending(&mut s, 0, false);
+    s.set_player_mana_pool(0, "W");
+    cast(&mut s, "Empty City Ruse");
+    target_opponent(&mut s);
+    settle(&mut s);
+
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let next_turn = s.game().state.turn.turn_number + 1;
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    assert_eq!(s.game().state.turn.turn_number, next_turn);
+    assert_eq!(s.game().state.turn.history[1].combat_phases, 0);
+    assert_eq!(s.game().decision_controller(PlayerId(1)), PlayerId(1));
+    assert_eq!(s.game().state.turn.player_controls.len(), 1);
+    assert!(!s.game().state.turn.player_controls[0].active);
+
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    assert_eq!(s.game().state.turn.turn_number, next_turn + 2);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    choose(&mut s, |a| {
+        matches!(a, Action::DeclareAttacker { player: PlayerId(1), permanent, attack: Some(_) }
+            if *permanent == ogre)
+    });
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    assert_eq!(s.game().decision_controller(PlayerId(1)), PlayerId(1));
+    assert!(s.game().state.turn.player_controls.is_empty());
+}
+
+#[test]
 fn secret_of_bloodbending_controls_only_the_next_combat_in_either_seat() {
     for caster in [0, 1] {
         let victim = 1 - caster;
