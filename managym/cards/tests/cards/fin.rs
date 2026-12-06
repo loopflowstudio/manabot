@@ -9139,6 +9139,28 @@ fn summoners_grimoire_puts_a_nonenchantment_creature_in_untapped_and_not_attacki
     assert!(!permanent(&s, ogre).attacking);
 }
 
+/// Summoner's Grimoire: an enchantment creature card (a Summon Saga) put in by
+/// the attack trigger enters tapped and attacking.
+#[test]
+fn summoners_grimoire_puts_an_enchantment_creature_in_tapped_and_attacking() {
+    use crate::support::game::force_new_card_in_hand;
+    let mut s = five_color_setup(&["Summoner's Grimoire", "Summon: Brynhildr"]);
+    enter_and_settle(&mut s, "Summoner's Grimoire");
+    let hero = s.battlefield_permanents_named(0, "Hero Token")[0];
+    clear_summoning_sickness(&mut s, hero);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    let summon = force_new_card_in_hand(&mut s, 0, "Summon: Brynhildr");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.declare_attack();
+    s.pass_priority();
+    s.pass_priority();
+    crate::support::play::select_card(&mut s, summon);
+    settle(&mut s);
+    let summon = permanent_of(&s, summon).expect("put onto the battlefield");
+    assert!(permanent(&s, summon).tapped);
+    assert!(permanent(&s, summon).attacking);
+}
+
 /// Paladin's Arms grants ward {1}: an opponent's spell aimed at the equipped
 /// Hero is countered unless that player pays {1}.
 #[test]
