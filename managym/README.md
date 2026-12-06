@@ -752,8 +752,7 @@ have resolved.
   (one below the earliest missing chapter, or before the final chapter when
   only a transforming back face is wanted), `+1/+1` or other counters, life
   total, non-Changeling or typed permanents and tokens, sacrifice fodder,
-  blockers, planeswalkers, meld partner, or floating mana for wanted mana
-  abilities.
+  blockers, planeswalkers or a meld partner.
 - **Graveyard.** The card can activate abilities, trigger from the graveyard
   (such as playing a land for graveyard landfall), or take a legal cast route
   such as Disturb or Flashback, including routes to a transformed back face.
@@ -762,6 +761,12 @@ have resolved.
   or entering spells are staged from the unresolved abilities' needs, and inset
   spells (`Omen` and `Adventure`) are exercised without front-face abilities
   crowding them out.
+
+Follow-ups for wanted mana abilities let both seats use mana abilities at
+priority without a pending payment. Mana sources with an `as it enters`
+choice start in hand so the choice happens through normal play. If a wanted
+static grants mana to an opposing permanent, the selector can use that grant
+when the opponent has priority.
 
 Any ability still unresolved after the shared follow-ups gets a solo attempt
 staged solely from that ability's needs, using a seed derived from the card key

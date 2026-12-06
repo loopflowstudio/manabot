@@ -21,6 +21,7 @@ use crate::{
         ability_coverage::{
             has_spell_program, keyword_trigger_slots, AbilityCounts, AbilityKind, CoverageKey,
         },
+        decision::Decision,
         game::{ActivationSource, Game, PendingChoice},
         payment::CostComponent,
         state_edit::{CardDestination, GameStateEdit},
@@ -34,15 +35,16 @@ use crate::{
             TriggerCondition, TriggerSubject, TurnCount,
         },
         card::{
-            AbilityRating, ActivationZone, CardDefId, InsetSpell, Keyword, LoyaltyCost,
-            SpellProfile, StaticAbility,
+            AbilityRating, ActivationZone, CardDefId, EntryChoiceKind, InsetSpell, Keyword,
+            LoyaltyCost, ReplacementEffect, SpellProfile, StaticAbility,
         },
         effect::Modification,
         game_object::{ObjectId, PlayerId, Target},
+        mana::Color,
         permanent::CounterKind,
         permission::PlayScope,
         player::PlayerConfig,
-        predicate::CardPredicate,
+        predicate::{CardPredicate, SourceRelation},
         zone::ZoneType,
     },
 };
@@ -223,11 +225,13 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
     hand.extend(support(&SUPPORT_SPELLS));
     if let Some((_, wanted)) = followup {
         for need in wanted.values().flat_map(|needs| *needs) {
-            if let Need::Cast(prop) = need {
-                let name = prop.name();
-                if !hand.contains(&name) {
-                    hand.extend(support(&[name]));
-                }
+            let name = match need {
+                Need::Cast(prop) => prop.name(),
+                Need::CastChosenColor(who) if !who.is_opponent() => FRIENDLY_TARGET_SPELL,
+                _ => continue,
+            };
+            if !hand.contains(&name) {
+                hand.extend(support(&[name]));
             }
         }
     }
@@ -377,6 +381,11 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         decks: vec![player, opponent],
         edits,
         post_counters,
+        mana_floats: followup.is_some_and(|(_, wanted)| {
+            wanted
+                .values()
+                .any(|needs| needs.contains(&Need::FloatMana))
+        }),
     }
 }
 
@@ -525,16 +534,92 @@ enum Need {
     BeforeChapter(u8),
     StartingLife(i32),
     MeldPartner(&'static str),
+    FloatMana,
+    CastChosenColor(Actor),
 }
 
 type Exercise<'a> = BTreeMap<CoverageKey, &'a [Need]>;
 
+fn static_grants_mana(ability: &StaticAbility) -> bool {
+    match ability {
+        StaticAbility::AttachedHas(ability) => ability.is_mana_ability(),
+        StaticAbility::GrantsAnyColorManaAbility(_) | StaticAbility::SetsLandType(_) => true,
+        StaticAbility::Continuous(effect) => {
+            effect.modifications.iter().any(|change| match change {
+                Modification::GrantActivated(ability) => ability.is_mana_ability(),
+                Modification::GrantStatic(ability) => static_grants_mana(ability),
+                _ => false,
+            })
+        }
+        _ => false,
+    }
+}
+
+fn threshold_need(condition: &Condition) -> Option<Need> {
+    let Condition::Compare { left, op, right } = condition else {
+        return None;
+    };
+    let EffectValue::Fixed(minimum) = **right else {
+        return None;
+    };
+    let minimum = match op {
+        CompareOp::Ge | CompareOp::Eq => minimum,
+        CompareOp::Gt => minimum.saturating_add(1),
+        _ => return None,
+    };
+    match left.as_ref() {
+        EffectValue::Player {
+            who: PlayerSelector::You,
+            quantity: PlayerQuantity::LifeTotal,
+        } => {
+            // The first upkeep can follow an opposing combat.
+            let life = if minimum > 20 && *op != CompareOp::Eq {
+                minimum.saturating_add(10)
+            } else {
+                minimum
+            };
+            Some(Need::StartingLife(life))
+        }
+        EffectValue::Property {
+            of,
+            property: ObjectProperty::Counters(kind),
+            ..
+        } if **of == ObjectSelector::This => Some(Need::CounterAtLeast(*kind, minimum)),
+        _ => None,
+    }
+}
+
 fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
     let pack = default_content_pack();
     let CoverageKey(face, kind, index) = key;
+    let printed = pack.definition(face).unwrap();
     let mut needs = Vec::new();
+    let floats = match kind {
+        AbilityKind::Mana | AbilityKind::TriggeredMana => true,
+        AbilityKind::Activated => printed.activated_abilities[index].is_mana_ability(),
+        AbilityKind::Static => static_grants_mana(&printed.statics[index]),
+        _ => false,
+    };
+    if floats {
+        needs.push(Need::FloatMana);
+        if face == front
+            && printed
+                .replacement_effects
+                .iter()
+                .any(|effect| matches!(effect, ReplacementEffect::AsEntersChoose { .. }))
+        {
+            needs.push(Need::StartInHand);
+        }
+    }
+    if face == front && kind == AbilityKind::Static {
+        if let StaticAbility::SetsLandType(set) = &printed.statics[index] {
+            visit_condition(&set.condition, &mut |condition| {
+                needs.extend(threshold_need(condition));
+            });
+        }
+    }
     if face == front && kind == AbilityKind::Activated {
-        let ability = &pack.definition(front).unwrap().activated_abilities[index];
+        let ability = &printed.activated_abilities[index];
         if let Some(LoyaltyCost::Fixed(cost)) = ability.loyalty_cost() {
             if cost < 0 {
                 needs.push(Need::CounterAtLeast(
@@ -651,6 +736,22 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 Need::TappedBlockers,
             );
             match event {
+                TriggerCondition::Casts { who, predicate, .. }
+                    if face == front
+                        && predicate.source_relation == Some(SourceRelation::ChosenColor)
+                        && printed.replacement_effects.iter().any(|effect| {
+                            matches!(
+                                effect,
+                                ReplacementEffect::AsEntersChoose {
+                                    kind: EntryChoiceKind::Color,
+                                    ..
+                                }
+                            )
+                        }) =>
+                {
+                    needs.push(Need::StartInHand);
+                    needs.push(Need::CastChosenColor(*who));
+                }
                 TriggerCondition::Chapter { chapter } if face == front => {
                     needs.push(Need::BeforeChapter(*chapter));
                 }
@@ -704,39 +805,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                             needs.push(Need::MeldPartner(name));
                         }
                     }
-                    Condition::Compare { left, op, right } => {
-                        let EffectValue::Fixed(minimum) = **right else {
-                            return;
-                        };
-                        let minimum = match op {
-                            CompareOp::Ge | CompareOp::Eq => minimum,
-                            CompareOp::Gt => minimum.saturating_add(1),
-                            _ => return,
-                        };
-                        match left.as_ref() {
-                            EffectValue::Player {
-                                who: PlayerSelector::You,
-                                quantity: PlayerQuantity::LifeTotal,
-                            } => {
-                                // The first upkeep can follow an opposing combat.
-                                let life = if minimum > 20 && *op != CompareOp::Eq {
-                                    minimum.saturating_add(10)
-                                } else {
-                                    minimum
-                                };
-                                needs.push(Need::StartingLife(life));
-                            }
-                            EffectValue::Property {
-                                of,
-                                property: ObjectProperty::Counters(kind),
-                                ..
-                            } if **of == ObjectSelector::This => {
-                                needs.push(Need::CounterAtLeast(*kind, minimum));
-                            }
-                            _ => {}
-                        }
-                    }
-                    _ => {}
+                    _ => needs.extend(threshold_need(condition)),
                 }
             });
         }
@@ -964,8 +1033,36 @@ fn choose(
             .is_some_and(|(back, _)| active().any(|key| key.0 == back));
     let wants_fodder =
         followup == Some(ZoneType::Battlefield) && priority && player && needs(Need::Fodder);
+    // A tapped source or summoning-sick creature may need another untap.
+    // Keep the targeted props, but save steps on unrelated spells and combat.
+    let wants_mana = followup.is_some() && needs(Need::FloatMana);
+    // Giant Growth is green and available to the opponent, or staged in hand
+    // when the ability can trigger from the card owner's cast.
+    let wants_chosen_color =
+        followup.is_some() && active_needs().any(|need| matches!(need, Need::CastChosenColor(_)));
+    let choose_entry_color = player
+        && wants_chosen_color
+        && game
+            .state
+            .suspended_decision
+            .as_ref()
+            .is_some_and(|suspended| {
+                matches!(&suspended.decision, Decision::ChooseEntryValue { question, .. }
+                if question.kind == EntryChoiceKind::Color && question.object.is_some_and(is_card))
+            });
+    let cast_chosen_color = wants_chosen_color
+        && space.player.is_some_and(|caster| {
+            active_needs().any(|need| {
+                matches!(need, Need::CastChosenColor(who)
+            if who.includes(PlayerId(0), caster))
+            })
+        });
     let wants_opposing_target = followup.is_some() && !player && needs(Need::OpposingTarget);
     let wants_opposing_cast = followup.is_some() && !player && needs(Need::OpposingCast);
+    let granted_mana = |key: CoverageKey| {
+        key.1 == AbilityKind::Static && wants(key) && wanted[&key].contains(&Need::FloatMana)
+    };
+    let wants_opposing_mana = !player && followup.is_some() && active().any(granted_mana);
     let protect_source =
         followup.is_some() && !player && !wants_opposing_target && !needs(Need::ExposeSource);
     let sacrifice_source = followup == Some(ZoneType::Battlefield)
@@ -1015,7 +1112,20 @@ fn choose(
         if player && (!inset || !wants_main_face) && game.coverage_offer_matches(action, wants) {
             return 8;
         }
+        if wants_opposing_mana
+            && matches!(action, Action::ActivateAbility { .. })
+            && game.coverage_offer_matches(action, granted_mana)
+        {
+            return 8;
+        }
         match *action {
+            Action::ChooseMode { mode, .. }
+                if choose_entry_color && Color::COLORS.get(mode) == Some(&Color::Green) => 5,
+            Action::CastSpell { object, .. }
+                if cast_chosen_color && game.state[object].name == FRIENDLY_TARGET_SPELL =>
+            {
+                if on_board.is_some() { 5 } else { -1 }
+            }
             Action::TapForMana { permanent, .. } if player && wants_bonus_mana => {
                 let view = game.characteristics(permanent);
                 i32::from(view.types.is_land() && view.types.is_creature()) * 3
@@ -1039,7 +1149,7 @@ fn choose(
             Action::CastSpell { object, .. }
                 if player && SUPPORT_SPELLS.contains(&game.state[object].name.as_str()) =>
             {
-                if on_board.is_some() || followup == Some(ZoneType::Graveyard) {
+                if !wants_mana && (on_board.is_some() || followup == Some(ZoneType::Graveyard)) {
                     3
                 } else {
                     -1
@@ -1058,7 +1168,7 @@ fn choose(
                 }
             }
             Action::CastSpell { .. }
-                if !player && followup == Some(ZoneType::Battlefield)
+                if !player && (followup == Some(ZoneType::Battlefield) || wants_mana)
                     && protect_source && !wants_opposing_cast => -1,
             Action::CastSpell { .. }
                 if wants_opposing_cast && on_board.is_none() => -1,
@@ -1165,8 +1275,11 @@ fn choose(
             } if !player && (raid || (combat && combat_source == Some(attacker))) => -1,
             Action::DeclareAttacker { attack: Some(_), .. }
             | Action::DeclareBlocker { attacker: Some(_), .. }
-                if followup == Some(ZoneType::Battlefield) && !combat && !defending => -1,
-            Action::PassPriority { .. } if followup == Some(ZoneType::Battlefield) => 1,
+                if (followup == Some(ZoneType::Battlefield) || wants_mana)
+                    && !combat && !defending => -1,
+            Action::PassPriority { player }
+                if followup == Some(ZoneType::Battlefield)
+                    || !game.mana_float_mode(player).is_off() => 1,
             _ => 0,
         }
     };
@@ -1716,6 +1829,16 @@ mod tests {
             ("Edgar's Awakening", false, Triggered, 0, Hand),
             ("Stormchaser Drake", false, Triggered, 0, Battlefield),
             ("Courier Bat", false, Triggered, 0, Hand),
+            ("Freya Crescent", false, Activated, 0, Battlefield),
+            ("Capital City", false, Activated, 0, Battlefield),
+            ("Gideon's Memorial", false, Activated, 0, Battlefield),
+            ("Heraldic Banner", false, Activated, 0, Hand),
+            ("Crossroads Village", false, Activated, 0, Hand),
+            ("Quirion Elves", false, Activated, 1, Hand),
+            ("Paradise Plume", false, Triggered, 0, Hand),
+            ("Honest Work", false, Static, 1, Hand),
+            ("Imprisoned in the Moon", false, Static, 0, Hand),
+            ("Zhao, the Moon Slayer", false, Static, 1, Battlefield),
         ] {
             let id = pack.definition_id(card).unwrap();
             let face = if is_back {
