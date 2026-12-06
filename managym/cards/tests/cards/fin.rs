@@ -9447,6 +9447,335 @@ fn hades_graveyard_casts_still_pay_costs_and_follow_timing() {
     assert!(!can_cast(&s, ogre), "creature timing still applies");
 }
 
+/// Ultima's own resolution runs to the end: the stack it empties discards the
+/// death triggers it caused, and the turn passes (CR 725.1).
+#[test]
+fn ultima_discards_its_death_triggers_and_still_ends_the_turn() {
+    let mut s = five_color_setup(&["Ultima", "Dwarven Castle Guard", "Gray Ogre"]);
+    let guard = s.force_permanent_on_battlefield(0, "Dwarven Castle Guard");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let (guard, ogre) = (card_of(&s, guard), card_of(&s, ogre));
+    let turn = s.game().state.turn.turn_number;
+    let ultima = cast(&mut s, "Ultima");
+    spend_colorless(&mut s);
+    let ultima = now(&s, ultima);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, guard), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ultima), Some(ZoneType::Exile), "exiled itself");
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.battlefield_permanents_named(0, "Hero Token").is_empty());
+    settle(&mut s);
+    assert_eq!(s.game().state.turn.turn_number, turn + 1);
+    assert_eq!(s.active_player(), 1);
+}
+
+/// Finality counters exile any permanent that would die, however many it has
+/// and whatever abilities it keeps; leaving to another zone is unaffected.
+#[test]
+fn finality_counters_exile_any_dying_permanent_once_and_only_from_dying() {
+    let mut s = five_color_setup(&["Ultima", "Gray Ogre", "Sol Ring", "Whirlwing Stormbrood"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let flyer = s.force_permanent_on_battlefield(1, "Whirlwing Stormbrood");
+    let plains = s.force_permanent_on_battlefield(0, "Plains");
+    assert!(keywords(&s, flyer).has(Keyword::Flying));
+    set_counters(&mut s, ogre, CounterKind::Finality, 2);
+    set_counters(&mut s, ring, CounterKind::Finality, 1);
+    set_counters(&mut s, flyer, CounterKind::Finality, 1);
+    let plains = card_of(&s, plains);
+    s.game_mut().state[plains]
+        .statics
+        .push(managym::state::card::StaticAbility::continuous(
+            managym::state::card::StaticScope::all(CardPredicate::creature()),
+            None,
+            vec![Modification::LoseAllAbilities],
+        ));
+    assert!(!keywords(&s, flyer).has(Keyword::Flying), "no abilities");
+    assert_eq!(counters_of(&s, flyer, CounterKind::Finality), 1);
+    let cards = [ogre, ring, flyer].map(|id| card_of(&s, id));
+    cast(&mut s, "Ultima");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    for card in cards {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    let mut s = five_color_setup(&["Unsummon", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::Finality, 1);
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand), "not dying");
+}
+
+/// Cargo Ship's mana pays for abilities of any artifact source, wherever the
+/// artifact is activated from.
+#[test]
+fn cargo_ship_mana_pays_abilities_of_artifact_cards_in_any_zone() {
+    use managym::state::{
+        card::{CardType, CardTypes},
+        mana::SpendingObject,
+    };
+    let mut s = five_color_unfunded_setup(&["Cargo Ship"]);
+    let ship = s.force_permanent_on_battlefield(0, "Cargo Ship");
+    let restriction = restriction_of_tapped(&mut s, ship);
+    let source = |type_| SpendingObject::new([], false, &CardTypes::new([type_]));
+    for zone in [ZoneType::Hand, ZoneType::Graveyard, ZoneType::Battlefield] {
+        let activate = |type_| SpendingContext::Activate {
+            zone,
+            source: source(type_),
+            equip: false,
+        };
+        assert!(
+            restriction.allows(&activate(CardType::Artifact)),
+            "{zone:?}"
+        );
+        assert!(
+            !restriction.allows(&activate(CardType::Creature)),
+            "{zone:?}"
+        );
+    }
+}
+
+/// The extra combat follows the end of combat directly; no main phase is added.
+#[test]
+fn balthier_and_fran_extra_combat_follows_the_end_of_combat_directly() {
+    let (mut s, balthier) = balthier_board(&[]);
+    let ship = vehicle(&mut s);
+    crew_with(&mut s, ship, &[balthier]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ship);
+    s.set_player_mana_pool(0, "1RG");
+    assert_eq!(answer_payments(&mut s, true), 1);
+    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.current_step(), StepKind::BeginningOfCombat);
+    assert_eq!(s.active_player(), 0);
+}
+
+/// Mode one's replacement exiles a creature that dies this turn for any
+/// reason, not only from the damage.
+#[test]
+fn suplex_exiles_a_creature_that_is_destroyed_later_this_turn() {
+    let mut s = five_color_setup(&["Suplex", "Craw Wurm", "Fumigate"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let wurm_card = card_of(&s, wurm);
+    cast_mode(&mut s, "Suplex", 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[wurm].is_some(), "3 damage on 6/4");
+    cast(&mut s, "Fumigate");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Exile));
+}
+
+/// Joshua's discard is optional and the draw counts what was discarded.
+#[test]
+fn joshua_discarding_nothing_draws_nothing() {
+    let mut s = five_color_setup(&["Joshua, Phoenix's Dominant", "Gray Ogre"]);
+    let joshua = force_new_card_in_hand(&mut s, 0, "Joshua, Phoenix's Dominant");
+    let held = [0, 1].map(|_| force_new_card_in_hand(&mut s, 0, "Gray Ogre"));
+    s.set_player_mana_pool(0, "RWW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, joshua);
+    spend_colorless(&mut s);
+    let before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    command(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    for card in held {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Hand));
+    }
+    assert_eq!(hand(&s, 0).len(), before);
+}
+
+/// Vivi's first ability is a mana ability: it uses no stack object.
+#[test]
+fn vivi_ornitier_mana_ability_never_uses_the_stack() {
+    let (mut s, vivi) = vivi_with_power(2);
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    activate(&mut s, vivi, 0);
+    choose_mode(&mut s, 0);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+}
+
+/// Vincent counts power as the creature last existed on the battlefield.
+#[test]
+fn vincent_uses_the_last_known_power_of_the_creature_an_opponent_loses() {
+    let mut s = five_color_setup(&["Vincent Valentine", "Gray Ogre"]);
+    let vincent = s.force_permanent_on_battlefield(0, "Vincent Valentine");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, theirs, CounterKind::PlusOnePlusOne, 3);
+    let theirs = card_of(&s, theirs);
+    move_and_settle(&mut s, theirs, ZoneType::Graveyard);
+    assert_eq!(counters_of(&s, vincent, CounterKind::PlusOnePlusOne), 5);
+}
+
+/// Serah's reduction takes only generic mana from a legendary creature spell.
+#[test]
+fn serah_reduces_only_the_generic_mana_of_a_legendary_creature_spell() {
+    let mut s = five_color_setup(&["Serah Farron", "Vincent Valentine"]);
+    s.force_permanent_on_battlefield(0, "Serah Farron");
+    s.advance_to_active_step(0, StepKind::Main);
+    let vincent = move_to_hand(&mut s, "Vincent Valentine");
+    s.set_player_mana_pool(0, "B");
+    assert!(!castable(&mut s, vincent), "colored mana stays");
+    s.set_player_mana_pool(0, "BB");
+    assert!(castable(&mut s, vincent));
+    cast_card(&mut s, vincent);
+    assert_eq!(top_spell(&s).spent.total(), 2, "{{2}}{{B}}{{B}} less two");
+    assert_eq!(
+        s.game().state[top_spell(&s).object]
+            .mana_value_cost()
+            .map(|cost| cost.mana_value),
+        Some(4),
+        "mana value ignores the reduction"
+    );
+}
+
+/// PuPu UFO's land drop is not a land play, and its Town count is taken as
+/// the ability resolves.
+#[test]
+fn pupu_ufo_drop_is_no_land_play_and_counts_towns_on_resolution() {
+    use crate::support::{
+        game::move_from_library,
+        play::{pass_until, select_card},
+    };
+    let mut s = five_color_setup(&["PuPu UFO", "Capital City", "Treno, Dark City"]);
+    let ufo = ready(&mut s, 0, "PuPu UFO");
+    let city = move_from_library(&mut s, 0, "Capital City", ZoneType::Hand);
+    s.game_mut().state.turn.lands_played = 1;
+    activate(&mut s, ufo, 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, city);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Capital City").len(), 1);
+    assert_eq!(s.game().state.turn.lands_played, 1, "no extra land play");
+
+    s.force_permanent_on_battlefield(0, "Treno, Dark City");
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    activate(&mut s, ufo, 1);
+    spend_colorless(&mut s);
+    s.force_permanent_on_battlefield(0, "Treno, Dark City");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ufo).pt(), (3, 4), "three Towns");
+}
+
+/// The Food Ignis makes is an artifact token that gains 3 life when cooked.
+#[test]
+fn ignis_food_is_an_artifact_token_that_gains_three_life() {
+    let mut s = five_color_setup(&["Ignis Scientia", "Gray Ogre"]);
+    let ignis = ready(&mut s, 0, "Ignis Scientia");
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    activate(&mut s, ignis, 0);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let food = s.battlefield_permanents_named(0, "Food Token")[0];
+    assert!(s.game().characteristics(food).types.is_artifact());
+    assert!(is_token(&s, food));
+    let life = s.life(0);
+    activate(&mut s, food, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), life + 3);
+    assert!(s.game().state.permanents[food].is_none(), "sacrificed");
+}
+
+/// Blitzball's draw ability checks the combat hit, not who controls the
+/// legendary creature now.
+#[test]
+fn blitzball_ignores_who_controls_the_legendary_creature_afterwards() {
+    let mut s = five_color_setup(&["Blitzball", "Freya Crescent", "Lightning Bolt"]);
+    let ball = s.force_permanent_on_battlefield(0, "Blitzball");
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    let freya = ready(&mut s, 0, "Freya Crescent");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, freya);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    cast_test_instant(
+        &mut s,
+        1,
+        TargetSpec::creature(),
+        Target::Permanent(freya),
+        |what| Effect::GainControl {
+            player: managym::state::ability::PlayerSelector::You,
+            what,
+            duration: EffectDuration::EndOfTurn,
+        },
+    );
+    assert_eq!(permanent(&s, freya).controller, PlayerId(1));
+    pass_to_player(&mut s, 0);
+    assert!(offers_ability(&mut s, ball, 1));
+}
+
+/// A delayed "next end step" trigger made in Y'shtola's first end step fires
+/// in the additional one, which brings no cleanup: damage stays marked until
+/// the turn's real cleanup step.
+#[test]
+fn yshtola_additional_end_step_runs_delayed_triggers_and_keeps_damage() {
+    use crate::support::play::bolt;
+    let mut s = five_color_setup(&[
+        "Y'shtola Rhul",
+        "The Fire Crystal",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Y'shtola Rhul");
+    let crystal = s.force_permanent_on_battlefield(0, "The Fire Crystal");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let blinked = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(s.choose_target(Target::Permanent(blinked)));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    s.allow_priority_floats();
+    assert_eq!(end_steps(&s), (1, 1));
+
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    activate(&mut s, crystal, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+    bolt(&mut s, wurm);
+    assert_eq!(permanent(&s, wurm).damage, 3);
+
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(end_steps(&s), (2, 0), "the additional end step");
+    let original = permanent_of(&s, card_of(&s, ogre)).unwrap();
+    while s.action_space().kind != ActionSpaceKind::Priority
+        || !s.game().state.stack_objects.is_empty()
+    {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(original)));
+        } else {
+            settle(&mut s);
+        }
+    }
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Gray Ogre").len(),
+        1,
+        "the delayed trigger fired in the additional end step"
+    );
+    assert_eq!(permanent(&s, wurm).damage, 3, "no cleanup yet");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(permanent(&s, wurm).damage, 0);
+}
+
 fn ultimecia_end_step(graveyard_cards: usize) -> Scenario {
     let mut s = five_color_setup(&["Ultimecia, Time Sorceress"]);
     s.force_permanent_on_battlefield(0, "Ultimecia, Time Sorceress");
