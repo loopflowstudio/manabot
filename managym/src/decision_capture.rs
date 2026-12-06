@@ -152,13 +152,24 @@ impl Game {
                 "source": reference(&event.source), "target": reference(&event.target)})
             })
             .collect();
-        for copy in agent
+        for (permanent, copy) in agent
             .agent_permanents
             .iter()
             .chain(&agent.opponent_permanents)
-            .filter_map(|permanent| permanent.copy.as_ref())
+            .filter_map(|permanent| permanent.copy.as_ref().map(|copy| (permanent, copy)))
         {
             ids.extend(u32::try_from(copy.registry_key).ok());
+            // A public transforming token can copy either face. Its copy root
+            // need not name the other face, and there's no backing card.
+            if permanent.is_token && permanent.back_face_up.is_some() {
+                let faces = permanent
+                    .object_id
+                    .and_then(|id| live_by_alias.get(&id))
+                    .and_then(|&id| self.state[id].form_faces());
+                if let Some(faces) = faces {
+                    ids.extend([&faces.front, &faces.back].map(|(id, _)| id.0));
+                }
+            }
             ids.extend(
                 copy.exceptions
                     .iter()
