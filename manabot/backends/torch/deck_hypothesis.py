@@ -223,6 +223,23 @@ class CardTables:
     format_vec: Tensor | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class DrawLossSplit:
+    """Per-deck loss contributions, in nats before normalization by draw counts."""
+
+    basic: np.ndarray
+    nonbasic: np.ndarray
+
+
+@dataclass(frozen=True, slots=True)
+class OrderedDeckScores:
+    rb_nll: np.ndarray
+    iwae_nll: np.ndarray
+    iwae_draws: DrawLossSplit
+    order_kl: np.ndarray
+    first_draw: DrawLossSplit
+
+
 class OpponentDeckHypothesizer(nn.Module):
     """Order-agnostic sequential opponent deck hypothesizer implementing `DeckHypothesisModel`."""
 
@@ -835,6 +852,62 @@ class OpponentDeckHypothesizer(nn.Module):
 
         Both values (divided by `R`) upper-bound exact multiset ordered-draw NLL.
         """
+        rb, iwae, _ = self._ordered_deck_scores(
+            known,
+            residual,
+            capacities,
+            gameplay=gameplay,
+            perms=perms,
+            seed=seed,
+            drop_mask=drop_mask,
+            member=member,
+            disable_archetype_feedback=disable_archetype_feedback,
+            split=False,
+        )
+        return rb, iwae
+
+    @torch.inference_mode()
+    def ordered_deck_scores(
+        self,
+        known: np.ndarray,
+        residual: np.ndarray,
+        capacities: np.ndarray,
+        *,
+        perms: int = 8,
+        seed: int = 0,
+        member: int | None = None,
+        disable_archetype_feedback: bool = False,
+    ) -> OrderedDeckScores:
+        """Score both bounds and split the IWAE and first-draw losses on the same orders."""
+        _, _, scores = self._ordered_deck_scores(
+            known,
+            residual,
+            capacities,
+            gameplay=None,
+            perms=perms,
+            seed=seed,
+            drop_mask=None,
+            member=member,
+            disable_archetype_feedback=disable_archetype_feedback,
+            split=True,
+        )
+        assert scores is not None
+        return scores
+
+    def _ordered_deck_scores(
+        self,
+        known: np.ndarray,
+        residual: np.ndarray,
+        capacities: np.ndarray,
+        *,
+        gameplay: Sequence[DeckGameplayContext | None] | None,
+        perms: int,
+        seed: int,
+        drop_mask: Tensor | None,
+        member: int | None,
+        disable_archetype_feedback: bool,
+        split: bool,
+    ) -> tuple[np.ndarray, np.ndarray, OrderedDeckScores | None]:
         idx = self.member_index(member)
         if perms < 1:
             raise ValueError("perms must be positive")
@@ -845,6 +918,8 @@ class OpponentDeckHypothesizer(nn.Module):
             n = len(known)
             rb_out = np.zeros(n, dtype=np.float64)
             iwae_out = np.zeros(n, dtype=np.float64)
+            parts = np.zeros((5, n), dtype=np.float64) if split else None
+            basic = self.is_basic.bool() if split else None
             sizes = residual.sum(axis=1).astype(np.int64)
 
             chunk = 64
@@ -893,6 +968,9 @@ class OpponentDeckHypothesizer(nn.Module):
                 perm_logp = torch.zeros(bp, device=device, dtype=torch.float32)
                 rb_loss = torch.zeros(bp, device=device, dtype=torch.float32)
                 row_ar = torch.arange(bp, device=device)
+                if basic is not None:
+                    basic_loss = torch.zeros_like(perm_logp)
+                    nonbasic_loss = torch.zeros_like(perm_logp)
 
                 for t in range(max_r):
                     rem_t = unseen_t.sum(dim=-1)
@@ -918,6 +996,18 @@ class OpponentDeckHypothesizer(nn.Module):
                     next_c = seq_t[:, t].clamp_min(0)
                     step_lp = log_probs[row_ar, next_c]
                     perm_logp = perm_logp + torch.where(active, step_lp, 0.0)
+                    if basic is not None and parts is not None:
+                        next_basic = basic[next_c]
+                        basic_loss -= torch.where(active & next_basic, step_lp, 0.0)
+                        nonbasic_loss -= torch.where(active & ~next_basic, step_lp, 0.0)
+                        if t == 0:
+                            # All orders start at the same reveal with the real R
+                            # slots left. Average over physical next copies exactly.
+                            ce = -(target[::perms] * safe_lp[::perms])
+                            parts[3, start:stop] = ce[:, basic].sum(dim=1).cpu().numpy()
+                            parts[4, start:stop] = (
+                                ce[:, ~basic].sum(dim=1).cpu().numpy()
+                            )
 
                     inc = torch.zeros_like(samp_t)
                     inc[row_ar[active], next_c[active]] = 1.0
@@ -933,6 +1023,21 @@ class OpponentDeckHypothesizer(nn.Module):
                 iwae_out[start:stop] = -(
                     torch.logsumexp(lp_b, dim=1) - math.log(perms)
                 ).numpy()
+                if basic is not None and parts is not None:
+                    # IWAE = E_q[-log p(order)] + KL(q || uniform), with q
+                    # proportional to the likelihood of each sampled order.
+                    weights = lp_b.softmax(dim=1)
+                    for i, loss in enumerate((basic_loss, nonbasic_loss)):
+                        order_nll = loss.cpu().double().view(b, perms)
+                        parts[i, start:stop] = (
+                            (weights * order_nll.masked_fill(weights == 0, 0.0))
+                            .sum(dim=1)
+                            .numpy()
+                        )
+                    parts[2, start:stop] = (
+                        math.log(perms)
+                        + torch.special.xlogy(weights, weights).sum(dim=1)
+                    ).numpy()
 
             if self.member_mask is not None:
                 mask = arrays.to_numpy(self.member_mask[idx])
@@ -940,7 +1045,20 @@ class OpponentDeckHypothesizer(nn.Module):
                     axis=1
                 )
                 rb_out[invalid] = iwae_out[invalid] = np.inf
-            return rb_out, iwae_out
+                if parts is not None:
+                    parts[:, invalid] = np.nan
+            scores = (
+                OrderedDeckScores(
+                    rb_out,
+                    iwae_out,
+                    DrawLossSplit(*parts[:2]),
+                    parts[2],
+                    DrawLossSplit(*parts[3:]),
+                )
+                if parts is not None
+                else None
+            )
+            return rb_out, iwae_out, scores
 
 
 @torch.inference_mode()

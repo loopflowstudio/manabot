@@ -1,40 +1,22 @@
 # Cross-set format × archetype deck belief (`E0`)
 
-Does adding a cross-set archetype readout (`color` profile, unconstrained
-`prototypes`, or factored `color × macro`) to a multi-member
-`OpponentDeckHypothesizer` improve zero-shot held-out deck prediction on an
-unseen Limited set (`FDN + VOW + FRA → TLA`, plus the three leave-one-set-out
-rotations) over a per-set-prior multi-member control (`format`), and can
-factored `color × macro` (`b2`) match unconstrained `prototypes` (`b1`) while
-separating color from macro-strategy? Each arm is scored by conservative
-multi-permutation IWAE `nats/draw` (`perms=8`, `seed=0`) at reveal counts
-`K ∈ {0, 4, 8, 12, 16, 20, 28}` on sequestered held-out pools of the unseen
-target set (`TLA`: 873 pools; rotated targets `FDN` 1,655, `VOW` 1,070, `FRA`
-573) and on in-distribution held-out splits, reporting paired pool-bootstrap
-95% CIs of each archetype arm against `format`, the share of the
-`format → target-native` gap closed, and partial-deck archetype diagnostics
-(set-NMI, effective prototype count `exp(H)`, cross-set summary correlation,
-and color/macro $R^2$ by `K`), alongside `flat` (pooled prior), `Uniform`,
-`Full-Corpus EM (64)`, and `target-native` references on identical reveal
-shuffles. We expect `format` to remove `flat`'s pooled-prior collapse on unseen
-sets, expect `b1` and `b2` to improve on `format` at partial-deck reveals
-without hurting in-distribution NLL, and hope `b2` matches `b1` closely enough
-to supply clean color × macro coordinates for downstream curriculum cells; flat
-or worse held-out NLL versus `format`, or prototypes collapsing onto set
-identity, would weigh against the readout in this offline regime (with no
-preset pass/fail threshold—the decision is made from the completed tables).
-The strongest confounds are that `format` introduces per-member priors and the
-self-describing format vector together (confounding prior normalization with
-format conditioning in `format` vs `flat`), `E0` trains offline on 17Lands
-trophy decks (`trajectory_fraction=0.0`) without live closed-decklist gameplay
-context, and `DeckStats` summarizes pips, card types, and mana curve while
-omitting card-role categories (removal, tricks, card draw, ramp) and
-set-specific mechanics. The declared cost cap is **USD 3.00** total across two
-bundled 1-slot `--rent colab-g4-s8` Etude jobs (`e0-tla` `max_usd=$1.50` /
-`max_hours=2.0`, `e0-rotate` `max_usd=$1.50` / `max_hours=2.5`, `workers=1`,
-`threads=1`).
+Does an archetype readout improve deck prediction on an unseen Limited set
+over the per-set-prior `format` control, and can factored color × macro
+(`b2`) match unconstrained prototypes (`b1`)? The primary fold is
+FDN + VOW + FRA → TLA. On the 873 final TLA pools, at
+`K ∈ {0, 4, 8, 12, 16, 20, 28}`, compare paired IWAE nats per draw
+(eight sampled orders) and per remaining nonbasic, with pool-bootstrap
+intervals and separate deltas for four optimizer seeds. Expect B1 and B2 to
+improve by around 0.01 nats per nonbasic versus `format` when pooled over
+reveals, with B2 minus B1 near 0.00. No improvement over `format`, or a gain
+confined to basics, would weigh against cross-set archetype transfer. The main
+confounds are that the per-set prior and format vector change together in
+`format` versus `flat`, and the offline inputs are uniform reveals of trophy
+decks rather than decisions from live closed-decklist games. The bundled
+1-slot `colab-g4-s8` jobs are capped at **USD 3.00** total
+(`e0-tla` USD 1.50 / 2.0 hours, `e0-rotate` USD 1.50 / 2.5 hours).
 
-> **Status:** Pre-run protocol committed before scoring. Remote `e0-tla` and
+> **Status:** Pre-run protocol committed before frozen-corpus scoring. Remote `e0-tla` and
 > `e0-rotate` GPU runs are pending; tables and the `experiments/ledger.tsv`
 > entry will be filled in once those runs complete.
 
@@ -42,12 +24,13 @@ bundled 1-slot `--rent colab-g4-s8` Etude jobs (`e0-tla` `max_usd=$1.50` /
 
 All union arms share the four-set `Limited.of_boosters(["fdn", "vow", "fra", "tla"])`
 card axis (`1,180` unique cards, `0` missing catalog programs) and train on the
-three non-target sets with matched hyperparameters (`2` seeds `0, 1`,
+three non-target sets with matched hyperparameters (four seeds `0, 1, 2, 3`,
 `steps=4000`, `batch_size=128`, `prefixes_per_row=2`, `trajectory_fraction=0.0`,
 `balance_members=True`, `CosineAnnealingLR(lr=1e-3 → 1e-4)`,
 `card_dropout=0.15`). All format-conditioned arms also use
 `member_dropout=0.2` at train time to practice the same semantic-only
-prediction path used on unseen sets.
+prediction path used on unseen sets. The pooled and native references do not
+have a member to drop.
 
 | Arm | Display name | Role | Configuration |
 |---|---|---|---|
@@ -56,9 +39,12 @@ prediction path used on unseen sets.
 | `color` | Color profile | Treatment | `format` + `ArchetypeSettings(color=True)` |
 | `b1` | Prototypes | Treatment | `format` + `ArchetypeSettings(prototypes=16)` |
 | `b2` | Color × macro | Treatment | `format` + `ArchetypeSettings(color=True, prototypes=8)` |
+| `aux-only` | Linear profile readout | Control | Same auxiliary targets, without archetype codes or feedback |
+| `b1-residual`, `b2-residual` | Residual only | Control | Same architecture with both auxiliary weights zero |
+| `b1-feedback-off`, `b2-feedback-off` | Feedback off | Control | Score the original fitted weights with the readout residual disabled |
 | `Uniform` | Uniform | Floor | Format-uniform legal deck completion on target set |
 | `EM (64)` | Full-Corpus EM (64) | Reference | 64-component mixture fitted on the target set's train split |
-| `target-native` | Target native | Ceiling | Single-set `OpponentDeckHypothesizer` trained on the target set's train split |
+| `target-native` | Target native | Reference | Single-set `OpponentDeckHypothesizer` fit on target training pools, excluding TLA dev in the TLA fold |
 
 `flat` is a reference rather than the control: its pooled prior
 `(seen_copies + α·sem_freq_p) / (seen_total + α)` spreads an unseen set's cards
@@ -80,47 +66,59 @@ and `0` format issues (`41,720` decks total):
 | `FRA` | `experiments/data/fra/pools-v1/corpus.json` | 5,158 | 573 | 295 |
 | `TLA` | `experiments/data/mtg409/pools-v2/corpus.json` | 7,859 | 873 | 347 |
 
+## Scoring protocol
+
+- Reserve 10% of each source set's original train split by the shared
+  deterministic validation rule. For TLA development, reserve a fixed 900
+  unused TLA train pools by salted pool ID. The TLA native fit also excludes
+  that development slice. Save every fit at step 2000 and score it on source
+  validation where its card file permits. For the TLA fold, also score the
+  target development slice. Keep all original held-out deck rows out of
+  training, centering, and midpoint scoring.
+- Once all fits in a fold reach step 4000, reload their final checkpoints and
+  score target and in-distribution held-out splits on identical reveals and
+  sampled orders. The TLA fold alone compares `flat` and adds Uniform and a
+  full target-train EM (64) reference. Each other fold retains fixed
+  `format`, `b1`, `b2`, and `target-native`.
+- The learned IWAE score decomposes into basic and nonbasic contributions
+  under the likelihood-weighted orders plus the KL of those weights to
+  uniform. Only the three contributions together recover the aggregate.
+  First-draw CE uses the actual remaining deck size and weights each possible
+  first copy by its residual frequency. The exact-density references report
+  aggregate ordered loss only.
+- Read B2 minus color by true guild (the top two positive pips, with WUBRG
+  ties) on the TLA fold. For B1 and B2 report set-NMI beside equally sized
+  k-means codes on true profiles, usage and per-row entropy, and source versus
+  target prototype-summary correlation. Compare revealed-only pip and macro
+  R² against prefix profiles shrunk with eight source-mean pseudo-reveals.
+  Read the per-seed paired deltas alongside pool intervals, which do not
+  capture seed variance. Report the share of the gap from `format` to native
+  closed when that gap is positive.
+
 ## Running
 
-Local CPU smoke run (64 decks/set deterministic fixture, 20 steps, 16 held-out
-decks; expected `< 60 s`, `~0.6–1.0 GiB` peak RSS):
+Local CPU smoke uses 48 original train and 16 held-out synthetic decks per
+set, with steps 10 and 20 in place of 2000 and 4000. It exercises the
+comparison and checkpoint paths. It does not measure archetype quality or
+predict whether the full jobs fit their rental windows.
 
 ```sh
 uv run --extra artifacts python -m experiments.cross_set_deck_belief --smoke
 ```
 
-Example smoke output layout:
-
-```text
-Held-out TLA IWAE nats/draw (K = 0, 4, 8, 12, 16, 20, 28; pooled)
-Arm              K=0     K=4     K=8    K=12    K=16    K=20    K=28  Pooled  Delta vs format [95% CI]
-Uniform          ...     ...     ...     ...     ...     ...     ...     ...
-EM (64)          ...     ...     ...     ...     ...     ...     ...     ...
-target-native    ...     ...     ...     ...     ...     ...     ...     ...
-flat             ...     ...     ...     ...     ...     ...     ...     ...
-format           ...     ...     ...     ...     ...     ...     ...     ...
-color            ...     ...     ...     ...     ...     ...     ...     ...  ... [..., ...]
-b1               ...     ...     ...     ...     ...     ...     ...     ...  ... [..., ...]
-b2               ...     ...     ...     ...     ...     ...     ...     ...  ... [..., ...]
-
-Archetype readout diagnostics (held-out TLA, partial-deck R^2 by K, set-NMI, exp(H), cross-set r)
-...
-```
-
-Remote Etude execution (post-merge, 1-slot tuck-in on a packed `colab-g4-s8`
-host; `threads=1`, `workers=1`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`):
+The two Etude jobs run their optimizer seeds serially inside one allocation
+each (`workers=1`, `threads=1`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`).
+The post-merge launch uses a 1-slot tuck-in on an already packed
+`colab-g4-s8` host.
 
 ```sh
 uv run etude launch experiments/cross_set_deck_belief.py --revision <COMMIT> \
   --rent colab-g4-s8 --max-usd 3.00
 ```
 
-- `e0-tla`: runs `flat`, `format`, `color`, `b1`, `b2`, and `tla-native` across
-  seeds `0, 1` (`max_hours=2.0`, `max_usd=$1.50`).
-- `e0-rotate`: runs the three remaining leave-one-set-out targets (`fdn`, `vow`,
-  `fra`) for `flat`, the top two arms, and each target's native ceiling across
-  seeds `0, 1` (`max_hours=2.5`, `max_usd=$1.50`).
-
-Raw score tables will be published under `experiments/data/cross_set_deck_belief/`
-via `uv run --extra artifacts python -m manabot.data publish` and summarized
-here once `e0-tla` and `e0-rotate` finish.
+Etude retains each milestone checkpoint and writes paired per-pool matrices
+under `out/<target>/{dev,held-out}/`. The `eval/score_rows`,
+`eval/paired_deltas`, and `eval/archetype_diagnostics` tables retain the
+readouts by fold and seed. Publish completed evidence through
+`uv run --extra artifacts python -m manabot.data publish` and record the
+launcher cost once the bounded jobs finish.

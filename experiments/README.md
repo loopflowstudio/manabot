@@ -58,7 +58,7 @@ has not been run, so typing the command again launches what is new.
 | [batched_baseline](batched_baseline.py) | one GPU recipe ([size and batching study](reports/longer-learning-017.md)) | `batched_baseline` | — | self-play performance and learning curves |
 | [belief](belief.py) | a job that starts from another run | `policy`, then `sampler` from its final checkpoint once state shows it finished ([guide](../docs/training.md#a-recipe-that-starts-from-another-run)) | — | self-play curves and sampler metrics |
 | [deck_belief](deck_belief.py) | closed-decklist deck-completion arms on TLA trophy pools | `uniform`, `trajectory`, `mix` (scratch encoder) and `uniform-frozen` (frozen w64 encoder), three seeds each on local CPU | [report](reports/deck_belief.md) | — |
-| [cross_set_deck_belief](cross_set_deck_belief.py) | zero-shot cross-set format × archetype deck belief across FDN, VOW, FRA, and TLA | `e0-tla` (5 arms + `tla-native`, 2 seeds) and `e0-rotate` (3 leave-one-set-out rotations, 2 seeds), bundled for 1-slot `colab-g4-s8` | [report](reports/cross_set_deck_belief.md) | `deck_belief/loss`, held-out `eval/held_out_nats`, and archetype readout diagnostics |
+| [cross_set_deck_belief](cross_set_deck_belief.py) | zero-shot cross-set format × archetype deck belief across FDN, VOW, FRA, and TLA | `e0-tla` (primary fold and controls) and `e0-rotate` (three fixed leave-one-set-out folds), four seeds per fit comparison, bundled for 1-slot `colab-g4-s8` | [report](reports/cross_set_deck_belief.md) | held-out IWAE, paired score tables, and archetype readout diagnostics |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
@@ -115,11 +115,14 @@ uv run etude launch experiments/cross_set_deck_belief.py --revision <COMMIT> --r
 
 - `--smoke` runs the union arms and their controls (linear auxiliary labels,
   residual-only fits, and same-checkpoint feedback-off scores) plus
-  `tla-native` and `Uniform`/`EM (64)`. It fits for 20 steps on a deterministic
-  64-deck/set CPU fixture and prints the `arm × K` IWAE table with paired
-  pool-bootstrap deltas and revealed-only archetype diagnostics.
+  `target-native` and `Uniform`/`EM (64)`. It fits for 20 steps on a deterministic
+  64-deck/set CPU fixture and prints separate midpoint development and final
+  held-out tables with split losses, paired deltas, and readout diagnostics.
 - `e0-tla` and `e0-rotate` are bundled 1-slot `colab-g4-s8` Etude jobs
-  (`workers=1`, `threads=1`, USD 3.00 combined cap); scored GPU runs are pending.
+  (`workers=1`, `threads=1`, USD 3.00 combined cap). Each fit uses four seeds
+  and saves steps 2000 and 4000. The midpoint uses validation pools carved
+  from training only, including 900 fixed TLA train pools. The original
+  held-out splits are scored only in the final phase. No GPU runs are recorded.
 
 ### Conditional opponent hand belief experiment
 

@@ -83,6 +83,8 @@ def test_every_entry_requires_a_valid_member_even_without_draws(
             model.sample(zero, r, zero, seed=0, member=member)
         with pytest.raises(ValueError, match="member"):
             model.order_bound_losses(zero, zero, zero, member=member)
+        with pytest.raises(ValueError, match="member"):
+            model.ordered_deck_scores(zero, zero, zero, member=member)
 
 
 def test_legality_is_owned_by_the_selected_member(
@@ -104,6 +106,9 @@ def test_legality_is_owned_by_the_selected_member(
     assert np.isposinf(
         model.order_bound_losses(known, residual, caps, perms=2, member=1)
     ).all()
+    unsupported = model.ordered_deck_scores(known, residual, caps, perms=2, member=1)
+    assert np.isposinf(unsupported.iwae_nll).all()
+    assert np.isnan(unsupported.order_kl).all()
     with pytest.raises(ValueError, match="outside its member"):
         model.record_decks(residual, member=1)
     caps[:, mask] = 0
@@ -517,3 +522,61 @@ def test_color_only_learns_mono_color_from_eight_reveals() -> None:
     assert labels.color is not None
     assert labels.color[0, 3] > 0.75
     assert labels.color[1, 4] > 0.75
+
+
+def test_draw_split_uses_likelihood_weighted_orders_and_real_first_draw(
+    model: OpponentDeckHypothesizer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cards = format_cards(union_format())
+    basic = cards.names.index("Mountain")
+    spell = cards.names.index(MEMBER_CARDS[0])
+    residual = np.zeros((2, len(cards.keys)), dtype=np.int32)
+    residual[0, [basic, spell]] = 1
+    known = np.zeros_like(residual)
+    capacities = np.full_like(residual, 4)
+
+    def logits(
+        revealed: torch.Tensor,
+        sampled: torch.Tensor,
+        remaining: torch.Tensor,
+        capacities: torch.Tensor,
+        **kwargs: object,
+    ) -> torch.Tensor:
+        # At t=0, the two true next copies are equally likely in the data.
+        # The model gives them .75 and .25, then changes odds by prior draw.
+        p_basic = torch.where(
+            remaining == 2, 0.75, torch.where(sampled[:, basic] > 0, 0.5, 0.25)
+        )
+        result = torch.full_like(revealed, -torch.inf)
+        result[:, basic] = p_basic.log()
+        result[:, spell] = (1 - p_basic).log()
+        return result
+
+    monkeypatch.setattr(model, "forward_logits", logits)
+    scores = model.ordered_deck_scores(known, residual, capacities, perms=4, member=0)
+    rb, iwae = model.order_bound_losses(known, residual, capacities, perms=4, member=0)
+    np.testing.assert_array_equal(scores.iwae_nll, iwae)
+    np.testing.assert_array_equal(scores.rb_nll, rb)
+
+    rng = np.random.default_rng(0)
+    first = np.array([rng.permutation(sorted((basic, spell)))[0] for _ in range(4)])
+    assert set(first) == {basic, spell}
+    p_basic = np.where(first == basic, 0.75, 0.25)
+    p_spell = np.where(first == basic, 0.5, 0.25)
+    order_p = p_basic * p_spell
+    q = order_p / order_p.sum()
+    np.testing.assert_allclose(scores.iwae_nll, [-np.log(order_p.mean()), 0])
+    np.testing.assert_allclose(scores.iwae_draws.basic, [-q @ np.log(p_basic), 0])
+    np.testing.assert_allclose(scores.iwae_draws.nonbasic, [-q @ np.log(p_spell), 0])
+    np.testing.assert_allclose(scores.order_kl, [q @ np.log(4 * q), 0])
+    np.testing.assert_allclose(
+        scores.iwae_draws.basic + scores.iwae_draws.nonbasic + scores.order_kl,
+        scores.iwae_nll,
+        atol=2e-7,
+    )
+    np.testing.assert_allclose(
+        scores.first_draw.basic, [-0.5 * np.log(0.75), 0], atol=5e-8
+    )
+    np.testing.assert_allclose(
+        scores.first_draw.nonbasic, [-0.5 * np.log(0.25), 0], atol=5e-8
+    )

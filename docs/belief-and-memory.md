@@ -259,10 +259,15 @@ deterministic fixture of 48 training and 16 held-out decks per set:
 uv run --extra artifacts python -m experiments.cross_set_deck_belief --smoke
 ```
 
-It prints the `arm × K` IWAE `nats/draw` table, paired pool-bootstrap deltas
-against the `format` control, and partial-deck archetype diagnostics (set-NMI,
-marginal and per-row prototype entropy, cross-set summary correlation, and
-color/macro $R^2$ against a shrunk revealed-card baseline at each reveal count).
+The smoke prints midpoint development and final held-out IWAE tables, paired
+deltas versus `format`, and revealed-only diagnostics. For learned models the
+ordered loss is split into basic and nonbasic contributions plus an
+order-weighting correction. First-draw cross-entropy uses all remaining slots.
+The full Etude comparison uses four optimizer seeds and scores the midpoint
+on reserved training pools, never the 873 final TLA pools. It reports
+within-guild B2-minus-color, marginal and per-row prototype entropy, set-NMI
+against k-means on true profiles, and partial-deck R² against a shrunk
+revealed-card baseline. See the [E0 protocol](../experiments/reports/cross_set_deck_belief.md).
 
 #### Design and invariants
 
