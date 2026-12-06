@@ -29,7 +29,7 @@ use crate::{
     },
     state::{
         ability::{
-            single_mode, DelayedExpiry, DelayedFrequency, TriggerCondition, TriggerEvent,
+            single_mode, DelayedExpiry, DelayedFrequency, Effect, TriggerCondition, TriggerEvent,
             TriggerProgram, TriggerRuleBody,
         },
         game_object::{ObjectId, PlayerId, PublicId, Target},
@@ -1209,9 +1209,24 @@ impl Game {
         frames: &mut Vec<ContinuationFrame>,
         mut parent: Option<usize>,
     ) {
+        let mut previous_program: Option<(&[Effect], usize)> = None;
         for part in suspended.continuation() {
             let mut frame = match part {
-                ResolutionRef::Frame(effect) => self.effect_frame(effect, viewer),
+                ResolutionRef::Frame(effect) => {
+                    let mut frame = self.effect_frame(effect, viewer);
+                    if !effect.program.is_empty() {
+                        if let Some((_, index)) =
+                            previous_program.filter(|(program, _)| *program == effect.program)
+                        {
+                            frame.program = frames[index].program.clone();
+                            frame.program_description = frames[index].program_description.clone();
+                        } else {
+                            frame.program(&effect.program);
+                            previous_program = Some((&effect.program, frames.len()));
+                        }
+                    }
+                    frame
+                }
                 ResolutionRef::Decision(decision) => {
                     self.resolution_decision_frame(decision, viewer)
                 }
@@ -1223,7 +1238,7 @@ impl Game {
     }
 
     fn effect_frame(&self, effect: &EffectFrame, viewer: PlayerId) -> ContinuationFrame {
-        let mut frame = ContinuationFrame {
+        ContinuationFrame {
             kind: kind::RESOLUTION,
             controller: effect.controller.0,
             source: effect
@@ -1262,9 +1277,7 @@ impl Game {
             remembered: self.remembered_references(&effect.remembered, viewer),
             context: effect.context.map(|t| self.target_reference(t, viewer)),
             ..ContinuationFrame::default()
-        };
-        frame.program(&effect.program);
-        frame
+        }
     }
 
     fn resolution_decision_frame(
@@ -1661,6 +1674,46 @@ mod tests {
     use super::*;
     use crate::flow::decision::SpendCompletion;
     use std::collections::HashMap;
+
+    #[test]
+    fn nested_resolution_rows_keep_their_own_program_and_context() {
+        use crate::state::player::PlayerConfig;
+
+        let players =
+            ["a", "b"].map(|name| PlayerConfig::new(name, [("Forest".into(), 40)].into()));
+        let mut game = Game::new(Vec::from(players), 23, false);
+        game.keep_opening_hands();
+        let actor = game.agent_player();
+        let gain = vec![Effect::gain_life(1)];
+        let programs = [gain.clone(), gain, vec![Effect::gain_life(2)], vec![]];
+        let mut frame = EffectFrame::new(actor, vec![]);
+        frame.program = programs[0].clone();
+        for (index, program) in programs.iter().enumerate().skip(1) {
+            frame.choose_value_scope(vec![]);
+            frame.program = program.clone();
+            frame.x = index as i32;
+        }
+        game.continue_resolution(
+            frame,
+            Some(Decision::ChoosePaymentX {
+                player: actor,
+                if_paid: vec![],
+            }),
+        );
+
+        let frames = game.continuation_frames(actor);
+        assert_eq!(frames.len(), programs.len() + 1);
+        for (index, (row, program)) in frames.iter().zip(programs).enumerate() {
+            let expected = ProgramProjection::of(&program);
+            assert_eq!(row.kind, kind::RESOLUTION);
+            assert_eq!(row.parent, index.checked_sub(1));
+            assert_eq!(row.x, index as i32);
+            assert_eq!(row.program, expected.tokens);
+            assert_eq!(row.program_description, expected.description);
+        }
+        assert_eq!(frames.last().unwrap().parent, Some(frames.len() - 2));
+        assert!(game.continuation_frames(game.next_player(actor)).is_empty());
+    }
 
     #[test]
     fn departed_sources_and_stack_targets_never_follow_new_incarnations() {
