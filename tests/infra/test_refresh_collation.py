@@ -59,3 +59,36 @@ def test_rarity_override_uses_printing_rarity_before_merging_oracle_ids(monkeypa
         refresh_collation.build_booster(
             "tla", "arena", booster, printings, {"shared": 0, "rare": 1, "mythic": 2}
         )
+
+
+def test_overrides_reject_unknown_keys_and_invalid_rarity_weights(monkeypatch):
+    printings = {
+        "c": {"identifiers": {"scryfallOracleId": "common"}, "rarity": "common"},
+        "u": {"identifiers": {"scryfallOracleId": "uncommon"}, "rarity": "uncommon"},
+    }
+    booster = {
+        "sheets": {"wildcard": {"cards": {"c": 1, "u": 1}}},
+        "boosters": [{"contents": {"wildcard": 1}, "weight": 1}],
+    }
+    index = {"common": 0, "uncommon": 1}
+
+    monkeypatch.setattr(
+        refresh_collation,
+        "OVERRIDES",
+        {("tla", "arena", "wildcard"): {"unknown_option": True}},
+    )
+    with pytest.raises(TypeError, match="unknown_option"):
+        refresh_collation.build_booster("tla", "arena", booster, printings, index)
+
+    for bad_weights in (
+        {"common": 1},
+        {"common": 1, "uncommon": 1, "rare_or_mythic": 1},
+        {"common": 0, "uncommon": 1},
+    ):
+        monkeypatch.setattr(
+            refresh_collation,
+            "OVERRIDES",
+            {("tla", "arena", "wildcard"): {"rarity_weights": bad_weights}},
+        )
+        with pytest.raises(ValueError, match="expected positive integer weights"):
+            refresh_collation.build_booster("tla", "arena", booster, printings, index)
