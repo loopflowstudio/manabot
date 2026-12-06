@@ -480,13 +480,16 @@ engine or rules tests when `state/` or `src/` changes. CI runs the full suite.
 `debug_assert!`, which compiles out of release. A test can pass in
 `--release` and still fail CI.
 
-New registered real cards also need their Scryfall shell and Oracle text in
-`tests/fixtures/scryfall_cards.json`. The CI suite `conformance_tests`
-checks every registration against that snapshot. For an accepted rules or
-catalog change, inspect any drifted cases first, then re-record the canonical
-conformance receipts in place with `./scripts/record-conformance` (git history
-retains prior receipts; never add suffixed copies or new `-vN` directories).
-See the [conformance fixture index](../conformance/README.md).
+After registering cards, meld results, or printed tokens, run
+`uv run python scripts/refresh_card_fixture.py` to update the printing-ID
+snapshot used by the offline catalog and Oracle text checks.
+[Scryfall printing check](cards/tests/cards/README.md#scryfall-printing-check)
+
+For an accepted rules or catalog change, inspect any drifted cases first, then
+re-record the canonical conformance receipts in place with
+`./scripts/record-conformance` (git history retains prior receipts; never add
+suffixed copies or new `-vN` directories). See the
+[conformance fixture index](../conformance/README.md).
 
 For an edit limited to `src/python/bindings.rs`, type-check the top crate from
 `managym/` before rebuilding the extension (set `PYO3_PYTHON=../.venv/bin/python`
@@ -706,8 +709,8 @@ stale ledger rows: 0
 ### Oracle rulings ledger
 
 The ledger records Wizards rulings attached to deck-entry cards in
-`managym_cards::catalog()`. VOW, FRA, HOB, and built FIN cards are closed,
-including reprints. TLA is partly classified and not yet closed.
+`managym_cards::catalog()`. VOW, FRA, HOB, TLA, and built FIN cards are closed,
+including reprints.
 Meld rulings appear on the component cards. General release-note rulings have
 their own ledger below. [Oracle rulings](tests/fixtures/oracle_rulings.jsonl) ·
 [Audited cards with zero rulings](tests/fixtures/oracle_rulings_none.txt) ·
@@ -755,7 +758,7 @@ Run both checks from the repository root.
 ```bash
 (cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci \
   --ignore-default-filter --test rules_tests -E 'test(oracle_rulings)' --test-threads 2)
-uv run --no-project python scripts/rulings_census.py --set vow --set fra --set hob --set fin
+uv run --no-project python scripts/rulings_census.py --set vow --set fra --set hob --set fin --set tla
 ```
 
 The offline guard checks row schema, identities, ordering, shared classifications,
