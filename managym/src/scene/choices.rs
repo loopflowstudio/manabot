@@ -534,7 +534,8 @@ impl<'game> Projection<'game> {
             | CostComponent::Exile { .. }
             | CostComponent::RemoveCounters { .. }
             | CostComponent::Behold(_)
-            | CostComponent::Sacrifice(..)),
+            | CostComponent::Sacrifice(..)
+            | CostComponent::ReturnToHand(_)),
         ) = payment.current()
         {
             return self.component_offers(component, actions);
@@ -1809,6 +1810,21 @@ impl<'game> Projection<'game> {
                         return self.offers(actions, |view, action| match action {
                             Action::SelectCard { object, .. } => Ok((
                                 literal(Some(TextTerm::Sacrifice.word()), after_sacrifice.clone()),
+                                Some(view.card(*object)?),
+                            )),
+                            _ => Err(unsupported(action)),
+                        });
+                    }
+                    CostComponent::ReturnToHand(cost) => {
+                        self.ask_term = Some(AskTerm::ReturnToHand);
+                        self.ask_text = program(&(&cost.predicate, cost.another, Toward::Printed))?;
+                        self.remaining = (cost.count > 1).then_some(cost.count as i32);
+                        self.payment_subject(*player, payment)?;
+                        let (mana, _) = payment.mana();
+                        let after_return = pips(mana)?;
+                        return self.offers(actions, |view, action| match action {
+                            Action::SelectCard { object, .. } => Ok((
+                                literal(Some(TextTerm::ReturnToHand.word()), after_return.clone()),
                                 Some(view.card(*object)?),
                             )),
                             _ => Err(unsupported(action)),

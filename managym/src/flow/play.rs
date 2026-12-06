@@ -1430,7 +1430,7 @@ impl Game {
         let sacrifice = extra
             .iter()
             .find_map(|part| match part {
-                CostComponent::Sacrifice(cost, _) => Some(cost),
+                CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => Some(cost),
                 _ => None,
             })
             .or(bargain.as_ref());

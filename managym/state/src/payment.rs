@@ -78,19 +78,6 @@ pub enum Toward {
     GraveyardExile,
     /// The creature tapped to teamwork (CR 702.194a).
     Teamwork,
-    /// The permanent returned to its owner's hand to pay a cost (CR 118.3).
-    Returned,
-}
-
-impl Toward {
-    /// What happens to an object chosen to pay a "sacrifice [predicate]"
-    /// cost toward this part.
-    pub fn chosen_how(self) -> How {
-        match self {
-            Self::Returned => How::Returned,
-            _ => How::Sacrificed,
-        }
-    }
 }
 
 /// An object that paid part of a cost instead of, or beside, mana. `object`

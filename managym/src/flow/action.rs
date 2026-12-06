@@ -413,6 +413,7 @@ impl Game {
                         Some(format!("Sacrifice {name} (bargain)"))
                     }
                     CostComponent::Sacrifice(..) => Some(format!("Sacrifice {name}")),
+                    CostComponent::ReturnToHand(_) => Some(format!("Return {name} to hand")),
                     CostComponent::ExileFromGraveyard { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
@@ -456,6 +457,9 @@ impl Game {
                 {
                     match progress.current() {
                         Some(CostComponent::Sacrifice(..)) => Some(format!("Sacrifice {name}")),
+                        Some(CostComponent::ReturnToHand(_)) => {
+                            Some(format!("Return {name} to hand"))
+                        }
                         Some(CostComponent::RemoveCounters {
                             kind: Some(kind), ..
                         }) => Some(format!(
@@ -1550,7 +1554,7 @@ impl Game {
                 select(self.forage_objects(player, payment)),
                 Vec::new(),
             ),
-            component @ CostComponent::Sacrifice(..) => (
+            component @ (CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(_)) => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.announced_cost_objects(player, payment, component)),
                 Vec::new(),

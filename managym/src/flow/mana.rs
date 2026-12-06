@@ -5333,7 +5333,7 @@ impl Game {
             return false;
         };
         let Some(cost) = payment.owed.iter().find_map(|component| match component {
-            CostComponent::Sacrifice(cost, _) => Some(cost),
+            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => Some(cost),
             _ => None,
         }) else {
             return self.announced_cost_payable(
@@ -5383,11 +5383,12 @@ impl Game {
         toward: Toward,
     ) -> Vec<PermanentId> {
         let candidates = self.tap_component_candidates(player, &payment.operation, cost, toward);
-        if payment
-            .owed
-            .iter()
-            .any(|cost| matches!(cost, CostComponent::Sacrifice(..)))
-        {
+        if payment.owed.iter().any(|cost| {
+            matches!(
+                cost,
+                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(_)
+            )
+        }) {
             return candidates
                 .into_iter()
                 .filter(|&id| self.activation_payment_possible(player, payment, Some(id)))
