@@ -1021,6 +1021,11 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(death.departed);
                 }
             }
+            GameEvent::Simultaneous { events } => {
+                for event in events {
+                    self.walk_game_event(event);
+                }
+            }
             GameEvent::PermanentTapped { permanent, .. }
             | GameEvent::PermanentUntapped { permanent }
             | GameEvent::CountersPut { permanent, .. }

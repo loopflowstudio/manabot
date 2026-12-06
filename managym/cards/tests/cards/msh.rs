@@ -4985,3 +4985,31 @@ fn aim_scientists_basic_landcycling_fetches_a_basic_land() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
 }
+
+/// Two tokens entering together are one "one or more tokens" trigger (CR
+/// 603.2c); a nontoken creature entering alone gives none.
+#[test]
+fn mister_fantastic_draws_once_for_a_batch_of_tokens() {
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&[
+        "Mister Fantastic, Reed Richards",
+        "Dragon Fodder",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Mister Fantastic, Reed Richards");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    crate::support::play::move_and_settle(&mut s, ogre, ZoneType::Battlefield);
+    assert!(s.game().state.stack_objects.is_empty());
+    let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    s.set_player_mana_pool(0, "1R");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast_card(&mut s, fodder);
+    crate::support::play::spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "one batched trigger");
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    // Dragon Fodder left the hand; the single draw replaced it.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+}

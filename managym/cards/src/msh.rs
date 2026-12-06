@@ -59,6 +59,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         hour_of_defeat(),
         arc_reactor(),
         avengers_under_siege(),
+        invisible_woman_sue_storm(),
+        mister_fantastic_reed_richards(),
         captain_americas_shield(),
         falcons_wing_harness(),
         luke_cage_power_man(),
@@ -78,6 +80,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         super_skrull(),
         the_coming_of_galactus(),
         the_sentry_golden_guardian(),
+        the_thing_ben_grimm(),
         the_unbeatable_squirrel_girl(),
         us_agent_john_walker(),
         vibranium_energy_daggers(),
@@ -3554,6 +3557,98 @@ fn falcons_wing_harness() -> CardDefinition {
                 ],
             )],
             text_box: "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +1/+1 and has flying and ward {1}. (Whenever equipped creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)\nEquip {2}{U} ({2}{U}: Attach to target creature you control. Equip only as a sorcery.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn mister_fantastic_reed_richards() -> CardDefinition {
+    legendary_creature(
+        "msh.mister_fantastic_reed_richards",
+        "6fa1c908-68cb-4832-b972-f9efe7d55cdb",
+        "Mister Fantastic, Reed Richards",
+        "{3}{U}",
+        &["Human", "Scientist", "Hero"],
+        (2, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::you_control(CardPredicate {
+                        token: true,
+                        ..Default::default()
+                    }),
+                    per: Per::Batch,
+                },
+                intervening_if: None,
+                program: vec![Effect::choose_one(vec![
+                    vec![Effect::draw_cards(1.into())],
+                    vec![],
+                ])]
+                .into(),
+            }],
+            text_box: "Reach\nWhenever one or more tokens you control enter, you may draw a card.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn invisible_woman_sue_storm() -> CardDefinition {
+    legendary_creature(
+        "msh.invisible_woman_sue_storm",
+        "2f80394b-2f7e-40a7-8203-720bcf39d71b",
+        "Invisible Woman, Sue Storm",
+        "{4}{W}",
+        &["Human", "Hero"],
+        (2, 5),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::PutsCountersOn {
+                    who: Actor::You,
+                    kind: Some(CounterKind::PlusOnePlusOne),
+                    subject: TriggerSubject::another_you_control(hero()),
+                    per: Per::Batch,
+                },
+                intervening_if: None,
+                program: vec![Effect::choose_one(vec![
+                    vec![Effect::create_tokens("token.wall_0_4_defender", 1)],
+                    vec![],
+                ])]
+                .into(),
+            }],
+            text_box: "Lifelink\nWhenever you put one or more +1/+1 counters on one or more other Heroes you control, you may create a 0/4 colorless Wall creature token with defender.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_thing_ben_grimm() -> CardDefinition {
+    legendary_creature(
+        "msh.the_thing_ben_grimm",
+        "3f1933a8-046f-471a-afcf-cfb08ca0d239",
+        "The Thing, Ben Grimm",
+        "{5}{G}",
+        &["Human", "Hero"],
+        (7, 7),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsDamage {
+                    kind: managym_state::ability::DamageKind::Any,
+                    source: TriggerSubject::you_control(hero()),
+                    to: managym_state::ability::DamageRecipientFilter::Player(Actor::AnyPlayer),
+                    per: Per::Batch,
+                },
+                intervening_if: None,
+                program: vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    2,
+                )]
+                .into(),
+            }],
+            text_box: "Trample\nWhenever one or more Heroes you control deal damage to a player, put two +1/+1 counters on The Thing.".into(),
             ..Default::default()
         },
     )

@@ -371,6 +371,12 @@ pub enum GameEvent {
     DeathBatch {
         deaths: Vec<Death>,
     },
+    /// Every event one simultaneous commit emitted, for "one or more"
+    /// triggers (CR 603.2c) that fire once for the whole batch. Built by the
+    /// trigger drain; trigger-only.
+    Simultaneous {
+        events: Vec<GameEvent>,
+    },
     /// One simultaneous state-based death batch in deterministic object order.
     PermanentsDied {
         objects: Vec<ObjectEventRef>,
@@ -450,6 +456,7 @@ pub enum EventKind {
     LoyaltyAbilityActivated,
     AbilityActivated,
     DeathBatch,
+    Simultaneous,
     CardsDiscarded,
     BlocksAssigned,
     CardCycled,
@@ -490,6 +497,7 @@ impl GameEvent {
             GameEvent::LoyaltyAbilityActivated { .. } => EventKind::LoyaltyAbilityActivated,
             GameEvent::AbilityActivated { .. } => EventKind::AbilityActivated,
             GameEvent::DeathBatch { .. } => EventKind::DeathBatch,
+            GameEvent::Simultaneous { .. } => EventKind::Simultaneous,
             GameEvent::CardDrawn { .. } => EventKind::CardDrawn,
             GameEvent::PermanentTapped { .. } => EventKind::PermanentTapped,
             GameEvent::PermanentUntapped { .. } => EventKind::PermanentUntapped,

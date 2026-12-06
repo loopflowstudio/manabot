@@ -258,6 +258,21 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::Dies {
             per: Per::Batch, ..
         } => EventKinds::of(EventKind::DeathBatch),
+        TriggerCondition::EntersTheBattlefield {
+            per: Per::Batch, ..
+        }
+        | TriggerCondition::BecomesTapped {
+            per: Per::Batch, ..
+        }
+        | TriggerCondition::PutsCountersOn {
+            per: Per::Batch, ..
+        }
+        | TriggerCondition::PutIntoGraveyard {
+            per: Per::Batch, ..
+        }
+        | TriggerCondition::DealsDamage {
+            per: Per::Batch, ..
+        } => EventKinds::of(EventKind::Simultaneous),
         TriggerCondition::EntersTheBattlefield { .. }
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. } => EventKinds::of(EventKind::CardMoved),
@@ -949,6 +964,7 @@ impl Game {
                     }
                 }
             }
+            let batch = events.clone();
             for event in events {
                 let waiting = self.state.pending_triggers.len();
                 match (&event, before) {
@@ -974,6 +990,14 @@ impl Game {
                     }
                 }
                 self.presentation_triggers(&event, waiting);
+            }
+            // CR 603.2c: "one or more" triggers see the whole commit at once.
+            let batch = GameEvent::Simultaneous { events: batch };
+            let sources = self.trigger_ability_sources(&batch);
+            if !sources.is_empty() {
+                let waiting = self.state.pending_triggers.len();
+                self.check_triggers_for_event(&batch, &sources, None);
+                self.presentation_triggers(&batch, waiting);
             }
         }
     }
@@ -1595,6 +1619,33 @@ impl Game {
                     }
                 }
             }
+            (
+                TriggerCondition::EntersTheBattlefield {
+                    per: Per::Batch, ..
+                }
+                | TriggerCondition::BecomesTapped {
+                    per: Per::Batch, ..
+                }
+                | TriggerCondition::PutsCountersOn {
+                    per: Per::Batch, ..
+                }
+                | TriggerCondition::PutIntoGraveyard {
+                    per: Per::Batch, ..
+                }
+                | TriggerCondition::DealsDamage {
+                    per: Per::Batch, ..
+                },
+                GameEvent::Simultaneous { events },
+            ) => {
+                if events
+                    .iter()
+                    .any(|inner| self.trigger_condition_fires(condition, owner, inner))
+                {
+                    emit(condition, TriggerMember::Event);
+                }
+            }
+            _ if !matches!(event, GameEvent::Simultaneous { .. })
+                && condition_event_kinds(condition) == EventKinds::of(EventKind::Simultaneous) => {}
             _ if self.trigger_condition_fires(condition, owner, event) => {
                 debug_assert!(condition_event_kinds(condition).contains(event.kind()));
                 emit(condition, TriggerMember::Event);

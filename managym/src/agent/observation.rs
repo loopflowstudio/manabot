@@ -2627,6 +2627,7 @@ impl Observation {
             | GameEvent::LoyaltyAbilityActivated { .. }
             | GameEvent::AbilityActivated { .. }
             | GameEvent::DeathBatch { .. }
+            | GameEvent::Simultaneous { .. }
             | GameEvent::PermanentTapped { .. }
             | GameEvent::PermanentUntapped { .. }
             | GameEvent::PermanentTransformed { .. }

@@ -287,10 +287,16 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             "Whenever a player casts a {} that targets only this",
             predicate_description(predicate, "spell")
         ),
-        TriggerCondition::EntersTheBattlefield { subject, .. } => format!(
-            "When {} enters the battlefield",
-            subject_description(subject, attached)
-        ),
+        TriggerCondition::EntersTheBattlefield { subject, per } => match per {
+            Per::Object => format!(
+                "When {} enters the battlefield",
+                subject_description(subject, attached)
+            ),
+            Per::Batch => format!(
+                "Whenever {} enter the battlefield",
+                one_or_more(subject, "permanents", attached)
+            ),
+        },
         TriggerCondition::Transforms { subject, into, or_enters } => {
             let who = subject_description(subject, attached);
             let enters = if *or_enters { "enters or " } else { "" };
@@ -378,13 +384,22 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::Prepared { condition } => {
             format!("{} (a prepared spell)", condition_description(condition, attached))
         }
-        TriggerCondition::BecomesTapped { subject, toward, .. } => {
+        TriggerCondition::BecomesTapped { subject, toward, per } => {
             let paying = match toward {
                 None => String::new(),
                 Some(Toward::Teamwork) => " to pay a teamwork cost".into(),
                 Some(other) => format!(" to pay a {} cost", format!("{other:?}").to_lowercase()),
             };
-            format!("When {} becomes tapped{paying}", subject_description(subject, attached))
+            match per {
+                Per::Object => format!(
+                    "When {} becomes tapped{paying}",
+                    subject_description(subject, attached)
+                ),
+                Per::Batch => format!(
+                    "Whenever {} become tapped{paying}",
+                    one_or_more(subject, "permanents", attached)
+                ),
+            }
         }
         TriggerCondition::BecomesUntapped { subject } => {
             format!("When {} becomes untapped", subject_description(subject, attached))
@@ -552,9 +567,17 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::PutIntoGraveyard {
             whose,
             predicate,
-            except_from, .. } => format!(
-            "Whenever a {} is put into {} from anywhere{}",
-            predicate_description(predicate, "card"),
+            except_from,
+            per } => format!(
+            "Whenever {} {} into {} from anywhere{}",
+            match per {
+                Per::Object => format!("a {}", predicate_description(predicate, "card")),
+                Per::Batch => format!("one or more {}", predicate_description(predicate, "cards")),
+            },
+            match per {
+                Per::Object => "is put",
+                Per::Batch => "are put",
+            },
             match whose {
                 Actor::You => "your graveyard",
                 Actor::Opponent => "an opponent's graveyard",
@@ -598,7 +621,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 ),
             }
         }
-        TriggerCondition::DealsDamage { kind, source, to, .. } => {
+        TriggerCondition::DealsDamage { kind, source, to, per } => {
             let kind = match kind {
                 DamageKind::Any => "",
                 DamageKind::Combat => "combat ",
@@ -613,10 +636,16 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                     subject_description(recipient, attached)
                 }
             };
-            format!(
-                "Whenever {} deals {kind}damage to {to}",
-                subject_phrase(source, ["a", "another"], "source", attached)
-            )
+            match per {
+                Per::Object => format!(
+                    "Whenever {} deals {kind}damage to {to}",
+                    subject_phrase(source, ["a", "another"], "source", attached)
+                ),
+                Per::Batch => format!(
+                    "Whenever {} deal {kind}damage to {to}",
+                    one_or_more(source, "sources", attached)
+                ),
+            }
         }
         TriggerCondition::IsDealtDamage { subject, kind } => {
             let kind = match kind {
