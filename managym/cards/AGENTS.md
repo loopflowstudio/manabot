@@ -6,6 +6,7 @@
 - Static abilities and additional costs are variants of `StaticAbility`/`AdditionalCost`, never new `PrintedCharacteristics` fields; new behavior is a rules-type variant plus a directed test in `managym/cards/tests/cards/<set>.rs`.
 - Adding a definition shifts name-ordered definition IDs; rebuild the extension and run `uv run --extra dev python scripts/refresh_academy_fixtures.py`.
 - Set a token's `scryfall_id` to its first token printing, or `None` only if never printed (e.g., Lita's Zeppelin).
+- CI checks printing IDs and token keys offline. To compare face structure and printed fields against exact printings, run `tests/cards/check_scryfall.py` outside CI. [Scryfall printing check](tests/cards/README.md#scryfall-printing-check)
 - Keep printing metadata outside card definitions and digests; after adding cards, rebuild and run `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>`. In `scripts/cards/limited_sheets.py`, use whole-set booster membership only after verifying every card is in boosters. Select bonus sheets by set, release date, or printing-ID fixture.
 - Keep `managym/state/src/subtype.rs` aligned with CR 205.3m (not Scryfall's broader catalog); check creature types via `is_creature_type`, never by excluding other subtypes.
 - Test keyword-storage changes across word boundaries without widening frozen observations; non-evergreen keywords use fact rows.
