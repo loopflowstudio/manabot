@@ -82,6 +82,19 @@ def _configure_inductor_threads() -> None:
         inductor_config.compile_threads = _DEFAULT_MAX_COMPILE_THREADS
 
 
+def _configure_dynamic_shapes() -> None:
+    """Keep bucketed axes symbolic instead of aliasing them to model widths.
+
+    Duck sizing equates every dimension of the same size, so a bucket of 8
+    facts specializes against an 8-wide feature axis and exhausts the recompile
+    limit as buckets grow. The flag is process-global: it also applies to every
+    compiled learner forward and backward.
+    """
+    import torch.fx.experimental._config as fx_config
+
+    fx_config.use_duck_shape = False
+
+
 def _handle_key(device: torch.device, *, grad_enabled: bool) -> _HandleKey:
     in_inference = torch.is_inference_mode_enabled()
     autocast = torch.is_autocast_enabled("cuda") if device.type == "cuda" else False
@@ -110,6 +123,7 @@ def compiled_forward_body(
     compiled = handles.get(key)
     if compiled is None:
         _configure_inductor_threads()
+        _configure_dynamic_shapes()
         compiled = torch.compile(body, backend="inductor", dynamic=True)
         handles[key] = compiled
     return compiled

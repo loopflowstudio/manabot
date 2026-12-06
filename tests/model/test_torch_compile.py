@@ -27,6 +27,7 @@ from manabot.infra.config import RewardConfig
 from manabot.policy.prepare import pack
 from manabot.training.rollout import collection
 from manabot.training.rollout.collection import close_collector, collect, open_collector
+from tests.fixtures.layouts import layout
 from tests.model.policy_fixture import recipe
 from tests.model.prepared_routes import device_input
 
@@ -333,6 +334,62 @@ def test_decision_memory_gru_compiles_with_exact_quota_rollout() -> None:
         p.grad is not None and torch.isfinite(p.grad).all()
         for p in agent.decision_memory.gru.parameters()
     )
+
+
+def test_compiled_inference_on_bucketed_rows_matches_eager() -> None:
+    """Host-only `bucket_needs` never reaches a Dynamo guard under inference mode."""
+    agent, space, match = _make_agent()
+    agent.eval()
+    collector = open_collector(
+        space,
+        match,
+        Reward(RewardConfig()),
+        num_envs=2,
+        execution_rows=2,
+        seed=31,
+        opponent_mode="self",
+        numerics=CollectionSession(device="cpu", seed=31, layout=layout(bucketed=True)),
+    )
+    try:
+        rollout = collect(collector, agent, num_steps=6)
+        selections = [rollout.observations(np.arange(n)).observation for n in (2, 6)]
+    finally:
+        close_collector(collector)
+
+    prior = torch.fx.experimental._config.use_duck_shape
+    torch._dynamo.reset()
+    try:
+        torch_compile._configure_dynamic_shapes()
+        compiled = torch.compile(
+            type(agent)._forward_distribution_body, backend="eager", dynamic=True
+        )
+        for selection in selections * 2:
+            obs = device_input(agent, selection, layout=layout(bucketed=True))
+            assert obs.bucket_needs is not None
+            with torch.inference_mode():
+                ref_logits, ref_values = agent.forward_distribution(obs)
+                logits, values = compiled(agent, obs, None)
+            torch.testing.assert_close(logits, ref_logits)
+            torch.testing.assert_close(values, ref_values)
+    finally:
+        torch.fx.experimental._config.use_duck_shape = prior
+        torch._dynamo.reset()
+
+
+def test_public_definitions_adds_each_named_row_once() -> None:
+    agent, _, _ = _make_agent()
+    names = agent.name_candidates
+    assert names is not None
+    names.onto_definitions = True
+    if names._public_rows is None:
+        pytest.skip("fixture has no definition joins")
+    programs = torch.zeros(
+        int(names._public_rows.max()) + 1, names.embedding.embedding_dim
+    )
+    expected = programs.clone()
+    for name, row in zip(names._public_names.tolist(), names._public_rows.tolist()):
+        expected[row] += names.embedding.weight[name]
+    torch.testing.assert_close(names.public_definitions(programs), expected)
 
 
 def test_prepare_teacher_enables_compile_only_on_cuda() -> None:
