@@ -1817,7 +1817,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             ),
             attacker: None,
         },
-        TriggerCondition::BecomesTapped { subject: this() },
+        TriggerCondition::BecomesTapped {
+            subject: this(),
+            toward: None,
+        },
         TriggerCondition::BecomesUntapped {
             subject: TriggerSubject::Attached,
         },

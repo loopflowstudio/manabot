@@ -318,6 +318,7 @@ fn becomes_tapped_fires_when_attacker_taps() {
             intervening_if: None,
             condition: TriggerCondition::BecomesTapped {
                 subject: TriggerSubject::This,
+                toward: None,
             },
             program: vec![Effect::gain_life(1)].into(),
         },
@@ -352,6 +353,7 @@ fn vigilance_attacker_does_not_become_tapped() {
             intervening_if: None,
             condition: TriggerCondition::BecomesTapped {
                 subject: TriggerSubject::This,
+                toward: None,
             },
             program: vec![Effect::gain_life(1)].into(),
         },

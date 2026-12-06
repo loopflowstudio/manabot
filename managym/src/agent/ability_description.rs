@@ -358,7 +358,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::Prepared { condition } => {
             format!("{} (a prepared spell)", condition_description(condition, attached))
         }
-        TriggerCondition::BecomesTapped { subject } => {
+        TriggerCondition::BecomesTapped { subject, .. } => {
             format!("When {} becomes tapped", subject_description(subject, attached))
         }
         TriggerCondition::BecomesUntapped { subject } => {

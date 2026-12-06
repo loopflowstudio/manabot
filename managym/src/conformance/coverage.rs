@@ -493,6 +493,7 @@ fn combat_trigger(condition: &TriggerCondition) -> bool {
             | TriggerCondition::BecomesBlocked { .. }
             | TriggerCondition::BecomesTapped {
                 subject: TriggerSubject::This,
+                ..
             }
             | TriggerCondition::SourceDealsDamage
             | TriggerCondition::SourceDealsCombatDamage

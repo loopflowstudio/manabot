@@ -2260,6 +2260,7 @@ impl Game {
             self.emit(GameEvent::PermanentTapped {
                 permanent,
                 for_mana: false,
+                toward: Some(toward),
             });
         }
     }

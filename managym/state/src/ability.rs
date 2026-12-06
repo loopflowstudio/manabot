@@ -537,6 +537,10 @@ pub enum TriggerCondition {
     /// "Whenever [subject] becomes tapped."
     BecomesTapped {
         subject: TriggerSubject,
+        /// Only a tap paid toward this cost ("becomes tapped to pay a
+        /// teamwork cost"); `None` matches any tap.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        toward: Option<Toward>,
     },
     /// "Whenever [subject] becomes untapped": a tapped permanent untaps,
     /// in its untap step or otherwise; a stun counter removed instead

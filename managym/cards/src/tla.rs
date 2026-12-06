@@ -2373,8 +2373,7 @@ fn compassionate_healer() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::BecomesTapped {
-                    subject: TriggerSubject::This,
-                },
+                    subject: TriggerSubject::This, toward: None },
                 program: vec![Effect::gain_life(1), Effect::Scry { count: 1 }].into(),
             }],
             text_box: text_box.into(),
@@ -4619,8 +4618,7 @@ fn gran_gran() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::BecomesTapped {
-                    subject: TriggerSubject::This,
-                },
+                    subject: TriggerSubject::This, toward: None },
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::discard()].into(),
             }],
             text_box: text_box.into(),
@@ -6370,8 +6368,7 @@ fn master_pakku() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::BecomesTapped {
-                        subject: TriggerSubject::This,
-                    },
+                        subject: TriggerSubject::This, toward: None },
                     program: vec![Effect::MillCards {
                         count: lessons_in_your_graveyard(),
                         target: Some(TargetSpec::player()),

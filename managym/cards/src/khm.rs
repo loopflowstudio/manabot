@@ -102,8 +102,7 @@ fn immersturm_predator() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::BecomesTapped {
-                    subject: TriggerSubject::This,
-                },
+                    subject: TriggerSubject::This, toward: None },
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::up_to(1, card.clone()),
                     effects: vec![

@@ -1021,8 +1021,7 @@ impl<'a> ReferenceCensus<'a> {
                 }
             }
             GameEvent::PermanentTapped {
-                permanent,
-                for_mana: _,
+                permanent, ..
             }
             | GameEvent::PermanentUntapped { permanent }
             | GameEvent::CountersPut { permanent, .. }

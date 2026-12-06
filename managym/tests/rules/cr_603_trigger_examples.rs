@@ -107,6 +107,7 @@ fn cr_603_2e_entering_tapped_is_not_becoming_tapped() {
         watcher,
         TriggerCondition::BecomesTapped {
             subject: TriggerSubject::any(CardPredicate::default()),
+            toward: None,
         },
     );
     let land = play_land(&mut s, "Scoured Barrens");
