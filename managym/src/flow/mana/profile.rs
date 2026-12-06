@@ -122,6 +122,7 @@ impl BoardArithmeticProfile {
             PlayersCantGainLife => profile.life_replacements = true,
             ReuseExhaustOnceEachTurn
             | ExtraPowerUpActivation
+            | ActivateAbilitiesAsThoughHaste(_)
             | FirstCoinFlipWins
             | HasChosenCreatureType
             | AttachedSetsCharacteristics(_) => {

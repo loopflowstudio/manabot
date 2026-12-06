@@ -2071,6 +2071,10 @@ pub enum StaticAbility {
     ReuseExhaustOnceEachTurn,
     /// You may activate each power-up ability of your permanents one more time (CR 702.193).
     ExtraPowerUpActivation,
+    /// Matching creatures you control may pay {T} costs of activated abilities
+    /// as though they had haste (CR 302.6). They still can't attack, and gain
+    /// no haste keyword.
+    ActivateAbilitiesAsThoughHaste(StaticScope),
     HasChosenCreatureType,
     BeginOnBattlefield,
     /// "A deck can have any number of cards named [this card]." Functions

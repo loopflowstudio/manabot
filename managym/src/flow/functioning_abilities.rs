@@ -158,6 +158,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::TypeGrant(_)
         | StaticAbility::ReuseExhaustOnceEachTurn
         | StaticAbility::ExtraPowerUpActivation
+        | StaticAbility::ActivateAbilitiesAsThoughHaste(_)
         | StaticAbility::FirstCoinFlipWins
         | StaticAbility::CombatRule { .. }
         | StaticAbility::AttackTax { .. }

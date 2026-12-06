@@ -2265,7 +2265,7 @@ impl Game {
         if permanent.activation_used(ability_index, ability, self.activation_limits(player)) {
             return Err(AgentError("ability was already activated".into()));
         }
-        if ability.taps_source() && !self.permanent_can_tap(permanent_id) {
+        if ability.taps_source() && !self.permanent_can_pay_tap_cost(permanent_id) {
             return Err(AgentError("source cannot tap".into()));
         }
         if !self.can_tap_grantor(ability) {
@@ -2715,7 +2715,7 @@ impl Game {
             &ability.effects,
         );
         if tap {
-            if !self.permanent_can_tap(permanent_id) {
+            if !self.permanent_can_pay_tap_cost(permanent_id) {
                 return Err(AgentError("source cannot pay tap cost".into()));
             }
             self.tap_permanent(permanent_id, false);
