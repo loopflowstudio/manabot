@@ -952,30 +952,28 @@ impl Game {
                 }
             }
             for event in events {
-                let departure = before.filter(|_| {
-                    matches!(
-                        event,
+                let waiting = self.state.pending_triggers.len();
+                match (&event, before) {
+                    (
                         GameEvent::CardMoved {
                             from: Some(ZoneType::Battlefield),
                             ..
-                        }
-                    )
-                });
-                let use_before = before.filter(|_| {
-                    matches!(
-                        event,
-                        GameEvent::PermanentSacrificed { .. } | GameEvent::DeathBatch { .. }
-                    )
-                });
-                let waiting = self.state.pending_triggers.len();
-                if let Some(before_move) = departure {
-                    let after_move = self.indexed_sources(EventKinds::of(event.kind()));
-                    self.check_triggers_for_event(&event, &after_move, Some(before_move));
-                } else if let Some(sources) = use_before {
-                    self.check_triggers_for_event(&event, sources, None);
-                } else {
-                    let sources = self.trigger_ability_sources(&event);
-                    self.check_triggers_for_event(&event, &sources, None);
+                        },
+                        Some(before),
+                    ) => {
+                        let after = self.indexed_sources(EventKinds::of(event.kind()));
+                        self.check_triggers_for_event(&event, &after, Some(before));
+                    }
+                    (
+                        GameEvent::PermanentSacrificed { .. } | GameEvent::DeathBatch { .. },
+                        Some(before),
+                    ) => {
+                        self.check_triggers_for_event(&event, before, None);
+                    }
+                    _ => {
+                        let sources = self.trigger_ability_sources(&event);
+                        self.check_triggers_for_event(&event, &sources, None);
+                    }
                 }
                 self.presentation_triggers(&event, waiting);
             }
@@ -1211,21 +1209,16 @@ impl Game {
         self.cast_triggers(event);
         self.delayed_triggers_for_event(event, &mut training_attackers);
         let fired = if let Some(before_move) = before_move {
-            // CR 603.6c, 603.10a: only leaves-the-battlefield triggers look
-            // back. A "from anywhere" trigger sees the arrival, even when
-            // another ability sees the same move as a death.
-            let looks_back = |condition: &TriggerCondition| {
-                matches!(
-                    condition,
-                    TriggerCondition::Dies { .. } | TriggerCondition::LeavesTheBattlefield { .. }
-                )
-            };
-            let mut fired =
-                self.firing_triggers(event, before_move, looks_back, &mut training_attackers);
+            let mut fired = self.firing_triggers(
+                event,
+                before_move,
+                TriggerCondition::is_battlefield_departure,
+                &mut training_attackers,
+            );
             fired.extend(self.firing_triggers(
                 event,
                 sources,
-                |condition| !looks_back(condition),
+                |leaf| !leaf.is_battlefield_departure(),
                 &mut training_attackers,
             ));
             // Keep occurrence IDs in source and ability order across both views.
@@ -1798,12 +1791,8 @@ impl Game {
             } => Some(*player),
             GameEvent::PermanentSacrificed { controller, .. } => Some(*controller),
             GameEvent::CardMoved { controller, .. }
-                if matches!(
-                    leaf,
-                    TriggerCondition::Dies { .. }
-                        | TriggerCondition::LeavesTheBattlefield { .. }
-                        | TriggerCondition::EntersTheBattlefield { .. }
-                ) =>
+                if leaf.is_battlefield_departure()
+                    || matches!(leaf, TriggerCondition::EntersTheBattlefield { .. }) =>
             {
                 Some(*controller)
             }

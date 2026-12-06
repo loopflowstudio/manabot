@@ -46,13 +46,15 @@ def json_rows(path: Path):
             yield line, row
 
 
-def rulings(path: Path, oracle_ids: set[str]) -> dict[tuple[str, str], tuple[str, str]]:
-    by_id = {}
+def rulings(
+    path: Path, card_by_oracle: dict[str, str]
+) -> dict[tuple[str, str], tuple[str, str]]:
+    by_card = {}
     texts = {}
     for line, row in json_rows(path):
         try:
             oracle_id = row["oracle_id"]
-            if row["source"] != "wotc" or oracle_id not in oracle_ids:
+            if row["source"] != "wotc" or oracle_id not in card_by_oracle:
                 continue
             published_at = row["published_at"]
             if date.fromisoformat(published_at).isoformat() != published_at:
@@ -65,10 +67,10 @@ def rulings(path: Path, oracle_ids: set[str]) -> dict[tuple[str, str], tuple[str
         digest = hashlib.sha256(comment.encode()).hexdigest()[:12]
         if texts.setdefault(digest, comment) != comment:
             raise ValueError(f"{path}:{line}: ruling hash collision {digest}")
-        key = (oracle_id, digest)
-        if key not in by_id or published_at < by_id[key][0]:
-            by_id[key] = published_at, comment
-    return by_id
+        key = (card_by_oracle[oracle_id], digest)
+        if key not in by_card or published_at < by_card[key][0]:
+            by_card[key] = published_at, comment
+    return by_card
 
 
 def table(path: Path) -> dict[str, str]:
@@ -153,26 +155,21 @@ def check(
     if not scope:
         raise ValueError(f"no built cards in scope: {', '.join(sets) or 'catalog'}")
     card_by_oracle = {catalog[card]: card for card in scope}
-    expected = {
-        (card_by_oracle[oracle], digest): ruling
-        for (oracle, digest), ruling in rulings(path, set(card_by_oracle)).items()
-    }
+    expected = rulings(path, card_by_oracle)
     with_rulings = {card for card, _ in expected}
     expected_none = scope - with_rulings
     rows, classifications = ledger(root)
     none = set((root / NONE).read_text(encoding="utf-8").splitlines())
-    current = {
-        key: row
-        for key, row in rows.items()
-        if key[0] in scope or key[0] not in catalog
-    }
-    current_none = (none & scope) | (none - catalog.keys())
+    outside_scope = catalog.keys() - scope
+    current_none = none - outside_scope
     stale = []
     statuses = Counter()
     tested_rows = []
     slugs = {name_key(card.split(".", 1)[1]) for card in catalog}
-    for key, row in sorted(current.items()):
+    for key, row in sorted(rows.items()):
         card, digest = key
+        if card in outside_scope:
+            continue
         if key not in expected:
             stale.append(f"{card} {digest}: no such WotC ruling")
             continue
@@ -189,7 +186,7 @@ def check(
             if name_key(slug) in slugs
         )
     ignored = ignored_tests(root, set(tested_rows))
-    missing = expected.keys() - current.keys()
+    missing = expected.keys() - rows.keys()
     missing_none = expected_none - current_none
     for card in sorted(current_none - expected_none):
         reason = "has WotC rulings" if card in with_rulings else "not a built card"

@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde::Deserialize;
 
-use super::ledger_guard::{registered_modules, valid_summary, Status};
+use super::ledger_guard::{registered_modules, valid_publication_date, valid_summary, Status};
 
 const LEDGER: &str = include_str!("../fixtures/oracle_rulings.jsonl");
 const NONE: &str = include_str!("../fixtures/oracle_rulings_none.txt");
@@ -19,37 +19,6 @@ struct Ruling {
     summary: String,
     #[serde(flatten)]
     status: Status,
-}
-
-fn valid_date(date: &str) -> bool {
-    let mut parts = date.split('-');
-    let (Some(year), Some(month), Some(day), None) =
-        (parts.next(), parts.next(), parts.next(), parts.next())
-    else {
-        return false;
-    };
-    let digits = |part: &str, length| {
-        (part.len() == length && part.bytes().all(|byte| byte.is_ascii_digit()))
-            .then(|| part.parse::<u16>().unwrap())
-    };
-    let (Some(year), Some(month), Some(day)) = (digits(year, 4), digits(month, 2), digits(day, 2))
-    else {
-        return false;
-    };
-    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    let days = match month {
-        2 => {
-            if leap {
-                29
-            } else {
-                28
-            }
-        }
-        4 | 6 | 9 | 11 => 30,
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        _ => return false,
-    };
-    year > 0 && (1..=days).contains(&day)
 }
 
 fn lower_hex(byte: u8) -> bool {
@@ -83,8 +52,7 @@ fn oracle_rulings_ledger_is_valid() {
         .map(|card| card.key)
         .collect();
     let mut oracle_ids = HashSet::new();
-    let mut card_keys = BTreeSet::new();
-    let mut previous = None;
+    let mut catalog_keys = catalog.iter().copied();
     for (line, row) in ORACLE_IDS.lines().enumerate() {
         if row.starts_with('#') {
             continue;
@@ -92,9 +60,11 @@ fn oracle_rulings_ledger_is_valid() {
         let (card, id) = row
             .split_once('\t')
             .unwrap_or_else(|| panic!("oracle_ids.tsv:{}: expected card and Oracle ID", line + 1));
-        assert!(
-            previous.is_none_or(|prior| prior < card),
-            "oracle_ids.tsv: {card} is out of order"
+        assert_eq!(
+            Some(card),
+            catalog_keys.next(),
+            "oracle_ids.tsv:{}: expected the next catalog key in sorted order",
+            line + 1,
         );
         assert!(
             valid_oracle_id(id),
@@ -104,29 +74,9 @@ fn oracle_rulings_ledger_is_valid() {
             oracle_ids.insert(id),
             "oracle_ids.tsv: duplicate Oracle ID {id}"
         );
-        card_keys.insert(card);
-        previous = Some(card);
     }
-    assert!(
-        card_keys == catalog,
-        "oracle_ids.tsv differs from catalog. Missing: {:?}. Unknown: {:?}",
-        catalog.difference(&card_keys).collect::<Vec<_>>(),
-        card_keys.difference(&catalog).collect::<Vec<_>>(),
-    );
-
-    let mut classified_cards = BTreeSet::new();
-    let mut previous = None;
-    for card in NONE.lines() {
-        assert!(
-            catalog.contains(card),
-            "zero-ruling list: unknown card {card:?}"
-        );
-        assert!(
-            previous.is_none_or(|prior| prior < card),
-            "zero-ruling list: {card} is out of order"
-        );
-        classified_cards.insert(card);
-        previous = Some(card);
+    if let Some(card) = catalog_keys.next() {
+        panic!("oracle_ids.tsv: missing catalog key {card}");
     }
 
     let modules = registered_modules();
@@ -139,9 +89,8 @@ fn oracle_rulings_ledger_is_valid() {
         })
         .collect();
     let mut previous = None;
-    let mut identities = HashSet::new();
     let mut classifications = HashMap::<_, &Ruling>::new();
-    let mut ledger_cards = BTreeSet::new();
+    let mut hashes_by_card = HashMap::<_, HashSet<_>>::new();
     for row in &rows {
         let (card, published_at, ruling_hash) = (
             row.card.as_str(),
@@ -151,16 +100,15 @@ fn oracle_rulings_ledger_is_valid() {
         let label = format!("{card} {ruling_hash}");
         assert!(catalog.contains(card), "{label}: unknown card");
         assert!(
-            !classified_cards.contains(card),
-            "{label}: also on the zero-ruling list"
+            valid_publication_date(published_at, 1),
+            "{label}: invalid published_at"
         );
-        assert!(valid_date(published_at), "{label}: invalid published_at");
         assert!(
             ruling_hash.len() == 12 && ruling_hash.bytes().all(lower_hex),
             "{label}: invalid ruling hash"
         );
         assert!(
-            identities.insert((card, ruling_hash)),
+            hashes_by_card.entry(card).or_default().insert(ruling_hash),
             "{label}: duplicate ruling"
         );
         let order = (card, published_at, ruling_hash);
@@ -182,22 +130,37 @@ fn oracle_rulings_ledger_is_valid() {
         row.status
             .validate(&modules)
             .unwrap_or_else(|error| panic!("{label}: {error}"));
-        ledger_cards.insert(card);
     }
 
-    classified_cards.extend(ledger_cards);
+    let mut previous = None;
+    for card in NONE.lines() {
+        assert!(
+            catalog.contains(card),
+            "zero-ruling list: unknown card {card:?}"
+        );
+        assert!(
+            previous.is_none_or(|prior| prior < card),
+            "zero-ruling list: {card} is out of order"
+        );
+        assert!(
+            hashes_by_card.insert(card, HashSet::new()).is_none(),
+            "{card}: also in ruling ledger"
+        );
+        previous = Some(card);
+    }
+
     for &(set, expected) in CLOSED_SETS {
         let scope = managym_cards::cards_printed_in(set)
             .unwrap_or_else(|| panic!("{set}: closed Oracle ruling set has no built cards"));
-        let missing: Vec<_> = scope.difference(&classified_cards).collect();
+        let missing: Vec<_> = scope
+            .iter()
+            .filter(|&&card| !hashes_by_card.contains_key(card))
+            .collect();
         assert!(
             missing.is_empty(),
             "{set}: cards not yet audited for Oracle rulings: {missing:?}",
         );
-        let actual = rows
-            .iter()
-            .filter(|row| scope.contains(row.card.as_str()))
-            .count();
+        let actual: usize = scope.iter().map(|card| hashes_by_card[card].len()).sum();
         assert_eq!(
             actual, expected,
             "{set}: pinned Oracle ruling count differs. Verify the live census before updating CLOSED_SETS",

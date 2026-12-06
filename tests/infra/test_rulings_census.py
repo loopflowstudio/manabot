@@ -138,6 +138,6 @@ def test_rejects_malformed_upstream(inventory):
         "rulings.jsonl", '{"oracle_id":"a","source":"wotc","published_at":"2021-02-30"}'
     )
     with pytest.raises(ValueError, match=r"rulings.jsonl:1: invalid ruling"):
-        census.rulings(bulk, {"a"})
+        census.rulings(bulk, {"a": "abc.bolt"})
     with pytest.raises(ValueError, match="no built cards in scope"):
         check("unknown")
