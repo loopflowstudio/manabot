@@ -1993,7 +1993,14 @@ fn a_bite_names_only_the_creature_it_damaged_this_way() {
                 1,
                 ObjectSelector::each_you_control(CardPredicate::creature()),
             ),
-            Effect::TargetCreaturesDealPowerDamageToLastTarget,
+            Effect::DealDamage {
+                amount: ObjectSelector::Affected.property(
+                    managym::state::ability::ObjectProperty::Power,
+                    managym::state::ability::Aggregate::Sum,
+                ),
+                what: ObjectSelector::ClauseTarget(1),
+                by: Some(ObjectSelector::ClauseTarget(0)),
+            },
             Effect::until_end_of_turn(ObjectSelector::DamagedThisWay, Modification::CantBlock),
         ],
     );

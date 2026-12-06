@@ -95,7 +95,10 @@ fn walk_values(
                     ("GrantPlay", "terms") => Needs::SOURCE,
                     (_, "terms") => Needs::default(),
                     ("Restriction", "unless")
-                    | ("ControllerHas" | "CastSpellsAsThoughFlash", "condition") => Needs::SOURCE,
+                    | (
+                        "ControllerHas" | "CastSpellsAsThoughFlash" | "TriggersAdditionalTime",
+                        "condition",
+                    ) => Needs::SOURCE,
                     (
                         _,
                         "active_if" | "CostModification" | "cost_modifications" | "TypeGrant"
@@ -128,6 +131,11 @@ fn walk_values(
                         } else {
                             bindings.union(Needs::AFFECTED)
                         }
+                    }
+                    ("DealDamage", "amount")
+                        if fields.get("by").is_some_and(|by| !by.is_null()) =>
+                    {
+                        bindings.union(Needs::AFFECTED)
                     }
                     _ => bindings,
                 };
@@ -888,13 +896,6 @@ impl TargetAudit {
                 _ => {}
             }
             self.reads(body, scope, &path);
-        } else if matches!(effect, Effect::TargetCreaturesDealPowerDamageToLastTarget)
-            && !matches!(scope.clauses, [_, last] if has_exactly_one_target(last))
-        {
-            self.reject(
-                path,
-                "power damage needs two clauses and exactly one victim",
-            );
         }
     }
 
@@ -1040,24 +1041,6 @@ fn rejects_invalid_target_provenance() {
             ))],
             Placement::Spell,
             "a non-triggered counter tax needs one mandatory stack target",
-        ),
-        (
-            vec![Effect::TargetCreaturesDealPowerDamageToLastTarget],
-            vec![one.clone(), TargetRequirement::up_to(1, creature.clone())],
-            Placement::Spell,
-            "power damage needs two clauses and exactly one victim",
-        ),
-        (
-            vec![Effect::TargetCreaturesDealPowerDamageToLastTarget],
-            vec![
-                one.clone(),
-                TargetRequirement {
-                    up_to_if_kicked: Some(1),
-                    ..one.clone()
-                },
-            ],
-            Placement::Spell,
-            "power damage needs two clauses and exactly one victim",
         ),
         (
             vec![],

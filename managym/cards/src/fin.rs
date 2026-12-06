@@ -10,8 +10,8 @@ use managym_state::{
     ability::{
         Ability, Actor, Condition, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency,
         Effect, EffectValue, Except, LibraryEnd, ObjectClause, ObjectSelector, PaymentCost, Per,
-        PlayerSelector, SpellTargetFilter, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnOccurrence, TurnStep,
+        PlayerSelector, SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec,
+        TriggerCondition, TriggerSubject, TurnOccurrence, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalTriggers,
@@ -60,6 +60,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         ether(),
         torgal_a_fine_hound(),
         cloud_midgar_mercenary(),
+        bartz_and_boko(),
+        self_destruct(),
+        nibelheim_aflame(),
+        judgment_bolt(),
+        slash_of_light(),
         summon_titan(),
         terra_magical_adept(),
         exdeath_void_warlock(),
@@ -6256,6 +6261,159 @@ fn cloud_midgar_mercenary() -> CardDefinition {
         }),
         ..Default::default()
     }
+}
+
+fn bartz_and_boko() -> CardDefinition {
+    let text_box = "Affinity for Birds (This spell costs {1} less to cast for each Bird you control.)\nWhen Bartz and Boko enters, each other Bird you control deals damage equal to its power to target creature an opponent controls.";
+    CardDefinition {
+        key: "fin.bartz_and_boko",
+        scryfall_id: "d818d574-2832-4a7a-a13b-aa6e695fdaa5",
+        printed: legendary(PrintedCharacteristics {
+            name: "Bartz and Boko".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes(&["Human", "Bird"]),
+            power: Some(4),
+            toughness: Some(3),
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
+                ObjectSelector::each_you_control(CardPredicate::subtype("Bird")).count(),
+            )
+            .into()],
+            abilities: vec![Ability::enters(vec![Effect::DealDamage {
+                amount: ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum),
+                what: ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
+                by: Some(ObjectSelector::each_other_you_control(
+                    CardPredicate::subtype("Bird"),
+                )),
+            }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+fn self_destruct() -> CardDefinition {
+    let text_box = "Target creature you control deals X damage to any other target and X damage to itself, where X is its power.";
+    typed_card(
+        "fin.self_destruct",
+        "7661003c-bf83-46bb-bcc0-8fbf5819ffa8",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Self-Destruct".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            targeting: vec![
+                TargetRequirement::one(TargetSpec::creature_you_control()),
+                TargetRequirement {
+                    relation: Some(TargetRelation::DistinctFromEarlier),
+                    ..TargetRequirement::one(TargetSpec::any_target())
+                },
+            ],
+            spell_effects: vec![Effect::DealDamage {
+                amount: ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum),
+                what: ObjectSelector::AllTargets,
+                by: Some(ObjectSelector::ClauseTarget(0)),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn nibelheim_aflame() -> CardDefinition {
+    let text_box = "Choose target creature you control. It deals damage equal to its power to each other creature. If this spell was cast from a graveyard, discard your hand and draw four cards.\nFlashback {5}{R}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)";
+    typed_card(
+        "fin.nibelheim_aflame",
+        "3d3e926a-74af-4996-849f-d31e0fdedeae",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Nibelheim Aflame".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}{R}")),
+            targeting: vec![TargetRequirement::one(TargetSpec::creature_you_control())],
+            spell_effects: vec![
+                Effect::DealDamage {
+                    amount: ObjectSelector::Affected
+                        .property(ObjectProperty::Power, Aggregate::Sum),
+                    what: ObjectSelector::Each {
+                        clause: ObjectClause::creature(),
+                        controller: None,
+                        except: Some(Except::Target),
+                        max_mana_value: None,
+                        exact_mana_value: None,
+                    },
+                    by: Some(ObjectSelector::ClauseTarget(0)),
+                },
+                Effect::If {
+                    condition: Condition::CastFrom {
+                        zone: Some(ZoneType::Graveyard),
+                        owner: None,
+                    },
+                    then: vec![
+                        Effect::DiscardHand {
+                            who: PlayerSelector::You,
+                        },
+                        Effect::draw_cards(4.into()),
+                    ],
+                    otherwise: vec![],
+                },
+            ],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{5}{R}{R}"),
+                extra: Vec::new(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn judgment_bolt() -> CardDefinition {
+    let text_box = "Judgment Bolt deals 5 damage to target creature and X damage to that creature's controller, where X is the number of Equipment you control.";
+    typed_card(
+        "fin.judgment_bolt",
+        "05b04b06-9271-4a28-a60e-287df0d1a4d1",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Judgment Bolt".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}")),
+            spell_effects: vec![
+                Effect::deal_damage(5, ObjectSelector::Target(TargetSpec::creature())),
+                Effect::DealDamageToPlayer {
+                    player: PlayerSelector::TargetController,
+                    amount: ObjectSelector::each_you_control(CardPredicate::subtype("Equipment"))
+                        .count(),
+                    by: None,
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn slash_of_light() -> CardDefinition {
+    let text_box = "Slash of Light deals damage equal to the number of creatures you control plus the number of Equipment you control to target creature.";
+    typed_card(
+        "fin.slash_of_light",
+        "da6d9529-3cb0-4adc-8209-b9b02db3bf54",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Slash of Light".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            spell_effects: vec![Effect::deal_damage(
+                ObjectSelector::each_you_control(CardPredicate::creature())
+                    .count()
+                    .plus(
+                        ObjectSelector::each_you_control(CardPredicate::subtype("Equipment"))
+                            .count(),
+                    ),
+                ObjectSelector::Target(TargetSpec::creature()),
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
 }
 
 fn rufus_shinra() -> CardDefinition {

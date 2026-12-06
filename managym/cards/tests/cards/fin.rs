@@ -11793,3 +11793,282 @@ fn cloud_midgar_mercenary_linked_equipment_triggers_share_exiled_set() {
     resolve_top(&mut s);
     assert_eq!(s.life(0), life + 5, "sums Opt (1) + Hill Giant (4)");
 }
+
+/// Bartz and Boko's affinity for Birds reduces its generic cost, targets a
+/// single opponent creature, and has each other Bird deal its own power from
+/// its own source (so lifelink and protection apply per Bird and Bartz itself
+/// deals no damage).
+#[test]
+fn bartz_and_boko_affinity_and_each_other_bird_deals_own_power_as_separate_source() {
+    use managym::state::permanent::EntryChoice;
+
+    let mut s = five_color_setup(&[
+        "Bartz and Boko",
+        "Healer's Hawk",
+        "Strix Lookout",
+        "Sazh's Chocobo",
+        "Voice of All",
+        "Hill Giant",
+    ]);
+    let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk"); // 1/1 W lifelink Bird
+    let strix = s.force_permanent_on_battlefield(0, "Strix Lookout"); // 1/2 U Bird
+    let chocobo = s.force_permanent_on_battlefield(0, "Sazh's Chocobo"); // 0/1 G Bird
+    set_counters(&mut s, chocobo, CounterKind::PlusOnePlusOne, 1); // now 1/2
+    let _ = (hawk, strix);
+
+    // Opponent's Voice of All with protection from blue (toughness 2, raised to 4 with counters
+    // so we can inspect exact damage dealt).
+    let voice = s.force_permanent_on_battlefield(1, "Voice of All");
+    s.game_mut().state.permanents[voice]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(EntryChoice::Color(managym::state::mana::Color::Blue).into());
+    set_counters(&mut s, voice, CounterKind::PlusOnePlusOne, 2); // 4/4 with pro-blue
+
+    // 3 Birds controlled -> {3}{G}{G} reduced by {3} to {G}{G}.
+    let bartz = force_new_card_in_hand(&mut s, 0, "Bartz and Boko");
+    s.set_player_mana_pool(0, "GG");
+    let life = s.life(0);
+    cast_card(&mut s, bartz);
+    resolve_top(&mut s); // Bartz enters; ETB asks for exactly 1 target creature opponent controls
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(voice)));
+    resolve_everything(&mut s);
+
+    // Hawk deals 1 (lifelink -> +1 life), Chocobo deals 1, Strix's 1 blue damage is prevented
+    // by protection from blue, and Bartz (4/3) deals 0 ("each other Bird").
+    assert_eq!(permanent(&s, voice).damage, 2);
+    assert_eq!(s.life(0), life + 1, "only Healer's Hawk has lifelink");
+}
+
+/// Self-Destruct cannot target the same creature twice, deals X simultaneously
+/// to both targets (producing one lifelink event), deals damage to itself when
+/// the second target becomes illegal, and deals 0 when the source creature
+/// becomes illegal.
+#[test]
+fn self_destruct_deals_simultaneous_power_damage_and_respects_partial_legality() {
+    use managym::state::ability::{Ability, Effect, TriggerCondition};
+
+    // 1) Distinct targets + simultaneous lifelink batch (one life-gain trigger).
+    let mut s = five_color_setup(&["Self-Destruct", "Healer's Hawk", "Hill Giant"]);
+    let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk"); // 1/1 lifelink
+    set_counters(&mut s, hawk, CounterKind::PlusOnePlusOne, 2); // 3/3 lifelink
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant"); // 3/3
+    // Attach a GainsLife trigger on hawk's controller's permanent to count life-gain events.
+    let hawk_obj = card_of(&s, hawk);
+    s.game_mut().state[hawk_obj]
+        .abilities
+        .push(Ability::Triggered {
+            condition: TriggerCondition::GainsLife {
+                who: managym::state::ability::Actor::You,
+                nth: None,
+            },
+            intervening_if: None,
+            program: vec![Effect::draw_cards(1.into())].into(),
+        });
+    let sd = force_new_card_in_hand(&mut s, 0, "Self-Destruct");
+    s.set_player_mana_pool(0, "1R");
+    let life = s.life(0);
+    let hand_before = s.zone_size(0, ZoneType::Hand) - 1;
+    cast_card(&mut s, sd);
+    assert!(s.choose_target(Target::Permanent(hawk)));
+    // Second target cannot be hawk itself (DistinctFromEarlier).
+    assert!(
+        !s.choose_target(Target::Permanent(hawk)),
+        "must choose another target"
+    );
+    assert!(s.choose_target(Target::Permanent(giant)));
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[hawk].is_none(), "hawk took 3");
+    assert!(s.game().state.permanents[giant].is_none(), "giant took 3");
+    assert_eq!(s.life(0), life + 6, "3 damage to giant + 3 to self = 6 lifelink");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand_before + 1,
+        "simultaneous lifelink is one life-gain event"
+    );
+
+    // 2) Second target becomes illegal -> source creature still deals X to itself.
+    let mut s = five_color_setup(&["Self-Destruct", "Hill Giant", "Gray Ogre", "Lightning Bolt"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant"); // 3/3
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre"); // 2/2
+    let sd = force_new_card_in_hand(&mut s, 0, "Self-Destruct");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "1R");
+    cast_card(&mut s, sd);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    // Kill ogre in response so target 2 is illegal when Self-Destruct resolves.
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert!(
+        s.game().state.permanents[giant].is_none(),
+        "giant still dealt 3 to itself"
+    );
+
+    // 3) Source creature becomes illegal -> 0 damage dealt to second target.
+    let mut s = five_color_setup(&["Self-Destruct", "Gray Ogre", "Hill Giant", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre"); // 2/2
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant"); // 3/3
+    let sd = force_new_card_in_hand(&mut s, 0, "Self-Destruct");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "1R");
+    cast_card(&mut s, sd);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    // Kill ogre in response so source creature is illegal.
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(
+        permanent(&s, giant).damage,
+        0,
+        "illegal source deals no damage"
+    );
+}
+
+/// Nibelheim Aflame uses the target creature as the damage source (so a white
+/// creature damages a protection-from-red creature), reads power at resolution,
+/// fizzles completely if its target becomes illegal (even when cast from a
+/// graveyard), and discards + draws 4 and exiles itself when cast with Flashback.
+#[test]
+fn nibelheim_aflame_uses_creature_as_source_and_flashback_draws_four() {
+    use managym::state::permanent::EntryChoice;
+
+    // 1) White creature damages pro-red Voice of All; hand cast doesn't discard/draw.
+    let mut s = five_color_setup(&[
+        "Nibelheim Aflame",
+        "Healer's Hawk",
+        "Voice of All",
+        "Hill Giant",
+    ]);
+    let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk"); // 1/1 W lifelink
+    set_counters(&mut s, hawk, CounterKind::PlusOnePlusOne, 1); // 2/2 W
+    let voice = s.force_permanent_on_battlefield(1, "Voice of All"); // 2/2
+    s.game_mut().state.permanents[voice]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(EntryChoice::Color(managym::state::mana::Color::Red).into());
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant"); // 3/3
+
+    let flame = force_new_card_in_hand(&mut s, 0, "Nibelheim Aflame");
+    let life = s.life(0);
+    s.set_player_mana_pool(0, "2RR");
+    cast_card(&mut s, flame);
+    assert!(s.choose_target(Target::Permanent(hawk)));
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[hawk].is_some(), "does not damage itself");
+    assert!(
+        s.game().state.permanents[voice].is_none(),
+        "white creature damages pro-red creature"
+    );
+    assert_eq!(permanent(&s, giant).damage, 2);
+    assert_eq!(s.life(0), life + 4, "lifelink from damaging 2 other creatures for 2 each");
+    assert_eq!(zone_of(&s, flame), Some(ZoneType::Graveyard));
+
+    // 2) Cast from graveyard via Flashback: deals damage, discards hand, draws 4, exiled.
+    let extra = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    s.set_player_mana_pool(0, "5RR");
+    cast_card(&mut s, flame);
+    assert!(s.choose_target(Target::Permanent(hawk)));
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[giant].is_none(), "giant took 2 more and died");
+    assert_eq!(zone_of(&s, extra), Some(ZoneType::Graveyard), "hand discarded");
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 4, "drew 4 cards");
+    assert_eq!(zone_of(&s, flame), Some(ZoneType::Exile), "flashback exiles spell");
+
+    // 3) Illegal target fizzles the whole spell (no discard/draw even from graveyard)
+    //    and flashback still exiles it when it leaves the stack.
+    let mut s = five_color_setup(&["Nibelheim Aflame", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let flame = plant_in_graveyard(&mut s, 0, "Nibelheim Aflame");
+    let kept = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "5RR");
+    cast_card(&mut s, flame);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, kept), Some(ZoneType::Hand), "fizzled spell didn't discard");
+    assert_eq!(zone_of(&s, flame), Some(ZoneType::Exile), "flashback still exiles on fizzle");
+}
+
+/// Judgment Bolt deals 5 to target creature and X (Equipment count read at
+/// resolution) to its controller, fizzling completely if the target becomes illegal.
+#[test]
+fn judgment_bolt_deals_five_and_equipment_count_to_controller() {
+    let mut s = five_color_setup(&[
+        "Judgment Bolt",
+        "Goldvein Pick",
+        "Celestial Armor",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Goldvein Pick");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let jb = force_new_card_in_hand(&mut s, 0, "Judgment Bolt");
+    let armor = force_new_card_in_hand(&mut s, 0, "Celestial Armor"); // Flash Equipment
+    let opp_life = s.life(1);
+    s.set_player_mana_pool(0, "3R");
+    cast_card(&mut s, jb);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    // Flash in a second Equipment before Judgment Bolt resolves -> X becomes 2.
+    s.set_player_mana_pool(0, "2W");
+    cast_card(&mut s, armor);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[giant].is_none(), "giant took 5");
+    assert_eq!(
+        s.life(1),
+        opp_life - 2,
+        "X evaluated at resolution after second Equipment entered"
+    );
+
+    // Illegal target fizzles completely (0 damage to opponent).
+    let mut s = five_color_setup(&["Judgment Bolt", "Goldvein Pick", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Goldvein Pick");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let jb = force_new_card_in_hand(&mut s, 0, "Judgment Bolt");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let opp_life = s.life(1);
+    s.set_player_mana_pool(0, "3R");
+    cast_card(&mut s, jb);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(s.life(1), opp_life, "fizzled Judgment Bolt deals 0 to controller");
+}
+
+/// Slash of Light counts creatures you control plus Equipment you control at
+/// resolution; an animated Equipment creature counts twice.
+#[test]
+fn slash_of_light_counts_creatures_plus_equipment_at_resolution() {
+    let mut s = five_color_setup(&["Slash of Light", "Goldvein Pick", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let pick = s.force_permanent_on_battlefield(0, "Goldvein Pick");
+    // Animate Goldvein Pick into an Equipment Creature -> counts once as creature and once as Equipment!
+    let pick_obj = card_of(&s, pick);
+    s.game_mut().state[pick_obj]
+        .types
+        .types
+        .insert(managym::state::card::CardType::Creature);
+    s.game_mut().state[pick_obj].power = Some(2);
+    s.game_mut().state[pick_obj].toughness = Some(2);
+    let _ = ogre;
+
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 3); // 6/6 so we can read exact damage
+    let slash = force_new_card_in_hand(&mut s, 0, "Slash of Light");
+    s.set_player_mana_pool(0, "1W");
+    cast_card(&mut s, slash);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    resolve_everything(&mut s);
+    // Creatures (ogre + animated pick = 2) + Equipment (pick = 1) = 3 damage.
+    assert_eq!(permanent(&s, giant).damage, 3);
+}

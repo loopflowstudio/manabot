@@ -2894,7 +2894,11 @@ fn quarrel() -> CardDefinition {
         "Quarrel",
         "{1}{G}",
         "Target creature you control deals damage equal to its power to target creature an opponent controls.",
-        vec![Effect::TargetCreaturesDealPowerDamageToLastTarget],
+        vec![Effect::DealDamage {
+            amount: ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum),
+            what: ObjectSelector::ClauseTarget(1),
+            by: Some(ObjectSelector::ClauseTarget(0)),
+        }],
     );
     card.printed.targeting = vec![
         TargetRequirement::one(TargetSpec::creature_you_control()),

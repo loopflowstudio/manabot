@@ -241,6 +241,7 @@ struct GameValueEnv<'a> {
     slot: Option<ResolutionTarget>,
     asker: Asker<'a>,
     affected_printing: Option<&'a PrintedCharacteristics>,
+    affected_object: Option<ObjectId>,
     cast_spell: Option<&'a PrintedCharacteristics>,
 }
 
@@ -260,6 +261,7 @@ impl<'a> GameValueEnv<'a> {
             slot: None,
             asker: Asker::if_present(source),
             affected_printing: None,
+            affected_object: None,
             cast_spell: None,
         }
     }
@@ -274,6 +276,7 @@ impl<'a> GameValueEnv<'a> {
             slot: None,
             asker: Asker::Frame(frame),
             affected_printing: None,
+            affected_object: None,
             cast_spell: None,
         }
     }
@@ -303,6 +306,10 @@ impl<'a> GameValueEnv<'a> {
                 None,
             )
         })
+    }
+
+    fn matches_affected_object(&self, of: &ObjectSelector, object: ObjectId) -> bool {
+        super::value::matches_selection(of, &|predicate| self.matches(object, predicate))
     }
 
     fn source_permanent(&self) -> Option<PermanentId> {
@@ -530,12 +537,16 @@ impl<'a> GameValueEnv<'a> {
 impl ValueEnv for GameValueEnv<'_> {
     fn bindings(&self) -> ValueNeeds {
         if self.frame.is_some() {
-            return ValueNeeds::RESOLUTION;
+            return if self.affected_object.is_some() {
+                ValueNeeds::RESOLUTION.union(ValueNeeds::AFFECTED)
+            } else {
+                ValueNeeds::RESOLUTION
+            };
         }
         ValueNeeds {
             source: self.source.is_some(),
             triggering: self.triggering.is_some(),
-            affected: self.affected_printing.is_some(),
+            affected: self.affected_printing.is_some() || self.affected_object.is_some(),
             cast_spell: self.cast_spell.is_some(),
             frame: false,
         }
@@ -551,6 +562,14 @@ impl ValueEnv for GameValueEnv<'_> {
         let live_or_lki = |object| game.object_property_or_lki(object, property);
         let target = |target| game.target_property(target, property);
         if matches!(super::value::selector_base(of), ObjectSelector::Affected) {
+            if let Some(object) = self.affected_object {
+                return Some(aggregate.properties(
+                    self.matches_affected_object(of, object)
+                        .then(|| live_or_lki(object))
+                        .flatten()
+                        .into_iter(),
+                ));
+            }
             let (printing, mana_value) = self.affected_printing()?;
             return Some(
                 aggregate.properties(
@@ -689,6 +708,12 @@ impl ValueEnv for GameValueEnv<'_> {
             return Some(count);
         }
         if matches!(super::value::selector_base(of), ObjectSelector::Affected) {
+            if let Some(object) = self.affected_object {
+                return Some(i32::from(
+                    zone.is_none_or(|zone| self.game.state.zones.zone_of(object) == Some(zone))
+                        && self.matches_affected_object(of, object),
+                ));
+            }
             let (printing, mana_value) = self.affected_printing()?;
             return Some(i32::from(
                 zone.is_none() && self.matches_affected(of, printing, mana_value),
@@ -1005,6 +1030,23 @@ impl Game {
         let env = GameValueEnv {
             slot,
             asker,
+            ..GameValueEnv::resolving(self, frame)
+        };
+        evaluate_value(&env, value)
+    }
+
+    /// Evaluate an amount bound to a specific affected object (for example,
+    /// each damage source's own power in a multi-source `Effect::DealDamage`).
+    pub(super) fn effect_value_for_affected(
+        &self,
+        value: &EffectValue,
+        frame: &EffectFrame,
+        slot: Option<ResolutionTarget>,
+        affected_object: Option<ObjectId>,
+    ) -> i32 {
+        let env = GameValueEnv {
+            slot,
+            affected_object,
             ..GameValueEnv::resolving(self, frame)
         };
         evaluate_value(&env, value)
@@ -3341,8 +3383,8 @@ impl Game {
                 // A skipped or fully prevented instruction damages nothing
                 // "this way"; the batch binding fills in what it committed.
                 frame.damaged.clear();
-                let source = self.damage_source(by.as_ref(), frame);
-                let damage = |affected, amount| ProposedEvent::Damage {
+                frame.excess_damage = 0;
+                let damage = |source, affected, amount| ProposedEvent::Damage {
                     source,
                     target: match affected {
                         Affected::NextSpell(_) => {
@@ -3355,30 +3397,55 @@ impl Game {
                     combat: false,
                 };
                 let binding = EventBinding::Damage { result: None };
-                let batch = if let Some(slots) = frame.slots(what) {
-                    self.event_batch(
-                        binding,
-                        slots.filter_map(|slot| {
-                            let affected = self.affected_target(slot.target)?;
-                            let amount = self.effect_value_in(
+                let sources: Vec<Option<ObjectId>> = match by {
+                    None => vec![frame.source_ref()],
+                    Some(selector) => {
+                        if matches!(
+                            selector,
+                            ObjectSelector::Triggering | ObjectSelector::Remembered
+                        ) {
+                            self.select_one_or_lki(selector, frame)
+                                .into_iter()
+                                .map(Some)
+                                .collect()
+                        } else {
+                            self.select(selector, frame)
+                                .into_iter()
+                                .map(Some)
+                                .collect()
+                        }
+                    }
+                };
+                let mut events = Vec::new();
+                if let Some(slots) = frame.slots(what) {
+                    let slots: Vec<_> = slots.collect();
+                    for &source in &sources {
+                        let affected_object = by.is_some().then_some(source).flatten();
+                        for &slot in &slots {
+                            let Some(affected) = self.affected_target(slot.target) else {
+                                continue;
+                            };
+                            let amount = self.effect_value_for_affected(
                                 amount,
                                 frame,
                                 Some(slot),
-                                Asker::Frame(frame),
+                                affected_object,
                             );
-                            Some(damage(affected, amount))
-                        }),
-                    )
+                            events.push(damage(source, affected, amount));
+                        }
+                    }
                 } else {
-                    let amount = self.effect_value(amount, frame);
-                    self.event_batch(
-                        binding,
-                        self.resolve_affected(what, frame)
-                            .into_iter()
-                            .map(|affected| damage(affected, amount)),
-                    )
-                };
-                frame.batch = Some(batch);
+                    let recipients = self.resolve_affected(what, frame);
+                    for &source in &sources {
+                        let affected_object = by.is_some().then_some(source).flatten();
+                        let amount =
+                            self.effect_value_for_affected(amount, frame, None, affected_object);
+                        for &affected in &recipients {
+                            events.push(damage(source, affected, amount));
+                        }
+                    }
+                }
+                frame.batch = Some(self.event_batch(binding, events));
                 None
             }
             Effect::AddMana {
@@ -4351,42 +4418,6 @@ impl Game {
                     _ => false,
                 };
                 Some(payment.decision())
-            }
-            Effect::TargetCreaturesDealPowerDamageToLastTarget => {
-                // Like every damage instruction, an illegal or departed
-                // victim leaves nothing "damaged this way" and no excess.
-                frame.damaged.clear();
-                frame.excess_damage = 0;
-                let (victim_slot, attackers) = frame.targets.split_last()?;
-                if !victim_slot.legal {
-                    return None;
-                }
-                let Target::Permanent(victim) = victim_slot.target else {
-                    return None;
-                };
-                let Some(target) = self.permanent_object(victim) else {
-                    return None;
-                };
-                let mut events = Vec::new();
-                for attacker in attackers.iter().filter(|slot| slot.legal) {
-                    let Target::Permanent(attacker_id) = attacker.target else {
-                        continue;
-                    };
-                    // Eligibility was fixed at entry; damage still requires
-                    // the original battlefield objects (CR 400.7).
-                    let Some(attacker_ref) = self.permanent_object(attacker_id) else {
-                        continue;
-                    };
-                    let power = self.layer_view(attacker_id).power;
-                    events.push(ProposedEvent::Damage {
-                        source: Some(attacker_ref),
-                        target: ProposedDamageTarget::Object(target),
-                        amount: power,
-                        combat: false,
-                    });
-                }
-                frame.batch = Some(self.event_batch(EventBinding::Damage { result: None }, events));
-                None
             }
             Effect::Earthbend { count, what } => {
                 let count = self.effect_value(count, frame);
