@@ -982,3 +982,54 @@ fn fork_copy_of_a_counterspell_counters_the_original() {
         s.assert_life(0, 20);
     }
 }
+
+/// Giant Spider's reach lets it stop a flyer; Savannah Lions, Fire Elemental
+/// and War Mammoth deal their printed combat damage.
+#[test]
+fn vanilla_creatures_deal_their_printed_combat_damage() {
+    use managym::state::card::Keyword;
+    crate::printed_creature_combat("Savannah Lions", 2, 1, &[]);
+    crate::printed_creature_combat("Fire Elemental", 5, 4, &[]);
+    crate::printed_creature_combat("War Mammoth", 3, 3, &[Keyword::Trample]);
+    crate::printed_creature_combat("Giant Spider", 2, 4, &[Keyword::Reach]);
+}
+
+/// Wall of Stone is a 0/8 defender: it is never offered as an attacker.
+#[test]
+fn wall_of_stone_is_a_zero_eight_defender_that_cannot_attack() {
+    use crate::support::play::play_and_settle;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Wall of Stone"]);
+    s.set_player_mana_pool(0, "20WWWWWWUUUUUUBBBBBBRRRRRRGGGGGG");
+    play_and_settle(&mut s, "Wall of Stone");
+    let wall = permanent_named(&s, "Wall of Stone");
+    crate::support::game::clear_summoning_sickness(&mut s, wall);
+    let face = s.game().characteristics(wall);
+    assert_eq!(face.pt(), (0, 8));
+    assert!(face.keywords.has(Keyword::Defender));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        assert!(!s.action_space().actions.iter().any(|action| matches!(
+            action,
+            Action::DeclareAttacker { attack: Some(_), .. }
+        )));
+    }
+}
+
+/// Disenchant destroys an artifact or an enchantment and rejects a creature.
+#[test]
+fn disenchant_destroys_an_artifact_or_enchantment_but_not_a_creature() {
+    crate::check_targeted_removal("Disenchant", "Sol Ring", "Gray Ogre", ZoneType::Graveyard);
+    crate::check_targeted_removal(
+        "Disenchant",
+        "Copy Artifact",
+        "Gray Ogre",
+        ZoneType::Graveyard,
+    );
+}
+
+/// Giant Growth gives +3/+3 until end of turn.
+#[test]
+fn giant_growth_gives_three_three_until_end_of_turn() {
+    crate::assert_targeted_pump("Giant Growth", "Gray Ogre", 0, (5, 5), &[], 0, 0);
+}
