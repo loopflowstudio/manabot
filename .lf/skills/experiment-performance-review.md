@@ -8,7 +8,7 @@ Read `experiments/AGENTS.md` and the applicable guides under `manabot/` before r
 Review the evidence for throughput and playing strength.
 
 1. Read the receipts directly, not a summary. Baseline and candidate must
-   share `TrainingRun.host` (a GPU label alone hides 1.6–1.8x host
+   share the exact host (a GPU label alone hides 1.6–1.8x host
    variation), build, model size, world, capacities, vocabulary, precision
    and serving settings. Cross-machine wall time is never a software speedup.
 2. Compare interleaved post-warmup updates, size by size: update time,

@@ -1,0 +1,34 @@
+{
+  "registered_at": "2026-12-04T05:25:00-08:00",
+  "worker_model": "claude -p --model sonnet (claude-sonnet-5-5)",
+  "judge_model": "codex exec (OpenAI, separate provider/model family)",
+  "replicates_per_condition": 3,
+  "conditions": {
+    "A": {
+      "ref": "ablation-cond-a",
+      "description": "Full MTG-692 instructions/skills/QA (9 AGENTS.md 84.8 KB + 28 .lf/skills 51.1 KB + 15 .lf/qa 186.0 KB = 321.9 KB) on top of CI enforcement base"
+    },
+    "B": {
+      "ref": "ablation-cond-b",
+      "description": "Pruned domain-only instructions/skills/QA (8 AGENTS.md 22.6 KB + 28 .lf/skills 42.1 KB + 14 .lf/qa 42.0 KB = 106.7 KB, -66.8%) on identical code/CI base"
+    },
+    "C": {
+      "ref": "ablation-cond-c",
+      "description": "Minimal root AGENTS.md only (419 B, 0 scoped guides, 0 repo skills, 0 .lf/qa) on identical code/CI base"
+    }
+  },
+  "tasks": [
+    "experiment_minibatch_screen",
+    "eval_checkpoint_scanner"
+  ],
+  "scoring": {
+    "automated_probes_max": 60,
+    "blinded_judge_max": 40,
+    "total_max": 100
+  },
+  "prune_rule": {
+    "threshold_points": 2.0,
+    "max_single_task_regression": 1.0,
+    "rule": "Evaluate C vs B first, then winner vs A. Drop the larger text set unless its pooled median total score beats the smaller set by at least +2.0 points AND does not regress either task median by more than 1.0 point. Any failure recurring in >= 2 replicates of the winning condition becomes an automated lint or test, not new prose."
+  }
+}
