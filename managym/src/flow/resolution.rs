@@ -4420,6 +4420,7 @@ impl Game {
                 let spell_controller = self.state.stack_objects[index].controller();
                 let x = x.as_ref().map_or(frame.x, |x| self.effect_value(x, frame));
                 let x = u8::try_from(x.max(0)).unwrap_or(u8::MAX);
+                let cost = cost.with_life_read(&mut |value| self.effect_value(value, frame));
                 let mut payment = PaymentProgress::new(
                     spell_controller,
                     CostComponent::resolving(&cost.with_x(x)),

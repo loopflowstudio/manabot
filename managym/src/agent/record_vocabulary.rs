@@ -562,6 +562,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Mana(ManaCost::parse("{1}")),
         Waterbend { generic: 1, x: 1 },
         Life(1),
+        LifeValue(Box::new(EffectValue::Fixed(1))),
         Discard,
         DiscardMatching(predicate()),
         Reveal(creature()),

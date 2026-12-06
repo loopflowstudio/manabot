@@ -271,6 +271,8 @@ impl CostComponent {
                     ..Help::default()
                 },
             }],
+            // Read into `Life` when the resolving ability starts paying.
+            PaymentCost::LifeValue(_) => Vec::new(),
             PaymentCost::Discard => vec![Self::Discard],
             PaymentCost::DiscardMatching(predicate) => {
                 vec![Self::DiscardMatching(predicate.clone())]

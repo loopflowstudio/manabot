@@ -2037,6 +2037,10 @@ pub enum PaymentCost {
         x: u8,
     },
     Life(u32),
+    /// "Pay life equal to [value]", read when the ability resolves (ward's
+    /// "Pay life equal to this creature's power"); a negative value owes
+    /// nothing (CR 107.1b). Resolving costs only: fixed prices use `Life`.
+    LifeValue(Box<EffectValue>),
     Discard,
     /// Discard a card from hand matching the predicate.
     DiscardMatching(Box<CardPredicate>),
@@ -2105,6 +2109,20 @@ pub enum PaymentCost {
 }
 
 impl PaymentCost {
+    /// This cost with each `LifeValue` read as a fixed `Life` by `read`.
+    pub fn with_life_read(&self, read: &mut impl FnMut(&EffectValue) -> i32) -> Self {
+        match self {
+            Self::LifeValue(value) => Self::Life(u32::try_from(read(value).max(0)).unwrap_or(0)),
+            Self::All(parts) => {
+                Self::All(parts.iter().map(|part| part.with_life_read(read)).collect())
+            }
+            Self::AnyOf(parts) => {
+                Self::AnyOf(parts.iter().map(|part| part.with_life_read(read)).collect())
+            }
+            other => other.clone(),
+        }
+    }
+
     /// This cost with each mana {X} at `x`, the value announced for X
     /// (CR 107.3a): "unless its controller pays {X}" owes that much generic.
     pub fn with_x(&self, x: u8) -> Self {
@@ -2189,6 +2207,7 @@ impl PaymentCost {
                 ..ManaCost::default().with_generic(*generic)
             }),
             Self::Life(_)
+            | Self::LifeValue(_)
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
