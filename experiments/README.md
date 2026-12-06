@@ -76,6 +76,7 @@ has not been run, so typing the command again launches what is new.
 | [belief](belief.py) | a job that starts from another run | `policy`, then `sampler` from its final checkpoint once state shows it finished ([guide](../docs/training.md#a-recipe-that-starts-from-another-run)) | — | self-play curves and sampler metrics |
 | [deck_belief](deck_belief.py) | closed-decklist deck-completion arms on TLA trophy pools | `uniform`, `trajectory`, `mix` (scratch encoder) and `uniform-frozen` (frozen w64 encoder), three seeds each on local CPU | [report](reports/deck_belief.md) | — |
 | [cross_set_deck_belief](cross_set_deck_belief.py) | zero-shot cross-set format × archetype deck belief across FDN, VOW, FRA, and TLA | `e0-tla-s0`–`s3` (primary fold) and `e0-{fdn,vow,fra}-s0`–`s1` (rotation), one target and optimizer seed per job | [report](reports/cross_set_deck_belief.md) | held-out IWAE, paired score tables, and archetype readout diagnostics |
+| [search_ladder](search_ladder.py) | matched-wall-time search evaluation and compute-scaling curves ([guide](../docs/evaluation.md#search-evaluation)) | — | calibrated open-deck TLA trophy deals against raw and native-v4 across pinned deployments | [leaderboard](reports/search_program.md) |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
@@ -177,6 +178,45 @@ uv run python -m experiments.hand_belief demo --seed 7
   (each with its deck summary, uniform hand, and predictor hand) followed by
   per-action `closed_flat_mc_scores` for both arms. After a run with
   `live --out <dir>`, pass `--checkpoint <dir>/opponent-hand-predictor.safetensors`.
+
+### Search compute-scaling ladder
+
+`experiments/search_ladder.py` runs the shared open-deck TLA search meta-benchmark
+([`manabot.eval.search_benchmark`](../docs/evaluation.md#search-evaluation))
+across the `raw → ~0.1 s → ~0.5 s → ~2.0 s/decision` compute ladder for two
+pinned deployments (`w64` fp32 and `w384l8` bf16, both eager on RunPod L40S).
+Run the small CPU smoke locally or quote a CUDA stage on Etude.
+
+```sh
+uv run --extra artifacts python -m experiments.search_ladder smoke --deals 1
+MANABOT_SEARCH_STAGE=screen.json \
+  uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra artifacts --extra evaluation \
+    etude launch experiments/search_ladder.py --rent rp-l40s-s6 \
+    --source r2://manabot/jobs/search_ladder --quote
+uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra evaluation python -m experiments.search_ladder summarize \
+  --run <first-shard> --run <second-shard> --stage screen.json --input r2://manabot/jobs/search_ladder
+```
+
+- `smoke --deals 1` plays four replay-verified open-deck fixture legs per arm
+  (`raw`, `flat_mirror`, `mirror_tree`, and a registered chooser) and prints
+  latency, skip, depth, and calibration diagnostics offline.
+- Calibration runs on screen deals `192..207` (16 deals) under the same worker
+  count, native search threads, device, precision, and placement class used for confirmation on deals
+  `208..271` (64 deals; reserve `380..435`). Budgets freeze before confirmation.
+  Each search candidate defaults to playing both raw and native-v4 on the same
+  deals, while the raw baseline faces native-v4 without a redundant `raw vs raw`
+  shard. Only raw-opponent timings calibrate budgets.
+- `MANABOT_SEARCH_STAGE` selects the stage JSON for Etude. Each matchup uses
+  its own slot. Set `max_hours_per_job` and `max_usd_per_job` for the quoted
+  placement (the defaults are two hours and USD 2.50 per shard), and keep the
+  stage's `search_execution.placement` equal to that Etude target. Use
+  `calibrate` to propose the next budget from an exact 16-deal screen. A probe
+  uses `"deals": 1` and a distinct pass ID.
+- `summarize` reads the stored schedule across the supplied `--run` IDs, reports missing or
+  incomplete deals with their reasons, and shows both anchor win rates on deals
+  that completed against both. It also renders the paired whole-deal
+  bootstrap leaderboard tables (95% CIs, target compliance, and in-duel latency
+  ratios) tracked in [`reports/search_program.md`](reports/search_program.md).
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck
