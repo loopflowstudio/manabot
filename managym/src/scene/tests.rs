@@ -1539,6 +1539,71 @@ fn zenos_scene_links_chosen_permanent() {
 }
 
 #[test]
+fn every_permanent_entry_choice_changes_scene() {
+    use crate::state::{
+        mana::Color,
+        permanent::{EntryChoice, Parity},
+    };
+    use std::sync::Arc;
+
+    let mut game = priority_fixture(&["Zenos yae Galvus", "Gray Ogre"]);
+    let zenos = game
+        .scenario_force_battlefield(PlayerId(0), "Zenos yae Galvus", true)
+        .unwrap();
+    let ogre = game
+        .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    let ogre_obj = game.permanent_object(ogre).unwrap();
+    game.refresh_priority_actions(PlayerId(0));
+
+    let baseline = project(&game).unwrap().admit().unwrap();
+    let base_programs: Vec<_> = baseline.nodes.iter().map(|n| n.programs.clone()).collect();
+    let base_edges: Vec<_> = baseline
+        .edges
+        .iter()
+        .map(|e| (e.source, e.target, e.kind, e.label.map(AnswerLabel::word)))
+        .collect();
+
+    let witnesses = [
+        EntryChoice::Color(Color::Red),
+        EntryChoice::CreatureType("Ogre".into()),
+        EntryChoice::CardName("Gray Ogre".into()),
+        EntryChoice::Opponent(PlayerId(1)),
+        EntryChoice::Parity(Parity::Odd),
+        EntryChoice::Objects(vec![ogre_obj]),
+        EntryChoice::Number(2),
+    ];
+    for choice in witnesses {
+        #[deny(unreachable_patterns)]
+        let permanent_carried = match &choice {
+            EntryChoice::Color(_)
+            | EntryChoice::CreatureType(_)
+            | EntryChoice::CardName(_)
+            | EntryChoice::Opponent(_)
+            | EntryChoice::Parity(_)
+            | EntryChoice::Objects(_) => true,
+            // Resolution-only answer; never stored on Permanent.chosen.
+            EntryChoice::Number(_) => false,
+        };
+        if !permanent_carried {
+            continue;
+        }
+        game.state.permanents[zenos].as_mut().unwrap().chosen = Some(Arc::new(choice.clone()));
+        let scene = project(&game).unwrap().admit().unwrap();
+        let programs: Vec<_> = scene.nodes.iter().map(|n| n.programs.clone()).collect();
+        let edges: Vec<_> = scene
+            .edges
+            .iter()
+            .map(|e| (e.source, e.target, e.kind, e.label.map(AnswerLabel::word)))
+            .collect();
+        assert!(
+            programs != base_programs || edges != base_edges,
+            "EntryChoice::{choice:?} must reach the admitted Scene"
+        );
+    }
+}
+
+#[test]
 fn brynhildr_scene_carries_put_lore_counter_on_source() {
     use crate::state::{
         ability::Condition,

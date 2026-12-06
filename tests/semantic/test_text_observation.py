@@ -1,5 +1,6 @@
 """Native representation proofs: visibility, complete choices and safe execution."""
 
+import ast
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -1576,6 +1577,19 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "expiry": "expires at end of",
         "program": "the same class stated by rider, restriction and expiry",
     },
+    managym.RestrictedMana: {
+        "spells": "only for <subtypes> spells",
+        "abilities": "abilities of <subtypes> sources",
+        "except_nonartifact_spells": "for anything but nonartifact spells",
+        "mana": "amounts by color",
+    },
+    managym.SideboardCard: {
+        "candidate_id": "the outside-game candidate alias O<n>",
+        "owner_id": "owner",
+        "registry_key": "[definition]",
+        "name": "name in O<n> (<name>)",
+        "text_box": "Rules",
+    },
     managym.ContinuousEffect: {
         "description": "the effect phrase of a rules payload",
         "program": "the same payload's tokens, stated by its description",
@@ -1621,6 +1635,60 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "last_turn_player_id": "Previous turn's active player",
     },
 }
+
+
+_OBSERVATION_TYPE_EXCLUSIONS: dict[type, str] = {
+    managym.Action: "rendered in the decision offers list rather than board state",
+    managym.ActionSpace: "rendered as the decision prompt and offers list",
+    managym.CardTypes: "type flags summarized inside ObservationCharacteristics",
+    managym.ClauseTarget: "rendered as continuation frame target clauses",
+    managym.ContinuationFrame: "rendered through continuation obligations and stages",
+    managym.EventData: "recent history events rendered as log lines",
+    managym.Keywords: "keyword flags summarized inside ObservationCharacteristics",
+    managym.ManaCost: "formatted as mana symbols inside card and permission lines",
+    managym.ManaOutput: "rendered inside continuation mana choices",
+    managym.Observation: "top-level container whose sections are checked via its child types",
+    managym.StackTarget: "superseded in LLM text by exact ContinuationFrame.targets clauses",
+    managym.VisibleReference: "rendered as object/player aliases inside continuation clauses",
+}
+
+
+def test_every_observed_field_type_is_listed() -> None:
+    stub = Path(__file__).resolve().parents[2] / "managym" / "__init__.pyi"
+    tree = ast.parse(stub.read_text(encoding="utf-8"))
+    classes = {node.name: node for node in tree.body if isinstance(node, ast.ClassDef)}
+
+    def referenced(name: str) -> set[str]:
+        node = classes.get(name)
+        if node is None:
+            return set()
+        out: set[str] = set()
+        for stmt in node.body:
+            if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+                for child in ast.walk(stmt.annotation):
+                    if isinstance(child, ast.Name) and child.id in classes:
+                        out.add(child.id)
+        return out
+
+    reachable: set[str] = set()
+    queue = ["Observation"]
+    while queue:
+        current = queue.pop(0)
+        if current in reachable:
+            continue
+        reachable.add(current)
+        queue.extend(sorted(referenced(current) - reachable))
+
+    observed_types = {
+        getattr(managym, name)
+        for name in reachable
+        if any(
+            isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name)
+            for stmt in classes[name].body
+        )
+    }
+    assert set(_TEXT_FIELDS).isdisjoint(_OBSERVATION_TYPE_EXCLUSIONS)
+    assert observed_types == set(_TEXT_FIELDS) | set(_OBSERVATION_TYPE_EXCLUSIONS)
 
 
 @pytest.mark.parametrize("kind", list(_TEXT_FIELDS), ids=lambda kind: kind.__name__)
