@@ -5036,8 +5036,8 @@ fn sephiroth_transforms_on_the_fourth_drain_and_keeps_an_emblem() {
     assert!(s.game().state.stack_objects.is_empty());
 }
 
-/// "Transforms into" is not "enters transformed" (CR 712.14a), and a second
-/// transform stacks a second emblem; a permanent without abilities gets none.
+/// Only turning to the back face grants an emblem, and doing so again stacks
+/// a second one.
 #[test]
 fn sephiroth_gets_an_emblem_only_as_it_transforms() {
     let mut s = five_color_setup(&["Sephiroth, Fabled SOLDIER"]);
