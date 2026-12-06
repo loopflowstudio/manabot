@@ -132,3 +132,25 @@ Edited in place before Pass 1:
 ### Design details settled/surfaced by writing docs
 - **`score --self-rollouts` slice membership (open choice, default taken):** Documented as re-running the `2 * N_half` scoring rollouts under the candidate's own policy while keeping the cached parent `p_pilot` slice membership fixed so arms compare on identical contested roots. If you instead want `--self-rollouts` to re-run `N_pilot` as well (re-defining each arm's own contested set), flag before Pass 3.
 - **`fresh_critic_brier` units:** Documented in win-probability units `(clip((V + 1) / 2, 0, 1) - (r + 1) / 2)^2` (matching `1a9d996c4` and Value Lens), weighting each completed fresh trajectory equally in `overall` and in every progress decile `0..9` it populates.
+
+---
+
+## Review targets
+
+From the built concept review at `d5b3dd95b7` (page: `.lf/scratch/concept-review.html`). Both edit the pre-registered readout before any scored run.
+
+1. **Read the late-restarts bootstrapping prediction before full turn 6.** `fresh_critic_brier` deciles 3–6 count one seat's collected decisions, so deciles 5–6 mostly fall at full turn 6+, inside the region the arm supervises directly; the measure moves with or without bootstrapping.
+   - `summarize_value_lens` emits a slice `contested before late (T2-5)` (`contested & 2 <= full_turn <= 5`); `tests/eval/test_value_lens.py` asserts a turn-6 contested root is excluded from it.
+   - `experiments/reports/state_reinjection.md`: the late-restarts bootstrapping prediction names that lens slice. The decile 3–6 Brier stays as a secondary online series, described as overlapping the restart region.
+   - `docs/evaluation.md` lens slice list includes the new slice.
+2. **Give lens GapMSE an uncertainty and state the critic predictions against it.** A 20-root contested slice resolves GapRMSE to roughly ±20% (estimate from the estimator's form); the predictions are 10% ratios of a quantity with a hidden-hand floor.
+   - `SliceMetrics` carries a root-level standard error of `gap_mse` (std of per-root `(pred - a) * (pred - b)` over `sqrt(n)`, NaN below `n=2`); `_print_report` prints it; a synthetic test checks it against a known variance.
+   - The report states critic predictions as GapMSE differences versus the same-seed control, calls a difference inside two combined standard errors unresolved (not refuted), and captures 128 roots.
+
+## Deferred findings
+
+- Lens turn slices repeat the arms' turn bounds from `FILTERS`, and `ValueLensRoot` stores no life totals, so the lens cannot slice on an arm's exact `BoardFilter`. Reason deferred: the pilot-contested slice is the intended definition; close only if the lens becomes a standing evaluation.
+- Lens numbers are produced by a hand-run CLI and live only in the report, not in Etude. Reason deferred: belongs with converting PR #675's experiment onto the library (questions.md item 14).
+- `_capture_decisions` reads `slot_metadata` before the 5% probability draw. Measured 1.2% of bare stepping; reordering changes the capture RNG stream.
+- `signal="uniform"` with a custom `SnapshotScorer` falls through to the scored path. No caller combines them.
+- Three progress clocks exist (full turn; decision index over both seats in the lens; same-seat collected decision index in `fresh_critic_brier`). Docs name each; no unification proposed.

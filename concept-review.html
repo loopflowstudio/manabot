@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-788 plan review: do restarts, their value targets and the value lens each have one owner?</title>
+<title>MTG-788 built review: does each prediction read the thing its hypothesis names?</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,128 +848,101 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-788 plan review: do restarts, their value targets and the value lens each have one owner?</h1>
-<p><strong>Area:</strong> the buildable plan for state re-injection and the value lens (<code>.lf/scratch/plan.md</code> at <code data-no-check>befa115eac</code>), read against the snapshot bank, target computation, damped update and credit probe on this branch. No production code exists yet, so this is a plan review. <strong>Setup served:</strong> one rented CUDA GPU running a u400 parent and four 200-update forks for about USD 6.50, with the lens and 512-game head-to-head on Apple Silicon at no rental cost.</p>
-<p><strong>Result:</strong> the experiment's shape holds. Six of the plan's new names duplicated a concept the code already owns, and one of them (the sibling group) worked against the arm it was added for. The plan is edited in place; the choices are in <code>.lf/scratch/questions.md</code> items 10–14. Nothing here is irreversible, and nothing touches a published API or the engine.</p>
+<h1>MTG-788 built review: does each prediction read the thing its hypothesis names?</h1>
+<p><strong>Area:</strong> state re-injection training (<code>manabot/training/rollout/snapshots.py</code>, <code>updates/</code>), the value lens (<code>manabot/eval/value_lens.py</code>, <code>scripts/run_value_lens.py</code>) and the experiment that joins them (<code>experiments/state_reinjection.py</code> and its report), at <code data-no-check>d5b3dd95b7</code>. <strong>Setup served:</strong> one rented CUDA GPU for a u400 parent and four 200-update forks under a USD 6.50 cap, with the lens and held-out head-to-head on owned Apple Silicon.</p>
+<p><strong>Result:</strong> the training side matches the reviewed plan concept for concept. The mismatch is in the readout. The report freezes its predictions before any run, and two of them cannot be judged as written: the late-restarts bootstrapping prediction is measured inside the region the arm supervises directly, and the lens prints no uncertainty for the quantity three predictions compare. Both are cheap now and impossible after the freeze, so this pass returns <strong>iterate</strong> with two review targets. No <code>## Review targets</code> existed before this pass.</p>
 
 <h2>Domain concepts against code concepts</h2>
 <table>
-<thead><tr><th>Domain concept</th><th>Owner in code today</th><th>Plan as written</th><th>Verdict</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Owner in code</th><th>Verdict</th></tr></thead>
 <tbody>
-<tr><td>A restart: a game begun from a stored root</td><td><code>SnapshotBranch</code>, rows marked <code>episode_source == 1</code></td><td>Reuses both</td><td>Aligned</td></tr>
-<tr><td>How the bank chooses and keeps roots</td><td><code>SnapshotConfig.signal</code>, already with one score-free value, <code>"staleness"</code></td><td>Second axis <code>draw_mode</code> that switches <code>signal</code> off, plus FIFO by freezing <code>score_generation</code></td><td>Split concept. Now <code>signal="uniform"</code></td></tr>
-<tr><td>Which future a restart sees</td><td><code>SnapshotBranch.restore_options</code>, never set by training</td><td><code>sibling_branch_mode="independent_shuffle"</code></td><td>Named for siblings it does not need. Now <code>shuffle_libraries: bool</code></td></tr>
-<tr><td>How many restarts share a root</td><td><code>group_size</code>, <code>replace_root_targets</code></td><td>K=4, with a critic scope and counters for unanimous groups</td><td>Biggest mismatch, below. Now K=1</td></tr>
-<tr><td>How snapshot rows train the critic</td><td><code>filter_scope</code> for every row; <code>snapshot_weight</code>; <code>root_actor_weight</code></td><td><code>restart_value_lambda</code> and three-valued <code>snapshot_critic_scope</code></td><td>Two words for one row kind; one value the plan itself calls biased. Now <code>snapshot_value_lambda</code> and <code>"filtered" | "all"</code></td></tr>
-<tr><td>Which boards become roots</td><td><code>CapturePolicy</code>; an opaque <code>capture_predicate</code> hook</td><td><code>BoardFilter</code> with six bounds and an any/all mode; five metadata fields on <code>CaptureDecision</code></td><td>Right owner (it must enter <code>config_digest</code>). Trimmed to four bounds, a conjunction, two metadata fields</td></tr>
-<tr><td>Per-update row accounting by source</td><td><code>SnapshotStats</code> and <code>source_selection</code></td><td>New eight-key <code>snapshot_accounting</code></td><td>Duplicate. Now one new key, <code>critic_rows</code> per source</td></tr>
-<tr><td>A lens root</td><td><code>GameSnapshot.to_replay_json</code>; continuations via <code>play_policy_games(branches=)</code></td><td>"root pack" with no stated contents</td><td>Underspecified. Now the native replay plus parent outcomes</td></tr>
+<tr><td>A restart and its rows</td><td><code>SnapshotBranch</code>, <code>episode_source == 1</code></td><td>Aligned. No second row kind.</td></tr>
+<tr><td>Which boards become roots</td><td><code>CapturePolicy.board_filter: BoardFilter</code>, a conjunction of four bounds; in the bank identity only when set</td><td>Aligned. Legacy banks keep their digest.</td></tr>
+<tr><td>How the bank draws and evicts</td><td><code>SnapshotConfig.signal="uniform"</code>, eviction on the unscored visit order shared with <code>"staleness"</code></td><td>Aligned.</td></tr>
+<tr><td>Which future a restart sees</td><td><code>SnapshotConfig.shuffle_libraries</code> sets <code>SnapshotBranch.restore_options</code> per draw</td><td>Aligned. Opponent hand stays fixed, and the report says so.</td></tr>
+<tr><td>Which rows train the critic</td><td>One <code>trained</code> mask in <code>update_damped_iteration</code>; <code>critic_rows</code> derived from it for health and <code>source_selection</code></td><td>Better than before: <code>batch_health(actor_only=)</code> recomputed the count; it now receives it.</td></tr>
+<tr><td>Restart value targets</td><td><code>snapshot_value_lambda</code> spliced in <code>compute_batch_targets</code> for scalar and WDL</td><td>Aligned.</td></tr>
+<tr><td>A lens root</td><td><code>ValueLensRoot</code>: native replay, seat, progress, full turn, hand and creature counts</td><td>Aligned, with one gap: no life totals, so lens slices cannot apply an arm's <code>BoardFilter</code> (deferred).</td></tr>
+<tr><td>Where in a game a decision sits</td><td>Three clocks: full turn (filter, lens T-slices); decision index over both seats (lens deciles); same-seat collected decision index (<code>fresh_critic_brier</code> deciles)</td><td><strong>Mismatch.</strong> The late-restarts prediction crosses clocks. See below.</td></tr>
+<tr><td>How sure a lens number is</td><td>Nothing. <code>SliceMetrics</code> carries point estimates and <code>n</code></td><td><strong>Missing owner.</strong> See finding 2.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: the sibling group</h2>
-<p>The round 4 design held four siblings per root and added machinery so that unanimous groups still reach the critic. Under independent shuffles the group gives the critic nothing and gives the actor noise.</p>
-<p><strong>Critic.</strong> Four root rows trained toward the sibling mean produce the same summed gradient as four rows trained toward their own outcomes: squared error and WDL cross-entropy are both linear in the target. Once every snapshot row reaches the critic, the mean is bookkeeping.</p>
-<p><strong>Actor.</strong> The group's other product is the root's leave-one-out advantage:</p>
-<div class="lf-codeblock" data-path="manabot/training/updates/targets.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/updates/targets.py:114-143</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="114"><td class="lf-ln lf-ln-single">114</td><td>def replace_root_targets(</td></tr>
-<tr class="lf-code-row" data-line="115"><td class="lf-ln lf-ln-single">115</td><td>    roots: list[int],</td></tr>
-<tr class="lf-code-row" data-line="116"><td class="lf-ln lf-ln-single">116</td><td>    boundaries: TrajectoryBoundaries,</td></tr>
-<tr class="lf-code-row" data-line="117"><td class="lf-ln lf-ln-single">117</td><td>    rewards: np.ndarray,</td></tr>
-<tr class="lf-code-row" data-line="118"><td class="lf-ln lf-ln-single">118</td><td>    next_value: np.ndarray,</td></tr>
-<tr class="lf-code-row" data-line="119"><td class="lf-ln lf-ln-single">119</td><td>    gamma: float,</td></tr>
-<tr class="lf-code-row" data-line="120"><td class="lf-ln lf-ln-single">120</td><td>    advantages: np.ndarray,</td></tr>
-<tr class="lf-code-row" data-line="121"><td class="lf-ln lf-ln-single">121</td><td>    targets: np.ndarray,</td></tr>
-<tr class="lf-code-row" data-line="122"><td class="lf-ln lf-ln-single">122</td><td>) -&gt; None:</td></tr>
-<tr class="lf-code-row" data-line="123"><td class="lf-ln lf-ln-single">123</td><td>    &quot;&quot;&quot;Write RLOO advantages and sibling-mean targets into root rows in place.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="124"><td class="lf-ln lf-ln-single">124</td><td>    end_steps = boundaries.last_step[roots, 0]</td></tr>
-<tr class="lf-code-row" data-line="125"><td class="lf-ln lf-ln-single">125</td><td>    if targets.ndim == 3:</td></tr>
-<tr class="lf-code-row" data-line="126"><td class="lf-ln lf-ln-single">126</td><td>        # Each endpoint already holds its one-hot outcome or frozen distribution.</td></tr>
-<tr class="lf-code-row" data-line="127"><td class="lf-ln lf-ln-single">127</td><td>        outcomes = targets[end_steps, 0].astype(np.float64)</td></tr>
-<tr class="lf-code-row" data-line="128"><td class="lf-ln lf-ln-single">128</td><td>        returns = outcomes[:, 2] - outcomes[:, 0]</td></tr>
-<tr class="lf-code-row" data-line="129"><td class="lf-ln lf-ln-single">129</td><td>        targets[roots, 0] = outcomes.mean(axis=0)</td></tr>
-<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>    else:</td></tr>
-<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>        returns = np.empty(len(roots), np.float64)</td></tr>
-<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>        for i, (start, end) in enumerate(zip(roots, end_steps, strict=True)):</td></tr>
-<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>            index = boundaries.bootstrap_indexes[end, 0]</td></tr>
-<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>            value = 0.0 if index &lt; 0 else float(next_value[index])</td></tr>
-<tr class="lf-code-row" data-line="135"><td class="lf-ln lf-ln-single">135</td><td>            path = rewards[start : end + 1, 0]</td></tr>
-<tr class="lf-code-row" data-line="136"><td class="lf-ln lf-ln-single">136</td><td>            if gamma == 1:</td></tr>
-<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>                value += path.sum(dtype=np.float64)</td></tr>
-<tr class="lf-code-row" data-line="138"><td class="lf-ln lf-ln-single">138</td><td>            else:</td></tr>
-<tr class="lf-code-row" data-line="139"><td class="lf-ln lf-ln-single">139</td><td>                for reward in path[::-1]:</td></tr>
-<tr class="lf-code-row" data-line="140"><td class="lf-ln lf-ln-single">140</td><td>                    value = float(reward) + gamma * value</td></tr>
-<tr class="lf-code-row" data-line="141"><td class="lf-ln lf-ln-single">141</td><td>            returns[i] = value</td></tr>
-<tr class="lf-code-row" data-line="142"><td class="lf-ln lf-ln-single">142</td><td>        targets[roots, 0] = returns.mean()</td></tr>
-<tr class="lf-code-row" data-line="143"><td class="lf-ln lf-ln-single">143</td><td>    advantages[roots, 0] = returns - (returns.sum() - returns) / (len(roots) - 1)</td></tr>
+<h2>Biggest mismatch: the bootstrapping prediction is read where restarts supervise directly</h2>
+<p>The recorded hypothesis for <code>late-restarts</code> is that sharper late-game V "unlocks sharper midgame V via bootstrapping on the 80% fresh games". The arm captures roots at full turn 6 onward. Its prediction is read on fresh-game Brier in progress deciles 3–6:</p>
+<div class="lf-codeblock" data-path="experiments/reports/state_reinjection.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/reports/state_reinjection.md:3-10</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,110 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="3"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3</td><td class="lf-sign">+</td><td>Can targeted state restarts make the critic more accurate on contested boards</td></tr>
+<tr class="lf-add lf-code-row" data-line="4"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4</td><td class="lf-sign">+</td><td>and improve full-game play? We predict that at least one restart arm scores</td></tr>
+<tr class="lf-add lf-code-row" data-line="5"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5</td><td class="lf-sign">+</td><td>at least 55% against **each** fresh-only control, pooled over matched +100,</td></tr>
+<tr class="lf-add lf-code-row" data-line="6"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6</td><td class="lf-sign">+</td><td>+150, and +200 checkpoints. For late restarts specifically, we predict at</td></tr>
+<tr class="lf-add lf-code-row" data-line="7"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">7</td><td class="lf-sign">+</td><td>least 10% lower contested late-game Value Lens GapRMSE at +200 and at least</td></tr>
+<tr class="lf-add lf-code-row" data-line="8"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">8</td><td class="lf-sign">+</td><td>5% lower fresh-game mid-progress Brier than the same-seed control. For</td></tr>
+<tr class="lf-add lf-code-row" data-line="9"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9</td><td class="lf-sign">+</td><td>midgame restarts, we predict at least 10% lower contested midgame GapRMSE</td></tr>
+<tr class="lf-add lf-code-row" data-line="10"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10</td><td class="lf-sign">+</td><td>than that control. The gap predictions use each policy&#39;s own continuation</td></tr>
 </tbody></table></div></div>
-<p>With one shared library that difference compares sampled actions. With an independent shuffle per sibling it is one draw's outcome minus the mean of three others. Whenever siblings disagree, <code>|A|</code> is at least 0.67, so the root clears the snapshot source's top-25% filter every time and the actor is pushed on a label that is mostly draw luck. The plan's claim that actor selection stays "identical to fresh self-play" does not hold at grouped roots.</p>
+<p>Progress is a fraction of one seat's collected decisions, not a turn:</p>
+<div class="lf-codeblock" data-path="manabot/training/updates/selection.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/updates/selection.py:182-188</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -118,6 +140,73 @@ def select_sources(</td></tr>
+<tr class="lf-add lf-code-row" data-line="182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">182</td><td class="lf-sign">+</td><td>            ):</td></tr>
+<tr class="lf-add lf-code-row" data-line="183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">183</td><td class="lf-sign">+</td><td>                continue</td></tr>
+<tr class="lf-add lf-code-row" data-line="184"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">184</td><td class="lf-sign">+</td><td>            predictions = np.clip((values[rows, column] + 1) / 2, 0, 1)</td></tr>
+<tr class="lf-add lf-code-row" data-line="185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">185</td><td class="lf-sign">+</td><td>            errors = np.square(predictions - (reward + 1) / 2)</td></tr>
+<tr class="lf-add lf-code-row" data-line="186"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">186</td><td class="lf-sign">+</td><td>            progress = _DECILES * np.arange(errors.size) // max(1, errors.size - 1)</td></tr>
+<tr class="lf-add lf-code-row" data-line="187"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">187</td><td class="lf-sign">+</td><td>            deciles = np.minimum(progress, _DECILES - 1)</td></tr>
+<tr class="lf-add lf-code-row" data-line="188"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">188</td><td class="lf-sign">+</td><td>            rows_per_decile = np.bincount(deciles, minlength=_DECILES)</td></tr>
+</tbody></table></div></div>
+<p>Walk two games. One ends on full turn 8: turn 6 begins near 65% progress, so deciles 3–6 are mostly earlier turns. One ends on full turn 14: turn 6 begins near 35%, so deciles 4–6 are entirely turn 6 and later. The round 3 review measured late game as 46% of decisions, so on average deciles 5 and 6 sit inside the restart region. A fresh-game state at turn 9 is the same kind of state the arm restarts from; an improvement there is direct supervision generalising, which is what <code>midgame-restarts</code> also does in its own region. The measure moves under either mechanism, so it cannot support or refute bootstrapping.</p>
+<p>The lens already owns the right clock. It slices by full turn, but its only contested midgame slice overlaps the arm at turns 6 and 7:</p>
+<div class="lf-codeblock" data-path="manabot/eval/value_lens.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/value_lens.py:384-393</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,459 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="384"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">384</td><td class="lf-sign">+</td><td>    mid = (turns &gt;= 2) &amp; (turns &lt;= 7)</td></tr>
+<tr class="lf-add lf-code-row" data-line="385"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">385</td><td class="lf-sign">+</td><td>    masks = {</td></tr>
+<tr class="lf-add lf-code-row" data-line="386"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">386</td><td class="lf-sign">+</td><td>        &quot;overall&quot;: np.ones(len(results), dtype=bool),</td></tr>
+<tr class="lf-add lf-code-row" data-line="387"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">387</td><td class="lf-sign">+</td><td>        &quot;contested (15-85%)&quot;: contested,</td></tr>
+<tr class="lf-add lf-code-row" data-line="388"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">388</td><td class="lf-sign">+</td><td>        &quot;contested midgame (T2-7)&quot;: contested &amp; mid,</td></tr>
+<tr class="lf-add lf-code-row" data-line="389"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">389</td><td class="lf-sign">+</td><td>        &quot;contested late (T6+)&quot;: contested &amp; (turns &gt;= 6),</td></tr>
+<tr class="lf-add lf-code-row" data-line="390"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">390</td><td class="lf-sign">+</td><td>        &quot;T0-1&quot;: turns &lt;= 1,</td></tr>
+<tr class="lf-add lf-code-row" data-line="391"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">391</td><td class="lf-sign">+</td><td>        &quot;T2-4&quot;: (turns &gt;= 2) &amp; (turns &lt;= 4),</td></tr>
+<tr class="lf-add lf-code-row" data-line="392"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">392</td><td class="lf-sign">+</td><td>        &quot;T5-7&quot;: (turns &gt;= 5) &amp; (turns &lt;= 7),</td></tr>
+<tr class="lf-add lf-code-row" data-line="393"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">393</td><td class="lf-sign">+</td><td>        &quot;T8+&quot;: turns &gt;= 8,</td></tr>
+</tbody></table></div></div>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Plan as written</strong></p>
+<p><strong>At HEAD</strong></p>
 <ul>
-<li><code>group_size=4</code>, <code>sibling_branch_mode="independent_shuffle"</code></li>
-<li><code>snapshot_critic_scope</code>: <code>"filtered" | "roots" | "all"</code></li>
-<li><code>snapshot_accounting</code>: <code>root_groups</code>, <code>root_rows</code>, <code>unanimous_groups</code>, <code>roots_reaching_critic_loss</code>, …</li>
-<li>Root actor advantage: outcome minus three other shuffles</li>
-<li>About 4–5 distinct roots drawn per update</li>
+<li>Late-restarts bootstrapping read: fresh Brier, deciles 3–6, mean over +151..+200</li>
+<li>Deciles 5–6 mostly at full turn 6+, inside the restart region</li>
+<li>Lens slices: contested T2–7, contested T6+</li>
 </ul>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Plan now</strong></p>
+<p><strong>Proposed</strong></p>
 <ul>
-<li><code>group_size=1</code>, <code>shuffle_libraries=True</code></li>
-<li><code>snapshot_critic_scope</code>: <code>"filtered" | "all"</code></li>
-<li><code>source_selection/snapshot/critic_rows</code></li>
-<li>Root actor advantage: the critic-baseline trace every fresh row uses</li>
-<li>About 18 distinct roots drawn per update, for the same games</li>
+<li>Late-restarts bootstrapping read: lens GapMSE on contested roots at full turns 2–5, strictly before the arm's filter</li>
+<li>New lens slice <code>contested before late (T2-5)</code>; one mask line and its test</li>
+<li>Decile 3–6 Brier stays as a secondary online series, described as overlapping the restart region</li>
 </ul>
 
   </div>
 </div>
 
-<p>Restoring K=4 later is two config values, <code>group_size=4</code> and <code>root_actor_weight=0</code>; the <code>"all"</code> scope already covers unanimous groups. This overturns "Wave 1 holds K=4 fixed" from the design, which is why it is question 1 below.</p>
-
-<h2>Second mismatch: uniform sampling</h2>
-<p><code>signal</code> already decides how roots are prioritised, and the bank already special-cases a signal that needs no score:</p>
-<div class="lf-codeblock" data-path="manabot/training/rollout/snapshots.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/rollout/snapshots.py:675-689</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="675"><td class="lf-ln lf-ln-single">675</td><td>        excess = len(entries) - config.capacity</td></tr>
-<tr class="lf-code-row" data-line="676"><td class="lf-ln lf-ln-single">676</td><td>        if excess &gt; 0:</td></tr>
-<tr class="lf-code-row" data-line="677"><td class="lf-ln lf-ln-single">677</td><td></td></tr>
-<tr class="lf-code-row" data-line="678"><td class="lf-ln lf-ln-single">678</td><td>            def eviction_order(entry: SnapshotEntry) -&gt; tuple[float, int, int]:</td></tr>
-<tr class="lf-code-row" data-line="679"><td class="lf-ln lf-ln-single">679</td><td>                # Age prioritizes replay, but a newly discovered root needs a</td></tr>
-<tr class="lf-code-row" data-line="680"><td class="lf-ln lf-ln-single">680</td><td>                # chance to be drawn before eviction from a full staleness bank.</td></tr>
-<tr class="lf-code-row" data-line="681"><td class="lf-ln lf-ln-single">681</td><td>                priority = (</td></tr>
-<tr class="lf-code-row" data-line="682"><td class="lf-ln lf-ln-single">682</td><td>                    0.0</td></tr>
-<tr class="lf-code-row" data-line="683"><td class="lf-ln lf-ln-single">683</td><td>                    if config.signal == &quot;staleness&quot; and self.scorer is None</td></tr>
-<tr class="lf-code-row" data-line="684"><td class="lf-ln lf-ln-single">684</td><td>                    else entry.priority(config, generation, self.scorer)</td></tr>
-<tr class="lf-code-row" data-line="685"><td class="lf-ln lf-ln-single">685</td><td>                )</td></tr>
-<tr class="lf-code-row" data-line="686"><td class="lf-ln lf-ln-single">686</td><td>                return priority, entry.last_visit_generation, entry.snapshot_id</td></tr>
-<tr class="lf-code-row" data-line="687"><td class="lf-ln lf-ln-single">687</td><td></td></tr>
-<tr class="lf-code-row" data-line="688"><td class="lf-ln lf-ln-single">688</td><td>            for entry in sorted(entries.values(), key=eviction_order)[:excess]:</td></tr>
-<tr class="lf-code-row" data-line="689"><td class="lf-ln lf-ln-single">689</td><td>                del entries[entry.snapshot_id]</td></tr>
-</tbody></table></div></div>
-<p>A <code>draw_mode</code> beside it would leave <code>signal="critic_residual"</code> set but ignored. <code>signal="uniform"</code> takes this same branch for eviction: the bank drops the root least recently inserted or drawn. That is not strict FIFO, but draws are blind to content, so survival is too, and <code>score_generation</code> keeps its meaning.</p>
-
-<h2>Direction received during this review</h2>
-<p>"do not let low pooled late-game Brier auto-kill late-restarts. The hypothesis of late-restarts is whether pushing late-game V from 'pretty good' to excellent (especially on contested late boards, not blowouts) is the key that unlocks sharper midgame V via bootstrapping on the 80% fresh games."</p>
-<p>Applied to the plan: <code>late-restarts</code> is described as a hypothesis arm; Step 0 reports contested late-game GapRMSE and r (<code>full_turn &gt;= 6</code>, <code>15% &lt;= p_pilot &lt;= 85%</code>) beside contested midgame and the deciles; the report's prediction for the arm names the fresh-game mid-decile Brier it expects to move. One consequence went further than the direction asked: the kickoff filter <code>full_turn &gt;= 6 or min(life) &lt;= 10</code> admits late blowouts, so the plan now uses <code>full_turn &gt;= 6</code> with <code>|life diff| &lt;= 10</code> (question 2).</p>
 
 <h2>Findings</h2>
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">One restart per root instead of four siblings</span>
+    <span class="lf-decision-title">Read the late-restarts bootstrapping prediction before full turn 6</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work; applied to the plan.</em> Sections 1, 2 (item 8), 3 and Pass 2. Reversible by config.</p>
+<p><em>This work.</em> Add the contested T2–5 lens slice and name it in the report's late-restarts prediction. It contradicts recorded direction (questions.md item 5) as built, and the report's opening paragraph freezes at the commit before the parent is scored. Cost: one mask, one test assertion, one report sentence, one docs row.</p>
 </div>
-  <div data-choice="f1" data-label="One restart per root instead of four siblings">
+  <div data-choice="f1" data-label="Read the late-restarts bootstrapping prediction before full turn 6">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -978,13 +951,14 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Uniform sampling as a value of signal</span>
+    <span class="lf-decision-title">The lens gives no uncertainty for the number three predictions compare</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work; applied.</em> Removes <code>draw_mode</code> and the frozen <code>score_generation</code>.</p>
+<p><em>This work.</em> Three predictions are "at least 10% lower GapRMSE" on a contested slice. With 64 roots the docs example puts about 22 in contested midgame and 14 in contested late. Each root contributes one product <code>(pred − a)(pred − b)</code> whose halves have a rollout standard deviation near 0.125, so a slice of 20 roots resolves GapMSE to roughly ±40% and GapRMSE to roughly ±20% (my estimate from the estimator's form, not a measurement). A 10% move is inside that. GapRMSE also has an additive floor from the fixed hidden hand, so a ratio understates any real change.</p>
+<p>Give the estimate its owner: a root-level standard error of GapMSE on <code>SliceMetrics</code>, printed beside it. State the critic predictions as GapMSE differences read against that error, with "inside two combined standard errors" reported as unresolved rather than refuted, and capture 128 roots (the top of the plan's own range; memory follows <code>--streams</code>, not root count). Cost: one field, one printed column, one synthetic test, one report paragraph.</p>
 </div>
-  <div data-choice="f2" data-label="Uniform sampling as a value of signal">
+  <div data-choice="f2" data-label="The lens gives no uncertainty for the number three predictions compare">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -993,13 +967,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">One word for snapshot rows; two critic scopes</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">Lens turn slices repeat the arms&#39; turn bounds and omit their life bounds</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work; applied.</em> <code>snapshot_value_lambda</code> matches <code>snapshot_weight</code>, <code>episode_source</code> and <code>source_selection/snapshot</code>. The roots-only scope is dropped: it filters terminal-target rows by <code>|A|</code>, the bias the plan set out to remove.</p>
+<p><em>Separate outcome, note.</em> <code>FILTERS</code> in the experiment and the lens masks both spell "full turns 2–7" and "6 onward". <code>ValueLensRoot</code> has no life totals, so the lens cannot slice on the exact boards an arm restarts from. The pilot-defined contested slice is the better definition of "contested", so nothing is wrong today. Worth closing only if the lens becomes a standing evaluation: store life on the root and pass the bounds in.</p>
 </div>
-  <div data-choice="f3" data-label="One word for snapshot rows; two critic scopes">
+  <div data-choice="f3" data-label="Lens turn slices repeat the arms&#39; turn bounds and omit their life bounds">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1008,13 +982,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">BoardFilter carries only bounds an arm uses</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">Lens results live outside Etude</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work; applied.</em> No <code>min_total_permanents</code>, no <code>board_counts</code>/<code>phase</code>/<code>action_kind</code> on <code>CaptureDecision</code>, no any/all mode. Metadata is read only for a <code>board_filter</code>; the opaque predicate hook keeps its inputs. A vector without <code>slot_metadata</code> fails when the collector opens, not mid-update.</p>
+<p><em>Separate outcome.</em> The critic predictions are read by a hand-run CLI on <code>mini-r2</code> and pasted into the report; Etude records only the head-to-head. Fine for a four-arm screen. If a restart arm is promoted, the lens should become an Etude evaluation so its numbers have a run ID. Belongs with PR #675's conversion (questions.md item 14).</p>
 </div>
-  <div data-choice="f4" data-label="BoardFilter carries only bounds an arm uses">
+  <div data-choice="f4" data-label="Lens results live outside Etude">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1023,13 +997,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Per-source critic rows join source_selection</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">Board metadata is read before the 5% capture draw</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work; applied.</em> Starts, rows, captures and terminals are already <code>SnapshotStats</code>. Brier logs <code>overall</code> and ten deciles; early/mid/late are report-side means.</p>
+<p><em>Note.</em> <code>_capture_decisions</code> reads <code>slot_metadata</code> for every cheap-eligible slot, then <code>wants_capture</code> rejects 95% of them by probability. Drawing first would read a twentieth as much. Measured cost is 1.2% of bare stepping, and reordering changes the capture RNG stream, so leave it until a profile says otherwise.</p>
 </div>
-  <div data-choice="f5" data-label="Per-source critic rows join source_selection">
+  <div data-choice="f5" data-label="Board metadata is read before the 5% capture draw">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1038,63 +1012,26 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f6">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">State the Wave 1 dose and the lens root</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">signal=&quot;uniform&quot; with a custom scorer silently scores</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work; applied.</em> The buildable plan had lost <code>replay_fraction=0.20</code>, <code>fresh_floor=0.80</code>, capacity and horizon from the design; section 2 item 9 states them with the expected 18 draws and 32 captures per update. A cached lens root is its native replay, and continuations use the path <code>branch_credit</code> already uses.</p>
+<p><em>Note.</em> <code>BatchPlan</code> uses the uniform draw only when <code>bank.scorer is None</code>; with a scorer it falls through to the prioritised path. No caller combines them. If one appears, reject the pair in <code>SnapshotBank.__init__</code>.</p>
 </div>
-  <div data-choice="f6" data-label="State the Wave 1 dose and the lens root">
+  <div data-choice="f6" data-label="signal=&quot;uniform&quot; with a custom scorer silently scores">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 
-<div class="lf-decision" data-decision-id="f7">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">PR #675 and the lens port the same decomposition</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>Separate outcome, about half a day once #675 lands.</em> Open PR #675 adds <code>experiments/value_calibration.py</code> (1,757 lines) with <code>run_root_rollouts</code> and <code>rollout_decomposition</code>. This Task builds the library form in <code>manabot/eval/value_lens.py</code>. Whichever lands second should call the first; the plan assumes the library is the survivor.</p>
-</div>
-  <div data-choice="f7" data-label="PR #675 and the lens port the same decomposition">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<h3>Notes (limits to state in the report, no code)</h3>
-<ul>
-<li>A restart arm changes three things together: where games start, which snapshot rows train the critic, and their value horizon. A win does not separate re-injection from the MTG-566 critic-filter question, which arrives at a 20% dose through <code>snapshot_critic_scope="all"</code>.</li>
-<li>u100, u150 and u200 of one run are correlated. Pooled 1,536 games is one training seed bootstrapped by deal; the two controls give a single noise-floor difference.</li>
-<li><code>shuffle_libraries</code> keeps the opponent's hand, so the lens's floor includes error the critic cannot remove. Comparisons on identical roots still hold.</li>
-<li>A parent-rollout lens read on a forked arm measures agreement with parent play. Arm-against-arm calibration needs <code>--self-rollouts</code>.</li>
-<li>The new late filter's pass rate is unprobed; Pass 1 checks it reaches about 4% before the dose is frozen.</li>
-</ul>
 
 <h2>Open questions</h2>
-<div data-choice="q1" data-label="1. Restarts per root in Wave 1">
-<p>1. The design fixed K=4; the plan now says K=1 for the reasons above.</p>
-<button data-value="1a">1a. K=1 (plan now)</button>
-<button data-value="1b">1b. K=4 with root_actor_weight=0</button>
-<button data-value="1c">1c. K=4 as designed, root advantage on</button>
-</div>
-<div data-choice="q2" data-label="2. Late-restarts board filter">
-<p>2. Should early low-life boards still count as "late"?</p>
-<button data-value="2a">2a. full_turn ≥ 6 and life diff ≤ 10 (plan now)</button>
-<button data-value="2b">2b. full_turn ≥ 6 or lowest life ≤ 10 (kickoff; admits blowouts)</button>
-</div>
-<div data-choice="q3" data-label="3. PR #675">
-<p>3. Which copy of the rollout decomposition survives?</p>
-<button data-value="3a">3a. Library in this Task; #675 converts later (plan now)</button>
-<button data-value="3b">3b. Land #675 first and lift from it</button>
-</div>
+<ol>
+<li>None needs a person. Both fixes edit the report's pre-registration before any scored run, which the experiment guide allows; no public API, schema, wire format or engine code is touched.</li>
+</ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-788"},"directory":"/Users/jack/src/manabot.mtg-788-design-and-run","base":"7ecaa35f17803116d69549362cfd89f30cc8e8db","head":"befa115eac","path":".lf/scratch/concept-review.html","build_id":"eeff2c35219ca639","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-788"},"directory":"/Users/jack/src/manabot.mtg-788-design-and-run","base":"2321cd6936e6a612eec97498215d9d2c72e9ce6d","head":"d5b3dd95b7","path":".lf/scratch/concept-review.html","build_id":"14ae922b38d10de5","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
