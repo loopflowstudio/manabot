@@ -240,8 +240,8 @@ are in the [README](../README.md#contracts-the-code-enforces).
 
 Each card is a function in the file of its first printing's set under
 `cards/src/`, returning the engine's own `CardDefinition` (key, Scryfall id and
-`PrintedCharacteristics`) in its rules types (`Effect`, `Ability`, `TargetSpec`,
-…). Tokens are not cards: each is a `TokenDefinition` in `cards/src/tokens.rs`
+`PrintedCharacteristics`) in its rules types (`Effect`, `Ability`, `ObjectClause`,
+`TargetSpec`, …). Tokens are not cards: each is a `TokenDefinition` in `cards/src/tokens.rs`
 with the same `PrintedCharacteristics`, keyed `token.*` and created by that
 key, with a Scryfall id unless it has no printing. Emblems live in
 `cards/src/emblems.rs` (`emblem.*`), meld results are supplied through
@@ -2035,8 +2035,15 @@ cast. An ability uses its source’s current characteristics, or its last known
 characteristics if the source has left. The engine checks each target again
 on resolution. Knight of Grace therefore permits its controller’s black
 spells and excludes an opponent’s black spells and abilities from black
-sources. Academy and the text observation show effective protection and
-qualified hexproof on permanents and hexproof on players.
+sources. `TargetSpec`, `ObjectSelector::Chosen`, `ObjectSelector::Each` and
+`EntryCopyScope::This` share one `ObjectClause` filter, while targeting
+restrictions—hexproof (CR 702.11), shroud (`Keyword::Shroud`, CR 702.18,
+exposed on Python `Keywords.shroud` and via keyword fact rows without adding a
+policy column), protection from targeting (CR 702.16b), ward triggers
+(CR 702.21) and CR 608.2b resolution rechecks—apply strictly to targeting,
+never to `Chosen`, `Each`, entry copies or non-cast Aura attachment (which still
+enforces protection). Academy and the text observation show effective
+protection and qualified hexproof on permanents and hexproof on players.
 
 ### Interactive decisions (single and grouped)
 
