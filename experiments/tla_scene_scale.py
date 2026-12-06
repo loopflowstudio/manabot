@@ -133,12 +133,12 @@ Stage = Literal[
 BENCH_SCENES: dict[BenchStage, tuple[tuple[SceneConfig, int], ...]] = {
     "bench-a": tuple((SceneConfig(160, 5, 8, encoder), 64) for encoder in ENCODERS),
     "bench-b": (
-        (SceneConfig(160, 5, 4), 64),
-        (SceneConfig(256, 4, 8), 64),
-        (SceneConfig(384, 6, 4), 64),
-        (SceneConfig(384, 6, 8), 64),
+        (SceneConfig(160, 5, 4, "gru"), 64),
+        (SceneConfig(256, 4, 8, "gru"), 64),
+        (SceneConfig(384, 6, 4, "gru"), 64),
+        (SceneConfig(384, 6, 8, "gru"), 64),
         (SceneConfig(384, 6, 8, "transformer"), 64),
-        (SceneConfig(384, 6, 8), 256),
+        (SceneConfig(384, 6, 8, "gru"), 256),
     ),
     "bench-encoder-rows": tuple(
         (SceneConfig(160, 5, 8, encoder), 256) for encoder in ENCODERS
@@ -300,7 +300,7 @@ def parity_gated_job(
 def parity_test_command(scene: SceneConfig) -> list[str]:
     case = f"w{scene.width}l{scene.depth}-{scene.encoder}"
     return scene_test_command(
-        f"train_mode_collection_and_learner_agree and cuda and {case}"
+        f"scene_collection_and_learner_agree_at_training_sizes and cuda and {case}"
     )
 
 

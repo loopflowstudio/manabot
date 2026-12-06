@@ -100,11 +100,11 @@ fn flashback_fixture(card: &str, mana: &str, iroh: bool) -> (Game, ObjectId) {
 }
 
 fn flashback_nodes(scene: &Scene) -> impl Iterator<Item = &Node> {
-    scene.nodes.iter().filter(|node| {
-        node.programs
-            .iter()
-            .any(|body| body == &[TextTerm::Flashback.word()])
-    })
+    let exile = program(&LeaveStack::Exile).unwrap();
+    scene
+        .nodes
+        .iter()
+        .filter(move |node| node.programs.contains(&exile))
 }
 
 #[test]
@@ -129,7 +129,7 @@ fn scene_prices_both_flashback_routes_and_shows_the_stack_exit() {
         };
         let mut price = program(&ManaCost::parse(mana)).unwrap();
         price.push(role.word());
-        let clause = literal(Some(TextTerm::Flashback.word()), price);
+        let clause = literal(Some(TextTerm::PayCost.word()), price);
         assert!(offer
             .literal
             .windows(clause.len())
@@ -200,7 +200,9 @@ fn scene_reads_lone_flashback_offers_and_the_announced_spell() {
         else {
             panic!("expected one flashback offer for {name} with {mana}")
         };
-        assert!(offer.literal.contains(&TextTerm::Flashback.word()));
+        assert!(offer
+            .literal
+            .ends_with(&program(&LeaveStack::Exile).unwrap()));
         assert!(offer.literal.contains(&role.word()));
         game.step(offer.offered.unwrap()).unwrap();
         let scene = project(&game).unwrap().admit().unwrap();

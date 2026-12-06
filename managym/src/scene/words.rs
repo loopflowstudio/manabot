@@ -114,7 +114,6 @@ scene_words!(TextTerm {
     FaceDown => field("face_down"),
     FaceUp => field("face_up"),
     First => field("first"),
-    Flashback => field("flashback"),
     Free => field("free"),
     Group => field("group"),
     Inherited => field("inherited"),

@@ -67,7 +67,7 @@ ETUDE_HOME=$(mktemp -d) uv run --no-sync etude check experiments/tla_scene_scale
 ETUDE_HOME=$(mktemp -d) uv run --no-sync etude check experiments/tla_scene_scale.py --stage bench-encoder-rows
 uv run --no-sync python -m pytest -qs \
   tests/training/test_scene_self_play.py tests/model/test_scene_checkpoint.py \
-  -k "train_mode_collection_and_learner_agree or tla_scene_scale or scene_checkpoint"
+  -k "collection_and_learner_agree or tla_scene_scale or scene_checkpoint"
 ```
 
 To reopen the raw checkpoints in the evaluator, run the declared smoke

@@ -155,7 +155,7 @@ impl PlayGrant {
     }
 }
 
-pub(crate) struct PlayPermission<'a> {
+pub(super) struct PlayPermission<'a> {
     pub terms: PermissionTerms<'a>,
     pub scope: Option<PlayScope>,
     pub keyword: Option<PlayKeyword>,
@@ -163,7 +163,7 @@ pub(crate) struct PlayPermission<'a> {
     pub fixed_cost: Option<&'a ManaCost>,
 }
 
-pub(crate) enum PermissionTerms<'a> {
+pub(super) enum PermissionTerms<'a> {
     Borrowed(&'a PlayTerms),
     Keyword(PlayTerms),
     Static(Arc<StaticPlay>),
@@ -687,7 +687,7 @@ impl Game {
         self.resolve_play_permission(object, route)
     }
 
-    pub(crate) fn resolve_play_permission(
+    pub(super) fn resolve_play_permission(
         &self,
         object: ObjectId,
         route: PlayRoute,

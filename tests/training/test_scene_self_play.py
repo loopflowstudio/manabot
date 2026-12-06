@@ -289,18 +289,19 @@ def _assert_collection_learner_parity(
         with (
             session.scope(model) as collection,
             patch.object(
-                model, "encode_printings", wraps=model.encode_printings
+                model, "encode_printing", wraps=model.encode_printing
             ) as encode,
         ):
             collection.sample(warm, Profiler())
+            (warm_printing,) = [call.args[0] for call in encode.call_args_list]
+            encode.reset_mock()
             sampled = collection.sample(rows, Profiler())
             collected["partial"] = sampled
+            missing = [call.args[0] for call in encode.call_args_list]
+            assert missing and warm_printing not in missing
+            encode.reset_mock()
             collected["warm"] = collection.sample(rows, Profiler())
-            # The fresh scope encodes the warm printing once, then only misses.
-            warm_definitions, missing = [call.args[0] for call in encode.call_args_list]
-            assert len(warm_definitions) == 1
-            assert missing
-            assert set(warm_definitions).isdisjoint(missing)
+            encode.assert_not_called()
         admitted = on_device(model.prepare_admitted(rows), device)
         if encoder == "transformer":
             assert isinstance(admitted.programs.schedule, JaggedPrograms)
