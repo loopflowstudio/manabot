@@ -1,6 +1,6 @@
 //! Tempest.
 use managym_state::{
-    ability::{Ability, Effect, ObjectSelector, TargetSpec, TriggerSubject},
+    ability::{Ability, Effect, ObjectSelector, PaymentCost, TargetSpec, TriggerSubject},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntersUnder, Keyword,
         PrintedCharacteristics, SacrificeCost, StaticAbility,
@@ -28,11 +28,11 @@ fn goblin_bombardment() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Enchantment]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sacrifice: Some(SacrificeCost {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
                     predicate: CardPredicate::creature(),
                     another: false,
-                    or_mana: None,
-                }),
+                })],
                 effects: vec![Effect::deal_damage(
                     1,
                     ObjectSelector::Target(TargetSpec::any_target()),

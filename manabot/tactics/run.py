@@ -132,7 +132,7 @@ def score_worker(connection: Connection, backend_name: BackendName) -> None:
     when the next checkpoint opens or the worker exits. A checkpoint that
     fails to open fails every job naming it.
     """
-    from manabot.backends import local_cpu_backend
+    from manabot.backends import resolve
 
     opened: tuple[Path, OpenCheckpoint | str] | None = None
     scope = ExitStack()
@@ -148,7 +148,7 @@ def score_worker(connection: Connection, backend_name: BackendName) -> None:
             if opened is None or opened[0] != solver:
                 scope.close()
                 try:
-                    policy, _space = local_cpu_backend(backend_name).load_policy(solver)
+                    policy, _space = resolve(backend_name).load_policy(solver)
                     inference = scope.enter_context(policy.inference_scope())
                     opened = (solver, OpenCheckpoint(policy, inference))
                 except Exception as error:

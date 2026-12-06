@@ -22,7 +22,7 @@ fn diminish() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 Modification::base_pt(Some(1), Some(1)),
             )],
             text_box: "Target creature has base power and toughness 1/1 until end of turn.".into(),

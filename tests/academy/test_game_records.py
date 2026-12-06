@@ -563,7 +563,7 @@ def test_journaled_clear_hand_and_move_card_setup_imports_in_academy(
     env.step(0)
     imported = import_game(json.loads(env.snapshot().to_replay_json()))
     assert imported["stop"] == "interrupted"
-    shown = inspect_watch(imported["id"], imported["count"] - 1)
+    shown = choice_at(imported["id"], imported["count"] - 1)
     obs_view = shown["observation"]
     assert obs_view["opponent"]["life"] == 3
     assert [card["name"] for card in obs_view["agent"]["hand"]] == ["Lightning Bolt"]

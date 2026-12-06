@@ -23,8 +23,9 @@ fn stifle() -> CardDefinition {
             name: "Stifle".into(),
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::CounterAbility {
-                what: ObjectSelector::Target(TargetSpec::Ability),
+            spell_effects: vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::ability()),
+                exile_if: None,
             }],
             text_box:
                 "Counter target activated or triggered ability. (Mana abilities can't be targeted.)"

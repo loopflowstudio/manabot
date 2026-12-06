@@ -45,17 +45,15 @@ fn goblin_sharpshooter() -> CardDefinition {
                 unless: None,
             })],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::any(CardPredicate::creature()),
-                },
+                condition: TriggerCondition::dies(TriggerSubject::any(CardPredicate::creature())),
                 intervening_if: None,
-                effects: vec![Effect::untap(ObjectSelector::This)],
+                program: vec![Effect::untap(ObjectSelector::This)].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::deal_damage(
                     1,
-                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                    ObjectSelector::Target(TargetSpec::any_target()),
                 )],
                 ..Default::default()
             }],

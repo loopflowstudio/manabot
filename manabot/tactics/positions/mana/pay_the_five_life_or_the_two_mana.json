@@ -38,13 +38,13 @@
   "tactic_steps": 2,
   "win": [
     {"kind": "cast", "card": "Redirect Lightning"},
-    {"kind": "pay"},
+    {"kind": "mode", "mode": 1},
     {"kind": "target", "side": "villain", "player": true}
   ],
   "traps": [
     [
       {"kind": "cast", "card": "Redirect Lightning"},
-      {"kind": "decline"}
+      {"kind": "mode", "mode": 0}
     ],
     [{"kind": "pass"}]
   ],

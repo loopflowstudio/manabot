@@ -23,7 +23,7 @@ fn rancor() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{G}")),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
-            spell_effects: vec![Effect::enchant(TargetSpec::Creature)],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             statics: vec![StaticAbility::continuous(
                 StaticScope::Attached,
                 None,
@@ -33,11 +33,9 @@ fn rancor() -> CardDefinition {
                 ],
             )],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: None,
-                effects: vec![Effect::return_to_hand(ObjectSelector::This)],
+                program: vec![Effect::return_to_hand(ObjectSelector::This)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

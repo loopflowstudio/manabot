@@ -1,11 +1,12 @@
 //! Mercadian Masques.
 use managym_state::{
-    ability::{Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec},
+    ability::{Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector, TargetSpec},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, ManaAbility,
         PrintedCharacteristics,
     },
     mana::{Mana, ManaCost},
+    payment::How,
     predicate::CardPredicate,
     zone::ZoneType,
 };
@@ -15,12 +16,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 }
 
 fn rishadan_port() -> CardDefinition {
-    let land = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            card_type: Some(CardType::Land),
-            ..Default::default()
-        },
-    };
+    let land = TargetSpec::permanent(CardPredicate {
+        card_type: Some(CardType::Land),
+        ..Default::default()
+    });
     CardDefinition {
         key: "mmq.rishadan_port",
         scryfall_id: "477a1f53-5cdf-4b45-b584-2e36b31a3fdb",
@@ -32,7 +31,7 @@ fn rishadan_port() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::tap(ObjectSelector::Target(land))],
                 ..Default::default()
             }],
