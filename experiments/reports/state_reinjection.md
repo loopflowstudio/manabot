@@ -3,15 +3,16 @@
 Can targeted state restarts make the critic more accurate on contested boards
 and improve full-game play? We predict that at least one restart arm scores
 at least 55% against **each** fresh-only control, pooled over matched +100,
-+150, and +200 checkpoints. For late restarts specifically, we predict at
-least 10% lower contested late-game Value Lens GapRMSE at +200 and at least
-5% lower fresh-game mid-progress Brier than the same-seed control. For
-midgame restarts, we predict at least 10% lower contested midgame GapRMSE
-than that control. The gap predictions use each policy's own continuation
-outcomes, on the same roots. Scores at or below 50% against either control
-refute that arm's strength prediction. No reduction in the named critic
-measure refutes the corresponding value prediction. Smaller improvements
-fall short of the predicted effect. The total paid-compute cap is **$6.50**
++150, and +200 checkpoints. At +200 we predict a Value Lens GapMSE decrease
+of at least 19% of the same-seed control's GapMSE on `contested late (T6+)`
+for late restarts and on `contested midgame (T2-7)` for midgame restarts.
+For late restarts we also predict a decrease of at least 10% on
+`contested before late (T2-5)`, before any late restart starts. Each policy
+supplies its own continuation outcomes on the same roots. Scores at or
+below 50% against either control refute that arm's strength prediction.
+A GapMSE difference within two combined standard errors is unresolved,
+even if the point estimate meets the prediction. A resolved increase runs
+against the value prediction. The total paid-compute cap is **$6.50**
 ($1.50 for the parent and $1.25 per fork). Lens and held-out evaluation use
 owned compute.
 
@@ -46,12 +47,14 @@ critic-filter question (MTG-566), or identify an optimal allocation.
 
 ## Readout
 
-1. **Parent Value Lens before the forks.** Capture 64 held-out self-play
+1. **Parent Value Lens before the forks.** Capture 128 held-out self-play
    roots with 16 pilot and 16 + 16 scoring continuations per root. Publish
-   progress deciles, contested midgame (full turns 2–7) and contested late
-   (full turn 6 onward) GapRMSE and correlation. Pilot win probabilities
-   of 15–85% define both contested slices. The noise floor is conditional
-   on the dealt hidden hand, which remains fixed during library shuffles.
+   GapMSE, its root-level standard error, and correlation by progress
+   decile and for contested midgame (full turns 2–7), contested before late
+   (full turns 2–5), and contested late (full turn 6 onward). Pilot win
+   probabilities of 15–85% define the contested slices. The noise floor
+   is conditional on the dealt hidden hand, which remains fixed during
+   library shuffles.
 2. **Primary held-out full games.** At each fork endpoint, play 64 TLA
    and 64 FDN held-out deals, each with four crossed deck and starting-seat
    legs, against the control checkpoints at the same update. Count complete
@@ -65,17 +68,28 @@ critic-filter question (MTG-566), or identify an optimal allocation.
 3. **Critic readout.** Re-score all forks on the cached parent roots to
    measure agreement with the parent's play. For arm-specific calibration
    use `score --self-rollouts`, which keeps the same roots and pilot
-   membership but scores outcomes under each arm's policy. Compare
-   collection-time fresh Brier using means over available progress
-   deciles, early 0–2, mid 3–6, late 7–9. For the mid-progress prediction,
-   compare the mean of the per-update mid values over +151 through +200.
-   The Etude report shows the contributing decile series and snapshot
-   accounting before the module norms.
+   membership but scores outcomes under each arm's policy. Subtract the
+   same-seed control's signed GapMSE from the arm's. Read the difference
+   against twice `sqrt(SE_arm² + SE_control²)`. This is a screening rule
+   using the two marginal root-level errors, not a paired confidence
+   interval or an estimate of variation across training seeds. If either
+   error is unavailable, the difference is unresolved. A nonpositive
+   control estimate cannot establish a relative reduction. A decrease
+   before turn 6 with improved late calibration supports the bootstrapping
+   hypothesis without isolating the mechanism.
+
+   Keep collection-time fresh Brier as a secondary online diagnostic.
+   Summarize available progress deciles as early 0–2, mid 3–6, and late
+   7–9. Mid-progress Brier overlaps full turns 6 and later, so it cannot
+   distinguish a gain before the restart region. The Etude report shows
+   the contributing decile series and snapshot accounting before the
+   module norms.
 
 The [Etude declaration](../state_reinjection.py) releases the four forks
 only after the finished parent exposes `out/policies/00000400-learner.safetensors`.
 For Step 0, take the parent's `00000400-raw.safetensors` and use the
-[Value Lens capture command](../../docs/evaluation.md#real-game-value-lens).
+[Value Lens capture command](../../docs/evaluation.md#real-game-value-lens)
+with `--games 128 --roots 128`.
 Review the GPU launch quote against the paid cap and use the owned
 `mini-r2` pool for evaluation. No production runs have been scored yet.
 

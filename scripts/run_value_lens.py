@@ -181,12 +181,14 @@ def _print_report(report: ValueLensReport) -> None:
         f"{report.failed_scoring_rollouts}/{report.scoring_rollouts} scoring."
     )
     print(
-        "| slice | n | gap_mse | gap_rmse_pp | irreducible_var | bias_pp | corr | miss20_pct | sign_flip_pct |"
+        "| slice | n | gap_mse | gap_mse_se | gap_rmse_pp | irreducible_var | "
+        "bias_pp | corr | miss20_pct | sign_flip_pct |"
     )
-    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
     for name, m in report.slices.items():
         print(
-            f"| {name} | {m.n} | {m.gap_mse:.4f} | {m.gap_rmse_pp:.1f} | {m.irreducible_var:.4f} | "
+            f"| {name} | {m.n} | {m.gap_mse:.4f} | {m.gap_mse_se:.4f} | "
+            f"{m.gap_rmse_pp:.1f} | {m.irreducible_var:.4f} | "
             f"{m.bias_pp:+.1f} | {m.corr:.3f} | {m.miss20_pct:.1f} | {m.sign_flip_pct:.1f} |"
         )
 

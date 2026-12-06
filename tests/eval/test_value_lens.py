@@ -110,11 +110,37 @@ def test_draw_is_not_censoring_and_empty_halves_are_excluded() -> None:
     overall = report.slices["overall"]
     assert overall.n == 2
     assert overall.irreducible_var == overall.gap_mse == 0
-    assert report.slices["contested late (T6+)"].n == 1
+    late = report.slices["contested late (T6+)"]
+    assert late.n == 1 and np.isnan(late.gap_mse_se)
     assert report.slices["decile_9"].n == 2
     empty = report.slices["contested midgame (T2-7)"]
     assert empty.n == 0 and np.isnan(empty.gap_mse)
+    assert np.isnan(empty.gap_mse_se)
     assert np.isnan(overall.corr)
+
+
+def test_contested_before_late_uses_turn_bounds_and_root_level_gap_error() -> None:
+    results = [
+        RootRolloutResult(
+            root=_root(full_turn=turn), pilot=pilot, half_a=(0, 0), half_b=half_b
+        )
+        for turn, pilot, half_b in (
+            (1, (0, 1), (0, 0)),
+            (2, (0, 1), (1, 1)),
+            (4, (0, 1), (0, 1)),
+            (5, (0, 1), (0, 0)),
+            (5, (1, 1), (0, 0)),
+            (6, (0, 1), (0, 0)),
+        )
+    ]
+    slices = summarize_value_lens(np.full(len(results), 0.5), results).slices
+    before_late = slices["contested before late (T2-5)"]
+    assert before_late.n == 3
+    assert slices["contested midgame (T2-7)"].n == 4
+    assert slices["contested late (T6+)"].n == 1
+    # The three root products are -1/4, 0, 1/4, with sample SD 1/4.
+    assert before_late.gap_mse == 0
+    assert before_late.gap_mse_se == pytest.approx(0.25 / np.sqrt(3))
 
 
 @pytest.fixture
@@ -312,6 +338,8 @@ def test_capture_and_score_cli_keeps_the_parent_pilot(
     capture = capsys.readouterr().out
     artifact = cache / "root-pack.json"
     assert "Captured 2/2 roots" in capture
+    assert "| gap_mse | gap_mse_se | gap_rmse_pp |" in capture
+    assert "| contested before late (T2-5) |" in capture
     original = artifact.read_bytes()
     main(["score", "--cache", str(cache), "--checkpoint", str(checkpoint)])
     score = capsys.readouterr().out

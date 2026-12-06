@@ -336,6 +336,7 @@ def score_critic_on_roots(
 class SliceMetrics:
     n: int
     gap_mse: float = np.nan
+    gap_mse_se: float = np.nan
     gap_rmse_pp: float = np.nan
     irreducible_var: float = np.nan
     bias_pp: float = np.nan  # outcome minus prediction
@@ -386,6 +387,7 @@ def summarize_value_lens(
         "overall": np.ones(len(results), dtype=bool),
         "contested (15-85%)": contested,
         "contested midgame (T2-7)": contested & mid,
+        "contested before late (T2-5)": contested & (turns >= 2) & (turns <= 5),
         "contested late (T6+)": contested & (turns >= 6),
         "T0-1": turns <= 1,
         "T2-4": (turns >= 2) & (turns <= 4),
@@ -437,10 +439,12 @@ def _slice_metrics(
     if not n:
         return SliceMetrics(n=0)
     target = (pa + pb) / 2
-    gap_mse = float(((pred - pa) * (pred - pb)).mean())
+    root_gaps = (pred - pa) * (pred - pb)
+    gap_mse = float(root_gaps.mean())
     return SliceMetrics(
         n=n,
         gap_mse=gap_mse,
+        gap_mse_se=float(root_gaps.std(ddof=1) / np.sqrt(n)) if n >= 2 else np.nan,
         gap_rmse_pp=100 * np.sqrt(max(0, gap_mse)),
         # E[Y^2] - E[Y]^2 also handles half-credit draws. Only the cross
         # product of independent means estimates the second term unbiasedly.

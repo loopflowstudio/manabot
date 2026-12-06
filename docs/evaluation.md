@@ -871,12 +871,13 @@ uv run --extra mlx python scripts/run_value_lens.py score \
 Selected columns from an illustrative 64-root summary:
 
 ```text
-| slice | n | gap_rmse_pp | bias_pp | corr | miss20_pct | sign_flip_pct |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| overall | 64 | 13.8 | +1.2 | 0.812 | 18.8 | 10.9 |
-| contested (15-85%) | 34 | 17.4 | +0.6 | 0.561 | 29.4 | 17.6 |
-| contested midgame (T2-7) | 22 | 18.9 | -0.4 | 0.482 | 31.8 | 18.2 |
-| contested late (T6+) | 14 | 14.1 | +1.5 | 0.640 | 21.4 | 14.3 |
+| slice | n | gap_mse | gap_mse_se | gap_rmse_pp | corr |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| overall | 64 | 0.0190 | 0.0041 | 13.8 | 0.812 |
+| contested (15-85%) | 34 | 0.0303 | 0.0079 | 17.4 | 0.561 |
+| contested midgame (T2-7) | 22 | 0.0357 | 0.0121 | 18.9 | 0.482 |
+| contested before late (T2-5) | 15 | 0.0441 | 0.0164 | 21.0 | 0.426 |
+| contested late (T6+) | 14 | 0.0199 | 0.0084 | 14.1 | 0.640 |
 ```
 
 For a fast local CPU smoke without fetched deck corpora, pass `--match gray-ogre`:
@@ -912,10 +913,15 @@ How the estimator works:
 - **Unbiased gap MSE:** With predicted win probability
   $\hat{p} = \operatorname{clip}((V + 1)/2, 0, 1)$, `summarize_value_lens`
   computes $\text{GapMSE} = \mathbb{E}[(\hat{p} - p_a)(\hat{p} - p_b)]$ in
-  win-probability units (whose expectation removes finite-rollout sampling
-  noise), reporting `gap_rmse_pp`, `irreducible_var`, `bias_pp`, `corr`,
+  squared win-probability units. Finite-rollout noise affects the precision,
+  not the expectation. `gap_mse_se` is the sample standard deviation of the
+  split-half products divided by $\sqrt{n}$, counting roots, not rollouts.
+  For comparisons near zero, keep signed `gap_mse`. The display-only
+  `gap_rmse_pp` clips negative estimates to zero before taking the square
+  root. The lens also reports `irreducible_var`, `bias_pp`, `corr`,
   `miss20_pct`, and `sign_flip_pct` across `overall`, pilot-selected contested
-  roots, contested midgame (T2–7) and contested late game (T6+) side by side,
+  roots, contested midgame (T2–7), contested before late (T2–5), contested
+  late game (T6+),
   turn buckets (`T0–1`, `T2–4`, `T5–7`, `T8+`), all ten progress deciles
   (`0..9`), and conditional slices (hellbent opponent, behind-board +
   ahead-hand).
@@ -938,8 +944,9 @@ half a win. A rollout that hits
 `ObservationCapacity`, truncation, or a step limit records `NaN` and is
 excluded from its half's mean. If all draws in a scoring half fail, that
 root does not enter the estimates. Failures that depend on game outcomes
-can bias the read. Empty slices report `n=0` with `NaN` metrics, and
-`corr` requires `n >= 3` with nonzero variance. `manabot.eval.value_lens` is
+can bias the read. Empty slices report `n=0` with `NaN` metrics. `gap_mse_se`
+requires `n >= 2`, and `corr` requires `n >= 3` with nonzero variance.
+`manabot.eval.value_lens` is
 backend-agnostic and Torch-free (`tests/test_package_boundaries.py` enforces
 it); backend selection lives in `scripts/run_value_lens.py`.
 
