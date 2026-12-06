@@ -939,7 +939,7 @@ When such a tap could pay more than one thing, the next choice's `mode`
 column names what it pays, the same in every decision: the selector 0-4 is
 one {W}/{U}/{B}/{R}/{G} pip by convoke, 5 {1} by convoke, 6 {1} by improvise
 and 7 {1} of the waterbend part (the column holds selector + 1). Only payable
-modes are offered, and the choice's focus is the permanent just tapped.
+modes are offered, and the choice's focus is the permanent chosen for that tap.
 
 The same `mode` column carries every indexed choice: a mode of a modal spell,
 a mana-spend option, a replacement order and a value of X. Columns 23

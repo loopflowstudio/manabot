@@ -2028,15 +2028,17 @@ power and toughness X/X until end of turn.
 
 When Boiling Rock Rioter asks which Ally to tap, Scene keeps the ability's
 graveyard target in view. Harmonized Trio shows how many creatures still need
-to tap and links each creature that has already paid to the announced ability.
-Each tap commits before the next choice. The stacked ability keeps the links
+to tap and links each reserved creature to the announced ability.
+Each chosen creature stays reserved until the payment completes, when all of
+them tap together. The stacked ability keeps the links
 to the permanents that paid, and resolving the Trio prepares Brainstorm.
 
 Professor Zei's discard cost offers each card in hand. Solitary Cell's cost
-shows the legendary filter and offers only matching cards. The discard
-commits before any remaining mana payment. While the card stays visible,
-Scene links it to the announced and stacked spell or ability that it paid
-for. Zei and the Cell draw when their abilities resolve.
+shows the legendary filter and offers only matching cards. The chosen card is
+reserved on the receipt and discarded with the rest of the cost when the
+payment completes, after any mana abilities run (CR 601.2g–h). While the card
+stays visible, Scene links it to the announced and stacked spell or ability
+that it paid for. Zei and the Cell draw when their abilities resolve.
 
 When Kaito, Cunning Infiltrator activates his +1, Scene shows which Kaito
 is activating and offers each eligible creature plus the choice to finish
@@ -3301,8 +3303,10 @@ place the definition's cost becomes what is owed, and a waterbend tap or a
 life payment is the step an announced cost takes. Completion
 prepends exactly one branch to the effect frame; counter-unless-paid uses the
 same progress with the spell's controller as payer. A mana ability activated
-during payment stays committed if the payment is then declined, and waterbend
-taps are cost payment, never tapping for mana. A life cost ("Ward—Pay 7
+during payment stays committed if the payment is then declined; a waterbend
+tap marks the optional payment accepted (removing the decline option), reserves
+the permanent on the receipt, and commits its tap with the rest of the cost at
+completion, never tapping for mana. A life cost ("Ward—Pay 7
 life.") is one action: Pay is offered only to a player whose life total is at
 least the amount (CR 119.4) and loses the life at once, under manual and
 automatic payment alike; no mana ability is offered for it. People and policies see the same
@@ -3320,7 +3324,8 @@ owed. A direct payment tap points to the permanent and shows the payment
 method and the pip it can pay. If several pips
 are eligible for the same tap, as with a white creature convoking a spell
 that owes both {W} and {1}, Scene shows each possibility. The next prompt
-keeps the tapped permanent in view and offers the choice of which pip it pays.
+keeps the chosen permanent in view and offers the choice of which pip it pays;
+the tap commits when the payment completes.
 
 Before White Lotus Hideout adds unrestricted mana, Scene points to the
 announced activation and shows its {1} fee. The native offers can pay the
