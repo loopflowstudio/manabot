@@ -302,5 +302,5 @@ fn void_winnower_beside_a_creature_that_cant_block_reports_each_source_once() {
 
 #[test]
 fn stasis_snare_exiles_its_target_until_it_leaves_and_binds_both_appearances() {
-    crate::support::cards::assert_linked_exile_departure("Stasis Snare", 0);
+    crate::support::cards::assert_linked_exile_departure("Stasis Snare", false, 0);
 }

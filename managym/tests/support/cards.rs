@@ -1338,9 +1338,10 @@ pub fn landfall_entry_and_trigger_order(sources: [&str; 2], target_seat: usize) 
 }
 
 /// A linked-exile enchantment ("exile target ... until this leaves") binds its
-/// target count and both appearances; `life_gain > 0` marks the optional
-/// "you may" form that gains life on entering with no target and offers Decline.
-pub fn assert_linked_exile_departure(name: &str, life_gain: i32) {
+/// target count and both appearances; `may_decline` marks the optional "you
+/// may" form that still triggers with no target and offers Decline, and
+/// `life_gain` is the life gained on resolution.
+pub fn assert_linked_exile_departure(name: &str, may_decline: bool, life_gain: i32) {
     use crate::{
         game::{enter_battlefield, five_color_setup, move_card},
         inspect::{card_of, zone_of},
@@ -1350,12 +1351,11 @@ pub fn assert_linked_exile_departure(name: &str, life_gain: i32) {
         agent::action::{Action, ActionSpaceKind},
         state::{game_object::Target, zone::ZoneType},
     };
-    let prayer = life_gain > 0;
     let mut s = five_color_setup(&[name, "Gray Ogre"]);
     let empty_board = s.snapshot();
     enter_battlefield(&mut s, name);
     stack_departures(&mut s);
-    assert_eq!(s.game().state.stack_objects.len(), usize::from(prayer));
+    assert_eq!(s.game().state.stack_objects.len(), usize::from(may_decline));
     settle(&mut s);
     s.assert_life(0, 20 + life_gain);
     s.restore(&empty_board);
@@ -1372,9 +1372,9 @@ pub fn assert_linked_exile_departure(name: &str, life_gain: i32) {
             .actions
             .iter()
             .any(|a| matches!(a, Action::Decline { .. })),
-        prayer
+        may_decline
     );
-    if prayer {
+    if may_decline {
         command(&mut s, |a| matches!(a, Action::Decline { .. }));
         settle(&mut s);
         s.assert_life(0, 20 + life_gain);

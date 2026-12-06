@@ -12286,19 +12286,27 @@ fn down_down_to_goblin_town_discards_a_nonland_then_amasses_then_drains() {
     force_new_card_in_hand(&mut s, 1, "Gray Ogre");
     force_new_card_in_hand(&mut s, 1, "Plains");
     enter_and_settle(&mut s, "Down, Down to Goblin-town");
+    let saga = s.battlefield_permanents_named(0, "Down, Down to Goblin-town")[0];
     assert_eq!(hand(&s, 1).len(), 1, "the nonland was discarded");
     assert_eq!(s.game().state[hand(&s, 1)[0]].name, "Plains");
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
     settle(&mut s);
     assert_eq!(army_counters(&s, 0), vec![1], "chapter II amasses 1");
-    let (life0, life1) = (s.life(0), s.life(1));
-    s.advance_to_active_step(1, StepKind::Main);
-    s.advance_to_active_step(0, StepKind::Main);
-    settle(&mut s);
-    assert_eq!(
-        (s.life(0), s.life(1)),
-        (life0 + 1, life1 - 1),
-        "chapter III drains"
-    );
+    for (chapter, expected) in [(3, 1), (4, 2)] {
+        let (life0, life1) = (s.life(0), s.life(1));
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        assert_eq!(
+            (s.life(0), s.life(1)),
+            (life0 + 1, life1 - 1),
+            "chapter {chapter} drains"
+        );
+        assert_eq!(
+            s.game().state.permanents[saga].is_none(),
+            expected == 2,
+            "sacrificed only after chapter IV"
+        );
+    }
 }

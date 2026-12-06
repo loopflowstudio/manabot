@@ -14499,6 +14499,7 @@ fn falkenrath_celebrants_creates_two_blood_tokens_and_has_menace() {
 fn bloody_betrayal_steals_untaps_and_hastes_the_creature_and_makes_blood() {
     let mut s = five_color_setup(&["Bloody Betrayal", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
     s.set_player_mana_pool(0, "RRR");
     let spell = force_new_card_in_hand(&mut s, 0, "Bloody Betrayal");
     cast_card(&mut s, spell);
@@ -14508,7 +14509,10 @@ fn bloody_betrayal_steals_untaps_and_hastes_the_creature_and_makes_blood() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Blood Token").len(), 1);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), vec![ogre]);
+    assert!(!inspect::tapped(&s, ogre));
     assert!(keywords(&s, ogre).has(Keyword::Haste));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre"), vec![ogre]);
 }
 
 #[test]

@@ -164,7 +164,7 @@ fn taunting_challenge_makes_every_able_creature_block_its_target() {
 fn corrupt_court_official_makes_the_opponent_discard_a_card_of_their_choice() {
     use crate::support::{
         game::force_new_card_in_hand,
-        inspect::{card_of, zone_of},
+        inspect::zone_of,
         play::{enter_until_target, pass_until, select_card},
     };
     use managym::state::zone::ZoneType;
@@ -179,5 +179,4 @@ fn corrupt_court_official_makes_the_opponent_discard_a_card_of_their_choice() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, plains), Some(ZoneType::Hand));
-    let _ = card_of;
 }

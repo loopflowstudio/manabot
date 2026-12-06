@@ -994,29 +994,54 @@ fn vanilla_creatures_deal_their_printed_combat_damage() {
     crate::printed_creature_combat("Giant Spider", 2, 4, &[Keyword::Reach]);
 }
 
-/// Wall of Stone is a 0/8 defender: it is never offered as an attacker.
+/// Wall of Stone is a 0/8 defender: it is never offered as an attacker, and it
+/// blocks and survives combat.
 #[test]
 fn wall_of_stone_is_a_zero_eight_defender_that_cannot_attack() {
-    use crate::support::play::play_and_settle;
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{pass_until, play_and_settle},
+    };
     use managym::state::card::Keyword;
-    let mut s = five_color_setup(&["Wall of Stone"]);
+    let mut s = five_color_setup(&["Wall of Stone", "Gray Ogre"]);
     s.set_player_mana_pool(0, "20WWWWWWUUUUUUBBBBBBRRRRRRGGGGGG");
     play_and_settle(&mut s, "Wall of Stone");
     let wall = permanent_named(&s, "Wall of Stone");
-    crate::support::game::clear_summoning_sickness(&mut s, wall);
+    clear_summoning_sickness(&mut s, wall);
     let face = s.game().characteristics(wall);
     assert_eq!(face.pt(), (0, 8));
     assert!(face.keywords.has(Keyword::Defender));
+    let only_wall = s.snapshot();
+    let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ally);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
-        assert!(!s.action_space().actions.iter().any(|action| matches!(
-            action,
-            Action::DeclareAttacker {
-                attack: Some(_),
-                ..
-            }
-        )));
-    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
+    assert!(!s.action_space().actions.iter().any(|action| matches!(
+        action,
+        Action::DeclareAttacker {
+            permanent,
+            attack: Some(_),
+            ..
+        } if *permanent == wall
+    )));
+    s.restore(&only_wall);
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, foe);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    s.declare_attack();
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    assert!(s.action_space().actions.iter().any(|action| matches!(
+        action,
+        Action::DeclareBlocker {
+            blocker,
+            attacker: Some(_),
+            ..
+        } if *blocker == wall
+    )));
+    s.declare_block();
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    s.assert_life(0, 20);
+    assert!(s.game().permanent_object(wall).is_some());
 }
 
 /// Disenchant destroys an artifact or an enchantment and rejects a creature.

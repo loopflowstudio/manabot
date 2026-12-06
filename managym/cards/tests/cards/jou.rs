@@ -40,5 +40,5 @@ fn dictate_of_kruphix_adds_a_draw_to_each_players_draw_step() {
 
 #[test]
 fn banishing_light_exiles_its_target_until_it_leaves_and_binds_both_appearances() {
-    crate::support::cards::assert_linked_exile_departure("Banishing Light", 0);
+    crate::support::cards::assert_linked_exile_departure("Banishing Light", false, 0);
 }

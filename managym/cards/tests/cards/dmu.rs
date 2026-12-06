@@ -326,5 +326,5 @@ fn resolute_reinforcements_pending_token_is_counted_in_the_singular() {
 
 #[test]
 fn prayer_of_binding_exiles_its_target_until_it_leaves_and_binds_both_appearances() {
-    crate::support::cards::assert_linked_exile_departure("Prayer of Binding", 2);
+    crate::support::cards::assert_linked_exile_departure("Prayer of Binding", true, 2);
 }
