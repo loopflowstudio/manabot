@@ -1,0 +1,1 @@
+- Sync onto `origin/main`: no current `plan.md`; use the task definition and `direction.md` for branch scope. Treat both JSON receipt/fixture sides as generated. Start with main's Academy command prefixes, replay them on the merged engine, and keep the retired S1–S5 explanation under Tactics suite alongside main's separate value lens.
