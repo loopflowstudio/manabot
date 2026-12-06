@@ -187,9 +187,29 @@ uv run python scripts/cards/coverage.py report \
 
 - **Admitted** means an eligible definition in `managym.content_pool("world")`.
 - **Indexed** means present in `managym.set_cards([code])` (set rows) or
-  `managym/cards/src/boosters.tsv` (Limited). A set without a committed
-  main-booster list shows `booster_flags_unpopulated` beside its count.
-  Its Special Guests and bonus sheets still report separately.
+  `managym/cards/src/boosters.tsv` (Limited). For a collated set (one with
+  `managym/cards/src/collation/<set>.json`), the collation is the Limited
+  target: a `Limited (collation)` row reports unique cards, admitted, and
+  missing, replacing the `booster_flags_unpopulated` placeholder. Uncollated
+  sets without a committed main-booster list still show
+  `booster_flags_unpopulated` beside their count, while their Special Guests
+  and bonus sheets report separately.
+- **Collation gates (`CLOSED_LIMITED_SETS` and `--close <set>`):**
+  `missing_collation`, `collation_missing_cards`, and
+  `collation_target_mismatch` fail in `## Problems` (exit status 1) only for
+  sets in `CLOSED_LIMITED_SETS` (`fdn`, `fra`, `hob`, `tla`, `vow`) or sets
+  explicitly claiming closure with `--close <set>`. Sets still in progress
+  (such as `fin` or `msh`) report the same lines under
+  `## Collation status (informational)` and exit 0:
+  - `missing_collation: <set>` — no checked-in collation file exists. A set is
+    not Limited-complete until its collation is generated.
+  - `collation_missing_cards: <set> — <N> cards` — a checked-in collation can
+    produce unadmitted cards. Passing `--missing` also lists them under
+    `Missing: <set> collation` (excluding cards already shown under the set's
+    other missing tables).
+  - `collation_target_mismatch: <set> — ...` — the union of a set's Scryfall
+    `Limited (main)`, Special Guests, and bonus-sheet rows disagrees with its
+    collation card set.
 - **Tested** means the card's name appears as a string literal in
   `managym/cards/tests/cards/<definition_set>.rs` with comments stripped, where
   `definition_set` is the prefix of the definition key before `.`. A filler
@@ -294,6 +314,55 @@ Unknown keys and sets, missing printings and fetch failures also count toward th
 CI checks printing IDs and set tables in the Rust catalog tests and compares
 card faces against the name-keyed fixture in `conformance_tests.rs`. The exact
 printing check is a maintenance command and also covers tokens and inset faces.
+
+## Booster collation
+
+Checked-in per-set Play and Draft Booster tables live under
+`managym/cards/src/collation/<set>.json` and back
+`managym.format.BoosterCollation` ([Opening booster packs](../../../../docs/deck-building.md#opening-booster-packs)).
+Each file stores booster-scoped card metadata (`oracle_id`, booster-printing
+rarity, colors, `is_basic`, `is_land`) and exactly two booster definitions,
+`paper` and `arena` (`arena: "paper"` when the two collapse identically). Card
+admission joins `oracle_id -> key` through `managym/cards/src/oracle_ids.tsv`,
+so incremental card-batch PRs never churn `<set>.json` when newly authored cards
+are admitted via `refresh_printings.py`.
+
+Generate or rebuild collation files from the pinned MTGJSON v5 snapshot (cached
+under gitignored `.cache/mtgjson/<version>/` via `curl`, with SHA-256 hashes
+recorded in each file's `source` block):
+
+```sh
+uv run python scripts/cards/refresh_collation.py --set fdn --set tla --set fin
+```
+
+```text
+fdn: 286/286 admitted (paper: play, arena: play-arena)
+tla: 347/347 admitted (paper: play, arena: play-arena)
+fin: 163/363 admitted, 200 missing (paper: play, arena: play-arena)
+```
+
+Validate Arena pack distributions against 17Lands unopened-pack data and print a
+Markdown comparison table (commons, uncommons, rares, mythics, mythic rate,
+multi-rare rate, basics, lands, bonus-sheet rate, and five-color-commons share):
+
+```sh
+uv run python scripts/cards/validate_collation.py --table
+```
+
+Pass `--refresh` to fetch or update `.cache/17lands/` and rebuild the frozen
+aggregate fixture `tests/fixtures/collation/17lands_p1p1_sample.json` (which
+stores per-metric histograms and per-card appearance counts, never raw packs).
+Whenever 17Lands disagrees with MTGJSON beyond tolerance (for example, five-color
+common balance on Arena Play Boosters), record the change as a named entry in
+`OVERRIDES` in `scripts/cards/refresh_collation.py` citing the measured metric.
+
+Run the offline collation guards (no network required) from the repository root
+after rebuilding the native extension:
+
+```sh
+(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test catalog scryfall:: -p managym-engine --lib format::collation)
+uv run --extra dev pytest tests/training/test_pack_collation.py -q
+```
 
 ## Effect vocabulary checks
 

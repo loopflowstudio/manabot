@@ -230,7 +230,9 @@ fn land(board: &Board<'_>, available: &Mana) -> Option<usize> {
             let colors = profile.map_or(0, |p| p.mana_colors);
             let tapped = profile.is_some_and(|p| {
                 p.printed.replacement_effects.iter().any(|r| match r {
-                    ReplacementEffect::EntersTapped => true,
+                    ReplacementEffect::EntersTapped {
+                        on: crate::state::card::EntryScope::This,
+                    } => true,
                     ReplacementEffect::EntersTappedUnless(
                         crate::state::card::EntryUnless::Condition(condition),
                     ) => condition

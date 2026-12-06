@@ -409,6 +409,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, EntryScope;
         This,
         Matching { whose, predicate: predicate() },
+        EnchantedPlayer(predicate()),
+    );
+    witnesses!(out, GraveyardMover;
+        This,
+        ThisPermanent,
+        Matching { whose, predicate: predicate(), include_tokens: true },
     );
     witnesses!(out, EntryCopyScope;
         This(ObjectClause::creature()),
@@ -632,7 +638,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             combat: Some(true),
             transform: DamageTransform::Prevent(1),
         },
-        EntersTapped,
+        EntersTapped { on: EntryScope::This },
         EntersTappedUnless(EntryUnless::Condition(Condition::YourTurn)),
         EntersWithCounters {
             on: EntryScope::This, kind: counter, count: EffectValue::Fixed(1), condition: Some(Condition::YourTurn),

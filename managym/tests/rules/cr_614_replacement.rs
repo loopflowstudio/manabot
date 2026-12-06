@@ -198,7 +198,7 @@ fn cr_614_1c_enters_tapped_and_with_counters_before_card_moved_commits() {
     let object = find_owned_card_off_battlefield(&s, 0, "Gray Ogre");
     let object = move_card(&mut s, object, ZoneType::Hand);
     s.game_mut().state[object].replacement_effects = vec![
-        ReplacementEffect::EntersTapped,
+        ReplacementEffect::enters_tapped(),
         ReplacementEffect::EntersWithCounters {
             on: EntryScope::This,
             count: 2.into(),
@@ -251,7 +251,7 @@ fn entry_replacements_do_not_modify_other_objects_or_nonbattlefield_moves() {
     );
     let driver = find_owned_card_off_battlefield(&s, 0, "Gray Ogre");
     s.game_mut().state[driver].replacement_effects = vec![
-        ReplacementEffect::EntersTapped,
+        ReplacementEffect::enters_tapped(),
         ReplacementEffect::EntersWithCounters {
             on: EntryScope::This,
             count: 2.into(),
@@ -387,7 +387,7 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
     s.game_mut().state[enchantment]
         .replacement_effects
         .push(ReplacementEffect::GraveyardInstead {
-            what: GraveyardMover::Matching(CardPredicate::default()),
+            what: GraveyardMover::all_cards(CardPredicate::default()),
             to: Redirect::Exile,
         });
     let creature = s.force_permanent_on_battlefield(1, "Gray Ogre");
