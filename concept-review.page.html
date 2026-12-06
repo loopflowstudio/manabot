@@ -1,20 +1,60 @@
 <header>
-  <h1>MTG-710 Card &amp; Concept Review — FIN 5: history and characteristic queries</h1>
+  <h1>MTG-710 Card &amp; Concept Review (Pass 2) — FIN 5: history and characteristic queries</h1>
   <p>
     Reviews the <strong>FIN 5 card batch</strong> (53 new <code>fin</code> definitions, 1 <code>rav</code> reprint
     <code>Dark Confidant</code>, and 4 shared engine changes) serving the single <code>managym</code> rules authority
     shared by human play in Academy, self-play training/v11 observations, and deterministic replay/search forks on one
-    macOS development checkout.
+    macOS development checkout at <code>7d8bb28d0</code>.
   </p>
 </header>
 
 <section>
+  <h2>Pass-1 review targets status</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Target</th>
+        <th>Status</th>
+        <th>Evidence on <code>7d8bb28d0</code></th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>1. Fix <code>registered_mana_activations_consume_finite_payment_resources</code> for <code>Ether</code></td>
+        <td><strong>Met</strong></td>
+        <td>Updated in <code>89794c0b3</code>; <code>cargo test -p managym-engine --lib</code> passes 912/912.</td>
+      </tr>
+      <tr>
+        <td>2. Make <code>Judgment Bolt</code> simultaneous (CR 120.2 / 608.2c) + single-event witness</td>
+        <td><strong>Partial</strong></td>
+        <td>Code fixed in <code>89794c0b3</code> (declared target + <code>Effect::Simultaneously</code>); simultaneity/lifelink witness assertion in <code>judgment_bolt_deals_five_and_equipment_count_to_controller</code> was skipped.</td>
+      </tr>
+      <tr>
+        <td>3. Close Cloud, Golbez, and Ether ruling / external-engine witnesses</td>
+        <td><strong>Partial</strong></td>
+        <td>Golbez resolution recheck (<code>11aec4e5c</code>), Ether no-dies + Auto-mode Island preference (<code>38fde95be</code>), and Cloud independent-target doubling (<code>9fdd1da32</code>) landed and pass. Cloud's delayed-trigger non-doubling check (CR 603.2d; Phase <code>triggers.rs:18593</code>) is still absent.</td>
+      </tr>
+      <tr>
+        <td>4. Tighten <code>source_departure</code> equivalence &amp; <code>.is_none()</code> hygiene</td>
+        <td><strong>Met</strong></td>
+        <td>Fixed in <code>89794c0b3</code> (<code>x.source_departure != y.source_departure</code> and all 4 <code>.is_none()</code> sites).</td>
+      </tr>
+      <tr>
+        <td>5. Refresh cross-consumer artifacts &amp; handoff checks</td>
+        <td><strong>Unmet</strong></td>
+        <td>Academy fixtures, conformance, rulings ledgers, pinned pilot, and public API pass, but merging <code>f441ce1f6</code> (checked-in <code>fin</code> collation) left 48 redundant <code>fin</code> entries in <code>managym/cards/src/boosters.tsv</code>, failing <code>catalog scryfall::collations_are_well_formed_and_have_no_scryfall_booster_rows</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
   <h2>Domain vs. code concepts</h2>
   <p>
-    The four engine mechanisms are conceptually clean, orthogonal, and well-scoped. One pre-existing engine inventory
-    test fails because <code>Ether</code> joined the mana-suffix set, one card (<code>Judgment Bolt</code>) splits a
-    single simultaneous damage event into two sequential batches, and three cited Oracle rulings / external-engine
-    scenarios lack assertions in their witness tests.
+    All four shared rules mechanisms and all 54 card definitions align cleanly with the Comprehensive Rules and
+    external engine precedent (Phase, Forge, XMage). One cross-consumer ownership contract is broken: booster
+    membership for collated sets belongs solely to <code>managym/cards/src/collation/fin.json</code>, yet
+    <code>managym/cards/src/boosters.tsv</code> still carries pre-merge <code>fin</code> rows.
   </p>
 
   <table>
@@ -28,40 +68,40 @@
     </thead>
     <tbody>
       <tr>
+        <td>Booster membership ownership (<code>fin</code> collation)</td>
+        <td>Checked-in collations (<code>collation/&lt;set&gt;.json</code>) are the single owner of booster membership; <code>boosters.tsv</code> holds only uncollated sets.</td>
+        <td><code>managym/cards/src/boosters.tsv</code> retains 47 <code>fin.*</code> rows plus <code>fin</code> on <code>rav.dark_confidant</code> from before <code>f441ce1f6</code> merged.</td>
+        <td><strong>Mismatch (CI fail).</strong> Fails <code>scryfall::collations_are_well_formed_and_have_no_scryfall_booster_rows</code>.</td>
+      </tr>
+      <tr>
         <td>Exile-self mana &amp; delayed-trigger suffix (<code>Ether</code>)</td>
         <td>CR 605.1a / 605.3b / 601.2g–i; Phase Food Chain (never auto-exile, no dies/sacrifice trigger, resolves off stack before spell is cast).</td>
-        <td><code>source_departure: Option&lt;How&gt;</code> unifies self-sacrifice and self-exile across <code>card.rs</code>, <code>decision.rs</code>, <code>mana.rs</code>, <code>coupled.rs</code>, <code>matcher.rs</code>, and <code>scene/choices.rs</code>.</td>
-        <td><strong>Mostly aligned, 3 gaps:</strong> (1) <code>registered_mana_activations_consume_finite_payment_resources</code> fails on <code>Ether</code>; (2) <code>PurposeProjection::sources_equivalent</code> collapses <code>Sacrificed</code> and <code>Exiled</code> via <code>.is_some()</code>; (3) tests omit no-dies-trigger and Auto-mode Island-over-Ether checks.</td>
+        <td><code>source_departure: Option&lt;How&gt;</code> unifies self-sacrifice and self-exile; equivalence compares exact <code>How</code>; suffix inventory and Auto-mode tests pass.</td>
+        <td><strong>Aligned.</strong></td>
       </tr>
       <tr>
         <td>Entry-time counter count (<code>Torgal, A Fine Hound</code>)</td>
-        <td>CR 608.2h / 614.1c; XMage evaluates Dog/Wolf count as Human enters (fixing Forge's eager lock) under Torgal's controller.</td>
-        <td><code>Modification::EntersWithCounters { count: Box&lt;EffectValue&gt; }</code> + <code>ReplacementCandidate.effect_controller</code> in <code>proposed_event.rs</code>.</td>
-        <td><strong>Aligned.</strong> Evaluates live at entry time under the resolving effect's controller, even if Torgal departed or the spell changed controllers.</td>
+        <td>CR 608.2h / 614.1c; XMage evaluates Dog/Wolf count as Human enters under Torgal's controller.</td>
+        <td><code>Modification::EntersWithCounters { count: Box&lt;EffectValue&gt; }</code> + <code>ReplacementCandidate.effect_controller</code>.</td>
+        <td><strong>Aligned.</strong></td>
       </tr>
       <tr>
         <td>Host-to-attachment trigger doubling (<code>Cloud, Midgar Mercenary</code>)</td>
-        <td>CR 603.2d / 603.10a / 607.2a; XMage &amp; Phase latch pre-departure LKI, allow independent targets/modes per trigger, and never double delayed triggers.</td>
-        <td><code>StaticScope::AttachedToThis(Box&lt;CardPredicate&gt;)</code> wired through <code>statics.rs</code>, <code>layers.rs</code>, and <code>record_vocabulary.rs</code>; pre-latched in <code>snapshot_lookback_sources</code>.</td>
-        <td><strong>Engine aligned, witness gap:</strong> cited witness for ruling <code data-no-check>71ddf46d7420</code> only tests untargeted/non-modal triggers and omits Phase's delayed-trigger non-doubling check.</td>
+        <td>CR 603.2d / 603.10a / 607.2a; independent targets/modes per trigger; delayed triggers never double.</td>
+        <td><code>StaticScope::AttachedToThis(Box&lt;CardPredicate&gt;)</code> wired through <code>statics.rs</code>, <code>layers.rs</code>, <code>record_vocabulary.rs</code>; <code>delayed_triggers_for_event</code> bypasses <code>additional_trigger_times</code>.</td>
+        <td><strong>Engine aligned; 1 witness gap</strong> (no test asserting delayed triggers on equipped Cloud / attached Equipment fire once).</td>
       </tr>
       <tr>
         <td>Multi-source damage &amp; deletion (<code>Bartz and Boko</code>, <code>Self-Destruct</code>, <code>Nibelheim Aflame</code>)</td>
         <td>CR 120.2 / 120.3 / 608.2b: each creature is its own source in one simultaneous damage batch; illegal source deals 0.</td>
-        <td><code>Effect::DealDamage</code> multi-source <code>by</code> + <code>GameValueEnv.affected_object</code>; deleted <code>Effect::TargetCreaturesDealPowerDamageToLastTarget</code> (<code>EFFECT_VARIANTS</code> 109 → 108, retired in <code>token_renames.rs</code>, 6 callers migrated).</td>
-        <td><strong>Aligned.</strong> All 6 migrated callers and 3 new FIN cards compose cleanly through one verb.</td>
+        <td><code>Effect::DealDamage</code> multi-source <code>by</code> + <code>GameValueEnv.affected_object</code>; deleted <code>TargetCreaturesDealPowerDamageToLastTarget</code> across all 6 callers.</td>
+        <td><strong>Aligned.</strong> All migrated suites (<code>dmu</code>, <code>tla</code>, <code>vow</code>, <code>fdn</code>, <code>hob</code>) pass.</td>
       </tr>
       <tr>
         <td>Simultaneous creature + controller damage (<code>Judgment Bolt</code>)</td>
-        <td>CR 120.2 / 608.2c: “deals 5 damage to target creature and X damage to that creature's controller” is one simultaneous damage event.</td>
-        <td>Two sequential instructions (<code>Effect::deal_damage</code> then <code>Effect::DealDamageToPlayer</code>) in <code>managym/cards/src/fin.rs</code>.</td>
-        <td><strong>Mismatch.</strong> Emits two separate <code>EventBatch</code>es instead of wrapping in <code>Effect::Simultaneously</code> (compare <code>vow.end_the_festivities</code>).</td>
-      </tr>
-      <tr>
-        <td>Intervening-if resolution recheck (<code>Golbez, Crystal Collector</code>)</td>
-        <td>CR 603.4 / ruling <code data-no-check>d2e5abcdeafb</code>: checks 4+ artifacts both when triggering and again on resolution.</td>
-        <td><code>intervening_if: Some(Condition::at_least(artifacts, 4))</code> is correctly authored.</td>
-        <td><strong>Engine aligned, witness gap:</strong> cited test never drops from 4 to 3 artifacts in response to verify resolution-time recheck.</td>
+        <td>CR 120.2 / 608.2c: one simultaneous damage event to the creature and its controller.</td>
+        <td>Declared creature target + <code>Effect::Simultaneously</code> in <code>managym/cards/src/fin.rs</code>.</td>
+        <td><strong>Code aligned; 1 witness gap</strong> (no test assertion distinguishing one simultaneous batch from two sequential batches).</td>
       </tr>
     </tbody>
   </table>
@@ -70,34 +110,30 @@
 <section>
   <h2>Biggest mismatch &amp; recommendation</h2>
   <p>
-    <code>Judgment Bolt</code> models one simultaneous two-recipient damage event as two sequential effects. Under
-    lifelink or “the next time a source would deal damage” replacements/prevention, sequential batches fire two
-    damage/life-gain events instead of one. Declare the target requirement on <code>PrintedCharacteristics</code> and
-    wrap both instructions in <code>Effect::Simultaneously</code>, matching <code>vow.end_the_festivities</code>.
+    After merging <code>f441ce1f6</code> (checked-in <code>fin</code> booster collation), <code>fin</code> booster
+    membership is split across two owners: <code>managym/cards/src/collation/fin.json</code> and stale rows in
+    <code>managym/cards/src/boosters.tsv</code>. Regenerate printing tables with
+    <code>uv run python scripts/cards/refresh_printings.py .cache/default-cards.jsonl.gz</code> and rebuild the native
+    extension so <code>boosters.tsv</code> omits collated <code>fin</code> entries.
   </p>
 
   <lf-component name="before-after">
     <div slot="before">
-      <h4>Current: two sequential damage batches</h4>
-      <lf-diff path="managym/cards/src/fin.rs" lines="6416-6438">
-        <lf-note line="6425">Separate effects produce two sequential EventBatches (violating CR 120.2 / 608.2c for lifelink and next-damage replacements).</lf-note>
+      <h4>Current: redundant <code>fin</code> rows in <code>boosters.tsv</code></h4>
+      <lf-diff path="managym/cards/src/boosters.tsv" lines="148-165">
+        <lf-note line="150">47 <code>fin.*</code> rows plus the <code>fin</code> token on line 494 (<code>rav.dark_confidant</code>) conflict with checked-in <code>collation/fin.json</code>.</lf-note>
       </lf-diff>
+      <pre><code>---- scryfall::collations_are_well_formed_and_have_no_scryfall_booster_rows stdout ----
+panicked at cards/tests/cards/scryfall.rs:250:13:
+fin.adelbert_steiner: redundant fin booster row</code></pre>
     </div>
     <div slot="after">
-      <h4>Canonical pattern: single <code>Effect::Simultaneously</code> batch</h4>
-      <lf-file path="managym/cards/src/vow.rs" lines="9292-9308"></lf-file>
-      <pre><code>// Proposed Judgment Bolt (declared targeting + ClauseTarget(0) inside Simultaneously):
-targeting: vec![TargetRequirement::one(TargetSpec::creature())],
-spell_effects: vec![Effect::Simultaneously {
-    effects: vec![
-        Effect::deal_damage(5, ObjectSelector::ClauseTarget(0)),
-        Effect::DealDamageToPlayer {
-            player: PlayerSelector::TargetController,
-            amount: ObjectSelector::each_you_control(CardPredicate::subtype("Equipment")).count(),
-            by: None,
-        },
-    ],
-}],</code></pre>
+      <h4>Single-owner guard enforced by <code>scryfall.rs</code></h4>
+      <lf-file path="managym/cards/tests/cards/scryfall.rs" lines="242-256"></lf-file>
+      <pre><code># Fix (using cached Scryfall bulk snapshot already in .cache/):
+uv run python scripts/cards/refresh_printings.py .cache/default-cards.jsonl.gz
+uv run python scripts/build_managym_extension.py
+(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog scryfall:: -- --test-threads=2)</code></pre>
     </div>
   </lf-component>
 </section>
@@ -105,88 +141,54 @@ spell_effects: vec![Effect::Simultaneously {
 <section>
   <h2>Findings &amp; review targets</h2>
 
-  <lf-component name="decision" id="f1" title="CI blocker: registered_mana_activations_consume_finite_payment_resources fails on Ether" recommendation="Fix here">
+  <lf-component name="decision" id="f1" title="CI blocker: stale fin rows in boosters.tsv fail catalog scryfall:: guard" recommendation="Fix here">
     <p><strong>Scope:</strong> This work (trivial, blocks Rust Tests CI).</p>
     <p>
-      Running <code>cargo test -p managym-engine --lib</code> fails 1 of 906 tests because <code>Ether</code> is now a
-      registered mana ability with a suffix (<code>CreateDelayedTrigger</code>), moving the expected suffix list from 3
-      cards to 4:
-    </p>
-    <pre><code>assertion `left == right` failed
-  left: ["Ether", "Foreboding Statue", "Tarnished Citadel", "The Great Henge"]
- right: ["Foreboding Statue", "Tarnished Citadel", "The Great Henge"]</code></pre>
-    <lf-file path="managym/src/flow/mana/tests.rs" lines="2113-2123"></lf-file>
-    <p>
-      <strong>Action:</strong> Add <code>"Ether"</code> to the expected array in
-      <code>managym/src/flow/mana/tests.rs</code> and verify <code>cargo test -p managym-engine --lib</code> passes
-      completely.
+      Run <code>uv run python scripts/cards/refresh_printings.py .cache/default-cards.jsonl.gz</code> to drop all 47
+      <code>fin.*</code> rows and strip <code>fin</code> from <code>rav.dark_confidant</code> in
+      <code>managym/cards/src/boosters.tsv</code>, rebuild and atomically install the native extension
+      (<code>scripts/build_managym_extension.py</code>), and verify <code>catalog scryfall::</code> passes 13/13 plus
+      <code>tests/infra/test_check_scryfall.py</code>, <code>tests/training/test_pack_collation.py</code>, and
+      <code>scripts/cards/coverage.py report --set fin</code>.
     </p>
   </lf-component>
 
-  <lf-component name="decision" id="f2" title="CR 120.2 / 608.2c: Judgment Bolt deals damage sequentially instead of simultaneously" recommendation="Fix here">
-    <p><strong>Scope:</strong> This work (small; changes catalog digest so requires extension rebuild, conformance re-record, and Academy fixture refresh).</p>
-    <p>
-      Wrap <code>Judgment Bolt</code>'s <code>DealDamage</code> and <code>DealDamageToPlayer</code> in
-      <code>Effect::Simultaneously</code> (using declared <code>targeting</code> + <code>ObjectSelector::ClauseTarget(0)</code>,
-      since <code>effect_target_requirements</code> does not recurse into <code>Effect::Simultaneously</code>). Add a
-      lifelink / single-event assertion to <code>judgment_bolt_deals_five_and_equipment_count_to_controller</code>.
-    </p>
-  </lf-component>
-
-  <lf-component name="decision" id="f3" title="Missing ruling &amp; external-engine witness assertions (Cloud, Golbez, Ether)" recommendation="Fix here">
-    <p><strong>Scope:</strong> This work (test-only additions in <code>managym/cards/tests/cards/fin.rs</code>).</p>
+  <lf-component name="decision" id="f2" title="Close remaining pass-1 witness assertions (Judgment Bolt simultaneity &amp; Cloud delayed triggers)" recommendation="Fix here">
+    <p><strong>Scope:</strong> This work (small test-only edits in <code>managym/cards/tests/cards/fin.rs</code>).</p>
     <ul>
       <li>
-        <strong>Cloud, Midgar Mercenary (ruling <code data-no-check>71ddf46d7420</code> + Phase <code>triggers.rs:18593</code>):</strong>
-        extend <code>cloud_midgar_mercenary_while_equipped_doubles_cloud_and_attached_equipment_only</code> (or add a
-        sibling witness) to exercise a <em>targeted</em> or <em>modal</em> trigger on equipped Cloud / attached
-        Equipment making two independent target/mode choices, and confirm a delayed triggered ability created by Cloud
-        or its attached Equipment triggers only once (CR 603.2d).
+        <strong><code>Judgment Bolt</code> (CR 120.2 / 608.2c):</strong> add an assertion to
+        <code>judgment_bolt_deals_five_and_equipment_count_to_controller</code> proving creature + controller damage
+        commit in one simultaneous event (for example, granting lifelink to <code>Judgment Bolt</code> with
+        <code>Aerith Gainsborough</code> on the battlefield and asserting a single <code>GainsLife</code> trigger for
+        <code>5 + X</code> life).
       </li>
       <li>
-        <strong>Golbez, Crystal Collector (ruling <code data-no-check>d2e5abcdeafb</code>, CR 603.4):</strong>
-        extend <code>golbez_crystal_collector_surveil_and_four_eight_artifact_end_step</code> to remove an artifact in
-        response to the end-step trigger (dropping from 4 to 3 artifacts) and assert the ability fails its
-        resolution-time intervening-if check and returns nothing.
-      </li>
-      <li>
-        <strong>Ether (Phase <code>mana_payment.rs</code> Food Chain invariant + plan scenario 1):</strong>
-        assert that (a) activating Ether does <em>not</em> fire a dies/sacrifice trigger (such as
-        <code>Al Bhed Salvagers</code>), and (b) in <code>Auto</code> mana mode with both an Island and Ether
-        untapped, casting <code>Opt</code> taps the Island and leaves Ether untapped on the battlefield.
+        <strong><code>Cloud, Midgar Mercenary</code> (CR 603.2d; Phase <code>triggers.rs:18593</code>):</strong> add a
+        directed assertion verifying that a delayed triggered ability created by equipped Cloud or an attached Equipment
+        triggers only once (not doubled).
       </li>
     </ul>
   </lf-component>
 
-  <lf-component name="decision" id="f4" title="Mana feasibility equivalence &amp; negation hygiene on source_departure" recommendation="Fix here">
-    <p><strong>Scope:</strong> This work (tiny, 5 one-line edits in <code>mana.rs</code> and <code>matcher.rs</code>).</p>
-    <lf-diff path="managym/src/flow/mana.rs" lines="471-482">
-      <lf-note line="475">Compare <code>x.source_departure != y.source_departure</code> directly rather than collapsing <code>How::Sacrificed</code> (reaches graveyard) and <code>How::Exiled</code> (leaves directly to exile) via <code>.is_some()</code>.</lf-note>
-    </lf-diff>
-    <p>
-      Also replace <code>!ability.source_departure.is_some()</code> / <code>!activation.source_departure.is_some()</code>
-      with <code>.is_none()</code> at <code>managym/src/flow/mana.rs</code> (lines 3013, 6259) and
-      <code>managym/src/flow/mana/matcher.rs</code> (lines 167, 188).
-    </p>
-  </lf-component>
-
-  <lf-component name="decision" id="f5" title="Deferred: non-mana followup_probe &amp; source_departure(Returned) docstring" recommendation="Drop">
-    <p><strong>Scope:</strong> Separate outcome / polish note (low cost, pre-existing outside FIN 5).</p>
+  <lf-component name="decision" id="f3" title="Deferred: non-mana followup_probe, source_departure docstring, and host-unavailable tooling" recommendation="Drop">
+    <p><strong>Scope:</strong> Separate outcome / polish notes (low cost, outside FIN 5 acceptance).</p>
     <ul>
-      <li><code>managym/src/flow/mana.rs</code> line 7016 still checks <code>ability.sacrifices_source()</code> instead of <code>ability.source_leaves()</code> in <code>followup_probe</code> (non-mana activated abilities).</li>
-      <li><code>ActivatedAbilityDefinition::source_departure()</code> in <code>managym/state/src/card.rs</code> says "removes its source from the battlefield" in its doc comment, though it intentionally covers only mana-supported departures (<code>Sacrificed</code> / <code>Exiled</code>), not <code>Returned</code>.</li>
-      <li><em>Speculative note:</em> Cloud equipped with an Equipment granting a triggered <em>mana</em> ability ("Whenever equipped creature is tapped for mana…") goes through <code>mana.rs::tap_bonuses</code> rather than <code>triggers.rs::additional_trigger_times</code>; no such Equipment exists in FIN or Standard.</li>
+      <li><code>managym/src/flow/mana.rs</code> line 7016 still checks <code>ability.sacrifices_source()</code> instead of <code>ability.source_leaves()</code> in <code>followup_probe</code>.</li>
+      <li><code>ActivatedAbilityDefinition::source_departure()</code> docstring in <code>managym/state/src/card.rs</code> describes battlefield removal generally while intentionally returning only <code>Sacrificed</code> / <code>Exiled</code>.</li>
+      <li><em>Speculative note:</em> Cloud equipped with an Equipment granting a triggered <em>mana</em> ability routes through <code>mana.rs::tap_bonuses</code> rather than <code>triggers.rs::additional_trigger_times</code>; no such Equipment exists in FIN or Standard.</li>
+      <li><em>Host-deferred checks (CI / cache):</em> <code>scripts/card_tests.py</code> (no <code>cargo-nextest</code>), <code>cargo clippy</code> / <code>cargo fmt --check</code>, and <code>scripts/judge_qa_census.py check</code> (no <code>.cache/judge_qa/</code>; checked <code>managym/tests/fixtures/judge_qa.jsonl</code> offline and confirmed 0 existing <code>needs</code> slugs are newly satisfied).</li>
     </ul>
   </lf-component>
 </section>
 
 <section>
-  <h2>Cross-consumer &amp; ledger verification summary</h2>
+  <h2>Cross-consumer &amp; ledger verification summary (on <code>7d8bb28d0</code>)</h2>
   <ul>
-    <li><strong>Oracle rulings ledger (<code>fin</code>):</strong> <code>oracle_rulings_ledger</code> passed; <code>scripts/rulings_census.py --set fin</code> reported 210 FIN cards, 695 rulings (649 tested, 0 ignored, 8 needs, 38 out-of-scope; 0 missing, 0 stale). All 80 new FIN 5 / RAV rulings were audited against their tests (gaps captured in finding <code>f3</code>).</li>
-    <li><strong>Release-note mechanic rulings:</strong> <code>mechanic_rulings</code> passed (FIN is not closing in this batch; 5 batches remain under <code>MTG-708</code>).</li>
-    <li><strong>Cross-consumer Python &amp; Academy checks:</strong> <code>tests/model/test_record_coverage.py</code>, <code>tests/academy/test_academy_drift_gates.py</code>, <code>tests/academy/test_choice_navigation.py</code>, <code>tests/academy/test_learn_setup.py</code>, <code>tests/model/test_pinned_pilot.py</code>, and <code>scripts/public_api.py check</code> all passed against <code>b314a6171</code>.</li>
-    <li><strong>Rust suites verified:</strong> <code>rules_tests</code>, <code>scenario_tests</code>, <code>conformance_tests</code>, <code>managym-cards</code> (<code>fin</code>, <code>n_r</code> <code>rav::</code>, <code>catalog</code>, <code>observability</code>) passed; <code>managym-engine --lib</code> hit the 1 failure in finding <code>f1</code>.</li>
-    <li><strong>Host-deferred checks (CI / cache):</strong> <code>scripts/judge_qa_census.py check</code> (local Cranial Insertion cache absent under <code>.cache/judge_qa/</code>; note <code>rav.dark_confidant</code> could match 2021–2025 quiz columns once cached), <code>scripts/card_tests.py</code> (no <code>cargo-nextest</code>), <code>cargo clippy</code>, and <code>cargo fmt --check</code> (components not installed on this toolchain).</li>
+    <li><strong>Oracle rulings ledger (<code>fin</code>):</strong> <code>oracle_rulings_ledger</code> passed; <code>scripts/rulings_census.py --set fin</code> passed (261 FIN cards: 179 with 829 rulings, 82 with none; ledger rows: 774 tested, 0 ignored, 13 needs, 42 out-of-scope; 0 missing, 0 stale).</li>
+    <li><strong>Release-note mechanic rulings:</strong> <code>mechanic_rulings</code> passed (FIN is not closing in this batch; 51 Standard / 105 Limited collation cards remain).</li>
+    <li><strong>Catalog &amp; coverage:</strong> <code>coverage.py report --set fin</code> passed (254/305 Standard, 252/357 Limited collation, Problems: None); <code>catalog scryfall::</code> failed 1/13 on redundant <code>fin</code> rows in <code>boosters.tsv</code> (finding <code>f1</code>).</li>
+    <li><strong>Cross-consumer Python &amp; Academy:</strong> 252/252 passed across <code>test_check_scryfall.py</code>, <code>test_text_observation.py</code>, <code>test_input_scales.py</code>, <code>test_effect_vocabulary.py</code>, <code>test_admission.py</code>, <code>test_pinned_pilot.py</code>, <code>test_record_coverage.py</code>, <code>test_academy_drift_gates.py</code>, <code>test_choice_navigation.py</code>, <code>test_learn_setup.py</code>; <code>test_pack_collation.py</code> passed 34/34; <code>public_api.py check</code> passed.</li>
+    <li><strong>Rust suites verified:</strong> <code>managym-engine --lib</code> (912/912), <code>conformance_tests</code> (5/5), <code>observability</code> (1/1), <code>catalog definitions::</code> (20/20), <code>fin</code> (470/470), <code>n_r rav::</code> (12/12), plus migrated damage callers in <code>d_g dmu::</code> (14/14), <code>tla</code> (5/5), <code>vow</code> (438/438), <code>fdn</code>, and <code>hob</code> (240/240).</li>
   </ul>
 </section>
