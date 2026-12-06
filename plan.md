@@ -324,3 +324,6 @@ Add `managym/examples/bench_states/fin_equipment.rs` measuring sizes 4 / 8 / 16:
 | `magitek-crew-choices` | Magitek Armor + `N` varied-power creatures | Main (crew payment) | Sequential excess-crew payment choices without subset blowup |
 | `darkness-crystal-exile` | The Darkness Crystal + `N` exiled opponent creatures | Main (activation targeting) | `Target::ExiledCard` + `exiled_with_source` candidate scan |
 | `machinist-arsenal-artifacts` | Machinist's Arsenal equipped to Hero + `N` artifacts | Main / Combat | Dynamic Layer-7c P/T recomputation & layer cache invalidation |
+
+## Pass log
+- Pass 1 (Slice 1 start): `job_select()` + `job_equipment(Job{..})` helper and Monk's Fist, Warrior's Sword, Bard's Bow in fin.rs; test `job_select_equipment_makes_and_equips_a_hero`. Finding: `ObjectSelector::CanEquip` yields *equipment*, not hosts, so job select is `select_cards(CreatedThisWay, creature, 1, 1, [attach(Selected)])` (no CanEquip). Next: 13 remaining Job Select equipment via `Job` (some need extra abilities), then multi-spec `CreateTokens` + `AddTokens` + Quina + `token.frog`, then rulings 2–4 in mechanic_rulings.jsonl. Catalog/scryfall/review.jsonl rows deferred to final slice.
