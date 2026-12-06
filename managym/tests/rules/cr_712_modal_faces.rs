@@ -5,6 +5,8 @@
 //! land) and `Kelp Hollow // Kelp Warden` (land // creature) exercise both
 //! directions.
 
+use managym::state::permission::{PlayDuration, PlayTerms};
+
 use managym::{
     agent::action::Action,
     flow::cast_permission::PlayRoute,
@@ -103,13 +105,22 @@ fn spell_land_back_face_is_played_back_face_up_once() {
 
     // Omniscience adds a free route for the sorcery only. Routes are named
     // per face: the land face keeps its lone, unnamed hand route, like Island.
-    s.force_permanent_on_battlefield(0, "Omniscience");
+    let omni = s.force_permanent_on_battlefield(0, "Omniscience");
     refresh(&mut s);
     assert_eq!(
         plays(&s, errand),
         [
             ("cast", SpellProfile::Front, Some(PlayRoute::Hand)),
-            ("cast", SpellProfile::Front, Some(PlayRoute::FreeFromHand)),
+            (
+                "cast",
+                SpellProfile::Front,
+                Some(PlayRoute::Static {
+                    source: s.game().state.permanents[omni].as_ref().unwrap().object,
+                    permanent_id: s.game().state.permanents[omni].as_ref().unwrap().id,
+                    slot: 0,
+                    kind: None
+                })
+            ),
             ("play", SpellProfile::BackFace, None),
         ]
     );
@@ -157,7 +168,7 @@ fn land_creature_back_face_reaches_spell_permissions() {
         "Muldrotha, the Gravetide",
         "Vizier of the Menagerie",
     ]);
-    s.force_permanent_on_battlefield(0, "Omniscience");
+    let omni = s.force_permanent_on_battlefield(0, "Omniscience");
     let hollow = move_from_library(&mut s, 0, "Kelp Hollow", ZoneType::Hand);
     refresh(&mut s);
     assert_eq!(
@@ -167,7 +178,12 @@ fn land_creature_back_face_reaches_spell_permissions() {
             (
                 "cast",
                 SpellProfile::BackFace,
-                Some(PlayRoute::FreeFromHand)
+                Some(PlayRoute::Static {
+                    source: s.game().state.permanents[omni].as_ref().unwrap().object,
+                    permanent_id: s.game().state.permanents[omni].as_ref().unwrap().id,
+                    slot: 0,
+                    kind: None
+                })
             ),
         ],
         "the free route casts only the creature; {{2}}{{U}} is unaffordable"
@@ -224,10 +240,15 @@ fn cast_only_grant_never_plays_a_land_face() {
     for play_lands in [false, true] {
         let mut s = five_color_unfunded_setup(&["Tidal Errand"]);
         let errand = move_from_library(&mut s, 0, "Tidal Errand", ZoneType::Exile);
-        s.game_mut().state.cast_permissions.grant(PlayGrant {
-            play_lands,
-            ..PlayGrant::new(errand, PlayerId(0))
-        });
+        s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+            errand,
+            PlayerId(0),
+            PlayDuration::WhileInZone,
+            PlayTerms {
+                play_lands,
+                ..PlayTerms::default()
+            },
+        ));
         s.set_player_mana_pool(0, "1U");
         refresh(&mut s);
         let mut expected = vec![("cast", SpellProfile::Front, None)];

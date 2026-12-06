@@ -24,16 +24,16 @@ Also read `academy/AGENTS.md` before working under `managym/academy/`. Read ever
 - When renaming a published API, rename core code and callers to the new vocabulary and keep old names only on thin `DeprecationWarning` wrappers tagged `# compatibility: remove in X.Y.Z (graph name)` (`//` in Rust).
 - Keep exploratory capabilities off `PUBLIC_MODULES` (internal modules/classes, no new methods or params on published types) until settled. Keep `main` patch-clean during `0.Y.x` (`--allow-break` is break-glass only; hold `0.(Y+1).0` removals for minor cut — see `docs/development.md#patch-clean-main`). Stage release sdists via `scripts/release/prepare.py`.
 
-## Workflows and commands
+- Dependencies flow from Manabot and Academy to Managym. Academy never imports Manabot or Torch. Discover optional bots through `managym.bots` entry points and verify historical replays through `managym.academy.bots`. Manabot never imports Academy.
 
 ## Commands
 
 - Run all Python commands through `uv` (`uv run <cmd>` or `.venv/bin/<cmd>`; installed Academy uses `uv run --no-project managym academy`).
 - Development uses CPython 3.13 (`uv venv --python 3.13`) with 3.12 consumer support; do not claim free-threaded or 3.14+ support, preserve frozen experiment pins, and never replace another checkout's `.venv`.
 - For native extension rebuilds, see [Rust commands and bindings](managym/AGENTS.md#rust-commands-and-bindings).
-- Etude source identity hashes `git ls-files`; mark new files with `git add -N <path>` before local eval fixtures or admission fails with `identity_path_without_files`.
+- Etude source identity hashes `git ls-files`; mark new files with `git add -N <path>` and stage deletions before local eval fixtures or admission can fail with `identity_path_without_files`.
 - `lf pr publish` stages all tracked edits — temporarily preserve unrelated edits outside the checkout before publishing (`docs/workflows.md`). Validate `.lf/` edits with `uv run python scripts/check_loopflow_workflows.py`.
-- In Loopflow Graph steps, run builds and tests in the foreground (split long checks), wait for results before answering, and commit your edits including scratch notes.
+- In Loopflow Graph steps, run builds and tests in the foreground (split long checks), wait for results before answering, and commit your own edits. Keep scratch notes local and untracked.
 - Package style guides live in `manabot/README.md` and `managym/README.md`; avoid transient change-narration comments.
 
 ## Testing and host safety

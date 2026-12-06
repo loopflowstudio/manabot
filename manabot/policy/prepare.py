@@ -30,6 +30,7 @@ from manabot.belief.encoding import BeliefRows
 from manabot.env.observation import (
     ACTION_TYPE_DIM,
     FACT_ABILITY_RESOLUTION,
+    FACT_COMBAT_DAMAGE_SOURCE,
     FACT_COMBAT_RESTRICTION,
     FACT_CONTINUATION_PROGRAM,
     FACT_COPY_EXCEPTION,
@@ -93,6 +94,7 @@ ORDINAL_ID_KINDS = (
     FACT_USED_ABILITY,
     FACT_CONTINUATION_PROGRAM,
     FACT_COMBAT_RESTRICTION,
+    FACT_COMBAT_DAMAGE_SOURCE,
 )
 NAMED_DETAIL_KINDS = (FACT_EFFECT, FACT_COPY_EXCEPTION)
 SEATS = ("agent", "opponent")
@@ -448,7 +450,7 @@ class FactRoutes[A]:
     targets: A  # [B*F] flat object index
     linked: A  # [B,F] float
     programs: FactPrograms[A] | None
-    # Live rows only, as [1,R]; `targets` still name each row's observation.
+    # Bucketed live facts as [1,R]; `targets` still name each fact's observation.
     compact: bool = False
 
 
@@ -488,31 +490,14 @@ class EventRows[A]:
     status: A
 
 
-@dataclass(frozen=True)
-class CompactAttention[A]:
-    """Place packed tokens into [batch, longest live sequence] for batched SDPA."""
-
-    batches: A
-    slots: A
-    key_mask: A  # [B,1,1,max_live], additive zero for a live key, -inf for padding
-
-
-@dataclass(frozen=True)
-class PackedAttention[A]:
-    """Flat object indexes per group (-1 pads), and inverse gather for the heads."""
-
-    groups: tuple[A, ...]
-    restore: A  # [B,N] into the concatenated outputs plus a final zero vector
-
-
 type AttentionLayout = Literal[
-    "padded", "used_columns", "bucketed_columns", "packed_groups", "live_tokens"
+    "padded", "used_columns", "bucketed_columns", "live_tokens"
 ]
 ATTENTION_LAYOUTS: tuple[AttentionLayout, ...] = get_args(AttentionLayout.__value__)
 # Fact layout. `used_columns` drops fact columns invalid in every row;
-# `live_rows` routes live facts as one `[1,R]` row; `bucketed_live_rows`
-# pads that row with unlinked facts to bound distinct device shapes.
-type FactLayout = Literal["padded", "used_columns", "live_rows", "bucketed_live_rows"]
+# `bucketed_live_rows` routes live facts as one `[1,R]` row and pads it to
+# bound distinct device shapes.
+type FactLayout = Literal["padded", "used_columns", "bucketed_live_rows"]
 FACT_LAYOUTS: tuple[FactLayout, ...] = get_args(FactLayout.__value__)
 
 
@@ -587,14 +572,10 @@ class V11Prepared[A](Prepared[A]):
     memory: MemoryRows[A] | None = None
     live_index: A | None = None  # flat valid slots, including the optional value token
     live_offsets: A | None = None  # [B+1] cumulative live-token counts
-    compact_attention: CompactAttention[Array] | None = field(
-        default=None, metadata={"host_only": True}
-    )
     legal_support: bool = True  # every observation has a legal action
     # A serving scope may bound this batch's lifetime without changing its rows.
     guard: Callable[[object], None] | None = None
     bucket_needs: np.ndarray | None = field(default=None, metadata={"host_only": True})
-    packed_attention: PackedAttention[A] | None = None
 
     @property
     def slab_type(self) -> type[Buffer] | None:
@@ -616,12 +597,11 @@ MIN_LIVE_FACT_ROWS = 64
 
 
 type PackedBuffers = tuple[
-    tuple[Buffer, Buffer, Buffer, Buffer],
+    tuple[Buffer, Buffer, Buffer],
     list[tuple[str, int, int, tuple[int, ...]]],
     list[int],
     list[int],
     Buffer | None,
-    tuple[tuple[Buffer, Buffer, Buffer], int] | None,
     bool,
 ]
 
@@ -648,7 +628,6 @@ class PackedOptions(TypedDict):
     attention: AttentionLayout
     facts: FactLayout
     value_token: bool
-    memory: bool
     select_programs: bool
     belief: tuple[int, list[list[tuple[bool, bool]]]] | None
 
@@ -707,7 +686,7 @@ def bind_packed_input(
     return PackedInput(tables, native)
 
 
-_SLAB_DTYPES = tuple(map(np.dtype, (np.float32, np.int64, np.int32, np.bool_)))
+_SLAB_DTYPES = tuple(map(np.dtype, (np.float32, np.int64, np.bool_)))
 
 
 def _slab_schedule(
@@ -759,7 +738,6 @@ def prepare(
         fact_lengths,
         effect_lengths,
         definition_rows,
-        compact_buffers,
         legal_support,
     ) = plan.native.prepare(
         obs.batch,
@@ -769,7 +747,6 @@ def prepare(
             "attention": attention,
             "facts": facts,
             "value_token": value_token,
-            "memory": bool(memory_summaries),
             "select_programs": include_programs and select_programs,
             "belief": None
             if belief is None
@@ -802,7 +779,6 @@ def prepare(
     programs = nested.get("facts/programs")
     effects = nested.get("effects")
     events = nested.get("events")
-    packed = nested.get("packed_attention")
     memory = (
         prepare_memory(obs, tables, fold=memory_fold, roots=memory_roots)
         if memory_summaries
@@ -820,14 +796,6 @@ def prepare(
             definitions = np.union1d(definitions, np.concatenate(extra))
             definitions = definitions[definitions > 0]
     links = len(tables.layout.link_columns)
-    compact = None
-    if compact_buffers is not None:
-        (batches, slots, mask), width = compact_buffers
-        compact = CompactAttention(
-            np.frombuffer(batches, np.int64),
-            np.frombuffer(slots, np.int64),
-            np.frombuffer(mask, np.float32).reshape(obs.batch.batch_size, 1, 1, width),
-        )
     return V11Prepared(
         **arrays,
         batch=obs.batch.batch_size,
@@ -852,7 +820,7 @@ def prepare(
             )
             if programs is not None
             else None,
-            compact=facts in ("live_rows", "bucketed_live_rows"),
+            compact=facts == "bucketed_live_rows",
         ),
         effects=EffectRoutes(
             **effects,
@@ -861,12 +829,6 @@ def prepare(
         if effects is not None
         else None,
         events=EventRows(**events) if events is not None else None,
-        compact_attention=compact,
-        packed_attention=PackedAttention(
-            tuple(nested["packed_attention/groups"].values()), **packed
-        )
-        if packed is not None
-        else None,
         memory=memory,
         belief=belief,
         programs=tables.programs(definitions)

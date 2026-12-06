@@ -23,13 +23,14 @@ fn phyrexian_arena() -> CardDefinition {
                     whose: Actor::You,
                 },
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::draw_cards(1.into()),
                     Effect::LoseLife {
                         player: PlayerSelector::You,
                         amount: 1.into(),
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: "At the beginning of your upkeep, you draw a card and lose 1 life.".into(),
             ..Default::default()

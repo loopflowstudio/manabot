@@ -57,7 +57,8 @@ from manabot.sim.card_evidence import (
     evidence_key,
     read_evidence,
 )
-from manabot.sim.replay import replay_games
+from manabot.sim.replay import replay_games, verify_record
+from managym.recording import GameRecord
 
 
 def card_db(
@@ -842,7 +843,7 @@ def audit(
                     game = read_evidence(body, _reference(digest, size, game_id))
                     check(run, match_key, game_id, game, named)
                     if replay:
-                        if not replay_games([game.trace.data]).passed:
+                        if not replays(game):
                             raise ValueError("retained trace no longer replays")
                         replayed += 1
                 except (ValueError, KeyError) as problem:
@@ -855,6 +856,17 @@ def audit(
             for run, _, game_id, _, _ in games
         )
     return AuditResult(games=len(plays), replayed=replayed, problems=tuple(problems))
+
+
+def replays(game: GameEvidence) -> bool:
+    """Re-execute a retained game in a fresh engine."""
+    if not game.trace.is_record:
+        return replay_games([game.trace.data]).passed
+    receipt, cards = verify_record(
+        GameRecord.model_validate(game.trace.data),
+        failed=game.trace.context.failure is not None,
+    )
+    return receipt.passed and cards == game.cards
 
 
 def _card_schedule(

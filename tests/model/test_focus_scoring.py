@@ -16,11 +16,13 @@ from torch.nn.functional import cross_entropy
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import ModelConfig
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import observation_spans
-from manabot.verify.action_cases import decision_case
 from manabot.verify.choice_inputs import encode
 import managym
+from tests.fixtures.action_cases import decision_case
+from tests.fixtures.layouts import layout
 from tests.fixtures.observation_rows import packed_batch
 from tests.model.prepared_routes import device_input
 
@@ -30,7 +32,6 @@ SPACE = ObservationSpace()
 def _agent(
     seed: int,
     *,
-    bucketed_shapes: bool = False,
     focus_film: bool = False,
     stream_norm: bool = False,
 ) -> ActorCritic:
@@ -46,7 +47,6 @@ def _agent(
             focus_film=focus_film,
             stream_norm=stream_norm,
         ),
-        bucketed_shapes=bucketed_shapes,
     )
 
 
@@ -140,9 +140,12 @@ def _attack_boards() -> tuple[managym.ObservationBatch, torch.Tensor]:
 
 
 def _attack_loss(
-    agent: ActorCritic, boards: managym.ObservationBatch, labels: torch.Tensor
+    agent: ActorCritic,
+    boards: managym.ObservationBatch,
+    labels: torch.Tensor,
+    rows: InferenceLayout | None = None,
 ) -> float:
-    prepared = device_input(agent, boards)
+    prepared = device_input(agent, boards, rows)
 
     def loss() -> torch.Tensor:
         logits, _ = agent(prepared)
@@ -166,7 +169,7 @@ def test_a_stat_dependent_attack_rule_fits_sooner() -> None:
 
     def total_loss(**fields: bool) -> float:
         return sum(
-            _attack_loss(_agent(seed, bucketed_shapes=True, **fields), boards, labels)
+            _attack_loss(_agent(seed, **fields), boards, labels, layout(bucketed=True))
             for seed in range(3)
         )
 

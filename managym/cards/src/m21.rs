@@ -9,6 +9,7 @@ use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
     PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::payment::How;
@@ -29,26 +30,24 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 }
 
 fn sublime_epiphany() -> CardDefinition {
-    let nonland = TargetSpec::Permanent {
-        predicate: CardPredicate::nonland(),
-    };
+    let nonland = TargetSpec::permanent(CardPredicate::nonland());
     let clause = |spec, effect| Effect::TargetClause {
         requirement: TargetRequirement::one(spec),
         effects: vec![effect],
     };
     let clauses = [
         clause(
-            TargetSpec::Spell,
+            TargetSpec::spell(),
             Effect::Counter {
-                what: ObjectSelector::Target(TargetSpec::Spell),
-                exile: false,
+                what: ObjectSelector::Target(TargetSpec::spell()),
+                exile_if: None,
             },
         ),
         clause(
-            TargetSpec::Ability,
+            TargetSpec::ability(),
             Effect::Counter {
-                what: ObjectSelector::Target(TargetSpec::Ability),
-                exile: false,
+                what: ObjectSelector::Target(TargetSpec::ability()),
+                exile_if: None,
             },
         ),
         clause(
@@ -56,18 +55,18 @@ fn sublime_epiphany() -> CardDefinition {
             Effect::return_to_hand(ObjectSelector::Target(nonland)),
         ),
         clause(
-            TargetSpec::CreatureYouControl,
+            TargetSpec::creature_you_control(),
             Effect::CreateTokenCopy {
                 count: 1.into(),
-                of: ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                of: ObjectSelector::Target(TargetSpec::creature_you_control()),
                 exceptions: vec![],
                 tapped_and_attacking: false,
             },
         ),
         clause(
-            TargetSpec::Player,
+            TargetSpec::player(),
             Effect::ForPlayer {
-                player: PlayerSelector::Target(Box::new(TargetSpec::Player)),
+                player: PlayerSelector::Target(Box::new(TargetSpec::player())),
                 effects: vec![Effect::draw_cards(1.into())],
             },
         ),
@@ -103,7 +102,7 @@ fn primal_might() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::TargetClause {
-                    requirement: TargetRequirement::one(TargetSpec::CreatureYouControl),
+                    requirement: TargetRequirement::one(TargetSpec::creature_you_control()),
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::ClauseTarget(0),
                         Modification::ModifyPt {
@@ -113,7 +112,10 @@ fn primal_might() -> CardDefinition {
                     )],
                 },
                 Effect::TargetClause {
-                    requirement: TargetRequirement::up_to(1, TargetSpec::CreatureOpponentControls),
+                    requirement: TargetRequirement::up_to(
+                        1,
+                        TargetSpec::creature_opponent_controls(),
+                    ),
                     effects: vec![Effect::fight_last_target()],
                 },
             ],
@@ -158,10 +160,11 @@ fn mazemind_tome() -> CardDefinition {
                         .property(ObjectProperty::Counters(CounterKind::Page), Aggregate::Sum),
                     4,
                 )),
-                effects: vec![
+                program: vec![
                     Effect::exile(ObjectSelector::This),
                     Effect::if_you_do(vec![Effect::gain_life(4)]),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -172,9 +175,7 @@ fn mazemind_tome() -> CardDefinition {
 
 fn sanguine_indulgence() -> CardDefinition {
     let text_box = "This spell costs {3} less to cast if you've gained 3 or more life this turn.\nReturn up to two target creature cards from your graveyard to your hand.";
-    let spec = TargetSpec::GraveyardCardYouOwn {
-        predicate: CardPredicate::creature(),
-    };
+    let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
     CardDefinition {
         key: "m21.sanguine_indulgence",
         scryfall_id: "abfcd08a-cfb5-4d34-b950-f57a88c5cb8e",
@@ -182,14 +183,15 @@ fn sanguine_indulgence() -> CardDefinition {
             name: "Sanguine Indulgence".into(),
             mana_cost: Some(ManaCost::parse("{3}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::CostsLess {
-                amount: EffectValue::Fixed(3),
-                condition: Some(Condition::this_turn_at_least(
-                    PlayerSelector::You,
-                    TurnCount::LifeGained,
-                    3,
-                )),
-            }],
+            statics: vec![
+                CostModification::reduce(CostSubject::This, EffectValue::Fixed(3))
+                    .when(Condition::this_turn_at_least(
+                        PlayerSelector::You,
+                        TurnCount::LifeGained,
+                        3,
+                    ))
+                    .into(),
+            ],
             spell_effects: vec![Effect::return_to_hand(ObjectSelector::Targets(
                 spec.clone(),
             ))],
@@ -218,9 +220,7 @@ fn shipwreck_dowser() -> CardDefinition {
                 Ability::when_enters(
                     TriggerSubject::This,
                     vec![Effect::return_to_hand(ObjectSelector::Target(
-                        TargetSpec::GraveyardCardYouOwn {
-                            predicate: CardPredicate::instant_or_sorcery(),
-                        },
+                        TargetSpec::graveyard_card_you_own(CardPredicate::instant_or_sorcery()),
                     ))],
                 ),
             ],
@@ -247,10 +247,11 @@ fn heartfire_immolator() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::pump(1, 1),
-                )],
+                )]
+                .into(),
             }],
             // "Its power": the sacrificed appearance's last known power
             // (CR 608.2h), read through the exact ability source.
@@ -259,12 +260,10 @@ fn heartfire_immolator() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::deal_damage(
                     ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
-                    ObjectSelector::Target(TargetSpec::Permanent {
-                        predicate: CardPredicate {
-                            card_types_any: vec![CardType::Creature, CardType::Planeswalker],
-                            ..Default::default()
-                        },
-                    }),
+                    ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+                        card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+                        ..Default::default()
+                    })),
                 )],
                 ..Default::default()
             }],
@@ -298,7 +297,7 @@ fn garruks_uprising() -> CardDefinition {
                         ObjectSelector::each_you_control(powerful.clone()).count(),
                         1,
                     )),
-                    effects: vec![draw.clone()],
+                    program: vec![draw.clone()].into(),
                 },
                 Ability::when_enters(TriggerSubject::you_control(powerful), vec![draw]),
             ],
@@ -335,17 +334,18 @@ fn wildwood_scourge() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::PutsCountersOn {
                     who: Actor::AnyPlayer,
-                    kind: CounterKind::PlusOnePlusOne,
+                    kind: Some(CounterKind::PlusOnePlusOne),
                     subject: TriggerSubject::another_you_control(
                         CardPredicate::creature().and_not(CardPredicate::subtype("Hydra")),
                     ),
                 },
                 intervening_if: None,
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

@@ -5,10 +5,11 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
-    Keyword, Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility, StaticScope,
+    Keyword, Keywords, ManaAbility, PrintedCharacteristics, SacrificeCost, StaticAbility,
+    StaticScope,
 };
 use managym_state::effect::Modification;
-use managym_state::mana::ManaCost;
+use managym_state::mana::{Mana, ManaCost};
 use managym_state::payment::How;
 use managym_state::predicate::CardPredicate;
 
@@ -19,7 +20,27 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         untamed_hunger(),
         make_a_stand(),
         tajuru_pathwarden(),
+        wastes(),
     ]
+}
+
+/// The colorless basic land: basic supertype, no basic land type (CR 205.3i).
+fn wastes() -> CardDefinition {
+    CardDefinition {
+        key: "ogw.wastes",
+        scryfall_id: "9cc070d3-4b83-4684-9caf-063e5c473a77",
+        printed: PrintedCharacteristics {
+            name: "Wastes".into(),
+            types: CardTypes::new([CardType::Land]),
+            supertypes: vec!["basic".into()],
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::parse("C"),
+            }],
+            text_box: "{T}: Add {C}.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn ayli_eternal_pilgrim() -> CardDefinition {
@@ -31,9 +52,7 @@ fn ayli_eternal_pilgrim() -> CardDefinition {
             another: true,
         })
     };
-    let nonland = TargetSpec::Permanent {
-        predicate: CardPredicate::nonland(),
-    };
+    let nonland = TargetSpec::permanent(CardPredicate::nonland());
     CardDefinition {
         key: "ogw.ayli_eternal_pilgrim",
         scryfall_id: "e7b5893d-6df6-4cae-ae70-d02d443d1740",
@@ -139,7 +158,7 @@ fn untamed_hunger() -> CardDefinition {
                     Modification::pump(2, 1),
                 ],
             )],
-            spell_effects: vec![Effect::enchant(TargetSpec::Creature)],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             name: "Untamed Hunger".into(),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],

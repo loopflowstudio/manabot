@@ -19,16 +19,15 @@ fn false_demise() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
-            spell_effects: vec![Effect::enchant(TargetSpec::Creature)],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::Attached,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::Attached),
                 intervening_if: None,
-                effects: vec![Effect::put_onto_battlefield(
+                program: vec![Effect::put_onto_battlefield(
                     ObjectSelector::Triggering,
                     false,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

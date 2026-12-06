@@ -11,16 +11,14 @@
     uv run --no-sync etude report experiments/<name>.py --source .runs/eval-track
   ```
 - Keep a study-specific `ETUDE_TRACK_DIR` whenever a smoke tournament shares a name with a full tournament.
-- Mark new source files with `git add -N <path>` before running any local evaluation fixture that fingerprints tracked files.
+- Mark new source files with `git add -N <path>` and stage any source deletions before evaluation fixtures fingerprint tracked files.
 
 ## Throughput and precision checks
 
 - Benchmark batched evaluation throughput with `experiments/eval_throughput.py`, comparing arms with prior wins enabled and matching `recommended_eval_precision` (selecting reference float32 explicitly for parity checks).
 - Confirm all played games pass background Command replay verification and inspect `performance.json` rather than summing overlapping phase timers.
 
-## Offline inference reports and worker isolation
+## Search and worker isolation
 
-- Verify offline LLM receipt readers stay Torch-free and engine-free:
-  - Unit check: `uv run --no-sync python -m pytest tests/eval/test_inference_receipts.py -q`
-  - End-to-end Perf proof: `./scripts/verify-eval-performance-report`
+- For search parity, compare `scripts/bench_local_update.py --reference main --worlds 4 16`. Compact receipts omit scalar session audits, so compare them only when both sides retained them. Compare actions and the first differing digest index before calling digest drift a search regression.
 - When interrupting local multi-worker evaluation, send `SIGINT` to the Python driver PID (not an outer `uv` wrapper) and confirm no orphan `ChildProcess` workers remain.

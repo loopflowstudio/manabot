@@ -94,7 +94,7 @@ fn fumigate() -> CardDefinition {
             text_box: text_box.into(),
             spell_effects: vec![
                 Effect::destroy(ObjectSelector::each(
-                    Scope::Battlefield,
+                    Scope::BATTLEFIELD,
                     CardPredicate::creature(),
                 )),
                 Effect::gain_life(ObjectSelector::Moved.count()),
@@ -123,17 +123,17 @@ fn noxious_gearhulk() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::another(TargetSpec::Creature),
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::another(TargetSpec::creature()),
                     effects: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::default()),
                         if_paid: vec![
-                            Effect::destroy(ObjectSelector::Target(TargetSpec::Creature)),
+                            Effect::destroy(ObjectSelector::Target(TargetSpec::creature())),
                             // Its last known toughness, only if it was destroyed.
                             Effect::If {
                                 condition: Condition::Moved,
                                 then: vec![Effect::gain_life(
-                                    ObjectSelector::Target(TargetSpec::Creature)
+                                    ObjectSelector::Target(TargetSpec::creature())
                                         .property(ObjectProperty::Toughness, Aggregate::Sum),
                                 )],
                                 otherwise: vec![],
@@ -141,7 +141,8 @@ fn noxious_gearhulk() -> CardDefinition {
                         ],
                         if_declined: vec![],
                     }],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -252,7 +253,7 @@ fn chandra_torch_of_defiance() -> CardDefinition {
                     -3,
                     vec![Effect::deal_damage(
                         4,
-                        ObjectSelector::Target(TargetSpec::Creature),
+                        ObjectSelector::Target(TargetSpec::creature()),
                     )],
                 ),
                 loyalty(
@@ -284,10 +285,10 @@ fn veteran_motorist() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::Crews { subject: TriggerSubject::This },
                     intervening_if: None,
-                    effects: vec![Effect::until_end_of_turn(
+                    program: vec![Effect::until_end_of_turn(
                         ObjectSelector::Triggering,
                         Modification::pump(1, 1),
-                    )],
+                    )].into(),
                 },
             ],
             text_box: "When this creature enters, scry 2.\nWhenever this creature crews a Vehicle, that Vehicle gets +1/+1 until end of turn.".into(),

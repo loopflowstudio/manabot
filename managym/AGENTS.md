@@ -2,6 +2,7 @@
 
 ## Rust commands and bindings
 
+- Run Cargo and Maturin builds sequentially across checkouts. Use `CARGO_BUILD_JOBS=2` and `--test-threads 2` for nextest or test binaries.
 - Rebuild the Python extension from `managym/`:
   ```sh
   uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels
@@ -14,12 +15,15 @@
 ## Decisions, replay, and observations
 
 - `active_player` is turn owner; `Decision`/`Action.player()` is rules owner; `ActionSpace.player` (resolved once in `publish_action_space`) is chooser — read it directly, never remap.
+- Give fixtures distinguishable objects when they need a live choice. Trivial skipping can take a folded single offer automatically. Use `combat_priority_setup` for tests that need a combat priority window with trivial skipping active.
 - Inside `ForPlayer`, the resolving spell/ability keeps its controller across nested choices; discard replacements check that controller, including resolution-paid discards.
 - Prefer `decision` / `decision_group` over `offer` in new core engine code. When changing declaration offers, test a recorded object-bound `Command` through cold snapshot restore.
 - Canonical viewer JSON strips `action_space.focus`; never feed a `toJSON`/`from_json` round-trip to native heuristics — replay decisions to preserve live projections.
 - Search clones omit statistics/recording sinks and copy provenance; transactional rollback snapshots must restore them.
 - Install retained vector roots with `reset_each_into_buffers(setups, seeds=seeds)`; an ordinary reset followed by a seed reset logs a spurious interrupted game.
 - Focus convention: resolution payments (ward/"unless pays") and off-battlefield activations focus `object_id`; battlefield activations focus `permanent.id`.
+- The Scene reader binds either card-frame layout from checkpoint metadata and fingerprints their shared projection contract for arena seeding. Other Scene layouts need their writing revision.
+- Native priority orders every spell cast before pass, so a sampled pass confirms the retained action prefix still contains all cast offers.
 - Open-ended vocabularies (counter kinds, added subtypes, set names, used abilities, continuous effects, copy effects/exceptions) belong in fact rows, never fixed columns.
 - A stacked activation owns its chosen effects (catalog joins are observation provenance, never resolution authority); project effective activated abilities with `cards::tokens::public_activation` before encoding text.
 - Model rules state and observations directly after the Comprehensive Rules, not derived consequence flags. Extend wire/checkpoint enums by name (or append integer discriminants) and map new variants to append-only named columns, preserving legacy coarse columns for stored checkpoints.
@@ -34,6 +38,6 @@
 - Hold `ObjectId` for "that creature"/targets/events and `CardId` for ownership/"that card"; facts cross zone changes only as a `CarryOver` field citing its CR 400.7 sub-rule, never hand-copied.
 - Call `capture_object_move` for every quiet zone transition (including each meld component and a token ceasing to exist) so physical-copy capture stays continuous.
 - Departed-source consumers read LKI and `source_base`/`source_face` provenance, never a later appearance's copy state; recorded spell/mill/discard predicates use `recorded_object_matches_predicate`.
-- Hold a `BoardScan` across `&self` code that scans the raw layer board per source/ability to avoid repeated debug-build recomputation.
-- Static abilities on one source share a timestamp and apply in definition order — list ability loss before the grant it keeps (e.g., Honest Work).
+- Debug `TrackedState` revalidates the raw layer board and trigger index on the first read after a write. Combat declaration queues and declined lists do not count as writes and must never feed a layer, static, or trigger source.
+- Definition-derived statics on a source apply in definition order (e.g., Honest Work's loss before grant). Granted statics keep acquisition order when attachments renew timestamps ([Layer 6](../docs/engine.md#layer-6-keyword-timestamps)).
 - Any duration-bounded change ("until end of turn", etc.) is an `Effect::ApplyContinuous` record (`state/effect.rs`), never a new `Permanent` or `Player` field.

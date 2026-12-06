@@ -14,12 +14,12 @@ from manabot.infra.config import ModelConfig
 from manabot.recipes.baseline import BaselineConfig, settings
 from manabot.recipes.builders import elemental_self_play
 from manabot.recipes.local import LocalConfig
-from manabot.verify.action_cases import (
+from manabot.verify.choice_inputs import reorder_objects, reorder_offers
+import managym
+from tests.fixtures.action_cases import (
     decision_case,
     identity_removed,
 )
-from manabot.verify.choice_inputs import reorder_objects, reorder_offers
-import managym
 from tests.model.prepared_routes import device_input
 
 SPEC = {"hidden_dim": 32, "num_attention_heads": 2, "attention_feedforward_dim": 64}

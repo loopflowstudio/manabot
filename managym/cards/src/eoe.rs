@@ -2,6 +2,7 @@
 //! another creature and whose effect reads that creature's power from the
 //! activation's receipt; a Spacecraft's "N+" lines are static abilities
 //! conditioned on its charge counters.
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
@@ -109,11 +110,11 @@ fn virulent_silencer() -> CardDefinition {
                     to: Some(Actor::Opponent),
                     per: Per::Object,
                 },
-                effects: vec![Effect::GivePlayerCounters {
+                program: vec![Effect::GivePlayerCounters {
                     player: PlayerSelector::EachOpponent,
                     kind: CounterKind::Poison,
                     count: 2,
-                }],
+                }].into(),
             }],
             text_box: "Whenever a nontoken artifact creature you control deals combat damage to a player, that player gets two poison counters. (A player with ten or more poison counters loses the game.)".into(),
             ..Default::default()
@@ -145,10 +146,13 @@ Equip {1}"#;
                 StaticAbility::AttachedHas(ActivatedAbilityDefinition {
                     restrictions: ActivationRestrictions::sorcery(),
                     mana_cost: ManaCost::parse("{15}"),
-                    reduce_by_source_power: true,
+                    cost_modifications: vec![CostModification::reduce(
+                        CostSubject::This,
+                        ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                    )],
                     costs: vec![PaymentCost::grantor(How::Exiled)],
                     effects: vec![Effect::ControlPlayer {
-                        what: ObjectSelector::Target(TargetSpec::Opponent),
+                        what: ObjectSelector::Target(TargetSpec::opponent()),
                         duration: PlayerControlDuration::NextTurn,
                     }],
                     ..Default::default()
@@ -163,7 +167,7 @@ Equip {1}"#;
 
 fn unravel() -> CardDefinition {
     let text_box = "Counter target spell. If the amount of mana spent to cast that spell was less than its mana value, you draw a card.";
-    let that_spell = || Box::new(ObjectSelector::Target(TargetSpec::Spell));
+    let that_spell = || Box::new(ObjectSelector::Target(TargetSpec::spell()));
     CardDefinition {
         key: "eoe.unravel",
         scryfall_id: "e8978214-c853-453d-872d-af56bdaaa3d7",
@@ -175,8 +179,8 @@ fn unravel() -> CardDefinition {
             // the stack (CR 608.2h).
             spell_effects: vec![
                 Effect::Counter {
-                    what: ObjectSelector::Target(TargetSpec::Spell),
-                    exile: false,
+                    what: ObjectSelector::Target(TargetSpec::spell()),
+                    exile_if: None,
                 },
                 Effect::If {
                     condition: Condition::compare(
@@ -197,7 +201,7 @@ fn unravel() -> CardDefinition {
 
 fn plasma_bolt() -> CardDefinition {
     let text_box = "Plasma Bolt deals 2 damage to any target.\nVoid — Plasma Bolt deals 3 damage instead if a nonland permanent left the battlefield this turn or a spell was warped this turn.";
-    let target = || ObjectSelector::Target(TargetSpec::AnyTarget);
+    let target = || ObjectSelector::Target(TargetSpec::any_target());
     CardDefinition {
         key: "eoe.plasma_bolt",
         scryfall_id: "a1a1834b-76c2-4496-b8c5-18b69ab34c4c",

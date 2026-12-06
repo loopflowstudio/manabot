@@ -4,9 +4,10 @@
 
 - Run a bounded local training smoke inside an ignored `.runs/` track directory:
   ```sh
-  ETUDE_TRACK_DIR=.runs/qa-track uv run --no-sync etude train experiments/<name>.py --job <job>
+  ETUDE_TRACK_DIR=.runs/qa-track uv run --no-sync etude train experiments/<name>.py --job <job> --config '{"device":"cpu","updates":1,"streams":2,"workers":1}'
   ETUDE_TRACK_DIR=.runs/qa-track uv run --no-sync etude smoke experiments/<name>.py --step eval --step report --source .runs/qa-track
   ```
+- Training uses Torch (CPU, MPS, CUDA). MLX is inference only. Test exact continuation on CPU and use the evaluation throughput fixture to compare Metal scoring.
 - Never run full recipe-size self-play (`streams=256`, `w384l8`) on the laptop — scale down streams/width or use a rented GPU (see root `AGENTS.md` host safety rule).
 
 ## Throughput and update benchmarking
@@ -24,5 +25,5 @@
 
 ## Base-vs-HEAD comparison without dirtying the checkout
 
-- Export the base commit into `.runs/base/` via `git worktree add --detach .runs/base origin/main` (remove with `git worktree remove --force .runs/base` afterward).
+- Use an isolated Loopflow checkout for the base and keep the two builds sequential.
 - Run `uv run --no-sync python -m pytest` from the repo root so checkout Python sources shadow any installed wheel; check `managym._managym.__file__` to confirm the freshly built `.so` is loaded rather than a stale base binary.

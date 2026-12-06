@@ -298,35 +298,33 @@ fn foundations_5f_stromkirk_noble() {
 /// block, while its controller's other creature is.
 #[test]
 fn cr_113_2a_vampire_interloper_cannot_block() {
-    use crate::support::game::clear_summoning_sickness;
-    use crate::support::play::attack_with;
-    use managym::flow::turn::StepKind;
-    use managym::state::card::{
-        Keyword, Restriction, StaticAbility, StaticRestriction, StaticScope,
-    };
+    use crate::support::cards::{blocks_against, cant_block_sources};
+    use crate::support::game::until_end_of_turn;
+    use managym::state::card::Keyword;
+    use managym::state::effect::Modification;
     let mut s = five_color_setup(&["Vampire Interloper", "Gray Ogre"]);
     let interloper = s.force_permanent_on_battlefield(1, "Vampire Interloper");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    clear_summoning_sickness(&mut s, attacker);
     assert!(s
         .game()
         .characteristics(interloper)
         .keywords
         .has(Keyword::Flying));
-    assert!(s
-        .game()
-        .characteristics(interloper)
-        .static_abilities
-        .contains(&StaticAbility::Restriction(StaticRestriction {
-            kind: Restriction::CantBlock,
-            scope: StaticScope::This,
-            unless: None,
-        })));
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, attacker);
-    let blocks = crate::walk_block_declaration(&mut s);
-    assert_eq!(blocks, [(ogre, vec![attacker])]);
+    assert_eq!(cant_block_sources(&s, interloper), [None]);
+    let mut stripped = s.clone();
+    assert_eq!(blocks_against(&mut s, attacker), [(ogre, vec![attacker])]);
+
+    // Without its abilities it can block again (CR 613.1f).
+    until_end_of_turn(&mut stripped, interloper, Modification::LoseAllAbilities);
+    assert!(cant_block_sources(&stripped, interloper).is_empty());
+    let blocks = blocks_against(&mut stripped, attacker);
+    assert!(
+        blocks
+            .iter()
+            .any(|(blocker, offered)| *blocker == interloper && offered == &[attacker]),
+        "{blocks:?}"
+    );
 }
 
 #[test]
@@ -434,5 +432,34 @@ fn cr_701_27d_clone_of_wildblood_pack_cannot_transform() {
     assert_eq!(
         s.game().state.permanents[copy].as_ref().unwrap().transforms,
         0
+    );
+}
+
+/// CR 707.2: counters on Essence of the Wild are not copiable, and a creature
+/// entering beside two Essences becomes a 6/6 Essence either way.
+#[test]
+fn essence_of_the_wild_copies_ignore_counters_and_a_second_essence() {
+    use crate::support::{game::set_counters, play::play_and_settle};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Essence of the Wild", "Runeclaw Bear", "Gray Ogre"]);
+    let origin = s.force_permanent_on_battlefield(0, "Essence of the Wild");
+    set_counters(&mut s, origin, CounterKind::MinusOneMinusOne, 1);
+    let bear = play_and_settle(&mut s, "Runeclaw Bear");
+    let first = permanent_of(&s, bear).unwrap();
+    assert_eq!(s.game().characteristics(origin).pt(), (5, 5));
+    let view = s.game().characteristics(first);
+    assert_eq!(view.name, "Essence of the Wild");
+    assert_eq!(view.pt(), (6, 6));
+
+    let ogre = play_and_settle(&mut s, "Gray Ogre");
+    let second = permanent_of(&s, ogre).unwrap();
+    let view = s.game().characteristics(second);
+    assert_eq!(view.name, "Essence of the Wild");
+    assert_eq!(view.pt(), (6, 6));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Essence of the Wild")
+            .len(),
+        3
     );
 }

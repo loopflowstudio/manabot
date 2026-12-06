@@ -92,14 +92,13 @@ fn hoarding_dragon() -> CardDefinition {
                     vec![],
                 ])]),
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
-                    effects: vec![Effect::choose_one(vec![
+                    program: vec![Effect::choose_one(vec![
                         vec![Effect::return_to_hand(ObjectSelector::ExiledWithSource)],
                         vec![],
-                    ])],
+                    ])]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -120,7 +119,7 @@ fn redirect() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::ChangeTarget {
-                target: TargetSpec::Spell,
+                target: TargetSpec::spell(),
                 may_keep: true,
             }],
             text_box: "You may choose new targets for target spell.".into(),

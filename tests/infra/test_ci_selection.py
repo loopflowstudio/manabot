@@ -57,6 +57,18 @@ def selected(
         ("experiments/ledger.tsv", {"python_unit"}),
         ("manabot/RESEARCH.md", {"python_unit"}),
         ("scripts/audit_rules.py", {"python_unit"}),
+        ("scripts/cards/coverage.py", {"python_unit"}),
+        ("scripts/cards/limited_sheets.py", {"python_unit"}),
+        ("scripts/cards/refresh_printings.py", {"python_unit"}),
+        ("managym/cards/tests/cards/check_scryfall.py", {"python_unit"}),
+        (
+            "managym/academy/card_faces.py",
+            {"python_unit", "academy_integration", "protocol_v1"},
+        ),
+        (".lf/wave/coverage/targets.tsv", {"python_unit"}),
+        (".lf/wave/coverage/targets/fra-spg.tsv", {"python_unit"}),
+        (".lf/wave/coverage/review.jsonl", {"python_unit"}),
+        (".lf/wave/coverage/research/standard-2026-11/sets/fdn.jsonl", set()),
         ("tests/semantic/fixtures/elemental/decks.json", {"academy_integration"}),
         ("academy/README.md", set()),
         ("manabot/README.md", {"integration"}),
@@ -92,7 +104,7 @@ def selected(
             "managym/academy/server.py",
             {"academy_integration", "protocol_v1", "frontend"},
         ),
-        ("managym/academy/study_runtime.py", {"academy_integration", "protocol_v1"}),
+        ("managym/academy/recording.py", {"academy_integration", "protocol_v1"}),
         ("scripts/play.py", {"python_unit", "protocol_v1", "clean_machine_play"}),
         ("managym/src/flow/decision.rs", JOBS),
         ("managym/src/Cargo.toml", JOBS),
@@ -120,7 +132,7 @@ def selected(
         ("managym/examples/curated/mod.rs", {"rust", "engine_budget"}),
         ("managym/examples/curated/search.rs", {"rust", "engine_budget"}),
         ("managym/perf/baseline.json", {"engine_budget"}),
-        ("managym/examples/export_study_index.rs", JOBS),
+        ("managym/examples/export_experience_protocol.rs", JOBS),
         ("scripts/engine_budget.py", {"python_unit", "engine_budget"}),
         ("scripts/card_tests.py", {"rust", "python_unit"}),
         ("scripts/verify_plan.py", {"rust", "python_unit"}),
@@ -358,6 +370,23 @@ def pr_job_coverage(all_tests: set[str]) -> dict[str, set[str]]:
         )
         coverage[key] = pytest_covered_files(text, all_tests)
     return coverage
+
+
+def test_academy_drift_gates_cover_server_browser_and_protocol_changes() -> None:
+    gate = "tests/academy/test_academy_drift_gates.py"
+    coverage = pr_job_coverage({gate})
+    assert all(
+        gate in coverage[job]
+        for job in ("academy_integration", "protocol_v1", "frontend")
+    )
+    for path in (
+        "managym/academy/server.py",
+        "managym/academy/play_protocol.py",
+        "academy/ui/src/lib/socket.svelte.ts",
+        "protocol/experience-v1.schema.json",
+        gate,
+    ):
+        assert any(gate in coverage[job] for job in selected([path])), path
 
 
 def test_all_test_files_are_covered_by_ci_workflows() -> None:

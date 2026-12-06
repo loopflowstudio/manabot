@@ -145,3 +145,71 @@ fn ward_discard_or_decline_resumes_after_its_own_replacement_choice() {
         assert_eq!(zone_of(&branch, bolt), Some(ZoneType::Exile));
     }
 }
+
+/// A lone Dryad Militant exiles a resolved Lightning Bolt whether it hit a
+/// player or the Militant itself; the Militant is still on the battlefield as
+/// the Bolt finishes resolving and only then dies to state-based actions.
+#[test]
+fn lone_militant_exiles_a_bolt_that_kills_it() {
+    for hit_militant in [false, true] {
+        let mut s = five_color_setup(&["Dryad Militant", "Lightning Bolt"]);
+        let militant = s.force_permanent_on_battlefield(1, "Dryad Militant");
+        let militant_card = card_of(&s, militant);
+        let bolt = cast(&mut s, "Lightning Bolt");
+        let target = if hit_militant {
+            Target::Permanent(militant)
+        } else {
+            Target::Player(PlayerId(1))
+        };
+        assert!(s.choose_target(target));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+        s.assert_life(1, if hit_militant { 20 } else { 17 });
+        assert_eq!(
+            zone_of(&s, militant_card),
+            Some(if hit_militant {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Battlefield
+            })
+        );
+    }
+}
+
+/// A spell that destroys Dryad Militant goes to its owner's graveyard: the
+/// Militant has left the battlefield before the spell finishes resolving.
+#[test]
+fn militant_destroyed_by_a_spell_does_not_exile_it() {
+    let mut s = five_color_setup(&["Dryad Militant", "Luminous Rebuke"]);
+    let militant = s.force_permanent_on_battlefield(1, "Dryad Militant");
+    let militant_card = card_of(&s, militant);
+    s.set_player_mana_pool(0, "4W");
+    let rebuke = cast(&mut s, "Luminous Rebuke");
+    assert!(s.choose_target(Target::Permanent(militant)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, militant_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, rebuke), Some(ZoneType::Graveyard));
+}
+
+/// Forge `restInPeace_exilesInsteadOfGraveyard_andStopsWhenGone`: a static
+/// graveyard replacement exiles a resolved spell while its source is on the
+/// battlefield and stops once it leaves. Dryad Militant stands in for Rest
+/// in Peace.
+#[test]
+fn militant_replacement_stops_when_it_leaves() {
+    use crate::support::game::move_card;
+    let mut s = five_color_setup(&["Dryad Militant", "Lightning Bolt"]);
+    let militant = s.force_permanent_on_battlefield(0, "Dryad Militant");
+    let first = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Exile));
+
+    let object = card_of(&s, militant);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    let second = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Graveyard));
+    s.assert_life(1, 14);
+}

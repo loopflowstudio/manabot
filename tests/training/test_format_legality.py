@@ -432,8 +432,27 @@ def test_tla_booster_format_includes_exactly_the_main_set_and_bonus_sheet() -> N
         managym.CardPool(dict.fromkeys(tla | bonus, 60))
 
 
+def test_wastes_is_unlimited_in_constructed_but_off_the_basic_land_station() -> None:
+    wastes = _card_ids()["Wastes"]
+    assert "Wastes" not in Limited.basic_cards()
+    assert not Limited().basics[wastes]
+    for code in ("tla", "fdn", "fra"):
+        assert not Limited.of_boosters([code]).cards[wastes]
+        assert not Constructed.of_sets([code]).cards[wastes]
+    fmt = Constructed(["Wastes"])
+    assert fmt.cards[wastes] and fmt.unlimited[wastes]
+    assert fmt.legal(_rows({"Wastes": 60}))[0]
+    pool = managym.CardPool({"Wastes": 2})
+    copies, _ = Limited().available(_rows({}), pools=_rows({"Wastes": 2}))
+    assert copies[0, wastes] == 2
+    assert [
+        issue.card_name
+        for issue in Limited().issues({"Wastes": 3, "Forest": 37}, pool=pool)
+    ] == ["Wastes"]
+
+
 def test_limited_booster_sets_report_missing_indexes() -> None:
-    for code in ("spg", "tle", "plst", "fra", "sos"):
+    for code in ("spg", "tle", "plst", "sos"):
         with pytest.raises(
             ValueError, match=rf'no booster index for "{code}".*Limited\(cards\)'
         ):
@@ -466,6 +485,16 @@ def test_fdn_booster_format_includes_exactly_the_foundations_special_guests() ->
         assert [issue.card_name for issue in fdn.issues({"Forest": 39, name: 1})] == [
             name
         ]
+
+
+def test_fra_booster_format_includes_main_set_and_special_guests() -> None:
+    fmt = Limited.of_boosters(["fra"])
+    deck = {"Ajani Resolute": 1, "Necrodominance": 1, "Swamp": 38}
+    assert fmt.cards.sum() == 295
+    assert fmt.issues(deck, pool=managym.CardPool(deck)) == []
+    assert [
+        issue.card_name for issue in fmt.issues({"Force of Negation": 1, "Swamp": 39})
+    ] == ["Force of Negation"]
 
 
 def test_limited_booster_sets_union() -> None:

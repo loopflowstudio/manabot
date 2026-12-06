@@ -1,8 +1,8 @@
 //! Core Set 2019.
 use managym_state::ability::PaymentCost;
 use managym_state::ability::{
-    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, Per, PlayerSelector,
-    TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+    Ability, Actor, Condition, Effect, EffectValue, LibraryEnd, ObjectSelector, Per,
+    PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryChoiceKind, Keyword,
@@ -12,6 +12,7 @@ use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::payment::How;
 use managym_state::predicate::{CardPredicate, SourceRelation};
+use managym_state::zone::ZoneType;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
@@ -53,7 +54,7 @@ fn leonin_vanguard() -> CardDefinition {
                     ObjectSelector::each_you_control(CardPredicate::creature()).count(),
                     3,
                 )),
-                effects: vec![
+                program: vec![
                     Effect::until_end_of_turn(
                         ObjectSelector::This,
                         Modification::ModifyPt {
@@ -62,7 +63,8 @@ fn leonin_vanguard() -> CardDefinition {
                         },
                     ),
                     Effect::gain_life(1),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -88,10 +90,11 @@ fn volley_veteran() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::deal_damage(
+                program: vec![Effect::deal_damage(
                     ObjectSelector::each_you_control(CardPredicate::subtype("Goblin")).count(),
-                    ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
-                )],
+                    ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -193,9 +196,7 @@ fn meteor_golem() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
                 vec![Effect::destroy(ObjectSelector::Target(
-                    TargetSpec::PermanentOpponentControls {
-                        predicate: CardPredicate::nonland(),
-                    },
+                    TargetSpec::permanent_opponent_controls(CardPredicate::nonland()),
                 ))],
             )],
             text_box:
@@ -247,7 +248,7 @@ fn exclusion_mage() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
                 vec![Effect::return_to_hand(ObjectSelector::Target(
-                    TargetSpec::CreatureOpponentControls,
+                    TargetSpec::creature_opponent_controls(),
                 ))],
             )],
             text_box: text_box.into(),
@@ -273,7 +274,7 @@ fn herald_of_faith() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::gain_life(2)],
+                program: vec![Effect::gain_life(2)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -298,7 +299,7 @@ fn skeleton_archer() -> CardDefinition {
                 TriggerSubject::This,
                 vec![Effect::deal_damage(
                     1,
-                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                    ObjectSelector::Target(TargetSpec::any_target()),
                 )],
             )],
             text_box: text_box.into(),
@@ -324,7 +325,7 @@ fn viashino_pyromancer() -> CardDefinition {
                 TriggerSubject::This,
                 vec![Effect::deal_damage(
                     2,
-                    ObjectSelector::Target(TargetSpec::PlayerOrPlaneswalker),
+                    ObjectSelector::Target(TargetSpec::player_or_planeswalker()),
                 )],
             )],
             text_box: text_box.into(),
@@ -429,41 +430,34 @@ fn vivien_reid() -> CardDefinition {
             activated_abilities: vec![
                 loyalty(
                     1,
-                    vec![Effect::LookAndSelect {
-                        random_order: true,
-                        reveal: true,
-                        to_battlefield: false,
-                        look: 4.into(),
-                        min_select: 0,
-                        max_select: 1,
-                        predicate: CardPredicate {
+                    vec![Effect::look_at_top(
+                        4,
+                        CardPredicate {
                             card_types_any: vec![CardType::Creature, CardType::Land],
                             ..Default::default()
                         },
-                        max_mana_value: None,
-                    }],
+                        0,
+                        1,
+                        Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                        LibraryEnd::BottomRandom,
+                    )],
                 ),
                 loyalty(
                     -3,
                     vec![Effect::destroy(ObjectSelector::Target(
-                        TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                any_of: vec![
-                                    CardPredicate {
-                                        card_types_any: vec![
-                                            CardType::Artifact,
-                                            CardType::Enchantment,
-                                        ],
-                                        ..Default::default()
-                                    },
-                                    CardPredicate {
-                                        keyword: Some(Keyword::Flying),
-                                        ..CardPredicate::creature()
-                                    },
-                                ],
-                                ..Default::default()
-                            },
-                        },
+                        TargetSpec::permanent(CardPredicate {
+                            any_of: vec![
+                                CardPredicate {
+                                    card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                                    ..Default::default()
+                                },
+                                CardPredicate {
+                                    keyword: Some(Keyword::Flying),
+                                    ..CardPredicate::creature()
+                                },
+                            ],
+                            ..Default::default()
+                        }),
                     ))],
                 ),
                 loyalty(
@@ -504,7 +498,7 @@ fn diamond_mare() -> CardDefinition {
                     },
                 ),
                 intervening_if: None,
-                effects: vec![Effect::gain_life(1)],
+                program: vec![Effect::gain_life(1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -536,7 +530,7 @@ fn lilianas_contract() -> CardDefinition {
                         count: 4,
                         predicate: CardPredicate::subtype("Demon"),
                     }),
-                    effects: vec![Effect::WinGame],
+                    program: vec![Effect::WinGame].into(),
                 },
             ],
             text_box: text_box.into(),

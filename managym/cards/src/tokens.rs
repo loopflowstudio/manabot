@@ -12,7 +12,7 @@ use managym_state::{
     card::{
         default_token_name, ActivatedAbilityDefinition, BlockRestriction, CardType, CardTypes,
         Keyword, Keywords, ManaAbility, PrintedCharacteristics, Restriction, StaticAbility,
-        StaticRestriction, StaticScope, TokenDefinition,
+        StaticScope, TokenDefinition,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -23,6 +23,8 @@ use managym_state::{
 pub(super) fn tokens() -> Vec<TokenDefinition> {
     vec![
         ally(),
+        axe(),
+        bird_soldier_4_4_w_flying(),
         ballistic_boulder(),
         bat(),
         bear(),
@@ -62,6 +64,10 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         knight_3_3_w(),
         dragon_4_4_r_flying(),
         dragon_5_5_r_flying(),
+        dragon_6_6_r_flying(),
+        dwarf_2_2_r(),
+        bear_2_2_g(),
+        stone_boulder(),
         soldier_1_1_w(),
         elf_warrior_1_1_g(),
         insect_1_1_bg_flying(),
@@ -94,6 +100,24 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         rat(),
         jace(),
         token(
+            "token.hero",
+            "d0657ce1-bf75-4007-ac1b-0623eb263357",
+            creature(face([CardType::Creature], &["Hero"], ""), 1, 1, []),
+        ),
+        token(
+            "token.moogle",
+            "295b78dc-b26d-4e92-8f75-916566c4db14",
+            creature(
+                PrintedCharacteristics {
+                    keywords: Keywords::of(&[Keyword::Lifelink]),
+                    ..face([CardType::Creature], &["Moogle"], "Lifelink")
+                },
+                1,
+                2,
+                [Color::White],
+            ),
+        ),
+        token(
             "token.wolf_2_2_g",
             "d5f1e139-3054-4273-8a4d-faaaa9c383a8",
             creature(
@@ -101,6 +125,16 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
                 2,
                 2,
                 [Color::Green],
+            ),
+        ),
+        token(
+            "token.goblin_army",
+            "2e2028b1-34c0-40b6-8f65-79f79a279996",
+            creature(
+                face([CardType::Creature], &["Goblin", "Army"], ""),
+                0,
+                0,
+                [Color::Black],
             ),
         ),
         token(
@@ -417,11 +451,10 @@ fn rat() -> TokenDefinition {
         "token.rat",
         "1e0205f2-25c1-403b-b408-56e3f2d63b4d",
         PrintedCharacteristics {
-            statics: vec![StaticAbility::Restriction(StaticRestriction {
-                kind: Restriction::CantBlock,
-                scope: StaticScope::This,
-                unless: None,
-            })],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBlock,
+            )],
             ..creature(base, 1, 1, [Color::Black])
         },
     )
@@ -496,11 +529,12 @@ fn dragon() -> TokenDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::AddMana {
+                program: vec![Effect::AddMana {
                     mana: Mana::parse("RRRR"),
                     amount: EffectValue::Fixed(1),
                     until_end_of_combat: true,
-                }],
+                }]
+                .into(),
             }],
             ..creature(base, 4, 4, [Color::Red])
         },
@@ -657,11 +691,12 @@ fn soldier() -> TokenDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::AddMana {
+                program: vec![Effect::AddMana {
                     mana: Mana::parse("R"),
                     amount: EffectValue::Fixed(1),
                     until_end_of_combat: true,
-                }],
+                }]
+                .into(),
             }],
             ..creature(base, 2, 2, [Color::Red])
         },
@@ -768,6 +803,44 @@ fn zeppelin() -> TokenDefinition {
             )
         },
     }
+}
+
+/// Dáin Ironfoot's colorless Equipment artifact token named Axe.
+fn axe() -> TokenDefinition {
+    token(
+        "token.axe",
+        "6f7a3999-e341-43bb-9b8f-6c1a05b98906",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::pump(1, 0)],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
+            ..named_face(
+                "Axe",
+                [CardType::Artifact],
+                &["Equipment"],
+                "Equipped creature gets +1/+0.\nEquip {2}",
+            )
+        },
+    )
+}
+
+fn bird_soldier_4_4_w_flying() -> TokenDefinition {
+    token(
+        "token.bird_soldier_4_4_w_flying",
+        "9ed2d2f3-e1b0-41e0-a29d-31624e5e9004",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(
+                face([CardType::Creature], &["Bird", "Soldier"], "Flying"),
+                4,
+                4,
+                [Color::White],
+            )
+        },
+    )
 }
 
 fn knight_3_3_w() -> TokenDefinition {
@@ -1403,5 +1476,67 @@ fn wolf() -> TokenDefinition {
         "token.wolf",
         "a53f8031-aaa8-424c-929a-5478538a8cc6",
         creature(base, 2, 2, [Color::Green]),
+    )
+}
+
+fn dragon_6_6_r_flying() -> TokenDefinition {
+    token(
+        "token.dragon_6_6_r_flying",
+        "84310f84-3e5f-4db8-bff1-16bef64de1a0",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(
+                face([CardType::Creature], &["Dragon"], "Flying"),
+                6,
+                6,
+                [Color::Red],
+            )
+        },
+    )
+}
+
+/// Dwarven Shortsword's token.
+fn dwarf_2_2_r() -> TokenDefinition {
+    token(
+        "token.dwarf_2_2_r",
+        "9fcb3a3f-c0d4-43d4-8549-826a38bfa27d",
+        creature(
+            face([CardType::Creature], &["Dwarf"], ""),
+            2,
+            2,
+            [Color::Red],
+        ),
+    )
+}
+
+/// Dancing from Dark to Dawn's 2/2 green Bear, beside the 4/4 `token.bear`.
+fn bear_2_2_g() -> TokenDefinition {
+    token(
+        "token.bear_2_2_g",
+        "c879d4a6-cef5-48f1-8c08-f5b59ec850de",
+        creature(
+            face([CardType::Creature], &["Bear"], ""),
+            2,
+            2,
+            [Color::Green],
+        ),
+    )
+}
+
+/// Stone-Giant of High Pass's colorless Wall artifact creature token.
+fn stone_boulder() -> TokenDefinition {
+    let base = named_face(
+        "Stone Boulder",
+        [CardType::Artifact, CardType::Creature],
+        &["Wall"],
+        "Defender",
+    );
+    token(
+        "token.stone_boulder",
+        "3440e247-a733-4609-9d80-d4a5fc58ae46",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Defender]),
+            ..creature(base, 3, 1, [])
+        },
     )
 }

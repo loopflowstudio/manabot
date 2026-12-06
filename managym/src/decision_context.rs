@@ -6,7 +6,7 @@
 //! typed continuation projection is shared with tensor and text inputs; the
 //! frozen semantic observation/digest contract stays intact.
 
-use crate::state::ability::LibraryEnd;
+use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::{
     agent::{
         ability_description::{cost_description, predicate_description},
@@ -89,7 +89,7 @@ impl Game {
         }
     }
 
-    fn stack_decision_label(&self, stacked: &StackObject) -> String {
+    pub(crate) fn stack_decision_label(&self, stacked: &StackObject) -> String {
         match stacked {
             StackObject::Spell(spell) => self.state[spell.object].name.clone(),
             ability => format!(
@@ -148,6 +148,7 @@ impl Game {
         }
         let pending = self.state.suspended_decision.as_ref().map(|s| &s.decision);
         let observation = std::cell::OnceCell::new();
+        let visible = self.visible_objects(viewer);
         space
             .actions
             .iter()
@@ -169,7 +170,7 @@ impl Game {
                         })
                         .collect();
                 }
-                Observation::action_focus(self, action)
+                Observation::action_focus(&visible, action)
                     .iter()
                     .enumerate()
                     .filter_map(|(index, id)| {
@@ -569,17 +570,18 @@ impl Game {
         // What is committed to the pending cost, for a cast, an activation
         // and a resolving payment alike: each object and each unit of mana
         // spent toward it as it was produced, in the order paid.
+        let visible = self.visible_objects(viewer);
         view.paid = self
             .pending_receipt()
             .iter()
             .flat_map(PaymentReceipt::in_order)
             .map(|paid| match paid {
                 PaidWith::Object(paid) => PaidView {
-                    phrase: contribution_phrase(self, viewer, paid),
+                    phrase: contribution_phrase(&visible, paid),
                     object: self.paid_object(paid.object, viewer),
                 },
                 PaidWith::Mana(unit) => PaidView {
-                    phrase: spent_mana_phrase(self, viewer, unit),
+                    phrase: spent_mana_phrase(&visible, unit),
                     object: unit
                         .source
                         .and_then(|origin| self.paid_object(origin.object, viewer)),
@@ -615,6 +617,7 @@ impl Game {
                 Some(CastOption::ExileFromHand) => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
                 Some(CastOption::AlternativeMana(cost)) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(cost)),
                 Some(CastOption::Bargain) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
+                Some(CastOption::Gift(gift)) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
                 Some(CastOption::Kicker) | None => "Choose whether to pay the kicker cost.".into(),
             },
             _ => String::new(),
@@ -709,6 +712,7 @@ impl Game {
                 Decision::AttachOnEntry { .. } => ("attach_on_entry", "Choose what the Aura enters attached to."),
                 Decision::EachPlayerMay { .. } => ("each_player_may", "Choose whether to take the optional effect."),
                 Decision::EnterAsCopy { .. } => ("resolution_choice", "Choose a permanent to copy, or decline this copy replacement."),
+                Decision::ManaUpfront { sacrifice_remaining, tap_remaining: 0, .. } if *sacrifice_remaining > 0 => ("additional_cost", "Choose a permanent to sacrifice to pay the mana ability's cost. Each selection is reserved and sacrificed with the other costs; the continuation records the unpaid count."),
                 Decision::ManaUpfront { tap_remaining, .. } if *tap_remaining > 0 => ("tap_payment", "Choose an untapped permanent to pay the ability's tap cost. Each selection commits a tap; the continuation records the unpaid count."),
                 Decision::ManaUpfront { .. } => ("mana_payment", "Pay the mana ability activation cost before choosing its output."),
                 Decision::ManaChoice { production: crate::flow::decision::ManaProduction::Bonus { .. }, .. } => ("mana_color", "Choose the type of mana the source's triggered mana ability adds, one of the types the tapped permanent's mana ability produced. The tapping player chooses; the produced mana is already in the pool and this does not open priority."),
@@ -716,10 +720,11 @@ impl Game {
                 Decision::ManaChoice { .. } => ("mana_color", "Choose the mana to add. The mana ability's activation costs have already committed; this does not open priority."),
                 Decision::ChooseObject { .. } => ("resolution_choice", "Choose a permanent you control for the resolving instruction (sacrifice, tap, ...), not as an announcement cost."),
                 Decision::Learn { .. } => ("learn", "Take a Lesson, discard and draw, or decline Learn. Navigation does not commit a choice."),
-                Decision::LookAndSelect { .. } => ("private_inspection", "Choose from the inspected cards using the complete legal offers."),
                 Decision::Scry { .. } => ("scry", "Choose the placement of the inspected cards."),
-                Decision::OrderLibrary { end: LibraryEnd::Bottom, .. } => ("order_library_bottom", "Choose which remaining card to draw first among these cards. The whole order goes on the bottom after the final choice."),
-                Decision::OrderLibrary { end: LibraryEnd::Top, .. } => ("order_library_top", "Choose which remaining card to draw next. Earlier choices stay above later choices; the last card is placed automatically."),
+                Decision::OrderLibrary { end, .. } => match OrderedEnd::from(*end) {
+                    OrderedEnd::Bottom => ("order_library_bottom", "Choose which remaining card to draw first among these cards. The whole order goes on the bottom after the final choice."),
+                    OrderedEnd::Top => ("order_library_top", "Choose which remaining card to draw next. Earlier choices stay above later choices; the last card is placed automatically."),
+                },
                 Decision::OrderSpellCopies { recipients, next, .. } => {
                     view.copy_order = recipients[..*next].iter().filter_map(|&recipient| {
                         self.visible_reference(recipient, viewer).object?;
@@ -745,7 +750,7 @@ impl Game {
                 Decision::NameCard { .. } => ("name_card", "Choose a card name from this group of the installed naming vocabulary."),
                 Decision::Modal { .. } => ("resolution_mode", "Choose a mode for the resolving effect."),
                 Decision::Discard { .. } => ("discard", "Choose a card to discard, or decline when offered."),
-                Decision::SelectCards { inspected: true, .. } => ("private_inspection", "Choose from the library cards you looked at, or decline. Only you have seen them; a later instruction says whether a chosen card is revealed."),
+                Decision::SelectCards { from: Some(crate::flow::decision::SelectionDomain::LibraryTop(_)), .. } => ("private_inspection", "Choose from the library cards you looked at, or decline. Only you have seen them; a later instruction says whether a chosen card is revealed."),
                 Decision::SelectCards { walk: Some(_), .. } => ("each_player_chooses", "Choose from the eligible objects for yourself. Each player chooses in turn, then the resolving effect acts on every player's choices together."),
                 Decision::SelectCards { origin: crate::flow::decision::SelectionOrigin::Library, .. } => ("private_search", "Inspect the permitted library candidates. Choose a card, then finish searching when offered."),
                 Decision::SelectCards { .. } => ("select_cards", "Choose from the eligible cards, then finish selection when offered."),
@@ -782,7 +787,12 @@ impl Game {
             view.stage = stage.into();
             view.instruction = instruction.into();
         }
-        if let Some(placement) = &self.state.trigger_placement {
+        if let Some(placement) = self
+            .state
+            .trigger_placement
+            .as_ref()
+            .filter(|_| self.pending_choice.is_none())
+        {
             let choosing_mode = placement
                 .placing
                 .as_ref()

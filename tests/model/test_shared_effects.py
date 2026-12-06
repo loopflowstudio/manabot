@@ -18,9 +18,9 @@ from manabot.sim.rollout import BatchedSampler
 from manabot.sim.search.value import ValueScorer
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.verify.choice_inputs import reorder_objects
-from manabot.verify.representation import shared_effect_root
 import managym
 from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.representation import shared_effect_root
 from tests.fixtures.training_records import recording
 from tests.model.prepared_routes import device_input, effect_rows
 

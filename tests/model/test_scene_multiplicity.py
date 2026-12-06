@@ -9,10 +9,11 @@ import torch
 from manabot.backends.torch.scene_policy import ScenePolicy, multiplicity_keys
 from manabot.env.observation import ObservationSpace, column
 from manabot.policy.spans import ObservationSelection
+from manabot.scene.input import prepare
 from manabot.scene.rows import PackedScenes
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
-from manabot.verify.text_observation import priority_root
+from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
@@ -23,6 +24,7 @@ from tests.fixtures.scene_nodes import (
     object_in,
     printing,
     resolve,
+    word,
 )
 
 
@@ -91,19 +93,46 @@ def test_telepathy_reduces_scene_pool_and_preserves_v11_unseen_counts() -> None:
     assert_counts({"Island": 5, "Telepathy": 2}, {"Island": 15, "Telepathy": 18})
 
 
-def test_native_stacks_expand_to_same_logits_value_and_gradients() -> None:
-    env = priority_root(
-        ("Opt",), ("Island", "Island", "Island", "Hill Giant", "Hare Apparent")
-    )
-    scene = observe(env)
+@pytest.mark.parametrize("source", ["battlefield", "sideboard"])
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_native_stacks_expand_to_same_logits_value_and_gradients(
+    source: str,
+    card_frames: bool,
+) -> None:
+    if source == "battlefield":
+        env = priority_root(
+            ("Opt",), ("Island", "Island", "Island", "Hill Giant", "Hare Apparent")
+        )
+        printing_name = "Island"
+    else:
+        env = managym.Env(seed=23, skip_trivial=False)
+        printing_name = "Combustion Technique"
+        deck = {"Island": 37, "Pop Quiz": 3}
+        actor = reset_to_first_main(
+            env,
+            managym.GameSetup(
+                [
+                    managym.PlayerConfig("a", deck, {printing_name: 3}),
+                    managym.PlayerConfig("b", deck, {printing_name: 3}),
+                ],
+                decklists="closed",
+            ),
+        )
+        env.scenario_clear_hand(actor)
+        env.scenario_force_card_in_hand(actor, "Pop Quiz")
+        for _ in range(3):
+            env.scenario_force_battlefield(actor, "Island", ready=True)
+        env.scenario_refresh()
+    scene = observe(env, card_frames=card_frames)
     packed = PackedScenes.from_scenes([scene])
-    island = next(
-        key for key, name in definition_names(env).items() if name == "Island"
+    definition = next(
+        key for key, name in definition_names(env).items() if name == printing_name
     )
+    zone = "permanent" if source == "battlefield" else "card"
     stacks = [
         i
         for i, node in enumerate(scene.nodes)
-        if object_in(node, "permanent") and node.definition == island
+        if object_in(node, zone) and node.definition == definition
     ]
     assert sum(scene.nodes[i].count for i in stacks) == 3
     stack = next(i for i in stacks if scene.nodes[i].count > 1)
@@ -133,19 +162,36 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients() -> None:
     )
 
     torch.manual_seed(609)
-    policy = ScenePolicy(32, 4, depth=2).eval()
+    # float64: a ReLU input within float32 rounding of its kink would split the
+    # two gradients however the catalog's size shifts the initial weights.
+    policy = ScenePolicy(32, 4, depth=2, card_frames=card_frames).eval().double()
     enable_messages(policy)
-    stacked, separate = policy.prepare_many([packed.row(0), expanded.row(0)])
+
+    def tensor(array: np.ndarray) -> torch.Tensor:
+        dtype = torch.float64 if np.issubdtype(array.dtype, np.floating) else None
+        return torch.as_tensor(array, dtype=dtype)
+
+    stacked, separate = prepare(
+        [packed.row(0), expanded.row(0)],
+        policy.vocabulary,
+        tensor,
+        encoder=policy.config.encoder,
+        prepare_cards=True,
+    )
     scores = policy.forward_many([stacked, separate])
+    assert scores[0][0].dtype == torch.float64
     torch.testing.assert_close(*scores, atol=2e-6, rtol=1e-5)
     torch.testing.assert_close(policy(stacked), scores[0], atol=2e-6, rtol=1e-5)
+    object_kind = list(dict(scene.columns(card_frames))).index(
+        word("NodeKind", "Object")
+    )
     weights = (
         policy.blocks[0].qkv.weight,
         policy.blocks[0].forward_message.weight,
         policy.blocks[0].reverse_message.weight,
         policy.value_node.weight,
         policy.value[0].weight,
-        policy.columns[0].projection[0].weight,
+        policy.columns[object_kind].projection[0].weight,
         policy.words.weight,
     )
     grads = [
@@ -153,8 +199,9 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients() -> None:
         for logits, value in scores
     ]
     assert all(grad.count_nonzero() for grad in grads[0])
-    cycle_marker = policy.vocabulary.words[TOKEN_KINDS["definition_ref"], 0]
-    assert grads[0][-1][cycle_marker].count_nonzero()
+    if source == "battlefield":
+        cycle_marker = policy.vocabulary.catalog.words[TOKEN_KINDS["definition_ref"], 0]
+        assert grads[0][-1][cycle_marker].count_nonzero()
     torch.testing.assert_close(*grads, atol=4e-6, rtol=1e-4)
 
 

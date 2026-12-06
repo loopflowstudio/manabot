@@ -127,7 +127,9 @@ def test_cast_trigger_names_its_spell_through_a_restored_snapshot(
         "seed": 347,
         "auto_pass": False,
     }
-    frame = ExperienceFrame.model_validate(session.new_game(config)["frame"])
+    frame = ExperienceFrame.model_validate(
+        session.new_game(config)["recovery"]["frame"]
+    )
     if frame.action_space == "MODAL":
         keep = next(o for o in frame.offers if o.label == "Keep hand")
         frame = choose(session, frame, keep)
@@ -141,7 +143,7 @@ def test_cast_trigger_names_its_spell_through_a_restored_snapshot(
         env.scenario_force_battlefield(0, "Mountain", ready=True)
     session.obs = env.scenario_refresh()
     session.published_prompt = None
-    frame = ExperienceFrame.model_validate(session._wire_message()["frame"])
+    frame = ExperienceFrame.model_validate(session._wire_message()["recovery"]["frame"])
     cast_offer = next(o for o in frame.offers if o.label == "Cast Cityscape Leveler")
     after = choose(session, frame, cast_offer)
     for _ in range(12):

@@ -6,6 +6,7 @@ use managym_state::{
         PlayerSelector, TargetRequirement, TargetSpec,
     },
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
+    effect::Modification,
     mana::ManaCost,
 };
 
@@ -28,22 +29,24 @@ fn searing_blood() -> CardDefinition {
             name: "Searing Blood".into(),
             mana_cost: Some(ManaCost::parse("{R}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             // The watcher is created before the damage, so a creature this
             // damage kills is still watched as it dies.
             spell_effects: vec![
                 Effect::CreateDelayedTrigger {
-                    remember: Some(ObjectSelector::Target(TargetSpec::Creature)),
+                    x: None,
+                    remember: Some(ObjectSelector::Target(TargetSpec::creature())),
                     event: DelayedEvent::Dies,
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::ThisTurn,
-                    effects: vec![Effect::DealDamageToPlayer {
+                    program: vec![Effect::DealDamageToPlayer {
                         by: None,
                         player: PlayerSelector::TriggeringPlayer,
                         amount: EffectValue::Fixed(3),
-                    }],
+                    }]
+                    .into(),
                 },
-                Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::Creature)),
+                Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::creature())),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -105,7 +108,7 @@ fn arbiter_of_the_ideal() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::RevealLibraryTop,
                     Effect::If {
                         condition: Condition::CardsThisWayMatch(CardPredicate {
@@ -121,7 +124,9 @@ fn arbiter_of_the_ideal() -> CardDefinition {
                                 what: ObjectSelector::LibraryTop(Box::new(1.into())),
                                 to: ZoneType::Battlefield,
                                 with_counter: Some(CounterKind::Manifestation.into()),
-                                add_type: Some(CardType::Enchantment),
+                                entry_modifications: vec![Modification::AddTypes(vec![
+                                    CardType::Enchantment,
+                                ])],
                                 unrevealed: false,
                                 face_down: false,
                                 library_end: None,
@@ -136,7 +141,8 @@ fn arbiter_of_the_ideal() -> CardDefinition {
                         ])],
                         otherwise: vec![],
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

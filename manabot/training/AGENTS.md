@@ -6,4 +6,4 @@
 - Match a launched job's experiment label to its recipe/stage tracking label (including subprocesses) or Etude rejects with `experiment_differs_from_launch`.
 - Etude preserves checkpoint suffixes; wait for registered checkpoints through the SDK rather than assuming `.pt`.
 - Supply every declared clock on each Etude row, table, and checkpoint — a missing checkpoint clock silently skips recording, so verify the recorded checkpoint rather than file existence.
-- `etude continue` queues children in the parent's rental pool, so any backend/device override must be runnable there.
+- `etude continue` queues children in the parent's rental pool, so any device override must be runnable there.

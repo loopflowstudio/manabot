@@ -136,3 +136,97 @@ fn foundations_5f_pulse_tracker() {
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!((s.life(0), s.life(1)), (20, 18));
 }
+
+mod eye_of_ugin {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, Scenario},
+        inspect::{hand, offered_cards_with_aliases, zone_of},
+        play::{activate, cast_card, castable, choose_mode, select_card, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    fn setup() -> Scenario {
+        five_color_setup(&[
+            "Eye of Ugin",
+            "Void Winnower",
+            "Three Tree Mascot",
+            "Shivan Dragon",
+            "Sol Ring",
+            "Consign to Memory",
+        ])
+    }
+
+    /// "Colorless Eldrazi spells you cast cost {2} less": Void Winnower
+    /// ({9}) is castable from seven mana and the changeling Three Tree
+    /// Mascot ({2}, every creature type) from none. Colorless Sol Ring and
+    /// red Shivan Dragon are not reduced, nor are the opponent's spells.
+    /// The discounted Winnower is still a colorless spell Consign to Memory
+    /// can counter.
+    #[test]
+    fn reduces_only_your_colorless_eldrazi_spells() {
+        let mut s = setup();
+        let winnower = force_new_card_in_hand(&mut s, 0, "Void Winnower");
+        s.set_player_mana_pool(0, "7");
+        assert!(!castable(&mut s, winnower), "no Eye yet");
+        s.force_permanent_on_battlefield(0, "Eye of Ugin");
+        assert!(castable(&mut s, winnower));
+
+        s.set_player_mana_pool(0, "");
+        let mascot = force_new_card_in_hand(&mut s, 0, "Three Tree Mascot");
+        let sol_ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        assert!(castable(&mut s, mascot));
+        assert!(!castable(&mut s, sol_ring));
+        s.set_player_mana_pool(0, "2RR");
+        let dragon = force_new_card_in_hand(&mut s, 0, "Shivan Dragon");
+        assert!(!castable(&mut s, dragon));
+
+        let mut theirs = setup();
+        theirs.force_permanent_on_battlefield(1, "Eye of Ugin");
+        let winnower_mine = force_new_card_in_hand(&mut theirs, 0, "Void Winnower");
+        theirs.set_player_mana_pool(0, "7");
+        assert!(!castable(&mut theirs, winnower_mine), "the opponent's Eye");
+
+        s.set_player_mana_pool(0, "7");
+        cast_card(&mut s, winnower);
+        let consign = force_new_card_in_hand(&mut s, 1, "Consign to Memory");
+        s.pass_priority();
+        cast_card(&mut s, consign);
+        choose_mode(&mut s, 0);
+        assert!(
+            s.choose_target(Target::StackSpell(crate::support::inspect::now(
+                &s, winnower
+            )))
+        );
+        settle(&mut s);
+        assert_eq!(zone_of(&s, winnower), Some(ZoneType::Graveyard));
+    }
+
+    /// "{7}, {T}: Search your library for a colorless creature card":
+    /// only Void Winnower and the artifact Three Tree Mascot are offered;
+    /// the chosen card goes to hand.
+    #[test]
+    fn tutors_a_colorless_creature_card() {
+        let mut s = setup();
+        let eye = s.force_permanent_on_battlefield(0, "Eye of Ugin");
+        s.set_player_mana_pool(0, "7");
+        activate(&mut s, eye, 0);
+        s.pass_priority();
+        s.pass_priority();
+        let offered = offered_cards_with_aliases(&s);
+        let mut names: Vec<String> = offered
+            .iter()
+            .map(|&card| s.game().state[card].name.clone())
+            .collect();
+        names.sort();
+        names.dedup();
+        assert_eq!(names, ["Three Tree Mascot", "Void Winnower"]);
+        let winnower = *offered
+            .iter()
+            .find(|&&card| s.game().state[card].name == "Void Winnower")
+            .unwrap();
+        select_card(&mut s, winnower);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, winnower), Some(ZoneType::Hand));
+        assert_eq!(hand(&s, 0).len(), 1);
+    }
+}

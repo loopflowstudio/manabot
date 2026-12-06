@@ -116,7 +116,6 @@ fn manifest_dread_restores_both_private_commands() {
             command_id: format!("manifest-{i}"),
             expected_revision: frame.revision,
             offer_id: offer.id.0,
-            answers: vec![],
             object_preconditions: vec![],
         };
         let selected = game.state.card_id(cards[i]).unwrap();
@@ -416,7 +415,6 @@ fn manifested_cecil_reveals_in_place_between_two_ember_island_copies() {
         command_id: "turn-cecil-up".into(),
         expected_revision: frame.revision,
         offer_id: frame.offers[turns[0].0].id.0,
-        answers: vec![],
         object_preconditions: vec![],
     };
     s.game_mut().execute_semantic_command(&cmd).unwrap();
@@ -706,8 +704,8 @@ fn granted_triggers_of_a_dead_manifest_stack_and_counter_without_its_printing() 
             .activated_abilities
             .push(ActivatedAbilityDefinition {
                 effects: vec![Effect::Counter {
-                    what: ObjectSelector::Target(TargetSpec::Ability),
-                    exile: false,
+                    what: ObjectSelector::Target(TargetSpec::ability()),
+                    exile_if: None,
                 }],
                 ..Default::default()
             });
@@ -781,12 +779,15 @@ fn labels_name_a_face_down_manifest_and_a_witness_protected_creature() {
     }
     s.restore(&before_bolt);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    let offers =
-        serde_json::to_string(s.game().structured_attacker_offers().unwrap().projection()).unwrap();
+    use managym::flow::decision_group::DecisionSpec;
+    let decision = s.game().decision(Some(PlayerId(0))).unwrap();
+    let DecisionSpec::DeclareAttackers { declarable, .. } = decision.spec else {
+        panic!("grouped attacker declaration");
+    };
     for label in ["a face-down permanent", "Legitimate Businessperson"] {
         assert!(
-            offers.contains(&format!("\"label\":\"{label}\"")),
-            "{offers}"
+            declarable.iter().any(|item| item.label == label),
+            "{declarable:?}"
         );
     }
 }

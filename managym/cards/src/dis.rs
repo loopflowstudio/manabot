@@ -21,12 +21,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 fn condemn() -> CardDefinition {
     let text_box = "Put target attacking creature on the bottom of its owner's library. Its controller gains life equal to its toughness.";
-    let attacker = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            attacking: true,
-            ..CardPredicate::creature()
-        },
-    };
+    let attacker = TargetSpec::permanent(CardPredicate {
+        attacking: true,
+        ..CardPredicate::creature()
+    });
     CardDefinition {
         key: "dis.condemn",
         scryfall_id: "58d4f5a0-b2d0-4a60-b1e1-bb2140abfd6d",
@@ -59,11 +57,11 @@ fn trygon_predator() -> CardDefinition {
     let text_box = "Flying\nWhenever this creature deals combat damage to a player, you may destroy target artifact or enchantment that player controls.";
     // Combat damage reaches only the defending player, so in a two-player
     // game "that player" is the opponent.
-    let theirs = || TargetSpec::PermanentOpponentControls {
-        predicate: CardPredicate {
+    let theirs = || {
+        TargetSpec::permanent_opponent_controls(CardPredicate {
             card_types_any: vec![CardType::Artifact, CardType::Enchantment],
             ..Default::default()
-        },
+        })
     };
     CardDefinition {
         key: "dis.trygon_predator",
@@ -83,7 +81,7 @@ fn trygon_predator() -> CardDefinition {
                     per: Per::Object,
                 },
                 intervening_if: None,
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(theirs()),
                     // "You may": the catalog's zero-cost optional payment.
                     effects: vec![Effect::OptionalPayment {
@@ -91,7 +89,8 @@ fn trygon_predator() -> CardDefinition {
                         if_paid: vec![Effect::destroy(ObjectSelector::Target(theirs()))],
                         if_declined: vec![],
                     }],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -101,9 +100,7 @@ fn trygon_predator() -> CardDefinition {
 }
 
 fn macabre_waltz() -> CardDefinition {
-    let spec = TargetSpec::GraveyardCardYouOwn {
-        predicate: CardPredicate::creature(),
-    };
+    let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
     let text_box = "Return up to two target creature cards from your graveyard to your hand, then discard a card.";
     CardDefinition {
         key: "dis.macabre_waltz",
@@ -139,7 +136,7 @@ fn loaming_shaman() -> CardDefinition {
                 TriggerSubject::This,
                 vec![
                     Effect::TargetClause {
-                        requirement: TargetRequirement::one(TargetSpec::Player),
+                        requirement: TargetRequirement::one(TargetSpec::player()),
                         effects: Vec::new(),
                     },
                     Effect::TargetClause {
@@ -147,7 +144,7 @@ fn loaming_shaman() -> CardDefinition {
                             relation: Some(TargetRelation::OwnedByEarlier(0)),
                             ..TargetRequirement::up_to(
                                 TargetRequirement::ANY_NUMBER,
-                                TargetSpec::GraveyardCard { predicate: CardPredicate::default() },
+                                TargetSpec::graveyard_card(CardPredicate::default()),
                             )
                         },
                         effects: vec![Effect::ShuffleIntoLibrary {

@@ -40,10 +40,11 @@ fn corrupt_court_official() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::Discard {
-                    what: ObjectSelector::Target(TargetSpec::Opponent),
+                program: vec![Effect::Discard {
+                    what: ObjectSelector::Target(TargetSpec::opponent()),
                     count: 1,
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -57,10 +58,10 @@ fn diaochan_artful_beauty() -> CardDefinition {
     let destroy = |opponent_chooses: bool| Effect::TargetClause {
         requirement: TargetRequirement {
             opponent_chooses,
-            ..TargetRequirement::one(TargetSpec::Creature)
+            ..TargetRequirement::one(TargetSpec::creature())
         },
         effects: vec![Effect::destroy(ObjectSelector::Target(
-            TargetSpec::Creature,
+            TargetSpec::creature(),
         ))],
     };
     CardDefinition {
@@ -100,9 +101,9 @@ fn empty_city_ruse() -> CardDefinition {
             name: "Empty City Ruse".into(),
             mana_cost: Some(ManaCost::parse("{W}")),
             types: CardTypes::new([CardType::Sorcery]),
-            targeting: vec![TargetRequirement::one(TargetSpec::Opponent)],
+            targeting: vec![TargetRequirement::one(TargetSpec::opponent())],
             spell_effects: vec![Effect::ForPlayer {
-                player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
+                player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                 effects: vec![Effect::ApplyContinuous {
                     affected: ObjectSelector::You,
                     modification: Modification::SkipsCombatPhasesNextTurn,
@@ -125,9 +126,9 @@ fn taunting_challenge() -> CardDefinition {
             name: "Taunting Challenge".into(),
             mana_cost: Some(ManaCost::parse("{1}{G}{G}")),
             types: CardTypes::new([CardType::Sorcery]),
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             spell_effects: vec![Effect::ApplyContinuous {
-                affected: ObjectSelector::Target(TargetSpec::Creature),
+                affected: ObjectSelector::Target(TargetSpec::creature()),
                 modification: Modification::MustBeBlockedByAllAble,
                 duration: EffectDuration::EndOfTurn,
             }],

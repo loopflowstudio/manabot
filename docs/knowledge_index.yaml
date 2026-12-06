@@ -11,13 +11,13 @@ entries:
   - id: tla-trial-template
     path: experiments/tla_trial_template.py
     use_when: Creating a new TLA self-play experiment with training_jobs, eval_jobs, and report
-    summary: 65-line canonical template for standing tla-v3 (w384l8) trials with tla_trophy.Config, control_evaluations, control_report, and --rent l40s launch command.
+    summary: Canonical template for standing tla-v3 (w384l8) trials with tla_trophy.Config, control_evaluations, control_report, and --rent l40s launch command.
     tags: [experiment, template, tla, tla-v3, etude, training_jobs, eval_jobs, report]
 
   - id: experiment-ledger
     path: experiments/ledger.tsv
     use_when: Checking what levers, hyperparameters, or optimizations were already tested, promoted, or rejected
-    summary: 86-row TSV ledger of every scored experiment with verdict (promoted/kept/rejected/inconclusive/deferred), effect, and report path.
+    summary: TSV ledger of every scored experiment with verdict (promoted/kept/rejected/inconclusive/deferred), effect, and report path.
     tags: [experiment, ledger, history, minibatch, epochs, bf16, compile, research]
 
   - id: standing-tla-recipe

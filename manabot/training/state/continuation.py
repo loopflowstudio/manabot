@@ -19,6 +19,7 @@ from etude.train.state import RestoredState
 import numpy as np
 from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
 
+from manabot.backends.torch import state
 from manabot.belief.deck_hypothesis import BELIEF_CONTINUATION_FILES
 from manabot.belief.hand_training import HAND_CONTINUATION_FILES
 from manabot.infra.config import ObservationConfig
@@ -50,9 +51,10 @@ from manabot.training.state.training_setup import (
 )
 
 if TYPE_CHECKING:
-    from manabot.policy.protocol import BackendPolicy
+    from manabot.backends.torch.learner import Learner
+    from manabot.backends.torch.policy import ActorCritic
+    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.training.loops.self_play import Counts, SelfPlay
-    from manabot.training.state.backend import Continuation, SelfPlayLearner
 
 LEARNER_FILE = "learner.safetensors"
 SAMPLING_FILE = "sampling.safetensors"
@@ -135,7 +137,6 @@ class RestoredContinuation:
     host: HostContinuation
     sampling: dict[str, np.ndarray] | None = None
     sampling_reseeded: bool = False
-    adam_steps_aligned: int = 0
 
 
 def continuation_header(
@@ -167,9 +168,8 @@ def continuation_header(
 def export_continuation(
     folder: Path,
     *,
-    state: Continuation,
-    learner: SelfPlayLearner,
-    ema: BackendPolicy | None,
+    learner: Learner[ActorCritic | ScenePolicy],
+    ema: ActorCritic | ScenePolicy | None,
     counts: Counts,
     settings: SelfPlay,
     collector: Collector,
@@ -181,7 +181,6 @@ def export_continuation(
     write_safetensors(sampling, state.sampling_state(collector.numerics), {})
     write_learner(
         folder / LEARNER_FILE,
-        state=state,
         learner=learner,
         ema=ema,
         step=counts.optimizer_updates,
@@ -206,8 +205,8 @@ def read_tensors(path: Path) -> tuple[dict[str, np.ndarray], dict[str, str]]:
         raise ValueError(f"{path.name}: {error}") from error
 
 
-def admit_save_format(saved: RestoredState) -> None:
-    """Refuse pre-portable saves before model or reading admission."""
+def admit_save_format(saved: RestoredState) -> dict[str, str]:
+    """Admit the learner header before building a policy or loading tensors."""
     if (saved.path / "training.safetensors").exists():
         raise ValueError("training.safetensors: unsupported pre-portable MLX save")
     if "learner" in saved.record.files or (saved.path / "learner.pt").exists():
@@ -216,6 +215,12 @@ def admit_save_format(saved: RestoredState) -> None:
             "resume it with manabot 0.2.5, or start a new run warm-started from "
             "the run's published policy"
         )
+    try:
+        header = read_safetensor_metadata(saved.path / LEARNER_FILE)
+    except (OSError, ValueError, StructError) as error:
+        raise ValueError(f"{LEARNER_FILE}: {error}") from error
+    admit_sampling_domain(header)
+    return header
 
 
 def continuation_inputs(
@@ -234,16 +239,16 @@ def continuation_inputs(
     return decode_inputs(TypeAdapter(dict[str, object]).validate_json(payload))
 
 
-def saved_training_inputs(
-    saved: RestoredState,
-) -> AdmittedSetup | TrainingInputs | None:
-    """Read the selected save's input references before constructing the learner."""
-    admit_save_format(saved)
-    try:
-        header = read_safetensor_metadata(saved.path / LEARNER_FILE)
-    except (OSError, ValueError, StructError) as error:
-        raise ValueError(f"{LEARNER_FILE}: {error}") from error
-    return continuation_inputs(header, (saved.record.extra or {}).get("inputs_sha256"))
+def admit_sampling_domain(header: Mapping[str, str]) -> str:
+    domain = header.get("sampling_domain", "")
+    if domain == "mlx":
+        raise ValueError(
+            f"{LEARNER_FILE}: MLX training was removed. Start a new run "
+            "warm-started from the run's published policy checkpoint."
+        )
+    if domain not in {"torch:cpu", "torch:mps", "torch:cuda"}:
+        raise ValueError(f"{LEARNER_FILE}: invalid sampling_domain {domain!r}")
+    return domain
 
 
 def resume_observation(saved: ObservationConfig, current: ObservationConfig) -> None:
@@ -254,9 +259,8 @@ def resume_observation(saved: ObservationConfig, current: ObservationConfig) -> 
 def restore_continuation(
     saved: RestoredState,
     *,
-    state: Continuation,
-    learner: SelfPlayLearner,
-    ema: BackendPolicy | None,
+    learner: Learner[ActorCritic | ScenePolicy],
+    ema: ActorCritic | ScenePolicy | None,
     counts: Counts,
     settings: SelfPlay,
     setup: AdmittedSetup | None = None,
@@ -287,18 +291,16 @@ def restore_continuation(
     if files != expected_files:
         raise ValueError(f"state.json: expected files {expected_files}, got {files}")
     arrays, header = read_tensors(folder / LEARNER_FILE)
+    domain = admit_sampling_domain(header)
     saved_inputs = continuation_inputs(header, counts.inputs_sha256)
     if setup is None:
-        setup = admitted_setup(settings, learner.agent, state, saved_inputs)
+        setup = admitted_setup(settings, learner.agent, saved_inputs)
     if saved_inputs is not None:
         resume_setup(saved_inputs, setup, learner.agent.observation_space)
     host_bytes = read_host(folder)
     sampling_path = folder / SAMPLING_FILE
     if not sampling_path.is_file():
         raise ValueError(f"missing {SAMPLING_FILE}")
-    domain = header.get("sampling_domain", "")
-    if domain not in {"mlx", "torch:cpu", "torch:mps", "torch:cuda"}:
-        raise ValueError(f"{LEARNER_FILE}: invalid sampling_domain {domain!r}")
     expected_header = continuation_header(
         settings,
         counts_digest=counts_digest,
@@ -372,5 +374,5 @@ def restore_continuation(
     state.load_policy_arrays(learner.agent, tensors.raw)
     if ema is not None:
         state.load_policy_arrays(ema, tensors.ema)
-    aligned = state.load_adam(learner, tensors.adam)
-    return RestoredContinuation(folder, host, sampling, reseeded, aligned)
+    state.load_adam(learner, tensors.adam)
+    return RestoredContinuation(folder, host, sampling, reseeded)
