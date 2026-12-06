@@ -1134,7 +1134,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 112;
+const EFFECT_VARIANTS: usize = 114;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
