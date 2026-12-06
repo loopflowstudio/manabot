@@ -183,6 +183,12 @@ fn painful_quandary_makes_the_caster_discard_or_lose_five_life() {
         s.pass_priority();
     }
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.life(0), 20, "Bolt has not resolved");
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    assert_eq!(
+        s.game().state.stack_objects[0].as_target(),
+        Target::StackSpell(now(&s, bolt))
+    );
     let choice = s.game().clone();
     select_card(&mut s, ogre);
     settle(&mut s);
@@ -660,4 +666,67 @@ fn steel_hellkite_uses_copiable_mana_cost_not_x_or_the_price_paid() {
             );
         }
     }
+}
+
+#[test]
+fn genesis_wave_reveals_its_short_library_and_can_put_a_land_onto_the_battlefield() {
+    use crate::support::{
+        game::{move_card, pin_top},
+        inspect::{library, offered_cards, zone_of},
+        play::{pass_until, select_card, spend_colorless},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::event::GameEvent, state::zone::ZoneType};
+
+    let names = [
+        "Genesis Wave",
+        "Sol Ring",
+        "Ajani, Caller of the Pride",
+        "Forest",
+        "Gray Ogre",
+        "Impact Tremors",
+        "Lightning Bolt",
+    ];
+    let mut s = five_color_setup(&names);
+    let top = pin_top(&mut s, &names[1..]);
+    let wave = force_new_card_in_hand(&mut s, 0, "Genesis Wave");
+    for card in library(&s, 0)
+        .into_iter()
+        .filter(|card| !top.contains(card))
+    {
+        move_card(&mut s, card, ZoneType::Exile);
+    }
+    let expected_reveals: Vec<_> = top
+        .iter()
+        .map(|card| s.game().state[*card].definition_id)
+        .collect();
+    let event_cursor = s.game().state.events.len();
+    s.set_player_mana_pool(0, "7GGG");
+    cast_card(&mut s, wave);
+    choose_mode(&mut s, 7);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let revealed: Vec<_> = s
+        .game()
+        .state
+        .events
+        .iter()
+        .skip(event_cursor)
+        .filter_map(|event| match event {
+            GameEvent::CardRevealed { definition, .. } => Some(*definition),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(revealed, expected_reveals);
+    let (&instant, permanents) = top.split_last().unwrap();
+    assert_eq!(offered_cards(&s).len(), permanents.len());
+    for &card in permanents {
+        assert!(offered_cards(&s).contains(&card));
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    for &card in permanents {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    }
+    assert_eq!(zone_of(&s, instant), Some(ZoneType::Graveyard));
+    assert!(!s.game().is_game_over());
 }
