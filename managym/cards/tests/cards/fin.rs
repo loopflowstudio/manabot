@@ -26,7 +26,7 @@ use managym::{
     state::{
         card::Keyword,
         game_object::{CardId, ObjectId, PermanentId, PlayerId, Target},
-        mana::{Color, Mana, SpendingContext},
+        mana::{Color, Colors, Mana, SpendingContext},
         permanent::CounterKind,
         player::ManaFloats,
         zone::ZoneType,
@@ -217,6 +217,7 @@ fn esper_origins_reveals_a_sorcery_and_stays_exiled_on_an_ordinary_return() {
     assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
 }
 
+// Release notes: fin/transforming-dfc #1 (CR 712.6d), #4 (CR 204.2)
 #[test]
 fn cecil_transforms_in_place_under_a_pending_bolt_and_protects_other_attackers() {
     let mut s = five_color_setup(&[
@@ -282,6 +283,10 @@ fn cecil_transforms_in_place_under_a_pending_bolt_and_protects_other_attackers()
         .iter()
         .find(|p| p.characteristics.name == "Cecil, Dark Knight")
         .unwrap();
+    assert_eq!(
+        s.game().characteristics(cecil).colors,
+        Colors::from([Color::Black])
+    );
     resolve_top(&mut s);
     assert_eq!(s.life(0), 10);
     let after = Observation::for_player(s.game(), PlayerId(1));
@@ -295,6 +300,12 @@ fn cecil_transforms_in_place_under_a_pending_bolt_and_protects_other_attackers()
     assert_eq!(permanent(&s, equipment).attached_object(), Some(source));
     assert_eq!(back.plus1_counters, 1);
     assert!(!back.tapped);
+    assert_eq!(
+        s.game().characteristics(cecil).colors,
+        Colors::from([Color::White])
+    );
+    assert!(front.characteristics.keywords.has(Keyword::Deathtouch));
+    assert!(!back.characteristics.keywords.has(Keyword::Deathtouch));
     assert!(back.characteristics.keywords.has(Keyword::Lifelink));
     resolve_top(&mut s);
     assert_eq!(permanent(&s, cecil).damage, 3);
@@ -462,31 +473,72 @@ fn form_ragnarok(cards: &[&str]) -> Scenario {
     s
 }
 
+// Release notes: fin/meld #2 (CR 608.2d), #4 (CR 701.42b)
 #[test]
-fn vanille_exiles_a_namesake_but_only_melds_the_original_cards() {
-    use managym::state::target::Target;
-    let mut s = five_color_setup(&[VANILLE, FANG, "Clone"]);
+fn vanille_exiles_the_chosen_fang_but_a_namesake_cannot_meld() {
+    let mut s = five_color_setup(&[
+        VANILLE,
+        FANG,
+        "Clone",
+        "Sakashima of a Thousand Faces",
+        "Ember Island Production",
+    ]);
     let vanille = s.force_permanent_on_battlefield(0, VANILLE);
-    let vanille = s
-        .game()
-        .state
-        .card_of(s.game().permanent_object(vanille).unwrap())
-        .unwrap();
-    let fang = s.force_permanent_on_battlefield(1, FANG);
+    let fang = s.force_permanent_on_battlefield(0, FANG);
+    let vanille = card_of(&s, vanille);
+    let original = card_of(&s, fang);
+    s.force_permanent_on_battlefield(0, "Sakashima of a Thousand Faces");
     let clone = cast(&mut s, "Clone");
     spend_colorless(&mut s);
     resolve_top(&mut s);
     assert!(s.choose_target(Target::Permanent(fang)));
     settle(&mut s);
+    let clone = now(&s, clone);
+    cast(&mut s, "Ember Island Production");
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Permanent(fang)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let token = s
+        .battlefield_permanents_named(0, FANG)
+        .into_iter()
+        .map(|id| card_of(&s, id))
+        .find(|&id| !s.game().state[id].is_card())
+        .unwrap();
     reach_meld_payment(&mut s);
-    pay_for_meld(&mut s);
-    assert!(s.battlefield_permanents_named(0, RAGNAROK).is_empty());
-    let state = &s.game().state;
-    for card in [vanille, state.card_id(clone).unwrap()] {
-        assert_eq!(
-            state.zones.zone_of(state.object_of(card)),
-            Some(ZoneType::Exile)
+    command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    assert_eq!(offered_cards(&s).len(), 3);
+    for selected in [original, clone, token] {
+        let mut branch = s.clone();
+        command(
+            &mut branch,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == selected),
         );
+        if selected == original {
+            let (_, _, pair) = ragnarok_parts(&branch);
+            assert!(pair.contains(&branch.game().state.card_id(original).unwrap()));
+            assert!(pair.contains(&branch.game().state.card_id(vanille).unwrap()));
+        } else {
+            assert!(branch.battlefield_permanents_named(0, RAGNAROK).is_empty());
+            assert_eq!(zone_of(&branch, vanille), Some(ZoneType::Exile));
+            assert_eq!(
+                zone_of(&branch, clone),
+                Some(if selected == clone {
+                    ZoneType::Exile
+                } else {
+                    ZoneType::Battlefield
+                })
+            );
+            assert_eq!(zone_of(&branch, original), Some(ZoneType::Battlefield));
+            if selected == token {
+                assert_eq!(
+                    zone_of(&branch, token),
+                    None,
+                    "exiled token ceased to exist"
+                );
+            }
+        }
     }
 }
 
@@ -638,6 +690,7 @@ fn ragnarok_exile_timestamps_are_chosen_by_the_exiling_opponent() {
     }
 }
 
+// Release notes: fin/meld #10 (CR 713.8c)
 #[test]
 fn ragnarok_airbend_orders_both_cast_grants_before_the_lesson_draw() {
     use crate::support::{game::force_new_card_in_hand, play::castable};
@@ -713,6 +766,7 @@ fn ragnarok_airbend_orders_both_cast_grants_before_the_lesson_draw() {
     }
 }
 
+// Release notes: fin/meld #8 (CR 202.3c)
 #[test]
 fn ragnarok_token_copy_departs_without_ordering_or_moving_either_card() {
     use managym::{agent::action::ActionSpaceKind, state::target::Target};
@@ -736,6 +790,15 @@ fn ragnarok_token_copy_departs_without_ordering_or_moving_either_card() {
         .find(|p| p.is_token && p.characteristics.name == RAGNAROK)
         .unwrap();
     assert_eq!(copied.mana_value(), 0);
+    assert_eq!(mana_value_seen(&s, original), 7);
+    assert_eq!(
+        (
+            copied.characteristics.power,
+            copied.characteristics.toughness
+        ),
+        (4, 4) // Ember Island Production's copy exception.
+    );
+    assert!(copied.characteristics.keywords.has(Keyword::Vigilance));
     bottom_with_lost_days(&mut s, spell, token);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     assert_eq!(library(&s, 0), before);
@@ -743,6 +806,7 @@ fn ragnarok_token_copy_departs_without_ordering_or_moving_either_card() {
     assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 }
 
+// Release notes: fin/meld #1 (CR 713.8a), #5 (CR 713.5a)
 #[test]
 fn ragnarok_lethal_damage_orders_two_arrivals_and_resolves_one_death_trigger() {
     use managym::{agent::observation::EventType, state::target::Target};
@@ -770,12 +834,16 @@ fn ragnarok_lethal_damage_orders_two_arrivals_and_resolves_one_death_trigger() {
         *s.game_mut() = env.fixture_game_mut().clone();
         let state = &s.game().state;
         // The graveyard stores its top card last.
+        let mut names = vec![];
         for index in [1 - first, first] {
             let arrival = state.object_of(cards[index]);
             assert_ne!(arrival, object);
             assert_eq!(state.card_of(arrival), Some(cards[index]));
+            names.push(state[arrival].name.as_str());
             expected.push(arrival);
         }
+        names.sort_unstable();
+        assert_eq!(names, [FANG, VANILLE]);
         assert_eq!(
             state
                 .zones
@@ -802,7 +870,7 @@ fn ragnarok_lethal_damage_orders_two_arrivals_and_resolves_one_death_trigger() {
 
 /// Day of Black Sun at X=0 reads each battlefield form's mana value: a
 /// manifested Gray Ogre is a face-down 2/2 with mana value 0 (CR 708.2);
-/// transformed Cecil keeps its front face's 3 (CR 712.8e) and Ragnarok its
+/// transformed Cecil keeps its front face's 1 (CR 712.8e) and Ragnarok its
 /// two cards' total (CR 712.8g).
 #[test]
 fn day_of_black_sun_at_zero_reads_manifest_transform_and_meld_mana_values() {
@@ -855,9 +923,11 @@ fn mana_value_seen(s: &Scenario, permanent: PermanentId) -> u8 {
         .mana_value()
 }
 
+// Release notes: fin/transforming-dfc #3 (CR 202.3b), #8 (CR 712.11a)
 #[test]
 fn clone_of_either_cecil_face_is_single_faced() {
     use managym::state::game_object::Target;
+    use managym::state::{ability::Effect, card::ActivatedAbilityDefinition};
     let mut s = five_color_setup(&["Cecil, Dark Knight", "Clone"]);
     // The opponent's Cecil keeps the legend rule out of the way.
     let cecil = s.force_permanent_on_battlefield(1, "Cecil, Dark Knight");
@@ -893,12 +963,24 @@ fn clone_of_either_cecil_face_is_single_faced() {
         .transform_permanent(back, TransformCause::Instruction);
     assert_eq!(shown(&s, back).name, "Cecil, Redeemed Paladin");
     assert_eq!(permanent(&s, back).transforms, 0);
+    let clone = card_of(&s, back);
+    // Give the single-faced copy a Crystal Fragments-style flicker.
+    s.game_mut().state[clone]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: Effect::exile_and_return_transformed(None, None),
+            ..Default::default()
+        });
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, back, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Exile));
+    assert_eq!(s.game().state[now(&s, clone)].name, "Clone");
 }
 
-/// A transformed token copy of Cecil shows the Paladin while its copy effect
-/// names the front face. Under closed decklists, with the copied Cecil back
-/// in its owner's hand, an opponent whose own deck has no Cecil still gets
-/// both definitions in its capture.
+/// Under closed decklists, a token copied from either face exposes its two
+/// definitions even after the original returns to its owner's hidden hand.
+// Release notes: fin/transforming-dfc #9 (CR 707.8a)
 #[test]
 fn a_transformed_cecil_token_copy_captures_its_copied_definition() {
     use crate::support::game::deck;
@@ -920,30 +1002,44 @@ fn a_transformed_cecil_token_copy_captures_its_copied_definition() {
     s.game_mut().state.disclosure = DecklistDisclosure::Closed;
     let cecil = s.force_permanent_on_battlefield(0, "Cecil, Dark Knight");
     // Mode 0 makes a nonlegendary Hero copy, which survives the legend rule.
-    s.set_player_mana_pool(0, "3UU");
-    cast(&mut s, "Ember Island Production");
-    command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
-    assert!(s.choose_target(Target::Permanent(cecil)));
-    spend_colorless(&mut s);
-    settle(&mut s);
-    let token = s
-        .battlefield_permanents_named(0, "Cecil, Dark Knight")
-        .into_iter()
-        .find(|id| *id != cecil)
-        .expect("token copy");
-    let original = permanent(&s, cecil).object;
-    move_card(&mut s, original, ZoneType::Hand);
-    s.game_mut()
-        .transform_permanent(token, TransformCause::Instruction);
-    assert_eq!(shown(&s, token).name, "Cecil, Redeemed Paladin");
-    s.pass_priority();
-    let viewer = s.action_space().player.unwrap();
-    assert_eq!(viewer, PlayerId(1));
-    let capture = s.game().capture_decision(viewer, 0).unwrap();
     let content = default_content_pack();
-    for name in ["Cecil, Dark Knight", "Cecil, Redeemed Paladin"] {
-        let id = content.definition_id(name).unwrap();
-        assert!(capture.definitions.contains_key(&id.0), "{name}");
+    let faces = ["Cecil, Dark Knight", "Cecil, Redeemed Paladin"];
+    for back in [false, true] {
+        let mut s = s.clone();
+        if back {
+            s.game_mut()
+                .transform_permanent(cecil, TransformCause::Instruction);
+        }
+        s.set_player_mana_pool(0, "3UU");
+        cast(&mut s, "Ember Island Production");
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(cecil)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let token = s
+            .battlefield_permanents_named(0, faces[usize::from(back)])
+            .into_iter()
+            .find(|id| *id != cecil)
+            .expect("token enters with the copied face up");
+        let original = permanent(&s, cecil).object;
+        move_card(&mut s, original, ZoneType::Hand);
+        s.game_mut()
+            .transform_permanent(token, TransformCause::Instruction);
+        assert_eq!(shown(&s, token).name, faces[usize::from(!back)]);
+        if back {
+            // The shown definition and copy root coincide again. Neither
+            // points at the still-public front face without the token form.
+            s.game_mut()
+                .transform_permanent(token, TransformCause::Instruction);
+        }
+        s.pass_priority();
+        let viewer = s.action_space().player.unwrap();
+        assert_eq!(viewer, PlayerId(1));
+        let capture = s.game().capture_decision(viewer, 0).unwrap();
+        for name in faces {
+            let id = content.definition_id(name).unwrap();
+            assert!(capture.definitions.contains_key(&id.0), "{name}");
+        }
     }
 }
 
@@ -5013,4 +5109,378 @@ fn eden_mills_two_and_may_sacrifice_to_return_another_permanent_card() {
     settle(&mut s);
     assert!(s.game().state.permanents[eden].is_some());
     assert!(permanent(&s, eden).tapped);
+}
+
+// Release notes: fin/flashback #1, #4 (CR 702.34a), #3 (CR 601.2f)
+#[test]
+fn resentful_revelation_pays_flashback_and_exiles_on_any_departure() {
+    crate::support::cards::flashback_cast_and_departure("Resentful Revelation", "6B", 2);
+}
+
+// Release notes: fin/flashback #2 (CR 117.1a), #5 (CR 702.34a), #6 (CR 117.3b)
+#[test]
+fn resentful_revelation_follows_sorcery_timing_after_mill() {
+    crate::support::cards::flashback_after_mill("Think Twice", "Resentful Revelation");
+}
+
+// Release notes: fin/landfall #1–2 (CR 603.6a), #3 (CR 603.3b)
+#[test]
+fn gladiolus_and_sabotender_see_land_entry_not_type_changes() {
+    crate::support::cards::landfall_entry_and_trigger_order(
+        ["Gladiolus Amicitia", "Sabotender"],
+        0,
+    );
+}
+
+// Release notes: fin/town #1 (CR 305.6)
+#[test]
+fn town_subtype_has_no_intrinsic_mana_ability() {
+    use crate::support::play::{play_land, tap_for_mana};
+
+    let mut s = five_color_unfunded_setup(&["Adventurer's Inn"]);
+    let inn = play_land(&mut s, "Adventurer's Inn");
+    settle(&mut s);
+    s.allow_priority_floats();
+    let mut without_mana_text = s.clone();
+    tap_for_mana(&mut s, inn);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana,
+        Mana::parse("C").mana
+    );
+
+    let object = card_of(&without_mana_text, inn);
+    without_mana_text.game_mut().state[object]
+        .mana_abilities
+        .clear();
+    without_mana_text
+        .game_mut()
+        .scenario_refresh_priority()
+        .unwrap();
+    let view = without_mana_text.game().characteristics(inn);
+    assert!(view.types.is_land());
+    assert!(view.subtypes.iter().any(|t| t == "Town"));
+    assert!(!without_mana_text
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action,
+            Action::ActivateAbility { permanent, .. } | Action::TapForMana { permanent, .. }
+            if *permanent == inn
+        )));
+}
+
+// Release notes: fin/transforming-dfc #2 (CR 712.6a), #5 and #7 (CR 712.11a)
+#[test]
+fn cecil_casts_front_face_and_returns_front_face_without_an_instruction() {
+    use crate::support::play::move_and_settle;
+
+    let mut s = five_color_setup(&["Cecil, Dark Knight"]);
+    let card = move_to_hand(&mut s, "Cecil, Dark Knight");
+    let assert_front = |s: &Scenario| {
+        let obj = &s.game().state[now(s, card)];
+        assert_eq!(obj.name, "Cecil, Dark Knight");
+        assert!(obj.keywords.has(Keyword::Deathtouch));
+        assert!(!obj.keywords.has(Keyword::Lifelink));
+        assert!(obj.types.is_creature());
+    };
+    assert_front(&s);
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).object, now(&s, card));
+    assert_front(&s);
+    settle(&mut s);
+    assert_front(&s);
+    let cecil = permanent_of(&s, card).unwrap();
+    s.game_mut()
+        .transform_permanent(cecil, TransformCause::Instruction);
+    let exiled = move_and_settle(&mut s, card, ZoneType::Exile);
+    assert_front(&s);
+    move_and_settle(&mut s, exiled, ZoneType::Battlefield);
+    assert_front(&s);
+    assert!(permanent_of(&s, exiled).is_some());
+
+    let mut s = five_color_setup(&["Esper Origins"]);
+    let grave = plant_in_graveyard(&mut s, 0, "Esper Origins");
+    cast_card(&mut s, grave);
+    spend_colorless(&mut s);
+    surveil(&mut s, "Plains");
+    settle(&mut s);
+    let saga = permanent_of(&s, grave).unwrap();
+    assert_eq!(shown(&s, saga).name, "Summon: Esper Maduin");
+    assert!(shown(&s, saga).is_transformed());
+}
+
+// Release notes: fin/meld #3 (CR 400.7, 713.6), #5–7 (CR 713.5b–c, 204.2),
+// #9 (CR 201.4e, 713.3)
+#[test]
+fn ragnarok_enters_as_a_new_object_with_only_the_combined_face() {
+    use crate::support::game::until_end_of_turn;
+    use managym::{
+        cards::content_pack::default_content_pack,
+        state::{
+            card::{EntersUnder, StaticAbility},
+            effect::Modification,
+            game_object::AttachmentTarget,
+            predicate::CardPredicate,
+        },
+    };
+
+    let mut s = vanille_first_main(&["Trusty Boomerang"]);
+    let fang = s.battlefield_permanents_named(0, FANG)[0];
+    let vanille = s.battlefield_permanents_named(0, VANILLE)[0];
+    let before = [fang, vanille].map(|id| card_of(&s, id));
+    let equipment = s.force_permanent_on_battlefield(0, "Trusty Boomerang");
+    let source = s.force_permanent_on_battlefield(1, "Plains");
+    let source = card_of(&s, source);
+    s.game_mut().state.permanents[equipment]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(before[0]));
+    for id in [fang, vanille] {
+        set_counters(&mut s, id, CounterKind::PlusOnePlusOne, 1);
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    until_end_of_turn(&mut s, fang, Modification::pump(1, 1));
+    assert_eq!(shown(&s, fang).name, FANG);
+    assert_eq!(shown(&s, vanille).name, VANILLE);
+
+    // An entry replacement looking for the combined name sees it before entry.
+    let mut enters_tapped = s.clone();
+    enters_tapped.game_mut().state[source]
+        .statics
+        .push(StaticAbility::EntersTapped {
+            under: EntersUnder::AnyPlayer,
+            predicate: CardPredicate {
+                named: Some(RAGNAROK.into()),
+                ..Default::default()
+            },
+        });
+    pay_for_meld(&mut enters_tapped);
+    let tapped = ragnarok_parts(&enters_tapped).0;
+    assert!(permanent(&enters_tapped, tapped).tapped);
+
+    pay_for_meld(&mut s);
+    let (melded, object, _) = ragnarok_parts(&s);
+    assert!(!before.contains(&object));
+    for old in before {
+        assert!(s.game().state.events.iter().any(|event| matches!(event,
+            GameEvent::CardMoved { departed: Some(departed), from: Some(ZoneType::Battlefield), to: ZoneType::Exile, .. }
+            if *departed == old)));
+    }
+    assert!(!permanent(&s, melded).tapped);
+    assert_eq!(counters_of(&s, melded, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(permanent(&s, equipment).attached_object(), None);
+    let view = s.game().characteristics(melded);
+    assert_eq!(view.pt(), (7, 6));
+    assert_eq!(view.colors, Colors::from([Color::Black, Color::Green]));
+    assert!(view.keywords.has(Keyword::Haste));
+    assert!(view.subtypes.iter().any(|t| t == "Beast"));
+    assert!(!view.subtypes.iter().any(|t| t == "Human"));
+
+    let pack = default_content_pack();
+    let names = pack.name_candidates();
+    let named = names
+        .iter()
+        .find(|candidate| candidate.name == RAGNAROK)
+        .unwrap();
+    let face = pack.definition(named.definition.unwrap()).unwrap();
+    assert_eq!(face.printed.power, Some(7));
+    assert_eq!(face.printed.toughness, Some(6));
+}
+
+fn esper_maduin(s: &mut Scenario) -> (ObjectId, PermanentId) {
+    let spell = plant_in_graveyard(s, 0, "Esper Origins");
+    cast_card(s, spell);
+    spend_colorless(s);
+    surveil(s, "Plains");
+    let saga = permanent_of(s, spell).unwrap();
+    // Remove the finality counter so a sacrifice shows up in the graveyard.
+    set_counters(s, saga, CounterKind::Finality, 0);
+    (now(s, spell), saga)
+}
+
+fn advance_to_next_first_main(s: &mut Scenario) {
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+}
+
+// Release notes: fin/saga-creatures #3 (CR 715.3), #4–5 (CR 715.2b),
+// #6 (CR 113.7a), #9 (CR 715.4)
+#[test]
+fn esper_maduin_stacks_only_new_chapters_and_sacrifices_after_the_last_leaves() {
+    use crate::support::play::counter_stacked_ability;
+    use managym::state::stack_object::StackObject;
+
+    let mut s = five_color_setup(&["Esper Origins", "Gray Ogre", "Unsummon"]);
+    let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let (object, saga) = esper_maduin(&mut s);
+    for chapter in 1u8..=3 {
+        assert_eq!(counters_of(&s, saga, CounterKind::Lore), i32::from(chapter));
+        let [StackObject::TriggeredAbility(ability)] = &s.game().state.stack_objects[..] else {
+            panic!("only chapter {chapter} should be on the stack");
+        };
+        assert_eq!(ability.source_object(), object);
+        assert_eq!(ability.ability_index, usize::from(chapter - 1));
+        if chapter < 3 {
+            settle(&mut s);
+            advance_to_next_first_main(&mut s);
+        }
+    }
+
+    let mut countered = s.clone();
+    counter_stacked_ability(&mut countered);
+    assert_eq!(zone_of(&countered, object), Some(ZoneType::Graveyard));
+    assert_eq!(countered.game().characteristics(ally).pt(), (2, 2));
+
+    let mut bounced = s.clone();
+    set_counters(&mut bounced, saga, CounterKind::Lore, 1);
+    bounced.set_player_mana_pool(0, "U");
+    cast(&mut bounced, "Unsummon");
+    assert!(bounced.choose_target(Target::Permanent(saga)));
+    settle(&mut bounced);
+    assert_eq!(zone_of(&bounced, object), Some(ZoneType::Hand));
+    assert_eq!(bounced.game().characteristics(ally).pt(), (4, 4));
+
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().characteristics(ally).pt(), (4, 4));
+}
+
+// Release notes: fin/saga-creatures #1 (CR 715.2), #2 (CR 715.3c, 715.4),
+// fin/sagas-update #1 (CR 715.3c, 715.4)
+#[test]
+fn esper_maduin_without_chapters_neither_advances_nor_is_sacrificed() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{
+        card::Keywords,
+        effect::{EffectDuration, Modification},
+    };
+
+    let mut s = five_color_setup(&["Esper Origins"]);
+    let (object, saga) = esper_maduin(&mut s);
+    settle(&mut s);
+    // Esper Maduin has only chapters; give this fixture a printed nonchapter keyword.
+    s.game_mut().state[object].keywords = Keywords::of(&[Keyword::Menace]);
+    for lore in [0, 1, 3] {
+        let mut branch = s.clone();
+        set_counters(&mut branch, saga, CounterKind::Lore, lore);
+        assert!(keywords(&branch, saga).has(Keyword::Menace));
+    }
+
+    let mut stripped = s.clone();
+    let affected = stripped.game().affected_permanent(saga).unwrap();
+    stripped.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::LoseAllAbilities,
+        EffectDuration::Indefinite,
+    );
+    set_counters(&mut stripped, saga, CounterKind::Lore, 3);
+    advance_to_next_first_main(&mut stripped);
+    assert_eq!(zone_of(&stripped, object), Some(ZoneType::Battlefield));
+    assert_eq!(counters_of(&stripped, saga, CounterKind::Lore), 3);
+    assert!(stripped.game().state.stack_objects.is_empty());
+    assert!(stripped
+        .game()
+        .characteristics(saga)
+        .subtypes
+        .iter()
+        .any(|t| t == "Saga"));
+
+    until_end_of_turn(&mut s, saga, Modification::LoseAllAbilities);
+    assert!(!keywords(&s, saga).has(Keyword::Menace));
+    advance_to_next_first_main(&mut s);
+    assert_eq!(counters_of(&s, saga, CounterKind::Lore), 2);
+    assert!(keywords(&s, saga).has(Keyword::Menace));
+}
+
+// Release notes: fin/saga-creatures #7 (CR 603.3b, 603.3d), #8 (CR 715.2b)
+#[test]
+fn esper_maduin_retriggers_after_lore_is_removed_and_orders_skipped_chapters() {
+    use managym::state::{
+        ability::{Ability, Effect, ObjectSelector, TargetSpec, TriggerProgram},
+        card::ActivatedAbilityDefinition,
+        effect::Modification,
+        stack_object::StackObject,
+    };
+
+    let mut s = five_color_setup(&["Esper Origins", "Gray Ogre"]);
+    let victim = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let (object, saga) = esper_maduin(&mut s);
+    settle(&mut s);
+    // A targeted clause lets us observe target announcement as well as chapter order.
+    let Ability::Triggered {
+        program: TriggerProgram::Effects(effects),
+        ..
+    } = &mut s.game_mut().state[object].abilities[2]
+    else {
+        panic!("Esper Maduin chapter III");
+    };
+    effects.push(Effect::until_end_of_turn(
+        ObjectSelector::Target(TargetSpec::creature()),
+        Modification::pump(1, 1),
+    ));
+    for effect in [
+        Effect::remove_counter(ObjectSelector::This, CounterKind::Lore),
+        Effect::put_counters(ObjectSelector::This, CounterKind::Lore, 1),
+        Effect::put_counters(ObjectSelector::This, CounterKind::Lore, 2),
+    ] {
+        s.game_mut().state[object]
+            .activated_abilities
+            .push(ActivatedAbilityDefinition {
+                effects: vec![effect],
+                ..Default::default()
+            });
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    activate(&mut s, saga, 0);
+    resolve_top(&mut s);
+    assert_eq!(counters_of(&s, saga, CounterKind::Lore), 0);
+    assert!(s.game().state.stack_objects.is_empty());
+    activate(&mut s, saga, 1);
+    pin_top(&mut s, &["Plains"]);
+    resolve_top(&mut s);
+    let [StackObject::TriggeredAbility(first)] = &s.game().state.stack_objects[..] else {
+        panic!("chapter I should trigger again");
+    };
+    assert_eq!(first.ability_index, 0);
+    settle(&mut s);
+
+    activate(&mut s, saga, 2);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    let mut tops = Vec::new();
+    for order in 0..2 {
+        let mut branch = s.clone();
+        branch.step_action(order);
+        assert_eq!(branch.action_space().kind, ActionSpaceKind::ChooseTarget);
+        assert!(branch.choose_target(Target::Permanent(victim)));
+        let stack = &branch.game().state.stack_objects;
+        let [StackObject::TriggeredAbility(bottom), StackObject::TriggeredAbility(top)] =
+            &stack[..]
+        else {
+            panic!("chapters II and III should stack together");
+        };
+        tops.push(top.ability_index);
+        for ability in [bottom, top] {
+            if ability.ability_index == 2 {
+                assert_eq!(ability.targets, [Target::Permanent(victim)]);
+            }
+        }
+        assert_eq!(branch.game().characteristics(victim).pt(), (2, 2));
+        let chapter_three_first = top.ability_index == 2;
+        resolve_top(&mut branch);
+        assert_eq!(
+            branch.game().characteristics(victim).pt(),
+            if chapter_three_first { (5, 5) } else { (2, 2) }
+        );
+        settle(&mut branch);
+        assert_eq!(branch.game().characteristics(victim).pt(), (5, 5));
+        assert_eq!(zone_of(&branch, object), Some(ZoneType::Graveyard));
+    }
+    // Check order via ability indices, not only effects (the pumps commute).
+    tops.sort_unstable();
+    assert_eq!(tops, [1, 2]);
 }
