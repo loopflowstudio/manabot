@@ -3957,3 +3957,95 @@ fn hydra_infiltration_makes_the_opponent_discard_two_on_entry() {
     assert_eq!(s.zone_size(1, Hand), hand - 2);
     assert_eq!(s.zone_size(1, Graveyard), yard + 2);
 }
+
+/// Chapter I makes two Villains; II hits only the non-Villain creatures and
+/// the opponent; III makes a Treasure per Villain you control.
+#[test]
+fn avengers_under_siege_spares_villains_and_counts_them_for_treasure() {
+    use crate::support::{game::five_color_setup, inspect::permanent, play::enter_and_settle};
+    let mut s = five_color_setup(&["Avengers: Under Siege", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Hill Giant");
+    enter_and_settle(&mut s, "Avengers: Under Siege");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(s.battlefield_permanents_named(0, "Villain Token").len(), 2);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    assert_eq!(s.life(1), 18);
+    assert_eq!(s.life(0), 20);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(permanent(&s, foe).damage, 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Villain Token").len(), 2);
+    for villain in s.battlefield_permanents_named(0, "Villain Token") {
+        assert_eq!(permanent(&s, villain).damage, 0);
+    }
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+}
+
+/// +0/+8, vigilance, indestructible; attacking taps the defender's creature.
+#[test]
+fn captain_americas_shield_grants_vigilance_and_taps_a_defender_on_attack() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{activate, attack_with, pass_until, spend_colorless},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Captain America's Shield", "Gray Ogre", "Hill Giant"]);
+    let shield = s.force_permanent_on_battlefield(0, "Captain America's Shield");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Hill Giant");
+    ready(&mut s, ogre);
+    assert!(keywords(&s, shield).has(Keyword::Indestructible));
+    s.set_player_mana_pool(0, "8");
+    activate(&mut s, shield, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(pt(&s, ogre), (2, 10));
+    assert!(keywords(&s, ogre).has(Keyword::Vigilance));
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, ogre);
+    assert!(s.choose_target(Target::Permanent(foe)));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    assert!(tapped(&s, foe));
+    assert!(!tapped(&s, ogre));
+}
+
+/// Enters attached; +1/+1, flying and ward {1} belong to the equipped
+/// creature and leave with the Equipment.
+#[test]
+fn falcons_wing_harness_attaches_and_grants_flying_and_ward() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{keywords, now, permanent},
+        play::enter_until_target,
+    };
+    use managym::state::{card::Keyword, zone::ZoneType};
+    let mut s = five_color_setup(&["Falcon's Wing Harness", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let harness = enter_until_target(&mut s, "Falcon's Wing Harness");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(pt(&s, ogre), (3, 3));
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+    let wards = |s: &Table| {
+        s.game()
+            .characteristics(ogre)
+            .static_abilities
+            .iter()
+            .filter(|a| matches!(a, managym::state::card::StaticAbility::Ward(_)))
+            .count()
+    };
+    assert_eq!(wards(&s), 1);
+    let harness_now = now(&s, harness);
+    move_card(&mut s, harness_now, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(pt(&s, ogre), (2, 2));
+    assert!(!keywords(&s, ogre).has(Keyword::Flying));
+}

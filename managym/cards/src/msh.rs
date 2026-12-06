@@ -56,6 +56,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         kree_commandos(),
         hour_of_defeat(),
         arc_reactor(),
+        avengers_under_siege(),
+        captain_americas_shield(),
+        falcons_wing_harness(),
     ]
     .into_iter()
     .chain(msh_01_cards())
@@ -3453,6 +3456,122 @@ fn yellowjacket_heartless_marauder() -> CardDefinition {
                 .into(),
             }],
             text_box: "Flying\nWhenever another Villain you control enters, Yellowjacket gets +1/+0 and gains lifelink until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn avengers_under_siege() -> CardDefinition {
+    let villains = || CardPredicate::subtype("Villain");
+    let non_villain_creatures = CardPredicate {
+        none_of: vec![villains()],
+        ..CardPredicate::creature()
+    };
+    CardDefinition {
+        key: "msh.avengers_under_siege",
+        scryfall_id: "3c379a3f-bde1-4dc1-9843-afcb5f40792f",
+        printed: PrintedCharacteristics {
+            name: "Avengers: Under Siege".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Saga".into()],
+            abilities: vec![
+                Ability::chapter(1, vec![Effect::create_tokens("token.villain", 2)]),
+                Ability::chapter(
+                    2,
+                    vec![
+                        Effect::DealDamage {
+                            amount: 2.into(),
+                            what: ObjectSelector::each(ObjectClause::permanent(non_villain_creatures)),
+                            by: Some(ObjectSelector::This),
+                        },
+                        Effect::DealDamageToPlayer {
+                            player: PlayerSelector::EachOpponent,
+                            amount: 2.into(),
+                            by: Some(ObjectSelector::This),
+                        },
+                    ],
+                ),
+                Ability::chapter(
+                    3,
+                    vec![Effect::create_tokens(
+                        "token.treasure",
+                        ObjectSelector::each_you_control(villains()).count(),
+                    )],
+                ),
+            ],
+            text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u{2014} Create two 2/1 black Villain creature tokens with menace.\nII \u{2014} This Saga deals 2 damage to each non-Villain creature and each opponent.\nIII \u{2014} Create a Treasure token for each Villain you control.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn captain_americas_shield() -> CardDefinition {
+    equipment_card(
+        "msh.captain_americas_shield",
+        "4b5433ac-0d36-4472-bf8b-d22f0ffd367b",
+        "Captain America's Shield",
+        "{2}",
+        "{2}",
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            keywords: Keywords::of(&[Keyword::Indestructible]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(0, 8),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
+                ],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::Attached, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::creature_opponent_controls()),
+                    effects: vec![Effect::tap(ObjectSelector::Target(
+                        TargetSpec::creature_opponent_controls(),
+                    ))],
+                }]
+                .into(),
+            }],
+            text_box: "Indestructible\nEquipped creature gets +0/+8 and has vigilance.\nWhenever equipped creature attacks, tap target creature defending player controls.\nEquip {2}".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn falcons_wing_harness() -> CardDefinition {
+    equipment_card(
+        "msh.falcons_wing_harness",
+        "20e93f86-9e20-4e08-9bf7-ae6ebebf6876",
+        "Falcon's Wing Harness",
+        "{1}{U}",
+        "{2}{U}",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                },
+                program: vec![Effect::attach(ObjectSelector::Target(
+                    TargetSpec::creature_you_control(),
+                ))]
+                .into(),
+            }],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(1, 1),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                    Modification::GrantStatic(Box::new(StaticAbility::Ward(PaymentCost::Mana(
+                        ManaCost::parse("{1}"),
+                    )))),
+                ],
+            )],
+            text_box: "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +1/+1 and has flying and ward {1}. (Whenever equipped creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)\nEquip {2}{U} ({2}{U}: Attach to target creature you control. Equip only as a sorcery.)".into(),
             ..Default::default()
         },
     )
