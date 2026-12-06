@@ -53,40 +53,21 @@ pub(super) fn unfunded(cost: &ManaCost, pool: &Mana) -> ManaCost {
     }
     let mut remaining = cost.clone();
     for (owed, amount) in remaining.cost.iter_mut().zip(&mut available) {
-        let paid = (*owed).min((*amount).min(u32::from(u8::MAX)) as u8);
-        *owed -= paid;
-        *amount -= u32::from(paid);
+        let paid = u32::from(*owed).min(*amount);
+        *owed -= paid as u8;
+        *amount -= paid;
     }
     let mut surplus = available.iter().sum::<u32>();
     if surplus != 0 && !cost.hybrid.is_empty() {
-        let demand = Demand {
-            outputs: None,
-            pips: cost
-                .hybrid
-                .iter()
-                .map(|&pair| Pip {
-                    purpose: &cost.purpose,
-                    colors: ManaTypeSet::hybrid(pair),
-                    help: Taps::None,
-                    fee: false,
-                    count: 1,
-                })
-                .collect(),
-            total: cost.hybrid.len() as u32,
-            life_payable: true,
-        };
-        let mut flow = Flow::new(&demand, 0);
+        let mut flow = Flow::new(&cost.hybrid, |_| 1, 0);
         for (color, amount) in available.into_iter().enumerate() {
-            flow.supply(&demand, amount, false, |pip| pip.colors.contains(color));
+            flow.supply(amount, false, |pair| {
+                ManaTypeSet::hybrid(*pair).contains(color)
+            });
         }
-        surplus -= demand.total - flow.unpaid(demand.total);
-        // Flow::new inserts the edge to the sink for each pip in order.
-        remaining.hybrid = cost
-            .hybrid
-            .iter()
-            .enumerate()
-            .filter_map(|(i, &pair)| (flow.edges[2 * i].spare != 0).then_some(pair))
-            .collect();
+        let total = cost.hybrid.len() as u32;
+        surplus -= total - flow.unpaid(total);
+        remaining.hybrid = flow.unfunded_pips().copied().collect();
     }
     remaining.reduced_generic(surplus.min(u32::from(remaining.generic())) as u8)
 }
@@ -377,11 +358,9 @@ impl SupplyIndex {
         if !demand.life_payable {
             return (!incomplete()).then_some(None);
         }
-        let mut flow = Flow::new(demand, 0);
+        let mut flow = Flow::new(&demand.pips, |pip| pip.count, 0);
         for (color, restriction, count) in pooled_units(pool) {
-            flow.supply(demand, count.into(), false, |pip| {
-                pip.accepts(color, restriction)
-            });
+            flow.supply(count.into(), false, |pip| pip.accepts(color, restriction));
         }
         // Make a maximum assignment from the pool first. The next pass can
         // reroute it through other pips, but never displaces a pooled unit.
@@ -391,7 +370,7 @@ impl SupplyIndex {
         }
         let mut nodes = vec![None; self.classes.len()];
         for (index, (supply, count)) in self.classes.iter().enumerate().rev() {
-            nodes[index] = flow.supply(demand, *count, false, |pip| supply.pays(pip));
+            nodes[index] = flow.supply(*count, false, |pip| supply.pays(pip));
         }
         if flow.unpaid(remaining) != 0 {
             return (!incomplete()).then_some(None);
@@ -595,7 +574,7 @@ impl SupplyIndex {
                     .then_some(false);
             }
         }
-        let mut flow = Flow::new(demand, remaining_taps);
+        let mut flow = Flow::new(&demand.pips, |pip| pip.count, remaining_taps);
         for (index, (supply, count)) in self.classes.iter().enumerate() {
             let count = available(index, *count);
             let eligible = if remaining_taps == 0 {
@@ -605,16 +584,14 @@ impl SupplyIndex {
             };
             // Within one supply class, only the eligible members have an
             // edge to the counted cost. Both groups keep their mana edges.
-            flow.supply(demand, eligible, true, |pip| supply.pays(pip));
-            flow.supply(demand, count - eligible, false, |pip| supply.pays(pip));
+            flow.supply(eligible, true, |pip| supply.pays(pip));
+            flow.supply(count - eligible, false, |pip| supply.pays(pip));
         }
         for (color, restriction, count) in pooled_units(pool) {
-            flow.supply(demand, count.into(), false, |pip| {
-                pip.accepts(color, restriction)
-            });
+            flow.supply(count.into(), false, |pip| pip.accepts(color, restriction));
         }
         for (color, restriction, count) in late_output.into_iter().flat_map(pooled_units) {
-            flow.supply(demand, count.into(), false, |pip| {
+            flow.supply(count.into(), false, |pip| {
                 !pip.fee && pip.accepts(color, restriction)
             });
         }
@@ -629,7 +606,7 @@ impl SupplyIndex {
         // creatures twice, or assigning a color the actual taps cannot make.
         let counted = &self.counted_mana;
         if flow
-            .supply(demand, counted.capacity, false, |pip| counted.pays(pip))
+            .supply(counted.capacity, false, |pip| counted.pays(pip))
             .is_some()
             && flow.unpaid(unpaid) == 0
         {
@@ -807,7 +784,8 @@ impl<'a> Demand<'a> {
 /// Capacitated bipartite max flow. The residual graph has a source, one node
 /// per demand and supply class, and a sink. No nodes represent individual
 /// permanents or individual units.
-struct Flow {
+struct Flow<'a, P> {
+    pips: &'a [P],
     heads: Vec<usize>,
     edges: Vec<Edge>,
     counted: Option<usize>,
@@ -820,20 +798,21 @@ struct Edge {
     spare: u32,
 }
 
-impl Flow {
+impl<'a, P> Flow<'a, P> {
     const END: usize = usize::MAX;
     const SOURCE: usize = 0;
     const SINK: usize = 1;
 
-    fn new(demand: &Demand<'_>, counted: u32) -> Self {
-        let counted_node = (counted != 0).then_some(2 + demand.pips.len());
+    fn new(pips: &'a [P], amount: impl Fn(&P) -> u32, counted: u32) -> Self {
+        let counted_node = (counted != 0).then_some(2 + pips.len());
         let mut flow = Self {
-            heads: vec![Self::END; 2 + demand.pips.len() + usize::from(counted_node.is_some())],
+            pips,
+            heads: vec![Self::END; 2 + pips.len() + usize::from(counted_node.is_some())],
             edges: Vec::new(),
             counted: counted_node,
         };
-        for (i, pip) in demand.pips.iter().enumerate() {
-            flow.connect(i + 2, Self::SINK, pip.count);
+        for (i, pip) in pips.iter().enumerate() {
+            flow.connect(i + 2, Self::SINK, amount(pip));
         }
         if let Some(node) = counted_node {
             flow.connect(node, Self::SINK, counted);
@@ -853,13 +832,7 @@ impl Flow {
         }
     }
 
-    fn supply(
-        &mut self,
-        demand: &Demand<'_>,
-        count: u32,
-        counted: bool,
-        accepts: impl Fn(&Pip<'_>) -> bool,
-    ) -> Option<usize> {
+    fn supply(&mut self, count: u32, counted: bool, accepts: impl Fn(&P) -> bool) -> Option<usize> {
         if count == 0 {
             return None;
         }
@@ -869,16 +842,24 @@ impl Flow {
             self.connect(Self::SOURCE, node, count);
             self.connect(node, cost, count);
         }
-        for (i, pip) in demand.pips.iter().enumerate() {
+        for (i, pip) in self.pips.iter().enumerate() {
             if accepts(pip) {
                 if self.heads.len() == node {
                     self.heads.push(Self::END);
                     self.connect(Self::SOURCE, node, count);
                 }
-                self.connect(node, i + 2, count.min(pip.count));
+                self.connect(node, i + 2, count);
             }
         }
         (self.heads.len() > node).then_some(node)
+    }
+
+    fn unfunded_pips(&self) -> impl Iterator<Item = &P> {
+        // The first edge pair for each pip connects it to the sink.
+        self.pips
+            .iter()
+            .zip(self.edges.chunks_exact(2))
+            .filter_map(|(pip, edges)| (edges[0].spare != 0).then_some(pip))
     }
 
     fn assigned(&self, node: usize) -> impl Iterator<Item = (usize, u32)> + '_ {

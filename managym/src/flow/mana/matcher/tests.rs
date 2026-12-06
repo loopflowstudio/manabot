@@ -1,4 +1,5 @@
 use super::*;
+use crate::flow::mana::tests::{life_budget, source, tapping_ability};
 
 #[test]
 fn floating_progress_matches_colored_hybrid_and_generic_pips() {
@@ -10,6 +11,7 @@ fn floating_progress_matches_colored_hybrid_and_generic_pips() {
     for cost in ["1{U/R}{U/G}", "1{U/G}{U/R}"] {
         assert_eq!(owe(cost, "UR"), ManaCost::parse("1"));
     }
+    assert_eq!(owe("1{W/U}{R/G}{B/C}", "RR"), ManaCost::parse("{W/U}{B/C}"));
     let mut pool = Mana::parse("R");
     pool.add(&Mana::of_class(
         ManaRestriction::only(["Lesson"], []).into(),
@@ -22,7 +24,6 @@ fn floating_progress_matches_colored_hybrid_and_generic_pips() {
     );
     assert_eq!(pool, before);
 }
-use crate::flow::mana::tests::{life_budget, source, tapping_ability};
 
 fn cost(text: &str) -> Obligation {
     Obligation::mana(ManaCost::parse(text))

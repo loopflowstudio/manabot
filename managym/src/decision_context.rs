@@ -33,7 +33,7 @@ use crate::{
     },
 };
 
-fn mana_symbols(amounts: [u32; 7], hybrids: impl IntoIterator<Item = [u8; 2]>) -> String {
+fn mana_symbols(amounts: [u32; 7], hybrids: &[[u8; 2]]) -> String {
     let mut symbols = String::new();
     let colors = ["W", "U", "B", "R", "G", "C", "2"];
     if amounts[6] != 0 {
@@ -44,7 +44,7 @@ fn mana_symbols(amounts: [u32; 7], hybrids: impl IntoIterator<Item = [u8; 2]>) -
             symbols.push_str(&format!("{{{symbol}}}"));
         }
     }
-    for [a, b] in hybrids {
+    for &[a, b] in hybrids {
         symbols.push_str(&format!(
             "{{{}/{}}}",
             colors[a as usize], colors[b as usize]
@@ -499,15 +499,15 @@ impl Game {
         let mana_activation = frames.iter().rev().find(|frame| {
             frame.kind == kind::OBLIGATION && frame.decision == obligation::MANA_UPFRONT
         });
-        if let Some(frame) = mana_activation
+        let subject = mana_activation
             .or_else(|| {
                 frames
                     .iter()
                     .find(|frame| frame.kind == kind::PLACING_TRIGGER)
             })
             .or_else(|| frames.iter().find(|frame| frame.kind == kind::ANNOUNCEMENT))
-            .or_else(|| frames.iter().find(|frame| frame.kind == kind::RESOLUTION))
-        {
+            .or_else(|| frames.iter().find(|frame| frame.kind == kind::RESOLUTION));
+        if let Some(frame) = subject {
             let live = |reference: crate::agent::continuation::VisibleReference| {
                 let display_id = reference.object? as u32;
                 self.state.latest_objects().find_map(|(object, _)| {
@@ -583,24 +583,13 @@ impl Game {
                     .into(),
                 );
             }
-            view.mana_cost = RequiredNullable(
-                frame
-                    .cost
-                    .map(|cost| mana_symbols(cost.map(u32::from), frame.hybrid.iter().copied())),
-            );
         }
-        if let Some((frame, remaining)) = frames
+        // A nested fee or spend has its own cost and payer.
+        let payment = frames
             .iter()
             .rev()
-            .find_map(|frame| Some((frame, frame.mana_remaining.as_ref()?)))
-        {
-            // The innermost fee or spend is the one on offer. Its payer can
-            // differ from the chooser under player control.
-            view.mana_cost = RequiredNullable(
-                frame
-                    .cost
-                    .map(|cost| mana_symbols(cost.map(u32::from), frame.hybrid.iter().copied())),
-            );
+            .find_map(|frame| Some((frame, frame.mana_remaining.as_ref()?)));
+        let cost_frame = if let Some((frame, remaining)) = payment {
             let pool = self.state.players[frame.controller].mana_pool.mana();
             let mut floating = [0_u32; 7];
             for amounts in
@@ -611,12 +600,19 @@ impl Game {
                 }
             }
             view.mana_progress = Some(ManaProgressView {
-                remaining: mana_symbols(
-                    remaining.cost.map(u32::from),
-                    remaining.hybrid.iter().copied(),
-                ),
-                floating: mana_symbols(floating, []),
+                remaining: mana_symbols(remaining.cost.map(u32::from), &remaining.hybrid),
+                floating: mana_symbols(floating, &[]),
             });
+            Some(frame)
+        } else {
+            subject
+        };
+        if let Some(frame) = cost_frame {
+            view.mana_cost = RequiredNullable(
+                frame
+                    .cost
+                    .map(|cost| mana_symbols(cost.map(u32::from), &frame.hybrid)),
+            );
         }
         // Chosen objects and actually spent mana, in receipt order. Floating
         // mana is not part of this receipt.
