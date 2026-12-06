@@ -3,3 +3,4 @@
 - Sync onto `main`: all five conflicted Academy opening fixtures have identical authored inputs on both sides. Use main's JSON as the seed and re-derive runtime fields and active receipts from the combined engine.
 - Review item 9 (route MillCards through ProposedEvent::Mill): not done. Only one card carries ModifyMill and The Water Crystal is legendary, so no CR 616.1 order is observable; `modified_mill_count` stays. Reversible.
 - Stolen Uniform 'no-cleanup-window' test dropped: the two existing tests already cover the revert-unattach and still-attached-to-opposing branches; the third had no distinct rule to pin. Reversible.
+- Rest in Peace ordering and Draconic Visitor added-token tests not written: no Rest in Peace card exists in the catalog, and the only token-adding replacement (Quina) adds a non-artifact Frog, so Visitor's ReplaceTokenCreation on `added` entries has no card to exercise it. Reversible.
