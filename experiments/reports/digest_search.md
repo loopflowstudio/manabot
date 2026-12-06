@@ -44,4 +44,3 @@ In Stratego ([arXiv:2511.07312v2](https://arxiv.org/html/2511.07312v2)), Ataraxo
    - **Closed-decklist belief integration (`MTG-641`):** Wire the live-trained deck and hand belief models ([Belief Digest](digest_belief_modeling.md)) into loose-beta flat mirror world sampling so search works in real hidden-decklist play.
    - **Value-head calibration (`state_reinjection`, `credit_assignment_forks`):** Revisit multi-ply critic trees only when the critic is substantially better calibrated on contested undecided mid-game states.
    - **Compiled CUDA & `beta=0.02` scaling curves (`e76818`):** Benchmark compiled CUDA search (unblocked by `MTG-759`) and seed `beta=0.02` compute-scaling curves on the reusable `search_ladder` harness once the next champion checkpoint settles.
-
