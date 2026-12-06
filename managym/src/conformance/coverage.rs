@@ -42,6 +42,7 @@ use crate::{
         permanent::CounterKind,
         permission::PlayScope,
         player::PlayerConfig,
+        predicate::CardPredicate,
         zone::ZoneType,
     },
 };
@@ -194,7 +195,7 @@ fn seat(
     PlayerConfig::new(label, cards).submit_to_world()
 }
 
-fn start_for(id: CardDefId, followup: Option<(ZoneType, &BTreeSet<CoverageKey>)>) -> Start {
+fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Start {
     let pack = default_content_pack();
     let printed = pack.definition(id).unwrap();
     let target = printed.registry_name();
@@ -220,12 +221,15 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &BTreeSet<CoverageKey>)>
         _ => unreachable!("coverage start origin"),
     }
     hand.extend(support(&SUPPORT_SPELLS));
-    if followup.is_some_and(|(_, wanted)| {
-        wanted
-            .iter()
-            .any(|&key| trigger_to_exercise(key, |event| targeted_by(event, Actor::You)))
-    }) {
-        hand.extend(support(&[FRIENDLY_TARGET_SPELL]));
+    if let Some((_, wanted)) = followup {
+        for need in wanted.values().flat_map(|needs| *needs) {
+            if let Need::Cast(prop) = need {
+                let name = prop.name();
+                if !hand.contains(&name) {
+                    hand.extend(support(&[name]));
+                }
+            }
+        }
     }
     graveyard.extend(support(&[
         "Savannah Lions",
@@ -241,123 +245,41 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &BTreeSet<CoverageKey>)>
         let mut life = 20;
         let mut counters = BTreeMap::new();
         let mut first_lore = None;
-        let meld_triggers = printed
-            .abilities
-            .iter()
-            .enumerate()
-            .filter_map(|(index, ability)| {
-                let result = meld_result(ability.trigger_rule().program.all_effects())?;
-                wanted
-                    .iter()
-                    .any(|key| key.0 == result)
-                    .then_some(CoverageKey(id, AbilityKind::Triggered, index))
-            });
-        for key in wanted.iter().copied().chain(meld_triggers) {
-            let CoverageKey(face, kind, index) = key;
-            if face == id && kind == AbilityKind::Activated {
-                let ability = &printed.activated_abilities[index];
-                if let Some(LoyaltyCost::Fixed(cost)) = ability.loyalty_cost() {
-                    if cost < 0 {
-                        counters.insert(CounterKind::Loyalty, 12.max(-i32::from(cost)));
-                    }
-                }
-                for cost in &ability.costs {
-                    if let PaymentCost::RemoveCounters {
-                        from: ObjectSelector::This,
-                        kind: Some(kind),
-                        count,
-                    } = cost
-                    {
-                        counters
-                            .entry(*kind)
-                            .and_modify(|n| *n = (*n).max(i32::from(*count)))
-                            .or_insert(i32::from(*count));
-                    }
+        let mut fold = |need: &Need| match *need {
+            Need::CounterAtLeast(kind, count) => {
+                counters
+                    .entry(kind)
+                    .and_modify(|n: &mut i32| *n = (*n).max(count))
+                    .or_insert(count);
+            }
+            Need::InitialCounter(kind, count) => {
+                counters.entry(kind).or_insert(count);
+            }
+            Need::BeforeChapter(chapter) => {
+                let count = i32::from(chapter) - 1;
+                first_lore = Some(first_lore.map_or(count, |n: i32| n.min(count)));
+            }
+            Need::StartingLife(count) => life = life.max(count),
+            Need::MeldPartner(name) => {
+                if !battlefield.contains(&name) {
+                    battlefield.push(name);
                 }
             }
-            for ability in printed_triggers(key).iter() {
-                let Ability::Triggered {
-                    condition,
-                    intervening_if,
-                    ..
-                } = ability;
-                if face == id {
-                    visit_trigger(condition, &mut |event| match event {
-                        TriggerCondition::Chapter { chapter } => {
-                            let before = i32::from(*chapter) - 1;
-                            first_lore = Some(first_lore.map_or(before, |n: i32| n.min(before)));
-                        }
-                        TriggerCondition::NthCounter { kind, nth } => {
-                            let before = i32::from(*nth) - 1;
-                            counters.entry(*kind).or_insert(before);
-                        }
-                        TriggerCondition::LastCounterRemoved { kind, .. } => {
-                            counters.entry(*kind).or_insert(1);
-                        }
-                        _ => {}
-                    });
-                    let mut add_requirements = |condition: &Condition| match condition {
-                        Condition::OwnsMeldPair { partner } => {
-                            if let Some(name) = pack
-                                .definition_id(partner)
-                                .and_then(|partner| pack.definition(partner))
-                                .map(|row| row.registry_name())
-                            {
-                                if !battlefield.contains(&name) {
-                                    battlefield.push(name);
-                                }
-                            }
-                        }
-                        Condition::Compare { left, op, right } => {
-                            if let EffectValue::Fixed(minimum) = **right {
-                                let minimum = match op {
-                                    CompareOp::Ge | CompareOp::Eq => minimum,
-                                    CompareOp::Gt => minimum.saturating_add(1),
-                                    _ => return,
-                                };
-                                match left.as_ref() {
-                                    EffectValue::Player {
-                                        who: PlayerSelector::You,
-                                        quantity: PlayerQuantity::LifeTotal,
-                                    } => {
-                                        // The first upkeep can follow an opposing combat.
-                                        let starting = if minimum > 20 && *op != CompareOp::Eq {
-                                            minimum.saturating_add(10)
-                                        } else {
-                                            minimum
-                                        };
-                                        life = life.max(starting);
-                                    }
-                                    EffectValue::Property {
-                                        of,
-                                        property: ObjectProperty::Counters(kind),
-                                        ..
-                                    } if **of == ObjectSelector::This => {
-                                        counters
-                                            .entry(*kind)
-                                            .and_modify(|n| *n = (*n).max(minimum))
-                                            .or_insert(minimum);
-                                    }
-                                    _ => {}
-                                }
-                            }
-                        }
-                        _ => {}
-                    };
-                    if let Some(condition) = intervening_if {
-                        visit_condition(condition, &mut add_requirements);
-                    }
-                    if let TriggerCondition::State(condition) = condition.leaf() {
-                        visit_condition(condition, &mut add_requirements);
-                    }
+            Need::Fodder => fodder = true,
+            Need::TappedBlockers => tapped_blockers = true,
+            _ => {}
+        };
+        wanted.values().flat_map(|needs| *needs).for_each(&mut fold);
+        for (index, ability) in printed.abilities.iter().enumerate() {
+            if meld_result(ability.trigger_rule().program.all_effects())
+                .is_some_and(|result| wanted.keys().any(|key| key.0 == result))
+            {
+                let issuer = CoverageKey(id, AbilityKind::Triggered, index);
+                if let Some(issuer_needs) = wanted.get(&issuer) {
+                    issuer_needs.iter().for_each(&mut fold);
+                } else {
+                    needs(id, issuer).iter().for_each(&mut fold);
                 }
-                fodder |= matches_trigger(condition, fodder_event);
-                tapped_blockers |= matches_trigger(condition, |event| {
-                    matches!(
-                        event,
-                        TriggerCondition::DealsCombatDamage { to: Some(_), .. }
-                    )
-                });
             }
         }
         if let Some(lore) = first_lore {
@@ -492,15 +414,6 @@ fn visit_condition(condition: &Condition, visit: &mut impl FnMut(&Condition)) {
     }
 }
 
-fn matches_trigger(
-    condition: &TriggerCondition,
-    matches: impl Fn(&TriggerCondition) -> bool,
-) -> bool {
-    let mut found = false;
-    visit_trigger(condition, &mut |condition| found |= matches(condition));
-    found
-}
-
 fn printed_triggers(key: CoverageKey) -> Cow<'static, [Ability]> {
     let CoverageKey(face, kind, index) = key;
     let printed = default_content_pack().definition(face).unwrap();
@@ -525,12 +438,6 @@ fn printed_triggers(key: CoverageKey) -> Cow<'static, [Ability]> {
         }
         _ => Cow::Borrowed(&[]),
     }
-}
-
-fn trigger_to_exercise(key: CoverageKey, matches: impl Fn(&TriggerCondition) -> bool) -> bool {
-    printed_triggers(key).iter().any(|ability| {
-        matches!(ability, Ability::Triggered { condition, .. } if matches_trigger(condition, &matches))
-    })
 }
 
 fn fodder_event(condition: &TriggerCondition) -> bool {
@@ -572,21 +479,6 @@ fn discard_this(condition: &TriggerCondition) -> bool {
     )
 }
 
-fn trigger_requires(key: CoverageKey, matches: impl Fn(&Condition) -> bool) -> bool {
-    printed_triggers(key).iter().any(|ability| {
-        let Ability::Triggered {
-            intervening_if: Some(condition),
-            ..
-        } = ability
-        else {
-            return false;
-        };
-        let mut found = false;
-        visit_condition(condition, &mut |condition| found |= matches(condition));
-        found
-    })
-}
-
 fn meld_result<'a>(mut effects: impl Iterator<Item = &'a Effect>) -> Option<CardDefId> {
     effects.find_map(|effect| match effect {
         Effect::MeldExiled { result, .. } => default_content_pack().definition_id(result),
@@ -595,7 +487,267 @@ fn meld_result<'a>(mut effects: impl Iterator<Item = &'a Effect>) -> Option<Card
     })
 }
 
-fn followup_origin(front: CardDefId, key: CoverageKey) -> ZoneType {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CastProp {
+    DiscardSource,
+    LifeBeforeEntry,
+    TargetSource,
+}
+
+impl CastProp {
+    fn name(self) -> &'static str {
+        match self {
+            Self::DiscardSource => DISCARD_SPELL,
+            Self::LifeBeforeEntry => LIFEGAIN_SPELL,
+            Self::TargetSource => FRIENDLY_TARGET_SPELL,
+        }
+    }
+}
+
+#[derive(PartialEq, Eq)]
+enum Need {
+    StartInHand,
+    StartInGraveyard,
+    Cast(CastProp),
+    Raid,
+    Combat,
+    Train,
+    Defend,
+    OpposingTarget,
+    OpposingCast,
+    ExposeSource,
+    SacrificeSource,
+    Fodder,
+    TappedBlockers,
+    LandEntry(Box<CardPredicate>),
+    CounterAtLeast(CounterKind, i32),
+    InitialCounter(CounterKind, i32),
+    BeforeChapter(u8),
+    StartingLife(i32),
+    MeldPartner(&'static str),
+}
+
+type Exercise<'a> = BTreeMap<CoverageKey, &'a [Need]>;
+
+fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
+    let pack = default_content_pack();
+    let CoverageKey(face, kind, index) = key;
+    let mut needs = Vec::new();
+    if face == front && kind == AbilityKind::Activated {
+        let ability = &pack.definition(front).unwrap().activated_abilities[index];
+        if let Some(LoyaltyCost::Fixed(cost)) = ability.loyalty_cost() {
+            if cost < 0 {
+                needs.push(Need::CounterAtLeast(
+                    CounterKind::Loyalty,
+                    12.max(-i32::from(cost)),
+                ));
+            }
+        }
+        for cost in &ability.costs {
+            if let PaymentCost::RemoveCounters {
+                from: ObjectSelector::This,
+                kind: Some(kind),
+                count,
+            } = cost
+            {
+                needs.push(Need::CounterAtLeast(*kind, i32::from(*count)));
+            }
+        }
+    }
+    let mut enters = false;
+    let mut life_gained = false;
+    for ability in printed_triggers(key).iter() {
+        let Ability::Triggered {
+            condition,
+            intervening_if,
+            ..
+        } = ability;
+        visit_trigger(condition, &mut |event| {
+            let mut require = |required, need| {
+                if required {
+                    needs.push(need);
+                }
+            };
+            let discards = discard_this(event);
+            let defends = defending_event(event);
+            let opposing_target = targeted_by(event, Actor::Opponent);
+            let self_entry = matches!(
+                event,
+                TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                }
+            );
+            enters |= self_entry;
+            require(
+                defends
+                    || discards
+                    || self_entry
+                    || match event {
+                        TriggerCondition::Casts { who, .. } => who.is_opponent(),
+                        TriggerCondition::BecomesTargeted { by, .. } => !by.is_you(),
+                        TriggerCondition::SpellTargetsOnlyThis { .. }
+                        | TriggerCondition::YouCastThis
+                        | TriggerCondition::YouCycleThis => true,
+                        _ => false,
+                    },
+                Need::StartInHand,
+            );
+            require(
+                matches!(event, TriggerCondition::InGraveyard { .. }),
+                Need::StartInGraveyard,
+            );
+            require(discards, Need::Cast(CastProp::DiscardSource));
+            require(defends, Need::Defend);
+            require(combat_trigger(event), Need::Combat);
+            require(
+                matches!(
+                    event,
+                    TriggerCondition::Trains { .. }
+                        | TriggerCondition::Attacks {
+                            attackers: AttackSize::WithGreaterPower,
+                            ..
+                        }
+                ),
+                Need::Train,
+            );
+            require(
+                targeted_by(event, Actor::You),
+                Need::Cast(CastProp::TargetSource),
+            );
+            require(opposing_target, Need::OpposingTarget);
+            require(
+                matches!(event, TriggerCondition::Casts { who, .. } if !who.is_you()),
+                Need::OpposingCast,
+            );
+            require(
+                matches!(
+                    event,
+                    TriggerCondition::Dies { .. }
+                        | TriggerCondition::LeavesTheBattlefield { .. }
+                        | TriggerCondition::IsDealtDamage { .. }
+                ),
+                Need::ExposeSource,
+            );
+            require(
+                matches!(
+                    event,
+                    TriggerCondition::Dies {
+                        subject: TriggerSubject::This,
+                        ..
+                    } | TriggerCondition::Sacrificed {
+                        subject: TriggerSubject::This
+                    } | TriggerCondition::LeavesTheBattlefield {
+                        subject: TriggerSubject::This
+                    }
+                ),
+                Need::SacrificeSource,
+            );
+            require(fodder_event(event), Need::Fodder);
+            require(
+                matches!(
+                    event,
+                    TriggerCondition::DealsCombatDamage { to: Some(_), .. }
+                ),
+                Need::TappedBlockers,
+            );
+            match event {
+                TriggerCondition::Chapter { chapter } if face == front => {
+                    needs.push(Need::BeforeChapter(*chapter));
+                }
+                TriggerCondition::NthCounter { kind, nth } if face == front => {
+                    needs.push(Need::InitialCounter(*kind, i32::from(*nth) - 1));
+                }
+                TriggerCondition::LastCounterRemoved { kind, .. } if face == front => {
+                    needs.push(Need::InitialCounter(*kind, 1));
+                }
+                TriggerCondition::EntersTheBattlefield {
+                    subject:
+                        TriggerSubject::Matching {
+                            whose, predicate, ..
+                        },
+                } if !whose.controlled_by.is_opponent() && !whose.owned_by.is_opponent() => {
+                    needs.push(Need::LandEntry(predicate.clone()));
+                }
+                _ => {}
+            }
+        });
+        let state_condition = match condition.leaf() {
+            TriggerCondition::State(condition) => Some((condition, false)),
+            _ => None,
+        };
+        for (condition, is_intervening) in intervening_if
+            .iter()
+            .map(|condition| (condition, true))
+            .chain(state_condition)
+        {
+            visit_condition(condition, &mut |condition| {
+                if is_intervening {
+                    if *condition == Condition::AttackedThisTurn {
+                        needs.push(Need::Raid);
+                    }
+                    life_gained |= matches!(condition,
+                    Condition::Compare { left, op: CompareOp::Ge | CompareOp::Gt, .. }
+                    if matches!(left.as_ref(), EffectValue::TurnHistory {
+                        who: PlayerSelector::You, count: TurnCount::LifeGained, ..
+                    }));
+                }
+                if face != front {
+                    return;
+                }
+                match condition {
+                    Condition::OwnsMeldPair { partner } => {
+                        if let Some(name) = pack
+                            .definition_id(partner)
+                            .and_then(|partner| pack.definition(partner))
+                            .map(|row| row.registry_name())
+                        {
+                            needs.push(Need::MeldPartner(name));
+                        }
+                    }
+                    Condition::Compare { left, op, right } => {
+                        let EffectValue::Fixed(minimum) = **right else {
+                            return;
+                        };
+                        let minimum = match op {
+                            CompareOp::Ge | CompareOp::Eq => minimum,
+                            CompareOp::Gt => minimum.saturating_add(1),
+                            _ => return,
+                        };
+                        match left.as_ref() {
+                            EffectValue::Player {
+                                who: PlayerSelector::You,
+                                quantity: PlayerQuantity::LifeTotal,
+                            } => {
+                                // The first upkeep can follow an opposing combat.
+                                let life = if minimum > 20 && *op != CompareOp::Eq {
+                                    minimum.saturating_add(10)
+                                } else {
+                                    minimum
+                                };
+                                needs.push(Need::StartingLife(life));
+                            }
+                            EffectValue::Property {
+                                of,
+                                property: ObjectProperty::Counters(kind),
+                                ..
+                            } if **of == ObjectSelector::This => {
+                                needs.push(Need::CounterAtLeast(*kind, minimum));
+                            }
+                            _ => {}
+                        }
+                    }
+                    _ => {}
+                }
+            });
+        }
+    }
+    if enters && life_gained {
+        needs.push(Need::Cast(CastProp::LifeBeforeEntry));
+    }
+    needs
+}
+
+fn followup_origin(front: CardDefId, key: CoverageKey, needs: &[Need]) -> ZoneType {
     let CoverageKey(face, kind, index) = key;
     let pack = default_content_pack();
     let card = pack.definition(front).unwrap();
@@ -639,28 +791,10 @@ fn followup_origin(front: CardDefId, key: CoverageKey) -> ZoneType {
         }
         _ => {}
     }
-    if trigger_to_exercise(key, |condition| {
-        matches!(condition, TriggerCondition::InGraveyard { .. })
-    }) {
+    if needs.contains(&Need::StartInGraveyard) {
         return ZoneType::Graveyard;
     }
-    if !can_stage_permanent
-        || trigger_to_exercise(key, |condition| {
-            defending_event(condition)
-                || discard_this(condition)
-                || match condition {
-                    TriggerCondition::Casts { who, .. } => who.is_opponent(),
-                    TriggerCondition::BecomesTargeted { by, .. } => !by.is_you(),
-                    TriggerCondition::SpellTargetsOnlyThis { .. }
-                    | TriggerCondition::YouCastThis
-                    | TriggerCondition::YouCycleThis
-                    | TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    } => true,
-                    _ => false,
-                }
-        })
-    {
+    if !can_stage_permanent || needs.contains(&Need::StartInHand) {
         ZoneType::Hand
     } else {
         ZoneType::Battlefield
@@ -713,7 +847,7 @@ fn choose(
     space: &ActionSpace,
     rng: &mut ChaCha8Rng,
     card: CardDefId,
-    wanted: &BTreeSet<CoverageKey>,
+    wanted: &Exercise<'_>,
     followup: Option<ZoneType>,
 ) -> Option<usize> {
     let pack = default_content_pack();
@@ -724,13 +858,18 @@ fn choose(
             .get(key)
             .is_none_or(|count| count.resolved == 0)
     };
-    let active = || wanted.iter().copied().filter(unresolved);
+    let active = || wanted.keys().copied().filter(unresolved);
     if followup.is_some() && active().next().is_none() {
         return None;
     }
-    let wants_event =
-        |event: fn(&TriggerCondition) -> bool| active().any(|key| trigger_to_exercise(key, event));
-    let wants = |key| wanted.contains(&key) && unresolved(&key);
+    let active_needs = || {
+        wanted
+            .iter()
+            .filter(|(key, _)| unresolved(key))
+            .flat_map(|(_, needs)| *needs)
+    };
+    let needs = |need| active_needs().any(|active| *active == need);
+    let wants = |key| wanted.contains_key(&key) && unresolved(&key);
     let is_card = |object: ObjectId| {
         let row = &game.state[object];
         row.owner == PlayerId(0)
@@ -754,44 +893,19 @@ fn choose(
     let raid = followup.is_some()
         && (priority || combat_decision)
         && !game.state.turn.history[0].attacked
-        && active().any(|key| trigger_requires(key, |c| *c == Condition::AttackedThisTurn));
+        && needs(Need::Raid);
     let needs_life_before_entry = followup == Some(ZoneType::Hand)
         && priority
         && player
         && game.state.turn.history[0].life_gained == 0
-        && active().any(|key| {
-            trigger_to_exercise(key, |event| {
-                matches!(
-                    event,
-                    TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This
-                    }
-                )
-            }) && trigger_requires(key, |c| {
-                matches!(
-                    c, Condition::Compare { left, op: CompareOp::Ge | CompareOp::Gt, .. }
-                    if matches!(left.as_ref(), EffectValue::TurnHistory {
-                        who: PlayerSelector::You, count: TurnCount::LifeGained, ..
-                    })
-                )
-            })
-        });
-    let wants_discard = followup == Some(ZoneType::Hand) && player && wants_event(discard_this);
+        && needs(Need::Cast(CastProp::LifeBeforeEntry));
+    let wants_discard =
+        followup == Some(ZoneType::Hand) && player && needs(Need::Cast(CastProp::DiscardSource));
     let wants_friendly_target =
-        followup.is_some() && player && wants_event(|event| targeted_by(event, Actor::You));
-    let combat = combat_decision && wants_event(combat_trigger);
-    let defending = followup.is_some() && combat_decision && wants_event(defending_event);
-    let training = combat
-        && wants_event(|condition| {
-            matches!(
-                condition,
-                TriggerCondition::Trains { .. }
-                    | TriggerCondition::Attacks {
-                        attackers: AttackSize::WithGreaterPower,
-                        ..
-                    }
-            )
-        });
+        followup.is_some() && player && needs(Need::Cast(CastProp::TargetSource));
+    let combat = combat_decision && needs(Need::Combat);
+    let defending = followup.is_some() && combat_decision && needs(Need::Defend);
+    let training = combat && needs(Need::Train);
     let choose_target = space.kind == ActionSpaceKind::ChooseTarget;
     let own_board = if (priority && (player || followup.is_some()))
         || combat
@@ -849,42 +963,24 @@ fn choose(
             .back_face_row(card)
             .is_some_and(|(back, _)| active().any(|key| key.0 == back));
     let wants_fodder =
-        followup == Some(ZoneType::Battlefield) && priority && player && wants_event(fodder_event);
-    let wants_opposing_target =
-        followup.is_some() && !player && wants_event(|event| targeted_by(event, Actor::Opponent));
-    let wants_opposing_cast = followup.is_some()
-        && !player
-        && wants_event(
-            |event| matches!(event, TriggerCondition::Casts { who, .. } if !who.is_you()),
-        );
-    let protect_source = followup.is_some()
-        && !player
-        && !wants_opposing_target
-        && !wants_event(|condition| {
-            matches!(
-                condition,
-                TriggerCondition::Dies { .. }
-                    | TriggerCondition::LeavesTheBattlefield { .. }
-                    | TriggerCondition::IsDealtDamage { .. }
-            )
-        });
+        followup == Some(ZoneType::Battlefield) && priority && player && needs(Need::Fodder);
+    let wants_opposing_target = followup.is_some() && !player && needs(Need::OpposingTarget);
+    let wants_opposing_cast = followup.is_some() && !player && needs(Need::OpposingCast);
+    let protect_source =
+        followup.is_some() && !player && !wants_opposing_target && !needs(Need::ExposeSource);
     let sacrifice_source = followup == Some(ZoneType::Battlefield)
         && player
         && matches!(&game.pending_choice, Some(PendingChoice::Pay { payment, .. })
             if matches!(payment.owed.first(), Some(CostComponent::Sacrifice(..))))
-        && wants_event(|condition| {
-            matches!(
-                condition,
-                TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                    ..
-                } | TriggerCondition::Sacrificed {
-                    subject: TriggerSubject::This
-                } | TriggerCondition::LeavesTheBattlefield {
-                    subject: TriggerSubject::This
-                }
-            )
-        });
+        && needs(Need::SacrificeSource);
+    let preferred_spell = [
+        (CastProp::DiscardSource, wants_discard),
+        (CastProp::LifeBeforeEntry, needs_life_before_entry),
+        (
+            CastProp::TargetSource,
+            wants_friendly_target && on_board.is_some(),
+        ),
+    ];
     let score = |action: &Action| {
         if (waiting_for_stack || waiting_for_night) && matches!(action, Action::PassPriority { .. })
         {
@@ -937,10 +1033,9 @@ fn choose(
                 }
             }
             Action::CastSpell { object, .. }
-                if player && ((wants_discard && game.state[object].name == DISCARD_SPELL)
-                    || (needs_life_before_entry && game.state[object].name == LIFEGAIN_SPELL)
-                    || (wants_friendly_target && on_board.is_some()
-                        && game.state[object].name == FRIENDLY_TARGET_SPELL)) => 5,
+                if player && preferred_spell.iter().any(|(prop, wanted)| {
+                    *wanted && game.state[object].name == prop.name()
+                }) => 5,
             Action::CastSpell { object, .. }
                 if player && SUPPORT_SPELLS.contains(&game.state[object].name.as_str()) =>
             {
@@ -996,14 +1091,9 @@ fn choose(
                 if player
                     && followup.is_some()
                     && on_board.is_some_and(|(_, source)| {
-                        active().any(|key| {
-                            trigger_to_exercise(key, |event| {
-                                matches!(event, TriggerCondition::EntersTheBattlefield {
-                                    subject: TriggerSubject::Matching { whose, predicate, .. },
-                                } if !whose.controlled_by.is_opponent()
-                                    && !whose.owned_by.is_opponent()
-                                    && game.object_matches_predicate(object, predicate, Asker::Source(source)))
-                            })
+                        active_needs().any(|need| {
+                            matches!(need, Need::LandEntry(predicate)
+                                if game.object_matches_predicate(object, predicate, Asker::Source(source)))
                         })
                     }) => 4,
             Action::PlayLand { object, .. }
@@ -1493,7 +1583,7 @@ fn coverage_with(
             .abilities
             .iter()
             .filter_map(|ability| meld_result(ability.trigger_rule().program.all_effects()));
-        let mut wanted: BTreeSet<_> = std::iter::once(id)
+        let requirements: BTreeMap<_, _> = std::iter::once(id)
             .chain(back)
             .chain(meld)
             .flat_map(printed_abilities)
@@ -1504,7 +1594,11 @@ fn coverage_with(
                         .get(key)
                         .is_none_or(|count| count.resolved == 0)
             })
-            .map(|(key, _)| key)
+            .map(|(key, _)| (key, needs(id, key)))
+            .collect();
+        let mut wanted: Exercise<'_> = requirements
+            .iter()
+            .map(|(&key, needs)| (key, needs.as_slice()))
             .collect();
         for (origin, salt) in [
             (None, 0),
@@ -1519,9 +1613,9 @@ fn coverage_with(
                 }
                 followup_wanted = wanted
                     .iter()
-                    .copied()
-                    .filter(|&key| followup_origin(id, key) == zone)
-                    .collect::<BTreeSet<_>>();
+                    .filter(|&(&key, needs)| followup_origin(id, key, needs) == zone)
+                    .map(|(&key, &needs)| (key, needs))
+                    .collect::<Exercise<'_>>();
                 if followup_wanted.is_empty() {
                     continue;
                 }
@@ -1589,6 +1683,20 @@ mod tests {
     };
 
     #[test]
+    fn first_game_start_keeps_its_serialized_fixture() {
+        let pack = default_content_pack();
+        for (card, before) in [
+            ("Lightning Bolt", 0x9597_0c4a_cd1a_e55a),
+            ("Three Tree Mascot", 0xadef_c1a1_5ba9_3f8d),
+            ("Plains", 0x9250_b9de_ac38_679b),
+        ] {
+            let id = pack.definition_id(card).unwrap();
+            let json = serde_json::to_string(&start_for(id, None)).unwrap();
+            assert_eq!(card_seed_key(&json), before, "{card}");
+        }
+    }
+
+    #[test]
     fn followup_starts_resolve_the_programs_that_require_their_origin() {
         use AbilityKind::{Activated, Spell, Static, Triggered};
         use ZoneType::{Battlefield, Graveyard, Hand};
@@ -1601,6 +1709,8 @@ mod tests {
             ("Esper Origins", true, Triggered, 0, Graveyard),
             ("Counterspell", false, Spell, 0, Hand),
             ("Mossborn Hydra", false, Triggered, 0, Battlefield),
+            ("Drake Hatcher", false, Triggered, 1, Battlefield),
+            ("Midnight Reaper", false, Triggered, 0, Battlefield),
             ("Koma, World-Eater", false, Static, 1, Hand),
             ("Gorehorn Raider", false, Triggered, 0, Hand),
             ("Edgar's Awakening", false, Triggered, 0, Hand),
@@ -1614,8 +1724,9 @@ mod tests {
                 id
             };
             let key = CoverageKey(face, kind, index);
-            assert_eq!(followup_origin(id, key), origin, "{card}");
-            let wanted = BTreeSet::from([key]);
+            let needs = needs(id, key);
+            assert_eq!(followup_origin(id, key, &needs), origin, "{card}");
+            let wanted = Exercise::from([(key, needs.as_slice())]);
             let start = start_for(id, Some((origin, &wanted)));
             let outcome = run_case(
                 Case::new(
@@ -1649,7 +1760,8 @@ mod tests {
     fn coverage_prefers_a_printed_mana_offer_and_counts_the_same_slot() {
         let id = default_content_pack().definition_id("Sol Ring").unwrap();
         let key = CoverageKey(id, AbilityKind::Mana, 0);
-        let wanted = BTreeSet::from([key]);
+        let needs = needs(id, key);
+        let wanted = Exercise::from([(key, needs.as_slice())]);
         let mut saw_mana_choice = false;
         let outcome = run_case(
             Case::new(
@@ -1689,7 +1801,8 @@ mod tests {
             .definition_id("Chimeric Staff")
             .unwrap();
         let key = CoverageKey(id, AbilityKind::Activated, 0);
-        let wanted = BTreeSet::from([key]);
+        let needs = needs(id, key);
+        let wanted = Exercise::from([(key, needs.as_slice())]);
         let outcome = run_case(
             Case::new(
                 start_for(id, None),
@@ -1717,7 +1830,9 @@ mod tests {
         let id = default_content_pack()
             .definition_id("Lightning Bolt")
             .unwrap();
-        let wanted = BTreeSet::from([CoverageKey(id, AbilityKind::Spell, 0)]);
+        let key = CoverageKey(id, AbilityKind::Spell, 0);
+        let needs = needs(id, key);
+        let wanted = Exercise::from([(key, needs.as_slice())]);
         let case = Case::new(
             start_for(id, None),
             24301,
