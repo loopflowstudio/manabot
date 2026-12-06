@@ -1,9 +1,9 @@
 """CUDA forward compilation gating, state/EMA isolation, and Dynamo recompile hygiene."""
 
-import logging
-import re
 from copy import deepcopy
+import logging
 from pathlib import Path
+import re
 from unittest.mock import patch
 
 import numpy as np
