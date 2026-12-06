@@ -92,24 +92,6 @@ The acting seat gets an observation of what it may see: its hand, both
 boards, the stack, the pending decision, public history and the legal actions.
 The opponent's hand and both library orders are absent, not masked later.
 
-From `Observation::for_player` in
-[`managym/src/agent/observation.rs`](../managym/src/agent/observation.rs):
-
-```rust
-pub fn for_player(game: &Game, viewer: PlayerId) -> Self {
-    assert!(
-        viewer.0 < game.state.players.len(),
-        "viewer must name a player"
-    );
-    let expose_actions = game
-        .current_action_space
-        .as_ref()
-        .and_then(|space| space.player)
-        == Some(viewer);
-    Self::for_player_with_events(game, viewer, std::iter::empty(), expose_actions)
-}
-```
-
 - The engine filters hidden information. No encoder, search player or browser
   re-derives what a viewer may know.
 - Legal actions appear only in the chooser's observation.
@@ -128,6 +110,41 @@ pub fn for_player(game: &Game, viewer: PlayerId) -> Self {
 
 Consumers read the encoded arrays by name; see
 [encoded observations](#encoded-observations).
+
+#### Recent events and hidden-zone moves
+
+A `CARD_MOVED` row always identifies the source zone, destination zone and
+controller. On a move between hidden locations, only the controller and a
+player controlling that seat see the physical card slot. Other viewers receive
+`(EventEntityKindEnum.NONE, -1, -1)` for `(source_kind, source_id,
+source_incarnation)`. This covers draws, London mulligan redraws and bottoming,
+and moves from face-down exile or outside the game to hand or library.
+
+A move from a face-up public source or to a face-up public destination normally
+keeps the slot. Every viewer sees an empty card reference when a card enters
+face down, leaves the battlefield face down for hand or library, or enters hand
+from outside the game.
+
+For example, when both seats mulligan, seat 1 sees seat 0 bottom one card.
+
+```python
+import managym
+
+deck = {"Forest": 20, "Island": 20}
+game = managym.Env(seed=42)
+game.reset([managym.PlayerConfig(name, deck) for name in ("Alice", "Bob")])
+game.step(1)  # Alice mulligans.
+game.step(1)  # Bob mulligans. Both redraw.
+obs, *_ = game.step(0)  # Alice bottoms a card. Bob chooses next.
+(move,) = (e for e in obs.recent_events if e.event_type == managym.EventTypeEnum.CARD_MOVED)
+assert (move.from_zone, move.to_zone) == (managym.ZoneEnum.HAND, managym.ZoneEnum.LIBRARY)
+print(obs.agent.player_index, move.controller_id, move.source_id)
+# 1 0 -1
+```
+
+Stepped observations and Academy policy sessions receive the last step's events
+projected for their seat. A current-state read with `Env.observation_for_player`
+has an empty `recent_events` list.
 
 #### Turn steps and Observation JSON
 

@@ -10,11 +10,10 @@ cramped owner.
 
 1. Read the cohort and its interaction examples. For work on a target list, run
    the [coverage report](../../managym/cards/tests/cards/README.md#coverage)
-   with `--missing`, as in this Hobbit example.
+   with `--missing`, for example
    `uv run python scripts/cards/coverage.py report --set hob --missing`.
    The report prints the full card judgment. Use its Oracle ID when editing
-   or removing the row in `.lf/wave/coverage/review.jsonl`. Review identities
-   with blank cohorts before assigning them to a batch. Check each card against
+   or removing its row in `.lf/wave/coverage/review.jsonl`. Review blank cohorts before assignment. Check each card against
    the native rules types (`managym/state/`) and catalog (`managym/cards/`).
    Group cards that compose from today's types, cards that need a small shared primitive, and
    cards that need an authority another Task owns. Record the missing authority
