@@ -1,0 +1,13 @@
+at: e4eb8a773a658cdf845116228a27757c5ee7798c
+first:
+  - path: managym/tests/fixtures/oracle_rulings.jsonl
+    why: ledger of every HOB/FIN ruling's disposition
+  - path: managym/tests/rules/oracle_rulings_ledger.rs
+    why: gate; HOB and FIN added to closed sets
+  - path: managym/tests/
+    why: new witnesses for the rulings
+hide:
+  - path: conformance/
+    why: regenerated receipts
+  - path: managym/academy/fixtures/
+    why: regenerated digests
