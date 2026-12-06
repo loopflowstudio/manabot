@@ -403,7 +403,7 @@ fn cost_reduction_can_read_its_source_but_retained_cda_cannot() {
         }]));
     assert_eq!(
         misplaced_source_relations(&definition),
-        ["/statics/1/Continuous/modifications/0/SetBasePt/power/Property/of/Each/predicate/source_relation"]
+        ["/statics/1/Continuous/modifications/0/SetBasePt/power/Property/of/Each/clause/predicate/source_relation"]
     );
 }
 
