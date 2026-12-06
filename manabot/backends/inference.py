@@ -287,6 +287,9 @@ def load_evaluator(
         # Evaluators bind the one-row entry; no measurement yet favors
         # bucketed rows for batched evaluation off CUDA.
         layout = InferenceLayout.fastest(device, model.config.attention_on, rows=1)
+    # The model reports whether compilation took effect (MANABOT_TORCH_COMPILE=0
+    # turns a requested compile into an eager forward).
+    compiled = bool(getattr(model, "_compile_forward", False))
     execution = InferenceExecution(
         "mlx" if device == "mlx" else "torch", device, precision, layout, compiled
     )
