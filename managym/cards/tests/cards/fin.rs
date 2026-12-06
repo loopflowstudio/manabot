@@ -8926,6 +8926,24 @@ fn job_select_equipment_survives_its_hero_and_can_equip_another_creature() {
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
 }
 
+/// CR 702.182a: the Hero token enters as a plain 1/1 before the Equipment
+/// attaches, so Welcoming Vampire (power 2 or less) sees it and draws even
+/// though Warrior's Sword then makes the Hero 4/3.
+#[test]
+fn job_select_hero_enters_unmodified_for_entry_triggers() {
+    let mut s = five_color_setup(&["Welcoming Vampire", "Warrior's Sword", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Welcoming Vampire");
+    let before = hand(&s, 0).len();
+    enter_and_settle(&mut s, "Warrior's Sword");
+    let hero = s.battlefield_permanents_named(0, "Hero Token")[0];
+    assert_eq!(s.game().characteristics(hero).pt(), (4, 3));
+    assert_eq!(
+        hand(&s, 0).len(),
+        before + 1,
+        "Vampire drew for the 1/1 Hero"
+    );
+}
+
 /// CR 702.182a: the Equipment enters first, the Hero token is created
 /// unmodified (CR 111.4), and the attachment follows with no decision.
 /// Anointed Procession doubles the Hero (CR 614.1a); the Equipment attaches to
