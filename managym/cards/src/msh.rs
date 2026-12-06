@@ -1,12 +1,12 @@
 //! Marvel Super Heroes.
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, Except, LibraryEnd,
+        Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, Effect, EffectValue, Except, LibraryEnd,
         Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector,
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, WhenKicked,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost, CardDefinition,
         CardType, CardTypes, EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility,
         PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
     },
@@ -41,6 +41,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         wakandan_royal_guard(),
     ]
     .into_iter()
+    .chain(msh_01_cards())
     .chain(hero_mdfcs())
     .chain(counter_cards())
     .chain(teamwork_cards())
@@ -2302,4 +2303,731 @@ fn wakandan_royal_guard() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn msh_01_cards() -> Vec<CardDefinition> {
+    vec![
+        luke_cage_power_man(),
+        machinesmith_automaton(),
+        madame_hydra(),
+        okoye_dora_milaje_leader(),
+        panther_pounce(),
+        patriot_shield_wielder(),
+        project_deathlok_soldier(),
+        pym_particles(),
+        quake_agent_of_shield(),
+        shield_deployment_drone(),
+        shield_spy_kit(),
+        stark_industries_executive(),
+        stolen_stark_tech(),
+        super_suit(),
+        super_skrull(),
+        the_coming_of_galactus(),
+        the_sentry_golden_guardian(),
+        the_unbeatable_squirrel_girl(),
+        us_agent_john_walker(),
+        vibranium_energy_daggers(),
+        yellowjacket_heartless_marauder(),
+    ]
+}
+
+fn artifact() -> CardPredicate {
+    CardPredicate {
+        card_type: Some(CardType::Artifact),
+        ..Default::default()
+    }
+}
+
+fn legendary_creature(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    subtypes: &[&str],
+    pt: (i32, i32),
+    mut printed: PrintedCharacteristics,
+) -> CardDefinition {
+    printed.name = name.into();
+    printed.mana_cost = Some(ManaCost::parse(cost));
+    printed.types = CardTypes::new([CardType::Creature]);
+    printed.supertypes = vec!["Legendary".into()];
+    printed.subtypes = subtypes.iter().map(|s| s.to_string()).collect();
+    printed.power = Some(pt.0);
+    printed.toughness = Some(pt.1);
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed,
+        ..Default::default()
+    }
+}
+
+fn attacks_alone(subject: TriggerSubject) -> TriggerCondition {
+    TriggerCondition::Attacks {
+        subject,
+        per: Per::Object,
+        attackers: AttackSize::Alone,
+        attacked: Actor::AnyPlayer,
+        attacked_kind: Default::default(),
+        nth: None,
+    }
+}
+
+fn luke_cage_power_man() -> CardDefinition {
+    legendary_creature(
+        "msh.luke_cage_power_man",
+        "3b72c9e9-1cb2-4374-873a-53af293d86d0",
+        "Luke Cage, Power Man",
+        "{3}{W}",
+        &["Human", "Hero"],
+        (2, 5),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: attacks_alone(TriggerSubject::This),
+                intervening_if: None,
+                program: vec![
+                    Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(2, 0)),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                    ),
+                ]
+                .into(),
+            }],
+            text_box: "Unbreakable Skin — Whenever Luke Cage attacks alone, he gets +2/+0 and gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy him.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn machinesmith_automaton() -> CardDefinition {
+    CardDefinition {
+        key: "msh.machinesmith_automaton",
+        scryfall_id: "802e663e-9529-46da-8af4-eb9ca07971b1",
+        printed: PrintedCharacteristics {
+            name: "Machinesmith Automaton".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Robot".into(), "Villain".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::another_you_control(artifact()),
+                },
+                intervening_if: None,
+                program: vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )]
+                .into(),
+            }],
+            text_box: "Trample\nWhenever another artifact you control enters, put a +1/+1 counter on this creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn madame_hydra() -> CardDefinition {
+    legendary_creature(
+        "msh.madame_hydra",
+        "e94ccedb-1d27-4098-8823-d8d99b30387c",
+        "Madame Hydra",
+        "{2}{B}{R}",
+        &["Human", "Villain"],
+        (2, 3),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Casts {
+                    who: Actor::You,
+                    predicate: CardPredicate::subtype("Villain"),
+                    nth: None,
+                    targets: managym_state::ability::SpellTargetFilter::Any,
+                },
+                intervening_if: None,
+                program: vec![Effect::create_tokens("token.villain", 1)].into(),
+            }],
+            text_box: "Whenever you cast a Villain spell, create a 2/1 black Villain creature token with menace. (It can't be blocked except by two or more creatures.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn okoye_dora_milaje_leader() -> CardDefinition {
+    legendary_creature(
+        "msh.okoye_dora_milaje_leader",
+        "2c89acf5-20f0-4441-b96f-2c5cacd685fb",
+        "Okoye, Dora Milaje Leader",
+        "{3}{W}",
+        &["Human", "Warrior", "Hero"],
+        (3, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.soldier_1_1_w",
+                2,
+            )])],
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::you_control(CardPredicate {
+                    token: true,
+                    attacking: true,
+                    ..CardPredicate::creature()
+                }),
+                condition: None,
+                keywords: Keywords::of(&[Keyword::FirstStrike]),
+            })],
+            text_box: "When Okoye enters, create two 1/1 white Soldier creature tokens.\nAttacking creature tokens you control have first strike.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn panther_pounce() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    CardDefinition {
+        key: "msh.panther_pounce",
+        scryfall_id: "4122ae40-800d-4b6b-93c9-aa503c33f1a9",
+        printed: PrintedCharacteristics {
+            name: "Panther Pounce".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                on_target(
+                    TargetSpec::player(),
+                    vec![Effect::ForPlayer {
+                        player: PlayerSelector::Target(Box::new(TargetSpec::player())),
+                        effects: vec![Effect::create_tokens("token.clue", 1)],
+                    }],
+                ),
+                on_target(
+                    creature.clone(),
+                    vec![
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Target(creature.clone()),
+                            Modification::pump(1, 0),
+                        ),
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Target(creature.clone()),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                        ),
+                        Effect::untap(ObjectSelector::Target(creature)),
+                    ],
+                ),
+            ],
+            text_box: "Target player investigates. Target creature gets +1/+0 and gains flying until end of turn. Untap it. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn patriot_shield_wielder() -> CardDefinition {
+    let ally = TargetSpec::creature_you_control();
+    legendary_creature(
+        "msh.patriot_shield_wielder",
+        "1467d7c9-00d8-43f1-b4e7-a279d2b10503",
+        "Patriot, Shield Wielder",
+        "{1}{W}",
+        &["Human", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::another(ally.clone()),
+                    effects: vec![
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Target(ally.clone()),
+                            Modification::pump(2, 0),
+                        ),
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Target(ally),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+                        ),
+                    ],
+                }],
+                ..Default::default()
+            }],
+            text_box: "{2}, {T}: Another target creature you control gets +2/+0 and gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn project_deathlok_soldier() -> CardDefinition {
+    CardDefinition {
+        key: "msh.project_deathlok_soldier",
+        scryfall_id: "5c21a120-4ec7-46ec-974a-2204edb92abb",
+        printed: PrintedCharacteristics {
+            name: "Project Deathlok Soldier".into(),
+            mana_cost: Some(ManaCost::parse("{B}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Zombie".into(), "Soldier".into()],
+            power: Some(1),
+            toughness: Some(2),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{2}{B}"),
+                effects: vec![Effect::return_to_hand(ObjectSelector::This)],
+                ..Default::default()
+            }],
+            text_box: "{2}{B}: Return this card from your graveyard to your hand.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn pym_particles() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    CardDefinition {
+        key: "msh.pym_particles",
+        scryfall_id: "928dfa54-1ead-4eff-a538-36cb94f05b78",
+        printed: PrintedCharacteristics {
+            name: "Pym Particles".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![on_target(
+                creature.clone(),
+                vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::Target(creature.clone()),
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
+                    ),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::Target(creature),
+                        Modification::CantBeBlocked,
+                    ),
+                    Effect::draw_cards(1.into()),
+                ],
+            )],
+            text_box: "Target creature gains vigilance until end of turn and can't be blocked this turn.\nDraw a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn quake_agent_of_shield() -> CardDefinition {
+    let target = TargetSpec::permanent(CardPredicate {
+        any_of: vec![
+            CardPredicate::creature(),
+            CardPredicate {
+                card_type: Some(CardType::Land),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    legendary_creature(
+        "msh.quake_agent_of_shield",
+        "92dad216-ef8e-4af2-a3c6-1d215721c478",
+        "Quake, Agent of S.H.I.E.L.D.",
+        "{2}{W}",
+        &["Inhuman", "Spy", "Hero"],
+        (3, 3),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Casts {
+                    who: Actor::You,
+                    predicate: CardPredicate::noncreature(),
+                    nth: None,
+                    targets: managym_state::ability::SpellTargetFilter::Any,
+                },
+                intervening_if: None,
+                program: vec![on_target(
+                    target.clone(),
+                    vec![Effect::tap(ObjectSelector::Target(target))],
+                )]
+                .into(),
+            }],
+            text_box: "Seismic Takedown — Whenever you cast a noncreature spell, tap target creature or land.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn shield_deployment_drone() -> CardDefinition {
+    CardDefinition {
+        key: "msh.shield_deployment_drone",
+        scryfall_id: "c3d0f02f-dfaf-47b6-8053-514417f4dfe2",
+        printed: PrintedCharacteristics {
+            name: "S.H.I.E.L.D. Deployment Drone".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Robot".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.soldier_1_1_w",
+                1,
+            )])],
+            text_box: "Flying\nWhen this creature enters, create a 1/1 white Soldier creature token.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn equipment_card(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    equip: &str,
+    printed: PrintedCharacteristics,
+) -> CardDefinition {
+    let mut printed = printed;
+    printed.name = name.into();
+    printed.mana_cost = Some(ManaCost::parse(cost));
+    printed.types = CardTypes::new([CardType::Artifact]);
+    printed.subtypes = vec!["Equipment".into()];
+    printed.activated_abilities = vec![ActivatedAbilityDefinition::equip(ManaCost::parse(equip))];
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed,
+        ..Default::default()
+    }
+}
+
+fn shield_spy_kit() -> CardDefinition {
+    equipment_card(
+        "msh.shield_spy_kit",
+        "4938e23f-b5da-493b-9904-af61a3733ba0",
+        "S.H.I.E.L.D. Spy Kit",
+        "{W}",
+        "{1}",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::pump(1, 1)],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: attacks_alone(TriggerSubject::Attached),
+                intervening_if: None,
+                program: vec![
+                    Effect::untap(ObjectSelector::Triggering),
+                    Effect::Scry { count: 1 },
+                ]
+                .into(),
+            }],
+            text_box: "Equipped creature gets +1/+1.\nWhenever equipped creature attacks alone, untap it and scry 1. (Look at the top card of your library. You may put that card on the bottom.)\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn stark_industries_executive() -> CardDefinition {
+    CardDefinition {
+        key: "msh.stark_industries_executive",
+        scryfall_id: "709ffd07-706c-471f-b74d-4637afa11686",
+        printed: PrintedCharacteristics {
+            name: "Stark Industries Executive".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Advisor".into()],
+            power: Some(1),
+            toughness: Some(2),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::create_tokens("token.treasure", 1)],
+                ..Default::default()
+            }],
+            text_box: "{2}, {T}: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// "When this Equipment enters, attach it to target creature you control.
+/// [extra]" on a Flash Equipment.
+fn flash_attach_equipment(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    equip: &str,
+    pump: (i32, i32),
+    extra: impl FnOnce(ObjectSelector) -> Effect,
+    text_box: &str,
+) -> CardDefinition {
+    let creature = || ObjectSelector::Target(TargetSpec::creature_you_control());
+    let mut card = equipment_card(
+        key,
+        scryfall_id,
+        name,
+        cost,
+        equip,
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                },
+                program: vec![Effect::attach(creature()), extra(creature())].into(),
+            }],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::pump(pump.0, pump.1)],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    );
+    card.printed.keywords = Keywords::of(&[Keyword::Flash]);
+    card
+}
+
+fn stolen_stark_tech() -> CardDefinition {
+    flash_attach_equipment(
+        "msh.stolen_stark_tech",
+        "db4557ad-4141-4dae-870e-a587506f4914",
+        "Stolen Stark Tech",
+        "{1}{B}",
+        "{1}",
+        (1, 0),
+        |creature| {
+            Effect::until_end_of_turn(
+                creature,
+                Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+            )
+        },
+        "Flash\nWhen this Equipment enters, attach it to target creature you control. That creature gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)\nEquipped creature gets +1/+0.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+    )
+}
+
+fn super_suit() -> CardDefinition {
+    flash_attach_equipment(
+        "msh.super_suit",
+        "e87f3a26-c2e5-47c7-b19d-bc01cb794805",
+        "Super Suit",
+        "{1}{U}",
+        "{2}",
+        (1, 2),
+        Effect::untap,
+        "Flash\nWhen this Equipment enters, attach it to target creature you control. Untap that creature.\nEquipped creature gets +1/+2.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    )
+}
+
+fn super_skrull() -> CardDefinition {
+    let activated = |cost: &str, effects: Vec<Effect>| ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse(cost),
+        effects,
+        ..Default::default()
+    };
+    legendary_creature(
+        "msh.super_skrull",
+        "11fc8221-756a-4919-9272-38793e9c1ad9",
+        "Super-Skrull",
+        "{1}{B}{B}{B}",
+        &["Skrull", "Shapeshifter", "Villain"],
+        (4, 5),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            activated_abilities: vec![
+                activated("{2}{W}", vec![Effect::create_tokens("token.wall_0_4_defender", 1)]),
+                activated(
+                    "{3}{G}",
+                    vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::pump(4, 4),
+                    )],
+                ),
+                activated(
+                    "{4}{R}",
+                    vec![on_target(
+                        TargetSpec::creature(),
+                        vec![Effect::deal_damage(
+                            4,
+                            ObjectSelector::Target(TargetSpec::creature()),
+                        )],
+                    )],
+                ),
+                activated(
+                    "{5}{U}",
+                    vec![on_target(
+                        TargetSpec::player(),
+                        vec![Effect::ForPlayer {
+                            player: PlayerSelector::Target(Box::new(TargetSpec::player())),
+                            effects: vec![Effect::draw_cards(4.into())],
+                        }],
+                    )],
+                ),
+            ],
+            text_box: "Flying\n{2}{W}: Create a 0/4 colorless Wall creature token with defender.\n{3}{G}: Super-Skrull gets +4/+4 until end of turn.\n{4}{R}: Super-Skrull deals 4 damage to target creature.\n{5}{U}: Target player draws four cards.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_coming_of_galactus() -> CardDefinition {
+    let nonland = TargetSpec::permanent(CardPredicate::nonland());
+    let lose_two = || {
+        vec![Effect::LoseLife {
+            player: PlayerSelector::EachOpponent,
+            amount: 2.into(),
+        }]
+    };
+    CardDefinition {
+        key: "msh.the_coming_of_galactus",
+        scryfall_id: "04a38b92-619e-4fe8-b0cb-6fa31f0824ff",
+        printed: PrintedCharacteristics {
+            name: "The Coming of Galactus".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{B}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Saga".into()],
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    vec![up_to_one(
+                        nonland.clone(),
+                        vec![Effect::destroy(ObjectSelector::Target(nonland))],
+                    )],
+                ),
+                Ability::chapter(2, lose_two()),
+                Ability::chapter(3, lose_two()),
+                Ability::chapter(4, vec![Effect::create_tokens("token.galactus", 1)]),
+            ],
+            text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Destroy up to one target nonland permanent.\nII, III — Each opponent loses 2 life.\nIV — Create Galactus, a legendary 16/16 black Elder Alien creature token with flying, trample, and \"Whenever Galactus attacks, destroy target land.\"".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn the_sentry_golden_guardian() -> CardDefinition {
+    legendary_creature(
+        "msh.the_sentry_golden_guardian",
+        "3f56c0e7-5b07-48e3-b0ca-5d09ddc8de9a",
+        "The Sentry, Golden Guardian",
+        "{3}{W}",
+        &["Human", "Hero"],
+        (5, 5),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance, Keyword::Indestructible]),
+            abilities: vec![Ability::enters(vec![on_target(
+                TargetSpec::opponent(),
+                vec![Effect::ForPlayer {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+                    effects: vec![Effect::create_tokens("token.the_void", 1)],
+                }],
+            )])],
+            text_box: "Flying, vigilance, indestructible\nWhen The Sentry enters, target opponent creates The Void, a legendary 5/5 black Horror Villain creature token with flying, indestructible, and \"The Void attacks each combat if able.\"".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_unbeatable_squirrel_girl() -> CardDefinition {
+    let squirrels = ObjectSelector::each_you_control(CardPredicate::subtype("Squirrel")).count();
+    legendary_creature(
+        "msh.the_unbeatable_squirrel_girl",
+        "d8b94ebb-0b3a-4e68-8c0c-3a61ac32f3ef",
+        "The Unbeatable Squirrel Girl",
+        "{1}{G}{G}{G}",
+        &["Squirrel", "Human", "Hero"],
+        (4, 4),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::AnyOf(vec![
+                    TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::This,
+                    },
+                    TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                ]),
+                intervening_if: None,
+                program: vec![Effect::create_tokens("token.squirrel_1_1_g", 1)].into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{G}{G}{G}"),
+                effects: vec![Effect::create_tokens("token.squirrel_1_1_g", squirrels)],
+                ..Default::default()
+            }],
+            text_box: "Do You Like Squirrels? — Whenever The Unbeatable Squirrel Girl enters or attacks, create a 1/1 green Squirrel creature token.\nI LOVE Squirrels! — {1}{G}{G}{G}: Create X 1/1 green Squirrel creature tokens, where X is the number of Squirrels you control.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn us_agent_john_walker() -> CardDefinition {
+    legendary_creature(
+        "msh.us_agent_john_walker",
+        "35e11911-799c-4d82-9109-3ca27964bef0",
+        "U.S.Agent, John Walker",
+        "{3}{W/B}",
+        &["Human", "Soldier", "Hero"],
+        (3, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![
+                Effect::create_tokens("token.sturdy_shield", 1),
+                Effect::Attach {
+                    attachment: ObjectSelector::CreatedThisWay,
+                    what: ObjectSelector::This,
+                    optional: false,
+                },
+            ])],
+            text_box: "When U.S.Agent enters, create a colorless Equipment artifact token named Sturdy Shield with \"Equipped creature gets +1/+2\" and equip {2}. Attach it to U.S.Agent.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn vibranium_energy_daggers() -> CardDefinition {
+    equipment_card(
+        "msh.vibranium_energy_daggers",
+        "4fe5952d-f50f-443a-b960-657fc4bc1965",
+        "Vibranium Energy Daggers",
+        "{1}",
+        "{3}",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Indestructible]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::pump(2, 2)],
+            )],
+            text_box: "Indestructible (Effects that say \"destroy\" don't destroy this Equipment.)\nEquipped creature gets +2/+2.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn yellowjacket_heartless_marauder() -> CardDefinition {
+    legendary_creature(
+        "msh.yellowjacket_heartless_marauder",
+        "d8f91212-2ff5-4024-8f14-86bb5c4a9754",
+        "Yellowjacket, Heartless Marauder",
+        "{1}{B}",
+        &["Human", "Rogue", "Villain"],
+        (1, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::another_you_control(CardPredicate::subtype("Villain")),
+                },
+                intervening_if: None,
+                program: vec![
+                    Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 0)),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
+                    ),
+                ]
+                .into(),
+            }],
+            text_box: "Flying\nWhenever another Villain you control enters, Yellowjacket gets +1/+0 and gains lifelink until end of turn.".into(),
+            ..Default::default()
+        },
+    )
 }
