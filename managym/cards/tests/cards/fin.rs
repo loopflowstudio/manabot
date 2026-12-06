@@ -10413,6 +10413,34 @@ fn masamune_doubles_the_controllers_emblem_when_a_creature_dies() {
     assert_eq!(s.life(1), 18);
 }
 
+/// Once The Masamune loses all abilities (Layer 6), its doubling stops: the
+/// emblem triggers once.
+#[test]
+fn masamune_doubling_stops_when_the_bearer_loses_all_abilities() {
+    let mut s = five_color_setup(&[
+        "Sephiroth, Fabled SOLDIER",
+        "The Masamune",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let sephiroth = s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    let masamune = s.force_permanent_on_battlefield(0, "The Masamune");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut()
+        .transform_permanent(sephiroth, TransformCause::Instruction);
+    attach_masamune(&mut s, masamune, sephiroth);
+    let affected = s.game().affected_permanent(masamune).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::LoseAllAbilities,
+        EffectDuration::Indefinite,
+    );
+    bolt(&mut s, ogre);
+    assert_eq!(s.life(1), 19);
+}
+
 /// An unattached Masamune grants nothing: the emblem triggers once.
 #[test]
 fn unattached_masamune_does_not_double_the_emblem() {
