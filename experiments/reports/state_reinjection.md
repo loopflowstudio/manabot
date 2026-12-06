@@ -104,6 +104,41 @@ Review the GPU launch quote against the paid cap and use the owned
 - **2026-12-06:** `parent-u400@78801` reached `u332` cleanly (`exit 75` at the
   deadline, `~5.45 CU / ~$0.55`, 3/3 attempts used); raised `max_attempts=6` to
   resume the same run ID in place for the final 68 updates to `u400`.
+- **2026-12-06:** `parent-u400@78801` completed `400/400` updates on
+  `colab-g4-s8-fa92283a57e9` (`~6.94 CU / ~$0.69`, 4/6 attempts, commit
+  `9db0cf4f218f`). Completed Step 0 (128-root Parent Value Lens on M4 Max MLX
+  `bf16`, `$0.00`, `11m 10s`, `6.94 GiB` peak RSS, `0/2048` pilot and `0/4096`
+  scoring rollouts censored) before queueing Wave 1.
+
+## Step 0: Parent Value Lens (`parent-u400@78801`, u400 raw)
+
+Checkpoint SHA-256: `48047dc475a3b77a45d1ca598a2b7ccef1656f6c885e4ac504df2b494b6d747b` (`00000400-raw.safetensors`, MLX `bf16`, 128 held-out roots, 16 pilot + 16 + 16 independent `shuffle_libraries` scoring rollouts; `0` censored).
+
+| Slice | `n` | `gap_mse` | `gap_mse_se` | `gap_rmse_pp` | `irreducible_var` | `bias_pp` | `corr` | `miss20_pct` | `sign_flip_pct` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| overall | 128 | 0.0341 | 0.0051 | 18.5 | 0.0997 | -1.2 | 0.869 | 29.7 | 0.8 |
+| **contested (15–85%)** | 50 | **0.0324** | 0.0063 | **18.0** | 0.1981 | -3.8 | **0.603** | 38.0 | 0.0 |
+| **contested midgame (T2–7)** | 37 | **0.0305** | 0.0079 | **17.5** | 0.1935 | -6.6 | **0.685** | 32.4 | 0.0 |
+| **contested before late (T2–5)** | 23 | **0.0299** | 0.0090 | **17.3** | 0.2074 | -7.9 | **0.560** | 34.8 | 0.0 |
+| **contested late (T6+)** | 20 | **0.0297** | 0.0112 | **17.2** | 0.1918 | -4.9 | **0.667** | 30.0 | 0.0 |
+| T0–1 | 8 | 0.0654 | 0.0199 | 25.6 | 0.1704 | +17.1 | 0.527 | 75.0 | 0.0 |
+| T2–4 | 23 | 0.0417 | 0.0097 | 20.4 | 0.1669 | -2.8 | 0.689 | 43.5 | 0.0 |
+| T5–7 | 73 | 0.0315 | 0.0073 | 17.8 | 0.0799 | -2.7 | 0.899 | 24.7 | 1.4 |
+| T8+ | 24 | 0.0241 | 0.0100 | 15.5 | 0.0718 | -1.4 | 0.929 | 16.7 | 0.0 |
+| decile_0 | 13 | 0.0488 | 0.0157 | 22.1 | 0.1968 | +13.3 | 0.389 | 53.8 | 0.0 |
+| decile_1 | 13 | 0.0351 | 0.0097 | 18.7 | 0.1593 | -2.6 | 0.775 | 30.8 | 0.0 |
+| decile_2 | 13 | 0.0570 | 0.0140 | 23.9 | 0.1232 | -12.8 | 0.899 | 69.2 | 0.0 |
+| decile_3 | 13 | 0.0352 | 0.0166 | 18.8 | 0.1013 | -5.4 | 0.896 | 30.8 | 0.0 |
+| decile_4 | 13 | 0.0138 | 0.0058 | 11.7 | 0.1229 | +6.1 | 0.915 | 15.4 | 0.0 |
+| decile_5 | 13 | 0.0167 | 0.0116 | 12.9 | 0.1304 | +1.3 | 0.897 | 7.7 | 0.0 |
+| decile_6 | 13 | 0.0265 | 0.0105 | 16.3 | 0.0316 | +4.2 | 0.931 | 23.1 | 0.0 |
+| decile_7 | 13 | 0.0563 | 0.0305 | 23.7 | 0.0733 | -13.3 | 0.872 | 30.8 | 7.7 |
+| decile_8 | 12 | 0.0484 | 0.0212 | 22.0 | 0.0462 | -3.5 | 0.882 | 33.3 | 0.0 |
+| decile_9 | 12 | 0.0018 | 0.0011 | 4.3 | 0.0000 | +0.4 | 0.997 | 0.0 | 0.0 |
+| opponent hand 0–1 (T2–7) | 9 | 0.0355 | 0.0181 | 18.9 | 0.0933 | -5.8 | 0.895 | 22.2 | 0.0 |
+| behind board + ahead hand (T2–7) | 16 | 0.0393 | 0.0167 | 19.8 | 0.1138 | -3.0 | 0.785 | 31.2 | 0.0 |
+
+**Key Step 0 takeaway:** While the final decile (`decile_9`, already-decided end states) is nearly exact (`4.3 pp` RMSE, `r = 0.997`), the penultimate endgame deciles (`decile_7`: `23.7 pp`, `decile_8`: `22.0 pp`) and `contested late (T6+)` (`17.2 pp` RMSE, `r = 0.667`) still have substantial reducible error — essentially matching `contested midgame (T2–7)` (`17.5 pp`, `r = 0.685`) and `contested before late (T2–5)` (`17.3 pp`, `r = 0.560`). Both `late-restarts` and `midgame-restarts` enter Wave 1 with clear headroom.
 
 ## Local handoff smoke
 
