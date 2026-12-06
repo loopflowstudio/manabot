@@ -276,44 +276,58 @@ uv run python scripts/cards/coverage.py refresh \
 
 ## Scryfall printing check
 
-Compare non-fixture cards, tokens and meld results in the world catalog with
-their exact Scryfall printing IDs. Rebuild the native extension after changing
-definitions. [Extension rebuild instructions](../../../AGENTS.md#rust-commands-and-bindings)
+`managym/tests/fixtures/scryfall_cards.json` stores each non-fixture card,
+meld result, and printed token under its Scryfall printing ID. Each printing
+keeps its own faces, including transform and modal backs, Adventure, Omen,
+and Prepare insets, and double-faced tokens.
 
-Check selected keys live, with 0.1 s between requests:
+After changing the catalog, rebuild the native extension and refresh the
+snapshot. The default fetches printings from Scryfall in batches. Pass
+`--bulk .cache/scryfall/default-cards.jsonl.gz` to use a local Default Cards
+archive. If any catalog printing cannot be fetched, the script names it on
+stderr, exits 1, and leaves the existing snapshot untouched.
+[Extension rebuild instructions](../../../AGENTS.md#rust-commands-and-bindings) ·
+[Scryfall bulk downloads](https://scryfall.com/docs/api/bulk-data)
+
+```sh
+uv run python scripts/refresh_card_fixture.py
+```
+
+CI runs three offline checks from the repository root.
+
+```sh
+# Catalog printing IDs, face structure, names, type lines, mana costs, colors, P/T, loyalty and defense
+uv run --extra dev python -m pytest tests/infra/test_check_scryfall.py -q
+
+# Oracle text, keyword flags and the naming catalog
+(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 --test conformance_tests)
+
+# ID format and uniqueness, definition keys, reprints and booster pools
+(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog scryfall:: -- --test-threads 2)
+```
+
+`managym/tests/fixtures/scryfall_exceptions.json` pins verified Scryfall
+errors (or creator-set token overrides) by printing ID and field name. Check
+mismatches against the printed card or token and creating card's Oracle text
+and fix the definition first; add an exception only when Scryfall is
+demonstrably wrong, citing that evidence in `reason`. Each entry pins both
+values, and the checker fails if either changes, they agree, `reason` is
+blank, or the printing leaves the catalog.
+
+To check printing structure and fields against live or bulk data without
+refreshing the snapshot, run the drift check. Repeated `--key` and `--set`
+options select their union. Sets match catalog key prefixes, so `--set token`
+selects tokens. With no filter the check includes unkeyed meld results.
 
 ```sh
 uv run python managym/cards/tests/cards/check_scryfall.py \
-  --key tdm.disruptive_stormbrood --key msh.monica_rambeau \
-  --key fin.esper_origins --key token.jace
-```
-
-Check a set offline using the same Default Cards archive as
-`refresh_printings.py`. [Scryfall bulk downloads](https://scryfall.com/docs/api/bulk-data)
-
-```sh
+  --key tdm.disruptive_stormbrood --key token.jace
 uv run python managym/cards/tests/cards/check_scryfall.py \
   --bulk .cache/scryfall/default-cards.jsonl.gz --set tla
 ```
 
-Repeat `--key` and `--set` to check their union. Sets match the prefix before
-the dot, so `--set token` selects token printings. Omit both filters to check
-the whole catalog, including unkeyed meld results (reported by registry name).
-
-The check verifies the set for cards and the layout for each kind of printing.
-It pairs transform and modal backs, selects the Adventure, Omen or Prepare
-inset, and for double-faced tokens compares faces with the same CR 111.4 name.
-Unsupported multi-face layouts are reported. Each face comparison covers name,
-type line, mana symbols (including repeated pips and `{0}`), colors, power and
-toughness (including `*` and `N+*`), loyalty and defense.
-
-Each mismatch names the definition, face when applicable, field and both values.
-Unknown keys and sets, missing printings and fetch failures also count toward the final
-`checked <N> definitions, <M> problems` summary. Any problem gives exit status 1.
-
-CI checks printing IDs and set tables in the Rust catalog tests and compares
-card faces against the name-keyed fixture in `conformance_tests.rs`. The exact
-printing check is a maintenance command and also covers tokens and inset faces.
+The command reports the definition, face, field and values for mismatches.
+Any problem, including an unknown filter or missing printing, gives exit status 1.
 
 ## Booster collation
 
