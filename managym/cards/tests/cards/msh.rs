@@ -1647,3 +1647,148 @@ fn she_hulk_redirects_damage_dealt_to_a_creature_you_control() {
     assert_eq!(permanent(&s, she_hulk).damage, 3);
     assert_eq!(s.game().state.players[1].life, 17);
 }
+
+/// Each simple power-up pays its printed cost less the mana cost on the turn
+/// the creature entered, and puts its counters on it.
+#[test]
+fn simple_power_ups_put_their_counters_and_keywords() {
+    use crate::support::{game::enter_battlefield, play::activate};
+    use managym::state::{card::Keyword, permanent::CounterKind};
+    // (card, pool after the entry-turn discount, +1/+1 counters)
+    let table = [
+        ("Serpent Specialist", "3", 2),
+        ("Aerial Doombot", "5", 3),
+        ("Hercules, Prince of Power", "2", 1),
+        ("Pet Avengers", "3", 1),
+    ];
+    for (name, pool, counters) in table {
+        let mut s = five_color_unfunded_setup(&[name]);
+        let id = enter_battlefield(&mut s, name);
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, id, 0);
+        settle(&mut s);
+        assert_eq!(counter_count(&s, id, CounterKind::PlusOnePlusOne), counters, "{name}");
+    }
+    let mut s = five_color_unfunded_setup(&["Hercules, Prince of Power"]);
+    let hercules = enter_battlefield(&mut s, "Hercules, Prince of Power");
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, hercules, 0);
+    settle(&mut s);
+    let keywords = crate::support::inspect::keywords(&s, hercules);
+    for keyword in [Keyword::Vigilance, Keyword::Indestructible, Keyword::Haste] {
+        assert!(keywords.has(keyword), "{keyword:?}");
+    }
+}
+
+/// Bold Biochemist's power-up draws two, and Human Torch pings the opponent
+/// once per draw while another Hero is in play.
+#[test]
+fn human_torch_pings_per_draw_with_another_hero() {
+    use crate::support::{game::enter_battlefield, play::activate};
+    let mut s = five_color_unfunded_setup(&[
+        "Human Torch, Johnny Storm",
+        "Brave Brawler",
+        "Bold Biochemist",
+    ]);
+    enter_battlefield(&mut s, "Human Torch, Johnny Storm");
+    let alone = enter_battlefield(&mut s, "Bold Biochemist");
+    s.set_player_mana_pool(0, "4");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, alone, 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, 20, "no other Hero, no damage");
+
+    enter_battlefield(&mut s, "Brave Brawler");
+    let drawer = enter_battlefield(&mut s, "Bold Biochemist");
+    s.set_player_mana_pool(0, "4");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, drawer, 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, 18, "one ping per drawn card");
+}
+
+/// Viv Vision draws on attacking only at power four or more; Stature is
+/// unblockable at power one or less only.
+#[test]
+fn viv_vision_draws_at_power_four_and_stature_evades_at_power_one() {
+    use crate::support::{
+        cards::blocks_against,
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::hand,
+        play::attack_with,
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    for (counters, draws) in [(0, 0), (2, 1)] {
+        let mut s = five_color_setup(&["Viv Vision, Teen Synthezoid"]);
+        let viv = s.force_permanent_on_battlefield(0, "Viv Vision, Teen Synthezoid");
+        set_counters(&mut s, viv, CounterKind::PlusOnePlusOne, counters);
+        clear_summoning_sickness(&mut s, viv);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let before = hand(&s, 0).len();
+        attack_with(&mut s, viv);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + draws, "{counters} counters");
+    }
+    for (counters, blockable) in [(0, false), (1, true)] {
+        let mut s = five_color_setup(&["Stature, Size Shifter", "Gray Ogre"]);
+        let stature = s.force_permanent_on_battlefield(0, "Stature, Size Shifter");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        set_counters(&mut s, stature, CounterKind::PlusOnePlusOne, counters);
+        let asked = blocks_against(&mut s, stature);
+        assert_eq!(asked.iter().any(|(_, offered)| !offered.is_empty()), blockable, "{counters} counters");
+    }
+}
+
+/// Ninja of the Hand makes each opponent discard; Unliving Legionnaire
+/// returns a creature card from its controller's graveyard; She-Hulk, Jade
+/// Defender destroys an artifact. Each also grows by its counters.
+#[test]
+fn ninja_legionnaire_and_jade_defender_power_ups_resolve() {
+    use crate::support::{
+        game::{enter_battlefield, plant_in_graveyard},
+        inspect::hand,
+        play::activate,
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    let mut s = five_color_unfunded_setup(&["Ninja of the Hand", "Gray Ogre"]);
+    let ninja = enter_battlefield(&mut s, "Ninja of the Hand");
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let before = hand(&s, 1).len();
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, ninja, 0);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before - 1);
+    assert_eq!(counter_count(&s, ninja, CounterKind::PlusOnePlusOne), 1);
+
+    let mut s = five_color_unfunded_setup(&["Unliving Legionnaire", "Gray Ogre"]);
+    let legionnaire = enter_battlefield(&mut s, "Unliving Legionnaire");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let hand_before = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "3BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, legionnaire, 0);
+    for _ in 0..20 {
+        if s.choose_target(Target::GraveyardCard(ogre)) {
+            break;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    assert_eq!(counter_count(&s, legionnaire, CounterKind::PlusOnePlusOne), 2);
+
+    let mut s = five_color_unfunded_setup(&["She-Hulk, Jade Defender", "Glider Staff"]);
+    let she_hulk = enter_battlefield(&mut s, "She-Hulk, Jade Defender");
+    let staff = s.force_permanent_on_battlefield(1, "Glider Staff");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "GGGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, she_hulk, 0);
+    settle_targeting_creature(&mut s, staff);
+    assert!(gone(&s, staff));
+    assert_eq!(counter_count(&s, she_hulk, CounterKind::PlusOnePlusOne), 1);
+}
