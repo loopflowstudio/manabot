@@ -193,15 +193,19 @@ with serve(port=0) as academy:
 Failures raise `AcademyLaunchError` with a `code`. See
 [Launch from Python](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#launch-from-python).
 
-Use `managym.format.Limited()` with `pools=` / `pool=` for a known pool.
-`Limited.of_boosters(["fra"])` includes all 285 main-set cards and 10 Special
-Guests. Likewise, pass `["fdn"]` for Foundations and its Special Guests, or
-`["tla"]` for Avatar and its TLE Source Material cards.
-Use `Limited(cards)` with a verified card list for sets without a booster
+Use `managym.format.Limited()` with `pools=` / `pool=` for a known pool, and
+`managym.format.BoosterCollation.of_set(set_code, arena=...)` to open seeded
+paper or Arena booster packs (`open_packs`) and sealed pools (`open_sealed`).
+For collated sets (`fdn`, `tla`, `fra`, `vow`, `hob`, `fin`),
+`Limited.of_boosters` reads booster membership from the set's collation:
+`["fra"]` includes all 285 main-set cards and 10 Special Guests, `["fdn"]`
+includes Foundations and its Special Guests, `["tla"]` includes Avatar and its
+TLE Source Material cards, and `["hob"]` includes all 193 Hobbit Play Booster
+cards. Use `Limited(cards)` with a verified card list for sets without a booster
 index. `Constructed.of_sets(["tla"])` uses supported TLA printings with
 Constructed copy and sideboard limits.
-The [deck-building guide](../docs/deck-building.md) shows how to check a named
-deck and compute legal picks for a batch.
+The [deck-building guide](../docs/deck-building.md) shows how to open packs,
+check a named deck, and compute legal picks for a batch.
 
 [Engine development principles](PRINCIPLES.md) records the lessons from
 Allies–Lessons, Elemental and TLA: shared rule ownership, preserved choices and
@@ -226,9 +230,10 @@ are in the [README](../README.md#contracts-the-code-enforces).
    reads the definitions and printing indexes through that provider.
    **`src/cards/`** also holds rules fixtures, authored setups, pool support and
    learning tokens
-5. **`src/format/`**: Format construction rules and card selection;
-   `mod.rs` owns the card axis and shared rule, `limited.rs` provides `CardPool`,
-   `Limited` and `LimitedBuild`, and `constructed.rs` provides `Constructed`
+5. **`src/format/`**: Format construction rules, card selection, and pack
+   collation; `mod.rs` owns the card axis and shared rule, `limited.rs`
+   provides `CardPool`, `Limited` and `LimitedBuild`, `constructed.rs` provides
+   `Constructed`, and `collation.rs` provides `BoosterCollation`
 6. **`src/infra/`**: Logging and profiler infrastructure
 7. **`src/extension.rs`** (root `Cargo.toml`): the `managym` crate (`cdylib` +
    `rlib`), binaries, examples and integration tests that re-export `managym-engine`

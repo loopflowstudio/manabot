@@ -255,7 +255,7 @@ fn wolf_cove_villager() -> CardDefinition {
             subtypes: vec!["Human".into(), "Peasant".into()],
             power: Some(2),
             toughness: Some(2),
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },

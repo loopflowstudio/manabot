@@ -220,7 +220,7 @@ fn valakut_the_molten_pinnacle() -> CardDefinition {
         printed: PrintedCharacteristics {
             name: "Valakut, the Molten Pinnacle".into(),
             types: CardTypes::new([CardType::Land]),
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             mana_abilities: vec![ManaAbility {
                 mana: Mana::parse("R"),
             }],
