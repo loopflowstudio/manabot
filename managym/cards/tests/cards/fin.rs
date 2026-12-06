@@ -9105,6 +9105,21 @@ fn coral_sword_attaches_on_entry_and_grants_first_strike() {
     assert!(c.keywords.has(Keyword::FirstStrike));
 }
 
+/// If Coral Sword leaves before its enters trigger resolves, the attach does
+/// nothing but the creature still gains first strike (CR 608.2c).
+#[test]
+fn coral_sword_leaving_before_trigger_resolves_still_grants_first_strike() {
+    let mut s = five_color_setup(&["Coral Sword", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let sword = crate::support::play::enter_until_target(&mut s, "Coral Sword");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::move_and_settle(&mut s, sword, ZoneType::Graveyard);
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!(c.pt(), (2, 2));
+    assert!(c.keywords.has(Keyword::FirstStrike));
+}
+
 /// Ultima Weapon's equipped creature gets +7/+7 and destroys an opponent's
 /// creature whenever it attacks.
 #[test]
