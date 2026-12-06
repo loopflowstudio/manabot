@@ -3923,3 +3923,47 @@ fn infusion_spells_efflorescence_follow_foolish_fate_withering_curse() {
     assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 1);
     assert_eq!(pt(&s, bear), (4, 4)); // 2/2 + 4 counters - 2/2 from earlier curse1!
 }
+
+#[test]
+fn repartee_triggers_only_when_spell_targets_a_creature() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{counters_of, keywords},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = response_priority_setup(&[
+        "Stirring Hopesinger",
+        "Lecturing Scornmage",
+        "Melancholic Poet",
+        "Inkshape Demonstrator",
+        "Runeclaw Bear",
+        "Lightning Bolt",
+    ]);
+    let hope = s.force_permanent_on_battlefield(0, "Stirring Hopesinger");
+    let scorn = s.force_permanent_on_battlefield(0, "Lecturing Scornmage");
+    let _poet = s.force_permanent_on_battlefield(0, "Melancholic Poet");
+    let demo = s.force_permanent_on_battlefield(0, "Inkshape Demonstrator");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+
+    // A spell aimed at a player is not Repartee.
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, scorn, CounterKind::PlusOnePlusOne), 0);
+
+    // A spell aimed at any creature, even an opponent's, is.
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    settle(&mut s);
+    // Hopesinger and Scornmage each end with one counter, Hopesinger's hits both.
+    assert_eq!(counters_of(&s, scorn, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(counters_of(&s, hope, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(pt(&s, demo), (5, 5)); // Hopesinger counter plus its own +1/+0
+    s.assert_life(0, 21);
+    s.assert_life(1, 20 - 3 - 1);
+    let _ = keywords(&s, demo);
+}
