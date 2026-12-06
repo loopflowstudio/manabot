@@ -82,6 +82,35 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "Scope::OpponentsControl", None),
     (Variant, "Scope::YouOwnOpponentsControl", None),
     (Variant, "Scope::YouControlOpponentsOwn", None),
+    // Static and entry scopes now express controller and owner with Whose.
+    (Variant, "StaticScope::All", None),
+    (Structure, "/StaticScope::All", None),
+    (Variant, "StaticScope::Other", None),
+    (Structure, "/StaticScope::Other", None),
+    (Variant, "StaticScope::YouControl", None),
+    (Structure, "/StaticScope::YouControl", None),
+    (Variant, "StaticScope::OtherYouControl", None),
+    (Structure, "/StaticScope::OtherYouControl", None),
+    (Variant, "StaticScope::OpponentsControl", None),
+    (Structure, "/StaticScope::OpponentsControl", None),
+    (Variant, "EntryScope::OtherYouControl", None),
+    (Structure, "/EntryScope::OtherYouControl", None),
+    (Variant, "EntryCopyScope::OtherYouControl", None),
+    (Structure, "/EntryCopyScope::OtherYouControl", None),
+    // Each old spending variant supplied only part of a live predicate.
+    (Variant, "SpendPredicate::CastSubtype", None),
+    (Structure, "/SpendPredicate::CastSubtype", None),
+    (Variant, "SpendPredicate::ActivateSubtype", None),
+    (Structure, "/SpendPredicate::ActivateSubtype", None),
+    (Variant, "SpendPredicate::CastCreatureSubtype", None),
+    (Structure, "/SpendPredicate::CastCreatureSubtype", None),
+    (Variant, "SpendPredicate::CastSpell", None),
+    (Structure, "/SpendPredicate::CastSpell", None),
+    (Variant, "SpendPredicate::ActivateCreatureSubtype", None),
+    (Structure, "/SpendPredicate::ActivateCreatureSubtype", None),
+    (Variant, "SpendPredicate::ActivateCardType", None),
+    (Structure, "/SpendPredicate::ActivateCardType", None),
+    (Variant, "SpendPredicate::ActivateEquip", None),
     // Target clauses now serialize their domains and restrictions separately.
     (Variant, "TargetSpec::Ability", None),
     (Structure, "/TargetSpec::Ability", None),
@@ -437,11 +466,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "value", None),
     (Variant, "EffectValue::Half", None),
     (Structure, "/EffectValue::Half", None),
-    (
-        Variant,
-        "ReplacementEffect::EntersAsCopyOfThis",
-        Some("EntryCopyScope::OtherYouControl"),
-    ),
+    (Variant, "ReplacementEffect::EntersAsCopyOfThis", None),
     (Structure, "/ReplacementEffect::EntersAsCopyOfThis", None),
     (Variant, "SpellTargetFilter::TargetsThis", None),
     (
@@ -1457,6 +1482,25 @@ mod tests {
                     || retired.contains(&(kind_id, name)),
                 "unclassified legacy token: {kind:?} {name}"
             );
+        }
+    }
+
+    #[test]
+    fn retired_creature_subtype_predicates_keep_both_checkpoint_keys() {
+        let records = record_renames();
+        for (kind, name) in [
+            (Variant, "SpendPredicate::ActivateCreatureSubtype"),
+            (Structure, "/SpendPredicate::ActivateCreatureSubtype"),
+            (Variant, "SpendPredicate::CastCreatureSubtype"),
+            (Structure, "/SpendPredicate::CastCreatureSubtype"),
+        ] {
+            assert!(!PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(name))));
+            assert!(token_renames().any(|entry| entry == (kind, name, None)));
+            assert!(records.contains(&(
+                "token",
+                format!("execution/{}/{name}", kind as u16),
+                None
+            )));
         }
     }
 

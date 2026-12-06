@@ -218,7 +218,9 @@ are in the [README](../README.md#contracts-the-code-enforces).
 2. **`src/flow/`**: Game progression (turns, priority, combat)
 3. **`state/`**: the `managym-state` crate — rules vocabulary, game-state
    types (cards, zones, mana, effects) and `CardSets`, re-exported here as `managym::state`;
-   **`src/state/`** adds players, decks and the canonical match-state hash
+   **`src/state/`** adds players, decks and the canonical match-state hash.
+   The hash contract versions serialized rules values, including active
+   scopes and mana spending predicates.
 4. **`cards/`** holds first-printing set files in `src/<set>.rs`. Crates under
    `sets/` compile them in place, individually or in alphabetical groups.
    `managym-cards` collects the sets, tokens and emblems into its link-time
