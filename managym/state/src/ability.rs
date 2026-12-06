@@ -2243,6 +2243,12 @@ pub enum ObjectSelector {
     /// order ("an Equipment attached to that creature", CR 301.5). Phased-out
     /// attachments are treated as though they do not exist (CR 702.26b).
     AttachedTo(Box<ObjectSelector>),
+    /// Equipment from `equipment` that can legally attach to at least one
+    /// creature in `hosts` as this instruction resolves (CR 301.5c).
+    CanEquip {
+        equipment: Box<ObjectSelector>,
+        hosts: Box<ObjectSelector>,
+    },
     /// The token this resolution created last ("that token").
     CreatedThisWay,
     /// The Army the scope's latest `Effect::Amass` chose ("the amassed
@@ -2492,6 +2498,9 @@ impl ObjectSelector {
             Self::Target(spec) | Self::Targets(spec) | Self::TargetAndSameName(spec) => Some(spec),
             Self::TargetPlayersZone { spec, .. } => Some(spec),
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.target_spec(),
+            Self::CanEquip { equipment, hosts } => {
+                equipment.target_spec().or_else(|| hosts.target_spec())
+            }
             Self::Each {
                 of: Scope::TargetPlayerControls,
                 ..
@@ -4016,6 +4025,9 @@ impl ObjectSelector {
             Self::Zone(_) => Needs::default(),
             Self::Matching { of, predicate } => of.needs().union(Needs::predicate(predicate)),
             Self::AttachedTo(of) => of.needs(),
+            Self::CanEquip { equipment, hosts } => {
+                Needs::FRAME.union(equipment.needs()).union(hosts.needs())
+            }
             Self::ZoneMatching {
                 except, predicate, ..
             } => {
@@ -4084,6 +4096,7 @@ impl ObjectSelector {
             Self::Selected => read == ContextRead::Selected,
             Self::Paid(_) => read == ContextRead::PaidCost,
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads(read),
+            Self::CanEquip { equipment, hosts } => equipment.reads(read) || hosts.reads(read),
             Self::LibraryTop(count) => count.reads(read),
             Self::Each {
                 except,

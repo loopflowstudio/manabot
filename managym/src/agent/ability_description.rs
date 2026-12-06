@@ -1657,6 +1657,11 @@ fn describe_selector(
             "the permanents attached to {}",
             describe_selector(triggering, of, false)
         ),
+        ObjectSelector::CanEquip { equipment, hosts } => format!(
+            "Equipment among {} that can attach to {}",
+            describe_selector(triggering, equipment, true),
+            describe_selector(triggering, hosts, true),
+        ),
         ObjectSelector::CreatedThisWay => "that token".into(),
         ObjectSelector::Amassed => "the amassed Army".into(),
         ObjectSelector::LibraryExceptBottom => "all but the bottom card of your library".into(),

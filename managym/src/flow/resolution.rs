@@ -4650,6 +4650,20 @@ impl Game {
                 .flat_map(|host| self.attachments(host))
                 .filter_map(|id| self.permanent_object(id))
                 .collect(),
+            ObjectSelector::CanEquip { equipment, hosts } => {
+                let hosts = self.selected_permanents(hosts, frame);
+                self.selected_permanents(equipment, frame)
+                    .into_iter()
+                    .filter(|&equipment| {
+                        !self.is_phased_out(equipment)
+                            && self.layer_view(equipment).has_subtype("Equipment")
+                            && hosts
+                                .iter()
+                                .any(|&host| self.can_attach_to(equipment, host))
+                    })
+                    .filter_map(|id| self.permanent_object(id))
+                    .collect()
+            }
             ObjectSelector::Amassed => frame
                 .amassed
                 .filter(|object| self.lookup_current_permanent(*object).is_ok())
@@ -4850,7 +4864,11 @@ impl Game {
     }
 
     /// The battlefield permanents a selector names.
-    fn selected_permanents(&self, what: &ObjectSelector, frame: &EffectFrame) -> Vec<PermanentId> {
+    pub(super) fn selected_permanents(
+        &self,
+        what: &ObjectSelector,
+        frame: &EffectFrame,
+    ) -> Vec<PermanentId> {
         self.select(what, frame)
             .into_iter()
             .filter_map(|object| self.lookup_current_permanent(object).ok())
@@ -4944,6 +4962,18 @@ impl Game {
             .and_then(|source| self.lookup_current_permanent(source).ok())
     }
 
+    pub(super) fn can_attach_to(&self, attachment: PermanentId, host: PermanentId) -> bool {
+        attachment != host
+            && !self.is_phased_out(attachment)
+            && !self.is_phased_out(host)
+            && {
+                let view = self.layer_view(attachment);
+                !view.has_subtype("Equipment")
+                    || (!view.is_creature() && self.layer_view(host).is_creature())
+            }
+            && !self.protected_from_permanent(host, attachment)
+    }
+
     /// Returns true when the attachment changes hosts. An attachment already
     /// on this host keeps its timestamp (CR 701.3b).
     pub(crate) fn attach_permanent_to(
@@ -4957,9 +4987,8 @@ impl Game {
         let Some(object) = self.permanent_object(host) else {
             return false;
         };
-        if attachment == host
-            || current.attached_to == Some(AttachmentTarget::Permanent(object))
-            || self.protected_from_permanent(host, attachment)
+        if current.attached_to == Some(AttachmentTarget::Permanent(object))
+            || !self.can_attach_to(attachment, host)
         {
             return false;
         }

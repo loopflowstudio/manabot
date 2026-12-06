@@ -1774,10 +1774,29 @@ impl Game {
                 .filter_map(|object| self.state.permanent_of(object))
                 .collect();
         }
+        let attachments = match (effect.as_ref(), asker) {
+            (
+                Effect::Attach {
+                    attachment,
+                    what: ObjectSelector::Chosen { .. },
+                    ..
+                },
+                Asker::Frame(frame),
+            ) if !matches!(attachment, ObjectSelector::Chosen { .. }) => {
+                Some(self.selected_permanents(attachment, frame))
+            }
+            _ => None,
+        };
         self.battlefield_permanents(*player)
             .into_iter()
             .filter(|id| self.permanent_matches_predicate(*id, predicate, asker))
             .filter(|id| !excluded.contains(id))
+            .filter(|&host| {
+                attachments.as_ref().is_none_or(|ids| {
+                    ids.iter()
+                        .any(|&attachment| self.can_attach_to(attachment, host))
+                })
+            })
             .collect()
     }
 

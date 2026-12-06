@@ -4293,9 +4293,18 @@ fn call_the_mountain_chocobo_fetches_a_mountain_and_makes_a_landfall_bird() {
 
 #[test]
 fn gilgamesh_puts_equipment_from_the_top_six_and_may_attach_one_to_a_samurai() {
-    use crate::support::play::select_card;
+    use crate::support::{game::until_end_of_turn, play::select_card};
+    use managym::state::{
+        card::{CardType, SourceQuality, StaticAbility},
+        effect::Modification,
+    };
 
-    let mut s = five_color_setup(&["Gilgamesh, Master-at-Arms", "Fireshrieker", "Genji Glove"]);
+    let mut s = five_color_setup(&[
+        "Gilgamesh, Master-at-Arms",
+        "Fireshrieker",
+        "Genji Glove",
+        "Yuriko, Blade of the Mighty",
+    ]);
     let top = pin_top(
         &mut s,
         &[
@@ -4324,13 +4333,37 @@ fn gilgamesh_puts_equipment_from_the_top_six_and_may_attach_one_to_a_samurai() {
         );
     }
     // The reflexive trigger chooses one of the arrivals and a Samurai.
+    let gilgamesh = permanent_of(&s, gilgamesh).unwrap();
+    let mut protected = s.clone();
+    until_end_of_turn(
+        &mut protected,
+        gilgamesh,
+        Modification::GrantStatic(Box::new(StaticAbility::Protection(
+            SourceQuality::CardType(CardType::Artifact),
+        ))),
+    );
+    let mut no_legal_host = protected.clone();
+    resolve_top(&mut no_legal_host);
+    assert_ne!(
+        no_legal_host.action_space().kind,
+        ActionSpaceKind::LookAndSelect
+    );
+    assert_eq!(permanent(&no_legal_host, glove).attached_to, None);
+
+    let yuriko = protected.force_permanent_on_battlefield(0, "Yuriko, Blade of the Mighty");
+    crate::support::play::pass_until(&mut protected, ActionSpaceKind::LookAndSelect);
+    select_card(&mut protected, card_of(&s, glove));
+    let yuriko_object = card_of(&protected, yuriko);
+    assert_eq!(offered_cards(&protected), vec![yuriko_object]);
+    select_card(&mut protected, yuriko_object);
+    assert!(attached_to(&protected, glove, yuriko));
+
     crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let offered = offered_cards(&s);
     assert_eq!(offered.len(), 2);
     let glove_card = card_of(&s, glove);
     select_card(&mut s, glove_card);
     settle(&mut s);
-    let gilgamesh = permanent_of(&s, gilgamesh).unwrap();
     assert!(attached_to(&s, glove, gilgamesh));
     assert_eq!(permanent(&s, shrieker).attached_to, None);
 

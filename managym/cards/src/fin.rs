@@ -2708,7 +2708,10 @@ fn gilgamesh_master_at_arms() -> CardDefinition {
     let text_box = "Whenever Gilgamesh enters or attacks, look at the top six cards of your library. You may put any number of Equipment cards from among them onto the battlefield. Put the rest on the bottom of your library in a random order. When you put one or more Equipment onto the battlefield this way, you may attach one of them to a Samurai you control.";
     let equipment = CardPredicate::subtype("Equipment");
     let rest = Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom);
-    let samurai = || ObjectSelector::each_you_control(CardPredicate::subtype("Samurai"));
+    let samurai = CardPredicate {
+        card_type: Some(CardType::Creature),
+        ..CardPredicate::subtype("Samurai")
+    };
     let armory = || {
         vec![Effect::select_cards(
             ObjectSelector::LibraryTop(Box::new(6.into())),
@@ -2725,28 +2728,25 @@ fn gilgamesh_master_at_arms() -> CardDefinition {
                         Effect::Remember {
                             what: ObjectSelector::Moved,
                         },
-                        // With no Samurai to attach to, "one of them" is
-                        // never chosen.
                         Effect::WhenYouDo {
                             x: None,
-                            program: vec![Effect::If {
-                                condition: Condition::at_least(samurai().count(), 1),
-                                then: vec![Effect::select_cards(
-                                    ObjectSelector::Remembered,
-                                    equipment.clone(),
-                                    0,
-                                    1.into(),
-                                    vec![Effect::Attach {
-                                        attachment: ObjectSelector::Selected,
-                                        what: ObjectSelector::chosen(CardPredicate::subtype(
-                                            "Samurai",
-                                        )),
-                                        optional: false,
-                                    }],
-                                    vec![],
-                                )],
-                                otherwise: vec![],
-                            }]
+                            program: vec![Effect::select_cards(
+                                ObjectSelector::CanEquip {
+                                    equipment: Box::new(ObjectSelector::Remembered),
+                                    hosts: Box::new(ObjectSelector::each_you_control(
+                                        samurai.clone(),
+                                    )),
+                                },
+                                CardPredicate::default(),
+                                0,
+                                1.into(),
+                                vec![Effect::Attach {
+                                    attachment: ObjectSelector::Selected,
+                                    what: ObjectSelector::chosen(samurai.clone()),
+                                    optional: false,
+                                }],
+                                vec![],
+                            )]
                             .into(),
                         },
                     ],
