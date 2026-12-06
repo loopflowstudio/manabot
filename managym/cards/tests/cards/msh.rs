@@ -1587,6 +1587,25 @@ fn hulk(s: &mut crate::support::game::Scenario) -> managym::state::game_object::
     hulk
 }
 
+/// A modal double-faced card transforms through its own ability because the
+/// other face is a permanent (CR 712.11a).
+#[test]
+fn bruce_banner_transforms_into_the_incredible_hulk() {
+    use crate::support::{game::clear_summoning_sickness, play::activate};
+    let mut s = five_color_unfunded_setup(&["Bruce Banner"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let bruce = s.force_permanent_on_battlefield(0, "Bruce Banner");
+    clear_summoning_sickness(&mut s, bruce);
+    s.set_player_mana_pool(0, "2RRGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, bruce, 1);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state[card_of(&s, bruce)].name,
+        "The Incredible Hulk"
+    );
+}
+
 /// Enrage always adds a counter; only an attacking Hulk untaps and earns an
 /// additional combat phase.
 #[test]
