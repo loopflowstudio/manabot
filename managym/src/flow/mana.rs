@@ -4443,7 +4443,16 @@ impl Game {
             .is_some_and(|(_, payment, _)| payment.waterbends())
             && self.state.suspended_decision.is_none()
         {
-            path.iter().find(|step| !matches!(step, PaymentStep::Spend))
+            // Mana abilities are activated before a tap pays (CR 601.2g-h),
+            // wherever the witness names them.
+            path.iter()
+                .find(|step| {
+                    matches!(
+                        step,
+                        PaymentStep::Fixed(_) | PaymentStep::Activate(..) | PaymentStep::Output(_)
+                    )
+                })
+                .or_else(|| path.iter().find(|step| !matches!(step, PaymentStep::Spend)))
         } else {
             path.first()
         };

@@ -19198,3 +19198,43 @@ fn iroh_combines_only_equal_flashback_casts() {
     assert_eq!(offers(rats), [(4, 4)]);
     assert_eq!(offers(inspiration), [(4, 7), (5, 3)]);
 }
+
+/// Waterbend {8} with exactly four lands and four tappable permanents: mana
+/// abilities come first (CR 601.2g), then each tap that is offered pays.
+#[test]
+fn aang_waterbend_eight_from_four_lands_and_four_taps_pays_every_offered_way() {
+    use managym::state::player::ManaPayment;
+    for payment in [ManaPayment::Auto, ManaPayment::default()] {
+        for last in [false, true] {
+            let mut s = five_color_unfunded_setup(&[
+                "Aang, Swift Savior",
+                "Waterbending Scroll",
+                "Omashu City",
+                "Gray Ogre",
+            ]);
+            // Lands and tappers alternate in battlefield order, so a payment
+            // witness read in that order names a tap before its last land.
+            for name in ["Plains", "Island", "Waterbending Scroll", "Omashu City"] {
+                s.force_permanent_on_battlefield(0, name);
+            }
+            let aang = s.force_permanent_on_battlefield(0, "Aang, Swift Savior");
+            for name in ["Forest", "Gray Ogre", "Gray Ogre"] {
+                s.force_permanent_on_battlefield(0, name);
+            }
+            s.game_mut().mana_payment = [payment; 2];
+            activate(&mut s, aang, 0);
+            for _ in 0..40 {
+                if s.action_space().kind == ActionSpaceKind::Priority {
+                    break;
+                }
+                let count = s.action_space().actions.len();
+                s.step_action(if last { count - 1 } else { 0 });
+            }
+            assert_eq!(
+                top_activation(&s).source_object,
+                s.game().state.permanents[aang].as_ref().unwrap().object,
+                "{payment:?}, last {last}"
+            );
+        }
+    }
+}

@@ -321,6 +321,12 @@ impl Projection<'_> {
                         (DiscardCause::Cost(_), FrameCompletion::CostStep { payment, .. }) => {
                             self.game.payment_source_object(&payment.operation)
                         }
+                        (DiscardCause::Cost(_), FrameCompletion::Paid { payment, .. }) => {
+                            self.game.payment_source_object(&payment.operation)
+                        }
+                        (DiscardCause::Cost(_), FrameCompletion::Activated { ability, .. }) => {
+                            Some(ability.source_object)
+                        }
                         _ => source,
                     };
                     terms.push(EventWord::Discard.word());
