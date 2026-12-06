@@ -985,13 +985,12 @@ def test_prepare_spell_identity_does_not_imply_mana_was_spent_to_cast() -> None:
         ("Forest",) * 3 + ("Mountain",) * 3 + ("Codie, Ravenous Codex",),
     )
     _choose(env, "Cast C1 (Konstrari Improviser)")
-    _choose(env, "Choose {G} for {R/G}")
     _choose(env, "Tap for mana P1 (Forest)")
     _choose(env, "Tap for mana P2 (Forest)")
     _choose(env, "Pass priority")
     _choose(env, "Pass priority")
     _choose(env, "Cast C1 (Soul Tether)")
-    _choose(env, "Choose {G} for {R/G}")
+    _choose(env, "Pay the offered cost")
     _choose(env, "Pass priority")
     _choose(env, "Pass priority")
     text = capture_text_decision(env).text
@@ -3654,7 +3653,6 @@ def test_restored_retarget_assignment_binds_viewer_frames(
         opponent=("Wind Drake",),
     )
     _choose(copy_env, "(Teach by Example)")
-    _choose(copy_env, "Choose {U} for {U/R}")
     while not copy_env.is_game_over():
         actions = capture_text_decision(copy_env).actions
         if any("(Biogenic Upgrade)" in a.description for a in actions):
@@ -3962,7 +3960,7 @@ def test_retarget_keep_binds_same_name_permanents(tmp_path: Path) -> None:
         opponent=("Wind Drake",),
     )
     _choose(root, "(Teach by Example)")
-    _choose(root, "Choose {U} for {U/R}")
+    _choose(root, "Pay the offered cost")
     for _ in range(2):
         _choose(root, "Pass priority")
     _choose(root, "(Lightning Bolt)")
@@ -4131,7 +4129,7 @@ def test_retarget_copy_names_a_countered_original() -> None:
     env.scenario_force_card_in_hand(1, "Counterspell")
     env.scenario_refresh()
     _choose(env, "(Teach by Example)")
-    _choose(env, "Choose {U} for {U/R}")
+    _choose(env, "Pay the offered cost")
     for _ in range(2):
         _choose(env, "Pass priority")
     _choose(env, "(Lightning Bolt)")

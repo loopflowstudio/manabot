@@ -31,6 +31,11 @@ impl HelpedCost {
         self.cost = self.cost.less_pip(color);
         self.permissions.waterbend = self.permissions.waterbend.min(self.cost.generic());
     }
+
+    fn pay_tap(&mut self, payment: TapPayment) {
+        self.cost = payment.remaining(&self.cost);
+        self.permissions.waterbend = self.permissions.waterbend.min(self.cost.generic());
+    }
 }
 
 #[derive(Clone)]
@@ -633,7 +638,7 @@ impl CoupledSearch<'_, '_> {
                 };
                 game.tap_permanent(permanent, false);
                 helped.permissions = helped.permissions.after_tap(payment);
-                helped.pay_pip(payment.color);
+                helped.pay_tap(payment);
             }
             PaymentCandidate::DelveExile(object) => {
                 let Some(Obligation::Helped(helped)) = obligations.to_mut().first_mut() else {

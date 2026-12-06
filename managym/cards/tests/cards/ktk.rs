@@ -3,7 +3,7 @@
 use crate::support::{
     game::five_color_setup,
     inspect::top_spell,
-    play::{cast, choose_mode, settle, spend_colorless, tapped_dual_land_pays_either_color},
+    play::{cast, settle, spend_colorless, spend_named, tapped_dual_land_pays_either_color},
 };
 use managym::agent::action::ActionSpaceKind;
 
@@ -12,7 +12,7 @@ fn prowess_resolves_above_the_noncreature_spell() {
     let mut s = five_color_setup(&["Monastery Swiftspear", "Abandon Attachments"]);
     let swift = s.force_permanent_on_battlefield(0, "Monastery Swiftspear");
     cast(&mut s, "Abandon Attachments");
-    choose_mode(&mut s, 0); // {U} for {U/R}
+    spend_named(&mut s, |label| label.starts_with("Spend {U}"));
     spend_colorless(&mut s);
     assert_eq!(top_spell(&s).spent.amounts(), [0, 1, 0, 0, 0, 1]);
     s.pass_priority();

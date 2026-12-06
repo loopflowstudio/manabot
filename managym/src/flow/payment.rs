@@ -459,22 +459,50 @@ impl CostPermissionContext {
     }
 }
 
-/// What one direct tap of an artifact or creature pays of a mana cost: one
-/// pip of `color`, or {1} for `Color::Generic`, under `toward` (convoke,
-/// improvise or waterbend), which the receipt keeps.
+/// What one direct tap pays of a mana cost. The receipt keeps the reason.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct TapPayment {
     pub toward: Toward,
-    pub color: Color,
+    #[serde(flatten)]
+    pub pip: TapPip,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(untagged)]
+pub enum TapPip {
+    Fixed { color: Color },
+    Hybrid { hybrid: [Color; 2] },
 }
 
 impl TapPayment {
+    pub(crate) fn fixed(toward: Toward, color: Color) -> Self {
+        Self {
+            toward,
+            pip: TapPip::Fixed { color },
+        }
+    }
+
+    pub(crate) fn remaining(self, cost: &ManaCost) -> ManaCost {
+        match self.pip {
+            TapPip::Fixed { color } => cost.less_pip(color),
+            TapPip::Hybrid { hybrid } => cost.less_hybrid_pip(hybrid),
+        }
+    }
+
     /// The `ChooseMode` code naming this payment in a tap-pays choice, the
     /// same in every decision: 0-4 one {W}/{U}/{B}/{R}/{G} pip by convoke,
-    /// 5 {1} by convoke, 6 {1} by improvise, 7 {1} of the waterbend part.
+    /// 5 {1} by convoke, 6 {1} by improvise, 7 {1} of the waterbend part,
+    /// then the unordered pair of colors for a hybrid pip by convoke.
     /// Only feasible payments are offered, so a choice's modes are sparse.
     pub fn mode(self) -> usize {
-        match (self.toward, self.color) {
+        let color = match self.pip {
+            TapPip::Fixed { color } => color,
+            TapPip::Hybrid { hybrid: [a, b] } => {
+                let (a, b) = (a.min(b) as usize, a.max(b) as usize);
+                return 8 + b * (b + 1) / 2 + a;
+            }
+        };
+        match (self.toward, color) {
             (Toward::Convoke, Color::Generic) => 5,
             (Toward::Convoke, color) => {
                 debug_assert!((color as usize) < 5, "convoke pays a colored pip or {{1}}");
@@ -665,6 +693,13 @@ impl<A> Payment<A> {
         self.begin_costs();
         let (cost, _, receipt) = self.mana_step();
         pay_pip_with(cost, receipt, object, how, toward, color);
+    }
+
+    fn help_tap_paid(&mut self, object: ObjectId, paid: TapPayment) {
+        self.begin_costs();
+        let (cost, _, receipt) = self.mana_step();
+        *cost = paid.remaining(cost);
+        receipt.contribute(object, How::Tapped, paid.toward);
     }
 
     /// A convoke, improvise or waterbend tap or a delved card has paid
@@ -2720,7 +2755,7 @@ impl Game {
         self.tap_permanent(tapped, false);
         payment.begin_costs();
         match options[..] {
-            [paid] => payment.help_paid(object, How::Tapped, paid.toward, paid.color),
+            [paid] => payment.help_tap_paid(object, paid),
             _ => {
                 payment.owed.insert(
                     0,
@@ -2751,7 +2786,7 @@ impl Game {
             .find(|paid| paid.mode() == mode)
             .ok_or_else(|| AgentError("not something this tap can pay".into()))?;
         payment.owed.remove(0);
-        payment.help_paid(tapped, How::Tapped, paid.toward, paid.color);
+        payment.help_tap_paid(tapped, paid);
         self.advance_payment(player, payment)
     }
 
@@ -2779,7 +2814,8 @@ impl Game {
             ));
         };
         self.tap_permanent(tapped, false);
-        pay_pip_with(cost, receipt, object, How::Tapped, paid.toward, paid.color);
+        *cost = paid.remaining(cost);
+        receipt.contribute(object, How::Tapped, paid.toward);
         Ok(())
     }
 }
