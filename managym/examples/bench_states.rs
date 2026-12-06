@@ -2881,7 +2881,7 @@ fn run(
             continue;
         }
         if (layer == "step:damage" && checkpoint != "damage")
-            || (layer == "step:resolve" && checkpoint != "resolution")
+            || (layer == "step:resolve" && !matches!(checkpoint, "resolution" | "before-expiry"))
             || (layer == "step:land" && !recipe.state.starts_with("kuruk-waterbend"))
         {
             continue;

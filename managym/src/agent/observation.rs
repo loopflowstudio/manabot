@@ -295,6 +295,9 @@ pub struct CastPermissionData {
     /// "Pay life equal to its mana value rather than pay its mana cost."
     #[serde(default)]
     pub pay_life: bool,
+    /// Ends as the permitted player's next end step begins.
+    #[serde(default)]
+    pub until_your_next_end_step: bool,
     /// What must hold for the player to use it ("you control a Wizard").
     #[serde(default)]
     pub condition: Option<String>,
@@ -2592,6 +2595,7 @@ impl Observation {
             | GameEvent::LastCounterRemoved { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
+            | GameEvent::CoinFlipped { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::BlocksAssigned(_)
@@ -3452,11 +3456,6 @@ pub(crate) fn visit_visible_cards(
                     from: Some(SelectionDomain::Zone(source)),
                     ..
                 } => game.selection_zone_objects(source.owner, source.zone),
-                Decision::SelectCards {
-                    pool,
-                    from: Some(SelectionDomain::LibraryTop(_)),
-                    ..
-                } => pool.clone(),
                 decision @ Decision::DiscardFromRevealedHand { .. } => {
                     game.revealed_hand_objects(decision)
                 }

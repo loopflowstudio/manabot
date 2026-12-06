@@ -348,6 +348,9 @@ impl Serialize for CastPermissionJson<'_> {
         if value.through_next_turn {
             map.serialize_entry("through_next_turn", &true)?;
         }
+        if value.until_your_next_end_step {
+            map.serialize_entry("until_your_next_end_step", &true)?;
+        }
         if value.waterbend {
             map.serialize_entry("waterbend", &true)?;
         }

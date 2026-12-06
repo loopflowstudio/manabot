@@ -1,8 +1,9 @@
-//! Final Fantasy: Vivi's power-sized mana combinations, Y'shtola's extra end
-//! steps beside Genji Glove's extra combats, Balthier and Fran's crewed
-//! Vehicles, Cargo Ship and Freya's restricted mana, and A Realm Reborn's
-//! granted taps beside Blitzball's legendary-combat condition, each at size.
-use super::{actions, combat, hob::distinct_cards, settle, Recipe, Seat};
+//! Final Fantasy boards and the game decisions each recipe measures.
+use super::{
+    actions, advance_to, combat, follow,
+    hob::{distinct_cards, vanilla_creatures},
+    settle, Recipe, Seat,
+};
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind},
@@ -11,12 +12,16 @@ use managym::{
     flow::turn::StepKind,
     state::{
         game_object::{AttachmentTarget, PlayerId},
-        mana::Mana,
+        mana::{Color, Mana},
         permanent::CounterKind,
     },
 };
 
 pub(super) const STATES: &[(&str, &str)] = &[
+    ("choco-bird-flock-and-memories-pool", "N attacking Birds including Choco look at N lands and spells; Memories Returning alternates picks from five revealed cards on the same board"),
+    ("zodiark-large-board-half-sacrifice", "Zodiark enters facing another Zodiark with N distinct non-Gods per seat; both choose half before the sacrifice"),
+    ("garnet-saga-subset-selection", "Garnet attacks beside N distinguishable Sagas with lore; choose through the last counter removal"),
+    ("opera-love-song-exile-grants-and-end-steps", "Opera Love Songs grant N distinct artifacts until the next end step beside Y'shtola and N untapped Mountains"),
     ("vivi-high-power-payment", "Vivi Ornitier with N +1/+1 counters beside N Islands and Mountains and a mixed hand; X = N combinations of {U} and {R}"),
     ("yshtola-end-steps-and-genji-combats", "Y'shtola Rhul, a Genji Glove-equipped attacker and N Dragoon's Wyverns; double-strike attack, then the end-step blink target among N + 2 creatures"),
     ("balthier-fran-vehicles-and-crew", "Balthier and Fran beside N Cargo Ships and N Gray Ogres; crew payment, then an attack of every crewed Vehicle"),
@@ -33,6 +38,47 @@ const HAND: [&str; 4] = ["Lightning Bolt", "Gray Ogre", "Iron Giant", "Syncopate
 pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
     let seat = &mut seats[0];
     match name {
+        "choco-bird-flock-and-memories-pool" => {
+            assert!(size >= 4, "both nested choices need a mixed pool");
+            seat.add("Choco, Seeker of Paradise", 1);
+            seat.cycle(&["token.bird_soldier_4_4_w_flying"], size - 1);
+            seat.add("Island", 4);
+            seat.hand.push("Memories Returning".into());
+            let lands = distinct_cards(size.div_ceil(2), |c| c.types.is_land());
+            let spells = distinct_cards(size.div_ceil(2), |c| c.types.is_instant());
+            seat.library_top = lands
+                .into_iter()
+                .zip(spells)
+                .flat_map(|(land, spell)| [land, spell])
+                .take(size)
+                .collect();
+        }
+        "zodiark-large-board-half-sacrifice" => {
+            let creatures = vanilla_creatures(size);
+            seat.battlefield = creatures.clone();
+            seat.add("Swamp", 5);
+            seat.hand.push("Zodiark, Umbral God".into());
+            seats[1].battlefield = creatures;
+            seats[1].add("Zodiark, Umbral God", 1);
+        }
+        "garnet-saga-subset-selection" => {
+            seat.add("Garnet, Princess of Alexandria", 1);
+            seat.add("Leaves from the Vine", size);
+        }
+        "opera-love-song-exile-grants-and-end-steps" => {
+            assert!(size >= 4 && size % 2 == 0, "each Song exiles two cards");
+            seat.add("Y'shtola Rhul", 1);
+            seat.add("Mountain", size);
+            seat.hand = vec!["Opera Love Song".into(); size / 2];
+            seat.library_top = distinct_cards(size, |c| {
+                c.types.is_artifact()
+                    && c.mana_cost.as_ref().is_some_and(|cost| {
+                        (1..=3).contains(&cost.mana_value)
+                            && cost.cost[Color::Generic as usize] == cost.mana_value
+                            && cost.x == 0
+                    })
+            });
+        }
         "vivi-high-power-payment" => {
             seat.add("Vivi Ornitier", 1);
             seat.cycle(&["Island", "Mountain"], size);
@@ -97,6 +143,20 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             .collect()
     };
     match recipe.state.as_str() {
+        "garnet-saga-subset-selection" => {
+            for (i, saga) in named("Leaves from the Vine").into_iter().enumerate() {
+                let permanent = game.state.permanents[saga].as_mut().unwrap();
+                permanent.change_counters(CounterKind::Lore, 1);
+                // Differentiate copies without reaching their final chapter.
+                permanent.change_counters(CounterKind::PlusOnePlusOne, i as i32);
+            }
+        }
+        "opera-love-song-exile-grants-and-end-steps" => {
+            // Pay for the Songs from the pool, leaving the lands for the exiled spells.
+            game.state.players[0]
+                .mana_pool
+                .add(&Mana::parse(&"R".repeat(recipe.size)), None);
+        }
         "vivi-high-power-payment" => {
             let vivi = named("Vivi Ornitier")[0];
             game.state.permanents[vivi]
@@ -127,6 +187,139 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
 pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
     let size = recipe.size;
     match recipe.state.as_str() {
+        "choco-bird-flock-and-memories-pool" => {
+            let mut attack = combat(root, false).unwrap();
+            for _ in 1..size {
+                let next = super::first_action(&mut attack, "attack").unwrap();
+                attack.step(next as i64).unwrap();
+            }
+            let mut look = advance_to(
+                follow(&attack, &[("attack", 0)]),
+                ActionSpaceKind::LookAndSelect,
+            );
+            assert_eq!(look.action_count().unwrap(), size + 1);
+            let decline = actions(&mut look)
+                .iter()
+                .position(|a| matches!(a, Action::Decline { .. }))
+                .unwrap();
+            let mut lands = look.fork().unwrap();
+            lands.step(decline as i64).unwrap();
+            assert_eq!(lands.action_count().unwrap(), size.div_ceil(2) + 1);
+
+            let memories = advance_to(follow(root, &[("cast", 0)]), ActionSpaceKind::LookAndSelect);
+            let opponent = follow(&memories, &[("choice", 0)]);
+            assert_eq!(memories.action_count().unwrap(), 5);
+            assert_eq!(opponent.current_agent_index(), Some(1));
+            assert_eq!(opponent.action_count().unwrap(), 4);
+            vec![
+                ("last-attacker".into(), attack),
+                ("private-look".into(), look),
+                ("land-picks".into(), lands),
+                ("revealed-pick".into(), memories),
+                ("opponent-pick".into(), opponent),
+            ]
+        }
+        "zodiark-large-board-half-sacrifice" => {
+            let active = advance_to(follow(root, &[("cast", 0)]), ActionSpaceKind::LookAndSelect);
+            assert_eq!(active.action_count().unwrap(), size);
+            let mut opponent = active.fork().unwrap();
+            for _ in 0..size / 2 {
+                pick_first_card(&mut opponent);
+            }
+            assert_eq!(opponent.current_agent_index(), Some(1));
+            assert_eq!(opponent.action_count().unwrap(), size);
+            let mut last = opponent.fork().unwrap();
+            for _ in 1..size / 2 {
+                pick_first_card(&mut last);
+            }
+            vec![
+                ("active-sacrifice".into(), active),
+                ("opponent-sacrifice".into(), opponent),
+                ("commit-sacrifices".into(), last),
+            ]
+        }
+        "garnet-saga-subset-selection" => {
+            let attack = combat(root, false).unwrap();
+            let select = advance_to(
+                follow(&attack, &[("attack", 0)]),
+                ActionSpaceKind::LookAndSelect,
+            );
+            assert_eq!(select.action_count().unwrap(), size + 1);
+            let mut last = select.fork().unwrap();
+            for _ in 1..size {
+                pick_first_card(&mut last);
+            }
+            assert_eq!(last.action_count().unwrap(), 2);
+            vec![
+                ("saga-selection".into(), select),
+                ("remove-lore".into(), last),
+            ]
+        }
+        "opera-love-song-exile-grants-and-end-steps" => {
+            let mut env = root.fork().unwrap();
+            for _ in 0..size / 2 {
+                let offered = actions(&mut env);
+                let game = env.fixture_game_mut();
+                let song = offered
+                    .iter()
+                    .position(|action| {
+                        matches!(action, Action::CastSpell { object, .. }
+                        if game.state[*object].name == "Opera Love Song")
+                    })
+                    .expect("another Opera Love Song in hand");
+                env.step(song as i64).unwrap();
+                env = settle(env);
+            }
+            let mut main = until(&env, |env| {
+                env.fixture_game_mut().state.turn.current_step_kind() == StepKind::PostcombatMain
+                    && env.current_agent_index() == Some(0)
+            });
+            assert_eq!(
+                main.fixture_game_mut().state.cast_permissions.grants.len(),
+                size
+            );
+            assert_eq!(
+                actions(&mut main)
+                    .iter()
+                    .filter(|a| matches!(a, Action::CastSpell { .. }))
+                    .count(),
+                size
+            );
+            let game = main.fixture_game_mut();
+            let untapped = game
+                .state
+                .permanents
+                .iter()
+                .flatten()
+                .filter(|p| {
+                    p.controller == PlayerId(0)
+                        && !p.tapped
+                        && game.state[p.object].name == "Mountain"
+                })
+                .count();
+            assert_eq!(
+                untapped, size,
+                "Mountains available to pay for the exiled cards"
+            );
+
+            let before_end = follow(&main, &[("resolve", 0)]);
+            let mut end = follow(&before_end, &[("resolve", 0)]);
+            assert_eq!(
+                end.fixture_game_mut().state.turn.current_step_kind(),
+                StepKind::End
+            );
+            assert!(end
+                .fixture_game_mut()
+                .state
+                .cast_permissions
+                .grants
+                .is_empty());
+            vec![
+                ("postcombat-grants".into(), main),
+                ("before-expiry".into(), before_end),
+                ("expired".into(), end),
+            ]
+        }
         "vivi-high-power-payment" => {
             let combination = activate(root, "Vivi Ornitier", 0);
             assert!(combination.action_count().unwrap() > 1);
@@ -180,6 +373,14 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
         }
         _ => unreachable!(),
     }
+}
+
+fn pick_first_card(env: &mut Env) {
+    let index = actions(env)
+        .iter()
+        .position(|a| matches!(a, Action::SelectCard { .. }))
+        .unwrap();
+    env.step(index as i64).unwrap();
 }
 
 /// The offer activating ability `ability` of a permanent named `name`.
