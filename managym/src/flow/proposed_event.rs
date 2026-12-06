@@ -2747,8 +2747,8 @@ impl Game {
             out.extend(matching_sources(
                 sources(),
                 move |source, controller, effect| {
-                    matches!(effect, ReplacementEffect::ExileIfWouldDie { controlled_by, predicate, .. }
-                    if controlled_by.includes(controller, permanent.controller)
+                    matches!(effect, ReplacementEffect::ExileIfWouldDie { whose, predicate, .. }
+                    if whose.matches(controller, permanent.controller, || Some(self.state[object].owner))
                         && self.permanent_matches_predicate(id, predicate, Asker::Source(source)))
                 },
             ));
@@ -3010,10 +3010,10 @@ impl Game {
             } => self
                 .matching_replacements(None, |source, source_controller, effect| {
                     matches!(effect, ReplacementEffect::ConniveInstead {
-                        controlled_by,
+                        whose,
                         predicate,
                         ..
-                    } if controlled_by.includes(source_controller, *controller)
+                    } if whose.matches(source_controller, *controller, || self.object_owner(*conniver))
                         && self.recorded_object_matches_predicate(
                             *conniver,
                             predicate,
@@ -4514,8 +4514,9 @@ mod tests {
     fn meld_and_replacement_choices_share_apnap_order() {
         use super::{Actor, Decision, EntryFace, ReplacementEffect};
         use crate::{
-            cards::content_pack::default_content_pack, flow::decision::EffectFrame,
-            state::predicate::CardPredicate,
+            cards::content_pack::default_content_pack,
+            flow::decision::EffectFrame,
+            state::{ability::Whose, predicate::CardPredicate},
         };
 
         const FIRST: &str = "Vanille, Cheerful l'Cie";
@@ -4566,7 +4567,7 @@ mod tests {
         let creature = game.permanent_object(ogre).unwrap();
         game.state[creature].replacement_effects = vec![
             ReplacementEffect::ExileIfWouldDie {
-                controlled_by: Actor::You,
+                whose: Whose::controlled_by(Actor::You),
                 predicate: CardPredicate::creature(),
                 then: Vec::new(),
                 linked: false,
@@ -4924,7 +4925,7 @@ mod tests {
     #[test]
     fn sacrifice_delve_checks_each_permanent_against_the_functioning_sources() {
         use crate::state::{
-            ability::Actor,
+            ability::{Actor, Whose},
             card::{GraveyardMover, Redirect, ReplacementEffect},
             effect::{Affected, EffectDuration, Modification},
             predicate::CardPredicate,
@@ -4940,7 +4941,7 @@ mod tests {
             .unwrap();
         let object = game.permanent_object(source).unwrap();
         game.state[object].replacement_effects = vec![ReplacementEffect::ExileIfWouldDie {
-            controlled_by: Actor::Opponent,
+            whose: Whose::controlled_by(Actor::Opponent),
             predicate: CardPredicate::creature(),
             then: Vec::new(),
             linked: false,
@@ -4972,10 +4973,90 @@ mod tests {
     }
 
     #[test]
+    fn creature_replacements_distinguish_owner_and_controller_even_after_departure() {
+        use super::{CardPredicate, ReplacementEffect};
+        use crate::state::ability::{
+            Actor::{AnyPlayer, Opponent, You},
+            Whose,
+        };
+
+        let (mut game, ogre) = game_with_ogre();
+        let owner = PlayerId(0);
+        let controller = PlayerId(1);
+        game.commit_control_change(ogre, controller, None, None);
+        let target = game.permanent_object(ogre).unwrap();
+        let watcher = game
+            .scenario_force_battlefield(owner, "Mountain", true)
+            .unwrap();
+        let source = game.permanent_object(watcher).unwrap();
+        let connive = ProposedEvent::Connive {
+            conniver: target,
+            controller,
+        };
+        for (owned_by, controlled_by, applies) in [
+            (AnyPlayer, AnyPlayer, true),
+            (You, AnyPlayer, true),
+            (Opponent, AnyPlayer, false),
+            (AnyPlayer, Opponent, true),
+            (AnyPlayer, You, false),
+            (You, Opponent, true),
+            (Opponent, Opponent, false),
+            (You, You, false),
+        ] {
+            let whose = Whose {
+                owned_by,
+                controlled_by,
+            };
+            let mut branch = game.clone();
+            branch.state[source].replacement_effects = vec![
+                ReplacementEffect::ExileIfWouldDie {
+                    whose,
+                    predicate: CardPredicate::creature(),
+                    then: vec![],
+                    linked: false,
+                    gain_life: 0,
+                },
+                ReplacementEffect::ConniveInstead {
+                    whose,
+                    predicate: CardPredicate::creature(),
+                    effects: vec![],
+                },
+            ];
+            let expected = usize::from(applies);
+            assert_eq!(
+                branch.collect_replacements(&connive, None).len(),
+                expected,
+                "live conniver with {whose:?}"
+            );
+
+            let batch =
+                branch.event_batch(EventBinding::Deaths, [ProposedEvent::Destroy { target }]);
+            let results = branch.complete_immediate_batch(batch);
+            let arrival = results[0].arrivals().next().unwrap();
+            let destination = if applies {
+                ZoneType::Exile
+            } else {
+                ZoneType::Graveyard
+            };
+            assert_eq!(
+                branch.state.zones.zone_of(arrival),
+                Some(destination),
+                "{whose:?}"
+            );
+
+            assert_eq!(
+                branch.collect_replacements(&connive, None).len(),
+                expected,
+                "departed conniver with {whose:?}"
+            );
+        }
+    }
+
+    #[test]
     fn death_to_exile_effects_and_finality_share_replacement_pipeline() {
         use super::{BatchProgress, Decision};
         use crate::state::{
-            ability::Actor,
+            ability::{Actor, Whose},
             card::ReplacementEffect,
             effect::{Affected, EffectDuration, Modification},
             predicate::CardPredicate,
@@ -5022,7 +5103,7 @@ mod tests {
             .unwrap();
         let watcher_object = game.permanent_object(watcher).unwrap();
         game.state[watcher_object].replacement_effects = vec![ReplacementEffect::ExileIfWouldDie {
-            controlled_by: Actor::Opponent,
+            whose: Whose::controlled_by(Actor::Opponent),
             predicate: CardPredicate::creature(),
             then: Vec::new(),
             linked: false,

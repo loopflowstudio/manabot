@@ -2344,7 +2344,7 @@ fn garruk_veiled_butcher() -> CardDefinition {
             subtypes: vec!["Garruk".into()],
             loyalty: Some(5),
             replacement_effects: vec![ReplacementEffect::ExileIfWouldDie {
-                controlled_by: Actor::Opponent,
+                whose: Whose::controlled_by(Actor::Opponent),
                 predicate: CardPredicate::creature(),
                 then: Vec::new(),
                 linked: false,

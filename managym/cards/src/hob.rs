@@ -9,7 +9,7 @@ use managym_state::{
         DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, LibraryEnd,
         LinkedExile, Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per,
         PlayerSelector, TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition,
-        TriggerSubject, TurnStep,
+        TriggerSubject, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -3790,7 +3790,7 @@ fn head_of_the_hunt() -> CardDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Flash]),
             replacement_effects: vec![ReplacementEffect::ExileIfWouldDie {
-                controlled_by: Actor::Opponent,
+                whose: Whose::controlled_by(Actor::Opponent),
                 predicate: CardPredicate::creature(),
                 then: vec![Effect::create_tokens("token.wolf_2_2_g", 1)],
                 linked: false,
