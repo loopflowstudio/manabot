@@ -26,7 +26,7 @@ from typing import Annotated, Any, Literal, Protocol
 from urllib.parse import quote
 from uuid import uuid4
 
-from etude.records import Clock
+from etude.records import Clock, RunRecord
 from etude.train.records import Time
 from etude.train.state import RestoredState, SavedState, read_state
 from etude.train.tracking import TrainingRun
@@ -1374,7 +1374,7 @@ def self_play(
     runtime.admit_execution(settings.device)
     if updates < 1:
         raise ValueError("updates must be positive")
-    declaration = run.files.run_file()
+    declaration = RunRecord.read(run.files.root)
     address = declaration.id if declaration is not None else None
     admission = training_admission(record_directory(run.out, address))
     saved = read_state(run.out / "state")

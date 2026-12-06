@@ -50,6 +50,7 @@ from manabot.training.panels import ML, PERF
 from manabot.training.state.game_errors import GameErrorPolicy
 
 SEED = 68101
+COOLDOWN_SEED = 68102
 STAGE1_UPDATES = 1_000
 COOLDOWN_UPDATES = 200
 CHECKPOINT_EVERY = 200
@@ -214,41 +215,42 @@ def train(config: Config) -> None:
 
 def training_jobs(
     revision: str | None = None,
-    stage: Literal["train", "evaluate"] = "train",
+    stage: Literal["train", "cooldown", "evaluate"] = "train",
 ) -> list[TrainingJob[Config]]:
     if stage == "evaluate":
         return []
     inputs = tuple(joint.corpus_input(pop) for pop in joint.POPULATIONS)
     jobs: list[TrainingJob[Config]] = []
-    for name, learning in ARMS.items():
-        cfg = Config(
-            updates=STAGE1_UPDATES,
-            checkpoint_every=CHECKPOINT_EVERY,
-            learning=learning,
-        )
-        jobs.append(
-            TrainingJob(
-                name=name,
-                train=train,
-                config=cfg,
-                smoke=tla_trophy.smoke_config(
-                    Config, learning=learning, use_pretrained=False
-                ),
-                seeds=(SEED,),
-                inputs=inputs,
-                environment=tuple(
-                    Variable(name=key, value=str(cfg.threads))
-                    for key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
-                ),
-                repo=str(joint.ROOT),
-                revision=revision,
-                setup=machine_setup(" --extra artifacts"),
-                extras=("artifacts",),
-                max_hours=16,
-                max_usd=Decimal("3.50"),
-                max_attempts=6,
+    if stage == "train":
+        for name, learning in ARMS.items():
+            cfg = Config(
+                updates=STAGE1_UPDATES,
+                checkpoint_every=CHECKPOINT_EVERY,
+                learning=learning,
             )
-        )
+            jobs.append(
+                TrainingJob(
+                    name=name,
+                    train=train,
+                    config=cfg,
+                    smoke=tla_trophy.smoke_config(
+                        Config, learning=learning, use_pretrained=False
+                    ),
+                    seeds=(SEED,),
+                    inputs=inputs,
+                    environment=tuple(
+                        Variable(name=key, value=str(cfg.threads))
+                        for key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
+                    ),
+                    repo=str(joint.ROOT),
+                    revision=revision,
+                    setup=machine_setup(" --extra artifacts"),
+                    extras=("artifacts",),
+                    max_hours=16,
+                    max_usd=Decimal("3.50"),
+                    max_attempts=6,
+                )
+            )
     cool_lrn = cooldown_learning(COOLDOWN_UPDATES, target_tau=0.0063)
     for name, (_, parent) in COOLDOWN_PARENTS.items():
         cfg = Config(
@@ -265,7 +267,7 @@ def training_jobs(
                 smoke=tla_trophy.smoke_config(
                     Config, learning=cool_lrn, use_pretrained=False
                 ),
-                seeds=(SEED,),
+                seeds=(COOLDOWN_SEED,),
                 inputs=(*inputs, *checkpoint_inputs_for(parent, "pretrained")),
                 environment=tuple(
                     Variable(name=key, value=str(cfg.threads))
@@ -275,7 +277,7 @@ def training_jobs(
                 revision=revision,
                 setup=machine_setup(" --extra artifacts"),
                 extras=("artifacts",),
-                max_hours=5,
+                max_hours=4,
                 max_usd=Decimal("3.00"),
                 max_attempts=4,
             )
