@@ -768,6 +768,28 @@ mod tests {
         assert_eq!(moves.last().unwrap().object.incarnation, 5);
     }
     #[test]
+    fn renewing_a_revealed_library_card_records_its_new_appearance() {
+        let mut game = Game::new_capturing(configs_with_card("Mountain"), 18, true);
+        let object = game
+            .state
+            .zones
+            .top(ZoneType::Library, PlayerId(0))
+            .unwrap();
+        game.reveal_in_library(&[object]);
+        game.shuffle_library(PlayerId(0));
+        let [entry] = &game.card_capture.as_ref().unwrap().moves[..] else {
+            panic!("one recorded renewal");
+        };
+        assert_eq!(entry.object.copy, object.slot());
+        assert_eq!(entry.object.incarnation, object.generation() + 1);
+        assert_eq!(
+            (entry.from, entry.object.zone, entry.cause),
+            (Some(ZoneType::Library), Some(ZoneType::Library), "move")
+        );
+        assert!(snapshots(&game).contains(&entry.object));
+    }
+
+    #[test]
     fn exposure_distinguishes_declined_countered_and_completed() {
         use crate::agent::action::{Action, ActionSpace, ActionSpaceKind};
         for outcome in ["declined", "countered", "completed"] {

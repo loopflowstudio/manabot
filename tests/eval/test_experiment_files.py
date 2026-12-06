@@ -1692,6 +1692,9 @@ def test_deck_curriculum_resolves_endpoint_deals_and_cross_seed_seats(
 
     declared = read_experiment(EXPERIMENTS / f"{file}.py")
     assert declared.eval is not None
+    assert declared.report is not None
+    (score,) = declared.report().scores()
+    assert (score.table, score.value) == ("plays", "score")
     updates = ladder_updates[-1]
     state = _curriculum_state(tmp_path, arms, updates)
     jobs = {job.name: job for job in asked(declared.eval, state)}

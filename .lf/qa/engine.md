@@ -838,3 +838,9 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   resolving Solstice, is skipped as trivial. Quench must end in the graveyard
   with Solstice in the graveyard (or exile after Flashback, with eight
   Mountains).
+- Card capture: play random games on held-out pools with
+  `Env.enable_exposure_capture()` and validate `card_capture_json()` with
+  `managym.card_capture.CapturedCards`. FDN pools
+  (`experiments.deck_schedule_eval`) reach reveal-then-reorder cards; 320 games
+  take under a minute. Any change that gives a card a new incarnation, in a
+  zone or between zones, must record it, or evaluation rollups fail the match.

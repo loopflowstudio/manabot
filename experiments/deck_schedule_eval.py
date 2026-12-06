@@ -22,7 +22,7 @@ from etude.eval.records import (
 )
 from etude.eval.result import Emit
 from etude.jobs import EvalJob, ExperimentState, TrainingRunSummary
-from etude.report import Curve, Matches, Report
+from etude.report import Curve, Matches, Report, Score
 from etude.spec import Input
 
 from manabot.data import load_manifest
@@ -266,12 +266,14 @@ def held_out_jobs(
 def screen_report(populations: Sequence[Population]) -> Report:
     return self_play_report(other_metrics=True).model_copy(
         update={
+            # Without a score the card rollups make a behaviour count the default.
+            "score": Score(table="plays", value="score", reference=0.5, range=(0, 1)),
             "evals": tuple(
                 Curve(
                     title=f"{population} held-out score against native-v4",
                     matches=Matches(tag=f"{population.lower()}-native-v4"),
                 )
                 for population in populations
-            )
+            ),
         }
     )
