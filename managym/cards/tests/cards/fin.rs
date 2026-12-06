@@ -16409,3 +16409,129 @@ fn weapons_vendor_pays_one_at_combat_then_attaches_equipment_reflexively() {
         }
     }
 }
+
+// Ruling 23a734a3e1b1: a token still triggers the death ability but cannot return.
+#[test]
+fn vincents_limit_break_does_not_return_a_token_that_dies() {
+    let mut s = five_color_setup(&[
+        "Retrieve the Esper",
+        "Vincent's Limit Break",
+        "Lightning Bolt",
+    ]);
+    cast(&mut s, "Retrieve the Esper");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Robot Warrior Token")[0];
+    cast(&mut s, "Vincent's Limit Break");
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Permanent(token)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(token)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Robot Warrior Token")
+        .is_empty());
+}
+
+// Ruling c8cf5539846d: the chosen base P/T overwrites earlier base-setting effects but keeps counters.
+#[test]
+fn vincents_limit_break_overwrites_earlier_base_pt_and_keeps_counters() {
+    let mut s = five_color_setup(&["Vincent's Limit Break", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    set_counters(
+        &mut s,
+        wurm,
+        managym::state::permanent::CounterKind::PlusOnePlusOne,
+        2,
+    );
+    cast(&mut s, "Vincent's Limit Break");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let c = s.game().characteristics(wurm);
+    assert_eq!((c.power, c.toughness), (9, 4));
+}
+
+// Ruling 66b7627baadf / 97cab61782ba cousins aside, Retrieve the Esper's flashback counters.
+#[test]
+fn retrieve_the_esper_flashback_gives_the_token_two_counters() {
+    use crate::support::game::move_from_library;
+    let mut s = five_color_setup(&["Retrieve the Esper"]);
+    let card = move_from_library(&mut s, 0, "Retrieve the Esper", ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "5U");
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    crate::support::cards::assert_creature_tokens(
+        &s,
+        "Robot Warrior",
+        1,
+        (5, 5),
+        &[Color::Blue],
+        &[],
+    );
+}
+
+#[test]
+fn qiqirn_merchant_sacrifices_to_draw_three_with_towns_reducing_the_cost() {
+    let mut s = five_color_setup(&[
+        "Qiqirn Merchant",
+        "Gongaga, Reactor Town",
+        "Gohn, Town of Ruin",
+        "Forest",
+    ]);
+    let merchant = s.force_permanent_on_battlefield(0, "Qiqirn Merchant");
+    clear_summoning_sickness(&mut s, merchant);
+    s.force_permanent_on_battlefield(0, "Gongaga, Reactor Town");
+    s.force_permanent_on_battlefield(0, "Gohn, Town of Ruin");
+    s.set_player_mana_pool(0, "5");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = hand(&s, 0).len();
+    activate(&mut s, merchant, 1);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 3);
+    assert!(s.game().state.permanents[merchant].is_none());
+}
+
+#[test]
+fn ice_magic_blizzara_and_blizzaga_modes_move_the_creature() {
+    for mode in [1, 2] {
+        let mut s = five_color_setup(&["Ice Magic", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "1U5U");
+        cast(&mut s, "Ice Magic");
+        choose_mode(&mut s, mode);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        settle(&mut s);
+        assert!(s.game().state.permanents[ogre].is_none(), "mode {mode}");
+        assert_eq!(library(&s, 1).len() > 0, true);
+        assert_eq!(
+            hand(&s, 1).len(),
+            0,
+            "mode {mode} goes to the library, not the hand"
+        );
+    }
+}
+
+#[test]
+fn restoration_magic_cura_does_nothing_when_its_target_is_gone() {
+    let mut s = five_color_setup(&["Restoration Magic", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let life = s.life(0);
+    cast(&mut s, "Restoration Magic");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    let card = card_of(&s, ogre);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(s.life(0), life, "Cura does not resolve at all");
+}
