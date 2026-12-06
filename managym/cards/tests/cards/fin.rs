@@ -15176,6 +15176,48 @@ fn exiling_jidoor_another_way_grants_no_land_play() {
     assert!(!can_play_land_from(&mut s, exiled));
 }
 
+// Release notes: fin/adventure #7 (CR 716.3c, 704.5e): a copy of Overture exiles itself and ceases to exist.
+#[test]
+fn a_copied_adventure_exiles_and_vanishes_before_the_land_can_be_played() {
+    use crate::support::{
+        game::response_priority_setup,
+        play::{cast, cast_profile, resolve_top},
+    };
+    use managym::{flow::event::GameEvent, state::game_object::ObjectKind};
+    use managym::state::card::SpellProfile;
+    let mut s = response_priority_setup(&["Jidoor, Aristocratic Capital", "Fork"]);
+    s.game_mut().skip_trivial = false;
+    let card = force_new_card_in_hand(&mut s, 0, "Jidoor, Aristocratic Capital");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    target_opponent(&mut s);
+    let adventure = top_spell(&s).object;
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(Target::StackSpell(adventure)));
+    resolve_top(&mut s);
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        crate::support::play::choose(&mut s, |action| {
+            matches!(action, managym::agent::action::Action::Decline { .. })
+        });
+    }
+    let copy = top_spell(&s).object;
+    assert_eq!(s.game().state[copy].kind(), ObjectKind::SpellCopy);
+    resolve_top(&mut s);
+    assert!(s.game().state.events.iter().any(|event| matches!(
+        event,
+        GameEvent::CardMoved { departed: Some(departed), from: Some(ZoneType::Stack), to: ZoneType::Exile, .. }
+            if *departed == copy
+    )), "the resolving copy goes to exile before it ceases to exist");
+    assert_eq!(zone_of(&s, copy), None);
+    settle(&mut s);
+    let exiled = now(&s, card);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+    assert!(
+        can_play_land_from(&mut s, exiled),
+        "only the original card, not the vanished copy, can be played"
+    );
+}
+
 // Release notes: fin/adventure #4 (a countered Adventure never exiles)
 #[test]
 fn a_countered_town_adventure_goes_to_the_graveyard() {
@@ -15591,6 +15633,21 @@ fn traveling_chocobo_plays_lands_and_casts_birds_from_the_top_only() {
     );
     let top = pin_top(&mut s, &["Forest"])[0];
     assert!(can_play_land_from(&mut s, top));
+}
+
+// Release notes: fin/adventure #3 (CR 716.3a): playing lands from the library does not cast the Adventure.
+#[test]
+fn traveling_chocobo_plays_jidoor_from_the_top_but_cannot_cast_overture() {
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Traveling Chocobo", "Jidoor, Aristocratic Capital"]);
+    s.force_permanent_on_battlefield(0, "Traveling Chocobo");
+    s.advance_to_active_step(0, StepKind::Main);
+    let top = pin_top(&mut s, &["Jidoor, Aristocratic Capital"])[0];
+    assert!(can_play_land_from(&mut s, top));
+    assert!(
+        !crate::support::play::cast_profiles(&mut s, top).contains(&SpellProfile::Adventure),
+        "the library permission does not offer Overture"
+    );
 }
 
 fn counters_after_a_land_enters(chocobos: usize) -> usize {
