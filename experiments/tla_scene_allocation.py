@@ -76,9 +76,9 @@ FDN_DEALS = tuple(
 )
 SCORING_SELECTION = Path(__file__).with_name("tla_scene_allocation_scoring.json")
 GAME_SECONDS = 300
-SCREEN_UPDATES = 400
-CHECKPOINT_EVERY = 50
-TRAINING_HOURS = 3.0
+SCREEN_UPDATES = 800
+CHECKPOINT_EVERY = 100
+TRAINING_HOURS = 11.5
 GROUP_USD_PER_HOUR = Decimal("2.75")
 STARTUP_HOURS = Decimal("0.25")  # RunPod startup allowance used in the quote.
 SCORING_USD = Decimal("4.00")
@@ -173,7 +173,7 @@ def training_jobs(
         )
         jobs.append(
             TrainingJob(
-                name=f"{arm}-u400",
+                name=f"{arm}-u{SCREEN_UPDATES}",
                 train=train,
                 config=config,
                 smoke=smoke,
@@ -592,7 +592,9 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             seats = [
                 seat
                 for arm, line in lines.items()
-                for update in range(100, SCREEN_UPDATES + 1, 100)
+                for update in range(
+                    CHECKPOINT_EVERY, SCREEN_UPDATES + 1, CHECKPOINT_EVERY
+                )
                 if update in shared
                 for seat in deal_seatings(
                     f"trajectory-{arm}-u{update}-vs-{NATIVE}",

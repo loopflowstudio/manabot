@@ -33,7 +33,7 @@ FDN_POOLS = "experiments/data/mtg540/pools-v1/corpus.json"
 def test_paid_grid_resolves_standing_learning_and_safe_update_five() -> None:
     jobs = read_training_jobs(
         Path(study.__file__),
-        given=("--training-hours", "2.75"),
+        given=("--training-hours", "11.5"),
         function=study.training_jobs,
         local=True,
     )
@@ -59,8 +59,8 @@ def test_paid_grid_resolves_standing_learning_and_safe_update_five() -> None:
         assert job.config is not None
         config = study.Config.model_validate_json(job.config)
         assert config.arm == study.ARMS[index]
-        assert config.updates == 400 and config.checkpoint_every == 50
-        assert job.max_hours == 2.75 and job.max_usd == Decimal("1.18")
+        assert config.updates == 800 and config.checkpoint_every == 100
+        assert job.max_hours == 11.5 and job.max_usd == Decimal("4.62")
         assert job.max_attempts == 4
         assert tuple(job.inputs) == (tla_trophy.corpus_input(),)
         assert config.arm in job.setup and "pytest" not in job.setup
@@ -108,7 +108,7 @@ def test_paid_grid_resolves_standing_learning_and_safe_update_five() -> None:
                 resolved.learner_rows,
             ) == (256, 256, 256)
             assert resolved.game_errors.unreadable_threshold == 0.01
-    assert sum(request.job.max_usd for request in jobs) == Decimal("8.26")
+    assert sum(request.job.max_usd for request in jobs) == Decimal("32.34")
     assert study.SCORING_USD == Decimal("4.00")
 
 
@@ -354,7 +354,9 @@ def test_scoring_pins_a_retry_without_splicing_old_learner_milestones(
 
 
 @pytest.mark.experiment_data(POOLS)
-def test_replacement_cohort_never_scores_the_lost_runs() -> None:
+def test_replacement_cohort_never_scores_the_lost_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     original = closed_cohort()
     pins = study.scoring_selection().runs
     assert pins is not None
@@ -366,13 +368,21 @@ def test_replacement_cohort_never_scores_the_lost_runs() -> None:
         run = TrainingRunSummary.queued(
             name, study.STUDY, name.split("@")[0], study.SEED
         )
+        record = old.checkpoints[-1]
         replacements.append(
             replace(
                 run,
                 state="finished",
                 checkpoints=Checkpoints(
-                    record.model_copy(update={"run": name, "line": name})
-                    for record in old.checkpoints
+                    (
+                        record.model_copy(
+                            update={
+                                "run": name,
+                                "line": name,
+                                "at": {"updates": 800, "training_seconds": 1200},
+                            }
+                        ),
+                    )
                 ),
             )
         )
@@ -386,3 +396,14 @@ def test_replacement_cohort_never_scores_the_lost_runs() -> None:
     )
     (job,) = study.eval_jobs(state)
     assert len(job.tournament.seatings) == 28 * 64
+    selection = study.scoring_selection().model_copy(
+        update={"stage": "trajectory-native"}
+    )
+    monkeypatch.setattr(study, "scoring_selection", lambda: selection)
+    (trajectory,) = study.eval_jobs(state)
+    assert len(trajectory.tournament.seatings) == 7 * 32
+    assert {
+        match.players[0].checkpoint.at["updates"]
+        for seat in trajectory.tournament.seatings
+        for match in seat.matches()
+    } == {800}

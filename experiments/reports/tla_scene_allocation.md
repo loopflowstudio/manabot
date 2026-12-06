@@ -28,14 +28,15 @@ allocations.
 | `v11-w384l8-control` | 384 | 6 | 8 | — | 1,536 |
 
 All arms use the standing LARGE learning schedule (4,000 updates, 10,000
-reference steps) and 256 rollout streams. The candidate u400 cohort saves a
-raw policy every 50 updates. Its three-hour job window and USD 1.28 per-arm
-cap require all seven slots to launch as a group on one shared Blackwell.
-The total training cap is USD 8.96 across all attempts. It fits under the USD
-20 study cap with USD 4 held for scoring only if prior committed spend is at
-most USD 7.04. Check actual attempt deadlines after admission, and placement
-and co-tenancy before comparing timings. The earlier u800 cohorts saved
-every 100 updates. Their original caps are recorded with their launches below.
+reference steps) and 256 rollout streams. The December 6 u800 rerun saves a
+raw policy every 100 updates and keeps all seven allocations through the
+11.5-hour training window. Launch the seven slots together on one shared
+RunPod Blackwell to get grouped attempt deadlines. The USD 4.62 per-arm cap
+includes 15 minutes for startup and covers all attempts. The USD 32.34 total
+training cap and USD 9.16 already committed at preflight leave about USD 8.50
+of the approved USD 50 study ceiling for scoring. Check actual attempt
+deadlines after admission, and placement and co-tenancy before comparing
+timings. Earlier cohorts retain the caps recorded with their launches below.
 
 The primary screen uses the latest trained checkpoint at or below the
 shortest available active training time. It pairs every arm against native-v4,
@@ -45,13 +46,13 @@ the selected roster. By default all seven arms must supply trained checkpoints.
 Use the `runs` map in the scoring selection to pin exact Etude run addresses
 when retrying an arm or deliberately scoring fewer arms. Partial tournaments
 are labeled `partial` and tag the omitted arms without changing shared match
-keys. A 32-deal trajectory against native-v4 covers u100, u200, u300 and u400
-where all selected arms delivered the milestone. FDN transfer uses the TLA
+keys. A 32-deal trajectory against native-v4 covers u100 through u800 at
+100-update intervals where all selected arms delivered the milestone. FDN transfer uses the TLA
 equal-time checkpoints for two or three Scene finalists and v11 on 64 frozen
 FDN deals. After the primary readout, keep the same roster and pin every
 roster member's checkpoint hash, the Scene finalists, and the selection
 rationale. Etude 0.5.3 reserves the sum of compatible evaluation jobs, so declare one stage
-per quote. `tla_scene_allocation_scoring.json` pins the seven u400 run
+per quote. `tla_scene_allocation_scoring.json` pins the seven u800 run
 addresses, leaving the earlier learners out of every stage. Change `stage`
 to `equal-update`, `trajectory-native` or `fdn-top`, retaining `runs`. For FDN,
 add `finalists`, `checkpoints` and `rationale`. Use `max_hours` and `max_usd`
@@ -65,7 +66,7 @@ the selected stage. The launcher skips already-admitted training runs.
 ```sh
 uv run --extra artifacts --extra evaluation --with etude-sdk==0.5.3 etude launch \
   experiments/tla_scene_allocation.py --quote \
-  --rent colab-g4-s8 --source r2://manabot/jobs/tla_scene_allocation
+  --rent rp-pro6000-s8 --source r2://manabot/jobs/tla_scene_allocation
 ```
 
 ## Local gate and launch status
