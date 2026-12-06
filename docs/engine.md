@@ -2998,6 +2998,10 @@ creature and the bullet that asks for it. Once chosen, the same binding is
 a committed answer. For an announced payment or combat damage assignment the
 holder carries the current balance. Each offer gives the proposed payment
 or amount. The next decision shows the new balance.
+Flashback offers carry the selected permission's effective mana cost and
+additional costs. An announced or stacked spell cast with flashback shows
+that it will be exiled on any stack exit. An exile-from-hand payment binds
+each choice to the card its payer can see.
 
 Scene has six edge kinds. Answers bind choices and established context to
 text. Source edges connect a spell copy or ability to its origin. Affects

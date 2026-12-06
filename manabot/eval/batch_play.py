@@ -119,6 +119,7 @@ def play_resolved[C: MatchConfig](
     """
     started = perf_counter()
     load_start = policies.load_seconds
+    precisions = {match.key: spec.precision for match, spec in batch}
     if policies.profiler is not None:
         policies.profiler.reset()
     if policies.metrics is not None:
@@ -137,7 +138,14 @@ def play_resolved[C: MatchConfig](
     ) as results:
         for match, result in results:
             if execution is not None and isinstance(result, Result):
-                result = replace(result, execution={**result.execution, **execution})
+                result = replace(
+                    result,
+                    execution={
+                        **result.execution,
+                        **execution,
+                        "precision": precisions[match.key],
+                    },
+                )
             emit(match, result)
 
     seconds = perf_counter() - started

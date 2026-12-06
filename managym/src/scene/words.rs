@@ -141,6 +141,8 @@ scene_words!(TextTerm {
     Tap => variant("Effect::Tap"),
     Bottom => variant("LibraryEnd::Bottom"),
     Copy => variant("Modification::Copy"),
+    PrintedFlashback => variant("PlayRoute::PrintedFlashback"),
+    GrantedFlashback => variant("PlayRoute::GrantedFlashback"),
     Mulligan => variant("Rule::Mulligan"),
     Battlefield => variant("ZoneType::Battlefield"),
 });
