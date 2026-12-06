@@ -158,13 +158,13 @@ fn boards(max_lands: usize) {
             &[("Forest", lands), ("Prophetic Prism", 1)],
             &["Sokka, Bold Boomeranger"],
         );
-        // A counted tap cost chooses which creatures to tap for one color.
+        // Three creatures fund only one activation. Sokka needs two colors.
         board(
             &format!("counted-tap-unpayable-{lands}"),
             &[
                 ("Forest", lands),
                 ("Supportive Parents", 1),
-                ("Compassionate Healer", 4),
+                ("Compassionate Healer", 2),
             ],
             &["Sokka, Bold Boomeranger"],
         );

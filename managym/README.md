@@ -1223,7 +1223,12 @@ each tap can pay the counted cost or produce mana. The scan shares the
 unreserved sources and their index. Other reservations can change the model.
 
 The matcher can prove a payment with the sources it understands. It can reject
-a payment only if it accounted for every way to fund it. A filter adds no
+a payment only if its supply accounts for every way to fund it. For effects
+like Supportive Parents, the eligible untapped creatures divided by the
+number of taps per activation cap the extra single units of mana. If even
+that many units cannot fill the shortfall, the matcher rejects without
+trying tap combinations. A match that needs this bound still goes to exact
+search, since the same creature may also be needed elsewhere. A filter adds no
 new way to fund an unpinned payment if the same permanent can tap for any of
 its single-unit outputs for free under the same or weaker spending restrictions.
 A prospective activation reserves its own tap, if any. Its output can fund

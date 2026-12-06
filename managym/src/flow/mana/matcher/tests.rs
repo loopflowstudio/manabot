@@ -5,6 +5,48 @@ fn cost(text: &str) -> Obligation {
     Obligation::mana(ManaCost::parse(text))
 }
 
+#[test]
+fn counted_mana_rejects_colored_shortfalls_without_claiming_a_witness() {
+    let mut ability = tapping_ability(vec![Mana::parse("U"), Mana::parse("R")]);
+    ability.tap_source = false;
+    ability.chosen = Some(ChosenObjects {
+        how: How::Tapped,
+        remaining: 2,
+        candidates: (0..4).map(PermanentId).collect::<Vec<_>>().into(),
+    });
+    let mut sources = (0..4).map(|i| source(i, None, vec![])).collect::<Vec<_>>();
+    // Both abilities draw from the same four creatures, even if their own
+    // permanents are tapped. One of the four candidates starts tapped too.
+    for i in 4..6 {
+        sources.push(source(i, None, vec![ability.clone()]));
+        sources[i].untapped = false;
+    }
+    sources[0].untapped = false;
+    sources.push(source(6, Some("G"), vec![]));
+    let payable = |sources: &[ManaSource], price, pool| {
+        let costs = [cost(price)];
+        let demand = Demand::new(life_budget(20), &costs, SourcePolicy::All).unwrap();
+        SupplyIndex::all(sources).payable(&Mana::parse(pool), &demand, [None; 3], None)
+    };
+
+    assert_eq!(payable(&sources, "UR", ""), Some(false));
+    assert_eq!(payable(&sources, "UU", ""), Some(false));
+    assert_eq!(payable(&sources, "B", ""), Some(false));
+    assert_eq!(payable(&sources, "UR", "U"), None);
+    assert_eq!(payable(&sources, "UR", "UR"), Some(true));
+
+    sources[0].untapped = true;
+    assert_eq!(payable(&sources, "UR", ""), None);
+    assert_eq!(payable(&sources, "UU", ""), None);
+
+    // A source not covered by the bound still requires exact search.
+    ability.chosen = None;
+    ability.sacrifice_source = true;
+    ability.outputs = vec![Mana::parse("B")].into();
+    sources[4].abilities.push(ability);
+    assert_eq!(payable(&sources, "B", ""), None);
+}
+
 /// On tiny independent boards, try every tap by identity, and actually add
 /// its chosen output or reduce the cost it helps. Then enumerate the remaining
 /// spends through Mana, without supply classes or the search's bounds.

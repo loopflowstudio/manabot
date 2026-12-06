@@ -56,7 +56,7 @@ impl TapSupply {
     fn from_source<'a>(
         source: &ManaSource,
         abilities: impl Iterator<Item = &'a ManaActivation> + Clone,
-    ) -> (Self, bool) {
+    ) -> Self {
         let mut supply = Self {
             convoke: source.convoke_colors,
             keyword: source.keyword,
@@ -66,12 +66,10 @@ impl TapSupply {
         if let Some(fixed) = &source.fixed {
             supply.include_output(fixed);
         }
-        let mut non_tap = false;
         let mut filters = false;
+        let abilities = abilities.filter(|ability| ability.tap_source);
         for ability in abilities.clone() {
-            if !ability.tap_source {
-                non_tap = true;
-            } else if fixed_fee_unit_tap(ability) {
+            if fixed_fee_unit_tap(ability) {
                 if ability.cost.mana_value == 0 {
                     for output in ability.outputs.iter() {
                         supply.include_output(output);
@@ -96,7 +94,7 @@ impl TapSupply {
                 })
             });
         }
-        (supply, non_tap)
+        supply
     }
 
     fn include_output(&mut self, output: &Mana) {
@@ -150,11 +148,41 @@ fn fixed_fee_unit_tap(ability: &ManaActivation) -> bool {
         && ability.outputs.iter().all(|output| output.total() == 1)
 }
 
+/// A non-tapping ability whose mana is bounded by a shared set of chosen taps.
+fn counted_unit_cost(ability: &ManaActivation) -> Option<&ChosenObjects> {
+    let cost = ability.chosen.as_ref()?;
+    (cost.how == How::Tapped
+        && cost.remaining > 0
+        && ability.cost.mana_value == 0
+        && !ability.sacrifice_source
+        && ability.life_cost == 0
+        && ability.life_delta == 0
+        && !ability.facts.life
+        && !ability.facts.unverified_suffix
+        && ability.outputs.iter().all(|out| out.total() == 1))
+    .then_some(cost)
+}
+
+#[derive(Debug)]
+struct CountedMana {
+    capacity: u32,
+    units: Vec<Unit>,
+}
+
+impl CountedMana {
+    fn pays(&self, pip: &Pip<'_>) -> bool {
+        self.units
+            .iter()
+            .any(|unit| pip.accepts(unit.color, unit.restriction.as_ref()))
+    }
+}
+
 /// Immutable totals and identity-to-class lookup for one source projection.
 #[derive(Debug)]
 pub(super) struct SupplyIndex {
     classes: Vec<(TapSupply, u32)>,
     incomplete_non_taps: bool,
+    counted_mana: CountedMana,
     untapped: FastHashMap<PermanentId, usize>,
 }
 
@@ -188,14 +216,23 @@ impl SupplyIndex {
         let mut groups = FastHashMap::default();
         let mut untapped = FastHashMap::default();
         let mut incomplete_non_taps = false;
-        for (source, keep_tap, mut abilities) in sources {
+        let mut candidates = FastHashSet::default();
+        let mut cheapest = usize::MAX;
+        let mut units = Vec::new();
+        for (source, keep_tap, abilities) in sources {
+            for ability in abilities.clone().filter(|ability| !ability.tap_source) {
+                if let Some(cost) = counted_unit_cost(ability) {
+                    candidates.extend(cost.candidates.iter().copied());
+                    cheapest = cheapest.min(cost.remaining);
+                    units.extend(ability.outputs.iter().filter_map(Unit::from_output));
+                } else {
+                    incomplete_non_taps = true;
+                }
+            }
             if !keep_tap || !source.untapped {
-                incomplete_non_taps =
-                    incomplete_non_taps || abilities.any(|ability| !ability.tap_source);
                 continue;
             }
-            let (supply, non_tap) = TapSupply::from_source(source, abilities);
-            incomplete_non_taps |= non_tap;
+            let supply = TapSupply::from_source(source, abilities);
             let next = groups.len();
             let (class, count) = groups.entry(supply).or_insert((next, 0));
             *count += 1;
@@ -207,9 +244,23 @@ impl SupplyIndex {
         for (supply, (class, count)) in groups {
             classes[class] = (supply, count);
         }
+        // Every counted activation consumes at least the cheapest number of
+        // distinct taps. Allow any output from any of those activations and
+        // ignore competition with ordinary taps: this can only add supply.
+        let capacity = candidates
+            .iter()
+            .filter(|id| untapped.contains_key(id))
+            .count()
+            / cheapest;
+        units.sort_unstable();
+        units.dedup();
         Self {
             classes,
             incomplete_non_taps,
+            counted_mana: CountedMana {
+                capacity: u32::try_from(capacity).unwrap_or(u32::MAX),
+                units,
+            },
             untapped,
         }
     }
@@ -272,7 +323,7 @@ impl SupplyIndex {
         pool: &Mana,
         demand: &Demand<'_>,
     ) -> Option<Option<Vec<PaymentStep>>> {
-        let incomplete = || self.incomplete(|_, count| count);
+        let incomplete = || self.counted_mana.capacity != 0 || self.incomplete(|_, count| count);
         if !demand.life_payable {
             return (!incomplete()).then_some(None);
         }
@@ -486,7 +537,12 @@ impl SupplyIndex {
                         remaining = remaining.saturating_sub(available(class, *count));
                     }
                 }
-                return (remaining == 0 || !incomplete()).then_some(remaining == 0);
+                if remaining == 0 {
+                    return Some(true);
+                }
+                let counted = &self.counted_mana;
+                return (!incomplete() && (remaining > counted.capacity || !counted.pays(pip)))
+                    .then_some(false);
             }
         }
         let mut flow = Flow::new(demand, remaining_taps);
@@ -512,8 +568,24 @@ impl SupplyIndex {
                 !pip.fee && pip.accepts(color, restriction)
             });
         }
-        let paid = flow.unpaid(demand.total.checked_add(remaining_taps)?) == 0;
-        (paid || !incomplete()).then_some(paid)
+        let unpaid = flow.unpaid(demand.total.checked_add(remaining_taps)?);
+        if unpaid == 0 {
+            return Some(true);
+        }
+        if incomplete() {
+            return None;
+        }
+        // This extra supply is for rejection only. A match could be using
+        // creatures twice, or assigning a color the actual taps cannot make.
+        let counted = &self.counted_mana;
+        if flow
+            .supply(demand, counted.capacity, false, |pip| counted.pays(pip))
+            .is_some()
+            && flow.unpaid(unpaid) == 0
+        {
+            return None;
+        }
+        Some(false)
     }
 }
 
