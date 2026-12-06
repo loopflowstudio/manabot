@@ -94,3 +94,4 @@ Reuse the credit-assignment fork recipe's balanced training roster for the re-in
 ## Landing sync onto main
 
 - Assumption: the two QA guide edits target the same 8,000-byte limit. Keep the shorter clean-checkout procedure and frozen held-out exclusion, and retain main's zsh, empty-report, and launch option details.
+- On the next landing attempt, syncing to `a830d450e3` superseded CI for `e8bafb85bb`. Its aggregate failed because the selected jobs were cancelled, with no test assertion or timeout on that head. Keep the short-deck repair for the last completed evaluation failure and arm the synced head after the focused check.
