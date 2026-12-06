@@ -30,15 +30,19 @@ fn cruel_tutor_puts_the_found_card_on_top_and_costs_two_life() {
 }
 
 /// Wood Elves finds any Forest card, nonbasic Dryad Arbor included, and
-/// puts it onto the battlefield untapped.
+/// puts it onto the battlefield untapped, but a qualified library search
+/// need not find an available Forest (CR 701.23b).
 #[test]
 fn wood_elves_puts_any_forest_card_onto_the_battlefield_untapped() {
     use crate::support::{
         game::move_card,
-        inspect::{permanent_of, tapped},
-        play::pass_until,
+        inspect::{permanent_of, tapped, zone_of},
+        play::{command, pass_until},
     };
-    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
 
     let mut s = five_color_setup(&["Wood Elves", "Dryad Arbor"]);
     let elves = library_card(&s, 0, "Wood Elves");
@@ -60,6 +64,14 @@ fn wood_elves_puts_any_forest_card_onto_the_battlefield_untapped() {
         .iter()
         .find(|card| s.game().state[**card].name == "Dryad Arbor")
         .unwrap();
+    let forest = library_card(&s, 0, "Forest");
+    let mut fail_to_find = s.clone();
+    command(&mut fail_to_find, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut fail_to_find);
+    for card in [arbor, forest] {
+        assert_eq!(zone_of(&fail_to_find, card), Some(ZoneType::Library));
+    }
+
     select_card(&mut s, arbor);
     settle(&mut s);
     let arbor = permanent_of(&s, arbor).expect("on the battlefield");

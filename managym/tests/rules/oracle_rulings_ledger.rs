@@ -9,7 +9,12 @@ const NONE: &str = include_str!("../fixtures/oracle_rulings_none.txt");
 const ORACLE_IDS: &str = include_str!("../../cards/src/oracle_ids.tsv");
 
 // Deduplicated WotC ruling counts from the scoped live census, including reprints.
-const CLOSED_SETS: &[(&str, usize)] = &[("fra", 703), ("vow", 363)];
+const CLOSED_SETS: &[(&str, &str, usize)] = &[
+    ("fin", "Final Fantasy", 615),
+    ("fra", "Reality Fracture", 703),
+    ("hob", "The Hobbit", 553),
+    ("vow", "Innistrad: Crimson Vow", 363),
+];
 
 #[derive(Deserialize)]
 struct Ruling {
@@ -149,21 +154,26 @@ fn oracle_rulings_ledger_is_valid() {
         previous = Some(card);
     }
 
-    for &(set, expected) in CLOSED_SETS {
-        let scope = managym_cards::cards_printed_in(set)
-            .unwrap_or_else(|| panic!("{set}: closed Oracle ruling set has no built cards"));
+    for &(set, name, expected) in CLOSED_SETS {
+        assert!(
+            !name.trim().is_empty(),
+            "{set}: closed set needs its set name"
+        );
+        let scope = managym_cards::cards_printed_in(set).unwrap_or_else(|| {
+            panic!("{set} ({name}): closed Oracle ruling set has no built cards")
+        });
         let missing: Vec<_> = scope
             .iter()
             .filter(|&&card| !hashes_by_card.contains_key(card))
             .collect();
         assert!(
             missing.is_empty(),
-            "{set}: cards not yet audited for Oracle rulings: {missing:?}",
+            "{set} ({name}): cards not yet audited for Oracle rulings: {missing:?}",
         );
         let actual: usize = scope.iter().map(|card| hashes_by_card[card].len()).sum();
         assert_eq!(
             actual, expected,
-            "{set}: pinned Oracle ruling count differs. Verify the live census before updating CLOSED_SETS",
+            "{set} ({name}): pinned Oracle ruling count differs. Verify the live census before updating CLOSED_SETS",
         );
     }
 }

@@ -214,7 +214,7 @@ fn sphinx_keeps_its_controllers_instant_on_the_stack() {
     }
 }
 
-/// Wastes is a basic land with no basic land type (CR 205.3i, CR 305.6):
+/// Wastes is a basic land with no land type (CR 205.3e, CR 205.3i, CR 305.6):
 /// basic landcycling finds it, it taps for {C}, losing all abilities
 /// removes that, and Constructed allows any number of copies.
 #[test]
@@ -236,6 +236,11 @@ fn wastes_is_a_typeless_basic_land() {
         .iter()
         .any(|t| t == "basic"));
     assert!(view.subtypes.is_empty());
+    assert_eq!(
+        managym::state::subtype::subtype_category("Wastes"),
+        None,
+        "the card name is not a legal land type"
+    );
     s.set_player_mana_pool(0, "");
     s.allow_priority_floats();
     tap_for_mana(&mut s, wastes);
