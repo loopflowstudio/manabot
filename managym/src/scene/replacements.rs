@@ -380,7 +380,7 @@ impl Projection<'_> {
             ProposedEvent::Connive { conniver, .. } => (
                 EventWord::Connive,
                 program(&())?,
-                Some(self.card(*conniver)?),
+                self.replacement_object(*conniver),
                 frame.source(),
             ),
             ProposedEvent::Destroy { .. } | ProposedEvent::Sacrifice { .. } => {

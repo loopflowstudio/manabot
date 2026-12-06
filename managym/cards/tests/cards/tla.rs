@@ -17321,27 +17321,35 @@ fn koh_the_face_stealer_spends_earth_kingdom_generals_allowance_per_grant() {
     let koh = koh_inherits(&mut s, "Earth Kingdom General");
     s.force_permanent_on_battlefield(0, "Guru Pathik");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let count_event = |s: &mut Scenario| {
+    let put_counter = |s: &mut Scenario| {
+        let before = counters(s, ogre);
         s.set_player_mana_pool(0, "G");
         cast(s, "Seismic Sense");
         assert!(s.choose_target(Target::Permanent(ogre)));
-        resolve_top(s); // Pathik puts a counter and General's trigger is stacked.
-        assert!(matches!(s.game().state.stack_objects.last(),
+        resolve_top(s);
+        assert_eq!(counters(s, ogre), before + 1);
+    };
+    let general_triggered = |s: &Scenario| {
+        matches!(s.game().state.stack_objects.last(),
             Some(StackObject::TriggeredAbility(t)) if t.ability_index == 1 && t.inherited_from.is_some()
-        ));
+        )
     };
 
     let life = s.life(0);
-    count_event(&mut s);
+    put_counter(&mut s);
+    assert!(general_triggered(&s));
     pass_until(&mut s, ActionSpaceKind::PayOrNot);
     assert!(s.take_action_by_type(ActionType::PayCost));
     settle(&mut s);
     s.assert_life(0, life + 1);
     assert_eq!(observed(&s, koh).once_each_turn_used, 1);
 
-    count_event(&mut s);
-    resolve_top(&mut s); // General has triggered, but the first grant is spent.
-    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    put_counter(&mut s);
+    // Only Seismic Sense remains. The spent grant no longer triggers (CR 603.2i).
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::Spell(_)]
+    ));
     settle(&mut s);
     s.assert_life(0, life + 1);
 
@@ -17349,7 +17357,8 @@ fn koh_the_face_stealer_spends_earth_kingdom_generals_allowance_per_grant() {
     pass_until(&mut s, ActionSpaceKind::Modal);
     choose_mode(&mut s, 0);
     settle(&mut s);
-    count_event(&mut s);
+    put_counter(&mut s);
+    assert!(general_triggered(&s));
     pass_until(&mut s, ActionSpaceKind::PayOrNot);
     assert!(s.take_action_by_type(ActionType::PayCost));
     settle(&mut s);
