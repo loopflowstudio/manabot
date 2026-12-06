@@ -1740,6 +1740,10 @@ Unless marked, the anchor shows the rule; it is not a paired-observation proof.
   `ty_lee_chi_blocker_locks_a_creature_down_while_you_control_her`. The effect
   header carries the exact source join
   (`test_source_dependent_shared_transport_has_exact_public_join`).
+  A grant that ends when its source is cast from exile stays active during
+  payment and joins the announced spell through its exact cast origin. If the
+  source leaves exile without being cast, the grant keeps its affected object
+  and source definition but has no source join.
 - **Timestamp order.** Add-then-remove and remove-then-add hold the same
   modifications with different results:
   `cr_613_7_a_grant_later_than_ability_loss_applies_and_an_earlier_one_does_not`.
