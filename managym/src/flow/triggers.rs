@@ -446,6 +446,10 @@ impl TriggerIndex {
         self.kinds.intersects(EventKinds::of(kind))
     }
 
+    pub(super) fn objects_for(&self, kind: EventKind) -> impl Iterator<Item = ObjectId> + '_ {
+        self.sources(EventKinds::of(kind)).map(|entry| entry.object)
+    }
+
     fn sources(&self, kinds: EventKinds) -> impl Iterator<Item = &TriggerSourceEntry> {
         let sources = if self.kinds.intersects(kinds) {
             self.sources.as_slice()

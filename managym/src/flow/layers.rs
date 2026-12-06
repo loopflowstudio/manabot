@@ -1008,9 +1008,10 @@ impl ReadSet {
             ObjectProperty::BasicLandTypes | ObjectProperty::Subtypes(_) => SUBTYPES,
             ObjectProperty::CardTypes => CARD_TYPES,
             ObjectProperty::Keywords(_) => KEYWORDS | ABILITIES,
-            ObjectProperty::Counters(_) | ObjectProperty::ManaValue | ObjectProperty::ManaSpent => {
-                0
-            }
+            ObjectProperty::Counters(_)
+            | ObjectProperty::ManaValue
+            | ObjectProperty::ManaSpent
+            | ObjectProperty::ColorsSpent => 0,
         };
         self.state.counters |= matches!(property, ObjectProperty::Counters(_));
         self.fields |= fields;

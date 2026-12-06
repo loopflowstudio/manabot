@@ -133,6 +133,7 @@ fn every_object_property_reaches_tokens_and_description() {
         Toughness => Toughness, "toughness";
         ManaValue => ManaValue, "mana value";
         ManaSpent => ManaSpent, "mana spent to cast";
+        ColorsSpent => ColorsSpent, "number of colors of mana spent to cast";
         Colors => Colors, "number of colors";
         BasicLandTypes => BasicLandTypes, "number of basic land types";
         CardTypes => CardTypes, "number of card types";
@@ -141,7 +142,7 @@ fn every_object_property_reaches_tokens_and_description() {
         Counters(..) => Counters(CounterKind::PlusOnePlusOne), "number of +1/+1 counters";
     }) {
         let value = ObjectSelector::This.property(property, Aggregate::Sum);
-        let expected = if property == ManaSpent {
+        let expected = if matches!(property, ManaSpent | ColorsSpent) {
             format!("the {noun} this")
         } else if matches!(property, Power | Toughness) {
             format!("this permanent's {noun}")

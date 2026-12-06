@@ -4734,10 +4734,23 @@ impl Game {
 
     fn payment_reads_spent_colors(&self, payment: &Payment) -> bool {
         use crate::cards::content_pack::{spent_mana_read, SpentManaRead};
-        self.payment_source_object(&payment.operation)
+        if self
+            .payment_source_object(&payment.operation)
             .and_then(|object| self.observed_source_definition(object))
             .and_then(spent_mana_read)
             == Some(SpentManaRead::Colors)
+        {
+            return true;
+        }
+        matches!(payment.operation, Operation::Spell { .. })
+            && self
+                .trigger_index()
+                .objects_for(crate::flow::event::EventKind::SpellCast)
+                .any(|object| {
+                    self.observed_source_definition(object)
+                        .and_then(spent_mana_read)
+                        == Some(SpentManaRead::Colors)
+                })
     }
 
     pub(crate) fn clear_staged_announced_actions(&self) {

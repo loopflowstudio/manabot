@@ -1175,3 +1175,522 @@ fn emeritus_of_truce_prepares_only_when_outnumbered_and_swords_exiles() {
     assert!(!is_prepared(&even, truce), "no opposing creatures");
     assert!(prepared_copy(&even, "Swords to Plowshares").is_none());
 }
+
+fn only_pool(s: &mut Scenario, mana: &str) {
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.set_player_mana_pool(0, mana);
+}
+
+#[test]
+fn rancorous_archaic_converge_counts_distinct_colors_not_colorless_and_skips_noncast_entry() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{counters, permanent_of},
+        play::cast_owned,
+    };
+    use managym::state::permanent::CounterKind;
+
+    for (pool, expected) in [("CCCCC", 0), ("WWUUB", 3), ("WUBRG", 5)] {
+        let mut s = five_color_unfunded_setup(&["Rancorous Archaic"]);
+        only_pool(&mut s, pool);
+        let card = cast_owned(&mut s, "Rancorous Archaic");
+        settle(&mut s);
+        let perm = permanent_of(&s, card).expect("on battlefield");
+        assert_eq!(counters(&s, perm), expected, "pool {pool}");
+        assert_eq!(
+            s.game().state.permanents[perm]
+                .as_ref()
+                .unwrap()
+                .counter_count(CounterKind::PlusOnePlusOne),
+            expected
+        );
+        let view = s.game().characteristics(perm);
+        assert_eq!((view.power, view.toughness), (2 + expected, 2 + expected));
+        assert!(view.keywords.has(Keyword::Reach));
+        assert!(view.keywords.has(Keyword::Trample));
+    }
+
+    // Putting onto the battlefield without casting spends zero colors.
+    let mut noncast = five_color_unfunded_setup(&["Rancorous Archaic"]);
+    let perm = enter_battlefield(&mut noncast, "Rancorous Archaic");
+    assert_eq!(counters(&noncast, perm), 0);
+}
+
+#[test]
+fn arcane_omens_converge_discards_simultaneously_and_zero_when_copied_or_free() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::hand,
+        play::{cast_owned, resolve_top, select_card},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    // 3 distinct colors paid -> target opponent discards 3 cards simultaneously.
+    let mut s = five_color_unfunded_setup(&["Arcane Omens"]);
+    for name in ["Plains", "Island", "Swamp", "Mountain"] {
+        move_from_library(&mut s, 1, name, ZoneType::Hand);
+    }
+    only_pool(&mut s, "WUBBB");
+    cast_owned(&mut s, "Arcane Omens");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    for card in hand(&s, 1).into_iter().take(3) {
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 1);
+    s.assert_zone_size(1, ZoneType::Graveyard, 3);
+
+    // Colorless mana does not count: {4}{B} paid with CCCC + B = 1 color.
+    let mut colorless = five_color_unfunded_setup(&["Arcane Omens"]);
+    for name in ["Plains", "Island"] {
+        move_from_library(&mut colorless, 1, name, ZoneType::Hand);
+    }
+    only_pool(&mut colorless, "CCCCB");
+    cast_owned(&mut colorless, "Arcane Omens");
+    assert!(colorless.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut colorless);
+    assert_eq!(colorless.action_space().kind, ActionSpaceKind::Discard);
+    let card = hand(&colorless, 1)[0];
+    select_card(&mut colorless, card);
+    settle(&mut colorless);
+    assert_eq!(hand(&colorless, 1).len(), 1);
+
+    // A copy of Arcane Omens (via Fork) has 0 colors spent and forces 0 discards.
+    let mut copied = five_color_unfunded_setup(&["Arcane Omens", "Fork"]);
+    for name in ["Plains", "Island", "Swamp"] {
+        move_from_library(&mut copied, 1, name, ZoneType::Hand);
+    }
+    only_pool(&mut copied, "WUBBB");
+    let orig = cast_owned(&mut copied, "Arcane Omens");
+    assert!(copied.choose_target(Target::Player(PlayerId(1))));
+    only_pool(&mut copied, "RR");
+    cast_owned(&mut copied, "Fork");
+    assert!(copied.choose_target(Target::StackSpell(orig)));
+    // Resolve Fork: keep targeting opponent for the copy.
+    resolve_top(&mut copied);
+    crate::support::play::choose(&mut copied, |a| matches!(a, Action::Decline { .. }));
+    // Resolve the copy on top of the stack: 0 colors spent -> 0 discards.
+    resolve_top(&mut copied);
+    assert_eq!(hand(&copied, 1).len(), 3);
+}
+
+#[test]
+fn archaic_s_agony_converge_exiles_excess_damage_with_marked_damage_and_deathtouch() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{can_cast, hand},
+        play::{cast_owned, resolve_top},
+    };
+
+    // 5 colors -> 5 damage to 2/2 Gray Ogre -> 3 excess damage -> exile top 3, playable through next turn.
+    let mut s = five_color_unfunded_setup(&["Archaic's Agony", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    pin_top(&mut s, &["Plains", "Island", "Mountain"]);
+    only_pool(&mut s, "WUBRG");
+    cast_owned(&mut s, "Archaic's Agony");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.assert_zone_size(1, ZoneType::Graveyard, 1);
+    s.assert_zone_size(0, ZoneType::Exile, 3);
+    let exiled: Vec<ObjectId> = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))
+        .to_vec();
+    // Can play an exiled land this turn.
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { object, .. } if exiled.contains(object))));
+    // Still playable on our next turn, then expires after our next turn ends.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { object, .. } if exiled.contains(object))));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { object, .. } if exiled.contains(object))));
+
+    // Marked damage counts toward lethal damage (ruling): 6/4 Craw Wurm with 2 marked damage
+    // taking 5 damage yields 3 excess damage.
+    let mut marked = five_color_unfunded_setup(&["Archaic's Agony", "Craw Wurm"]);
+    let wurm = marked.force_permanent_on_battlefield(1, "Craw Wurm");
+    marked.game_mut().state.permanents[wurm]
+        .as_mut()
+        .unwrap()
+        .damage = 2;
+    only_pool(&mut marked, "WUBRG");
+    cast_owned(&mut marked, "Archaic's Agony");
+    assert!(marked.choose_target(Target::Permanent(wurm)));
+    settle(&mut marked);
+    marked.assert_zone_size(0, ZoneType::Exile, 3);
+
+    // Deathtouch on Archaic's Agony makes 1 damage lethal (ruling): 3 damage to 6/4 Craw Wurm
+    // yields 2 excess damage even though 3 < 4 toughness.
+    let mut dt = five_color_unfunded_setup(&["Archaic's Agony", "Craw Wurm"]);
+    let wurm = dt.force_permanent_on_battlefield(1, "Craw Wurm");
+    only_pool(&mut dt, "WURRR");
+    let spell_obj = cast_owned(&mut dt, "Archaic's Agony");
+    assert!(dt.choose_target(Target::Permanent(wurm)));
+    dt.game_mut().state[spell_obj]
+        .keywords
+        .insert(Keyword::Deathtouch);
+    resolve_top(&mut dt);
+    settle(&mut dt);
+    dt.assert_zone_size(1, ZoneType::Graveyard, 1);
+    dt.assert_zone_size(0, ZoneType::Exile, 2);
+    let _ = (can_cast, hand);
+}
+
+#[test]
+fn snarl_song_converge_creates_two_fractals_with_counters_and_gains_life() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::counters,
+        play::cast_owned,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Snarl Song"]);
+    only_pool(&mut s, "WUBRGW");
+    cast_owned(&mut s, "Snarl Song");
+    settle(&mut s);
+    let fractals = s.battlefield_permanents_named(0, "Fractal Token");
+    assert_eq!(fractals.len(), 2);
+    for fractal in fractals {
+        assert_eq!(counters(&s, fractal), 5);
+        let view = s.game().characteristics(fractal);
+        assert_eq!((view.power, view.toughness), (5, 5));
+    }
+    s.assert_life(0, 25);
+
+    // 1 color (CCCCCG): two 1/1 Fractals and 1 life.
+    let mut mono = five_color_unfunded_setup(&["Snarl Song"]);
+    only_pool(&mut mono, "CCCCCG");
+    cast_owned(&mut mono, "Snarl Song");
+    settle(&mut mono);
+    let fractals = mono.battlefield_permanents_named(0, "Fractal Token");
+    assert_eq!(fractals.len(), 2);
+    for fractal in fractals {
+        assert_eq!(counters(&mono, fractal), 1);
+    }
+    mono.assert_life(0, 21);
+}
+
+#[test]
+fn sundering_archaic_converge_bounds_etb_target_mv_and_tucks_graveyard_card() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{library, offered_targets},
+        play::{activate, cast_owned},
+    };
+
+    // XMage SunderingArchaicTest: 2 colors can exile MV 2 permanent, cannot target MV 3 permanent or land.
+    let mut s = five_color_unfunded_setup(&["Sundering Archaic", "Badgermole Cub", "Gray Ogre"]);
+    let bears = s.force_permanent_on_battlefield(1, "Badgermole Cub");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let land = s.force_permanent_on_battlefield(1, "Plains");
+    only_pool(&mut s, "WUGGGG");
+    // WUGGGG is 3 colors -> both MV 2 and MV 3 are legal; test 2 colors first with WGGGGG.
+    let mut two_colors = s.clone();
+    let bears_obj = card_of(&two_colors, bears);
+    let ogre_obj = card_of(&two_colors, ogre);
+    let land_obj = card_of(&two_colors, land);
+    only_pool(&mut two_colors, "WGGGGG");
+    cast_owned(&mut two_colors, "Sundering Archaic");
+    settle(&mut two_colors);
+    assert_eq!(zone_of(&two_colors, bears_obj), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&two_colors, ogre_obj), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&two_colors, land_obj), Some(ZoneType::Battlefield));
+
+    // With 3 colors (WUGGGG), both MV 2 and MV 3 are offered; land is never offered.
+    let ogre_obj_s = card_of(&s, ogre);
+    only_pool(&mut s, "WUGGGG");
+    cast_owned(&mut s, "Sundering Archaic");
+    crate::support::play::resolve_top(&mut s);
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(bears)));
+    assert!(targets.contains(&Target::Permanent(ogre)));
+    assert!(!targets.contains(&Target::Permanent(land)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_obj_s), Some(ZoneType::Exile));
+
+    // With 1 color (GGGGGG), MV 2 Badgermole Cub is too costly to target -> trigger removed with no target.
+    let mut one_color = five_color_unfunded_setup(&["Sundering Archaic", "Badgermole Cub"]);
+    let bears = one_color.force_permanent_on_battlefield(1, "Badgermole Cub");
+    let bears_obj_one = card_of(&one_color, bears);
+    only_pool(&mut one_color, "GGGGGG");
+    cast_owned(&mut one_color, "Sundering Archaic");
+    settle(&mut one_color);
+    assert_eq!(zone_of(&one_color, bears_obj_one), Some(ZoneType::Battlefield));
+
+    // Activated ability {2}: Put target card from a graveyard on the bottom of its owner's library.
+    let opp_gy = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let archaic = s.battlefield_permanents_named(0, "Sundering Archaic")[0];
+    only_pool(&mut s, "CC");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, archaic, 0);
+    if !offered_targets(&s).is_empty() {
+        assert!(s.choose_target(Target::GraveyardCard(opp_gy)));
+    }
+    settle(&mut s);
+    assert_eq!(library(&s, 1)[0], crate::support::inspect::now(&s, opp_gy));
+}
+
+#[test]
+fn together_as_one_converge_draws_damages_and_gains_life_with_partial_target_legality() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card},
+        inspect::hand,
+        play::cast_owned,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Together as One", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let wurm_obj_s = card_of(&s, wurm);
+    only_pool(&mut s, "WUBRGC");
+    cast_owned(&mut s, "Together as One");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    let mut partial = s.clone();
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 5);
+    assert_eq!(zone_of(&s, wurm_obj_s), Some(ZoneType::Graveyard));
+    s.assert_life(0, 25);
+
+    // If the second target leaves before resolution, the first target still draws and you still gain life.
+    let wurm_obj = card_of(&partial, wurm);
+    move_card(&mut partial, wurm_obj, ZoneType::Exile);
+    settle(&mut partial);
+    assert_eq!(hand(&partial, 0).len(), 5);
+    partial.assert_life(0, 25);
+}
+
+#[test]
+fn transcendent_archaic_converge_optional_draw_discards_only_when_card_drawn() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::hand,
+        play::{cast_owned, choose_mode, select_card},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    // 3 colors: choose draw -> draws 3, then discards 2 (net 1 card).
+    let mut s = five_color_unfunded_setup(&["Transcendent Archaic"]);
+    only_pool(&mut s, "WUBCCCC");
+    cast_owned(&mut s, "Transcendent Archaic");
+    // Resolve creature onto battlefield, then resolve ETB trigger to modal choice.
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    let mut decline = s.clone();
+    choose_mode(&mut s, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    assert_eq!(hand(&s, 0).len(), 3);
+    for card in hand(&s, 0).into_iter().take(2) {
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 1);
+    s.assert_zone_size(0, ZoneType::Graveyard, 2);
+
+    // Decline draw -> 0 cards drawn, 0 discarded.
+    choose_mode(&mut decline, 1);
+    settle(&mut decline);
+    assert_eq!(hand(&decline, 0).len(), 0);
+    decline.assert_zone_size(0, ZoneType::Graveyard, 0);
+
+    // 0 colors paid (all colorless): even choosing the draw branch draws 0 -> no discard!
+    let mut zero = five_color_unfunded_setup(&["Transcendent Archaic"]);
+    move_from_library(&mut zero, 0, "Plains", ZoneType::Hand);
+    move_from_library(&mut zero, 0, "Island", ZoneType::Hand);
+    only_pool(&mut zero, "CCCCCCC");
+    cast_owned(&mut zero, "Transcendent Archaic");
+    crate::support::play::resolve_top(&mut zero);
+    crate::support::play::resolve_top(&mut zero);
+    choose_mode(&mut zero, 0);
+    settle(&mut zero);
+    assert_eq!(hand(&zero, 0).len(), 2, "0 drawn means no discard");
+}
+
+#[test]
+fn magmablood_archaic_twobrid_converge_and_cast_trigger_survives_counter() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card},
+        inspect::{counters, permanent_of},
+        play::{cast_owned, choose_mode, resolve_top, spend_named},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    // Twobrid {2/R}{2/R}{2/R}: paying {R}{R}{R} gives 1 counter (3/3).
+    let mut mono = five_color_unfunded_setup(&["Magmablood Archaic"]);
+    only_pool(&mut mono, "RRR");
+    let card = cast_owned(&mut mono, "Magmablood Archaic");
+    settle(&mut mono);
+    let perm = permanent_of(&mono, card).unwrap();
+    assert_eq!(counters(&mono, perm), 1);
+    assert_eq!(mono.game().characteristics(perm).power, 3);
+
+    // Paying {2}{2}{2} with 5 distinct colors (WUBRGC) gives 5 counters (7/7).
+    let mut five = five_color_unfunded_setup(&["Magmablood Archaic", "Divination", "Gray Ogre"]);
+    only_pool(&mut five, "WUBRGC");
+    let card = cast_owned(&mut five, "Magmablood Archaic");
+    // Choose generic {2} for each {2/R} symbol if prompted.
+    while five.action_space().kind == ActionSpaceKind::Modal {
+        choose_mode(&mut five, 0);
+    }
+    settle(&mut five);
+    let archaic = permanent_of(&five, card).unwrap();
+    assert_eq!(counters(&five, archaic), 5);
+    assert_eq!(five.game().characteristics(archaic).power, 7);
+
+    // Cast Divination ({2}{U}) with 3 colors (WUB): trigger resolves before Divination
+    // and pumps all creatures you control +3/+0, even if Divination is countered!
+    let ogre = five.force_permanent_on_battlefield(0, "Gray Ogre");
+    only_pool(&mut five, "WUB");
+    let div = cast_owned(&mut five, "Divination");
+    assert_eq!(five.game().state.stack_objects.len(), 2);
+    let mut countered = five.clone();
+    // Resolve trigger first (before Divination resolves).
+    resolve_top(&mut five);
+    assert_eq!(five.game().characteristics(archaic).power, 10);
+    assert_eq!(five.game().characteristics(ogre).power, 5);
+    settle(&mut five);
+
+    // Counter Divination before trigger resolves: trigger still reads SpellLki.spent.colors() == 3.
+    move_card(&mut countered, div, ZoneType::Graveyard);
+    settle(&mut countered);
+    assert_eq!(countered.game().characteristics(archaic).power, 10);
+    assert_eq!(countered.game().characteristics(ogre).power, 5);
+
+    // With Magmablood Archaic out and extra colors in pool (WUBU), casting Divination ({2}{U})
+    // offers manual color-spending choices (payment_reads_spent_colors sees cast watcher).
+    let mut choice = five_color_unfunded_setup(&["Magmablood Archaic", "Divination"]);
+    choice.force_permanent_on_battlefield(0, "Magmablood Archaic");
+    only_pool(&mut choice, "WUBU");
+    cast_owned(&mut choice, "Divination");
+    assert_eq!(choice.action_space().kind, ActionSpaceKind::Modal);
+    spend_named(&mut choice, |label| label.contains("{W}"));
+    spend_named(&mut choice, |label| label.contains("{B}"));
+    settle(&mut choice);
+    let archaic = choice.battlefield_permanents_named(0, "Magmablood Archaic")[0];
+    assert_eq!(choice.game().characteristics(archaic).power, 5);
+}
+
+#[test]
+fn wildgrowth_archaic_twobrid_converge_and_spell_bound_entry_counters() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card},
+        inspect::{counters, permanent_of},
+        play::{cast_owned, choose_mode, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    // Paying {G}{G} gives 1 counter (1/1).
+    let mut mono = five_color_unfunded_setup(&["Wildgrowth Archaic"]);
+    only_pool(&mut mono, "GG");
+    let card = cast_owned(&mut mono, "Wildgrowth Archaic");
+    settle(&mut mono);
+    let perm = permanent_of(&mono, card).unwrap();
+    assert_eq!(counters(&mono, perm), 1);
+
+    // Paying {2}{2} with 4 colors (WUBG) gives 4 counters (4/4).
+    let mut four = five_color_unfunded_setup(&["Wildgrowth Archaic", "Gray Ogre"]);
+    only_pool(&mut four, "WUBG");
+    let card = cast_owned(&mut four, "Wildgrowth Archaic");
+    while four.action_space().kind == ActionSpaceKind::Modal {
+        let frame = four.game().semantic_decision_frame().unwrap();
+        let idx = frame
+            .offers
+            .iter()
+            .position(|offer| offer.label.contains("{2}"))
+            .unwrap_or(0);
+        choose_mode(&mut four, idx);
+    }
+    settle(&mut four);
+    let archaic = permanent_of(&four, card).unwrap();
+    assert_eq!(counters(&four, archaic), 4);
+    assert_eq!(
+        (
+            four.game().characteristics(archaic).power,
+            four.game().characteristics(archaic).toughness
+        ),
+        (4, 4)
+    );
+
+    // Non-cast entry (0 colors) enters as 0/0 and dies to SBA.
+    let mut noncast = five_color_unfunded_setup(&["Wildgrowth Archaic"]);
+    let obj = move_from_library(&mut noncast, 0, "Wildgrowth Archaic", ZoneType::Battlefield);
+    noncast.advance_to_step(StepKind::PostcombatMain);
+    assert_eq!(zone_of(&noncast, obj), Some(ZoneType::Graveyard));
+
+    // Casting a creature spell (Gray Ogre, {2}{R}) with 3 colors (WUR) triggers Wildgrowth Archaic;
+    // the creature enters with 3 additional +1/+1 counters (5/5).
+    // Copying the spell AFTER the trigger resolves does NOT copy the spell-bound entry counters (CR 707.10).
+    only_pool(&mut four, "WUR");
+    let ogre_spell = cast_owned(&mut four, "Gray Ogre");
+    assert_eq!(four.game().state.stack_objects.len(), 2);
+    // Resolve Wildgrowth Archaic's trigger onto the stack spell.
+    resolve_top(&mut four);
+    let mut with_copy = four.clone();
+    let mut countered = four.clone();
+    // Original resolves and enters with 3 +1/+1 counters.
+    settle(&mut four);
+    let ogre_perm = permanent_of(&four, ogre_spell).unwrap();
+    assert_eq!(counters(&four, ogre_perm), 3);
+    assert_eq!(four.game().characteristics(ogre_perm).power, 5);
+
+    // Copying the spell after extra_entry_counters were granted: copy enters with 0 counters (2/2),
+    // original enters with 3 counters (5/5).
+    {
+        use managym::state::{
+            ability::{CopyTargets, Effect, ObjectSelector, TargetSpec},
+            card::ActivatedAbilityDefinition,
+            predicate::CardPredicate,
+        };
+        let copy_ability = ActivatedAbilityDefinition {
+            effects: vec![Effect::CopySpell {
+                what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate::creature())),
+                exceptions: Vec::new(),
+                targets: CopyTargets::MayChooseNew,
+            }],
+            ..Default::default()
+        };
+        let obj = card_of(&with_copy, archaic);
+        with_copy.game_mut().state[obj]
+            .activated_abilities
+            .push(copy_ability);
+        with_copy.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::activate(&mut with_copy, archaic, 0);
+        if !crate::support::inspect::offered_targets(&with_copy).is_empty() {
+            assert!(with_copy.choose_target(Target::StackSpell(ogre_spell)));
+        }
+        settle(&mut with_copy);
+    }
+    let mut ogre_counters: Vec<i32> = with_copy
+        .battlefield_permanents_named(0, "Gray Ogre")
+        .into_iter()
+        .map(|p| counters(&with_copy, p))
+        .collect();
+    ogre_counters.sort();
+    assert_eq!(ogre_counters, vec![0, 3]);
+
+    // Countering the spell drops its bound entry counters (CR 400.7); re-entering later gets 0.
+    move_card(&mut countered, ogre_spell, ZoneType::Graveyard);
+    let reentered = move_card(&mut countered, ogre_spell, ZoneType::Battlefield);
+    settle(&mut countered);
+    let perm = permanent_of(&countered, reentered).unwrap();
+    assert_eq!(counters(&countered, perm), 0);
+}

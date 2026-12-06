@@ -2277,13 +2277,27 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
     let source = game.permanent_object(ogre).unwrap();
     let source = AbilitySource::new(source, Some(source));
     let targeting = game.targeting_source(you, source.object());
-    assert!(!game.target_fits_clause(target, &requirement, &targeting, source, 0));
+    assert!(!game.target_fits_clause(
+        target,
+        &requirement,
+        &targeting,
+        source,
+        0,
+        crate::state::payment::PaymentReceipt::none(),
+    ));
     game.state.permanents[ogre]
         .as_mut()
         .unwrap()
         .change_counters(CounterKind::PlusOnePlusOne, 1);
     game.move_object(source.object(), ZoneType::Graveyard);
-    assert!(game.target_fits_clause(target, &requirement, &targeting, source, 0));
+    assert!(game.target_fits_clause(
+        target,
+        &requirement,
+        &targeting,
+        source,
+        0,
+        crate::state::payment::PaymentReceipt::none(),
+    ));
 
     let mut face = PrintedCharacteristics {
         power: Some(2),

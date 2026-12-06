@@ -1042,6 +1042,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::CreateToken { .. } => "Effect::CreateToken",
         Effect::Amass { .. } => "Effect::Amass",
         Effect::PutCounters { .. } => "Effect::PutCounters",
+        Effect::AddSpellEntryCounters { .. } => "Effect::AddSpellEntryCounters",
         Effect::PutCountersFrom { .. } => "Effect::PutCountersFrom",
         Effect::Train => "Effect::Train",
         Effect::Move { .. } => "Effect::Move",
@@ -1110,7 +1111,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 109;
+const EFFECT_VARIANTS: usize = 110;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1154,6 +1155,11 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::PutCountersFrom {
             from: ObjectSelector::Triggering,
             on: ObjectSelector::This,
+        },
+        Effect::AddSpellEntryCounters {
+            spell: ObjectSelector::Triggering,
+            kind: CounterKind::PlusOnePlusOne,
+            amount: ObjectSelector::Triggering.property(ObjectProperty::ColorsSpent, Aggregate::Sum),
         },
         Effect::Train,
         Effect::may_sacrifice(CardPredicate::creature(), true),

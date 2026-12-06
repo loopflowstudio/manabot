@@ -272,14 +272,24 @@ impl ZoneEntry {
         self.face_down || self.face == EntryFace::Manifested
     }
 
-    /// Apply entry counters granted by the mana spent to cast this spell.
-    pub(crate) fn from_spell(controller: PlayerId, spell: SpellEntry) -> Self {
+    /// Apply entry counters granted by the mana spent to cast this spell and
+    /// any stack-bound entry counter grants.
+    pub(crate) fn from_spell(
+        controller: PlayerId,
+        spell: SpellEntry,
+        extra_entry_counters: Option<&Counters>,
+    ) -> Self {
         let mut counters = Counters::default();
         if let Some(receipt) = &spell.payment {
             counters.change(
                 CounterKind::PlusOnePlusOne,
                 i32::from(receipt.entry_counters()),
             );
+        }
+        if let Some(extra) = extra_entry_counters {
+            for (kind, count) in extra.iter() {
+                counters.change(kind, count);
+            }
         }
         Self {
             controller: Some(controller),

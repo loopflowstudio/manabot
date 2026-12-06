@@ -2011,6 +2011,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::Toughness => "toughness".into(),
                 ObjectProperty::ManaValue => "mana value".into(),
                 ObjectProperty::ManaSpent => "mana spent to cast".into(),
+                ObjectProperty::ColorsSpent => "colors of mana spent to cast".into(),
                 ObjectProperty::Keywords(_) => "keywords".into(),
                 ObjectProperty::Colors => "colors".into(),
                 ObjectProperty::BasicLandTypes => "basic land types".into(),
@@ -2056,6 +2057,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 Aggregate::Min => format!("the least {count}{noun} among {objects}"),
                 Aggregate::Sum if *property == ObjectProperty::ManaSpent => {
                     format!("the mana spent to cast {objects}")
+                }
+                Aggregate::Sum if *property == ObjectProperty::ColorsSpent => {
+                    format!("the number of colors of mana spent to cast {objects}")
                 }
                 // "this permanent's power": power and toughness belong to one
                 // creature, so the single-object reads take a possessive.
@@ -2656,6 +2660,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             text
         }
         PutCounters { on, kind, amount } => format!("Put {} {} counters on {}", value_description(triggering, amount), counter_description(*kind), selector_description(triggering, on)),
+        AddSpellEntryCounters { spell, kind, amount } => format!("{} enters with {} additional {} counters on it", selector_subject(triggering, spell), value_description(triggering, amount), counter_description(*kind)),
         Train => "Put a +1/+1 counter on this creature (training)".into(),
         PutCountersFrom { from, on } => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
         Sacrifice { who, what, optional, exploit } => match who {

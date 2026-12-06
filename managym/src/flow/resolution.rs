@@ -45,7 +45,7 @@ use crate::{
             ObjectLki, PermanentId, PlayerId, PublicId, Target,
         },
         mana::{Color, ManaCost},
-        payment::{How, Toward},
+        payment::{How, PaymentReceipt, Toward},
         permanent::{CounterKind, Counters},
         predicate::{CardPredicate, SourceRelation},
         stack_object::{
@@ -857,6 +857,9 @@ impl Game {
                     ObjectProperty::ManaSpent => {
                         Some(PropertyValue::Number(i32::from(spell.spent.total())))
                     }
+                    ObjectProperty::ColorsSpent => {
+                        Some(PropertyValue::Number(i32::from(spell.spent.colors())))
+                    }
                     ObjectProperty::Colors => Some(PropertyValue::colors(&spell.colors)),
                     ObjectProperty::CardTypes => Some(PropertyValue::card_types(
                         &self.recorded_spell_printing(object, spell.profile).types,
@@ -885,7 +888,7 @@ impl Game {
             ObjectProperty::Power => PropertyValue::Number(view().power),
             ObjectProperty::Toughness => PropertyValue::Number(view().toughness),
             ObjectProperty::ManaValue => PropertyValue::Number(self.permanent_mana_value(id)),
-            ObjectProperty::ManaSpent => PropertyValue::Number(0),
+            ObjectProperty::ManaSpent | ObjectProperty::ColorsSpent => PropertyValue::Number(0),
             ObjectProperty::CardTypes => PropertyValue::card_types(&view().types),
             ObjectProperty::Keywords(listed) => {
                 let view = view();
@@ -912,7 +915,7 @@ impl Game {
             ObjectProperty::ManaValue => {
                 PropertyValue::Number(i32::from(lki.battlefield.mana_value))
             }
-            ObjectProperty::ManaSpent => PropertyValue::Number(0),
+            ObjectProperty::ManaSpent | ObjectProperty::ColorsSpent => PropertyValue::Number(0),
             ObjectProperty::CardTypes => PropertyValue::card_types(&lki.battlefield.types),
             ObjectProperty::Keywords(listed) => PropertyValue::keywords(lki.keywords, listed),
             ObjectProperty::Colors => PropertyValue::colors(&lki.battlefield.colors),
@@ -959,7 +962,7 @@ impl Game {
     ) -> PropertyValue {
         match property {
             ObjectProperty::ManaValue => PropertyValue::Number(i32::from(mana_value())),
-            ObjectProperty::ManaSpent => PropertyValue::Number(0),
+            ObjectProperty::ManaSpent | ObjectProperty::ColorsSpent => PropertyValue::Number(0),
             ObjectProperty::CardTypes => PropertyValue::card_types(&card.types),
             ObjectProperty::Keywords(listed) => PropertyValue::keywords(card.keywords, listed),
             ObjectProperty::Colors => PropertyValue::colors(&card.colors()),
@@ -2142,6 +2145,36 @@ impl Game {
                     )
                 };
                 frame.batch = Some(batch);
+                None
+            }
+            Effect::AddSpellEntryCounters {
+                spell,
+                kind,
+                amount,
+            } => {
+                let count = self.effect_value(amount, frame);
+                if count <= 0 {
+                    return None;
+                }
+                let objects: Vec<ObjectId> = match spell {
+                    ObjectSelector::Triggering => match frame.context {
+                        Some(Target::StackSpell(object)) => vec![object],
+                        _ => Vec::new(),
+                    },
+                    _ => self.select(spell, frame),
+                };
+                for object in objects {
+                    if let Some(index) = self.stack_index_of(Target::StackSpell(object)) {
+                        if let StackObject::Spell(stacked) =
+                            &mut self.state.stack_objects_mut()[index]
+                        {
+                            stacked
+                                .extra_entry_counters
+                                .get_or_insert_with(Default::default)
+                                .change(*kind, count);
+                        }
+                    }
+                }
                 None
             }
             Effect::PutCountersFrom { from, on } => {

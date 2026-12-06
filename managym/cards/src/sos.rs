@@ -8,17 +8,18 @@ use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, Condition, Effect, EffectValue, LibraryEnd, ObjectProperty,
-        ObjectSelector, PaymentCost, Per, PlayerSelector, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep,
+        ObjectSelector, PaymentCost, Per, PlayerSelector, TargetRequirement, TargetSpec,
+        TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
-        InsetSpell, Keyword, Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect,
-        StaticAbility,
+        EntryScope, InsetSpell, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+        ReplacementEffect, StaticAbility,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
     permanent::CounterKind,
+    permission::PlayDuration,
     predicate::CardPredicate,
     zone::ZoneType,
 };
@@ -54,6 +55,15 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         strife_scholar(),
         studious_first_year(),
         sanar_unfinished_genius(),
+        arcane_omens(),
+        archaic_s_agony(),
+        magmablood_archaic(),
+        rancorous_archaic(),
+        snarl_song(),
+        sundering_archaic(),
+        together_as_one(),
+        transcendent_archaic(),
+        wildgrowth_archaic(),
     ]
 }
 
@@ -1231,6 +1241,282 @@ fn harmonized_trio() -> CardDefinition {
                 ..Default::default()
             }],
             inset: Some(InsetSpell::Prepared(spell.into())),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn converge_entry_counters() -> ReplacementEffect {
+    ReplacementEffect::EntersWithCounters {
+        on: EntryScope::This,
+        kind: CounterKind::PlusOnePlusOne,
+        count: EffectValue::ColorsSpentToCast,
+        condition: None,
+    }
+}
+
+fn arcane_omens() -> CardDefinition {
+    let text = "Converge — Target player discards X cards, where X is the number of colors of mana spent to cast this spell.";
+    CardDefinition {
+        key: "sos.arcane_omens",
+        scryfall_id: "d357d997-9d4e-4ade-81f2-37629853f13a",
+        printed: PrintedCharacteristics {
+            name: "Arcane Omens".into(),
+            mana_cost: Some(ManaCost::parse("{4}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: text.into(),
+            spell_effects: vec![Effect::Discard {
+                what: ObjectSelector::Target(TargetSpec::player()),
+                count: EffectValue::ColorsSpentToCast,
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn archaic_s_agony() -> CardDefinition {
+    let text = "Converge — Archaic's Agony deals X damage to target creature, where X is the number of colors of mana spent to cast this spell. Exile cards from the top of your library equal to the excess damage dealt to that creature this way. You may play those cards until the end of your next turn.";
+    let mut spell_effects = vec![Effect::deal_damage(
+        EffectValue::ColorsSpentToCast,
+        ObjectSelector::Target(TargetSpec::creature()),
+    )];
+    spell_effects.extend(Effect::exile_top_to_play(
+        EffectValue::ExcessDamage,
+        PlayDuration::ThroughYourNextTurn,
+    ));
+    CardDefinition {
+        key: "sos.archaic_s_agony",
+        scryfall_id: "8d99f8b2-5c1c-4059-bf68-c6b2e9e5b275",
+        printed: PrintedCharacteristics {
+            name: "Archaic's Agony".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: text.into(),
+            spell_effects,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn magmablood_archaic() -> CardDefinition {
+    let text = "Reach, trample\nConverge — This creature enters with a +1/+1 counter on it for each color of mana spent to cast it.\nWhenever you cast an instant or sorcery spell, creatures you control get +1/+0 until end of turn for each color of mana spent to cast that spell.";
+    CardDefinition {
+        key: "sos.magmablood_archaic",
+        scryfall_id: "4d611278-9948-4345-b4dd-aa6eaf21b233",
+        printed: PrintedCharacteristics {
+            name: "Magmablood Archaic".into(),
+            mana_cost: Some(ManaCost::parse("{2/R}{2/R}{2/R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Avatar".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Trample]),
+            text_box: text.into(),
+            replacement_effects: vec![converge_entry_counters()],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(
+                    Actor::You,
+                    CardPredicate {
+                        card_types_any: vec![CardType::Instant, CardType::Sorcery],
+                        ..Default::default()
+                    },
+                ),
+                intervening_if: None,
+                program: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    Modification::ModifyPt {
+                        power: ObjectSelector::Triggering
+                            .property(ObjectProperty::ColorsSpent, Aggregate::Sum),
+                        toughness: 0.into(),
+                    },
+                )]
+                .into(),
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn rancorous_archaic() -> CardDefinition {
+    let text = "Reach, trample\nConverge — This creature enters with a +1/+1 counter on it for each color of mana spent to cast it.";
+    CardDefinition {
+        key: "sos.rancorous_archaic",
+        scryfall_id: "2565e16a-ed31-4867-adb8-f1633d580397",
+        printed: PrintedCharacteristics {
+            name: "Rancorous Archaic".into(),
+            mana_cost: Some(ManaCost::parse("{5}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Avatar".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Trample]),
+            text_box: text.into(),
+            replacement_effects: vec![converge_entry_counters()],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn snarl_song() -> CardDefinition {
+    let text = "Converge — Create two 0/0 green and blue Fractal creature tokens. Put X +1/+1 counters on each of them and you gain X life, where X is the number of colors of mana spent to cast this spell.";
+    CardDefinition {
+        key: "sos.snarl_song",
+        scryfall_id: "fc4c7fa2-aebb-4636-9afd-f1010c923316",
+        printed: PrintedCharacteristics {
+            name: "Snarl Song".into(),
+            mana_cost: Some(ManaCost::parse("{5}{G}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: text.into(),
+            spell_effects: vec![
+                Effect::create_tokens("token.fractal", 2),
+                Effect::put_counters(
+                    ObjectSelector::CreatedThisWay,
+                    CounterKind::PlusOnePlusOne,
+                    EffectValue::ColorsSpentToCast,
+                ),
+                Effect::GainLife {
+                    amount: EffectValue::ColorsSpentToCast,
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn sundering_archaic() -> CardDefinition {
+    let text = "Converge — When this creature enters, exile target nonland permanent an opponent controls with mana value less than or equal to the number of colors of mana spent to cast this creature.\n{2}: Put target card from a graveyard on the bottom of its owner's library.";
+    let target = TargetSpec::permanent_opponent_controls(CardPredicate::nonland());
+    CardDefinition {
+        key: "sos.sundering_archaic",
+        scryfall_id: "c35b57e4-2358-46c0-8f09-cd27c10eaf2d",
+        printed: PrintedCharacteristics {
+            name: "Sundering Archaic".into(),
+            mana_cost: Some(ManaCost::parse("{6}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Avatar".into()],
+            power: Some(3),
+            toughness: Some(3),
+            text_box: text.into(),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    max_mana_value: Some(Box::new(EffectValue::ColorsSpentToCast)),
+                    ..TargetRequirement::one(target.clone())
+                },
+                effects: vec![Effect::exile(ObjectSelector::Target(target))],
+            }])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                effects: vec![Effect::put_in_library(
+                    ObjectSelector::Target(TargetSpec::graveyard_card(CardPredicate::default())),
+                    LibraryEnd::Bottom,
+                )],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn together_as_one() -> CardDefinition {
+    let text = "Converge — Target player draws X cards, Together as One deals X damage to any target, and you gain X life, where X is the number of colors of mana spent to cast this spell.";
+    CardDefinition {
+        key: "sos.together_as_one",
+        scryfall_id: "ac2a8a66-e38c-42ab-83e1-d2d99ee48861",
+        printed: PrintedCharacteristics {
+            name: "Together as One".into(),
+            mana_cost: Some(ManaCost::parse("{6}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: text.into(),
+            targeting: vec![
+                TargetRequirement::one(TargetSpec::player()),
+                TargetRequirement::one(TargetSpec::any_target()),
+            ],
+            spell_effects: vec![
+                Effect::DrawCards {
+                    who: PlayerSelector::TargetClause(0),
+                    count: EffectValue::ColorsSpentToCast,
+                },
+                Effect::deal_damage(
+                    EffectValue::ColorsSpentToCast,
+                    ObjectSelector::ClauseTarget(1),
+                ),
+                Effect::GainLife {
+                    amount: EffectValue::ColorsSpentToCast,
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn transcendent_archaic() -> CardDefinition {
+    let text = "Vigilance\nConverge — When this creature enters, you may draw X cards, where X is the number of colors of mana spent to cast this spell. If you draw one or more cards this way, discard two cards.";
+    CardDefinition {
+        key: "sos.transcendent_archaic",
+        scryfall_id: "1624c680-502b-474a-b9b2-888fe3ca008c",
+        printed: PrintedCharacteristics {
+            name: "Transcendent Archaic".into(),
+            mana_cost: Some(ManaCost::parse("{7}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Avatar".into()],
+            power: Some(6),
+            toughness: Some(6),
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            text_box: text.into(),
+            abilities: vec![Ability::enters(vec![Effect::choose_one(vec![
+                vec![
+                    Effect::draw_cards(EffectValue::ColorsSpentToCast),
+                    Effect::If {
+                        condition: Condition::at_least(EffectValue::CardsDrawnThisWay, 1),
+                        then: vec![Effect::Discard {
+                            what: ObjectSelector::You,
+                            count: 2.into(),
+                        }],
+                        otherwise: vec![],
+                    },
+                ],
+                vec![],
+            ])])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn wildgrowth_archaic() -> CardDefinition {
+    let text = "Reach, trample\nConverge — This creature enters with a +1/+1 counter on it for each color of mana spent to cast it.\nWhenever you cast a creature spell, that creature enters with X additional +1/+1 counters on it, where X is the number of colors of mana spent to cast it.";
+    CardDefinition {
+        key: "sos.wildgrowth_archaic",
+        scryfall_id: "0e6e2188-7203-4d10-a838-27233f283cd5",
+        printed: PrintedCharacteristics {
+            name: "Wildgrowth Archaic".into(),
+            mana_cost: Some(ManaCost::parse("{2/G}{2/G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Avatar".into()],
+            power: Some(0),
+            toughness: Some(0),
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Trample]),
+            text_box: text.into(),
+            replacement_effects: vec![converge_entry_counters()],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
+                intervening_if: None,
+                program: vec![Effect::AddSpellEntryCounters {
+                    spell: ObjectSelector::Triggering,
+                    kind: CounterKind::PlusOnePlusOne,
+                    amount: ObjectSelector::Triggering
+                        .property(ObjectProperty::ColorsSpent, Aggregate::Sum),
+                }]
+                .into(),
+            }],
             ..Default::default()
         },
         ..Default::default()

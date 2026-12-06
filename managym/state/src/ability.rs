@@ -1580,6 +1580,8 @@ pub enum ObjectProperty {
     CardTypes,
     /// Effective keyword abilities, restricted to the listed set when supplied.
     Keywords(Option<Keywords>),
+    /// How many distinct colors of mana were spent to cast this spell (`0..=5`, CR 601.2h).
+    ColorsSpent,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -3555,6 +3557,14 @@ pub enum Effect {
     AddManaPerColor {
         predicate: CardPredicate,
     },
+    /// Grant `amount` additional entry counters of `kind` to the resolving
+    /// permanent spell(s) `spell` names (e.g., Wildgrowth Archaic). Non-copiable
+    /// (CR 707.10) and dropped if the spell leaves the stack (CR 400.7).
+    AddSpellEntryCounters {
+        spell: ObjectSelector,
+        kind: CounterKind,
+        amount: EffectValue,
+    },
 }
 
 /// The event a delayed triggered ability created by
@@ -4406,9 +4416,6 @@ impl TargetRequirement {
     }
 }
 
-fn is_one(value: &usize) -> bool {
-    *value == 1
-}
 fn is_fixed_one(value: &EffectValue) -> bool {
     *value == EffectValue::Fixed(1)
 }
@@ -4520,6 +4527,7 @@ impl Effect {
             | Self::LoseLife { amount, .. }
             | Self::GainLife { amount }
             | Self::PutCounters { amount, .. }
+            | Self::AddSpellEntryCounters { amount, .. }
             | Self::DrawCards { count: amount, .. }
             | Self::Discard { count: amount, .. }
             | Self::MillCards { count: amount, .. }
@@ -4636,6 +4644,9 @@ impl Effect {
             Effect::DealDamageToPlayer { by, .. } => by.as_ref().and_then(f),
             Effect::SelectCards { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
+            | Effect::AddSpellEntryCounters {
+                spell: selector, ..
+            }
             | Effect::CreateTokenCopy { of: selector, .. }
             | Effect::OpponentChoosesRevealed { from: selector, .. }
             | Effect::EachPlayerChooses { from: selector, .. }
@@ -4862,6 +4873,7 @@ impl Effect {
             Effect::BecomeCopy { .. }
             | Effect::CreateTokenCopy { .. }
             | Effect::PutCounters { .. }
+            | Effect::AddSpellEntryCounters { .. }
             | Effect::Train
             | Effect::PutCountersFrom { .. }
             | Effect::Sacrifice { .. }
@@ -5083,11 +5095,9 @@ impl Effect {
 
     /// "Exile the top `count` cards of your library. You may play them
     /// [`until`]."
-    pub fn exile_top_to_play(count: usize, until: PlayDuration) -> Vec<Self> {
+    pub fn exile_top_to_play(count: impl Into<EffectValue>, until: PlayDuration) -> Vec<Self> {
         vec![
-            Self::exile(ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(
-                count as i32,
-            )))),
+            Self::exile(ObjectSelector::LibraryTop(Box::new(count.into()))),
             Self::GrantPlay {
                 what: ObjectSelector::Moved,
                 until,

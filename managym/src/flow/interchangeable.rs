@@ -701,6 +701,7 @@ impl<'a> ReferenceCensus<'a> {
             x: _,
             chosen_modes: _,
             spent,
+            extra_entry_counters: _,
         } = spell;
         self.mark_object(*object);
         for &target in targets {

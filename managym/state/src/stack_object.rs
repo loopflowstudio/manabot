@@ -43,6 +43,11 @@ pub struct SpellOnStack {
     /// cast" and converge; empty for a spell cast without paying mana.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub spent: PaymentReceipt,
+    /// Additional counters this spell enters with from resolved triggers or
+    /// effects targeting/referencing it on the stack (e.g., Wildgrowth Archaic).
+    /// Non-copiable (CR 707.10) and dropped if the spell leaves the stack (CR 400.7).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extra_entry_counters: Option<Box<super::permanent::Counters>>,
 }
 
 /// Preserve the v16 scalar field for positions expressible by a single mode.
