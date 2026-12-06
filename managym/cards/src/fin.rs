@@ -1,6 +1,6 @@
 //! Final Fantasy.
 use managym_state::ability::{
-    Aggregate, CastFrom, CastManaValue, CastWindow, CompareOp, HistoryTurn, Modes, ObjectProperty, PlayerQuantity, TargetsTogether,
+    Aggregate, CastFrom, DamageKind, EntryCounters, CastManaValue, CastWindow, CompareOp, HistoryTurn, Modes, ObjectProperty, PlayerQuantity, TargetsTogether,
     TriggerProgram, TurnCount,
 };
 use managym_state::cost_modification::{CostModification, CostSubject, CostTarget};
@@ -16,7 +16,7 @@ use managym_state::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
         CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind,
         Keyword, Keywords, ManaAbility, MeldResultDefinition, PrintedCharacteristics,
-        ReplacementEffect, SacrificeCost, StaticAbility, StaticContinuous, StaticKeywordGrant,
+        EntryScope, Restriction, ReplacementEffect, SacrificeCost, StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction,
         StaticScope, TransformAction,
     },
     effect::{CopyException, EffectDuration, Modification},
@@ -108,6 +108,12 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         buster_sword(),
         cloud_planets_champion(),
         beatrix_loyal_general(),
+        evil_reawakened(),
+        sleep_magic(),
+        tonberry(),
+        item_shopkeep(),
+        diamond_weapon(),
+        phantom_train(),
         summoners_grimoire(),
         white_mages_staff(),
         sages_nouliths(),
@@ -6795,4 +6801,219 @@ fn beatrix_loyal_general() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn evil_reawakened() -> CardDefinition {
+    let fallen = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    CardDefinition {
+        key: "fin.evil_reawakened",
+        scryfall_id: "eb98cbc3-749c-44f4-974c-00be1286d69e",
+        printed: PrintedCharacteristics {
+            name: "Evil Reawakened".into(),
+            mana_cost: Some(ManaCost::parse("{4}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(fallen.clone()),
+                effects: vec![Effect::Move {
+                    unrevealed: false,
+                    face_down: false,
+                    library_end: None,
+                    what: ObjectSelector::Targets(fallen),
+                    to: ZoneType::Battlefield,
+                    tapped: false,
+                    transformed: false,
+                    attacking: false,
+                    under: None,
+                    with_counter: Some(EntryCounters {
+                        kind: CounterKind::PlusOnePlusOne,
+                        count: 2.into(),
+                    }),
+                    entry_modifications: Vec::new(),
+                    linked: None,
+                    attach_to: None,
+                }],
+            }],
+            text_box: "Return target creature card from your graveyard to the battlefield with two additional +1/+1 counters on it.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn sleep_magic() -> CardDefinition {
+    CardDefinition {
+        key: "fin.sleep_magic",
+        scryfall_id: "c96cae63-7625-48e3-aaba-5b1632a8642d",
+        printed: PrintedCharacteristics {
+            name: "Sleep Magic".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::Attached,
+                kind: Restriction::DoesntUntap,
+                unless: None,
+            })],
+            abilities: vec![
+                Ability::when_enters(TriggerSubject::This, vec![Effect::tap(ObjectSelector::Attached)]),
+                Ability::Triggered {
+                    condition: TriggerCondition::IsDealtDamage {
+                        subject: TriggerSubject::Attached,
+                        kind: DamageKind::Any,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::sacrifice_this()].into(),
+                },
+            ],
+            text_box: "Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step.\nWhen enchanted creature is dealt damage, sacrifice this Aura.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn during_your_turn_chef(keywords: &[Keyword]) -> StaticAbility {
+    StaticAbility::continuous(
+        StaticScope::This,
+        Some(Condition::YourTurn),
+        vec![Modification::AddKeywords(Keywords::of(keywords))],
+    )
+}
+
+fn tonberry() -> CardDefinition {
+    CardDefinition {
+        key: "fin.tonberry",
+        scryfall_id: "1a9b8723-4383-4c14-b24d-52863af8703d",
+        printed: PrintedCharacteristics {
+            name: "Tonberry".into(),
+            mana_cost: Some(ManaCost::parse("{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes(&["Salamander", "Horror"]),
+            power: Some(2),
+            toughness: Some(1),
+            replacement_effects: vec![
+                ReplacementEffect::EntersTapped,
+                ReplacementEffect::EntersWithCounters {
+                    on: EntryScope::This,
+                    condition: None,
+                    kind: CounterKind::Stun,
+                    count: 1.into(),
+                },
+            ],
+            statics: vec![during_your_turn_chef(&[Keyword::FirstStrike, Keyword::Deathtouch])],
+            text_box: "This creature enters tapped with a stun counter on it. (If it would become untapped, remove a stun counter from it instead.)\nChef's Knife \u{2014} During your turn, this creature has first strike and deathtouch.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn item_shopkeep() -> CardDefinition {
+    let target = TargetSpec::permanent(CardPredicate {
+        attacking: true,
+        equipped: true,
+        ..CardPredicate::creature()
+    });
+    CardDefinition {
+        key: "fin.item_shopkeep",
+        scryfall_id: "bd2db3f5-fd0d-4817-af90-6bea1f07e16b",
+        printed: PrintedCharacteristics {
+            name: "Item Shopkeep".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes(&["Human", "Citizen"]),
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(
+                    TriggerSubject::you_control(CardPredicate::creature()),
+                    Per::Batch,
+                ),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(target.clone()),
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::Target(target),
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Menace])),
+                    )],
+                }]
+                .into(),
+            }],
+            text_box: "Whenever you attack, target attacking equipped creature gains menace until end of turn. (It can't be blocked except by two or more creatures.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn diamond_weapon() -> CardDefinition {
+    CardDefinition {
+        key: "fin.diamond_weapon",
+        scryfall_id: "6ce7f494-2a19-4b11-94d4-fc5e5a7068bd",
+        printed: legendary(PrintedCharacteristics {
+            name: "Diamond Weapon".into(),
+            mana_cost: Some(ManaCost::parse("{7}{G}{G}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: subtypes(&["Elemental"]),
+            power: Some(8),
+            toughness: Some(8),
+            keywords: Keywords::of(&[Keyword::Reach]),
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
+                ObjectSelector::graveyard(Actor::You, CardPredicate::permanent()).count(),
+            )
+            .into()],
+            replacement_effects: vec![ReplacementEffect::ModifyDamage {
+                source: DamageSource::any(Actor::AnyPlayer),
+                recipient: DamageRecipient::this(),
+                combat: Some(true),
+                transform: DamageTransform::PreventAll,
+            }],
+            text_box: "This spell costs {1} less to cast for each permanent card in your graveyard.\nReach\nImmune \u{2014} Prevent all combat damage that would be dealt to Diamond Weapon.".into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+fn phantom_train() -> CardDefinition {
+    CardDefinition {
+        key: "fin.phantom_train",
+        scryfall_id: "7a50d2ac-101d-41e1-b400-18fa7d2d7125",
+        printed: PrintedCharacteristics {
+            name: "Phantom Train".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Vehicle".into()],
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate {
+                        any_of: vec![
+                            CardPredicate::creature(),
+                            CardPredicate::card_type(CardType::Artifact),
+                        ],
+                        ..Default::default()
+                    },
+                    another: true,
+                })],
+                effects: vec![
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                    Effect::until_end_of_turn(ObjectSelector::This, Modification::BecomeCreature),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::AddSubtypes(vec!["Spirit".into()]),
+                    ),
+                ],
+                ..Default::default()
+            }],
+            text_box: "Trample\nSacrifice another artifact or creature: Put a +1/+1 counter on this Vehicle. It becomes a Spirit artifact creature in addition to its other types until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

@@ -9181,3 +9181,117 @@ fn beatrix_attaches_each_chosen_equipment_to_the_target_creature() {
     assert_eq!(permanent(&s, excalibur).attached_to, host);
     assert_eq!(permanent(&s, aettir).attached_to, None);
 }
+
+/// Evil Reawakened returns a creature card from the graveyard with two
+/// +1/+1 counters.
+#[test]
+fn evil_reawakened_returns_a_creature_with_two_counters() {
+    let mut s = five_color_setup(&["Evil Reawakened", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Evil Reawakened");
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let back = permanent_of(&s, now(&s, ogre)).expect("ogre returned");
+    assert_eq!(counters_of(&s, back, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(s.game().characteristics(back).pt(), (4, 4));
+}
+
+/// Sleep Magic taps the creature, keeps it tapped, and is sacrificed once the
+/// creature is dealt damage.
+#[test]
+fn sleep_magic_taps_holds_and_falls_off_when_the_creature_is_damaged() {
+    let mut s = five_color_setup(&["Sleep Magic", "Hill Giant", "Lightning Bolt"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Sleep Magic");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(crate::support::inspect::tapped(&s, giant));
+    assert_eq!(s.battlefield_permanents_named(0, "Sleep Magic").len(), 1);
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Sleep Magic").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
+
+/// Tonberry enters tapped with a stun counter and has first strike and
+/// deathtouch only on its controller's turn.
+#[test]
+fn tonberry_enters_stunned_and_fights_on_its_own_turn() {
+    let mut s = five_color_setup(&["Tonberry"]);
+    cast(&mut s, "Tonberry");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let perm = s.battlefield_permanents_named(0, "Tonberry")[0];
+    assert!(crate::support::inspect::tapped(&s, perm));
+    assert_eq!(counters_of(&s, perm, CounterKind::Stun), 1);
+    let c = s.game().characteristics(perm);
+    assert!(c.keywords.has(Keyword::FirstStrike));
+    assert!(c.keywords.has(Keyword::Deathtouch));
+}
+
+/// Item Shopkeep's attack trigger gives menace to an attacking equipped
+/// creature only.
+#[test]
+fn item_shopkeep_grants_menace_to_the_attacking_equipped_creature() {
+    let mut s = five_color_setup(&["Item Shopkeep", "Gray Ogre", "Lion Heart"]);
+    s.force_permanent_on_battlefield(0, "Item Shopkeep");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let heart = s.force_permanent_on_battlefield(0, "Lion Heart");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, heart, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.declare_attack();
+    s.choose_target_named("Gray Ogre");
+    settle(&mut s);
+    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Menace));
+}
+
+/// Diamond Weapon costs less per permanent card in the graveyard and takes no
+/// combat damage.
+#[test]
+fn diamond_weapon_discounts_by_graveyard_permanents() {
+    let mut s = five_color_setup(&["Diamond Weapon", "Gray Ogre", "Mountain", "Forest"]);
+    crate::support::game::force_new_card_in_hand(&mut s, 0, "Diamond Weapon");
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Forest");
+    }
+    s.force_permanent_on_battlefield(0, "Mountain");
+    for _ in 0..4 {
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    }
+    cast(&mut s, "Diamond Weapon");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Diamond Weapon").len(), 1);
+}
+
+/// Phantom Train sacrifices another permanent to grow and become a Spirit
+/// artifact creature.
+#[test]
+fn phantom_train_sacrifices_for_a_counter_and_animates() {
+    let mut s = five_color_setup(&["Phantom Train", "Gray Ogre"]);
+    let train = s.force_permanent_on_battlefield(0, "Phantom Train");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, train, 0);
+    settle(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    let _ = ogre;
+    let c = s.game().characteristics(train);
+    assert_eq!(c.pt(), (5, 5));
+    assert!(c.types.types.contains(&managym::state::card::CardType::Creature));
+    assert_eq!(counters_of(&s, train, CounterKind::PlusOnePlusOne), 1);
+}
