@@ -1729,6 +1729,8 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub pay_life: bool,
     #[pyo3(get)]
+    pub until_your_next_end_step: bool,
+    #[pyo3(get)]
     pub condition: Option<String>,
 }
 
@@ -1753,6 +1755,7 @@ impl From<CastPermissionData> for PyCastPermission {
             face_down: value.face_down,
             play_lands: value.play_lands,
             pay_life: value.pay_life,
+            until_your_next_end_step: value.until_your_next_end_step,
             condition: value.condition,
         }
     }
@@ -3520,6 +3523,20 @@ impl PySelectedBranchRuntime {
     }
 }
 
+#[pyfunction]
+fn _observation_for_player_with_events(
+    env: &PyEnv,
+    player_index: usize,
+) -> PyResult<PyObservation> {
+    let env = env
+        .inner
+        .lock()
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+    env.observation_for_player_with_events(player_index)
+        .map(PyObservation::from)
+        .map_err(map_agent_err)
+}
+
 #[pymethods]
 impl PyEnv {
     #[new]
@@ -5230,6 +5247,10 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.setattr("_Scene", py.get_type_bound::<crate::Scene>())?;
     m.setattr("_scene", wrap_pyfunction!(_scene, m)?)?;
     m.setattr("_keyword_names", wrap_pyfunction!(_keyword_names, m)?)?;
+    m.setattr(
+        "_observation_for_player_with_events",
+        wrap_pyfunction!(_observation_for_player_with_events, m)?,
+    )?;
     Ok(())
 }
 

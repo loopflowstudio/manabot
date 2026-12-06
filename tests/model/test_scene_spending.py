@@ -95,6 +95,7 @@ def test_scene_preserves_a_restriction_from_production_through_spending() -> Non
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
         model = ScenePolicy(32, 4).eval()
+        enable_messages(model)
     production = model.prepare(output)
     logits, value = model(production)
     assert logits.shape == (5,) and logits.unique().numel() == 5 and value.isfinite()

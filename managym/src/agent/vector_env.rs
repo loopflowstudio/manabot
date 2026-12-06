@@ -96,7 +96,29 @@ struct RootRoster {
     players: Vec<PlayerConfig>,
     distinct: bool,
     groups: Vec<std::ops::Range<usize>>,
+    group_weights: Vec<f64>,
+    same_group_prob: f64,
     elemental: bool,
+}
+
+fn normalize_group_weights(weights: &[f64], groups: usize) -> Result<Vec<f64>, AgentError> {
+    if weights.is_empty() || weights.len() != groups {
+        return Err(AgentError("expected one weight per deck group".into()));
+    }
+    if weights.iter().any(|&w| !w.is_finite() || w < 0.0) {
+        return Err(AgentError(
+            "deck group weights must be finite and nonnegative".into(),
+        ));
+    }
+    let max = weights.iter().copied().fold(0.0, f64::max);
+    if max == 0.0 {
+        return Err(AgentError(
+            "deck group weights must have positive sum".into(),
+        ));
+    }
+    // Scale before summing so large finite weights do not overflow.
+    let sum: f64 = weights.iter().map(|w| w / max).sum();
+    Ok(weights.iter().map(|w| (w / max) / sum).collect())
 }
 
 impl RootRoster {
@@ -107,11 +129,25 @@ impl RootRoster {
     fn pair(&self, seed: u64) -> (usize, usize) {
         if !self.groups.is_empty() {
             let mut rng = ChaCha8Rng::seed_from_u64(seed ^ 0x67726f7570706169);
-            let mut seat = || {
-                let group = rng.gen_range(0..self.groups.len());
-                rng.gen_range(self.groups[group].clone())
+            if self.group_weights.is_empty() {
+                let mut seat = || {
+                    let group = rng.gen_range(0..self.groups.len());
+                    rng.gen_range(self.groups[group].clone())
+                };
+                return (seat(), seat());
+            }
+            let first = self.draw_group(&mut rng);
+            let second = if self.same_group_prob == 1.0
+                || (self.same_group_prob > 0.0 && rng.gen::<f64>() < self.same_group_prob)
+            {
+                first
+            } else {
+                self.draw_group(&mut rng)
             };
-            return (seat(), seat());
+            return (
+                rng.gen_range(self.groups[first].clone()),
+                rng.gen_range(self.groups[second].clone()),
+            );
         }
         if !self.distinct {
             return uniform_pair(seed, self.players.len());
@@ -122,6 +158,22 @@ impl RootRoster {
         let first = rng.gen_range(0..self.players.len());
         let second = rng.gen_range(0..self.players.len() - 1);
         (first, second + usize::from(second >= first))
+    }
+
+    fn draw_group(&self, rng: &mut ChaCha8Rng) -> usize {
+        let mut draw = rng.gen::<f64>();
+        let mut last_positive = 0;
+        for (group, &weight) in self.group_weights.iter().enumerate() {
+            if weight > 0.0 {
+                if draw < weight {
+                    return group;
+                }
+                draw -= weight;
+                last_positive = group;
+            }
+        }
+        // Rounded probabilities can leave a sliver at the end, never for a zero-weight group.
+        last_positive
     }
 }
 
@@ -492,9 +544,8 @@ impl VectorEnv {
         }
         self.uniform_roster = RootRoster {
             players: roster,
-            distinct: false,
             elemental: true,
-            groups: Vec::new(),
+            ..RootRoster::default()
         };
         Ok(())
     }
@@ -512,7 +563,7 @@ impl VectorEnv {
         decks: Vec<PlayerConfig>,
         distinct_pairs: bool,
     ) -> Result<(), AgentError> {
-        self.set_training_decks_with_groups(decks, distinct_pairs, &[])
+        self.set_training_decks_with_groups(decks, distinct_pairs, &[], &[], 0.0)
     }
 
     pub fn set_training_decks_with_groups(
@@ -520,6 +571,8 @@ impl VectorEnv {
         decks: Vec<PlayerConfig>,
         distinct_pairs: bool,
         group_sizes: &[usize],
+        group_weights: &[f64],
+        same_group_prob: f64,
     ) -> Result<(), AgentError> {
         let mut groups = Vec::with_capacity(group_sizes.len());
         let mut start = 0;
@@ -533,6 +586,21 @@ impl VectorEnv {
         if !groups.is_empty() && start != decks.len() {
             return Err(AgentError("deck groups must cover the roster".into()));
         }
+        if !(0.0..=1.0).contains(&same_group_prob) {
+            return Err(AgentError(
+                "same_group_prob must be finite and between 0 and 1".into(),
+            ));
+        }
+        if groups.is_empty() && (!group_weights.is_empty() || same_group_prob > 0.0) {
+            return Err(AgentError("group sampling requires deck groups".into()));
+        }
+        let group_weights = if !group_weights.is_empty() {
+            normalize_group_weights(group_weights, groups.len())?
+        } else if same_group_prob > 0.0 {
+            vec![1.0 / groups.len() as f64; groups.len()]
+        } else {
+            Vec::new()
+        };
         if self.uniform_roster.elemental {
             return Err(AgentError(
                 "the Elemental roster cannot be replaced by training decks".into(),
@@ -566,8 +634,22 @@ impl VectorEnv {
             players: decks,
             distinct: distinct_pairs,
             groups,
+            group_weights,
+            same_group_prob,
             elemental: false,
         };
+        Ok(())
+    }
+
+    /// Replace group probabilities for later roots without changing any live game.
+    pub fn set_group_weights(&mut self, weights: &[f64]) -> Result<(), AgentError> {
+        let roster = &mut self.uniform_roster;
+        if roster.groups.is_empty() {
+            return Err(AgentError(
+                "set_group_weights requires a grouped training roster".into(),
+            ));
+        }
+        roster.group_weights = normalize_group_weights(weights, roster.groups.len())?;
         Ok(())
     }
 
@@ -2128,19 +2210,28 @@ mod tests {
 
     #[test]
     fn group_balanced_pairs_draw_each_seat_then_each_entry_independently() {
+        use rand::{Rng, SeedableRng};
+        use rand_chacha::ChaCha8Rng;
+
         // One entry in the first group, three in the second. Every group
         // pairing has mass 1/4; each second-group entry has seat mass 1/6.
         let mut deck = PlayerConfig::new("trophy", BTreeMap::from([("Plains".into(), 12)]));
         deck.submitted = true;
         let mut vector = VectorEnv::new(1, 21301, true, [PlayerPolicy::Agent; 2]);
         vector
-            .set_training_decks_with_groups(vec![deck; 4], false, &[1, 3])
+            .set_training_decks_with_groups(vec![deck; 4], false, &[1, 3], &[], 0.0)
             .unwrap();
         let roster = &vector.uniform_roster;
         let mut pairs = [[0; 2]; 2];
         let mut entries = [[0; 4]; 2];
         for seed in 0..4096 {
             let (a, b) = roster.pair(seed);
+            let mut legacy = ChaCha8Rng::seed_from_u64(seed ^ 0x67726f7570706169);
+            let mut legacy_seat = || match legacy.gen_range(0..2usize) {
+                0 => legacy.gen_range(0..1usize),
+                _ => legacy.gen_range(1..4usize),
+            };
+            assert_eq!((a, b), (legacy_seat(), legacy_seat()));
             pairs[usize::from(a != 0)][usize::from(b != 0)] += 1;
             entries[0][a] += 1;
             entries[1][b] += 1;
@@ -2152,6 +2243,38 @@ mod tests {
             for count in &seat[1..] {
                 assert!((580..790).contains(count));
             }
+        }
+    }
+
+    #[test]
+    fn weighted_pairs_keep_both_marginals_and_control_group_correlation() {
+        let deck =
+            PlayerConfig::new("trophy", BTreeMap::from([("Plains".into(), 12)])).submit_to_world();
+        let mut vector = VectorEnv::new(1, 21301, true, [PlayerPolicy::Agent; 2]);
+        for (prob, cross_bounds) in [(0.0, 1400..1670), (0.5, 650..875), (1.0, 0..1)] {
+            vector
+                .set_training_decks_with_groups(
+                    vec![deck.clone(); 4],
+                    false,
+                    &[1, 2, 1],
+                    &[3.0, 1.0, 0.0],
+                    prob,
+                )
+                .unwrap();
+            let mut first_group = [0; 2];
+            let mut middle = 0;
+            let mut cross = 0;
+            for seed in 0..4096 {
+                let (a, b) = vector.uniform_roster.pair(seed);
+                assert!(a < 3 && b < 3);
+                first_group[0] += usize::from(a == 0);
+                first_group[1] += usize::from(b == 0);
+                middle += usize::from(a == 1);
+                cross += usize::from((a == 0) != (b == 0));
+            }
+            assert!(first_group.iter().all(|n| (2930..3220).contains(n)));
+            assert!((425..600).contains(&middle));
+            assert!(cross_bounds.contains(&cross), "prob={prob}, cross={cross}");
         }
     }
 

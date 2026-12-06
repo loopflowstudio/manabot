@@ -92,24 +92,6 @@ The acting seat gets an observation of what it may see: its hand, both
 boards, the stack, the pending decision, public history and the legal actions.
 The opponent's hand and both library orders are absent, not masked later.
 
-From `Observation::for_player` in
-[`managym/src/agent/observation.rs`](../managym/src/agent/observation.rs):
-
-```rust
-pub fn for_player(game: &Game, viewer: PlayerId) -> Self {
-    assert!(
-        viewer.0 < game.state.players.len(),
-        "viewer must name a player"
-    );
-    let expose_actions = game
-        .current_action_space
-        .as_ref()
-        .and_then(|space| space.player)
-        == Some(viewer);
-    Self::for_player_with_events(game, viewer, std::iter::empty(), expose_actions)
-}
-```
-
 - The engine filters hidden information. No encoder, search player or browser
   re-derives what a viewer may know.
 - Legal actions appear only in the chooser's observation.
@@ -128,6 +110,41 @@ pub fn for_player(game: &Game, viewer: PlayerId) -> Self {
 
 Consumers read the encoded arrays by name; see
 [encoded observations](#encoded-observations).
+
+#### Recent events and hidden-zone moves
+
+A `CARD_MOVED` row always identifies the source zone, destination zone and
+controller. On a move between hidden locations, only the controller and a
+player controlling that seat see the physical card slot. Other viewers receive
+`(EventEntityKindEnum.NONE, -1, -1)` for `(source_kind, source_id,
+source_incarnation)`. This covers draws, London mulligan redraws and bottoming,
+and moves from face-down exile or outside the game to hand or library.
+
+A move from a face-up public source or to a face-up public destination normally
+keeps the slot. Every viewer sees an empty card reference when a card enters
+face down, leaves the battlefield face down for hand or library, or enters hand
+from outside the game.
+
+For example, when both seats mulligan, seat 1 sees seat 0 bottom one card.
+
+```python
+import managym
+
+deck = {"Forest": 20, "Island": 20}
+game = managym.Env(seed=42)
+game.reset([managym.PlayerConfig(name, deck) for name in ("Alice", "Bob")])
+game.step(1)  # Alice mulligans.
+game.step(1)  # Bob mulligans. Both redraw.
+obs, *_ = game.step(0)  # Alice bottoms a card. Bob chooses next.
+(move,) = (e for e in obs.recent_events if e.event_type == managym.EventTypeEnum.CARD_MOVED)
+assert (move.from_zone, move.to_zone) == (managym.ZoneEnum.HAND, managym.ZoneEnum.LIBRARY)
+print(obs.agent.player_index, move.controller_id, move.source_id)
+# 1 0 -1
+```
+
+Stepped observations and Academy policy sessions receive the last step's events
+projected for their seat. A current-state read with `Env.observation_for_player`
+has an empty `recent_events` list.
 
 #### Turn steps and Observation JSON
 
@@ -1508,7 +1525,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     selected players. `EffectValue::TurnHistory` aggregates a `TurnCount`
     (such as cards drawn, life gained, or creatures that died) over the
     selected players in the current or preceding turn. Resolution-frame reads
-    (`X`, `TargetShare`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
+    (`X`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
     `LifeLostThisWay`, `CardsDrawnThisWay`, `StationAmount`, `ManaSpentToCast`,
     `ColorsSpentToCast`, `SpellsCastBeforeTriggering(predicate)`) remain flat
     variants. Morbid checks whether `TurnCount::CreaturesDied` summed over
@@ -1744,13 +1761,17 @@ let clause = Effect::another_target(target, |spec| {
 });
 ```
 
-Use `TargetRequirement.division` to announce a divided amount (CR 601.2d,
-602.2b). Assign at least one to each chosen target before advancing to the
-next clause or paying costs. Copies retain the allocations in slot order.
+Set `TargetRequirement.division` to the amount a player divides among the
+clause's targets (CR 601.2d, 602.2b). Each target receives at least one.
+The engine assigns any forced shares before advancing to the next clause or
+payment. Copies keep the amounts in slot order through retargeting.
 At resolution, `EffectValue::TargetDivision` reads each legal recipient's
-allocation. An illegal target loses its share. Biogenic Upgrade uses the
-spell-level `division` and `TargetShare` for its first instruction, then
-reads each creature's current counter count for doubling.
+share. An illegal target loses its share.
+
+Biogenic Upgrade divides three counters. With two targets, the player assigns
+one or two to the first and the second gets the remainder. With one or three
+targets, the split is forced. After placing the counters, the spell doubles
+the +1/+1 counters on each legal target.
 [Biogenic Upgrade definition](../managym/cards/src/rna.rs)
 
 | Object selector | Legal announced slots it reads |
@@ -2028,17 +2049,15 @@ power and toughness X/X until end of turn.
 
 When Boiling Rock Rioter asks which Ally to tap, Scene keeps the ability's
 graveyard target in view. Harmonized Trio shows how many creatures still need
-to tap and links each reserved creature to the announced ability.
-Each chosen creature stays reserved until the payment completes, when all of
-them tap together. The stacked ability keeps the links
-to the permanents that paid, and resolving the Trio prepares Brainstorm.
+to tap and links each reserved creature to the announced ability. The chosen
+creatures tap together when the chosen costs commit. The stacked ability keeps
+the links to the permanents that paid, and resolving the Trio prepares Brainstorm.
 
 Professor Zei's discard cost offers each card in hand. Solitary Cell's cost
-shows the legendary filter and offers only matching cards. The chosen card is
-reserved on the receipt and discarded with the rest of the cost when the
-payment completes, after any mana abilities run (CR 601.2g–h). While the card
-stays visible, Scene links it to the announced and stacked spell or ability
-that it paid for. Zei and the Cell draw when their abilities resolve.
+shows the legendary filter and offers only matching cards. The discard
+commits before any remaining mana payment. While the card stays visible,
+Scene links it to the announced and stacked spell or ability that it paid
+for. Zei and the Cell draw when their abilities resolve.
 
 When Kaito, Cunning Infiltrator activates his +1, Scene shows which Kaito
 is activating and offers each eligible creature plus the choice to finish
@@ -3303,10 +3322,8 @@ place the definition's cost becomes what is owed, and a waterbend tap or a
 life payment is the step an announced cost takes. Completion
 prepends exactly one branch to the effect frame; counter-unless-paid uses the
 same progress with the spell's controller as payer. A mana ability activated
-during payment stays committed if the payment is then declined; a waterbend
-tap marks the optional payment accepted (removing the decline option), reserves
-the permanent on the receipt, and commits its tap with the rest of the cost at
-completion, never tapping for mana. A life cost ("Ward—Pay 7
+during payment stays committed if the payment is then declined, and waterbend
+taps are cost payment, never tapping for mana. A life cost ("Ward—Pay 7
 life.") is one action: Pay is offered only to a player whose life total is at
 least the amount (CR 119.4) and loses the life at once, under manual and
 automatic payment alike; no mana ability is offered for it. People and policies see the same
@@ -3324,8 +3341,7 @@ owed. A direct payment tap points to the permanent and shows the payment
 method and the pip it can pay. If several pips
 are eligible for the same tap, as with a white creature convoking a spell
 that owes both {W} and {1}, Scene shows each possibility. The next prompt
-keeps the chosen permanent in view and offers the choice of which pip it pays;
-the tap commits when the payment completes.
+keeps the tapped permanent in view and offers the choice of which pip it pays.
 
 Before White Lotus Hideout adds unrestricted mana, Scene points to the
 announced activation and shows its {1} fee. The native offers can pay the

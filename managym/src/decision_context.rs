@@ -26,7 +26,7 @@ use crate::{
         retarget::Retargeted,
     },
     state::{
-        card::CastOption,
+        card::{CastOption, SpellProfile},
         game_object::{ObjectId, PlayerId, Target},
         payment::{PaidWith, PaymentReceipt, Toward},
         stack_object::StackObject,
@@ -469,11 +469,20 @@ impl Game {
         );
         // Presentation consumes the same typed current facts as the native
         // observation and policy tensors. Only labels and instructions live here.
-        if let Some(frame) = frames
-            .iter()
-            .find(|frame| frame.kind == 8)
-            .or_else(|| frames.iter().find(|frame| frame.kind == 4))
-            .or_else(|| frames.iter().find(|frame| frame.kind == 5))
+        // A mana ability being paid for names itself and its own cost (CR
+        // 605.3a); the spell or ability it pays toward stays its parent frame.
+        use crate::agent::continuation::{kind, obligation};
+        let mana_activation = frames.iter().rev().find(|frame| {
+            frame.kind == kind::OBLIGATION && frame.decision == obligation::MANA_UPFRONT
+        });
+        if let Some(frame) = mana_activation
+            .or_else(|| {
+                frames
+                    .iter()
+                    .find(|frame| frame.kind == kind::PLACING_TRIGGER)
+            })
+            .or_else(|| frames.iter().find(|frame| frame.kind == kind::ANNOUNCEMENT))
+            .or_else(|| frames.iter().find(|frame| frame.kind == kind::RESOLUTION))
         {
             let live = |reference: crate::agent::continuation::VisibleReference| {
                 let display_id = reference.object? as u32;
@@ -498,18 +507,24 @@ impl Game {
             view.source = RequiredNullable(
                 live(frame.source)
                     .map(|(source, mut view)| {
-                        // An announced inset spell is named for itself, not its card.
-                        if let Some(spell) = self.state[source]
-                            .spell_profiles()
-                            .find(|profile| {
-                                !profile.is_front()
-                                    && spell_profile_code(*profile) == frame.spell_profile
-                            })
-                            .and_then(|profile| {
-                                crate::cards::content_pack::default_content_pack()
-                                    .spell_definition(&self.state[source], profile)
-                            })
-                        {
+                        // An announced inset spell is named for itself, not its
+                        // card: on the stack it already shows that face (CR
+                        // 601.2a); a card still being offered names it by profile.
+                        let shown = if self.spell_on_stack(source).is_some() {
+                            self.state[source].front_or_inset(SpellProfile::Front)
+                        } else {
+                            self.state[source]
+                                .spell_profiles()
+                                .find(|profile| {
+                                    !profile.is_front()
+                                        && spell_profile_code(*profile) == frame.spell_profile
+                                })
+                                .and_then(|profile| {
+                                    crate::cards::content_pack::default_content_pack()
+                                        .spell_definition(&self.state[source], profile)
+                                })
+                        };
+                        if let Some(spell) = shown {
                             view.label = spell.name.clone();
                         }
                         view
@@ -534,7 +549,7 @@ impl Game {
                 }
             }
             // An announcement frame names the spell or ability being put on the stack.
-            if frame.kind == 4 && view.source.0.is_some() {
+            if frame.kind == kind::ANNOUNCEMENT && view.source.0.is_some() {
                 view.announcing = Some(
                     if frame.ability.is_some() {
                         "activated_ability"
@@ -588,7 +603,9 @@ impl Game {
                 },
             })
             .collect();
-        if let Some((_, _, CostComponent::TapPower { selected, .. })) = self.paying() {
+        if let Some((_, _, CostComponent::TapPower { selected, .. })) =
+            self.paying().filter(|_| mana_activation.is_none())
+        {
             view.paid.extend(selected.iter().filter_map(|&selected| {
                 let object = self.paid_object(selected, viewer)?;
                 let duplicate = [PlayerId(0), PlayerId(1)]
@@ -684,8 +701,7 @@ impl Game {
             Some(PendingChoice::ChooseTargets { .. } | PendingChoice::ActivatedTarget(_)) =>
                 ("targets", "Choose a target for the current clause. Previously selected targets remain bound to their clauses."),
             Some(PendingChoice::DivideAmount { .. }) =>
-                ("divide", "Assign damage to this target; each target receives at least 1, and the last target receives the remainder."),
-            Some(PendingChoice::DivideAmongTargets { .. }) => ("target_shares", "Assign the indicated target its share. Every target must receive at least one."),
+                ("divide", "Assign this target's share; each target receives at least 1, and the last target receives the remainder."),
             Some(PendingChoice::AnnounceHybrid { .. }) => ("mode", "Choose how to pay the hybrid mana symbol."),
             Some(PendingChoice::SpellMode { .. }) => ("mode", "Choose a spell mode."),
             Some(PendingChoice::ActivationX { .. }) => ("announcement", "Choose the value of X. Each choice is a value the announced total cost can pay."),
@@ -750,7 +766,8 @@ impl Game {
                 Decision::NameCard { .. } => ("name_card", "Choose a card name from this group of the installed naming vocabulary."),
                 Decision::Modal { .. } => ("resolution_mode", "Choose a mode for the resolving effect."),
                 Decision::Discard { .. } => ("discard", "Choose a card to discard, or decline when offered."),
-                Decision::SelectCards { from: Some(crate::flow::decision::SelectionDomain::LibraryTop(_)), .. } => ("private_inspection", "Choose from the library cards you looked at, or decline. Only you have seen them; a later instruction says whether a chosen card is revealed."),
+                Decision::SelectCards { .. } if suspended.decision.library_look() == Some(crate::flow::decision::LibraryLook::Private) => ("private_inspection", "Choose from the library cards you looked at, or decline. Only you have seen them; a later instruction says whether a chosen card is revealed."),
+                Decision::SelectCards { .. } if suspended.decision.library_look() == Some(crate::flow::decision::LibraryLook::Revealed) => ("select_cards", "Choose from the library cards revealed to every player, or decline when offered. The resolving effect says where the chosen cards and the rest go."),
                 Decision::SelectCards { walk: Some(_), .. } => ("each_player_chooses", "Choose from the eligible objects for yourself. Each player chooses in turn, then the resolving effect acts on every player's choices together."),
                 Decision::SelectCards { origin: crate::flow::decision::SelectionOrigin::Library, .. } => ("private_search", "Inspect the permitted library candidates. Choose a card, then finish searching when offered."),
                 Decision::SelectCards { .. } => ("select_cards", "Choose from the eligible cards, then finish selection when offered."),

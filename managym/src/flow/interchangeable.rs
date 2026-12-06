@@ -45,10 +45,7 @@ use crate::{
     state::{
         ability::{AbilitySet, ContextRead, Effect, GrantKey, LinkedAbilitySource},
         binding::ObjectBinding,
-        card::{
-            AbilityGrant, ActivatedAbilityDefinition, CardDefId, CardType, SpellProfile,
-            StaticAbility,
-        },
+        card::{AbilityGrant, CardDefId, CardType, SpellProfile, StaticAbility},
         effect::{Affected, ContinuousEffect, Modification},
         game_object::{
             AttachmentTarget, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
@@ -213,6 +210,15 @@ impl<'a> ReferenceCensus<'a> {
     fn mark_opt_grant_key(&mut self, key: Option<GrantKey>) {
         if let Some(grantor) = key.and_then(GrantKey::grantor) {
             self.mark_permanent(grantor);
+        }
+    }
+
+    fn mark_ability_grant(&mut self, grant: Option<AbilityGrant>) {
+        if let Some(grant) = grant {
+            self.mark_opt_grant_key(Some(grant.key));
+            if let Some(attachment) = grant.attachment {
+                self.mark_object(attachment.grantor);
+            }
         }
     }
 
@@ -616,6 +622,7 @@ impl<'a> ReferenceCensus<'a> {
             hybrid: _,
             free: _,
             resolving: _,
+            origin: _,
         } = cast;
         if let Some(route) = route {
             self.walk_play_route(*route);
@@ -679,7 +686,6 @@ impl<'a> ReferenceCensus<'a> {
             controller: _,
             source_definition_id: _,
             targets,
-            target_shares: _,
             target_req_indices: _,
             target_divisions: _,
             kicked: _,
@@ -794,7 +800,6 @@ impl<'a> ReferenceCensus<'a> {
             attached,
             x: _,
             loyalty_change: _,
-            granted_by,
             acquired,
             paid,
         } = ability;
@@ -803,10 +808,7 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_target(target);
         }
         self.mark_opt_object(*attached);
-        if let Some(AbilityGrant { grantor, index: _ }) = granted_by {
-            self.mark_object(*grantor);
-        }
-        self.mark_opt_grant_key(*acquired);
+        self.mark_ability_grant(*acquired);
         paid.visit_referenced_objects(|obj| self.mark_object(obj));
     }
 
@@ -908,6 +910,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::Bent { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
+            | GameEvent::CoinFlipped { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
@@ -940,12 +943,7 @@ impl<'a> ReferenceCensus<'a> {
             GameEvent::CardMoved {
                 object_id,
                 departed,
-                from: _,
-                to: _,
-                controller: _,
-                discarded: _,
-                face_down: _,
-                visible: _,
+                ..
             } => {
                 self.mark_object(*object_id);
                 self.mark_opt_object(*departed);
@@ -1085,17 +1083,10 @@ impl<'a> ReferenceCensus<'a> {
             x: _,
         } = targeting;
         self.walk_activation_source(*source);
-        self.walk_announced_ability(ability);
+        self.mark_ability_grant(ability.acquired);
         for &target in &targets.chosen {
             self.mark_target(target);
         }
-    }
-
-    fn walk_announced_ability(&mut self, ability: &ActivatedAbilityDefinition) {
-        if let Some(AbilityGrant { grantor, index: _ }) = ability.granted_by {
-            self.mark_object(grantor);
-        }
-        self.mark_opt_grant_key(ability.acquired);
     }
 
     fn walk_spell_targeting(&mut self, targeting: &SpellTargeting) {
@@ -1154,10 +1145,7 @@ impl<'a> ReferenceCensus<'a> {
                 copiable_ability: _,
             } => {
                 self.mark_permanent(*permanent);
-                self.walk_announced_ability(ability);
-            }
-            PendingChoice::DivideAmongTargets { player: _, spell } => {
-                self.walk_announced_spell(spell);
+                self.mark_ability_grant(ability.acquired);
             }
             PendingChoice::ChooseTargets {
                 targeting,
@@ -1188,7 +1176,6 @@ impl<'a> ReferenceCensus<'a> {
             chosen_modes: _,
             targets,
             target_req_indices: _,
-            target_shares: _,
             target_divisions: _,
         } = spell;
         self.mark_object(*object);
@@ -1203,6 +1190,7 @@ impl<'a> ReferenceCensus<'a> {
             operation,
             owed,
             receipt,
+            stage: _,
         } = payment;
         match operation {
             Operation::Spell(spell) => self.walk_announced_spell(spell),
@@ -1217,7 +1205,7 @@ impl<'a> ReferenceCensus<'a> {
                 x: _,
             } => {
                 self.walk_activation_source(*source);
-                self.walk_announced_ability(ability);
+                self.mark_ability_grant(ability.acquired);
                 for &target in targets {
                     self.mark_target(target);
                 }
@@ -1331,6 +1319,7 @@ impl<'a> ReferenceCensus<'a> {
             accepting: _,
             life_lost: _,
             cards_drawn: _,
+            counters_removed: _,
             draw_applied,
             this_way,
             damaged,
@@ -1341,6 +1330,7 @@ impl<'a> ReferenceCensus<'a> {
             moved_from,
             selected_revealed: _,
             selected_library_top: _,
+            won_flip: _,
             chosen,
             created,
             amassed,
@@ -1375,7 +1365,6 @@ impl<'a> ReferenceCensus<'a> {
                 target,
                 requirement: _,
                 legal: _,
-                share: _,
                 division: _,
             } in remaining
             {
@@ -1413,7 +1402,6 @@ impl<'a> ReferenceCensus<'a> {
             target,
             requirement: _,
             legal: _,
-            share: _,
             division: _,
         } in targets
         {
@@ -1435,7 +1423,12 @@ impl<'a> ReferenceCensus<'a> {
             | FrameCompletion::EndTurn => {}
             FrameCompletion::TurnFaceUp(object) => self.mark_object(*object),
             FrameCompletion::StateBased { next } => self.walk_frame_completion(next),
-            FrameCompletion::DiscardPayment(payment) => self.walk_payment(payment),
+            FrameCompletion::CostStep { payment, delve } => {
+                self.walk_payment(payment);
+                if let Some(object) = delve {
+                    self.mark_object(*object);
+                }
+            }
             FrameCompletion::DiscardDuringResolution(caller) => self.walk_suspended(caller, false),
             FrameCompletion::Paid { player: _, payment } => self.walk_payment(payment),
             FrameCompletion::Activated {
@@ -1814,6 +1807,7 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 from: _,
                 pool,
+                look: _,
                 may: _,
                 distinct_names: _,
                 candidates,
@@ -2738,7 +2732,6 @@ impl Game {
                 | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }
                 | PendingChoice::SpellMode { .. }
-                | PendingChoice::DivideAmongTargets { .. }
                 | PendingChoice::ChooseTargets { .. }
                 | PendingChoice::DivideAmount { .. } => false,
             };
@@ -3015,13 +3008,9 @@ impl Game {
         if permanents.len() < 2 {
             return permanents.iter().map(|&id| vec![id]).collect();
         }
-        let buckets: Vec<Option<(PermanentBucket, ObjectId)>> = permanents
-            .iter()
-            .map(|&id| self.permanent_bucket(id))
-            .collect();
-        let Some(rep_of) = self.find_interchangeable_reps(buckets.len(), |i| {
-            buckets[i].map(|(bucket, obj)| (bucket, true, obj))
-        }) else {
+        let Some(rep_of) =
+            self.interchangeable_permanent_reps(permanents.iter().copied().map(Some))
+        else {
             return permanents.iter().map(|&id| vec![id]).collect();
         };
         let mut classes: Vec<Vec<PermanentId>> = Vec::with_capacity(permanents.len());
@@ -3035,6 +3024,20 @@ impl Game {
             }
         }
         classes
+    }
+
+    /// Earlier representative of each interchangeable permanent, in input order.
+    /// An omitted permanent keeps its own slot and never represents another.
+    pub(super) fn interchangeable_permanent_reps(
+        &self,
+        permanents: impl Iterator<Item = Option<PermanentId>>,
+    ) -> Option<Vec<Option<usize>>> {
+        let buckets: Vec<_> = permanents
+            .map(|permanent| permanent.and_then(|id| self.permanent_bucket(id)))
+            .collect();
+        self.find_interchangeable_reps(buckets.len(), |i| {
+            buckets[i].map(|(bucket, obj)| (bucket, true, obj))
+        })
     }
 
     /// Keep the first representative of each equivalence class of

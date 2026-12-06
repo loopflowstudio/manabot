@@ -173,9 +173,10 @@ def test_force_of_negation_exile_payment_reconnect_vector_and_fork(
             assert rejected["rejection"]["code"] == "stale_revision"
             assert game.env.state_digest() == committed
             assert len(game.trace.events) == events
-        # The exiled card and Force of Negation both left the hand.
+        # Force of Negation was on the stack when the pick was offered (CR
+        # 601.2a), so only the exiled card leaves the hand.
         assert game.obs is not None
         assert (
             len([c for c in game.obs.agent_cards if c.zone == managym.ZoneEnum.HAND])
-            == hand - 2
+            == hand - 1
         )

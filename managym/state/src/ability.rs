@@ -67,6 +67,7 @@ impl Ability {
                 spell: None,
             },
             program: vec![Effect::CounterUnlessPays {
+                x: None,
                 cost,
                 exile_if: None,
             }]
@@ -901,6 +902,9 @@ pub enum Condition {
     /// `Destroy` moved at least one object ("If you do", "if a creature is
     /// destroyed this way").
     Moved,
+    /// Resolution only: the scope's latest coin flip was won by the player
+    /// who flipped it ("If you win the flip", CR 705.2).
+    WonFlip,
     /// Resolution only: the frame's primary target is a permanent the
     /// resolving player controls, or last controlled once it has left ("If
     /// you controlled it").
@@ -1156,9 +1160,10 @@ impl Condition {
             Self::TargetMatches(predicate)
             | Self::TargetCardExiled(predicate)
             | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
-            Self::TargetDealtDamageThisTurn | Self::Moved | Self::TargetControlledByYou => {
-                Needs::FRAME
-            }
+            Self::TargetDealtDamageThisTurn
+            | Self::Moved
+            | Self::WonFlip
+            | Self::TargetControlledByYou => Needs::FRAME,
             Self::AttachedToYours { attachment, host } => {
                 Needs::predicate(attachment).union(Needs::predicate(host))
             }
@@ -1863,8 +1868,6 @@ pub enum EffectValue {
         #[serde(default, skip_serializing_if = "Aggregate::is_sum")]
         aggregate: Aggregate,
     },
-    /// The amount assigned to this target as the spell was cast.
-    TargetShare,
     Property {
         of: Box<ObjectSelector>,
         property: ObjectProperty,
@@ -1887,6 +1890,9 @@ pub enum EffectValue {
     LifeLostThisWay,
     /// Cards actually drawn by the latest draw instruction in this scope.
     CardsDrawnThisWay,
+    /// Counters actually removed by this scope's `RemoveCounters`
+    /// instructions (Garnet: "for each lore counter removed this way").
+    CountersRemovedThisWay,
     /// Matching casts by the controller strictly before the triggering spell.
     SpellsCastBeforeTriggering(CardPredicate),
     /// The amount the tapped creature contributes to station, with applicable statics.
@@ -2231,6 +2237,16 @@ pub enum ObjectSelector {
     LibraryExceptBottom,
     /// The object the source Aura or Equipment is attached to.
     Attached,
+    /// Every permanent attached to an object `of` names, in battlefield
+    /// order ("an Equipment attached to that creature", CR 301.5). Phased-out
+    /// attachments are treated as though they do not exist (CR 702.26b).
+    AttachedTo(Box<ObjectSelector>),
+    /// Equipment from `equipment` that can legally attach to at least one
+    /// creature in `hosts` as this instruction resolves (CR 301.5c).
+    CanEquip {
+        equipment: Box<ObjectSelector>,
+        hosts: Box<ObjectSelector>,
+    },
     /// The token this resolution created last ("that token").
     CreatedThisWay,
     /// The Army the scope's latest `Effect::Amass` chose ("the amassed
@@ -2479,7 +2495,10 @@ impl ObjectSelector {
         match self {
             Self::Target(spec) | Self::Targets(spec) | Self::TargetAndSameName(spec) => Some(spec),
             Self::TargetPlayersZone { spec, .. } => Some(spec),
-            Self::Matching { of, .. } => of.target_spec(),
+            Self::Matching { of, .. } | Self::AttachedTo(of) => of.target_spec(),
+            Self::CanEquip { equipment, hosts } => {
+                equipment.target_spec().or_else(|| hosts.target_spec())
+            }
             Self::Each {
                 of: Scope::TargetPlayerControls,
                 ..
@@ -2939,13 +2958,18 @@ pub enum Effect {
     /// once, in a child scope where `Selected` names every player's choices
     /// and `Unselected` the rest of what they chose from, so the instruction
     /// over them is one event (Destined Confrontation, The Legend of
-    /// Yangchen, "each player sacrifices a creature").
+    /// Yangchen, "each player sacrifices a creature"). `min` and `max` are
+    /// read once for the resolving player, or for each chooser just before
+    /// they choose when `per_chooser` ("half the creatures they control",
+    /// Zodiark, Umbral God).
     EachPlayerChooses {
         from: ObjectSelector,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         own: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         starting_with_you: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        per_chooser: bool,
         min: EffectValue,
         #[serde(skip_serializing_if = "Option::is_none")]
         max: Option<EffectValue>,
@@ -3325,6 +3349,11 @@ pub enum Effect {
     },
     /// Choose any subset of permanents and players with counters (CR 701.34).
     Proliferate,
+    /// The controller flips a coin (CR 705.1). Calling heads or tails is
+    /// symmetric while nothing cares which face lands, so the flip is one
+    /// fair draw from the game's random source; a following
+    /// `Condition::WonFlip` reads whether the controller won it.
+    FlipCoin,
     /// Reveal the top card and bind it as a card revealed this way.
     RevealLibraryTop,
     /// Put the top `count` cards of the controller's library into their
@@ -3361,9 +3390,13 @@ pub enum Effect {
     /// use it.
     /// Reports no target spec of its own — targeting is declared on the
     /// card (`PrintedCharacteristics::targeting`) when a choice is required.
-    /// An {X} in `cost` is the value announced for X (CR 107.3a).
+    /// An {X} in `cost` is the value announced for X (CR 107.3a), or `x`
+    /// read as the instruction resolves ("{1} for each card in your
+    /// graveyard", after any earlier instruction of the spell; CR 608.2h).
     CounterUnlessPays {
         cost: PaymentCost,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        x: Option<Box<EffectValue>>,
         /// "If that spell is countered this way, exile it instead of
         /// putting it into its owner's graveyard." (Syncopate)
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3439,10 +3472,13 @@ pub enum Effect {
     },
     /// "Remove [count] counters from [from]", or with `optional` "up to
     /// [count]". `count` is read once as the instruction begins. With
-    /// `chosen` unset the controller picks a present kind, or stops when
-    /// `optional`; with it set, one counter of that kind is removed and the
-    /// choice repeats for the remaining `count - 1`. Removal ends early once
-    /// the permanent has no counters.
+    /// `chosen` unset the controller picks a present kind on the one
+    /// permanent, or stops when `optional`; with it set, one counter of that
+    /// kind is removed from each permanent `from` names ("a lore counter from
+    /// each of any number of Sagas") and, for one permanent, the choice
+    /// repeats for the remaining `count - 1`. Removal ends early once the
+    /// permanent has no counters. The scope's total actual removals are
+    /// `EffectValue::CountersRemovedThisWay`.
     RemoveCounters {
         from: ObjectSelector,
         count: EffectValue,
@@ -3986,6 +4022,10 @@ impl ObjectSelector {
             Self::Triggering => Needs::TRIGGERING,
             Self::Zone(_) => Needs::default(),
             Self::Matching { of, predicate } => of.needs().union(Needs::predicate(predicate)),
+            Self::AttachedTo(of) => of.needs(),
+            Self::CanEquip { equipment, hosts } => {
+                Needs::FRAME.union(equipment.needs()).union(hosts.needs())
+            }
             Self::ZoneMatching {
                 except, predicate, ..
             } => {
@@ -4053,7 +4093,8 @@ impl ObjectSelector {
             Self::Remembered => read == ContextRead::Remembered,
             Self::Selected => read == ContextRead::Selected,
             Self::Paid(_) => read == ContextRead::PaidCost,
-            Self::Matching { of, .. } => of.reads(read),
+            Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads(read),
+            Self::CanEquip { equipment, hosts } => equipment.reads(read) || hosts.reads(read),
             Self::LibraryTop(count) => count.reads(read),
             Self::Each {
                 except,
@@ -4669,6 +4710,7 @@ impl Effect {
             | Effect::SeparatePiles { .. }
             | Effect::Surveil { .. }
             | Effect::Proliferate
+            | Effect::FlipCoin
             | Effect::RevealLibraryTop
             | Effect::PutTopCardsInHand { .. }
             | Effect::Learn
@@ -4762,6 +4804,7 @@ impl Effect {
             from: ObjectSelector::each(Scope::BATTLEFIELD, predicate),
             own: true,
             starting_with_you: false,
+            per_chooser: false,
             min: count.clone(),
             max: Some(count),
             max_total_power: None,
@@ -5454,11 +5497,11 @@ impl EffectValue {
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
             Self::X
             | Self::ChosenNumber
-            | Self::TargetShare
             | Self::TargetDivision
             | Self::ExcessDamage
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
+            | Self::CountersRemovedThisWay
             | Self::StationAmount
             | Self::ManaSpentToCast { .. }
             | Self::ColorsSpentToCast => Needs::FRAME,
@@ -5578,8 +5621,8 @@ impl serde::Serialize for GrantKey {
 
 /// CR 607.1 / 607.5: the set an ability was printed in or acquired with.
 ///
-/// Ability carriers store `acquired: Option<GrantKey>` (`None` for printed or
-/// Layer-1 copied abilities); `AbilitySet` is derived once in
+/// Ability carriers keep the `GrantKey` for an acquired ability. Printed
+/// and Layer-1 copied abilities have no key. `AbilitySet` is derived in
 /// `Game::linked_ability_source` and stored on [`LinkedAbilitySource`] and
 /// `ExileLink`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]

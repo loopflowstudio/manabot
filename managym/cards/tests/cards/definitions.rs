@@ -140,8 +140,10 @@ fn walk_values(
                         (value_needs(field), "")
                     }
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
-                    | "look" | "max" | "max_mana_value" | "exact_mana_value" | "x" | "up_to"
-                    | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => (value_needs(field), ""),
+                    | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
+                    | "up_to" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
+                        (value_needs(field), "")
+                    }
                     "base_pt" if parent == "CreateToken" => {
                         if let Some(values) = field.as_array() {
                             for (index, value) in values.iter().enumerate() {
@@ -843,7 +845,6 @@ impl TargetAudit {
                     | "TargetDealtDamageThisTurn"
                     | "TargetCardExiled"
                     | "TargetControlledByYou"
-                    | "TargetShare"
                     | "TargetDivision"
             )
         {
@@ -881,6 +882,7 @@ fn rejects_invalid_target_provenance() {
     let damage = |what| Effect::deal_damage(1, what);
     let tax = || Effect::CounterUnlessPays {
         cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+        x: None,
         exile_if: None,
     };
     let cases = [

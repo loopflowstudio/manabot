@@ -20,6 +20,7 @@ Training-time monitoring that calls this machinery is in
 - [Continuing an evaluation](#continuing-an-evaluation)
 - [Performance evidence](#performance-evidence)
 - [Card data](#card-data)
+- [Real-game value lens](#real-game-value-lens)
 - [Checkpoint scenarios](#checkpoint-scenarios)
 - [Frozen-policy attacks](#frozen-policy-attacks)
 - [LLM players](#llm-players)
@@ -131,9 +132,12 @@ players sit in their own compute class, is the
 
 ## Beyond win rate
 
-A win rate can rise while a specific skill is missing. Two bounded probes were
-used beside win rate in earlier studies:
+A win rate can rise while a specific skill is missing. Beside paired win rate:
 
+- **[Real-game value lens](#real-game-value-lens)** (`manabot.eval.value_lens`,
+  `scripts/run_value_lens.py`) separates reducible critic error from future draw
+  and sampling variance on held-out roots stratified by game progress, and
+  re-scores candidate checkpoints on identical cached roots.
 - **[Checkpoint scenarios](#checkpoint-scenarios)** scored retained tactical
   positions S1–S5 against a scripted continuation (retired from `main`).
 - **[Frozen-policy attacks](#frozen-policy-attacks)** trained an attacker
@@ -838,6 +842,97 @@ clean. The `Card evaluation scale proof` workflow runs
 `manabot.eval.cards verify --games 1024` on CPU as an engineering proof.
 Details: [card-evaluation.md at a74f31828](https://github.com/loopflowstudio/manabot/blob/a74f31828/docs/card-evaluation.md).
 
+## Real-game value lens
+
+Single-game Brier mixes critic error with future draws and policy sampling
+noise. `scripts/run_value_lens.py` (backed by the Torch-free library
+`manabot.eval.value_lens`) separates the two on held-out mid-game decision
+states (each frozen starting point is a *root*) using independent split-half
+continuations, caches the root pack on disk, and re-scores candidate
+checkpoints on the exact same roots.
+
+Capture a root pack from a parent checkpoint, then re-score any candidate on
+the cached roots:
+
+```sh
+# 1. Capture one root per completed held-out game and run split-half rollouts
+uv run --extra mlx --extra artifacts python scripts/run_value_lens.py capture \
+  --checkpoint "$PARENT_CKPT" \
+  --population tla-fdn --backend mlx --precision bf16 \
+  --games 64 --roots 64 --pilot 16 --half 16 --streams 32 \
+  --out-dir .runs/value-lens/parent
+
+# 2. Re-score a candidate checkpoint's critic on the identical cached roots
+uv run --extra mlx python scripts/run_value_lens.py score \
+  --cache .runs/value-lens/parent \
+  --checkpoint "$CANDIDATE_CKPT" \
+  --backend mlx --precision bf16
+```
+
+The first `--population` run downloads the held-out deck pools, which needs
+the R2 credentials (`doppler run -p manabot -c prd -- uv run ...`).
+`capture` never replaces a pack: give each parent checkpoint its own
+`--out-dir`.
+
+For a CPU fixture with Gray Ogre decks, pass `--match gray-ogre`. The
+[state re-injection smoke](../experiments/reports/state_reinjection.md#local-handoff-smoke)
+includes checkpoint creation, root capture and cache re-scoring.
+
+How the estimator works:
+
+- **Stratified independent roots:** `capture_stratified_roots` plays held-out
+  games through `play_policy_games` and keeps one root per completed game,
+  targeting progress deciles `0..9` round-robin using decisions as the
+  progress clock. If a short game skips the target decile, the lens takes
+  the nearest available decision and reports its actual decile.
+  Each cached `ValueLensRoot`
+  stores its native replay (`GameSnapshot.to_replay_json()`), acting seat,
+  normalized game progress, full turn `(turn + 1) // 2`, and board/hand slice
+  features.
+- **Independent pilot and split halves:** `run_split_half_rollouts` plays
+  `N_pilot + 2 * N_half` independent continuations per root through
+  `play_policy_games(..., branches=[SlotLoad.snapshot(...)])`, each with its
+  own `RestoreOptions.shuffle_libraries(seed)` and policy seed. The pilot win
+  rate `p_pilot` defines the contested slice (`15% <= p_pilot <= 85%`)
+  independently of the two scoring halves (`p_a`, `p_b`), eliminating
+  same-sample selection bias.
+- **Unbiased gap MSE:** With predicted win probability
+  $\hat{p} = \operatorname{clip}((V + 1)/2, 0, 1)$, `summarize_value_lens`
+  computes $\text{GapMSE} = \mathbb{E}[(\hat{p} - p_a)(\hat{p} - p_b)]$ in
+  squared win-probability units. Finite-rollout noise affects the precision,
+  not the expectation. `gap_mse_se` is the sample standard deviation of the
+  split-half products divided by $\sqrt{n}$, counting roots, not rollouts.
+  For comparisons near zero, keep signed `gap_mse`. The display-only
+  `gap_rmse_pp` clips negative estimates to zero before taking the square
+  root. The lens also reports `irreducible_var`, `bias_pp`, `corr`,
+  `miss20_pct`, and `sign_flip_pct` across `overall`, pilot-selected contested
+  roots, contested midgame (T2–7), contested before late (T2–5), contested
+  late game (T6+),
+  turn buckets (`T0–1`, `T2–4`, `T5–7`, `T8+`), all ten progress deciles
+  (`0..9`), and conditional slices (hellbent opponent, behind-board +
+  ahead-hand).
+- **Re-scoring.** The private `root-pack.json` contains both seats' replay
+  inputs and parent rollout outcomes. By default, `score` measures agreement
+  with the parent's continuations using the candidate's own observation
+  space. For arm-specific calibration, pass `--self-rollouts` to play both
+  scoring halves with the candidate. The cached parent pilot fixes slice
+  membership across all arms.
+
+**Limits and error handling.** On closed decklists, `shuffle_libraries` leaves
+the opponent's hidden hand fixed, so part of the measured `gap_mse` floor is
+hidden-hand uncertainty the critic cannot observe. Terminal draws count as
+half a win. A rollout that hits
+`ObservationCapacity`, truncation, or a step limit is cached as `null` and
+excluded from its half's mean. If all draws in a scoring half fail, that
+root does not enter the estimates. Failures that depend on game outcomes
+can bias the read. Empty slices report `n=0` with `NaN` metrics. `gap_mse_se`
+requires `n >= 2`, and `corr` requires `n >= 3` with nonzero variance.
+On MLX `bf16`, re-scoring one pack with one checkpoint can move metrics in the
+fourth decimal; CPU re-scores reproduce exactly.
+`manabot.eval.value_lens` is
+backend-agnostic and Torch-free (`tests/test_package_boundaries.py` enforces
+it); backend selection lives in `scripts/run_value_lens.py`.
+
 ## Checkpoint scenarios
 
 The S1–S5 tactical scenario runner (`manabot/verify/checkpoint_scenarios.py`
@@ -941,6 +1036,9 @@ verifier, and one Etude store:
 - **Card evaluation (`manabot.eval.card_evaluation`, `card_schedule`,
   `card_metrics`, `card_query`, `card_page`, `cards`):** vectorized card
   tournaments, DuckDB rollups, replay audit, HTML report, and Arena-log export.
+- **Value calibration (`manabot.eval.value_lens`, `scripts/run_value_lens.py`):**
+  Torch-free stratified root capture, independent pilot + split-half rollout
+  decomposition, root-pack caching, and multi-checkpoint critic re-scoring.
 - **Evidence and replay (`manabot.sim.card_evidence`, `manabot.sim.replay`):**
   `LegContext` (wire format for `record.context["evaluation"]`), `GameEvidence`,
   in-memory `capture_record_evidence` and `encode_evidence`, `ReplayReceipt`,

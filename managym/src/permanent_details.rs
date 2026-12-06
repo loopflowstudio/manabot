@@ -119,6 +119,7 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
             }
         }
         [Effect::CounterUnlessPays {
+            x: None,
             cost,
             exile_if: None,
         }] if matches!(

@@ -6,11 +6,14 @@ use std::collections::BTreeMap;
 
 use managym::{
     agent::{
-        observation::{EventEntityKind, EventType, Observation, PlayerData},
+        action::ActionSpaceKind,
+        env::{BranchMode, RestoreOptions},
+        observation::{EventData, EventEntityKind, EventType, Observation, PlayerData},
         observation_encoder::ObservationEncoderConfig,
         observation_rows::InputRows,
     },
     cards::setups::authored_setup,
+    decision::Command,
     possible_worlds::HiddenHandConstraints,
     state::{
         game_object::{CardId, PlayerId},
@@ -183,6 +186,167 @@ fn assert_visible_forest(game: &mut Game, forest: CardId) {
         .expect("viewer sees the land enter");
     assert_eq!(movement.source_kind, EventEntityKind::Card as i32);
     assert_eq!(movement.source_id, object.slot() as i32);
+}
+
+fn card_moves(
+    obs: &Observation,
+    controller: i32,
+    from: ZoneType,
+    to: ZoneType,
+) -> impl Iterator<Item = &EventData> {
+    obs.recent_events.iter().filter(move |event| {
+        event.event_type == EventType::CardMoved as i32
+            && event.controller_id == controller
+            && event.from_zone == from as i32
+            && event.to_zone == to as i32
+    })
+}
+
+#[test]
+fn london_mulligan_preserves_moves_without_exposing_opponent_slots() {
+    for disclosure in [DecklistDisclosure::Open, DecklistDisclosure::Closed] {
+        let mut env = Env::new(42, true, false);
+        env.reset(configs(disclosure)).unwrap();
+        env.step(1).unwrap();
+        let (obs, ..) = env.step(1).unwrap();
+        assert_eq!(obs.agent.player_index, 0);
+        assert_eq!(
+            obs.action_space.action_space_type,
+            ActionSpaceKind::LookAndSelect
+        );
+
+        let hidden = |event: &EventData| {
+            (event.source_kind, event.source_id, event.source_incarnation)
+                == (EventEntityKind::None as i32, -1, -1)
+        };
+        for (from, to) in [
+            (ZoneType::Hand, ZoneType::Library),
+            (ZoneType::Library, ZoneType::Hand),
+        ] {
+            let own: Vec<_> = card_moves(&obs, 0, from, to).collect();
+            let opponent: Vec<_> = card_moves(&obs, 1, from, to).collect();
+            assert_eq!(own.len(), 7, "{disclosure:?} {from:?} -> {to:?}");
+            assert_eq!(opponent.len(), 7, "{disclosure:?} {from:?} -> {to:?}");
+            assert!(own.into_iter().all(|event| {
+                event.source_kind == EventEntityKind::Card as i32
+                    && event.source_id >= 0
+                    && event.source_incarnation == -1
+            }));
+            assert!(opponent.into_iter().all(hidden));
+        }
+
+        for controller in [0, 1] {
+            let (obs, ..) = env.step(0).unwrap();
+            assert_eq!(obs.agent.player_index, 1 - controller);
+            let bottomed: Vec<_> =
+                card_moves(&obs, controller, ZoneType::Hand, ZoneType::Library).collect();
+            let [event] = bottomed.as_slice() else {
+                panic!("expected one opponent bottoming move, got {bottomed:?}");
+            };
+            assert!(hidden(event), "{event:?}");
+        }
+    }
+}
+
+#[test]
+fn decision_events_keep_each_view_through_forks_and_sampling() {
+    let mut env = Env::new(42, true, false);
+    env.enable_decision_events();
+    env.reset(configs(DecklistDisclosure::Open)).unwrap();
+    env.step(1).unwrap();
+    env.step(1).unwrap();
+    env.step(0).unwrap();
+    let frame = env.semantic_decision_frame().unwrap();
+    let bottom = Command {
+        command_id: "bottom".into(),
+        expected_revision: frame.revision,
+        offer_id: frame.offers[0].id.0,
+        object_preconditions: vec![],
+    };
+    let mut receipt_only = env.fork().unwrap();
+    let executed = receipt_only.execute_semantic_command(&bottom).unwrap();
+    let (transition, stepped, ..) = env.step_semantic_command(&bottom).unwrap();
+    assert_eq!(executed.receipt.events, transition.receipt.events);
+    let chooser = stepped.agent.player_index as usize;
+    let waiting = 1 - chooser;
+    let waiting_view = env.observation_for_player_with_events(waiting).unwrap();
+    let bottomed = card_moves(
+        &waiting_view,
+        waiting as i32,
+        ZoneType::Hand,
+        ZoneType::Library,
+    )
+    .next()
+    .unwrap();
+    assert_eq!(bottomed.source_kind, EventEntityKind::Card as i32);
+    let bottomed = card_moves(&stepped, waiting as i32, ZoneType::Hand, ZoneType::Library)
+        .next()
+        .unwrap();
+    assert_eq!(bottomed.source_kind, EventEntityKind::None as i32);
+
+    let assert_views = |position: &Env| {
+        assert_eq!(position.current_agent_index(), Some(chooser));
+        assert_eq!(
+            position.decision_observation().unwrap().recent_events,
+            stepped.recent_events
+        );
+        assert_eq!(
+            position
+                .observation_for_player_with_events(waiting)
+                .unwrap()
+                .recent_events,
+            waiting_view.recent_events
+        );
+    };
+    assert_views(&env);
+    assert_views(&receipt_only);
+    let mut fork = env.fork().unwrap();
+    assert_views(&fork);
+    fork.determinize(chooser, 7).unwrap();
+    assert_views(&fork);
+    let shuffled = env
+        .snapshot()
+        .unwrap()
+        .restore(RestoreOptions {
+            mode: BranchMode::ShuffleLibraries { seed: 9 },
+            ..RestoreOptions::default()
+        })
+        .unwrap();
+    assert_views(&shuffled);
+}
+
+#[test]
+fn public_land_moves_keep_the_opponents_card_slot() {
+    let mut game = Game::new(configs(DecklistDisclosure::Closed), 7, true);
+    let opponent = PlayerId(1);
+    let object = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, opponent)
+        .iter()
+        .copied()
+        .find(|&object| game.state[object].types.is_land())
+        .expect("opponent has a land in the library");
+    let mut object = game.move_object(object, ZoneType::Hand);
+    game.take_observation_events();
+    assert_eq!(game.agent_player(), PlayerId(0));
+
+    for (from, to) in [
+        (ZoneType::Hand, ZoneType::Battlefield),
+        (ZoneType::Battlefield, ZoneType::Hand),
+    ] {
+        object = game.move_object(object, to);
+        let events = game.take_observation_events();
+        let obs = Observation::new(&game, &events);
+        let moves: Vec<_> = card_moves(&obs, 1, from, to).collect();
+        let [event] = moves.as_slice() else {
+            panic!("expected one opponent move, got {moves:?}");
+        };
+        assert_eq!(
+            (event.source_kind, event.source_id, event.source_incarnation),
+            (EventEntityKind::Card as i32, object.slot() as i32, -1)
+        );
+    }
 }
 
 #[test]

@@ -606,6 +606,103 @@ fn independent_druid_tap_reserves_its_other_mana_ability() {
 }
 
 #[test]
+fn wolfrider_witness_keeps_the_first_output_until_the_last_sacrifice_needs_red() {
+    use crate::flow::mana::{PaymentStep, SourcePolicy};
+
+    let mut game = payment_game(
+        545,
+        [("Kessig Wolfrider", 1), ("Gray Ogre", 2), ("Forest", 37)],
+    );
+    game.keep_opening_hands();
+    let rider = put(&mut game, "Kessig Wolfrider");
+    let sources = std::array::from_fn(|_| put(&mut game, "Gray Ogre"));
+    for source in sources {
+        let object = game.permanent_object(source).unwrap();
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Sacrificed)],
+            effects: vec![Effect::any_color_mana()],
+            ..Default::default()
+        }];
+    }
+    put_in_graveyard(&mut game, "Forest");
+    game.scenario_refresh_priority().unwrap();
+    assert!(
+        !offer(&game, &activate(rider, 0)),
+        "both sacrifices can supply the missing cards, but only two mana"
+    );
+    game.state.mana_pool_mut(PAYER).add(&Mana::parse("B"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_action(&mut game, activate(rider, 0)).unwrap();
+
+    let model = game.payment_model(PAYER, None);
+    let obligations = game.payment_obligations_for(PAYER, &model);
+    let [first, last] = sources;
+    assert_eq!(
+        model.plan(game.pooled_mana(PAYER), obligations, SourcePolicy::All),
+        Some(vec![
+            PaymentStep::Activate(first, 0),
+            PaymentStep::Spend,
+            PaymentStep::Output(0),
+            PaymentStep::Activate(last, 0),
+            PaymentStep::Spend,
+            PaymentStep::Output(3),
+            PaymentStep::Spend,
+        ])
+    );
+}
+
+#[test]
+fn graveyard_shortfall_offers_only_sources_whose_sacrifice_can_finish_payment() {
+    let mut game = payment_game(
+        545,
+        [("Kessig Wolfrider", 1), ("Gray Ogre", 3), ("Forest", 36)],
+    );
+    game.keep_opening_hands();
+    let rider = put(&mut game, "Kessig Wolfrider");
+    let [redirected, first, second] = std::array::from_fn(|_| put(&mut game, "Gray Ogre"));
+    for permanent in [redirected, first, second] {
+        let object = game.permanent_object(permanent).unwrap();
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("U"),
+            costs: vec![PaymentCost::source(How::Sacrificed)],
+            effects: vec![Effect::add_mana(Mana::parse("R"))],
+            ..Default::default()
+        }];
+    }
+    game.apply_continuous(
+        None,
+        PAYER,
+        [game.affected_permanent(redirected).unwrap()],
+        Modification::ExileIfWouldDie,
+        EffectDuration::Indefinite,
+    );
+    put_in_graveyard(&mut game, "Forest");
+    put_in_graveyard(&mut game, "Forest");
+    // Only one Ogre can spend the blue mana. Its card must reach the graveyard.
+    game.state
+        .mana_pool_mut(PAYER)
+        .add(&Mana::parse("UBB"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_action(&mut game, activate(rider, 0)).unwrap();
+    assert_eq!(
+        game.mana_ability_actions(PAYER, true),
+        [activate(first, 0), activate(second, 0)]
+    );
+    let space = game.action_space().unwrap();
+    let index = game
+        .resolve_action_index(space, &activate(first, 0))
+        .unwrap();
+    assert_eq!(
+        game.resolve_action_index(space, &activate(second, 0)),
+        Some(index)
+    );
+    assert_eq!(
+        game.resolve_action_index(space, &activate(redirected, 0)),
+        None
+    );
+}
+
+#[test]
 fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
     for needs_hexproof in [false, true] {
         let mut game = payment_game(
@@ -1186,6 +1283,7 @@ fn coupled_delve_keeps_audience_before_the_threshold_drops() {
 fn coupled_delve_keeps_the_only_creature_for_filtered_mana() {
     let mut game = payment_game(365, [("Forest", 37), ("Swamp", 1), ("Gray Ogre", 2)]);
     game.keep_opening_hands();
+    game.mana_floats[PAYER.0] = ManaFloats::All;
     let source = put(&mut game, "Gray Ogre");
     let object = game.permanent_object(source).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
@@ -1208,20 +1306,20 @@ fn coupled_delve_keeps_the_only_creature_for_filtered_mana() {
     let forest = put_in_graveyard(&mut game, "Forest");
     game.scenario_refresh_priority().unwrap();
     game.step(cast_offer(&game, spell).unwrap()).unwrap();
-    assert!(!offer(
-        &game,
-        &Action::SelectCard {
-            player: PAYER,
-            object: creature
-        }
-    ));
-    assert!(offer(
-        &game,
-        &Action::SelectCard {
-            player: PAYER,
-            object: forest
-        }
-    ));
+    let exile = |object| Action::SelectCard {
+        player: PAYER,
+        object,
+    };
+    assert!(!offer(&game, &exile(creature)));
+    assert!(!offer(&game, &exile(forest)));
+    // The graveyard-reading ability must be activated before either exile.
+    step_action(&mut game, activate(source, 0)).unwrap();
+    choose_mana(&mut game, "G");
+    assert!(offer(&game, &exile(creature)));
+    assert!(offer(&game, &exile(forest)));
+    step_action(&mut game, exile(creature)).unwrap();
+    finish_payment(&mut game);
+    assert_eq!(game.state.zones.size(ZoneType::Exile, PAYER), 1);
 }
 
 #[test]
@@ -1447,8 +1545,11 @@ fn counted_mana_tap_commits_after_funding_and_before_output() {
     assert_eq!(taps, [(funder, true), (payer, false)]);
 }
 
+/// A convoke, improvise or waterbend tap pays the cost (CR 601.2h), after
+/// the mana abilities (CR 601.2g): a mana ability can't read the helper's
+/// tap, so the colored pip it would pay stays unpaid.
 #[test]
-fn coupled_help_tap_enables_the_mana_for_a_colored_pip() {
+fn help_tap_cannot_enable_the_mana_for_a_colored_pip() {
     for (help, helper_name, printed) in [
         (AdditionalCost::Improvise, "White Lotus Tile", "1G"),
         (
@@ -1496,28 +1597,23 @@ fn coupled_help_tap_enables_the_mana_for_a_colored_pip() {
         game.state[spell].mana_cost = Some(ManaCost::parse(printed));
         game.state[spell].additional_costs = vec![help];
         game.scenario_refresh_priority().unwrap();
-        game.step(cast_offer(&game, spell).unwrap()).unwrap();
-
-        let help_tap = Action::WaterbendTap {
-            player: PAYER,
-            permanent: helper,
-        };
-        assert_eq!(game.action_space().unwrap().actions, vec![help_tap.clone()]);
-        step_action(&mut game, help_tap).unwrap();
-        step_action(&mut game, activate(source, 0)).unwrap();
-        choose_mana(&mut game, "G");
-        finish_payment(&mut game);
-        assert_eq!(game.state.stack_objects.len(), 1);
+        assert!(
+            cast_offer(&game, spell).is_none(),
+            "{helper_name} {printed}"
+        );
     }
 }
 
+/// A creature tapped for convoke (CR 601.2h) can't then be sacrificed for
+/// mana: mana abilities come first (CR 601.2g). Sacrificed first, it pays
+/// {R} and delve {1}, one short of {2}{R}{R}.
 #[test]
-fn coupled_convoke_keeps_delve_for_a_later_sacrifice() {
+fn convoke_cannot_precede_a_mana_sacrifice() {
     let mut game = payment_game(367, [("Forest", 37), ("Mountain", 1), ("Gray Ogre", 2)]);
     game.keep_opening_hands();
     game.mana_floats[PAYER.0] = ManaFloats::All;
     let creature = put(&mut game, "Gray Ogre");
-    let mountain = put(&mut game, "Mountain");
+    put(&mut game, "Mountain");
     let object = game.permanent_object(creature).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Sacrificed)],
@@ -1525,47 +1621,173 @@ fn coupled_convoke_keeps_delve_for_a_later_sacrifice() {
         ..Default::default()
     }];
     let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
-    game.state[spell].mana_cost = Some(ManaCost::parse("2RR"));
     game.state[spell].additional_costs = vec![AdditionalCost::Convoke, AdditionalCost::Delve];
+    game.state[spell].mana_cost = Some(ManaCost::parse("1RR"));
     game.scenario_refresh_priority().unwrap();
-    assert_eq!(game.state.zones.size(ZoneType::Graveyard, PAYER), 0);
+    // {1}{R}{R}: sacrifice for {R}, Mountain {R}, delve the creature {1}.
+    assert!(cast_offer(&game, spell).is_some());
+    game.state[spell].mana_cost = Some(ManaCost::parse("2RR"));
+    game.scenario_refresh_priority().unwrap();
+    assert!(cast_offer(&game, spell).is_none());
+}
+
+/// After a convoke tap pays part of the cost (CR 601.2h), a mana ability
+/// that sacrifices its source is no longer offered (CR 601.2g); a plain
+/// land tap commutes with the tap already made and still is.
+#[test]
+fn convoke_tap_ends_the_mana_abilities_but_keeps_land_taps() {
+    let mut game = payment_game(370, [("Forest", 37), ("Mountain", 2), ("Gray Ogre", 2)]);
+    game.keep_opening_hands();
+    game.mana_floats[PAYER.0] = ManaFloats::All;
+    let creature = put(&mut game, "Gray Ogre");
+    let treasure = put(&mut game, "Mountain");
+    let mountain = put(&mut game, "Mountain");
+    let object = game.permanent_object(treasure).unwrap();
+    game.state[object].mana_abilities.clear();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::source(How::Sacrificed),
+        ],
+        effects: vec![Effect::add_mana(Mana::parse("R"))],
+        ..Default::default()
+    }];
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::parse("1R"));
+    game.state[spell].additional_costs = vec![AdditionalCost::Convoke];
+    game.scenario_refresh_priority().unwrap();
     game.step(cast_offer(&game, spell).unwrap()).unwrap();
 
-    let convoke = Action::WaterbendTap {
-        player: PAYER,
-        permanent: creature,
-    };
-    assert!(offer(&game, &tap(mountain)));
-    assert!(!offer(&game, &activate(creature, 0)));
-    assert!(!offer(&game, &Action::PayCost { player: PAYER }));
-    step_action(&mut game, convoke).unwrap();
+    assert!(offer(&game, &activate(treasure, 0)));
+    step_action(
+        &mut game,
+        Action::WaterbendTap {
+            player: PAYER,
+            permanent: creature,
+        },
+    )
+    .unwrap();
     step_action(
         &mut game,
         Action::ChooseMode {
             player: PAYER,
             mode: TapPayment {
                 toward: Toward::Convoke,
-                color: Color::Red,
+                color: Color::Generic,
             }
             .mode(),
         },
     )
     .unwrap();
-    step_action(&mut game, activate(creature, 0)).unwrap();
-    choose_mana(&mut game, "R");
-    let graveyard = game.state.zones.zone_objects(ZoneType::Graveyard, PAYER)[0];
-    step_action(
-        &mut game,
-        Action::SelectCard {
-            player: PAYER,
-            object: graveyard,
-        },
-    )
-    .unwrap();
+    assert!(!offer(&game, &activate(treasure, 0)));
+    assert!(offer(&game, &tap(mountain)));
     step_action(&mut game, tap(mountain)).unwrap();
     finish_payment(&mut game);
     assert_eq!(game.state.stack_objects.len(), 1);
-    assert_eq!(game.state.zones.size(ZoneType::Exile, PAYER), 1);
+    assert!(game.state.permanents[treasure].is_some());
+}
+
+#[test]
+fn delve_witness_can_tap_a_sacrifice_but_skips_an_owed_tap() {
+    use crate::flow::mana::{PaymentStep, SourcePolicy, SourceReservation};
+
+    let mut game = payment_game(371, [("Forest", 38), ("Gray Ogre", 2)]);
+    game.keep_opening_hands();
+    let first = put(&mut game, "Forest");
+    let second = put(&mut game, "Forest");
+    let grantor = put(&mut game, "Gray Ogre");
+    let object = game.permanent_object(grantor).unwrap();
+    game.state[object].statics.push(StaticAbility::SpellsHave {
+        predicate: CardPredicate::default(),
+        cost: AdditionalCost::Delve,
+    });
+    // Keep the cost on the coupled path even though the remaining pip
+    // only needs a fixed tap. This layer reads the graveyard, not taps.
+    game.state[object].statics.push(StaticAbility::continuous(
+        StaticScope::This,
+        Some(Condition::at_least(
+            ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
+            1,
+        )),
+        vec![Modification::pump(1, 1)],
+    ));
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    let help = Help {
+        delve: Some(spell),
+        ..Default::default()
+    };
+    let priced = ManaCost::parse("1G");
+    let cost = help.cost_after_arrivals(&priced, 1);
+    let obligations = game.cost_obligations(
+        PAYER,
+        &cost,
+        CostPermissionContext::from_help(help),
+        0,
+        true,
+    );
+    for (reservation, payer) in [
+        (SourceReservation::owed(first, false, true), first),
+        (SourceReservation::tap(first), second),
+    ] {
+        let mut model = game.payment_model_with_help(PAYER, None, help, None);
+        model.reserve(reservation);
+        let coupled = model.coupled.as_ref().unwrap();
+        let pool = game.pooled_mana(PAYER);
+        let witness = coupled.fixed_delve_witness(&model, &pool, &obligations, SourcePolicy::All);
+        assert_eq!(
+            witness,
+            Some(vec![PaymentStep::Fixed(payer), PaymentStep::Spend])
+        );
+        assert_eq!(
+            witness,
+            coupled.plan(pool, obligations.clone(), SourcePolicy::All, None)
+        );
+    }
+}
+
+#[test]
+fn delve_search_tries_the_next_card_when_it_changes_a_convoke_color() {
+    let mut game = payment_game(371, [("Forest", 37), ("Gray Ogre", 3)]);
+    game.keep_opening_hands();
+    let helper = put(&mut game, "Gray Ogre");
+    let object = game.permanent_object(helper).unwrap();
+    game.state[object].statics = vec![StaticAbility::continuous(
+        StaticScope::This,
+        Some(Condition::at_least(
+            ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count(),
+            1,
+        )),
+        vec![Modification::SetColors(Default::default())],
+    )];
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    let forest = put_in_graveyard(&mut game, "Forest");
+    let ogre = put(&mut game, "Gray Ogre");
+    let ogre = game.move_object(game.permanent_object(ogre).unwrap(), ZoneType::Graveyard);
+    assert_eq!(game.graveyard_payers(PAYER, spell), [forest, ogre]);
+    game.state[spell].mana_cost = Some(ManaCost::parse("1R"));
+    game.state[spell].additional_costs = vec![AdditionalCost::Delve, AdditionalCost::Convoke];
+    game.scenario_refresh_priority().unwrap();
+
+    // Exiling the first card pays {1} but leaves no red creature to convoke.
+    game.step(cast_offer(&game, spell).expect("exiling the Ogre makes the helper red"))
+        .unwrap();
+    let exile = |object| Action::SelectCard {
+        player: PAYER,
+        object,
+    };
+    assert!(!offer(&game, &exile(forest)));
+    step_action(&mut game, exile(ogre)).unwrap();
+    step_action(
+        &mut game,
+        Action::WaterbendTap {
+            player: PAYER,
+            permanent: helper,
+        },
+    )
+    .unwrap();
+    finish_payment(&mut game);
+    assert_eq!(game.graveyard_payers(PAYER, spell), [forest]);
+    assert_eq!(game.state.stack_objects.len(), 1);
 }
 
 #[test]

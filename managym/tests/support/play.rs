@@ -516,11 +516,23 @@ pub fn tap_for_mana(s: &mut Scenario, source: PermanentId) {
 }
 
 /// Finish a manual payment whose remaining choices do not matter: pay, then
-/// spend the first unit offered until the spell is cast.
+/// spend the first unit offered until the spell is cast (CR 601.2i) or the
+/// ability is put onto the stack. A spell is on the stack from its
+/// announcement (CR 601.2a), so a cast is read from the turn's casts. Does
+/// nothing when automatic payment already finished.
 pub fn pay_rest(s: &mut Scenario) {
-    let stack = s.game().state.stack_objects.len();
+    let progress = |s: &Scenario| {
+        let turn = &s.game().state.turn;
+        let casts: usize = turn.casts.this_turn.iter().map(Vec::len).sum();
+        (s.game().state.stack_objects.len(), casts)
+    };
+    let (stack, casts) = progress(s);
     for _ in 0..32 {
-        if s.game().state.stack_objects.len() > stack {
+        if s.game().pending_choice.is_none() && s.game().state.suspended_decision.is_none() {
+            return;
+        }
+        let (now_stack, now_casts) = progress(s);
+        if now_stack > stack || now_casts > casts {
             return;
         }
         let pay = s
@@ -552,7 +564,7 @@ pub fn target_opponent(s: &mut Scenario) {
 
 /// Move player 0's library copy into the hand through the zone-change
 /// authority and cast that copy. Returns the card's object once the action
-/// returns: the spell, or the hand card while a casting choice is pending.
+/// returns: the spell, including while a casting choice is pending.
 pub fn cast(s: &mut Scenario, name: &str) -> ObjectId {
     let id = move_to_hand(s, name);
     let actual = cast_card_returning(s, id);

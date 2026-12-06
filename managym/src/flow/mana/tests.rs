@@ -22,6 +22,31 @@ fn waterbend(cost: &ManaCost, split: u8) -> Vec<Obligation> {
 }
 
 #[test]
+fn delve_borrows_the_cost_unless_arrivals_pay_generic_mana() {
+    use crate::flow::payment::Help;
+
+    let delve = Help {
+        delve: Some(payment_object(0)),
+        ..Help::default()
+    };
+    let priced = ManaCost::parse("2R");
+    let red = ManaCost::parse("R");
+    for (help, cost, arrivals) in [
+        (Help::default(), &priced, 1),
+        (delve, &priced, 0),
+        (delve, &red, 1),
+    ] {
+        let payable = help.cost_after_arrivals(cost, arrivals);
+        assert!(std::ptr::eq(payable.as_ref(), cost));
+    }
+    assert_eq!(
+        *delve.cost_after_arrivals(&priced, 1),
+        ManaCost::parse("1R")
+    );
+    assert_eq!(*delve.cost_after_arrivals(&priced, usize::MAX), red);
+}
+
+#[test]
 fn production_totals_preserve_first_modes_classes_and_trigger_choices() {
     use crate::state::card::TriggeredManaOutput;
 
@@ -110,6 +135,7 @@ fn announced_payment_owes_life_after_mana_across_nested_callers() {
         0,
     );
     let payment = Payment {
+        stage: Default::default(),
         owed: game.cost_components(player, &operation),
         operation,
         receipt: Default::default(),
@@ -2315,9 +2341,9 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
         targets: vec![],
         target_req_indices: vec![],
         target_divisions: vec![],
-        target_shares: vec![],
     });
     let payment = Payment {
+        stage: Default::default(),
         owed: game.cost_components(player, &operation),
         operation,
         receipt: Default::default(),
@@ -2401,9 +2427,9 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
         targets: vec![],
         target_req_indices: vec![],
         target_divisions: vec![],
-        target_shares: vec![],
     });
     let pay = Payment {
+        stage: Default::default(),
         owed: convoke_game.cost_components(player, &op),
         operation: op,
         receipt: Default::default(),
@@ -2494,9 +2520,9 @@ fn payable_fixed_sufficient_and_useful_taps_dedup_preserve_exact_semantics() {
         targets: vec![],
         target_req_indices: vec![],
         target_divisions: vec![],
-        target_shares: vec![],
     });
     let payment = Payment {
+        stage: Default::default(),
         owed: game.cost_components(player, &op),
         operation: op,
         receipt: Default::default(),

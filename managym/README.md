@@ -381,11 +381,12 @@ in one event batch. `ForEachTarget` instead runs a separate child program per
 slot, retaining its position across choices. Leaves from the Vine's simultaneous
 counter placement uses the former.
 A clause with `TargetRequirement.division` assigns its total among the chosen
-targets before moving to the next clause or paying costs, and reads each legal
-slot's share through `EffectValue::TargetDivision`. The stack retains the
-shares in target order. Biogenic Upgrade keeps its printed spell-level
-`division` and reads each slot's `EffectValue::TargetShare`. It places the
-announced counters in one batch, then reads the new counts for doubling.
+targets before moving to the next clause or paying costs (auto-assigning when
+only one legal split remains), and reads each legal slot's share through
+`EffectValue::TargetDivision`. The stack retains the shares in target order.
+Biogenic Upgrade uses that same clause division for its three +1/+1 counters:
+it places the announced shares in one batch, then reads the new counts for
+doubling.
 Graveyard targets
 carry an exact `ObjectId`, so continuations cannot follow a physical card into
 the object it later becomes. Mutate permanents at their event authority;
@@ -476,10 +477,11 @@ engine or rules tests when `state/` or `src/` changes. CI runs the full suite.
 
 New registered real cards also need their Scryfall shell and Oracle text in
 `tests/fixtures/scryfall_cards.json`. The CI suite `conformance_tests`
-checks every registration against that snapshot. For an accepted rules-world
-change, record a new versioned conformance corpus and update the CI/test root
-without rewriting earlier receipts. The
-[conformance fixture index](../conformance/README.md) lists the current corpus.
+checks every registration against that snapshot. For an accepted rules or
+catalog change, inspect any drifted cases first, then re-record the canonical
+conformance receipts in place with `./scripts/record-conformance` (git history
+retains prior receipts; never add suffixed copies or new `-vN` directories).
+See the [conformance fixture index](../conformance/README.md).
 
 For an edit limited to `src/python/bindings.rs`, type-check the top crate from
 `managym/` before rebuilding the extension (set `PYO3_PYTHON=../.venv/bin/python`
@@ -728,38 +730,56 @@ reprints (matching `world::set_cards` and format admission — for example,
 non-fixture card once. Unknown set codes or card keys fail before any game
 starts.
 
-Each selected front-face card starts in its owner's hand. Both players keep
-their opening hands, and every card moved during setup comes from its owner's
-60-card deck. The owner has four of each basic land, two ready Changelings,
-support spells in hand and cards in the graveyard. The opponent has creatures
-of all five colors, an artifact, an enchantment, a nonbasic land and targeted
-instants.
+In each card's first game, the selected front-face card starts in its owner's
+hand. Both players keep their opening hands, and every card moved during setup
+comes from its owner's 60-card deck. The owner has four of each basic land, two
+ready Changelings, support spells in hand and cards in the graveyard. The
+opponent has creatures of all five colors, an artifact, an enchantment, a
+nonbasic land and targeted instants.
 
 The selector prioritizes legal actions that exercise unresolved printed
 abilities on the card's front, back and meld faces. For example, it taps a
 wanted mana source to pay for a spell and passes priority to let a wanted
 activation resolve. The catalog key and `--seed` determine tie-breaking.
 
-The first game runs for up to `--max-commands` steps. If the cap is at least
-two, unresolved abilities can earn one follow-up game per starting zone. Each
-follow-up has a zone-specific seed, half the original command budget (rounded
-down), and ends early when its wanted abilities have resolved.
+The first game runs for up to `--max-commands` steps. With a cap of at
+least two, unresolved abilities get a shared follow-up for each starting
+zone they need. Their printed rules determine which cards, tokens and counters
+to stage and which legal actions to prefer.
 
-- **Battlefield.** The card starts ready. Its abilities determine the counters,
-  life total, sacrifice fodder, blockers and meld partner to stage. For example,
-  a Saga starts one lore counter below its earliest missing chapter.
-- **Graveyard.** The card can activate abilities or take a legal cast route
-  such as Disturb or Flashback, including routes to a transformed back face.
-- **Hand.** Extra opposing mana and cheap spells create opportunities for
-  counterspells and Ward. The selector can also play a competing inset spell
-  or satisfy a prerequisite such as raid before casting the tested card.
+- **Battlefield.** The card starts ready. A planeswalker gets loyalty for
+  its wanted activations. A Saga starts one lore counter below the earliest
+  wanted chapter, including the chapter that transforms it for a back-face
+  ability. The player who needs to scry gets a scry spell. A Werewolf can
+  transform at upkeep after a spell-free turn or two spells cast by one player.
+- **Graveyard.** The card can activate or trigger here, or use a cast route
+  such as Disturb or Flashback. A follow-up can stage a land for graveyard
+  landfall or Blood tokens for a sacrifice cost.
+- **Hand.** Casting the card can exercise entry choices, Ward or a
+  counterspell. The selector can satisfy raid before casting or wait for
+  night so a Daybound card enters on its back face.
+- **Omen and Adventure.** A separate hand game reserves the card for its
+  inset spell. Prepared spells follow their printed route instead. The card
+  starts in hand if it enters prepared, or on the battlefield if an ability
+  there prepares it.
+
+A follow-up for a mana ability allows either player to float mana at
+priority. This also lets an opponent use a mana ability granted by the
+tested card.
+
+Shared games use half the command cap, rounded down. A battlefield game
+can use the full cap for three or more loyalty activations or to transform
+a Saga and use its back face. After the shared games, each remaining ability
+gets a solo attempt at the full cap unless an earlier attempt resolves it.
+The ability determines its staging. Its seed combines the run seed, card key
+and ability key. Every follow-up ends early when its wanted abilities resolve.
 
 Counts accumulate across a card's games, and each card and its back face are
 measured only in that card's games, so their rows agree across `--sets all`,
 `--sets <csv>` and `--cards <csv>` at the same seed and command cap. Meld
 results can gain coverage in any game. In the summary and report, `cases`
-counts completed front-face cards and `commands` totals steps across first games
-and follow-ups.
+counts completed front-face cards and `commands` totals steps across first
+games, follow-ups and solo attempts.
 
 The JSON report at `--report` is deterministic apart from `elapsed_ms`. It
 lists every non-fixture `Card`, `BackFace` and `MeldResult` row in scope, with
@@ -774,8 +794,8 @@ for a keyless meld result in the full sweep. Each ability has a status:
 - **`stacked_never_resolved`** — `stacked > 0` and `resolved == 0` (countered,
   fizzled, failed intervening "if" triggers, or still on the stack when the
   command cap hits).
-- **`never_reached`** — `stacked == 0` and `resolved == 0` (start-state or
-  generator gaps).
+- **`never_reached`** — `stacked == 0` and `resolved == 0` (start-state,
+  generator or rules-impossible slots).
 - **`applied` / `never_applied`** — replacement and prevention effects, which
   never use the stack.
 
@@ -792,11 +812,12 @@ An in-scope count without a rated printed row fails the run and names the key.
 Every distinct failure writes one `FailureReceipt` JSON under `--failure-dir`
 (deduplicated by error string, keeping the shortest action tape). Coverage
 receipt filenames include the card key. Each schema-v3 receipt records the
-decks, `GameStateEdit`s and optional `post_counters` (counters placed on
-permanents created by `edits`) in `start`, along with the seeds, action tape up
-to the failing step, last checkpoint and error string. Empty `start.edits` and
-`start.post_counters` identify an ordinary turn-one start (`post_counters` is
-omitted when empty, and rejected on paired `fuzz` receipts).
+start, seeds, action tape up to the failing step, last checkpoint and error
+string. The start contains the decks and `GameStateEdit`s. Two optional fields
+record counters placed after the edits (`post_counters`, default empty) and
+whether both seats can float mana at priority (`mana_floats`, default
+`false`). The writer omits both fields at their defaults. Paired `fuzz`
+receipts require those defaults and empty edits for an ordinary turn-one start.
 
 The watchdog bounds each step and the initial setup by `--case-timeout-ms`
 (default `30000`). On Unix it measures process CPU time. Other platforms use
@@ -895,60 +916,46 @@ mana only some costs can use, narrowest restriction first, or mana whose rider
 applies to this cost; then ordinary mana; last, mana whose rider this cost
 would waste. Manual payment offers every class in its usual order.
 
-A cast or activation is paid as one `Payment` (`flow/payment.rs`): the announced
-`Operation`, the `CostComponent`s still owed in the order they are paid, and
-the `PaymentReceipt` of what has been paid. `Game::cost_components` fixes the
-total cost once announcement ends; `PendingChoice::Pay` offers the component
-at the front of `owed`, and each choice shrinks or removes it and appends to
-the receipt. The receipt has one entry per unit of mana spent, with its origin
-and applied rider, and one `Contribution` per object tapped, sacrificed,
-discarded, exiled or having counters removed for the cost, naming what was done
-(`How`) and the part of the cost it paid (`Toward`), and the life paid.
+A spell moves to the stack when announced (CR 601.2a). Its stack entry
+shows X, kicker, modes and targets as the caster chooses them. Permissions,
+alternative costs and exile links use the recorded origin. When the move can
+change a cost reduction, the affordability check prices the spell on a fork
+after the same move.
 
-Every CR 601.2h cost object is reserved on the receipt and commits together in
-receipt order when the payment completes, after all mana abilities (CR 601.2g)
-have run and mana has been spent. A mana ability adds to the pool without
-reducing the announced cost. Later mana abilities see those unspent units.
-The spending step selects units from the pool and records them on the receipt.
-For example, casting a spell with Delve or
-Convoke beside a mana ability that reads your graveyard or untapped permanents
-leaves the chosen Delve cards in the graveyard and the chosen Convoke creature
-untapped while mana abilities run; choosing help or Delve before or after
-tapping lands reaches the same board, receipt and events. A permanent reserved
-for a non-tap cost (such as sacrifice) may still tap for mana while a mana
-ability cannot sacrifice it; a permanent reserved for a tap cannot also tap for
-mana, and a reserved hand or graveyard card leaves the candidate set of every
-other cost and mana ability of the operation. The components after `Mana` have
-no choice (`Life`, and `Source(How)`: the source's own tap, sacrifice, exile or
-discard): they commit from `owed` in the same completion batch and are recorded
-on the same receipt, so a pending payment never reads the definition again. A
-nested mana ability commits its own reserved costs when it completes, inside
-its caller's CR 601.2g window. A spell's receipt is shared by the stack object,
-its resolution and the entering permanent's own triggers; an activated ability
-keeps its own as `paid`.
+For casts and activations, `Payment` holds the announced operation, its
+ordered list of costs still owed and one receipt. Mana abilities happen
+before cost payment (CR 601.2g–h). They add mana to the pool without spending
+it, so later abilities can read those unspent units. A sacrifice or discard
+chosen in advance stays available until it moves. Once mana abilities finish,
+the payer can delve a card that such a cost puts into their graveyard. Printed
+graveyard exiles are chosen after spending mana, so they can include a card
+sacrificed for mana. The receipt records each chosen object, its contribution,
+mana spent with its origin and rider, and life paid. The spell, its resolution
+and the entering permanent's triggers share that receipt. An activated
+ability keeps its own as `paid`.
 
 Waterbend, convoke, improvise and delve pay part of a mana cost with something
 other than mana, so they are the `Help` of the `Mana` component and no step of
-their own: while it is owed the payer may reserve a creature or artifact to
-tap, or reserve a card from their graveyard to exile, each reducing what is
-owed by {1} (or one colored pip for convoke) and adding a contribution, or pay
+their own: while it is owed the payer may tap a creature or artifact, or exile
+a card from their graveyard, each paying {1} and adding a contribution, or pay
 the rest with mana. One rule (`Game::help_taps`) says what a direct tap may
 pay: by convoke an owed pip of the creature's color or {1}, by improvise {1},
 and {1} of the announced waterbend part by any artifact or creature. Each
-choice that leaves the rest payable is offered, and the payer chooses
+payment that leaves the rest payable is offered, and the payer chooses
 (`CostComponent::TapPays`) when a tap has more than one: a white creature may
 convoke {W} or {1}, and under Hama's waterbend a creature may convoke or
 waterbend {1}; the receipt's `Toward` keeps which. That choice's mode names
 the payment, the same in every decision (`TapPayment::mode`): 0-4 one
 {W}/{U}/{B}/{R}/{G} pip by convoke, 5 {1} by convoke, 6 {1} by improvise and 7
 {1} of the waterbend part. Only payable modes are offered, so they are sparse,
-and the choice focuses the chosen permanent. Because all help taps and Delve
-exiles are reserved until completion (CR 601.2h), an Improvise or Convoke tap
-cannot change what a mana ability produces for the same spell, and a creature
-reserved for Convoke cannot be sacrificed for mana and exiled for Delve on the
-same cast. `AdditionalCost::{Convoke, Improvise, Delve}` give
+and the choice focuses the permanent just tapped. The pure solver splits a
+cost's generic mana into what those taps may pay (`help_obligations`).
+Coupled payments keep the whole remaining cost and recalculate legal taps
+and Delve exiles after each step. A direct tap or delve closes the
+mana-ability window. A creature can still tap toward a cost before being
+sacrificed for another part of it. `AdditionalCost::{Convoke, Improvise, Delve}` give
 a spell the keyword and `StaticAbility::SpellsHave` gives it to other spells.
-The same feasibility model reserves a creature for a colored pip, including
+The same witness reserves a creature tapped for a colored pip, including
 while a nested mana ability is being paid. For example, Airship Engine Room
 can supply generic mana while a white creature remains available to convoke
 a white pip for Guardian of Vitu-Ghazi. The player chooses convoke, improvise
@@ -1093,10 +1100,7 @@ A nested automatic prefix considers concrete pool remainders and the parent's
 completion.
 An announced mana ability keeps its priced cost and rules text even if its
 source loses the ability during payment. It reserves the source’s owed tap,
-counters and sacrifice through nested decisions. Permanents chosen for a counted
-tap cost cannot also pay a funding ability's tap or sacrifice cost. The chosen
-permanents tap after the fee is funded and before the paid ability produces
-mana. Its unpaid life fee
+counters and sacrifice through nested decisions. Its unpaid life fee
 follows its mana, including when a spending decision holds the announcement.
 Mana output reads the board after all activation costs and their replacements
 resolve. Bloom Tender adds one mana per distinct color among its controller's
@@ -1111,58 +1115,52 @@ paying its mana cost ends a static effect that granted it or shifts ability
 indices on the permanent, the announced ability still goes on the stack (card
 activations still verify the card remains in its activation zone).
 
-Most payment questions never reach backtracking search. At a priority stop or
-payment decision with `N` permanents on the battlefield — for example, lands,
-creatures granted five-color taps by A Realm Reborn, and dominated `{1}, {T}`
-filter lands — `PaymentScan` builds one per-seat `SupplyIndex`
-(`flow/mana/matcher.rs`) for the lifetime of the scan. The index deduplicates
-CR 106.6 spending restrictions and groups admitted single-unit independent tap
-sources (fixed or choice) into `TapClass`es with a scan-scoped `scan_memo`.
-Each question enters `PaymentModel::payable` (yes/no) or `PaymentModel::plan`
-(concrete steps) as one `PaymentQuery` carrying sparse `SourceReservation`
-deltas (never cloning `Vec<ManaSource>` per reservation), a `SourcePolicy`
-(`All`, `FixedOnly`, `AutomaticOnly`, `AutomaticPrefix`), payable life,
-convoke/improvise/waterbend/Delve supply, and an optional pinned first step
-(`PaymentCandidate`). Identical residual queries — such as checking each of
-several identical permanents' tap activations — share one `scan_memo` entry.
+Most payment questions never reach the search. With four untapped Islands and
+an empty pool, "can this player pay `{2}{U}`?" is answered by adding: the pool
+plus every source's output either covers the cost or does not, and the first
+witness taps sources in source order until the pool pays, useful or not. That
+direct answer applies when the question is one mana cost and no available
+source has a mana ability beyond tapping itself for one fixed output: no color
+choice, upfront cost, life payment, counted tap, sacrifice or limited use.
+Restricted fixed outputs (CR 106.6) stay in the class, counted only toward the
+purposes they may pay. A waterbend cost stays in it too: every source worth
+mana is tapped for mana, artifacts and creatures worth none cover the generic
+that taps may pay, and each candidate tap of one waterbend decision is judged
+against one model instead of a new search. Automatic production never
+activates abilities, so its single cost is direct on any board.
 
-`PaymentModel::payable` checks admitted independent boards with a capacitated
-bipartite max-flow solver over `TapClass` supply, pooled `(restriction, color)`
-classes, optional Delve capacity, and colored, 2-color hybrid, and tiered
-generic/help/waterbend demands. A single-unit tap ability is admitted when it
-taps only its source with no mana, life, counter, sacrifice, choice-cost or
-per-turn limit and no side effects. On a single permanent whose board profile
-does not read mana pools, a paid tap filter whose every `(restriction, color)`
-output is already covered by an admitted free tap on that same permanent is
-dominated for unpinned feasibility while staying manually activatable; pinning
-the filter solves a two-stage flow (filter fee in stage 0, caller cost in
-stage 1, with the filter's output usable only in stage 1+). If flow meets total
-demand, the answer is exact `true`; if it falls short and no undominated extra
-ability exists, the answer is exact `false`. Legality checks call `payable`
-without building a witness. Execution and previews (`automatic_taps`,
-`automatic_choice_taps`, `automatic_payment_action`, `pay_mana_upfront`,
-`payment_preview`) call `plan` on demand, spending pooled mana first and
-expanding matched `TapClass` edges into distinct available permanents in
-canonical source order through native tapping and receipt paths.
+Legal actions computed for one decision build each player's sources once
+(`PaymentScan`). Those sources are a function of the game alone, which cannot
+change while the computation borrows it; the pending payment's reservations, a
+sacrifice under consideration and payable life are applied per question. Debug
+builds rebuild the sources on every reuse and assert they match.
 
-The matcher is exact or it is not used. Unsupported cost shapes — multi-unit
-output bundles (such as `{G}{G}` or `{U}{R}`), non-dominated paid filters,
-mana abilities with life, counter, sacrifice or counted-tap costs,
-`Obligation::Choose`, unannounced monocolored hybrid, per-color demand above
-`u8::MAX`, or coupled boards — fall through to the exact search
-(`PaymentSearch` / `CoupledSearch`) without approximating or capping. Debug
-builds compare the matcher against the exact search on every admitted board
-with at most eight sources and verify `O(N + K·D)` flow or min-cut
-certificates against ungrouped sources on larger boards.
+The direct answer is exact or it is not used. Modal lands, filters, mana
+abilities with other costs, counted taps, nested activations and the automatic
+prefix of a nested activation go to the search described below, which stays
+the one definition of a legal payment: debug builds run it beside every direct
+answer and assert the same affordability and the same first witness. Automatic
+source preference starts from that shared witness. Adding a kind of mana
+source needs no change here unless it should join the direct class, which
+requires a test comparing both paths on that source.
+
+Before searching tap orders for Avatar Kuruk's Waterbend `{20}`, the planner
+counts spendable pooled mana and each untapped permanent's larger contribution.
+A creature that taps for two usable mana can contribute two mana or waterbend
+for one. A shortfall rules out the activation only when the rules on both
+seats keep the payer's supply from growing. Ozai's changing keywords,
+Gran-Gran's spell discount and Ty Lee's untap-step restriction preserve that
+ceiling. A mana ability that becomes available after another tap requires an
+ordered search.
 
 Payment search tracks an object's untapped resource, presence and used limited
 abilities separately. Counted tap costs select distinct untapped matching
 permanents through ordinary SelectCard decisions; The Cabbage Merchant can
 activate twice by tapping four distinct Foods without tapping itself. Each
-selected tap is reserved on the receipt, withheld from later selections, nested
-costs and waterbending, and committed with the rest of the cost at completion.
-Pending tap counts use the continuation mode field; source and ability retain
-their usual joins. Single-object costs keep their serialized definition shape.
+selected tap stays reserved and unavailable to nested costs or waterbending
+until the chosen costs commit. Pending tap counts use the continuation mode
+field; source and ability retain their usual joins. Single-object costs keep
+their serialized definition shape.
 Every registered mana ability must consume a finite resource. Search bounds
 count repeatable outputs optimistically; every accepted payment still requires
 an identity-preserving witness with explicit tap choices. Every saved counted-tap
@@ -1199,36 +1197,56 @@ large-board work limit or truncation of legal payments. The
 other engine layer on large duplicative and large diverse boards; run them when
 changing this search.
 
-Admitted matcher queries use the scan-scoped `SupplyIndex` and `scan_memo`
-with sparse `SourceReservation`s and never clone source lists. Both exact
-fallback solvers (`PaymentSearch` and `CoupledSearch`) search in CR 601.2g/h
-normal form, expanding mana production before any help or Delve step of the
-same operation.
+Each Game caches at most 64 searched queries in FIFO order, retaining negative
+answers and complete first witnesses. Exact keys include ordered source
+identities and capabilities, tap resources, pool classes, payable life, ordered
+caller obligations, source policy and the selected counted tap. Forks own
+independent FIFOs but share immutable entries, source lists, output alternatives
+and tap-candidate lists. Reservations detach source lists on writes. The cache
+stays outside hashes and observations; debug builds recompute every hit.
 
-A cached board profile identifies payments where one step can change what
-another mana ability or committed cost reads: mana abilities whose tap or
-activation mutates board state (for example, sacrificing a permanent that
-enters the graveyard for Delve, or tapping a permanent that changes another
-mana ability's output) and committed costs whose order changes another
-committed cost's eligibility. Plain Delve no longer couples with
-graveyard-reading mana abilities because Delve exiles stay reserved until
-completion, after mana abilities run. For coupled payments, `PaymentModel`
-explores mutating activations and committed-cost orders on game forks. Once
-the player has chosen the objects for an activation, the fork tries to pay its
-fee from its own mana pool before scanning sources, and checks invariant
-finishes through the matcher before expanding further forks. The search
-remembers failed payment states within the query, testing one representative
-of interchangeable sources or graveyard cards while keeping every legal Delve
-card available in the payment decision. Granting Delve sets the spell's
-payment permissions during announcement.
+A cached board profile identifies payments where one step can change a later
+cost or mana output. For those payments, `PaymentModel` tries activations,
+taps, Delve exiles and choices on game forks. Once the player has chosen
+the objects for an activation, the fork tries to pay its fee from its own
+mana pool before scanning sources. The fork can finish with the pure solver
+once its remaining sources suffice.
+The search remembers failed payment states within the query. Its key includes the
+remaining obligations, board resources and continuation. Each branch tests
+one representative of interchangeable sources or graveyard cards. The
+graveyard and exile reads determine which card characteristics matter. Each
+legal Delve card is still available in the payment decision. Ordinary boards
+use the pure solver and its shared `PaymentCache`. Delve uses the graveyard
+count directly when no payment rule reads the moved cards or their zones.
+Granting Delve sets the spell's payment permissions during announcement.
 
-When Paradise Druids pay for Grim Tutor, identical Druids share one `TapClass`
-in `SupplyIndex`. Checking one Druid's activation decrements that class by one
-and pins its output, and the scan-scoped memo reuses the result across the
-remaining identical Druids. The native game still chooses an executable payment
-order. If another mana ability reads whether an untapped creature has hexproof,
-tapping the last untapped Druid can disable it, so the board is coupled and
-checks each activation on its own game fork.
+For Feed the Cycle under Teval, a sacrificed Food can pay one generic mana
+with delve if its card reaches the caster's graveyard. On a board with fixed
+mana sources and an unconditional delve grant, the engine checks the remaining
+cost once for the graveyard cards and offers each legal exile in order. When a
+mana source depends on which card leaves, the engine checks each exile on its
+own fork.
+
+Kessig Wolfrider can activate with two cards in the graveyard, two Swamps
+and a ready Clone copying a Sculpture Treasure. The Clone supplies the red
+mana and becomes the third graveyard card. When checking whether a mana
+source or color is legal on a board with this shortfall, the search tries
+an output that covers a missing pip first. Each offered choice still needs
+a complete payment. When several Clones can make that payment, the engine
+checks one activation for copies that the rules and the remaining costs
+treat as interchangeable. Each physical source keeps its place in the
+offers or their aliases. Reserving one Clone for another cost or redirecting
+its death to exile keeps it separate. Executable payment plans keep their
+canonical order.
+
+When Paradise Druids pay for Grim Tutor, each Druid appears in source order.
+The engine tests one Druid's activation by reserving its tap and checking
+its possible outputs against the remaining mana sources. Grim Tutor costs
+three mana, so three additional identical Druids cover every payment those
+copies could make. The result applies to each Druid. The native game still
+chooses the executable payment order. If another mana ability needs a
+creature with hexproof, tapping the last untapped Druid can disable it.
+The engine then checks each activation on its own game fork.
 
 For example, at 4 life with Tarnished Citadel, The Great Henge and a damage
 replacement that adds life gained this turn, only Citadel first lets the payer
@@ -1429,6 +1447,10 @@ choice, with source-specific labels and focus.
 
 Entry replacement filters apply continuous effects to the proposed permanent
 while battlefield counts still describe the position before the batch.
+At night, copy choices precede the daybound face check (CR 616.1c–d).
+The engine reads daybound on the prospective entrant after each replacement,
+including counters and continuous effects that grant or remove the ability.
+A card entering transformed has undergone zero transforms.
 With seven Phoenix Fleet Airships already in play, the eighth enters untapped
 under an opponent's Authority of the Consuls. It is a creature on arrival,
 so Authority gains its controller one life. A copy put onto the battlefield
@@ -1742,13 +1764,11 @@ sacrifice another creature. A creature reserved for the sacrifice can tap
 for mana first, while a mana ability that sacrifices it consumes that option.
 The `fixed_mana_tap_can_open_a_bonus_choice` regression gives a Mountain
 `{U}{R}` production in a constructed position. Tapping it beside Heartbeat of
-Spring opens the blue/red bonus choice before committing the new mana. The
+Spring opens the blue/red bonus choice before production finishes. The
 automatic payer also completes through that choice. In an ordinary Academy
 game, Mountain makes `{R}`, and Heartbeat adds `{R}` without asking.
-A card chosen for Delve is reserved on the receipt and stays in the graveyard
-until the payment completes, after all mana abilities have run (CR 601.2g–h),
-so choosing Delve cards before or after tapping a graveyard-reading mana source
-reaches the same mana, board and receipt.
+A Delve exile that would weaken a needed mana source becomes available after
+the source produces its mana or another source can cover the cost.
 
 The check carries signed life through production, self-damage, life gain and
 their replacements. Paying zero life is always legal. Positive
@@ -1889,17 +1909,15 @@ from another offer set raises `managym.AgentError` and returns no plan.
 
 The preview reads the cost as the payment owes it (`Payment.owed`). While a
 sacrifice, discard, exile or forage is still the payer's to choose, the state
-is `needs_choice`; once those are chosen and only mana is owed, the plan is
-exact. The preview is a forecast only: what is reserved or spent toward the
-cost is a fact of the pending decision, `decision_context.paid`, one phrase per
-object in the order chosen ("Gray Ogre will tap when you finish") with the
-current object. Same-name reserved creatures include the board number from that
-object reference. It is there at every payment step, including one with no Pay
-offer. A chosen sacrifice leaves as the payment completes, so until then its
-phrase is "Gray Ogre, sacrificed when the payment completes". Reserved taps,
-discards, exiles, counter removals, convoke, improvise, waterbend and delve
-choices likewise stay on the receipt and commit together when the payment
-completes. A cost with convoke, improvise or delve previews its
+is `needs_choice`; once those are paid and only mana is owed, the plan is
+exact. The preview is a forecast only: what is committed to the cost is a fact
+of the pending decision, `decision_context.paid`, one phrase per object in the
+order committed ("Gray Ogre will tap when you finish") with the current
+object. Same-name reserved creatures include the board number from that object
+reference. It is there at every payment step, including one with no Pay offer. A
+chosen sacrifice leaves as the payment completes, so until then its phrase is
+"Gray Ogre, sacrificed when the payment completes". A waterbend paid as an
+effect resolves lists its taps the same way. A cost with convoke, improvise or delve previews its
 mana route like any other: automatic payment pays mana with mana and never
 picks a creature, artifact or card. When mana alone cannot pay, the state is
 `needs_choice` ("Mana alone cannot pay this cost. Choose what to tap or

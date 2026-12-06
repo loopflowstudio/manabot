@@ -993,7 +993,7 @@ fn uncles_musings_mana_made_during_payment_keeps_the_color_choice() {
             .position(|offer| offer.label.contains(first))
             .unwrap();
         let mut fork = fork_stepping(&s, index);
-        while fork.game().state.stack_objects.is_empty() {
+        while fork.game().state.turn.casts.this_turn[0].is_empty() {
             spend_named(&mut fork, |label| label.contains("{G}"));
         }
         let spent = spell_spent(&fork, card);

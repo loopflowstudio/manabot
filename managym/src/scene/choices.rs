@@ -6,8 +6,8 @@ use super::{
     nodes::EventWord,
     number, program,
     replacements::{exile_instead_of_graveyard, name_word},
-    AnswerLabel, AskTerm, EdgeKind, EffectNode, Instructions, NodeData, ObjectNode, Program,
-    Projection, Relation, SceneReadError, Span, TargetAmounts, TextTerm, Word,
+    AnswerLabel, AskTerm, EdgeKind, EffectNode, Instructions, NodeData, Program, Projection,
+    Relation, SceneReadError, Span, TextTerm, Word,
 };
 use crate::{
     agent::action::{Action, ActionSpaceKind},
@@ -23,11 +23,10 @@ use crate::{
             OfferedCards, SelectionDomain, SpendCompletion, SuspendedResolution,
         },
         game::{
-            ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, PendingChoice,
-            SpellTargeting,
+            ActivatedTargeting, ActivationSource, DivisionParent, PendingChoice, SpellTargeting,
         },
         opening::{OpeningChoice, Stage as OpeningStage},
-        payment::{AnnouncedSpell, CostComponent, Operation, Payment, PaymentProgress, TapPayment},
+        payment::{CostComponent, Operation, Payment, PaymentProgress, TapPayment},
         retarget::Retargeted,
         trigger::{PendingTrigger, TriggerPlacement},
     },
@@ -148,57 +147,16 @@ impl<'game> Projection<'game> {
         node
     }
 
-    fn announce(
-        &mut self,
-        object: ObjectId,
-        player: PlayerId,
-        cast: CastChoices,
-        chosen: &[usize],
-    ) -> Result<usize, SceneReadError> {
-        let card = &self.game.state[object];
-        let (definition, face) = default_content_pack()
-            .spell_printing(card, cast.profile)
-            .ok_or_else(|| SceneReadError::projection("missing announced face"))?;
-        let node = self.spell_node(
-            ObjectNode {
-                viewer_controls: (self.viewer == player).into(),
-                stack_depth: 0,
-                is_copy: (!card.is_card()).into(),
-                from_prepared: cast.from_prepared.into(),
-                kicked: cast.kicked.into(),
-                x: cast.x.into(),
-                zone: ZoneType::Stack as i32 + 1,
-                viewer_owns: (card.owner == self.viewer).into(),
-                ..self.printed_frame(face, player, || cast.mana_value(card, face))
-            },
-            definition,
-            cast.profile,
-            &face.spell_effects_for_modes(chosen),
-            cast.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard,
-        )?;
+    /// The spell being cast is the stack object it became when announced
+    /// (CR 601.2a): the top of the stack, already showing each choice made
+    /// for it. The question is asked on that node.
+    fn announce(&mut self, object: ObjectId) -> Result<usize, SceneReadError> {
+        let node = *self
+            .cards
+            .get(&object)
+            .ok_or_else(|| SceneReadError::projection("announced spell is not on the stack"))?;
         self.ask_on(node);
         Ok(node)
-    }
-
-    fn announced_spell(
-        &mut self,
-        player: PlayerId,
-        spell: &AnnouncedSpell,
-    ) -> Result<(usize, Instructions<'game>), SceneReadError> {
-        let face = spell.cast.spell(&self.game.state[spell.object]);
-        let node = self.announce(spell.object, player, spell.cast, &spell.chosen_modes)?;
-        let text = Instructions::spell(face, &spell.chosen_modes);
-        self.bind(
-            node,
-            &text,
-            &spell.targets,
-            &spell.target_req_indices,
-            TargetAmounts {
-                shares: &spell.target_shares,
-                divisions: &spell.target_divisions,
-            },
-        )?;
-        Ok((node, text))
     }
 
     fn spell_targeting(
@@ -207,16 +165,8 @@ impl<'game> Projection<'game> {
     ) -> Result<Instructions<'game>, SceneReadError> {
         let t = targeting;
         let face = t.cast.spell(&self.game.state[t.object]);
-        let node = self.announce(t.object, t.player, t.cast, &t.chosen_modes)?;
-        let text = Instructions::spell(face, &t.chosen_modes);
-        self.bind(
-            node,
-            &text,
-            &t.targets.chosen,
-            &t.targets.clauses,
-            TargetAmounts::divisions(&t.targets.divisions),
-        )?;
-        Ok(text)
+        self.announce(t.object)?;
+        Ok(Instructions::spell(face, &t.chosen_modes))
     }
 
     fn activation_targeting(
@@ -232,7 +182,7 @@ impl<'game> Projection<'game> {
             &text,
             &t.targets.chosen,
             &t.targets.clauses,
-            TargetAmounts::divisions(&t.targets.divisions),
+            &t.targets.divisions,
         )?;
         Ok(text)
     }
@@ -260,7 +210,7 @@ impl<'game> Projection<'game> {
             &text,
             &trigger.targets.chosen,
             &trigger.targets.clauses,
-            TargetAmounts::divisions(divisions),
+            divisions,
         )?;
         Ok(text)
     }
@@ -408,7 +358,7 @@ impl<'game> Projection<'game> {
         payment: &Payment,
     ) -> Result<usize, SceneReadError> {
         let node = match &payment.operation {
-            Operation::Spell(spell) => self.announced_spell(player, spell)?.0,
+            Operation::Spell(spell) => self.announce(spell.object)?,
             Operation::Activation {
                 ability,
                 source,
@@ -425,7 +375,7 @@ impl<'game> Projection<'game> {
                     &Instructions::whole(&ability.effects),
                     targets,
                     target_req_indices,
-                    TargetAmounts::divisions(target_divisions),
+                    target_divisions,
                 )?;
                 node
             }
@@ -837,7 +787,8 @@ impl<'game> Projection<'game> {
                 let body = activation_program(ability, None)?;
                 let focus = if ability.has_grantor_cost() {
                     let grant = ability
-                        .granted_by
+                        .acquired
+                        .and_then(|grant| grant.attachment)
                         .ok_or_else(|| SceneReadError::projection("missing activation grantor"))?;
                     let grantor = self.card(grant.grantor)?;
                     let node = self.announced_ability(a.player(), None, body.clone(), 0);
@@ -969,30 +920,22 @@ impl<'game> Projection<'game> {
             .get(slot)
             .copied()
             .ok_or_else(|| SceneReadError::projection("missing inherited target"))?;
-        let requirement = item.target_clause(slot);
-        let amounts = TargetAmounts::stack(item);
-        self.bind_target(
-            node,
-            &text,
-            requirement,
-            inherited,
-            answer(AnswerLabel::Inherited),
-        )?
-        .literal
-        .extend(amounts.get(slot).into_iter().flat_map(number));
-        for (slot, &target) in chosen.iter().enumerate() {
+        let mut bind = |slot, target, label| {
             self.bind_target(
                 node,
                 &text,
                 item.target_clause(slot),
                 target,
-                answer(AnswerLabel::Selected),
-            )?
-            .literal
-            .extend(amounts.get(slot).into_iter().flat_map(number));
+                answer(label),
+                item.target_divisions().get(slot),
+            )
+        };
+        bind(slot, inherited, AnswerLabel::Inherited)?;
+        for (slot, &target) in chosen.iter().enumerate() {
+            bind(slot, target, AnswerLabel::Selected)?;
         }
         self.ask_on(node);
-        self.ask_target(&text, requirement)?;
+        self.ask_target(&text, item.target_clause(slot))?;
         self.offers(actions, |view, action| {
             let (role, target) = match action {
                 Action::ChooseTarget { target, .. } => (None, *target),
@@ -1155,7 +1098,7 @@ impl<'game> Projection<'game> {
                 &text,
                 &trigger.targets.chosen,
                 &trigger.targets.clauses,
-                TargetAmounts::default(),
+                &[],
             )?;
             return self.choose_target(actions, &text, trigger.targets.clause);
         }
@@ -1225,9 +1168,9 @@ impl<'game> Projection<'game> {
                     ..
                 } => {
                     let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                    // Looking at the library's top shows those cards in
+                    // Cards looked at or revealed from the library show in
                     // order; a search shows the whole library as its owner's.
-                    if matches!(from, Some(SelectionDomain::LibraryTop(_))) {
+                    if suspended.decision.library_look().is_some() {
                         self.inspected_cards(node, pool)?;
                     }
                     let whole_zone = from.as_ref().and_then(SelectionDomain::whole_zone);
@@ -1709,15 +1652,8 @@ impl<'game> Projection<'game> {
             game.pending_choice.as_ref(),
             game.state.trigger_placement.as_deref(),
         ) {
-            (
-                Some(PendingChoice::AnnounceX {
-                    player,
-                    object,
-                    cast,
-                }),
-                _,
-            ) => {
-                self.announce(*object, *player, *cast, &[])?;
+            (Some(PendingChoice::AnnounceX { object, .. }), _) => {
+                self.announce(*object)?;
                 self.announce_x(actions)
             }
             (
@@ -1746,7 +1682,7 @@ impl<'game> Projection<'game> {
                 _,
             ) => {
                 let card = &game.state[*object];
-                self.announce(*object, *player, *cast, &[])?;
+                self.announce(*object)?;
                 self.ask_term = Some(AskTerm::AdditionalCosts);
                 self.ask_text = program(&cast.spell(card).additional_costs)?;
                 self.offers(actions, |_, action| {
@@ -1762,16 +1698,9 @@ impl<'game> Projection<'game> {
                     Ok((literal(role, pips(&mana)?), None))
                 })
             }
-            (
-                Some(PendingChoice::AdditionalCost {
-                    player,
-                    object,
-                    cast,
-                }),
-                _,
-            ) => {
+            (Some(PendingChoice::AdditionalCost { object, cast, .. }), _) => {
                 self.ask_term = Some(AskTerm::AdditionalCosts);
-                self.announce(*object, *player, *cast, &[])?;
+                self.announce(*object)?;
                 let branches = game.spell_cost_branches(*object, *cast);
                 self.offers(actions, |_, action| {
                     let Action::ChooseMode { mode, .. } = action else {
@@ -1784,16 +1713,9 @@ impl<'game> Projection<'game> {
                     ))
                 })
             }
-            (
-                Some(PendingChoice::AnnounceHybrid {
-                    player,
-                    object,
-                    cast,
-                }),
-                _,
-            ) => {
+            (Some(PendingChoice::AnnounceHybrid { object, cast, .. }), _) => {
                 self.ask_term = Some(AskTerm::Hybrid);
-                self.announce(*object, *player, *cast, &[])?;
+                self.announce(*object)?;
                 let options = game
                     .hybrid_options(*object, *cast)
                     .expect("hybrid announcement");
@@ -1908,17 +1830,9 @@ impl<'game> Projection<'game> {
                     _ => Err(unsupported(action)),
                 })
             }
-            (
-                Some(PendingChoice::SpellMode {
-                    player,
-                    object,
-                    cast,
-                    chosen_modes,
-                }),
-                _,
-            ) => {
+            (Some(PendingChoice::SpellMode { object, cast, .. }), _) => {
                 let face = cast.spell(&game.state[*object]);
-                self.announce(*object, *player, *cast, chosen_modes)?;
+                self.announce(*object)?;
                 self.modes(actions, &face.spell_modes().expect("announced modes").modes)
             }
             (Some(PendingChoice::ChooseTargets { targeting: t, .. }), _) => {
@@ -1928,18 +1842,6 @@ impl<'game> Projection<'game> {
             (Some(PendingChoice::ActivatedTarget(t)), _) => {
                 let text = self.activation_targeting(t)?;
                 self.choose_target(actions, &text, t.targets.clause)
-            }
-            (Some(PendingChoice::DivideAmongTargets { player, spell }), _) => {
-                let (_, text) = self.announced_spell(*player, spell)?;
-                let slot = spell.target_shares.len();
-                let total = spell.cast.spell(&game.state[spell.object]).division;
-                self.divide_targets(
-                    actions,
-                    &text,
-                    spell.target_req_indices.get(slot).copied().unwrap_or(0),
-                    spell.targets[slot],
-                    spell.remaining_shares(total) as i32,
-                )
             }
             (
                 Some(PendingChoice::DivideAmount {

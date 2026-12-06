@@ -769,7 +769,10 @@ class VectorEnv:
         distinct: bool = True,
         *,
         group_sizes: Sequence[int] | None = None,
+        group_weights: Sequence[float] | None = None,
+        same_group_prob: float = 0.0,
     ) -> None: ...
+    def set_group_weights(self, weights: Sequence[float]) -> None: ...
     def current_player_configs(self) -> list[GameSetup]:
         """Current games with resolved open/closed disclosure, never mixed."""
     def current_matchup_indices(self) -> list[tuple[int, int]]: ...
@@ -1210,6 +1213,8 @@ class CastPermission:
     play_lands: bool
     # Casting with it pays life equal to mana value rather than the mana cost.
     pay_life: bool
+    # Ends as the permitted player's next end step begins.
+    until_your_next_end_step: bool
     condition: Optional[str]
 
 class ObservationCharacteristics:

@@ -234,7 +234,6 @@ fn stack(
                 target_divisions: Vec::new(),
                 x: 0,
                 loyalty_change: None,
-                granted_by: None,
                 acquired: None,
                 paid: Default::default(),
             })
@@ -2901,7 +2900,6 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
             target: Target::Player(owner),
             requirement: 0,
             legal: true,
-            share: 0,
             division: 0,
         });
         source.run_frame(search);
@@ -3128,6 +3126,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
     let spell = fixture_card(&source, owner, "Lightning Bolt");
     source.state.place_object(spell, owner, ZoneType::Hand);
     let announce = |object| Payment {
+        stage: Default::default(),
         operation: Operation::Spell(AnnouncedSpell {
             object,
             cast: Default::default(),
@@ -3135,7 +3134,6 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             targets: Vec::new(),
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
-            target_shares: Vec::new(),
         }),
         owed: Vec::new(),
         receipt: Default::default(),
@@ -3174,8 +3172,11 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
     let casting_or_activating = "cannot sample while the opponent is casting or activating";
     for (label, completion, resume, expected) in [
         (
-            "discard payment",
-            FrameCompletion::DiscardPayment(Box::new(payment.clone())),
+            "cost step",
+            FrameCompletion::CostStep {
+                payment: Box::new(payment.clone()),
+                delve: None,
+            },
             None,
             casting_or_activating,
         ),
@@ -3557,6 +3558,44 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
 }
 
 #[test]
+fn gain_control_binds_only_permanents_that_changed_controller() {
+    use crate::state::ability::{PlayerSelector, Scope};
+
+    let player = PlayerId(0);
+    let (mut game, first, second) = fixture(player);
+    let own = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    stack(
+        &mut game,
+        Entry::Spell,
+        player,
+        vec![
+            Effect::GainControl {
+                player: PlayerSelector::You,
+                what: ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+                duration: EffectDuration::Indefinite,
+            },
+            Effect::put_counters(ObjectSelector::Moved, CounterKind::PlusOnePlusOne, 1),
+        ],
+        vec![],
+        vec![],
+    );
+    game.resolve_top_of_stack();
+    for (id, counters) in [(first, 1), (second, 1), (own, 0)] {
+        let permanent = game.live_permanent(id);
+        assert_eq!(permanent.controller, player);
+        assert_eq!(
+            permanent.counter_count(CounterKind::PlusOnePlusOne),
+            counters
+        );
+        assert!(game
+            .effects_on(id)
+            .any(|effect| effect.modification == Modification::Control));
+    }
+}
+
+#[test]
 fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
     for player in [PlayerId(0), PlayerId(1)] {
         let (mut game, _, _) = fixture(player);
@@ -3626,6 +3665,15 @@ fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
             "selection has not moved anything"
         );
         let root = game.state.deterministic_hash();
+        let remaining = game.suspended_decision_action_space().unwrap();
+        let repeated = Action::SelectCard {
+            player,
+            object: milled[0],
+        };
+        let error = game.execute_decision_action(&repeated).unwrap_err();
+        assert_eq!(error.0, "not an available selection candidate");
+        assert_eq!(game.state.deterministic_hash(), root);
+        assert_eq!(game.suspended_decision_action_space().unwrap(), remaining);
         for second in [None, Some(milled[1])] {
             let mut fork = game.clone();
             checked_command(
@@ -5412,7 +5460,6 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                 "iteration" => {
                     frame.iteration = Some(TargetIteration {
                         remaining: vec![ResolutionTarget {
-                            share: 0,
                             target: Target::Permanent(subject),
                             requirement: 0,
                             legal: true,
@@ -7617,7 +7664,6 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
     let mut frame = EffectFrame::new(player, vec![]);
     frame.source_identity = Some(AbilitySource::new(source, Some(source)));
     frame.targets = vec![ResolutionTarget {
-        share: 0,
         target: Target::Permanent(other),
         requirement: 0,
         legal: true,
@@ -7672,21 +7718,18 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
             target: Target::Permanent(first),
             requirement: 0,
             legal: true,
-            share: 0,
             division: 0,
         },
         ResolutionTarget {
             target: Target::Permanent(first),
             requirement: 1,
             legal: true,
-            share: 0,
             division: 0,
         },
         ResolutionTarget {
             target: Target::Permanent(illegal),
             requirement: 1,
             legal: false,
-            share: 0,
             division: 0,
         },
     ]);
@@ -7730,18 +7773,13 @@ fn per_recipient_amount_keeps_cross_clause_property_and_recipient_shares() {
             target: Target::Permanent(id),
             requirement,
             legal: true,
-            share: [1, 2][requirement],
             division: [2, 3][requirement],
         })
         .collect();
     let recipient = Some(frame.targets[1]);
     let power = ObjectSelector::Target(TargetSpec::creature())
         .property(ObjectProperty::Power, Aggregate::Sum);
-    for (amount, expected) in [
-        (power, 4),
-        (EffectValue::TargetShare, 2),
-        (EffectValue::TargetDivision, 3),
-    ] {
+    for (amount, expected) in [(power, 4), (EffectValue::TargetDivision, 3)] {
         assert_eq!(
             game.effect_value_in(&amount, &frame, recipient, Asker::Frame(&frame)),
             expected,
@@ -8553,8 +8591,17 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                     &["Gray Ogre"]
                 };
                 for card in casts {
-                    let object = fixture_card(&game, player, card);
+                    // CR 601.2a: the announced spell is already on the stack.
+                    let card = fixture_card(&game, player, card);
+                    let object = game.push_spell_to_stack(
+                        card,
+                        player,
+                        Vec::new(),
+                        Vec::new(),
+                        Default::default(),
+                    );
                     let payment = crate::flow::payment::Payment {
+                        stage: Default::default(),
                         operation: crate::flow::payment::Operation::Spell(
                             crate::flow::payment::AnnouncedSpell {
                                 object,
@@ -8563,7 +8610,6 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                                 targets: Vec::new(),
                                 target_req_indices: Vec::new(),
                                 target_divisions: Vec::new(),
-                                target_shares: Vec::new(),
                             },
                         ),
                         owed: Vec::new(),

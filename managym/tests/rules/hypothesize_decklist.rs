@@ -178,7 +178,12 @@ fn hypothesize_decklist_replaces_hidden_truth_at_every_root() {
         assert_same_game(branch.game.as_ref().unwrap(), other.game.as_ref().unwrap());
         assert!(branch.reset_setup.is_none() && other.reset_setup.is_none());
         assert!(branch.heuristics[1].is_none() && other.heuristics[1].is_none());
-        assert!(branch.heuristic_events.is_empty() && other.heuristic_events.is_empty());
+        for position in [&branch, &other] {
+            let view = position
+                .observation_for_player_with_events(viewer.0)
+                .unwrap();
+            assert!(view.recent_events.is_empty());
+        }
         assert_eq!(branch.seed(), seed);
         assert_eq!(other.seed(), seed);
         assert_eq!(branch.snapshot().unwrap().seed(), seed);

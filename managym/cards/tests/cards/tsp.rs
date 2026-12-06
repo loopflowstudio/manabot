@@ -144,3 +144,42 @@ fn cr_607_4_paradise_plume_links_life_and_mana_to_the_chosen_color() {
     settle(&mut s);
     s.assert_life(0, 18);
 }
+
+/// CR 601.2a: Think Twice moves to the stack as its flashback is announced,
+/// before any cost is paid, so its own delve can't exile it.
+#[test]
+fn think_twice_flashback_moves_to_stack_before_mana_and_cannot_self_exile() {
+    use crate::support::game::{five_color_unfunded_setup, plant_in_graveyard};
+    use crate::support::inspect::{can_cast, now, offered_cards_with_aliases, top_spell, zone_of};
+    use crate::support::play::{cast_card, pay_rest, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s =
+        five_color_unfunded_setup(&["Teval, Arbiter of Virtue", "Think Twice", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+    s.force_permanent_on_battlefield(0, "Island");
+    let twice = plant_in_graveyard(&mut s, 0, "Think Twice");
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    // Flashback {2}{U} with one Island and one other graveyard card: one
+    // generic short, since Think Twice can't pay for itself.
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, twice));
+
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, twice));
+    cast_card(&mut s, twice);
+    let spell = now(&s, twice);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+    assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
+    assert_eq!(
+        top_spell(&s).leave_stack,
+        managym::state::permission::LeaveStack::Exile,
+    );
+    let offered = offered_cards_with_aliases(&s);
+    assert_eq!(offered.len(), 2, "{offered:?}");
+    assert!(!offered.contains(&spell));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, twice), Some(ZoneType::Exile));
+}
