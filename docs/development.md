@@ -422,9 +422,12 @@ built SPA/ASGI instance
 ([Academy isolated browser validation](../managym/academy/README.md#isolated-browser-validation)),
 including empty results, visible request errors and retry, replay and resume.
 Replay-projection changes add the relevant history and replay cases; match
-terminal traces by the live game's id (replays omit the deal seed). Treat failures in frozen
-conformance receipts as gate blockers; never regenerate frozen receipts or relax historical
-checkpoint validation to pass.
+terminal traces by the live game's id (replays omit the deal seed). Treat
+unexpected failures in conformance receipts as gate blockers: investigate
+drifted traces before re-recording the three active receipts in place with
+`./scripts/record-conformance` ([conformance fixtures](../conformance/README.md)),
+and never regenerate frozen historical receipts or relax historical checkpoint
+validation to pass.
 
 **Academy drift gates.** `tests/academy/test_academy_drift_gates.py` runs in
 Protocol v1 Conformance, Academy UI and Academy Integration to keep the server,
@@ -1446,12 +1449,14 @@ sources and the Python card compiler are in git history. The earlier archive
 holds older semantic-kernel corpora, superseded authored-match receipts, older
 Learn cohorts, Jeong replays, Elemental w10 evidence and structural-kata inputs.
 
-Retained in source for current consumers: the four w17 corpora in
-[`conformance/`](../conformance/README.md); `conformance/learn_lesson_evidence.py`
+Retained in source: the three active w17 receipts (re-recorded in place via
+`./scripts/record-conformance`) and the frozen `public-commitment-parity-w17-v1/v2`
+receipts in [`conformance/`](../conformance/README.md); `conformance/learn_lesson_evidence.py`
 (its `register`/`run`/`verify` modes record new Learn cohorts); `.lf/config.yaml`,
 `.lf/wave/` (formerly top-level `wave/`) and referenced `.lf/chapters/` planning
 evidence; protocol and model fixtures, the rules
-audit index and the Comprehensive Rules PDF.
+audit index and the Comprehensive Rules PDF. Earlier w17 receipts and
+superseded `-vN` copies live in git history.
 
 Frozen receipts and protocols keep the field names and source paths they were
 recorded with (for example arena-named fields, now owned by `sim/`, `eval/` and

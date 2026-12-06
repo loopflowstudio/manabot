@@ -25,11 +25,11 @@ Read when the change touches the `semantic_conformance` CLI (`coverage`, `fuzz`,
   setup, and a paired `reference` receipt with counters must be refused.
 - A reused `--failure-dir` keeps receipts from earlier runs. Trust the report's
   `failures` list, not the directory listing.
-- `check --root conformance/semantic-kernel-w17-v6` reports all 14 cases as
-  drifted, on main as well: it compares against `evidence.json`, while
-  `tests/semantic_conformance_tests.rs` pins the current
-  `evidence-cant-block-static.json`. Use `cargo test --test
-  semantic_conformance_tests` (23 tests, about 10 s) for the frozen cases.
+- `check --root conformance/semantic-kernel-w17-v6` and
+  `cargo test --manifest-path managym/Cargo.toml --test semantic_conformance_tests`
+  both check `conformance/semantic-kernel-w17-v6/evidence.json`. After an
+  intended change, re-record all three canonical conformance receipts in place
+  with `./scripts/record-conformance` (never add suffixed copies).
 - To find out whether a `never_reached` row is a counting bug or a start gap,
   add a throwaway unit test to `flow/ability_coverage.rs` tests: `Game::new`,
   `step(0)` twice, `scenario_clear_hand`, `scenario_force_card_in_hand`,
