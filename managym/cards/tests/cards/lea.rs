@@ -946,6 +946,39 @@ fn mind_twist_discards_through_necrodominance_into_exile() {
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
 }
 
+/// CR 707.10a: a resolved spell copy ceases to exist rather than moving to a
+/// graveyard, so graveyard replacements never redirect it. The original card
+/// is redirected (Dryad Militant for an instant, Necrodominance for any card).
+#[test]
+fn spell_copies_are_not_redirected_by_graveyard_replacements() {
+    use crate::support::{inspect::top_spell, play::target_opponent};
+    use managym::state::game_object::ObjectKind;
+    for replacer in ["Necrodominance", "Dryad Militant"] {
+        let mut s = five_color_setup(&["Lightning Bolt", "Fork", replacer]);
+        s.force_permanent_on_battlefield(0, replacer);
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let bolt = top_spell(&s).object;
+        cast(&mut s, "Fork");
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        resolve_top(&mut s);
+        settle(&mut s);
+
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile), "{replacer}");
+        let exiled = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Exile, PlayerId(0));
+        assert!(
+            exiled
+                .iter()
+                .all(|&object| s.game().state[object].kind() != ObjectKind::SpellCopy),
+            "{replacer}"
+        );
+    }
+}
+
 /// Fork's copy of a counterspell may target the original counterspell. The
 /// copy counters it (Force of Negation exiles it), and Lightning Bolt resolves.
 #[test]

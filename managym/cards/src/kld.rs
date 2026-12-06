@@ -5,8 +5,8 @@ use managym_state::ability::{
 };
 use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::card::{
-    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword,
-    Keywords, PrintedCharacteristics, ReplacementEffect,
+    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
+    PrintedCharacteristics, ReplacementEffect,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Mana, ManaCost};

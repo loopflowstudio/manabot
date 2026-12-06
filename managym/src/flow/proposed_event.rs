@@ -17,8 +17,8 @@ use super::{
 use crate::state::{
     ability::{Actor, DayNight, EffectValue, LibraryEnd},
     card::{
-        CardType, DamageRecipient, DamageSource, DamageTransform, EntryCopyScope,
-        EntryScope, EntryUnless, GraveyardMover, Redirect, SpellProfile,
+        CardType, DamageRecipient, DamageSource, DamageTransform, EntryCopyScope, EntryScope,
+        EntryUnless, GraveyardMover, Redirect, SpellProfile,
     },
 };
 use crate::{

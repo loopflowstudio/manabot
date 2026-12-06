@@ -826,7 +826,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/StaticAbility::EntersTapped", None),
     (Variant, "EntersUnder::AnyPlayer", None),
     (Variant, "EntersUnder::Opponent", None),
-    (Variant, "EntersUnder::EnchantedPlayer", Some("EntryScope::EnchantedPlayer")),
+    (
+        Variant,
+        "EntersUnder::EnchantedPlayer",
+        Some("EntryScope::EnchantedPlayer"),
+    ),
     (Variant, "GraveyardMover::OwnedBy", None),
     (Structure, "/GraveyardMover::OwnedBy", None),
     (Variant, "StaticAbility::OpponentsEnterTapped", None),
@@ -1510,6 +1514,47 @@ mod tests {
             assert!(
                 token_renames().any(|entry| entry == (kind, old, successor)),
                 "{old}"
+            );
+        }
+    }
+
+    #[test]
+    fn retired_entry_and_graveyard_tokens_keep_their_checkpoint_dispositions() {
+        for old in [
+            (Variant, "StaticAbility::EntersTapped"),
+            (Structure, "/StaticAbility::EntersTapped"),
+            (Variant, "EntersUnder::AnyPlayer"),
+            (Variant, "EntersUnder::Opponent"),
+            (Variant, "GraveyardMover::OwnedBy"),
+            (Structure, "/GraveyardMover::OwnedBy"),
+        ] {
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(old.0 as u16, name_value(old.1))),
+                "{}",
+                old.1
+            );
+            assert!(
+                token_renames().any(|entry| entry == (old.0, old.1, None)),
+                "{}",
+                old.1
+            );
+        }
+        assert!(token_renames().any(|entry| {
+            entry
+                == (
+                    Variant,
+                    "EntersUnder::EnchantedPlayer",
+                    Some("EntryScope::EnchantedPlayer"),
+                )
+        }));
+        for live in [
+            (Structure, "/ReplacementEffect::EntersTapped"),
+            (Structure, "/EntryScope::EnchantedPlayer"),
+        ] {
+            assert!(
+                PROGRAM_VOCABULARY.contains(&(live.0 as u16, name_value(live.1))),
+                "{}",
+                live.1
             );
         }
     }

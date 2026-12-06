@@ -1605,13 +1605,13 @@ fn entry_replacements_see_the_face_a_werewolf_enters_with_at_night() {
     let mut s = five_color_setup(&["Fearful Villager", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let ogre_card = card_of(&s, ogre);
-    s.game_mut().state[ogre_card]
-        .replacement_effects
-        .push(managym::state::card::ReplacementEffect::EntersTapped {
+    s.game_mut().state[ogre_card].replacement_effects.push(
+        managym::state::card::ReplacementEffect::EntersTapped {
             on: managym::state::card::EntryScope::opponents_control(CardPredicate::subtype(
                 "Human",
             )),
-        });
+        },
+    );
     s.game_mut().scenario_set_day_night(DayNight::Night);
     cast(&mut s, "Fearful Villager");
     settle(&mut s);
@@ -7513,6 +7513,30 @@ fn radiant_grace_returns_as_restraints_on_the_opponent() {
         settle(&mut s);
         assert!(!permanent(&s, permanent_of(&s, land).unwrap()).tapped);
     }
+}
+
+/// Radiant Restraints' entry replacement is one of its own abilities: once the
+/// Aura loses them, the enchanted player's creatures enter untapped.
+#[test]
+fn radiant_restraints_stops_tapping_once_it_loses_its_abilities() {
+    let mut s = response_priority_setup(&["Radiant Grace", "Gray Ogre", "Hero's Downfall"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let grace = cast(&mut s, "Radiant Grace");
+    settle(&mut s);
+    cast(&mut s, "Hero's Downfall");
+    settle(&mut s);
+    let restraints = permanent_of(&s, grace).expect("Radiant Grace returns");
+    assert_eq!(current_object(&s, grace).name, "Radiant Restraints");
+    let _ = ogre;
+
+    let tapped = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Battlefield);
+    settle(&mut s);
+    assert!(permanent(&s, permanent_of(&s, tapped).unwrap()).tapped);
+
+    until_end_of_turn(&mut s, restraints, Modification::LoseAllAbilities);
+    let untapped = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Battlefield);
+    settle(&mut s);
+    assert!(!permanent(&s, permanent_of(&s, untapped).unwrap()).tapped);
 }
 
 /// CR 303.4f: an enchant-player Aura put onto the battlefield without a

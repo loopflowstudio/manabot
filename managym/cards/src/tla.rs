@@ -19,10 +19,10 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         BlockRestriction, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
-        DamageTransform, EntryScope, Keyword, Keywords, ManaAbility,
-        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SetCharacteristics,
-        StaticAbility, StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
-        StaticTriggeredGrant, StaticTypeGrant, TriggeredManaAbility, TriggeredManaOutput,
+        DamageTransform, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+        ReplacementEffect, Restriction, SacrificeCost, SetCharacteristics, StaticAbility,
+        StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope, StaticTriggeredGrant,
+        StaticTypeGrant, TriggeredManaAbility, TriggeredManaOutput,
     },
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -11331,19 +11331,17 @@ fn zhao_the_moon_slayer() -> CardDefinition {
             replacement_effects: vec![ReplacementEffect::EntersTapped {
                 on: EntryScope::all(nonbasic_land()),
             }],
-            statics: vec![
-                StaticAbility::SetsLandType(StaticLandType {
-                    predicate: nonbasic_land(),
-                    subtype: "Mountain".into(),
-                    condition: Condition::at_least(
-                        ObjectSelector::This.property(
-                            ObjectProperty::Counters(CounterKind::Conqueror),
-                            Aggregate::Sum,
-                        ),
-                        1,
+            statics: vec![StaticAbility::SetsLandType(StaticLandType {
+                predicate: nonbasic_land(),
+                subtype: "Mountain".into(),
+                condition: Condition::at_least(
+                    ObjectSelector::This.property(
+                        ObjectProperty::Counters(CounterKind::Conqueror),
+                        Aggregate::Sum,
                     ),
-                }),
-            ],
+                    1,
+                ),
+            })],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{7}"),
                 effects: vec![Effect::put_counters(
