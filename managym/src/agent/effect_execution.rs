@@ -1364,7 +1364,7 @@ impl<'a> Projection<'a> {
                     definition,
                     controller,
                     count,
-                    added: _,
+                    added,
                     entry,
                 } => {
                     self.field("create tokens", &(controller, count));
@@ -1415,6 +1415,32 @@ impl<'a> Projection<'a> {
                                 )
                             });
                         }
+                    }
+                    // Tokens a replacement adds to this creation (CR 614.1a).
+                    for (extra, extra_count) in added.iter().filter(|(_, n)| *n > 0) {
+                        let TokenSource::Registered { key, .. } = extra else {
+                            continue;
+                        };
+                        let content = default_content_pack();
+                        self.reference(
+                            "added token definition",
+                            VisibleReference {
+                                definition: content.token_id(key).map(|id| id.0),
+                                ..Default::default()
+                            },
+                        );
+                        self.field("added tokens", extra_count);
+                        self.summary(|| {
+                            format!(
+                                "Also creating: {}.",
+                                pending_tokens_description(
+                                    *extra_count,
+                                    &content.token_noun(key),
+                                    entry,
+                                    attacking,
+                                )
+                            )
+                        });
                     }
                 }
                 ProposedEvent::Destroy { .. } | ProposedEvent::Sacrifice { .. } => {

@@ -8868,6 +8868,35 @@ fn quina_adds_one_frog_to_a_multi_token_creation() {
     assert_eq!(s.battlefield_permanents_named(0, "Frog Token").len(), 1);
 }
 
+/// CR 616.1: with Quina and Anointed Procession both replacing one creation,
+/// its controller orders them: double then add one Frog, or add then double.
+#[test]
+fn quina_and_anointed_procession_offer_both_replacement_orders() {
+    use crate::support::play::choose_mode;
+    let mut results = Vec::new();
+    for first in [0, 1] {
+        let mut s = five_color_setup(&[
+            "Quina, Qu Gourmet",
+            "Anointed Procession",
+            "Aerith Rescue Mission",
+        ]);
+        s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
+        s.force_permanent_on_battlefield(0, "Anointed Procession");
+        cast_mode(&mut s, "Aerith Rescue Mission", 0);
+        spend_colorless(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        assert_eq!(s.action_space().actions.len(), 2, "both orders are offered");
+        choose_mode(&mut s, first);
+        settle(&mut s);
+        results.push((
+            s.battlefield_permanents_named(0, "Hero Token").len(),
+            s.battlefield_permanents_named(0, "Frog Token").len(),
+        ));
+    }
+    results.sort_unstable();
+    assert_eq!(results, [(6, 1), (6, 2)]);
+}
+
 /// CR 301.5c: destroying the Hero leaves the Equipment on the battlefield,
 /// unattached; CR 702.6a: equipping again moves it to another creature.
 #[test]
