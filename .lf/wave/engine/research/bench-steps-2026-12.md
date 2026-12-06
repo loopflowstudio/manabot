@@ -83,3 +83,13 @@ Both search runs retired fewer instructions than either control, whose spread wa
 Every run reproduced the historical 113,735-step digest or all 120 search decision widths, ordered scores, 22,016 simulations and zero caps. The debug comparison checks each starting action against an ordinary observed playout at its terminal step and one step earlier. Both seats retained identical observation JSON, including policy history, and deck knowledge after search.
 
 All 39 Kuruk and convoke cells matched on counters and outputs. At the synced revision both builds produced state digest `f72fc3277af754b06a110b17be27c6a978ad78772acd3e13b800f66bc4f43ce9` and recipe SHA-256 `147986b88a66ef7d0430d438ded6afa4b4455270666fbe25955496a136b4dd23`. Both hashes had already changed in the synced control.
+
+## Static names in observation tokens
+
+Continuation frames encode labels such as `paid spell` and Serde paths such as `EffectValue::TurnHistory` as BLAKE3-derived integers. The writer now computes each static path's value once per thread. Field names and execution labels with the same spelling share a value and retain their distinct token kinds. Runtime strings and definition references still use the current value and content pack. Debug builds check each reused value against the hash of its spelling.
+
+At synced control `2fe2776e8c`, the change reduced mean retired instructions for 512 Env games by 1.84% on the M1 mini. The runs used two serial blocks in opposite orders. All four candidate counts (36.184, 36.320, 36.208, 36.311 billion) fell below all four controls (37.021, 36.787, 36.961, 36.970 billion). Control spread was 0.64%. Elapsed times overlapped at 4.13–4.96 seconds for control and 3.96–4.56 seconds for the candidate. All eight runs reproduced the 113,735 decisions, zero caps and step digest.
+
+In separate step profiles, 14 of 1,702 control samples included BLAKE3 compression under effect execution, compared with 1 of 2,153 candidate samples. Search-64 instruction counts overlapped (817.498 and 810.275 billion control, 815.202 and 814.140 billion candidate). The +0.10% difference in search means was within the 0.89% control spread. Both builds reproduced all 120 decision widths, ordered score digests, 22,016 simulations and zero caps.
+
+All 39 Kuruk and convoke work records matched, including their outputs and aggregate digest. The recipe diagnostic included each seat's canonical observation JSON and independently serialized continuation frames. Its SHA-256 matched across the two builds. Thirteen additional checkpoints covering modal choices, discard and face-down cards gave byte-identical output for both seats, including two acting-seat views with nonempty execution tokens.
