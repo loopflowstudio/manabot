@@ -2783,12 +2783,11 @@ impl Game {
     pub(super) fn help_actions(
         &self,
         player: PlayerId,
+        payment: &Payment,
         retained: Option<&RetainedHelpTaps>,
     ) -> Vec<Action> {
-        let Some((payer, payment, CostComponent::Mana { help, .. })) = self.paying() else {
-            return Vec::new();
-        };
-        if payer != player || *help == Help::default() {
+        let help = payment.help();
+        if help == Help::default() {
             return Vec::new();
         }
         let mut alternatives =

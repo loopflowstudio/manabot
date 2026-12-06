@@ -516,22 +516,20 @@ impl Game {
         }
     }
 
-    /// Score one action on a private fork. Only its outcome escapes, so subsequent
-    /// choices have no viewer who could read observations or accumulated evidence.
+    /// Return the winner and whether the private playout reached its step cap.
     pub(crate) fn action_playout(
         &self,
         action: usize,
         seed: u64,
         max_steps: usize,
-        hit_cap: &mut bool,
-    ) -> Result<Option<usize>, AgentError> {
+    ) -> Result<(Option<usize>, bool), AgentError> {
         let mut sim = self.clone();
         sim.record_viewer_history = false;
         sim.reseed(seed);
-        if sim.step(action)? {
-            return Ok(sim.winner_index());
-        }
-        sim.random_playout(max_steps, Some(hit_cap))
+        sim.step(action)?;
+        let mut hit_cap = false;
+        let winner = sim.random_playout(max_steps, Some(&mut hit_cap))?;
+        Ok((winner, hit_cap))
     }
 
     /// Play both sides uniformly-random-legal to terminal.

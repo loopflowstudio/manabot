@@ -2128,24 +2128,21 @@ impl Env {
 
         for world_index in 0..worlds {
             let (world, world_seed) = prepare(game, hero, world_index)?;
-            #[allow(clippy::needless_range_loop)] // action is a semantic index
-            for action in 0..num_actions {
+            for (action, total) in totals.iter_mut().enumerate() {
                 for rollout in 0..rollouts {
                     let stream = if share_rollout_streams {
                         rollout + 1
                     } else {
                         action * rollouts + rollout + 1
                     };
-                    let mut hit_cap = false;
-                    let outcome = world.action_playout(
+                    let (outcome, hit_cap) = world.action_playout(
                         action,
                         mix_seed(world_seed, stream as u64),
                         max_steps,
-                        &mut hit_cap,
                     )?;
                     cap_hits += u64::from(hit_cap);
                     simulations += 1;
-                    totals[action] += match outcome {
+                    *total += match outcome {
                         Some(winner) if winner == hero.0 => 1.0,
                         Some(_) => 0.0,
                         None => 0.5,

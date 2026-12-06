@@ -4800,7 +4800,11 @@ impl Game {
         let explicit = extra || payment.waterbends() || model.coupled.is_some();
         let pool = self.pooled_mana(player);
         let mut actions = self.mana_ability_actions_with(&model, player, explicit);
-        let help = self.help_actions(player, retained.filter(|_| model.coupled.is_none()));
+        let help = self.help_actions(
+            player,
+            payment,
+            retained.filter(|_| model.coupled.is_none()),
+        );
         let (fixed_payable, can_pay) = self.automatic_payability(&model, &pool, player, cost);
         if !payment.waterbends() {
             if let PaymentTaps::Choose(taps) = self.useful_payment_taps(

@@ -739,16 +739,6 @@ pub struct TrackedState {
 }
 
 impl TrackedState {
-    pub(crate) fn clone_for_snapshot(&self) -> Self {
-        Self {
-            state: self.state.clone(),
-            revisions: self.revisions,
-            help_taps: Default::default(),
-            #[cfg(debug_assertions)]
-            writes: self.writes,
-        }
-    }
-
     pub(crate) fn new(state: GameState) -> Self {
         Self {
             state,
