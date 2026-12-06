@@ -8097,7 +8097,7 @@ fn departed_copy_with_exception_keeps_its_face_predicates_and_hash() {
     plain.move_object(clone, ZoneType::Graveyard);
     game.state[clone].become_copy_of(
         &copied,
-        &[CopyException::AddSubtypes(vec!["Lesson".into()])],
+        &[CopyException::AddSubtypes(vec!["Wizard".into()])],
     );
     let graveyard = game.move_object(clone, ZoneType::Graveyard);
     assert_ne!(game.object_lki(clone), plain.object_lki(clone));
@@ -8125,15 +8125,15 @@ fn departed_copy_with_exception_keeps_its_face_predicates_and_hash() {
     };
     assert!(game.lki_matches_predicate(lki, &mana_value(3, 3), Asker::Source(clone)));
     assert!(!game.lki_matches_predicate(lki, &mana_value(4, 4), Asker::Source(clone)));
-    let lesson = CardPredicate {
-        subtypes_any: vec!["Lesson".into()],
+    let wizard = CardPredicate {
+        subtypes_any: vec!["Wizard".into()],
         ..CardPredicate::default()
     };
-    assert!(game.lki_matches_predicate(lki, &lesson, Asker::Rules));
-    assert!(!plain.recorded_object_matches_predicate(clone, &lesson, Asker::Rules));
+    assert!(game.lki_matches_predicate(lki, &wizard, Asker::Rules));
+    assert!(!plain.recorded_object_matches_predicate(clone, &wizard, Asker::Rules));
     assert_eq!(
         game.source_face(clone, face).unwrap().subtypes,
-        ["Ogre", "Lesson"]
+        ["Ogre", "Wizard"]
     );
     assert_eq!(plain.source_face(clone, face).unwrap().subtypes, ["Ogre"]);
 }
@@ -8219,7 +8219,7 @@ fn simultaneous_departure_keeps_copiable_values_before_source_leaves() {
         vec![Effect::BecomeCopy {
             what: ObjectSelector::Selected,
             of: ObjectSelector::This,
-            exceptions: vec![CopyException::AddSubtypes(vec!["Lesson".into()])],
+            exceptions: vec![CopyException::AddSubtypes(vec!["Wizard".into()])],
             retain_ability: false,
             duration: Some(EffectDuration::WhileSourceOnBattlefield),
         }],
@@ -8228,7 +8228,7 @@ fn simultaneous_departure_keeps_copiable_values_before_source_leaves() {
     frame.selected = vec![ally];
     frame.completion = FrameCompletion::Continue;
     game.run_frame(frame);
-    assert_eq!(game.copiable_printed(ally).subtypes, ["Ogre", "Lesson"]);
+    assert_eq!(game.copiable_printed(ally).subtypes, ["Ogre", "Wizard"]);
 
     let batch = game.event_batch(
         EventBinding::Destroyed,
@@ -8237,13 +8237,13 @@ fn simultaneous_departure_keeps_copiable_values_before_source_leaves() {
     game.complete_immediate_batch(batch);
     assert!(game.state.effects.copy_on(ally).is_none());
     let lki = game.object_lki(ally).unwrap();
-    assert_eq!(lki.battlefield.subtypes, ["Ogre", "Lesson"]);
+    assert_eq!(lki.battlefield.subtypes, ["Ogre", "Wizard"]);
     assert_eq!(
         game.copiable_values_or_lki(ally)
             .unwrap()
             .definition
             .subtypes,
-        ["Ogre", "Lesson"]
+        ["Ogre", "Wizard"]
     );
 }
 

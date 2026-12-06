@@ -5684,7 +5684,7 @@ fn voldaren_bloodcaster_checks_five_blood_at_trigger_and_resolution() {
 /// animated Blood would have.
 #[test]
 fn voldaren_bloodcaster_ignores_a_spell_copy_that_becomes_a_blood_token() {
-    use managym::state::{effect::CopyException, game_object::ObjectKind};
+    use managym::state::{card::CardType, effect::CopyException, game_object::ObjectKind};
     let mut s = five_color_setup(&[
         "Voldaren Bloodcaster",
         "Fire Lord Azula",
@@ -5709,8 +5709,10 @@ fn voldaren_bloodcaster_ignores_a_spell_copy_that_becomes_a_blood_token() {
     let Some(StackObject::Spell(copy)) = s.game().state.stack_objects.last().cloned() else {
         panic!("Azula's copy is on top of the stack");
     };
-    s.game_mut().state[copy.object]
-        .apply_copy_exceptions(&[CopyException::AddSubtypes(vec!["Blood".into()])]);
+    s.game_mut().state[copy.object].apply_copy_exceptions(&[
+        CopyException::AddTypes(vec![CardType::Artifact]),
+        CopyException::AddSubtypes(vec!["Blood".into()]),
+    ]);
     play::resolve_top(&mut s);
     settle(&mut s);
     let copies = s.battlefield_permanents_named(0, "Invasion Reinforcements");
