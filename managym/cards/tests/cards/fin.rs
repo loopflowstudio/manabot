@@ -8856,6 +8856,22 @@ fn quina_adds_a_frog_to_a_creation_and_job_select_chooses_among_them() {
     assert_eq!(s.game().characteristics(frogs[0]).pt(), (1, 1));
 }
 
+/// Quina's added Frog enters tapped when the creation says its tokens enter
+/// tapped (Wizards' 2025-06-06 ruling), as Sin's graveyard copies do.
+#[test]
+fn quina_frog_enters_tapped_when_the_creation_makes_tokens_tapped() {
+    let mut s = five_color_setup(&["Quina, Qu Gourmet", "Sin, Spira's Punishment", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    enter_and_settle(&mut s, "Sin, Spira's Punishment");
+    let frogs = s.battlefield_permanents_named(0, "Frog Token");
+    assert_eq!(frogs.len(), 1);
+    assert!(permanent(&s, frogs[0]).tapped);
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(ogres.len(), 1);
+    assert!(permanent(&s, ogres[0]).tapped);
+}
+
 /// Quina adds only one Frog to a three-token creation (CR 614.1a).
 #[test]
 fn quina_adds_one_frog_to_a_multi_token_creation() {
