@@ -1321,8 +1321,11 @@ and trigger placement available. A free cast still owes cost increases and
 additional costs.
 
 Spending restrictions (CR 106.6) are typed: `ManaRestriction::Only` holds
-`SpendPredicate`s naming a spell's subtype or card predicate, an
-activation source's subtype or card type, or equip abilities;
+`SpendPredicate`s — `Spell(CardPredicate)` for casting a matching spell and
+`Activated { source, equip }` for activating an ability of a matching source
+(narrowed to equip abilities when `equip` is set, mirroring `CostSubject`);
+`SpendPredicate::activated` requires `source` to read only card types and
+subtypes so activation snapshots stay compact.
 `ExceptNonartifactSpells` is a Powerstone's exclusion and
 `ExceptSpellsFromHand` is Heartwood Crafter's. Every cost carries a
 `SpendingContext`: `Cast` with the spell's announced subtypes and types and

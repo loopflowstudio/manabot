@@ -1674,8 +1674,9 @@ constructor for a common wording, such as
 
 Use one spec when the same predicate applies across zones. The clause's
 `Whose` specifies the owner and controller relative to the source's
-controller. Both default to `Actor::AnyPlayer`. Trigger subjects and
-`Scope::Permanents` use the same restriction. For example, this clause includes
+controller. Both default to `Actor::AnyPlayer`. Trigger subjects,
+`Scope::Permanents`, static scopes and entry scopes use the same restriction.
+For example, this clause includes
 a creature you own even after an opponent takes control of it.
 
 ```rust
@@ -1807,6 +1808,61 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
+
+### Static and entry scopes
+
+Static abilities and battlefield-entry replacements select matching permanents
+with `Whose` and `CardPredicate`, sharing the owner/controller vocabulary used
+by `TargetSpec`, `TriggerSubject::Matching`, `Scope::Permanents` and
+`Except::Matching`. [Scope types](../managym/state/src/card.rs)
+
+Giada, Font of Hope gives each other Angel its controller puts onto the
+battlefield additional `+1/+1` counters, and Essence of the Wild turns each
+other creature its controller puts onto the battlefield into a copy of itself.
+
+```rust
+// Giada, Font of Hope: enters alone with no counter; the next Angel you
+// control enters with one +1/+1 counter (opponents' Angels are excluded).
+let angel = CardPredicate::subtype("Angel");
+ReplacementEffect::EntersWithCounters {
+    on: EntryScope::other_you_control(angel.clone()),
+    kind: CounterKind::PlusOnePlusOne,
+    count: ObjectSelector::each_you_control(angel).count(),
+    condition: None,
+}
+
+// Essence of the Wild: creatures entering under your control while Essence
+// is on the battlefield enter as 6/6 copies of Essence of the Wild.
+ReplacementEffect::EntersAsCopy {
+    on: EntryCopyScope::other_you_control(CardPredicate::creature()),
+    exceptions: vec![],
+    additional_counters: None,
+}
+
+// StaticScope: shorthand constructors cover the common controller cases,
+// and `matching` accepts any `Whose` owner/controller combination.
+StaticScope::other_you_control(CardPredicate::subtype("Elf"))
+StaticScope::opponents_control(CardPredicate::creature())
+StaticScope::matching(Whose::owned_by(Actor::You), CardPredicate::creature(), false)
+```
+
+- **`StaticScope::Matching { whose, predicate, another }`** selects matching
+  battlefield permanents, optionally excluding the source when `another` is
+  `true`. Use the shorthand constructors `all`, `other`, `you_control`,
+  `other_you_control` and `opponents_control`, or `matching(whose, predicate,
+  another)` for owner-aware scopes. Relation variants that `CardPredicate` +
+  `Whose` cannot name stay separate: `This`, `Attached`,
+  `SpellsYouControl(CardPredicate)`, `AttackingYou(CardPredicate)` and
+  `AttackingEnchantedPlayer`.
+- **`EntryScope::Matching { whose, predicate }`** and
+  **`EntryCopyScope::Matching { whose, predicate }`** match prospective
+  permanents entering the battlefield (CR 614.12), alongside `This`. Build
+  them with `matching(whose, predicate)` or `other_you_control(predicate)`.
+  Neither carries an `another` flag: `Matching` functions only on the
+  battlefield, where the source permanent is never the entering object
+  (CR 400.7). When a replacement with an opponent or any-player `Whose`
+  applies, its `condition` and `EntersWithCounters` count still evaluate
+  relative to the replacement source's controller.
 
 ### Play permissions
 
@@ -1983,6 +2039,68 @@ ActivatedAbilityDefinition {
   rejects any `CostModification` combination the pricing fold does not
   evaluate (such as activation increases, target-dependent spell taxes, or
   non-equip alternatives).
+
+### Mana spending restrictions
+
+`ManaRestriction::Only` holds a sorted, deduplicated set of `SpendPredicate`
+values mirroring `CostSubject::{Spells, Activated}`: a restriction admits
+either casting a matching spell (`SpendPredicate::Spell(CardPredicate)`) or
+activating an ability of a matching source
+(`SpendPredicate::Activated { source, equip }`), with equip abilities as a
+narrowing of activated abilities (CR 106.6, 702.6a).
+[Mana restriction types](../managym/state/src/mana.rs)
+
+Cargo Ship produces `{C}` for artifact spells or abilities of artifact
+sources; Freya Crescent produces `{R}` for Equipment spells or equip
+abilities.
+
+```rust
+// Cargo Ship: pays for an artifact spell or an ability of an artifact source,
+// not for a nonartifact spell, a nonartifact creature's ability, or ward.
+let artifact = ManaRestriction::only_predicates(
+    [
+        SpendPredicate::spell(CardPredicate::card_type(CardType::Artifact)),
+        SpendPredicate::activated(CardPredicate::card_type(CardType::Artifact)),
+    ]
+    .into(),
+);
+
+// Freya Crescent: pays for an Equipment spell or any equip ability,
+// not for a non-equip ability of an Equipment.
+let equipment = ManaRestriction::only_predicates(
+    [
+        SpendPredicate::spell(CardPredicate::subtype("Equipment")),
+        SpendPredicate::equip(),
+    ]
+    .into(),
+);
+
+// Subtype shorthands: Angel spells only, or Ally spells and Ally sources.
+let angel_spells = ManaRestriction::spell(["Angel"]);
+let ally_mana = ManaRestriction::only(["Ally"], ["Ally"]);
+```
+
+- **Constructors and snapshot bounds.** Build predicates with
+  `SpendPredicate::spell(predicate)`, `SpendPredicate::activated(source)` and
+  `SpendPredicate::equip()`. `SpendingContext::Activate` snapshots only the
+  source's card types, subtypes and `all_creature_types` (`SpendingObject`) so
+  activation caches stay independent of power, color and keyword changes.
+  `SpendPredicate::activated` asserts `source.only_types_and_subtypes()` at
+  construction time in every build profile, so an activation restriction that
+  reads any other field fails when the card definition is built.
+- **Canonical subtype spelling.** Write subtype restrictions as
+  `CardPredicate::subtype(name)` (and creature-subtype ones with
+  `card_type: Some(CardType::Creature)` on top of `CardPredicate::subtype`)
+  rather than `subtypes_any` or `any_of`. `ManaRestriction::spell_subtypes`,
+  `source_subtypes`, observation projection and `BTreeSet` deduplication
+  compare that exact structure.
+- **Exclusions and policy input.** `ManaRestriction::ExceptNonartifactSpells`
+  (Powerstone) and `ManaRestriction::ExceptSpellsFromHand` (Heartwood Crafter)
+  stay exclusion variants and are the only restrictions that admit
+  `SpendingContext::Resolving`. The v11 policy input keeps only the four
+  existing restricted-mana player columns (Lesson spells, Lesson/Shrine
+  spells, Ally spells or sources, and Powerstone mana); every other
+  restriction lives in `pooled_mana_classes` fact programs.
 
 ### Maximum hand size
 
