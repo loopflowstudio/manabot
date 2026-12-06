@@ -1973,9 +1973,13 @@ pub enum StaticAbility {
     /// This permanent's controller sees their opponents' hands (CR 402.3).
     OpponentsRevealHands,
     /// `who` can't cast spells that match `spells` after proposal choices (CR 601.3a).
+    /// `condition` ("during your turn") is read from the controller as each
+    /// cast is proposed.
     CantCast {
         who: crate::ability::Actor,
         spells: CardPredicate,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
     },
     SpendAnyManaToCast(CardPredicate),
     /// "Equipped creature has \"...\"": an activated ability the creature

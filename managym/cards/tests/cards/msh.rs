@@ -907,7 +907,10 @@ fn hulk_discounts_other_creatures_power_up_only() {
     };
     s.set_player_mana_pool(0, "1R");
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can(&s, quick), "{{4}}{{R}} minus {{3}} is payable with {{1}}{{R}}");
+    assert!(
+        can(&s, quick),
+        "{{4}}{{R}} minus {{3}} is payable with {{1}}{{R}}"
+    );
     assert!(!can(&s, hulk), "his own power-up is not discounted");
     activate(&mut s, quick, 0);
     settle(&mut s);
@@ -940,14 +943,20 @@ fn kang_extra_turn_bars_power_up_for_both_players() {
     };
     s.set_player_mana_pool(0, "UUU4UU");
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can(&s, kang), "entry turn: {{5}}{{U}}{{U}}{{U}} minus {{2}}{{U}}{{U}}");
+    assert!(
+        can(&s, kang),
+        "entry turn: {{5}}{{U}}{{U}}{{U}} minus {{2}}{{U}}{{U}}"
+    );
     activate(&mut s, kang, 0);
     settle(&mut s);
     next_main(&mut s);
     assert_eq!(s.active_player(), 0, "the extra turn");
     s.set_player_mana_pool(0, "4R");
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!can(&s, quick), "power-up can't be activated during the extra turn");
+    assert!(
+        !can(&s, quick),
+        "power-up can't be activated during the extra turn"
+    );
     next_main(&mut s);
     next_main(&mut s);
     assert_eq!(s.active_player(), 0);
@@ -970,10 +979,17 @@ fn ultron_drone_and_captain_marvel_power_ups_resolve() {
     activate(&mut s, drone, 0);
     settle(&mut s);
     let counters = |s: &Table, id: PermanentId, kind| {
-        s.game().state.permanents[id].as_ref().unwrap().counter_count(kind)
+        s.game().state.permanents[id]
+            .as_ref()
+            .unwrap()
+            .counter_count(kind)
     };
     assert_eq!(counters(&s, drone, CounterKind::PlusOnePlusOne), 2);
-    assert_eq!(s.battlefield_permanents_named(0, "Robot Villain Token").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Robot Villain Token")
+            .len(),
+        1
+    );
     s.set_player_mana_pool(0, "WW5");
     s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, marvel, 0);
@@ -984,14 +1000,20 @@ fn ultron_drone_and_captain_marvel_power_ups_resolve() {
 }
 
 fn counter_count(s: &Table, id: PermanentId, kind: managym::state::permanent::CounterKind) -> u32 {
-    s.game().state.permanents[id].as_ref().unwrap().counter_count(kind) as u32
+    s.game().state.permanents[id]
+        .as_ref()
+        .unwrap()
+        .counter_count(kind) as u32
 }
 
 /// Thanos's power-up chooses odd or even and destroys each other creature of
 /// that mana value, his own counters included in the survivors.
 #[test]
 fn thanos_power_up_destroys_other_creatures_of_the_chosen_parity() {
-    use crate::support::{game::enter_battlefield, play::{activate, choose_entry_value}};
+    use crate::support::{
+        game::enter_battlefield,
+        play::{activate, choose_entry_value},
+    };
     use managym::state::permanent::CounterKind;
     let mut s = five_color_unfunded_setup(&["Thanos, the Mad Titan", "Gray Ogre", "Brave Brawler"]);
     let thanos = enter_battlefield(&mut s, "Thanos, the Mad Titan");
@@ -1012,7 +1034,11 @@ fn thanos_power_up_destroys_other_creatures_of_the_chosen_parity() {
 fn settle_until_choice(s: &mut Table) {
     for _ in 0..20 {
         let frame = s.game().semantic_decision_frame().unwrap();
-        if frame.offers.iter().any(|offer| offer.label.starts_with("Choose ")) {
+        if frame
+            .offers
+            .iter()
+            .any(|offer| offer.label.starts_with("Choose "))
+        {
             return;
         }
         s.pass_priority();
@@ -1063,8 +1089,15 @@ fn settle_targeting_creature(s: &mut Table, target: PermanentId) {
 /// and the rest on the bottom.
 #[test]
 fn nick_fury_puts_a_hero_from_the_top_seven_onto_the_battlefield() {
-    use crate::support::{game::{enter_battlefield, pin_library_top}, play::activate};
-    let mut s = five_color_unfunded_setup(&["Nick Fury, Agent of S.H.I.E.L.D.", "Brave Brawler", "Gray Ogre"]);
+    use crate::support::{
+        game::{enter_battlefield, pin_library_top},
+        play::activate,
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Nick Fury, Agent of S.H.I.E.L.D.",
+        "Brave Brawler",
+        "Gray Ogre",
+    ]);
     let fury = enter_battlefield(&mut s, "Nick Fury, Agent of S.H.I.E.L.D.");
     pin_library_top(&mut s, 0, &["Gray Ogre", "Brave Brawler"]);
     s.set_player_mana_pool(0, "WUBRG");
@@ -1072,7 +1105,11 @@ fn nick_fury_puts_a_hero_from_the_top_seven_onto_the_battlefield() {
     activate(&mut s, fury, 0);
     for _ in 0..10 {
         let frame = s.game().semantic_decision_frame().unwrap();
-        if let Some(i) = frame.offers.iter().position(|o| o.label.contains("Brave Brawler")) {
+        if let Some(i) = frame
+            .offers
+            .iter()
+            .position(|o| o.label.contains("Brave Brawler"))
+        {
             s.step_action(i);
             break;
         }
@@ -1105,7 +1142,11 @@ fn loki_laufeyson_copies_the_next_spell_with_mana_value_at_most_his_power() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     for _ in 0..6 {
         if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority
-            || s.game().state.stack_objects.iter().all(|o| matches!(o, StackObject::Spell(_)))
+            || s.game()
+                .state
+                .stack_objects
+                .iter()
+                .all(|o| matches!(o, StackObject::Spell(_)))
         {
             break;
         }
@@ -1113,7 +1154,14 @@ fn loki_laufeyson_copies_the_next_spell_with_mana_value_at_most_his_power() {
     }
     // The copy resolves its trigger by offering new targets, which may be declined.
     let frame = s.game().semantic_decision_frame().unwrap();
-    assert!(frame.offers.iter().any(|offer| offer.label == "DeclineChoice"), "{:?}", frame.offers);
+    assert!(
+        frame
+            .offers
+            .iter()
+            .any(|offer| offer.label == "DeclineChoice"),
+        "{:?}",
+        frame.offers
+    );
 }
 
 /// CR 608.2h: Loki's delayed copy still reads his last known power after he
@@ -1138,21 +1186,34 @@ fn loki_laufeyson_copy_uses_last_known_power_after_he_dies() {
     s.pass_priority();
     s.pass_priority();
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Loki Laufeyson").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Loki Laufeyson")
+        .is_empty());
     s.set_player_mana_pool(0, "R");
     let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     cast_card(&mut s, bolt);
     assert!(s.choose_target(Target::Permanent(ogre)));
     for _ in 0..6 {
         if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority
-            || s.game().state.stack_objects.iter().all(|o| matches!(o, StackObject::Spell(_)))
+            || s.game()
+                .state
+                .stack_objects
+                .iter()
+                .all(|o| matches!(o, StackObject::Spell(_)))
         {
             break;
         }
         s.pass_priority();
     }
     let frame = s.game().semantic_decision_frame().unwrap();
-    assert!(frame.offers.iter().any(|offer| offer.label == "DeclineChoice"), "{:?}", frame.offers);
+    assert!(
+        frame
+            .offers
+            .iter()
+            .any(|offer| offer.label == "DeclineChoice"),
+        "{:?}",
+        frame.offers
+    );
 }
 
 /// The ten MSH gain lands enter tapped, gain 1 life and pay either of their colors.
@@ -1177,4 +1238,52 @@ fn msh_gain_lands_enter_tapped_gain_one_life_and_supply_either_color() {
             s.assert_life(0, 21);
         });
     }
+}
+
+/// Jennifer Walters (and She-Hulk) shut opponents out of casting only on
+/// their controller's turn.
+#[test]
+fn jennifer_walters_stops_opponent_casts_only_during_her_controllers_turn() {
+    use crate::support::game::response_priority_setup;
+    let mut s = response_priority_setup(&["Jennifer Walters", "Giant Growth", "Lightning Strike"]);
+    s.force_permanent_on_battlefield(0, "Forest");
+    let jennifer = s.force_permanent_on_battlefield(0, "Jennifer Walters");
+    let growth = force_new_card_in_hand(&mut s, 0, "Giant Growth");
+    let strike = force_new_card_in_hand(&mut s, 1, "Lightning Strike");
+    s.force_permanent_on_battlefield(1, "Mountain");
+    s.force_permanent_on_battlefield(1, "Mountain");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(s.active_player(), 0);
+    cast_card(&mut s, growth);
+    s.choose_target(managym::state::game_object::Target::Permanent(jennifer));
+    // The opponent holds priority on her controller's turn and has the mana.
+    assert!(!can_cast(&s, strike));
+    settle(&mut s);
+    // On her own turn the same opponent casts freely.
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    assert!(can_cast(&s, strike));
+}
+
+/// King T'Challa draws a card for his controller when a player draws their
+/// second card of a turn, not their first.
+#[test]
+fn king_tchalla_draws_on_a_second_draw_only() {
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["King T'Challa", "Think Twice"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "King T'Challa");
+    let first = force_new_card_in_hand(&mut s, 0, "Think Twice");
+    let second = force_new_card_in_hand(&mut s, 0, "Think Twice");
+    s.set_player_mana_pool(0, "2UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast_card(&mut s, first);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 1);
+    s.set_player_mana_pool(0, "1U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, second);
+    settle(&mut s);
+    // Second Think Twice drew one, and the second draw drew another.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 2 + 3);
 }

@@ -2559,6 +2559,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
                 even_mana_value: true,
                 ..Default::default()
             },
+            condition: None,
         },
         StaticAbility::SpendAnyManaToCast(creature()),
         StaticAbility::AttachedHas(ActivatedAbilityDefinition::default()),

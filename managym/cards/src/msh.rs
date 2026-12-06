@@ -26,6 +26,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         construct_a_cosmic_cube(),
     ]
     .into_iter()
+    .chain(hero_mdfcs())
     .chain(teamwork_cards())
     .chain(power_up_cards())
     .chain(gain_lands())
@@ -747,6 +748,147 @@ fn monica_rambeau() -> CardDefinition {
                 )),
             ],
             text_box: other_face_text.into(),
+            ..Default::default()
+        })),
+    }
+}
+
+/// "{cost}: Transform this. Activate only as a sorcery."
+fn sorcery_transform(cost: &str) -> managym_state::card::ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        restrictions: ActivationRestrictions::sorcery(),
+        mana_cost: ManaCost::parse(cost),
+        effects: vec![Effect::transform_this()],
+        ..Default::default()
+    }
+}
+
+fn hero_mdfcs() -> Vec<CardDefinition> {
+    vec![jennifer_walters(), king_tchalla()]
+}
+
+/// "During your turn, your opponents can't cast spells."
+fn opponents_cant_cast_on_your_turn() -> StaticAbility {
+    StaticAbility::CantCast {
+        who: Actor::Opponent,
+        spells: CardPredicate::default(),
+        condition: Some(Condition::YourTurn),
+    }
+}
+
+fn jennifer_walters() -> CardDefinition {
+    let cant_cast = "Your opponents can't cast spells during your turn.";
+    let front_text = format!("{cant_cast}\n{{3}}{{G}}{{W}}{{W}}: Transform Jennifer Walters. Activate only as a sorcery.");
+    let back_text = format!(
+        "Reach, trample\n{cant_cast}\nWhenever a creature you control is dealt damage, you may have The Sensational She-Hulk deal that much damage to any target. Do this only once each turn."
+    );
+    let redirect = Ability::Triggered {
+        condition: TriggerCondition::OnceEachTurn {
+            condition: Box::new(TriggerCondition::IsDealtDamage {
+                subject: TriggerSubject::you_control(CardPredicate::creature()),
+                kind: managym_state::ability::DamageKind::Any,
+            }),
+        },
+        intervening_if: None,
+        program: vec![Effect::MayOnceEachTurn {
+            effects: vec![Effect::deal_damage(
+                EffectValue::TriggeringAmount,
+                ObjectSelector::Target(TargetSpec::any_target()),
+            )],
+        }]
+        .into(),
+    };
+    CardDefinition {
+        key: "msh.jennifer_walters",
+        scryfall_id: "61237530-ad49-469c-a952-67c92315708e",
+        printed: PrintedCharacteristics {
+            name: "Jennifer Walters".into(),
+            modal_back: true,
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Advisor".into(), "Hero".into()],
+            power: Some(2),
+            toughness: Some(3),
+            statics: vec![opponents_cant_cast_on_your_turn()],
+            activated_abilities: vec![sorcery_transform("{3}{G}{W}{W}")],
+            text_box: front_text.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "The Sensational She-Hulk".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}{W}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Gamma".into(), "Hero".into()],
+            power: Some(6),
+            toughness: Some(6),
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Trample]),
+            statics: vec![opponents_cant_cast_on_your_turn()],
+            abilities: vec![redirect],
+            text_box: back_text.into(),
+            ..Default::default()
+        })),
+    }
+}
+
+fn king_tchalla() -> CardDefinition {
+    use managym_state::{
+        ability::Per,
+        card::{DamageRecipient, DamageTransform},
+    };
+    CardDefinition {
+        key: "msh.king_tchalla",
+        scryfall_id: "add7d3ce-aa58-4da0-8c2a-cfd01c3a8975",
+        printed: PrintedCharacteristics {
+            name: "King T'Challa".into(),
+            modal_back: true,
+            mana_cost: Some(ManaCost::parse("{1}{W}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Noble".into(), "Hero".into()],
+            power: Some(3),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Draws {
+                    who: Actor::AnyPlayer,
+                    nth: Some(2),
+                },
+                intervening_if: None,
+                program: vec![Effect::draw_cards(1.into())].into(),
+            }],
+            activated_abilities: vec![sorcery_transform("{4}{W}{U}")],
+            text_box: "Flash\nWhenever a player draws their second card each turn, you draw a card.\n{4}{W}{U}: Transform King T'Challa. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Black Panther, Hope Enduring".into(),
+            mana_cost: Some(ManaCost::parse("{4}{W}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Warrior".into(), "Hero".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flash, Keyword::DoubleStrike]),
+            replacement_effects: vec![ReplacementEffect::ModifyDamage {
+                source: managym_state::card::DamageSource::any(Actor::AnyPlayer),
+                recipient: DamageRecipient::this(),
+                combat: None,
+                transform: DamageTransform::PreventAll,
+            }],
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::DealsCombatDamage {
+                        subject: TriggerSubject::This,
+                        to: Some(Actor::AnyPlayer),
+                        per: Per::Batch,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::draw_cards(1.into())].into(),
+                },
+            ],
+            text_box: "Flash\nDouble strike\nPrevent all damage that would be dealt to Black Panther.\nWhenever Black Panther deals combat damage to a player, draw a card.".into(),
             ..Default::default()
         })),
     }

@@ -92,7 +92,9 @@ impl BoardArithmeticProfile {
             }
             CostModification(modifier) => {
                 let (source, keyword) = match &modifier.subject {
-                    CostSubject::Activated { source, ability, .. } => (Some(source), ability.is_some()),
+                    CostSubject::Activated {
+                        source, ability, ..
+                    } => (Some(source), ability.is_some()),
                     CostSubject::ThisActivated { ability } => (None, ability.is_some()),
                     CostSubject::This | CostSubject::Spells { .. } => return None,
                 };

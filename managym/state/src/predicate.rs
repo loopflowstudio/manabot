@@ -95,9 +95,9 @@ impl SourceRelation {
             }
             Self::ChosenParity => matches!(source.chosen,
                 Some(EntryChoice::Parity(parity)) if Parity::of(u32::from(mana_value())) == *parity),
-            Self::ManaValueAtMostSourcePower => {
-                source.power.is_some_and(|power| i32::from(mana_value()) <= power)
-            }
+            Self::ManaValueAtMostSourcePower => source
+                .power
+                .is_some_and(|power| i32::from(mana_value()) <= power),
         }
     }
 }

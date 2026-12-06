@@ -333,17 +333,16 @@ impl Game {
                             kind.is_none_or(|kind| ability.is_kind(kind))
                                 && !(*other && source.object == object)
                                 && {
-                                let asker = self.object_predicate_source(
-                                    Asker::Source(source.object),
-                                    predicate,
-                                    |id| Some(board.view(id)),
-                                );
-                                matches_view(self, id, predicate, view, asker)
-                            }
+                                    let asker = self.object_predicate_source(
+                                        Asker::Source(source.object),
+                                        predicate,
+                                        |id| Some(board.view(id)),
+                                    );
+                                    matches_view(self, id, predicate, view, asker)
+                                }
                         }
                         CostSubject::ThisActivated { ability: kind } => {
-                            source.object == object
-                                && kind.is_none_or(|kind| ability.is_kind(kind))
+                            source.object == object && kind.is_none_or(|kind| ability.is_kind(kind))
                         }
                         CostSubject::This | CostSubject::Spells { .. } => false,
                     };

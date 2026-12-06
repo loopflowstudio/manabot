@@ -563,6 +563,8 @@ pub(crate) struct CastProhibition {
     /// The static ability's source, or a rules effect's source object.
     pub source: Option<ObjectId>,
     pub spells: CardPredicate,
+    /// A condition on the source's controller ("during your turn").
+    pub when: Option<(Condition, PlayerId)>,
 }
 
 impl LayerBoard {
@@ -780,6 +782,7 @@ impl Game {
                         .push(CastProhibition {
                             source: effect.source_object,
                             spells: (**spells).clone(),
+                            when: None,
                         });
                 }
             }
@@ -830,12 +833,17 @@ impl Game {
                     StaticAbility::OpponentsRevealHands => {
                         permissions.reveals_opponents_hands = true;
                     }
-                    StaticAbility::CantCast { who, spells } => {
+                    StaticAbility::CantCast {
+                        who,
+                        spells,
+                        condition,
+                    } => {
                         for (seat, rules) in play_rules.iter_mut().enumerate() {
                             if who.includes(controller, PlayerId(seat)) {
                                 rules.cast_prohibitions.push(CastProhibition {
                                     source: Some(object_id),
                                     spells: spells.clone(),
+                                    when: condition.clone().map(|c| (c, controller)),
                                 });
                             }
                         }

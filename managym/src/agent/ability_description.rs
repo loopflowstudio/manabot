@@ -175,7 +175,9 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
         Some(WhenKicked::ChooseAll) => {
             ". If this spell was cast using teamwork, choose all of them instead"
         }
-        Some(WhenKicked::Instead) => ". If this spell was cast using teamwork, use the second instead",
+        Some(WhenKicked::Instead) => {
+            ". If this spell was cast using teamwork, use the second instead"
+        }
         None => "",
     };
     format!(

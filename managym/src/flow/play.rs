@@ -194,6 +194,13 @@ impl CastChoices {
         let face = self.spell(card);
         let mana_value = self.mana_value(card, face);
         prohibitions.iter().any(|prohibition| {
+            if let (Some((condition, controller)), Some(source)) =
+                (&prohibition.when, prohibition.source)
+            {
+                if !game.check_source_condition(condition, *controller, source) {
+                    return false;
+                }
+            }
             game.with_predicate_source(
                 prohibition.source.map_or(Asker::Rules, Asker::Source),
                 &prohibition.spells,

@@ -159,9 +159,7 @@ pub enum CostSubject {
     },
     /// "This Equipment's equip abilities": activations of this permanent's
     /// own abilities, only those of `ability` when given.
-    ThisActivated {
-        ability: Option<ActivatedKind>,
-    },
+    ThisActivated { ability: Option<ActivatedKind> },
 }
 
 /// A keyword activated ability that cost effects name.

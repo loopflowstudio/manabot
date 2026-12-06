@@ -3002,7 +3002,11 @@ impl Game {
                     let id = self.source_permanent_id(frame)?;
                     let unchanged =
                         frame.source_transforms == self.state.permanents[id].as_ref()?.transforms;
-                    if unchanged { vec![id] } else { Vec::new() }
+                    if unchanged {
+                        vec![id]
+                    } else {
+                        Vec::new()
+                    }
                 } else {
                     self.selected_permanents(what, frame)
                 };
