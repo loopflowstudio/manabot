@@ -382,7 +382,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     witnesses!(out, Restriction;
         CantActivateNonmanaAbilities, CantAttackOrBlock, DoesntUntap, CantBeBlocked,
-        CantBeBlockedByMoreThanOne, CantBeAttackedByMoreThanOne, AttacksEachCombat,
+        CantBeBlockedByMoreThanOne, MinBlockers(3), CantBeAttackedByMoreThanOne, AttacksEachCombat,
         CantBlock, BlocksEachCombat, CantAttackAlone, CantAttack, CantActivateAbilities, MustBeBlocked,
     );
 

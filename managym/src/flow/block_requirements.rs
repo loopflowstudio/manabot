@@ -11,7 +11,8 @@ use crate::state::{
 struct BlockRequirements {
     first: usize,
     each: usize,
-    menace: bool,
+    /// Smallest legal blocker group once the attacker is blocked (0 = no minimum).
+    min_blockers: usize,
     limited: bool,
 }
 
@@ -32,13 +33,28 @@ impl BlockRequirements {
 impl Game {
     fn block_requirements(&self, board: &LayerBoard, attacker: PermanentId) -> BlockRequirements {
         let mut rules = BlockRequirements {
-            menace: board.view(attacker).keywords.has(Keyword::Menace),
+            min_blockers: if board.view(attacker).keywords.has(Keyword::Menace) {
+                2
+            } else {
+                0
+            },
             limited: self
                 .restriction_sources(board, attacker, Restriction::CantBeBlockedByMoreThanOne)
                 .next()
                 .is_some(),
             ..Default::default()
         };
+        let printed = self
+            .restriction_sources_where(board, attacker, |kind| {
+                matches!(kind, Restriction::MinBlockers(_))
+            })
+            .filter_map(|(_, kind)| match kind {
+                Restriction::MinBlockers(n) => Some(usize::from(n)),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0);
+        rules.min_blockers = rules.min_blockers.max(printed);
         rules.first += self
             .restriction_sources(board, attacker, Restriction::MustBeBlocked)
             .count();
@@ -55,7 +71,7 @@ impl Game {
     pub(crate) fn blocks_are_coupled(&self, attacker: PermanentId) -> bool {
         let board = self.layer_board();
         let r = self.block_requirements(&board, attacker);
-        r.first + r.each > 0 || r.menace || r.limited || board.has_blocking_requirements()
+        r.first + r.each > 0 || r.min_blockers > 0 || r.limited || board.has_blocking_requirements()
     }
 
     pub(crate) fn block_actions(
@@ -109,7 +125,7 @@ impl Game {
             .map(|&id| self.block_requirements(&board, id))
             .collect();
         let required = board.has_blocking_requirements();
-        if !required && rules.iter().all(|r| !r.menace && r.first + r.each == 0) {
+        if !required && rules.iter().all(|r| r.min_blockers == 0 && r.first + r.each == 0) {
             if respect_declines && self.declined_interchangeable_blocker(blocker) {
                 return vec![None];
             }
@@ -199,8 +215,8 @@ impl Game {
                 reward(blocker),
             )
         };
-        let mut chosen = if !required && rules.iter().all(|r| !r.menace) {
-            let fast = non_menace_best_choices(
+        let mut chosen = if !required && rules.iter().all(|r| r.min_blockers == 0) {
+            let fast = no_minimum_best_choices(
                 &rules,
                 &edges,
                 decline_edges.as_deref(),
@@ -213,7 +229,7 @@ impl Game {
                 let slow = general();
                 debug_assert_eq!(
                     fast, slow,
-                    "non-menace residual solver diverged from general bound"
+                    "no-minimum residual solver diverged from general bound"
                 );
             }
             fast
@@ -273,7 +289,7 @@ fn general_best_choices(
     legal
 }
 
-fn non_menace_matching(
+fn no_minimum_matching(
     rules: &[BlockRequirements],
     edges: &[Vec<usize>],
     blockers: usize,
@@ -334,7 +350,7 @@ fn non_menace_matching(
 /// lowering a matched slot's weight replaces it with the highest-weight
 /// unmatched slot reachable to `a` in the residual graph (`u -> v` when some
 /// `b in edges[u]` is assigned to `v`), or keeps the slot at its new weight.
-fn non_menace_best_choices(
+fn no_minimum_best_choices(
     rules: &[BlockRequirements],
     edges: &[Vec<usize>],
     decline_edges: Option<&[Vec<usize>]>,
@@ -343,9 +359,9 @@ fn non_menace_best_choices(
     options: &[Option<usize>],
 ) -> Vec<Option<usize>> {
     let (assigned, matched, capacity, baseline_score) =
-        non_menace_matching(rules, edges, blockers, counts);
+        no_minimum_matching(rules, edges, blockers, counts);
     let decline_score = decline_edges.map_or(baseline_score, |de| {
-        non_menace_matching(rules, de, blockers, counts).3
+        no_minimum_matching(rules, de, blockers, counts).3
     });
 
     // Highest-weight unmatched slot on each attacker, then one descending-weight
@@ -417,11 +433,11 @@ fn non_menace_best_choices(
 /// "must be blocked" requirements and every slot earns all lure requirements.
 /// Slots matchable to distinct blockers form a transversal matroid: taking
 /// the highest-value augmentable slot first maximizes total reward. Mandatory
-/// slots (a menace attacker already committed to being blocked) go first.
+/// slots (an attacker with a minimum group already committed to being blocked) go first.
 ///
-/// A relaxed optimum with exactly one blocker on an undecided menace attacker
-/// bounds both legal alternatives: leave it open, or insist on at least two.
-/// Only those ambiguous attackers branch; ordinary declarations use one match.
+/// A relaxed optimum with fewer blockers than the minimum on an undecided
+/// attacker bounds both legal alternatives: leave it open, or insist on the
+/// full group. Only those ambiguous attackers branch; ordinary declarations use one match.
 fn block_requirement_bound(
     rules: &[BlockRequirements],
     edges: &[Vec<usize>],
@@ -431,15 +447,22 @@ fn block_requirement_bound(
 ) -> Option<usize> {
     let mut slots = Vec::new();
     let rewards_blockers = rewards.iter().any(|&reward| reward > 0);
+    // Scores are scaled so a group of `min_blockers` earns the first-block
+    // bonus in equal shares; a legal completion scores whole requirements.
+    let scale = rules
+        .iter()
+        .filter(|r| r.min_blockers >= 2)
+        .fold(2, |scale, r| lcm(scale, r.min_blockers));
     let mut score = 0;
     for (i, r) in rules.iter().enumerate() {
         let n = counts[i];
-        score += 2 * (usize::from(n > 0) * r.first + n * r.each);
+        score += scale * (usize::from(n > 0) * r.first + n * r.each);
         if blocked[i] == Some(false) {
             continue;
         }
-        let required = if r.menace && (n > 0 || blocked[i] == Some(true)) {
-            2usize.saturating_sub(n)
+        let grouped = r.min_blockers >= 2;
+        let required = if grouped && (n > 0 || blocked[i] == Some(true)) {
+            r.min_blockers.saturating_sub(n)
         } else {
             0
         };
@@ -447,19 +470,19 @@ fn block_requirement_bound(
         if required > capacity {
             return None;
         }
-        if r.menace && n + capacity < 2 {
+        if grouped && n + capacity < r.min_blockers {
             continue;
         }
-        // Score in halves: a menace pair earns the first-block bonus together.
-        // The relaxation can use a half, but a legal completion scores whole
-        // requirements. Equal-weight slots on one attacker sort together.
+        // The relaxation can use a share of the bonus, but a legal completion
+        // scores whole requirements. Equal-weight slots on one attacker sort
+        // together.
         for slot in 0..capacity {
-            let first = if r.menace {
-                usize::from(n == 0 && slot < 2) * r.first
+            let first = if grouped {
+                usize::from(n == 0 && slot < r.min_blockers) * r.first * (scale / r.min_blockers)
             } else {
-                2 * usize::from(n + slot == 0) * r.first
+                scale * usize::from(n + slot == 0) * r.first
             };
-            let reward = 2 * r.each + first;
+            let reward = scale * r.each + first;
             if !rewards_blockers && reward == 0 && slot >= required {
                 break;
             }
@@ -480,17 +503,17 @@ fn block_requirement_bound(
         }
     }
     if rewards_blockers {
-        score += 2 * best_blocker_reward(edges, counts, &total, rewards);
+        score += scale * best_blocker_reward(edges, counts, &total, rewards);
     }
     if let Some(i) = rules
         .iter()
         .enumerate()
-        .position(|(i, r)| r.menace && total[i] == 1)
+        .position(|(i, r)| r.min_blockers >= 2 && total[i] > 0 && total[i] < r.min_blockers)
     {
         debug_assert_eq!(counts[i], 0);
         blocked[i] = Some(true);
         let mut best = block_requirement_bound(rules, edges, counts, blocked, rewards);
-        if best != Some(score / 2) {
+        if best != Some(score / scale) {
             blocked[i] = Some(false);
             best = best.max(block_requirement_bound(
                 rules, edges, counts, blocked, rewards,
@@ -499,8 +522,15 @@ fn block_requirement_bound(
         blocked[i] = None;
         best
     } else {
-        Some(score / 2)
+        Some(score / scale)
     }
+}
+
+fn lcm(a: usize, b: usize) -> usize {
+    fn gcd(a: usize, b: usize) -> usize {
+        if b == 0 { a } else { gcd(b, a % b) }
+    }
+    a / gcd(a, b) * b
 }
 
 /// Every matched attacker slot can stay matched while optimizing which
@@ -584,7 +614,7 @@ mod tests {
         ) -> Option<usize> {
             if left == 0 {
                 return rules.iter().zip(counts.iter()).try_fold(0, |sum, (r, &n)| {
-                    (!(r.menace && n == 1 || r.limited && n > 1))
+                    (!(r.min_blockers > 0 && n > 0 && n < r.min_blockers || r.limited && n > 1))
                         .then_some(sum + usize::from(n > 0) * r.first + n * r.each)
                 });
             }
@@ -601,22 +631,23 @@ mod tests {
             }
             best
         }
-        for mask in 0..64 {
+        for mask in 0..256 {
             let edges: Vec<Vec<_>> = (0..2)
-                .map(|i| (0..3).filter(|b| mask & (1 << (3 * i + b)) != 0).collect())
+                .map(|i| (0..4).filter(|b| mask & (1 << (4 * i + b)) != 0).collect())
                 .collect();
-            for flags in 0..16 {
+            // Per attacker: no minimum, menace (2), or "three or more".
+            for flags in 0..36 {
                 let rules: Vec<_> = (0..2)
                     .map(|i| BlockRequirements {
                         first: 2 - i,
                         each: i,
-                        menace: flags & (1 << i) != 0,
-                        limited: flags & (4 << i) != 0,
+                        min_blockers: [0, 2, 3][(flags / [1, 3][i]) % 3],
+                        limited: flags / 9 & (1 << i) != 0,
                     })
                     .collect();
                 for mut counts in [[0, 0], [1, 0], [0, 1], [1, 1]] {
-                    for rewards in [[0, 0, 0], [1, 0, 0], [2, 1, 3]] {
-                        let expected = enumerate(&rules, &edges, &mut counts, 3, &rewards);
+                    for rewards in [[0, 0, 0, 0], [1, 0, 0, 0], [2, 1, 3, 1]] {
+                        let expected = enumerate(&rules, &edges, &mut counts, 4, &rewards);
                         assert_eq!(
                             block_requirement_bound(
                                 &rules,
@@ -634,46 +665,46 @@ mod tests {
         }
     }
 
-    /// Exhaust three-attacker / three-blocker non-menace declarations across
+    /// Exhaust three-attacker / three-blocker no-minimum declarations across
     /// mixed first/each weights, limited flags, prefixes, and current-blocker
     /// option subsets to verify the residual solver against general re-solving.
     #[test]
-    fn non_menace_residual_solver_agrees_with_general_bound() {
+    fn no_minimum_residual_solver_agrees_with_general_bound() {
         let rule_profiles = [
             BlockRequirements {
                 first: 0,
                 each: 0,
-                menace: false,
+                min_blockers: 0,
                 limited: false,
             },
             BlockRequirements {
                 first: 1,
                 each: 0,
-                menace: false,
+                min_blockers: 0,
                 limited: false,
             },
             BlockRequirements {
                 first: 2,
                 each: 0,
-                menace: false,
+                min_blockers: 0,
                 limited: true,
             },
             BlockRequirements {
                 first: 0,
                 each: 1,
-                menace: false,
+                min_blockers: 0,
                 limited: false,
             },
             BlockRequirements {
                 first: 1,
                 each: 1,
-                menace: false,
+                min_blockers: 0,
                 limited: false,
             },
             BlockRequirements {
                 first: 2,
                 each: 1,
-                menace: false,
+                min_blockers: 0,
                 limited: true,
             },
         ];
@@ -700,7 +731,7 @@ mod tests {
                         .map(Some)
                         .chain([None])
                         .collect();
-                    let fast = non_menace_best_choices(&rules, &edges, None, 3, &counts, &options);
+                    let fast = no_minimum_best_choices(&rules, &edges, None, 3, &counts, &options);
                     let slow =
                         general_best_choices(&rules, &edges, None, &counts, &options, &[0; 3], 0);
                     assert_eq!(
@@ -712,7 +743,7 @@ mod tests {
                         .iter()
                         .map(|list| list.iter().copied().filter(|&b| b == 2).collect())
                         .collect();
-                    let fast_d = non_menace_best_choices(
+                    let fast_d = no_minimum_best_choices(
                         &rules,
                         &edges,
                         Some(&decline_edges),
