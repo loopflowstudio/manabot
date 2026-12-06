@@ -7,4 +7,4 @@
    - **Fallback:** if a FIN batch merges unaudited cards before this Task's final sync, leave `fin` unpinned and report the owed cards instead of absorbing them.
    - **Reversible:** delete the `("fin", …)` entry; then file a "Close Oracle rulings for FIN 4–7" Task, since `795ee9` does not name FIN.
 
-2. **Which shared rulings go next?** Start with the 29-card FIN face cluster. It has the most rows per witness, and exposes whether a single catalog-wide test can replace Cecil-only examples. HOB Adventure and linked-ability witnesses remain in scope.
+2. **How do the FIN face rulings apply to Fang and Vanille?** Keep the shared ruling classification on both cards, as Oracle attaches that conditional advice to them too. The broader witness checks that neither has a transforming back face and that each uses its own front characteristics until meld. Ragnarok remains covered by the separate meld witnesses. Treat Hades' graveyard replacement as an actual move to exile, not an exception to front-face restoration.
