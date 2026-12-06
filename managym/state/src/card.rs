@@ -2179,9 +2179,7 @@ impl StaticAbility {
             Self::EntersTapped { .. }
             | Self::EntersUntapped { .. }
             | Self::KeepMarkedDamage
-            | Self::Protection(_) => {
-                AbilityRating::Application
-            }
+            | Self::Protection(_) => AbilityRating::Application,
             Self::AttachedHas(_)
             | Self::GrantsAnyColorManaAbility(_)
             | Self::HasActivatedAbilitiesOf { .. }

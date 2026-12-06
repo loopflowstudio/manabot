@@ -1,10 +1,11 @@
 //! Final Fantasy.
 use managym_state::ability::{
-    Aggregate, CastFrom, CastManaValue, CastWindow, CompareOp, DamageKind, DamageRecipientFilter, EntryCounters,
-    HistoryTurn, Modes, ObjectProperty, PlayerQuantity, TargetsTogether, TriggerProgram, TurnCount,
+    Aggregate, CastFrom, CastManaValue, CastWindow, CompareOp, DamageKind, DamageRecipientFilter,
+    EntryCounters, HistoryTurn, Modes, ObjectProperty, PlayerQuantity, TargetsTogether,
+    TriggerProgram, TurnCount,
 };
-use managym_state::cost_modification::{CostModification, CostSubject, CostTarget};
 use managym_state::card::{AdditionalTriggerEvent, AdditionalTriggers};
+use managym_state::cost_modification::{CostModification, CostSubject, CostTarget};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
@@ -18,8 +19,8 @@ use managym_state::{
         CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind,
         EntryScope, EntryUnless, Keyword, Keywords, ManaAbility, MeldResultDefinition,
         PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, StaticAbility,
-        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope, TransformAction, TriggeredManaAbility,
-        TriggeredManaOutput,
+        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope, TransformAction,
+        TriggeredManaAbility, TriggeredManaOutput,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction, SpendPredicate},
@@ -701,7 +702,7 @@ fn samurais_katana() -> CardDefinition {
 
 fn ninjas_blades() -> CardDefinition {
     // "draw a card, then discard a card. That player loses life equal to the
-    // discarded card's mana value": the discard binds `Moved`.
+    // discarded card's mana value": the discard binds `CardsThisWay`.
     job_equipment(
         Job::new("fin.ninjas_blades", "a6b5af82-3646-44f9-ac12-1d7fa698f037", "Ninja's Blades", "{2}{B}", "Ninja",
             "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+1, is a Ninja in addition to its other types, and has \"Whenever this creature deals combat damage to a player, draw a card, then discard a card. That player loses life equal to the discarded card's mana value.\"\nMutsunokami \u{2014} Equip {2}")
@@ -711,7 +712,7 @@ fn ninjas_blades() -> CardDefinition {
                 Effect::discard(),
                 Effect::LoseLife {
                     player: PlayerSelector::TriggeringPlayer,
-                    amount: ObjectSelector::Moved.property(ObjectProperty::ManaValue, Aggregate::Sum),
+                    amount: ObjectSelector::CardsThisWay.property(ObjectProperty::ManaValue, Aggregate::Sum),
                 },
             ]))
             .equip("{2}"),
@@ -6670,13 +6671,17 @@ fn coral_sword() -> CardDefinition {
     let mut card = equipment("fin.coral_sword", "13e81e32-7246-46b9-872e-cde77cedd197", "Coral Sword", "{R}", false,
         "Flash\nWhen this Equipment enters, attach it to target creature you control. That creature gains first strike until end of turn.\nEquipped creature gets +1/+0.\nEquip {1}", "{1}");
     card.printed.keywords = Keywords::of(&[Keyword::Flash]);
-    card.printed.abilities = vec![Ability::enters(vec![
-        Effect::attach(ObjectSelector::Target(TargetSpec::creature_you_control())),
-        Effect::until_end_of_turn(
-            ObjectSelector::Attached,
-            Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
-        ),
-    ])];
+    let creature = TargetSpec::creature_you_control();
+    card.printed.abilities = vec![Ability::enters(vec![Effect::TargetClause {
+        requirement: TargetRequirement::one(creature.clone()),
+        effects: vec![
+            Effect::attach(ObjectSelector::Target(creature)),
+            Effect::until_end_of_turn(
+                ObjectSelector::ClauseTarget(0),
+                Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
+            ),
+        ],
+    }])];
     card.printed.statics = vec![attached_pump(1, 0)];
     card
 }
@@ -7494,10 +7499,13 @@ fn starting_town() -> CardDefinition {
             name: "Starting Town".into(),
             subtypes: subtypes(&["Town"]),
             replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
-                EntryUnless::Condition(Condition::at_least(
-                    3,
-                    EffectValue::player(PlayerSelector::You, PlayerQuantity::TurnsTaken),
-                )),
+                EntryUnless::Condition(Condition::AllOf(vec![
+                    Condition::YourTurn,
+                    Condition::at_least(
+                        3,
+                        EffectValue::player(PlayerSelector::You, PlayerQuantity::TurnsTaken),
+                    ),
+                ])),
             )],
             mana_abilities: vec![ManaAbility {
                 mana: Mana::parse("C"),

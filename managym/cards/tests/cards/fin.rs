@@ -4749,7 +4749,6 @@ fn coliseum_behemoth_destroys_an_artifact_or_enchantment_or_draws() {
     crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
     choose_mode(&mut s, 1);
     settle(&mut s);
-    s.pass_priority();
     assert_eq!(hand(&s, 0).len(), hand_before + 1);
 }
 
@@ -6903,13 +6902,7 @@ fn summon_anima_drains_you_then_forces_a_sacrifice_and_life_loss() {
     let hand_before = hand(&s, 0).len();
     reach_chapter(&mut s, saga, 1);
     resolve_everything(&mut s);
-    eprintln!(
-        "stack {} hand {} before {} kind {:?}",
-        s.game().state.stack_objects.len(),
-        hand(&s, 0).len(),
-        hand_before,
-        s.action_space().kind
-    );
+    assert_eq!(hand(&s, 0).len(), hand_before + 1, "Anima draws a card");
     assert_eq!(s.life(0), 19);
     assert_eq!(s.life(1), 20);
 
@@ -9948,11 +9941,19 @@ fn masamune_grants_first_strike_and_must_be_blocked_only_while_attacking() {
     let masamune = s.force_permanent_on_battlefield(0, "The Masamune");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     attach_masamune(&mut s, masamune, ogre);
-    assert!(!s.game().characteristics(ogre).keywords.has(Keyword::FirstStrike));
+    assert!(!s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::FirstStrike));
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     s.declare_attack();
     settle(&mut s);
-    assert!(s.game().characteristics(ogre).keywords.has(Keyword::FirstStrike));
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::FirstStrike));
     s.advance_to_active_step(0, StepKind::DeclareBlockers);
     assert!(
         matches!(s.action_space().actions.as_slice(), [managym::agent::action::Action::DeclareBlocker {
