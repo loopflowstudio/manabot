@@ -1912,7 +1912,7 @@ impl Game {
     }
 
     /// The announcement in progress, as far as it has been made.
-    fn pending_spell_announcement(&self) -> Option<AnnouncedSpell> {
+    pub(crate) fn pending_spell_announcement(&self) -> Option<AnnouncedSpell> {
         let bare = |object: ObjectId, cast: CastChoices| AnnouncedSpell {
             object,
             cast,
