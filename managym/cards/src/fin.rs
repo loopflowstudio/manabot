@@ -94,6 +94,17 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         monks_fist(),
         warriors_sword(),
         bards_bow(),
+        dragoons_lance(),
+        paladins_arms(),
+        machinists_arsenal(),
+        samurais_katana(),
+        white_mages_staff(),
+        sages_nouliths(),
+        thiefs_knife(),
+        black_mages_rod(),
+        red_mages_rapier(),
+        dark_knights_greatsword(),
+        astrologians_planisphere(),
         balthier_and_fran(),
         cargo_ship(),
         freya_crescent(),
@@ -443,26 +454,87 @@ fn job_select() -> Ability {
     ])
 }
 
+/// A Job select Equipment: `grants` are the continuous changes the Equipment
+/// gives, which always end with "is a [job] in addition to its other types".
 struct Job {
     key: &'static str,
     scryfall_id: &'static str,
     name: &'static str,
     cost: &'static str,
-    bonus: (i32, i32),
     job: &'static str,
-    reach: bool,
-    equip: &'static str,
+    grants: Vec<Modification<EffectValue>>,
+    during_your_turn: Vec<Modification<EffectValue>>,
+    equip: ActivatedAbilityDefinition,
     text_box: &'static str,
 }
 
-/// A Job select Equipment: the bonus plus "is a [job] in addition to its
-/// other types".
-fn job_equipment(job: Job) -> CardDefinition {
-    let mut modifications = vec![Modification::pump(job.bonus.0, job.bonus.1)];
-    if job.reach {
-        modifications.push(Modification::AddKeywords(Keywords::of(&[Keyword::Reach])));
+impl Job {
+    fn new(
+        key: &'static str,
+        scryfall_id: &'static str,
+        name: &'static str,
+        cost: &'static str,
+        job: &'static str,
+        text_box: &'static str,
+    ) -> Self {
+        Self {
+            key,
+            scryfall_id,
+            name,
+            cost,
+            job,
+            grants: Vec::new(),
+            during_your_turn: Vec::new(),
+            equip: ActivatedAbilityDefinition::default(),
+            text_box,
+        }
     }
-    modifications.push(Modification::AddSubtypes(vec![job.job.into()]));
+
+    fn pump(mut self, power: i32, toughness: i32) -> Self {
+        self.grants.push(Modification::pump(power, toughness));
+        self
+    }
+
+    fn keywords(mut self, keywords: &[Keyword]) -> Self {
+        self.grants
+            .push(Modification::AddKeywords(Keywords::of(keywords)));
+        self
+    }
+
+    /// "has \"[ability]\"": the Equipment grants a triggered ability.
+    fn trigger(mut self, ability: Ability) -> Self {
+        self.grants
+            .push(Modification::GrantTriggered(Box::new(ability)));
+        self
+    }
+
+    fn grant_static(mut self, ability: StaticAbility) -> Self {
+        self.grants
+            .push(Modification::GrantStatic(Box::new(ability)));
+        self
+    }
+
+    fn equip(mut self, cost: &str) -> Self {
+        self.equip = ActivatedAbilityDefinition::equip(ManaCost::parse(cost));
+        self
+    }
+}
+
+fn job_equipment(job: Job) -> CardDefinition {
+    let mut grants = job.grants;
+    grants.push(Modification::AddSubtypes(vec![job.job.into()]));
+    let mut statics = vec![StaticAbility::continuous(
+        StaticScope::Attached,
+        None,
+        grants,
+    )];
+    if !job.during_your_turn.is_empty() {
+        statics.push(StaticAbility::continuous(
+            StaticScope::Attached,
+            Some(Condition::YourTurn),
+            job.during_your_turn,
+        ));
+    }
     CardDefinition {
         key: job.key,
         scryfall_id: job.scryfall_id,
@@ -472,14 +544,8 @@ fn job_equipment(job: Job) -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             subtypes: subtypes(&["Equipment"]),
             abilities: vec![job_select()],
-            statics: vec![StaticAbility::continuous(
-                StaticScope::Attached,
-                None,
-                modifications,
-            )],
-            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse(
-                job.equip,
-            ))],
+            statics,
+            activated_abilities: vec![job.equip],
             text_box: job.text_box.into(),
             ..Default::default()
         },
@@ -487,46 +553,193 @@ fn job_equipment(job: Job) -> CardDefinition {
     }
 }
 
+fn when_you_cast_noncreature(program: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+        intervening_if: None,
+        program: program.into(),
+    }
+}
+
+fn when_this_attacks(program: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+        intervening_if: None,
+        program: program.into(),
+    }
+}
+
+fn when_this_hits_a_player(program: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::DealsCombatDamage {
+            subject: TriggerSubject::This,
+            to: Some(Actor::AnyPlayer),
+            per: Per::Object,
+        },
+        intervening_if: None,
+        program: program.into(),
+    }
+}
+
 fn monks_fist() -> CardDefinition {
-    job_equipment(Job {
-        key: "fin.monks_fist",
-        scryfall_id: "995033f0-873d-4e46-b0c9-98ec8ef270ff",
-        name: "Monk's Fist",
-        cost: "{2}",
-        bonus: (1, 0),
-        job: "Monk",
-        reach: false,
-        equip: "{2}",
-        text_box: "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+0 and is a Monk in addition to its other types.\nEquip {2}",
-    })
+    job_equipment(
+        Job::new("fin.monks_fist", "995033f0-873d-4e46-b0c9-98ec8ef270ff", "Monk's Fist", "{2}", "Monk",
+            "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+0 and is a Monk in addition to its other types.\nEquip {2}")
+            .pump(1, 0)
+            .equip("{2}"),
+    )
 }
 
 fn warriors_sword() -> CardDefinition {
-    job_equipment(Job {
-        key: "fin.warriors_sword",
-        scryfall_id: "cb98a7dd-542e-4448-b3bb-ff5d67a36535",
-        name: "Warrior's Sword",
-        cost: "{3}{R}",
-        bonus: (3, 2),
-        job: "Warrior",
-        reach: false,
-        equip: "{5}",
-        text_box: "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +3/+2 and is a Warrior in addition to its other types.\nEquip {5}",
-    })
+    job_equipment(
+        Job::new("fin.warriors_sword", "cb98a7dd-542e-4448-b3bb-ff5d67a36535", "Warrior's Sword", "{3}{R}", "Warrior",
+            "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +3/+2 and is a Warrior in addition to its other types.\nEquip {5}")
+            .pump(3, 2)
+            .equip("{5}"),
+    )
 }
 
 fn bards_bow() -> CardDefinition {
-    job_equipment(Job {
-        key: "fin.bards_bow",
-        scryfall_id: "2ac03e90-1e16-453f-88e4-a0448db73403",
-        name: "Bard's Bow",
-        cost: "{2}{G}",
-        bonus: (2, 2),
-        job: "Bard",
-        reach: true,
-        equip: "{6}",
-        text_box: "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +2/+2, has reach, and is a Bard in addition to its other types.\nPerseus's Bow \u{2014} Equip {6}",
-    })
+    job_equipment(
+        Job::new("fin.bards_bow", "2ac03e90-1e16-453f-88e4-a0448db73403", "Bard's Bow", "{2}{G}", "Bard",
+            "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +2/+2, has reach, and is a Bard in addition to its other types.\nPerseus's Bow \u{2014} Equip {6}")
+            .pump(2, 2)
+            .keywords(&[Keyword::Reach])
+            .equip("{6}"),
+    )
+}
+
+fn dragoons_lance() -> CardDefinition {
+    let mut job = Job::new("fin.dragoons_lance", "96630531-8eb7-4e3e-8d63-60c562a5571b", "Dragoon's Lance", "{1}{W}", "Knight",
+        "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+0 and is a Knight in addition to its other types.\nDuring your turn, equipped creature has flying.\nGae Bolg \u{2014} Equip {4}")
+        .pump(1, 0)
+        .equip("{4}");
+    job.during_your_turn = vec![Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))];
+    job_equipment(job)
+}
+
+fn paladins_arms() -> CardDefinition {
+    job_equipment(
+        Job::new("fin.paladins_arms", "446506c5-5e1d-4b42-aef3-ea247d7881ef", "Paladin's Arms", "{2}{W}", "Knight",
+            "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +2/+1, has ward {1}, and is a Knight in addition to its other types.\nLightbringer and Hero's Shield \u{2014} Equip {4}")
+            .pump(2, 1)
+            .grant_static(StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{1}"))))
+            .equip("{4}"),
+    )
+}
+
+fn machinists_arsenal() -> CardDefinition {
+    let artifacts = ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
+        .count()
+        .times(2);
+    let mut job = Job::new("fin.machinists_arsenal", "ff976428-2145-4630-aab1-08870b90b2f0", "Machinist's Arsenal", "{4}{W}", "Artificer",
+        "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +2/+2 for each artifact you control and is an Artificer in addition to its other types.\nMachina \u{2014} Equip {4}")
+        .equip("{4}");
+    job.grants.push(Modification::ModifyPt {
+        power: artifacts.clone(),
+        toughness: artifacts,
+    });
+    job_equipment(job)
+}
+
+fn samurais_katana() -> CardDefinition {
+    job_equipment(
+        Job::new("fin.samurais_katana", "11f1d378-c78c-402a-ac46-2d32598c23e7", "Samurai's Katana", "{2}{R}", "Samurai",
+            "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +2/+2, has trample and haste, and is a Samurai in addition to its other types.\nMurasame \u{2014} Equip {5}")
+            .pump(2, 2)
+            .keywords(&[Keyword::Trample, Keyword::Haste])
+            .equip("{5}"),
+    )
+}
+
+fn white_mages_staff() -> CardDefinition {
+    job_equipment(
+        Job::new("fin.white_mages_staff", "30db372e-0b4c-4e16-9667-bf3fda666f72", "White Mage's Staff", "{1}{W}", "Cleric",
+            "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+1, has \"Whenever this creature attacks, you gain 1 life,\" and is a Cleric in addition to its other types.\nEquip {3}")
+            .pump(1, 1)
+            .trigger(when_this_attacks(vec![Effect::gain_life(1)]))
+            .equip("{3}"),
+    )
+}
+
+fn sages_nouliths() -> CardDefinition {
+    let attacking = TargetSpec::permanent(CardPredicate {
+        attacking: true,
+        ..CardPredicate::creature()
+    });
+    job_equipment(
+        Job::new("fin.sages_nouliths", "a12ff7c3-6ae0-4098-9240-ff3fd16a5288", "Sage's Nouliths", "{1}{U}", "Cleric",
+            "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+0, has \"Whenever this creature attacks, untap target attacking creature,\" and is a Cleric in addition to its other types.\nHagneia \u{2014} Equip {3}")
+            .pump(1, 0)
+            .trigger(when_this_attacks(vec![Effect::untap(ObjectSelector::Target(attacking))]))
+            .equip("{3}"),
+    )
+}
+
+fn thiefs_knife() -> CardDefinition {
+    job_equipment(
+        Job::new("fin.thiefs_knife", "c2dcfd0a-3f52-4616-a09a-fd2db8b6b93e", "Thief's Knife", "{2}{U}", "Rogue",
+            "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+1, has \"Whenever this creature deals combat damage to a player, draw a card,\" and is a Rogue in addition to its other types.\nEquip {4}")
+            .pump(1, 1)
+            .trigger(when_this_hits_a_player(vec![Effect::draw_cards(EffectValue::Fixed(1))]))
+            .equip("{4}"),
+    )
+}
+
+fn black_mages_rod() -> CardDefinition {
+    job_equipment(
+        Job::new("fin.black_mages_rod", "35e8f140-055f-4fc7-a765-fb030d828214", "Black Mage's Rod", "{1}{B}", "Wizard",
+            "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+0, has \"Whenever you cast a noncreature spell, this creature deals 1 damage to each opponent,\" and is a Wizard in addition to its other types.\nEquip {3}")
+            .pump(1, 0)
+            .trigger(when_you_cast_noncreature(vec![Effect::DealDamageToPlayer {
+                by: None,
+                player: PlayerSelector::EachOpponent,
+                amount: EffectValue::Fixed(1),
+            }]))
+            .equip("{3}"),
+    )
+}
+
+fn red_mages_rapier() -> CardDefinition {
+    job_equipment(
+        Job::new("fin.red_mages_rapier", "e0579955-75f9-47a9-8b03-e287d120826a", "Red Mage's Rapier", "{1}{R}", "Wizard",
+            "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature has \"Whenever you cast a noncreature spell, this creature gets +2/+0 until end of turn\" and is a Wizard in addition to its other types.\nEquip {3}")
+            .trigger(when_you_cast_noncreature(vec![Effect::until_end_of_turn(
+                ObjectSelector::This,
+                Modification::pump(2, 0),
+            )]))
+            .equip("{3}"),
+    )
+}
+
+fn dark_knights_greatsword() -> CardDefinition {
+    let mut equip = ActivatedAbilityDefinition::equip(ManaCost::default());
+    equip.costs = vec![PaymentCost::Life(3)];
+    equip.restrictions.once_each_turn = true;
+    let mut job = Job::new("fin.dark_knights_greatsword", "b50dcc7c-260f-4d8c-9a9e-9244ec23a91e", "Dark Knight's Greatsword", "{2}{B}", "Knight",
+        "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +3/+0 and is a Knight in addition to its other types.\nChaosbringer \u{2014} Equip\u{2014}Pay 3 life. Activate only once each turn.")
+        .pump(3, 0);
+    job.equip = equip;
+    job_equipment(job)
+}
+
+fn astrologians_planisphere() -> CardDefinition {
+    let counter = vec![Effect::put_counters(
+        ObjectSelector::This,
+        CounterKind::PlusOnePlusOne,
+        1,
+    )];
+    job_equipment(
+        Job::new("fin.astrologians_planisphere", "bfa4e927-1d6f-4a64-9801-7d168a5ef3f6", "Astrologian's Planisphere", "{1}{U}", "Wizard",
+            "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature is a Wizard in addition to its other types and has \"Whenever you cast a noncreature spell and whenever you draw your third card each turn, put a +1/+1 counter on this creature.\"\nDiana \u{2014} Equip {2}")
+            .trigger(when_you_cast_noncreature(counter.clone()))
+            .trigger(Ability::Triggered {
+                condition: TriggerCondition::Draws { who: Actor::You, nth: Some(3) },
+                intervening_if: None,
+                program: counter.into(),
+            })
+            .equip("{2}"),
+    )
 }
 
 fn vivi_ornitier() -> CardDefinition {

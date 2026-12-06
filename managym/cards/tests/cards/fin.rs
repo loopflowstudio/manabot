@@ -8725,10 +8725,26 @@ fn esper_maduin_retriggers_after_lore_is_removed_and_orders_skipped_chapters() {
 /// the Equipment away (CR 301.5c, 702.6a) leaves a plain 1/1 Hero.
 #[test]
 fn job_select_equipment_makes_and_equips_a_hero() {
-    for (name, pt, job, reach) in [
-        ("Monk's Fist", (2, 1), "Monk", false),
-        ("Warrior's Sword", (4, 3), "Warrior", false),
-        ("Bard's Bow", (3, 3), "Bard", true),
+    for (name, pt, job, keywords) in [
+        ("Monk's Fist", (2, 1), "Monk", &[][..]),
+        ("Warrior's Sword", (4, 3), "Warrior", &[][..]),
+        ("Bard's Bow", (3, 3), "Bard", &[Keyword::Reach][..]),
+        ("Dragoon's Lance", (2, 1), "Knight", &[Keyword::Flying][..]),
+        ("Paladin's Arms", (3, 2), "Knight", &[][..]),
+        ("Machinist's Arsenal", (3, 3), "Artificer", &[][..]),
+        (
+            "Samurai's Katana",
+            (3, 3),
+            "Samurai",
+            &[Keyword::Trample, Keyword::Haste][..],
+        ),
+        ("White Mage's Staff", (2, 2), "Cleric", &[][..]),
+        ("Sage's Nouliths", (2, 1), "Cleric", &[][..]),
+        ("Thief's Knife", (2, 2), "Rogue", &[][..]),
+        ("Black Mage's Rod", (2, 1), "Wizard", &[][..]),
+        ("Red Mage's Rapier", (1, 1), "Wizard", &[][..]),
+        ("Dark Knight's Greatsword", (4, 1), "Knight", &[][..]),
+        ("Astrologian's Planisphere", (1, 1), "Wizard", &[][..]),
     ] {
         let mut s = five_color_setup(&[name, "Gray Ogre"]);
         let equipment = enter_and_settle(&mut s, name);
@@ -8745,8 +8761,16 @@ fn job_select_equipment_makes_and_equips_a_hero() {
         );
         let face = s.game().characteristics(hero);
         assert_eq!(face.pt(), pt, "{name}");
-        assert!(face.creature_types.listed().iter().any(|t| t == job), "{name}");
-        assert!(face.creature_types.listed().iter().any(|t| t == "Hero"), "{name}");
-        assert_eq!(face.keywords.has(Keyword::Reach), reach, "{name}");
+        assert!(
+            face.creature_types.listed().iter().any(|t| t == job),
+            "{name}"
+        );
+        assert!(
+            face.creature_types.listed().iter().any(|t| t == "Hero"),
+            "{name}"
+        );
+        for keyword in keywords {
+            assert!(face.keywords.has(*keyword), "{name} {keyword:?}");
+        }
     }
 }
