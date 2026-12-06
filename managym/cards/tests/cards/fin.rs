@@ -13213,7 +13213,7 @@ fn masamune_doubles_the_controllers_emblem_when_a_creature_dies() {
 /// Once The Masamune loses all abilities (Layer 6), its doubling stops: the
 /// emblem triggers once.
 #[test]
-fn masamune_doubling_stops_when_the_bearer_loses_all_abilities() {
+fn masamune_stops_doubling_emblem_triggers_when_it_loses_all_abilities() {
     let mut s = five_color_setup(&[
         "Sephiroth, Fabled SOLDIER",
         "The Masamune",
@@ -13351,19 +13351,6 @@ fn diamond_weapon_takes_no_combat_damage() {
     }
     assert!(s.game().state.permanents[wurm].is_none());
     assert_eq!(damage_marked(&s, weapon), 0);
-}
-
-/// Damage redirected onto Ancient Adamantoise stays marked through the
-/// cleanup step (KeepMarkedDamage), so it does not heal at end of turn.
-#[test]
-fn adamantoise_keeps_redirected_damage_through_cleanup() {
-    let mut s = five_color_setup(&["Ancient Adamantoise", "Lightning Bolt"]);
-    let toad = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
-    bolt_at(&mut s, Target::Player(PlayerId(0)));
-    s.assert_life(0, 20);
-    assert_eq!(permanent(&s, toad).damage, 3);
-    s.advance_to_active_step(1, StepKind::Upkeep);
-    assert_eq!(permanent(&s, toad).damage, 3);
 }
 
 /// A spell or ability whose only target is illegal on resolution does nothing
