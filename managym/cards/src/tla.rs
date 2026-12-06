@@ -9159,15 +9159,7 @@ fn the_earth_king() -> CardDefinition {
                     ),
                     program: vec![Effect::search_library(
                         CardPredicate::basic_land(),
-                        ObjectSelector::each_you_control(CardPredicate {
-                            attacking: true,
-                            ..CardPredicate {
-                                card_type: Some(CardType::Creature),
-                                min_power: Some(4),
-                                ..Default::default()
-                            }
-                        })
-                        .count(),
+                        EffectValue::TriggeringAmount,
                         vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     )]
                     .into(),

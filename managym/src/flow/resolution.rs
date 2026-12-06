@@ -1744,7 +1744,9 @@ impl Game {
         any_number: bool,
     ) -> Option<Decision> {
         self.remember_hand(owner);
-        self.emit(GameEvent::LibrarySearched { player: owner });
+        if player == owner {
+            self.emit(GameEvent::LibrarySearched { player });
+        }
         Some(Decision::SearchNamed {
             player,
             owner,

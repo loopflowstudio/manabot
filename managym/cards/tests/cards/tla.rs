@@ -13046,6 +13046,55 @@ fn the_earth_king_makes_a_bear_and_ramps_once_per_large_attacker() {
     );
 }
 
+/// The search counts the creatures with power 4 or greater that attacked when
+/// the ability triggered; one dying in response still counts, and the
+/// smaller attackers never did.
+#[test]
+fn the_earth_king_counts_attackers_when_the_ability_triggers() {
+    let mut s = five_color_setup(&["The Earth King", "Craw Wurm", "Gray Ogre", "Hero's Downfall"]);
+    s.force_card_in_hand(1, "Hero's Downfall");
+    play_and_settle(&mut s, "The Earth King");
+    let king = permanent_named(&s, "The Earth King");
+    let bear = s.battlefield_permanents_named(0, "Bear Token")[0];
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lands = |s: &Scenario| {
+        ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+            .into_iter()
+            .flat_map(|name| s.battlefield_permanents_named(0, name))
+            .count()
+    };
+    let before = lands(&s);
+    for attacker in [king, bear, wurm, ogre] {
+        clear_summoning_sickness(&mut s, attacker);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    declare_attackers(&mut s, &[king, bear, wurm, ogre]);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "one batch trigger");
+    s.pass_priority();
+    s.set_player_mana_pool(1, "1BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_only(&mut s);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    for _ in 0..80 {
+        if s.game().state.stack_objects.is_empty()
+            && s.action_space().kind == ActionSpaceKind::Priority
+        {
+            break;
+        }
+        match s.action_space().kind {
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => s.step_action(0),
+        }
+    }
+    assert!(s.battlefield_permanents_named(0, "Craw Wurm").is_empty());
+    assert_eq!(
+        lands(&s),
+        before + 2,
+        "the dead Craw Wurm and the Bear counted, not the King or Ogre"
+    );
+}
+
 // Release notes: tla/exhaust #1 (CR 702.177a)
 #[test]
 fn bitter_work_draws_for_a_large_attacker_and_exhausts_into_earthbend_four() {
