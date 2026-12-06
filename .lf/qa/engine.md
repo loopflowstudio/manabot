@@ -838,3 +838,16 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   resolving Solstice, is skipped as trivial. Quench must end in the graveyard
   with Solstice in the graveyard (or exile after Flashback, with eight
   Mountains).
+
+- Card capture (`managym/src/flow/card_capture.rs`, `managym/card_capture.py`):
+  a record can stop at any decision, so play random games with
+  `env.enable_card_capture()` and call `captured_cards(env)` before every step.
+  Deal both seats a deck that suspends token entries and fetches from outside:
+  Self-Reflection, Sakashima of a Thousand Faces, Gray Ogre, Orb of Dreams,
+  Authority of the Consuls, Pop Quiz and Extrapolate the Impossible with a
+  Lesson sideboard, and edit six lands onto each battlefield after the opening
+  hands (edits are refused until then, so retry). Add authored decks and TLA
+  `human_build`s for breadth. 310 games and 80,000 captures took about 100 s
+  and 105 MB on a debug build. Record some with `ScalarCapture`, stop them
+  early, and compare `walk(record, capture_cards=True).cards()` with the live
+  `card_capture_json()`.
