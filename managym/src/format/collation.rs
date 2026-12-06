@@ -177,19 +177,12 @@ pub fn draw_pack(collation: &SetCollation, arena: bool, seed: u64, index: u64) -
     let booster = collation.booster(arena);
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     rng.set_stream(index);
-    let total: u64 = booster.variants.iter().map(|variant| variant.weight).sum();
-    let mut pick = rng.gen_range(0..total);
-    let variant = booster
-        .variants
-        .iter()
-        .find(|variant| match pick.checked_sub(variant.weight) {
-            Some(rest) => {
-                pick = rest;
-                false
-            }
-            None => true,
-        })
-        .expect("pick is below the total weight");
+    let variant_index = weighted_index(
+        booster.variants.iter().map(|variant| variant.weight),
+        &mut rng,
+    )
+    .expect("pack layouts have positive weight");
+    let variant = &booster.variants[variant_index];
     let mut pack = Vec::with_capacity(booster.pack_size());
     for &(sheet, count) in &variant.draws {
         pack.extend(draw_sheet(
@@ -217,41 +210,42 @@ pub fn draw_sheet(
             .flat_map(|&(card, copies)| std::iter::repeat(card).take(copies as usize))
             .collect();
     }
+    let duplicates = sheet.allow_duplicates;
     if !sheet.balance_colors {
-        let mut weights: Vec<_> = sheet.cards.iter().map(|&(_, weight)| weight).collect();
-        return weighted(sheet, &mut weights, count, rng);
+        return weighted(&mut sheet.cards.clone(), count, duplicates, rng);
     }
-    let mut weights: [_; 3] = std::array::from_fn(|_| vec![0; sheet.cards.len()]);
-    let (mut sizes, mut totals) = ([0; 3], [0u128; 3]);
+    let mut groups: [(Vec<_>, u128); 3] = Default::default();
     let (mut required, mut mono_colors) = (0, 0);
-    for (slot, &(card, weight)) in sheet.cards.iter().enumerate() {
+    for &(card, weight) in &sheet.cards {
         let mask = cards[card].colors & ALL_COLORS;
         let arity = mask.count_ones().min(2) as usize;
         required |= mask;
         if arity == 1 {
             mono_colors |= mask;
         }
-        weights[arity][slot] = weight;
-        sizes[arity] += 1;
-        totals[arity] += u128::from(weight);
+        let (entries, total) = &mut groups[arity];
+        entries.push((card, weight));
+        *total += u128::from(weight);
     }
-    let [mut colorless, mut mono, mut multi] = weights;
-    let [n_colorless, n_mono, n_multi] = sizes;
-    let [w_colorless, w_mono, w_multi] = totals;
+    let [(mut colorless, w_colorless), (mut mono, w_mono), (mut multi, w_multi)] = groups;
+    let available = |size| if duplicates { usize::MAX } else { size };
     let colors = required.count_ones() as usize;
     let spare = if count > colors {
         count - colors
     } else {
         count
     };
-    let (min, cap) = if sheet.allow_duplicates {
-        (0, spare)
-    } else {
-        let min = count.saturating_sub(n_mono + n_multi);
-        (min, spare.min(n_colorless).max(min))
-    };
-    let colorless_count = draw_count(min, cap, count, w_colorless, totals.iter().sum(), rng);
-    let mut drawn = weighted(sheet, &mut colorless, colorless_count, rng);
+    let min = count.saturating_sub(available(mono.len() + multi.len()));
+    let cap = spare.min(available(colorless.len())).max(min);
+    let colorless_count = draw_count(
+        min,
+        cap,
+        count,
+        w_colorless,
+        w_colorless + w_mono + w_multi,
+        rng,
+    );
+    let mut drawn = weighted(&mut colorless, colorless_count, duplicates, rng);
     let rem = count - colorless_count;
 
     // Once there is room for full coverage, leave enough monocolor slots to
@@ -261,14 +255,10 @@ pub fn draw_sheet(
     } else {
         rem
     };
-    let (min, cap) = if sheet.allow_duplicates {
-        (0, spare)
-    } else {
-        let min = rem.saturating_sub(n_mono);
-        (min, spare.min(n_multi).max(min))
-    };
+    let min = rem.saturating_sub(available(mono.len()));
+    let cap = spare.min(available(multi.len())).max(min);
     let multi_count = draw_count(min, cap, rem, w_multi, w_mono + w_multi, rng);
-    let multicolor = weighted(sheet, &mut multi, multi_count, rng);
+    let multicolor = weighted(&mut multi, multi_count, duplicates, rng);
     let covered = multicolor
         .iter()
         .fold(0, |mask, &card| mask | cards[card].colors & ALL_COLORS);
@@ -281,13 +271,9 @@ pub fn draw_sheet(
         .saturating_sub(covered.count_ones() as usize)
         .min(mono_count)
         .min(needed.count_ones() as usize);
-    if coverage == 0 {
-        drawn.extend(weighted(sheet, &mut mono, mono_count, rng));
-        return drawn;
-    }
     let mut remaining = mono.clone();
     for _ in 0..BALANCE_ATTEMPTS {
-        let monocolor = weighted(sheet, &mut remaining, mono_count, rng);
+        let monocolor = weighted(&mut remaining, mono_count, duplicates, rng);
         let covered = monocolor
             .iter()
             .fold(0, |colors, &card| colors | cards[card].colors)
@@ -307,31 +293,22 @@ pub fn draw_sheet(
         colors.shuffle(rng);
     }
     for color in colors.into_iter().take(coverage) {
-        let mut of_color: Vec<u64> = sheet
-            .cards
-            .iter()
-            .zip(&mono)
-            .map(|(&(card, _), &weight)| {
-                if cards[card].colors & color != 0 {
-                    weight
-                } else {
-                    0
-                }
-            })
-            .collect();
-        for index in weighted(sheet, &mut of_color, 1, rng) {
-            let slot = sheet
-                .cards
-                .iter()
-                .position(|&(card, _)| card == index)
-                .unwrap();
-            if !sheet.allow_duplicates {
-                mono[slot] = 0;
+        let weights = mono.iter().map(|&(card, weight)| {
+            if cards[card].colors & color != 0 {
+                weight
+            } else {
+                0
             }
-            drawn.push(index);
+        });
+        if let Some(index) = weighted_index(weights, rng) {
+            let (card, weight) = &mut mono[index];
+            drawn.push(*card);
+            if !duplicates {
+                *weight = 0;
+            }
         }
     }
-    drawn.extend(weighted(sheet, &mut mono, mono_count - coverage, rng));
+    drawn.extend(weighted(&mut mono, mono_count - coverage, duplicates, rng));
     drawn
 }
 
@@ -346,33 +323,48 @@ fn draw_count(
 ) -> usize {
     let target = (count as u128 * group_weight).saturating_sub(min as u128 * total_weight);
     let trials = (cap - min) as u128 * total_weight;
+    if target == 0 {
+        return min;
+    }
+    if target >= trials {
+        return cap;
+    }
     min + (min..cap)
-        .filter(|_| target > 0 && (target >= trials || rng.gen_range(0..trials) < target))
+        .filter(|_| rng.gen_range(0..trials) < target)
         .count()
 }
 
-fn weighted(sheet: &Sheet, weights: &mut [u64], count: usize, rng: &mut impl Rng) -> Vec<usize> {
+fn weighted_index(weights: impl Iterator<Item = u64> + Clone, rng: &mut impl Rng) -> Option<usize> {
+    let total = weights.clone().sum::<u64>();
+    if total == 0 {
+        return None;
+    }
+    let mut pick = rng.gen_range(0..total);
+    for (index, weight) in weights.enumerate() {
+        if pick < weight {
+            return Some(index);
+        }
+        pick -= weight;
+    }
+    unreachable!("pick is below the total weight")
+}
+
+fn weighted(
+    entries: &mut [(usize, u64)],
+    count: usize,
+    duplicates: bool,
+    rng: &mut impl Rng,
+) -> Vec<usize> {
     let mut drawn = Vec::with_capacity(count);
     for _ in 0..count {
-        let total: u64 = weights.iter().sum();
-        if total == 0 {
+        let Some(index) = weighted_index(entries.iter().map(|&(_, weight)| weight), rng) else {
             break;
+        };
+        let (card, weight) = &mut entries[index];
+        drawn.push(*card);
+        if !duplicates {
+            *weight = 0;
         }
-        let mut pick = rng.gen_range(0..total);
-        let slot = weights
-            .iter()
-            .position(|&weight| match pick.checked_sub(weight) {
-                Some(rest) => {
-                    pick = rest;
-                    false
-                }
-                None => true,
-            })
-            .expect("pick is below the total weight");
-        if !sheet.allow_duplicates {
-            weights[slot] = 0;
-        }
-        drawn.push(sheet.cards[slot].0);
     }
     drawn
 }

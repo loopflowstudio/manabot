@@ -167,12 +167,9 @@ def build_set(code: str) -> dict:
     boosters = {}
     for label, name in zip(("paper", "arena"), BOOSTERS[code]):
         boosters[label] = build_booster(code, label, by_name[name], printings, index)
+        boosters[label]["mtgjson"] = name
     if signature(boosters["arena"]) == signature(boosters["paper"]):
         boosters["arena"] = "paper"
-    for label, booster in boosters.items():
-        if isinstance(booster, str):
-            continue
-        booster["mtgjson"] = BOOSTERS[code][label == "arena"]
 
     return {
         "schema_version": 1,
@@ -224,32 +221,36 @@ def rescale_rarity(cards, printings, rarity_weights, key) -> dict[str, int]:
     return {uuid: weight * factors[buckets[uuid]] for uuid, weight in cards.items()}
 
 
+def build_sheet(
+    sheet, printings, index, key, *, balance_colors=None, rarity_weights=None
+) -> dict:
+    cards = sheet["cards"]
+    if rarity_weights is not None:
+        cards = rescale_rarity(cards, printings, rarity_weights, key)
+    merged: Counter = Counter()
+    for uuid, weight in cards.items():
+        oid = printings[uuid]["identifiers"]["scryfallOracleId"]
+        merged[index[oid]] += weight
+    entries = reduce_weights(sorted([i, w] for i, w in merged.items()), 1)
+    if sum(w for _, w in entries) >= 2**64:
+        raise ValueError(f"{key}: sheet weight exceeds u64")
+    if balance_colors is None:
+        balance_colors = bool(sheet.get("balanceColors"))
+    return {
+        "balance_colors": balance_colors,
+        "fixed": bool(sheet.get("fixed")),
+        "allow_duplicates": bool(sheet.get("allowDuplicates")),
+        "cards": entries,
+    }
+
+
 def build_booster(code, label, booster, printings, index) -> dict:
     sheets = {}
     for name, sheet in sorted(booster["sheets"].items()):
         key = (code, label, name)
-        override = OVERRIDES.get(key, {})
-        unknown = override.keys() - {"balance_colors", "rarity_weights"}
-        if unknown:
-            raise ValueError(f"{key}: unknown override keys {sorted(unknown)}")
-        cards = sheet["cards"]
-        if "rarity_weights" in override:
-            cards = rescale_rarity(cards, printings, override["rarity_weights"], key)
-        merged: Counter = Counter()
-        for uuid, weight in cards.items():
-            oid = printings[uuid]["identifiers"]["scryfallOracleId"]
-            merged[index[oid]] += weight
-        entries = reduce_weights(sorted([i, w] for i, w in merged.items()), 1)
-        if sum(w for _, w in entries) >= 2**64:
-            raise ValueError(f"{key}: sheet weight exceeds u64")
-        sheets[name] = {
-            "balance_colors": override.get(
-                "balance_colors", bool(sheet.get("balanceColors"))
-            ),
-            "fixed": bool(sheet.get("fixed")),
-            "allow_duplicates": bool(sheet.get("allowDuplicates")),
-            "cards": entries,
-        }
+        sheets[name] = build_sheet(
+            sheet, printings, index, key, **OVERRIDES.get(key, {})
+        )
     # Identical sheets (foil land vs land) share one table; each draw stays
     # independent, so variants list draws rather than merging counts.
     canonical: dict[str, str] = {}
