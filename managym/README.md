@@ -771,7 +771,9 @@ use half the cap.
   It can sacrifice Food to trigger life gain on the wanted face or meet a
   life-gain threshold before the end step. To reach a back-face ability, it
   can also satisfy a transform trigger or stage the tokens a transform
-  activation needs.
+  activation needs. For an upkeep transform that reads the previous turn's
+  spell count, the selector either passes with both players or casts two
+  instants with the same player, as the printed condition requires.
   For triggers that watch a spell being cast or another permanent entering,
   follow-ups can cast a matching card after the source is in play. For
   example, they can cast a Shrine, a legendary Elf, or a creature with
@@ -795,6 +797,9 @@ use half the cap.
   unresolved abilities' needs. An Aura that watches its host die can enchant
   a friendly creature and sacrifice it. If the Aura sacrifices itself as a
   result of the host attacking, the selector keeps attacking with that host.
+  To exercise a Nightbound face's entry trigger, a staged Daybound permanent
+  establishes day. The selector lets a spell-free turn make it night before
+  casting the tested card so it enters on its back face.
 - **Omen and Adventure.** The card starts in hand and the selector saves it
   for the inset spell. The regular hand game can still cast the front face.
 

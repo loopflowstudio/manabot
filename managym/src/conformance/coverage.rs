@@ -150,6 +150,8 @@ const BURN_SPELL: &str = "Lightning Bolt";
 const TIMED_INSTANT: &str = "Opt";
 const ADVENTURE_CREATURE: &str = "Giant Killer";
 const GRAVEYARD_EXILER: &str = "Lantern of the Lost";
+const DAYBOUND_PERMANENT: &str = "Weary Prisoner";
+const UPKEEP_CAST_SPELLS: [&str; 2] = ["Opt", "Consider"];
 const SUPPORT_SPELLS: [&str; 3] = ["Three Tree Mascot", LIFEGAIN_SPELL, DISCARD_SPELL];
 const OPPONENT_INTERACTION: [&str; 3] = [FRIENDLY_TARGET_SPELL, "Unsummon", BURN_SPELL];
 const GATE_LAND: &str = "Azorius Guildgate";
@@ -268,6 +270,23 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
                 | Need::SacrificeHost(name) => {
                     if !battlefield.contains(name) {
                         battlefield.extend(support(&[name]));
+                    }
+                    continue;
+                }
+                Need::EnterAtNight => {
+                    if !battlefield.contains(&DAYBOUND_PERMANENT) {
+                        battlefield.extend(support(&[DAYBOUND_PERMANENT]));
+                    }
+                    continue;
+                }
+                Need::UpkeepTransform {
+                    casts: PriorCasts::TwoByOnePlayer,
+                    ..
+                } => {
+                    for name in support(&UPKEEP_CAST_SPELLS) {
+                        if !hand.contains(&name) {
+                            hand.push(name);
+                        }
                     }
                     continue;
                 }
@@ -918,10 +937,60 @@ impl LifeGainTiming {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PriorCasts {
+    Zero,
+    TwoByOnePlayer,
+}
+
+impl PriorCasts {
+    fn for_upkeep_transform(ability: &Ability) -> Option<Self> {
+        let Ability::Triggered {
+            condition:
+                TriggerCondition::BeginningOf {
+                    step: TurnStep::Upkeep,
+                    whose: Actor::AnyPlayer,
+                },
+            intervening_if: Some(Condition::Compare { left, op, right }),
+            ..
+        } = ability
+        else {
+            return None;
+        };
+        let EffectValue::TurnHistory {
+            who: PlayerSelector::EachPlayer,
+            count: TurnCount::SpellsCast,
+            turn: HistoryTurn::LastTurn,
+            aggregate,
+        } = **left
+        else {
+            return None;
+        };
+        if !ability
+            .trigger_rule()
+            .program
+            .all_effects()
+            .any(|effect| *effect == Effect::TransformSource)
+        {
+            return None;
+        }
+        match (aggregate, op, right.as_ref()) {
+            (Aggregate::Sum, CompareOp::Eq, EffectValue::Fixed(0)) => Some(Self::Zero),
+            (Aggregate::Max, CompareOp::Ge, EffectValue::Fixed(2)) => Some(Self::TwoByOnePlayer),
+            _ => None,
+        }
+    }
+}
+
 #[derive(PartialEq, Eq)]
 enum Need {
     StartInHand,
     StartInGraveyard,
+    EnterAtNight,
+    UpkeepTransform {
+        face: CardDefId,
+        casts: PriorCasts,
+    },
     CastInset,
     ReachWith(CoverageKey),
     NonChangelingTarget,
@@ -1225,6 +1294,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                         timing: LifeGainTiming::BeforeEndStep(_),
                         ..
                     } | Need::SacrificeTokens { .. }
+                        | Need::UpkeepTransform { .. }
                 )
             }) {
                 needs.push(Need::ReachWith(route));
@@ -1376,6 +1446,9 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
     let mut enters = false;
     let mut life_gained = false;
     for ability in printed_triggers(key).iter() {
+        if let Some(casts) = PriorCasts::for_upkeep_transform(ability) {
+            needs.push(Need::UpkeepTransform { face, casts });
+        }
         let Ability::Triggered {
             condition,
             intervening_if,
@@ -1739,6 +1812,9 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
     if enters && life_gained {
         needs.push(Need::Cast(CastProp::LifeBeforeEntry));
     }
+    if enters && face != front && printed.keywords.has(Keyword::Nightbound) {
+        needs.push(Need::EnterAtNight);
+    }
     needs
 }
 
@@ -1752,6 +1828,9 @@ fn followup_origin(front: CardDefId, key: CoverageKey, needs: &[Need]) -> ZoneTy
             .any(|ability| ability.play_scope() == Some(PlayScope::ThisCard(ZoneType::Graveyard)))
     };
     let can_stage_permanent = card.types.is_permanent() && !card.has_subtype("Aura");
+    if needs.contains(&Need::EnterAtNight) {
+        return ZoneType::Hand;
+    }
     if face != front {
         if card.modal_back {
             return ZoneType::Hand;
@@ -2167,6 +2246,45 @@ fn choose(
                     && active().any(|key| key.0 == back)
             })
         });
+    let night_entry = followup == Some(ZoneType::Hand) && needs(Need::EnterAtNight);
+    let wait_to_enter_at_night = night_entry
+        && (!player
+            || game.state.turn.active_player != PlayerId(0)
+            || game.state.turn.day_night != Some(DayNight::Night));
+    let upkeep_casts = if priority && followup.is_some() {
+        on_board.and_then(|(_, source)| {
+            active_needs().find_map(|need| match *need {
+                Need::UpkeepTransform { face, casts }
+                    if game.state[source].definition_id == face =>
+                {
+                    Some(casts)
+                }
+                _ => None,
+            })
+        })
+    } else {
+        None
+    };
+    let cast_for_upkeep = upkeep_casts == Some(PriorCasts::TwoByOnePlayer)
+        && player
+        && game.state.stack_objects.is_empty()
+        && game
+            .state
+            .turn
+            .casts_for(PlayerId(0), HistoryTurn::ThisTurn)
+            .len()
+            < UPKEEP_CAST_SPELLS.len();
+    let reserve_upkeep_spells = followup.is_some()
+        && space.kind == ActionSpaceKind::Discard
+        && active_needs().any(|need| {
+            matches!(
+                need,
+                Need::UpkeepTransform {
+                    casts: PriorCasts::TwoByOnePlayer,
+                    ..
+                }
+            )
+        });
     let wants_main_face = active().any(|CoverageKey(face, kind, index)| match kind {
         AbilityKind::Adventure | AbilityKind::Omen => false,
         AbilityKind::Activated => {
@@ -2333,9 +2451,19 @@ fn choose(
             .max()
     };
     let score = |action: &Action| {
-        if (waiting_for_stack || waiting_for_night) && matches!(action, Action::PassPriority { .. })
+        if (waiting_for_stack
+            || waiting_for_night
+            || wait_to_enter_at_night
+            || upkeep_casts.is_some())
+            && matches!(action, Action::PassPriority { .. })
         {
             return 9;
+        }
+        if cast_for_upkeep
+            && matches!(*action, Action::CastSpell { object, .. }
+                if UPKEEP_CAST_SPELLS.contains(&game.state[object].name.as_str()))
+        {
+            return 10;
         }
         if player
             && matches!(*action, Action::CastSpell { object, .. } if is_card(object))
@@ -2647,6 +2775,14 @@ fn choose(
                 6
             }
             Action::SelectCard { object, .. }
+                if space.kind == ActionSpaceKind::Discard
+                    && ((night_entry && is_card(object))
+                        || (reserve_upkeep_spells
+                            && UPKEEP_CAST_SPELLS.contains(&game.state[object].name.as_str()))) =>
+            {
+                -2
+            }
+            Action::SelectCard { object, .. }
                 if wants_discard && space.kind == ActionSpaceKind::Discard && is_card(object) =>
             {
                 5
@@ -2670,6 +2806,9 @@ fn choose(
             Action::SelectCard { object, .. } if exploiting && !is_card(object) => 3,
             Action::Decline { .. } if exploiting => -1,
             Action::PayCost { .. } => 2,
+            Action::DeclareAttacker {
+                attack: Some(_), ..
+            } if night_entry => -1,
             Action::DeclareAttacker {
                 attack: Some(_), ..
             } if !player && defending => 3,
@@ -3498,6 +3637,48 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
         assert_eq!(summary.failures, 0, "{summary}");
         assert_eq!(summary.resolved, 4, "{summary}");
+    }
+
+    #[test]
+    fn werewolf_followups_reach_night_entry_and_upkeep_transforms() {
+        let cards = [
+            ("vow.infestation_expert", 0, ZoneType::Hand),
+            ("dka.afflicted_deserter", 1, ZoneType::Battlefield),
+            ("dka.huntmaster_of_the_fells", 1, ZoneType::Battlefield),
+            ("isd.instigator_gang", 0, ZoneType::Battlefield),
+            ("isd.village_ironsmith", 0, ZoneType::Battlefield),
+        ];
+        let pack = default_content_pack();
+        for (card, index, origin) in cards {
+            let front = inventory(CoverageScope::Cards(card)).unwrap()[0].front;
+            let back = pack.back_face_row(front).unwrap().0;
+            let key = CoverageKey(back, AbilityKind::Triggered, index);
+            let setup = needs(front, key);
+            assert_eq!(followup_origin(front, key, &setup), origin);
+            let wanted = Exercise::from([(key, setup.as_slice())]);
+            let outcome = run_case(
+                Case::new(
+                    start_for(front, Some((origin, &wanted))),
+                    24301,
+                    card_seed_key(card) ^ solo_salt(key),
+                    128,
+                    DEFAULT_CASE_TIMEOUT_MS,
+                    false,
+                ),
+                Actions::Choose(&mut |game, space, rng| {
+                    choose(game, space, rng, front, &wanted, Some(origin))
+                }),
+                case_clock,
+                |_, _| Err("unexpected timeout".into()),
+                |_| {},
+            );
+            assert!(outcome.failure.is_none(), "{card}: {:?}", outcome.failure);
+            assert!(
+                outcome.counts.get(&key).is_some_and(|c| c.resolved > 0),
+                "{card}: {:?}",
+                outcome.counts
+            );
+        }
     }
 
     #[test]
