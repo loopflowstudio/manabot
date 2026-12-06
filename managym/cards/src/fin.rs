@@ -1,8 +1,8 @@
 //! Final Fantasy.
 use managym_state::ability::AbilityTarget;
 use managym_state::ability::{
-    Aggregate, CompareOp, HistoryTurn, Modes, ObjectProperty, PlayerQuantity, TargetsTogether,
-    TriggerProgram, TurnCount,
+    Aggregate, CompareOp, HistoryTurn, KeywordAction, Modes, ObjectProperty, PlayerQuantity,
+    TargetsTogether, TriggerProgram, TurnCount,
 };
 use managym_state::cost_modification::{ActivatedKind, CostModification, CostSubject};
 use managym_state::payment::How;
@@ -65,6 +65,17 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         nibelheim_aflame(),
         judgment_bolt(),
         slash_of_light(),
+        the_prima_vista(),
+        sahagin(),
+        ultros_obnoxious_octopus(),
+        blazing_bomb(),
+        prompto_argentum(),
+        shantotto_tactician_magician(),
+        tellah_great_sage(),
+        shambling_cieth(),
+        black_waltz_no_3(),
+        queen_brahne(),
+        matoya_archon_elder(),
         summon_titan(),
         terra_magical_adept(),
         exdeath_void_warlock(),
@@ -6444,5 +6455,371 @@ fn rufus_shinra() -> CardDefinition {
             text_box: text_box.into(),
             ..Default::default()
         },
+    )
+}
+
+fn cast_noncreature_spent(min_mana: i32, effects: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+        intervening_if: Some(Condition::at_least(
+            ObjectSelector::Triggering.property(ObjectProperty::ManaSpent, Aggregate::Sum),
+            min_mana,
+        )),
+        program: effects.into(),
+    }
+}
+
+fn the_prima_vista() -> CardDefinition {
+    let text_box = "Flying\nWhenever you cast a noncreature spell, if at least four mana was spent to cast it, The Prima Vista becomes an artifact creature until end of turn.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)";
+    typed_card(
+        "fin.the_prima_vista",
+        "e3998132-5746-4dde-9529-97d3ad7d7361",
+        [CardType::Artifact],
+        legendary(PrintedCharacteristics {
+            name: "The Prima Vista".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}")),
+            subtypes: subtypes(&["Vehicle"]),
+            power: Some(5),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![cast_noncreature_spent(
+                4,
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::BecomeCreature,
+                )],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::crew(2)],
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::BecomeCreature,
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn sahagin() -> CardDefinition {
+    let text_box = "Whenever you cast a noncreature spell, if at least four mana was spent to cast it, put a +1/+1 counter on this creature and it can't be blocked this turn.";
+    typed_card(
+        "fin.sahagin",
+        "516940c7-c271-4f64-af75-c7ba98548382",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Sahagin".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            subtypes: subtypes(&["Merfolk", "Warrior"]),
+            power: Some(1),
+            toughness: Some(3),
+            abilities: vec![cast_noncreature_spent(
+                4,
+                vec![
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                    Effect::until_end_of_turn(ObjectSelector::This, Modification::CantBeBlocked),
+                ],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn ultros_obnoxious_octopus() -> CardDefinition {
+    let text_box = "Whenever you cast a noncreature spell, if at least four mana was spent to cast it, tap target creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nWhenever you cast a noncreature spell, if at least eight mana was spent to cast it, put eight +1/+1 counters on Ultros.";
+    let foe = TargetSpec::creature_opponent_controls();
+    typed_card(
+        "fin.ultros_obnoxious_octopus",
+        "14379198-9a0a-4853-9d51-fb074a24b1c0",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Ultros, Obnoxious Octopus".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            subtypes: subtypes(&["Octopus"]),
+            power: Some(2),
+            toughness: Some(1),
+            abilities: vec![
+                cast_noncreature_spent(
+                    4,
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(foe.clone()),
+                        effects: vec![
+                            Effect::tap(ObjectSelector::Target(foe.clone())),
+                            Effect::put_counters(ObjectSelector::Target(foe), CounterKind::Stun, 1),
+                        ],
+                    }],
+                ),
+                cast_noncreature_spent(
+                    8,
+                    vec![Effect::put_counters(
+                        ObjectSelector::This,
+                        CounterKind::PlusOnePlusOne,
+                        8,
+                    )],
+                ),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn blazing_bomb() -> CardDefinition {
+    let text_box = "Whenever you cast a noncreature spell, if at least four mana was spent to cast it, put a +1/+1 counter on this creature.\nBlow Up \u{2014} {T}, Sacrifice this creature: It deals damage equal to its power to target creature. Activate only as a sorcery.";
+    typed_card(
+        "fin.blazing_bomb",
+        "70f47277-ca47-428a-808f-0fb32e820a71",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Blazing Bomb".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            subtypes: subtypes(&["Elemental"]),
+            power: Some(1),
+            toughness: Some(1),
+            abilities: vec![cast_noncreature_spent(
+                4,
+                vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                effects: vec![Effect::deal_damage(
+                    ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                    ObjectSelector::Target(TargetSpec::creature()),
+                )],
+                restrictions: ActivationRestrictions {
+                    sorcery_timing: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn prompto_argentum() -> CardDefinition {
+    let text_box = "Haste\nSelfie Shot \u{2014} Whenever you cast a noncreature spell, if at least four mana was spent to cast it, create a Treasure token.";
+    typed_card(
+        "fin.prompto_argentum",
+        "4c617bcd-05f8-40c2-bb38-489bc863ce6b",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Prompto Argentum".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            subtypes: subtypes(&["Human", "Scout"]),
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Haste]),
+            abilities: vec![cast_noncreature_spent(
+                4,
+                vec![Effect::create_tokens("token.treasure", 1)],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn shantotto_tactician_magician() -> CardDefinition {
+    let text_box = "Whenever you cast a noncreature spell, Shantotto gets +X/+0 until end of turn, where X is the amount of mana spent to cast that spell. If X is 4 or more, draw a card.";
+    let mana_spent = ObjectSelector::Triggering.property(ObjectProperty::ManaSpent, Aggregate::Sum);
+    typed_card(
+        "fin.shantotto_tactician_magician",
+        "eff984b2-6ea9-4471-91c5-99c47f87f10b",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Shantotto, Tactician Magician".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}{R}")),
+            subtypes: subtypes(&["Dwarf", "Wizard"]),
+            power: Some(0),
+            toughness: Some(4),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                program: vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::ModifyPt {
+                            power: mana_spent.clone(),
+                            toughness: 0.into(),
+                        },
+                    ),
+                    Effect::If {
+                        condition: Condition::at_least(mana_spent, 4),
+                        then: vec![Effect::draw_cards(1.into())],
+                        otherwise: vec![],
+                    },
+                ]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn tellah_great_sage() -> CardDefinition {
+    let text_box = "Whenever you cast a noncreature spell, create a 1/1 colorless Hero creature token. If four or more mana was spent to cast that spell, draw two cards. If eight or more mana was spent to cast that spell, sacrifice Tellah and it deals that much damage to each opponent.";
+    let mana_spent = ObjectSelector::Triggering.property(ObjectProperty::ManaSpent, Aggregate::Sum);
+    typed_card(
+        "fin.tellah_great_sage",
+        "a67793ef-ef80-4434-9c54-e3fd8a270bbe",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Tellah, Great Sage".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}{R}")),
+            subtypes: subtypes(&["Human", "Wizard"]),
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                program: vec![
+                    Effect::create_tokens("token.hero", 1),
+                    Effect::If {
+                        condition: Condition::at_least(mana_spent.clone(), 4),
+                        then: vec![Effect::draw_cards(2.into())],
+                        otherwise: vec![],
+                    },
+                    Effect::If {
+                        condition: Condition::at_least(mana_spent.clone(), 8),
+                        then: vec![
+                            Effect::sacrifice_this(),
+                            Effect::DealDamageToPlayer {
+                                by: None,
+                                player: PlayerSelector::EachOpponent,
+                                amount: mana_spent,
+                            },
+                        ],
+                        otherwise: vec![],
+                    },
+                ]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn shambling_cieth() -> CardDefinition {
+    let text_box = "This creature enters tapped.\nWhenever you cast a noncreature spell, you may pay {B}. If you do, return this card from your graveyard to your hand.";
+    typed_card(
+        "fin.shambling_cieth",
+        "f02ce338-4fe2-44b0-a896-3ed7e6c874a3",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Shambling Cie'th".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            subtypes: subtypes(&["Mutant", "Horror"]),
+            power: Some(3),
+            toughness: Some(3),
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::InGraveyard {
+                    condition: Box::new(TriggerCondition::casts(
+                        Actor::You,
+                        CardPredicate::noncreature(),
+                    )),
+                },
+                intervening_if: None,
+                program: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::parse("{B}")),
+                    if_paid: vec![Effect::return_to_hand(ObjectSelector::This)],
+                    if_declined: vec![],
+                }]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn black_waltz_no_3() -> CardDefinition {
+    let text_box = "Flying, deathtouch\nWhenever you cast a noncreature spell, Black Waltz No. 3 deals 2 damage to each opponent.";
+    typed_card(
+        "fin.black_waltz_no_3",
+        "fe86e41b-b0f6-4aa1-8827-c095c721f304",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Black Waltz No. 3".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{R}")),
+            subtypes: subtypes(&["Wizard"]),
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Deathtouch]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                program: vec![Effect::DealDamageToPlayer {
+                    by: None,
+                    player: PlayerSelector::EachOpponent,
+                    amount: 2.into(),
+                }]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn queen_brahne() -> CardDefinition {
+    let text_box = "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nWhenever Queen Brahne attacks, create a 0/1 black Wizard creature token with \"Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.\"";
+    typed_card(
+        "fin.queen_brahne",
+        "c38c98bb-74c9-460f-9997-ea5c5f922347",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Queen Brahne".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            subtypes: subtypes(&["Human", "Noble"]),
+            power: Some(2),
+            toughness: Some(1),
+            abilities: vec![
+                Ability::prowess(),
+                attack_trigger(vec![Effect::create_tokens("token.wizard_0_1_b", 1)]),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn matoya_archon_elder() -> CardDefinition {
+    let text_box = "Whenever you scry or surveil, draw a card. (Draw after you scry or surveil.)";
+    typed_card(
+        "fin.matoya_archon_elder",
+        "1dd61cf6-2fb5-4cff-ab00-7677ac85774c",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Matoya, Archon Elder".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            subtypes: subtypes(&["Human", "Warlock"]),
+            power: Some(1),
+            toughness: Some(4),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Performs {
+                    who: Actor::You,
+                    any_of: vec![KeywordAction::Scry, KeywordAction::Surveil],
+                },
+                intervening_if: None,
+                program: vec![Effect::draw_cards(1.into())].into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
     )
 }

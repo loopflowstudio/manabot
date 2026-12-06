@@ -12259,3 +12259,506 @@ fn slash_of_light_counts_creatures_plus_equipment_at_resolution() {
     // Creatures (ogre + animated pick = 2) + Equipment (pick = 1) = 3 damage.
     assert_eq!(permanent(&s, giant).damage, 3);
 }
+
+/// Cast a noncreature spell paying `paid` mana and optionally counter it with
+/// opponent's Counterspell, leaving any cast triggers on the stack to resolve first.
+fn cast_noncreature_paid(s: &mut Scenario, paid: u32, counter_it: bool) -> ObjectId {
+    let spell = force_new_card_in_hand(s, 0, "Divination");
+    s.game_mut().state[spell].mana_cost = Some(managym::state::mana::ManaCost::parse(&format!(
+        "{{{paid}}}"
+    )));
+    s.set_player_mana_pool(0, &paid.to_string());
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, spell);
+    spend_colorless(s);
+    while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    if counter_it {
+        // Stack has [spell, triggers...]; pass priority to opponent to counter `spell`.
+        if s.action_space().kind == ActionSpaceKind::Priority
+            && s.action_space().player == Some(PlayerId(0))
+        {
+            s.pass_priority();
+        }
+        let cs = force_new_card_in_hand(s, 1, "Counterspell");
+        s.set_player_mana_pool(1, "UU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(s, cs);
+        assert!(s.choose_target(Target::StackSpell(now(s, spell))));
+        spend_colorless(s);
+        resolve_top(s); // Counterspell resolves and counters `spell`
+    }
+    spell
+}
+
+/// The Prima Vista animates when at least four mana is spent on a noncreature
+/// spell (even if countered), ignores cheaper spells, and can also be crewed.
+#[test]
+fn the_prima_vista_animates_on_four_mana_even_if_countered_and_crews() {
+    let mut s = five_color_unfunded_setup(&[
+        "The Prima Vista",
+        "Divination",
+        "Counterspell",
+        "Gray Ogre",
+    ]);
+    let vista = ready(&mut s, 0, "The Prima Vista");
+    assert!(!s.game().characteristics(vista).types.is_creature());
+
+    // 3 mana spent -> does not trigger.
+    cast_noncreature_paid(&mut s, 3, false);
+    resolve_everything(&mut s);
+    assert!(!s.game().characteristics(vista).types.is_creature());
+
+    // 4 mana spent + countered -> trigger still resolves and animates it.
+    let spell = cast_noncreature_paid(&mut s, 4, true);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    resolve_everything(&mut s);
+    let chars = s.game().characteristics(vista);
+    assert!(chars.types.is_artifact() && chars.types.is_creature());
+    assert_eq!(chars.pt(), (5, 3));
+    assert!(chars.keywords.has(Keyword::Flying));
+
+    // Next turn: Crew 2 animates it with a 2-power creature.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!s.game().characteristics(vista).types.is_creature());
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crew_with(&mut s, vista, &[ogre]);
+    resolve_everything(&mut s);
+    assert!(s.game().characteristics(vista).types.is_creature());
+}
+
+/// Sahagin triggers on 4+ mana noncreature spells (even if countered), makes
+/// itself unblockable before blockers, and does not undo an existing block if
+/// triggered after blockers are declared.
+#[test]
+fn sahagin_triggers_on_four_mana_and_does_not_undo_existing_blocks() {
+    // 1) Countered 4-mana spell puts a +1/+1 counter and prevents blocking.
+    let mut s = five_color_unfunded_setup(&["Sahagin", "Divination", "Counterspell", "Gray Ogre"]);
+    let sahagin = ready(&mut s, 0, "Sahagin");
+    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_noncreature_paid(&mut s, 4, true);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, sahagin, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.game().characteristics(sahagin).pt(), (2, 4));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, sahagin);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    assert!(
+        !s.action_space().actions.iter().any(|a| matches!(
+            a,
+            Action::DeclareBlocker {
+                blocker: b,
+                attacker: Some(_),
+                ..
+            } if *b == blocker
+        )),
+        "Sahagin can't be blocked this turn"
+    );
+
+    // 2) Triggering after blockers are declared does NOT undo the block (ruling 6c76b65e4c29).
+    let mut s = five_color_unfunded_setup(&["Sahagin", "Opt", "Gray Ogre"]);
+    let sahagin = ready(&mut s, 0, "Sahagin");
+    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let opp_life = s.life(1);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, sahagin);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    // Active player gets priority in DeclareBlockers after blockers are declared.
+    let opt = force_new_card_in_hand(&mut s, 0, "Opt");
+    s.game_mut().state[opt].mana_cost = Some(managym::state::mana::ManaCost::parse("{4}"));
+    s.set_player_mana_pool(0, "4");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, opt);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, sahagin, CounterKind::PlusOnePlusOne), 1);
+    // Proceed through combat damage: Sahagin is still blocked by Gray Ogre!
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.life(1), opp_life, "Sahagin remained blocked");
+    assert!(s.game().state.permanents[blocker].is_none(), "2/4 Sahagin killed 2/2 blocker");
+}
+
+/// Ultros triggers its 4-mana stun ability on 4+ mana spells and BOTH abilities
+/// on 8+ mana spells, even when the triggering spell is countered.
+#[test]
+fn ultros_obnoxious_octopus_four_and_eight_mana_thresholds() {
+    let mut s = five_color_unfunded_setup(&[
+        "Ultros, Obnoxious Octopus",
+        "Divination",
+        "Counterspell",
+        "Hill Giant",
+    ]);
+    let ultros = s.force_permanent_on_battlefield(0, "Ultros, Obnoxious Octopus");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+
+    // 3 mana -> no trigger.
+    cast_noncreature_paid(&mut s, 3, false);
+    resolve_everything(&mut s);
+    assert!(!permanent(&s, giant).tapped);
+    assert_eq!(counters_of(&s, ultros, CounterKind::PlusOnePlusOne), 0);
+
+    // 4 mana (countered) -> taps & stuns giant, no +1/+1 counters.
+    let spell = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.game_mut().state[spell].mana_cost = Some(managym::state::mana::ManaCost::parse("{4}"));
+    s.set_player_mana_pool(0, "4");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    s.pass_priority();
+    let cs = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.set_player_mana_pool(1, "UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, cs);
+    assert!(s.choose_target(Target::StackSpell(now(&s, spell))));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(permanent(&s, giant).tapped);
+    assert_eq!(counters_of(&s, giant, CounterKind::Stun), 1);
+    assert_eq!(counters_of(&s, ultros, CounterKind::PlusOnePlusOne), 0);
+
+    // 8 mana -> both 4-mana stun and 8-mana +8/+8 counters trigger!
+    let spell8 = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.game_mut().state[spell8].mana_cost = Some(managym::state::mana::ManaCost::parse("{8}"));
+    s.set_player_mana_pool(0, "8");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell8);
+    spend_colorless(&mut s);
+    while s.action_space().kind == ActionSpaceKind::OrderTriggers
+        || s.action_space().kind == ActionSpaceKind::ChooseTarget
+    {
+        if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        } else {
+            assert!(s.choose_target(Target::Permanent(giant)));
+        }
+    }
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::Stun), 2);
+    assert_eq!(counters_of(&s, ultros, CounterKind::PlusOnePlusOne), 8);
+}
+
+/// Blazing Bomb grows on 4+ mana noncreature spells (even if countered),
+/// enforces sorcery timing on Blow Up, and deals LKI power on sacrifice.
+#[test]
+fn blazing_bomb_grows_on_four_mana_and_uses_lki_power_at_sorcery_speed() {
+    let mut s = five_color_unfunded_setup(&[
+        "Blazing Bomb",
+        "Divination",
+        "Counterspell",
+        "Hill Giant",
+    ]);
+    let bomb = ready(&mut s, 0, "Blazing Bomb");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant"); // 3/3
+
+    // 4-mana countered spell grows Blazing Bomb to 2/2.
+    cast_noncreature_paid(&mut s, 4, true);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, bomb, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.game().characteristics(bomb).pt(), (2, 2));
+
+    // Sorcery timing: cannot activate while another spell is on the stack.
+    let spell = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.game_mut().state[spell].mana_cost = Some(managym::state::mana::ManaCost::parse("{1}"));
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    assert!(!offers_ability(&mut s, bomb, 0), "sorcery timing blocks stack activation");
+    resolve_everything(&mut s);
+
+    // Activate Blow Up at sorcery speed: sacrifices bomb, deals LKI power (2) to Hill Giant.
+    activate(&mut s, bomb, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.game().state.permanents[bomb].is_none(), "sacrificed as cost");
+    resolve_everything(&mut s);
+    assert_eq!(permanent(&s, giant).damage, 2, "dealt LKI power 2");
+}
+
+/// Prompto Argentum has haste and creates a Treasure on 4+ mana noncreature
+/// spells even if the spell is countered.
+#[test]
+fn prompto_argentum_creates_treasure_on_four_mana_even_if_countered() {
+    let mut s = five_color_unfunded_setup(&["Prompto Argentum", "Divination", "Counterspell"]);
+    let prompto = s.force_permanent_on_battlefield(0, "Prompto Argentum");
+    assert!(keywords(&s, prompto).has(Keyword::Haste));
+
+    cast_noncreature_paid(&mut s, 3, false);
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+
+    cast_noncreature_paid(&mut s, 4, true);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Shantotto pumps by actual mana spent on any noncreature spell and draws a
+/// card only when 4 or more mana was spent, even if the spell is countered.
+#[test]
+fn shantotto_tactician_magician_scales_with_actual_mana_spent_and_draws_at_four() {
+    let mut s = five_color_unfunded_setup(&[
+        "Shantotto, Tactician Magician",
+        "Divination",
+        "Counterspell",
+    ]);
+    let shantotto = s.force_permanent_on_battlefield(0, "Shantotto, Tactician Magician");
+
+    // 2 mana spent -> +2/+0, no draw.
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    cast_noncreature_paid(&mut s, 2, false);
+    resolve_top(&mut s); // Shantotto trigger resolves BEFORE Divination
+    assert_eq!(s.game().characteristics(shantotto).pt(), (2, 4));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before, "no draw for 2 mana");
+    resolve_everything(&mut s);
+
+    // 4 mana spent and countered -> +4/+0 more (total 6/4) and draws 1 card.
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    cast_noncreature_paid(&mut s, 4, true);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().characteristics(shantotto).pt(), (6, 4));
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand_before + 1,
+        "drew 1 card even though spell was countered"
+    );
+}
+
+/// Tellah scales across 1/4/8 mana spent, resolves before countered spells, and
+/// still deals X damage to each opponent if Tellah leaves the battlefield before
+/// the 8-mana trigger resolves (ruling 348b29f9483b).
+#[test]
+fn tellah_great_sage_scales_hero_draw_and_deals_damage_even_if_departed() {
+    let mut s = five_color_unfunded_setup(&[
+        "Tellah, Great Sage",
+        "Divination",
+        "Counterspell",
+        "Lightning Bolt",
+    ]);
+    let tellah = s.force_permanent_on_battlefield(0, "Tellah, Great Sage");
+
+    // 2 mana -> Hero token, 0 cards drawn, Tellah stays.
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    cast_noncreature_paid(&mut s, 2, true);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hero Token").len(), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before);
+    assert!(s.game().state.permanents[tellah].is_some());
+
+    // 4 mana -> Hero token, 2 cards drawn, Tellah stays.
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    cast_noncreature_paid(&mut s, 4, true);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hero Token").len(), 2);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + 2);
+    assert!(s.game().state.permanents[tellah].is_some());
+
+    // 8 mana -> Hero token, 2 cards drawn, Tellah sacrificed, 8 damage to opponent.
+    let opp_life = s.life(1);
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    cast_noncreature_paid(&mut s, 8, true);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hero Token").len(), 3);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + 2);
+    assert!(s.game().state.permanents[tellah].is_none(), "Tellah sacrificed");
+    assert_eq!(s.life(1), opp_life - 8);
+
+    // Ruling 348b29f9483b: Tellah dies before 8-mana trigger resolves -> still deals 8 damage!
+    let tellah2 = s.force_permanent_on_battlefield(0, "Tellah, Great Sage");
+    let opp_life = s.life(1);
+    let spell = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.game_mut().state[spell].mana_cost = Some(managym::state::mana::ManaCost::parse("{8}"));
+    s.set_player_mana_pool(0, "8");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    // Kill Tellah with Lightning Bolt in response to its own trigger.
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(tellah2)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[tellah2].is_none());
+    assert_eq!(
+        s.life(1),
+        opp_life - 8,
+        "still deals 8 damage even though Tellah left before resolution"
+    );
+}
+
+/// Shambling Cie'th enters tapped, triggers only from the graveyard on
+/// noncreature casts (even if countered), and returns only when {B} is paid.
+#[test]
+fn shambling_cieth_enters_tapped_and_returns_from_graveyard_on_noncreature_cast() {
+    let mut s = five_color_unfunded_setup(&[
+        "Shambling Cie'th",
+        "Divination",
+        "Counterspell",
+        "Gray Ogre",
+    ]);
+    // Cast Shambling Cie'th -> enters tapped.
+    let cieth_card = force_new_card_in_hand(&mut s, 0, "Shambling Cie'th");
+    s.set_player_mana_pool(0, "2B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, cieth_card);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let cieth_perm = s.battlefield_permanents_named(0, "Shambling Cie'th")[0];
+    assert!(permanent(&s, cieth_perm).tapped, "enters tapped");
+
+    // Put Shambling Cie'th into graveyard; decline payment first, then pay {B} on a countered cast.
+    let gy_card = plant_in_graveyard(&mut s, 0, "Shambling Cie'th");
+    // Creature cast does not trigger.
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, ogre);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, gy_card), Some(ZoneType::Graveyard));
+
+    // Noncreature cast + decline -> stays in graveyard.
+    cast_noncreature_paid(&mut s, 1, false);
+    s.set_player_mana_pool(0, "B");
+    assert_eq!(answer_payments(&mut s, false), 1);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, gy_card), Some(ZoneType::Graveyard));
+
+    // Noncreature cast (countered) + pay {B} -> returns to hand before spell would resolve.
+    cast_noncreature_paid(&mut s, 1, true);
+    s.set_player_mana_pool(0, "B");
+    assert_eq!(answer_payments(&mut s, true), 1);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, gy_card), Some(ZoneType::Hand));
+}
+
+/// Black Waltz No. 3 deals 2 damage to each opponent on noncreature casts even
+/// if the spell is countered, and ignores creature spells.
+#[test]
+fn black_waltz_no_3_deals_two_on_noncreature_cast_even_if_countered() {
+    let mut s = five_color_unfunded_setup(&[
+        "Black Waltz No. 3",
+        "Divination",
+        "Counterspell",
+        "Gray Ogre",
+    ]);
+    let waltz = s.force_permanent_on_battlefield(0, "Black Waltz No. 3");
+    assert!(keywords(&s, waltz).has(Keyword::Flying));
+    assert!(keywords(&s, waltz).has(Keyword::Deathtouch));
+    let opp_life = s.life(1);
+
+    // Creature spell -> no trigger.
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, ogre);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.life(1), opp_life);
+
+    // Noncreature spell (countered) -> trigger still deals 2 damage.
+    cast_noncreature_paid(&mut s, 1, true);
+    resolve_everything(&mut s);
+    assert_eq!(s.life(1), opp_life - 2);
+}
+
+/// Queen Brahne has prowess, creates a 0/1 black Wizard token on attack, and
+/// both prowess and the Wizard token's ping trigger and resolve even if the
+/// triggering noncreature spell is countered.
+#[test]
+fn queen_brahne_prowess_and_attack_wizard_token_triggers_before_countered_spell() {
+    let mut s = five_color_unfunded_setup(&["Queen Brahne", "Divination", "Counterspell"]);
+    let brahne = ready(&mut s, 0, "Queen Brahne");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, brahne);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Wizard Token").len(), 1);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+
+    let opp_life = s.life(1);
+    cast_noncreature_paid(&mut s, 1, true);
+    while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    resolve_everything(&mut s);
+    assert_eq!(s.game().characteristics(brahne).pt(), (3, 2), "prowess +1/+1");
+    assert_eq!(s.life(1), opp_life - 1, "Wizard token dealt 1 despite counter");
+}
+
+/// Matoya, Archon Elder draws after scry and surveil complete, including
+/// surveil 1 on an empty library.
+#[test]
+fn matoya_archon_elder_draws_after_scry_and_surveil_including_empty_library() {
+    let mut s = five_color_setup(&["Matoya, Archon Elder", "Opt", "Lunatic Pandora", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Matoya, Archon Elder");
+    let pandora = ready(&mut s, 0, "Lunatic Pandora");
+
+    // 1) Scry via Opt: Opt scries 1 (keep top), then draws 1, then Matoya's trigger draws 1.
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    let opt = force_new_card_in_hand(&mut s, 0, "Opt");
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, opt);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
+    command(&mut s, |a| {
+        matches!(a, Action::ScryCard { to_bottom: false, .. })
+    });
+    // Opt finishes drawing 1, then Matoya's trigger is on stack and resolves to draw 1 more!
+    assert_eq!(s.game().state.stack_objects.len(), 1, "Matoya trigger queued after scry");
+    resolve_everything(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + 2, "Opt draw + Matoya draw");
+
+    // 2) Surveil via Lunatic Pandora: surveil 1 -> Matoya draws 1.
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    let top = pin_top(&mut s, &["Forest"]);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, pandora, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    crate::support::play::select_card(&mut s, top[0]);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "Matoya trigger queued after surveil");
+    resolve_everything(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + 1);
+
+    // 3) Surveil 1 on an empty library still triggers Matoya (CR 701.25).
+    let _hold_priority = force_new_card_in_hand(&mut s, 0, "Opt");
+    s.game_mut().state.permanents[pandora].as_mut().unwrap().tapped = false;
+    let library = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(0))
+        .to_vec();
+    for object in library {
+        s.game_mut().move_object(object, ZoneType::Exile);
+    }
+    s.set_player_mana_pool(0, "2U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, pandora, 0);
+    spend_colorless(&mut s);
+    // Resolve the surveil 1 ability: completes with no prompt and queues Matoya's trigger.
+    while matches!(
+        s.game().state.stack_objects.last(),
+        Some(managym::state::stack_object::StackObject::ActivatedAbility(_))
+    ) {
+        s.pass_priority();
+    }
+    assert!(
+        matches!(
+            s.game().state.stack_objects.last(),
+            Some(managym::state::stack_object::StackObject::TriggeredAbility(_))
+        ),
+        "surveil 1 on empty library still triggers Matoya"
+    );
+    // Resolving Matoya's trigger draws from empty library -> player 0 loses the game.
+    while !s.game().is_game_over() && !s.game().state.stack_objects.is_empty() {
+        s.pass_priority();
+    }
+    assert!(s.game().is_game_over(), "Matoya draw from empty library ends game");
+}
