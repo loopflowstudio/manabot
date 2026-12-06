@@ -3682,41 +3682,40 @@ fn adventure_learning_tokens_encode_damage_without_printed_identity() {
 
 #[test]
 fn object_replacements_project_whose_in_printed_programs() {
-    for (name, variant, controller) in [
-        ("Head of the Hunt", "ExileIfWouldDie", Actor::Opponent),
-        ("Garruk, Veiled Butcher", "ExileIfWouldDie", Actor::Opponent),
-        ("The Darkness Crystal", "ExileIfWouldDie", Actor::Opponent),
-        ("Leader, Super-Genius", "ConniveInstead", Actor::You),
+    for (name, variant, actor) in [
+        ("Head of the Hunt", "ExileIfWouldDie", "Actor::Opponent"),
+        (
+            "Garruk, Veiled Butcher",
+            "ExileIfWouldDie",
+            "Actor::Opponent",
+        ),
+        ("The Darkness Crystal", "ExileIfWouldDie", "Actor::Opponent"),
+        ("Leader, Super-Genius", "ConniveInstead", "Actor::You"),
     ] {
-        let mut card = card_definition(name);
-        let tokens = tokens_of(&card);
-        for (kind, token) in [
-            (TokenKind::Variant, format!("ReplacementEffect::{variant}")),
-            (TokenKind::Field, "whose".into()),
-            (TokenKind::Structure, "Whose".into()),
-            (TokenKind::Structure, "/Whose".into()),
-        ] {
-            assert!(
-                tokens.contains(&(kind, name_value(&token))),
-                "{name}: {token}"
-            );
-        }
-
-        let [effect] = Arc::make_mut(&mut card.printed)
-            .replacement_effects
-            .as_mut_slice()
-        else {
-            panic!("{name} should have one printed replacement");
-        };
-        let program = serde_json::to_value(&*effect).unwrap();
-        assert_eq!(
-            program[variant]["whose"],
-            serde_json::json!({ "controlled_by": controller }),
+        let card = card_definition(name);
+        let expected = [
+            (
+                TokenKind::Variant,
+                name_value(&format!("ReplacementEffect::{variant}")),
+            ),
+            (TokenKind::Field, name_value("whose")),
+            (TokenKind::Structure, name_value("Whose")),
+            (TokenKind::Field, name_value("controlled_by")),
+            (TokenKind::Variant, name_value(actor)),
+            (TokenKind::Structure, name_value("/Whose")),
+        ];
+        assert!(
+            tokens_of(&card)
+                .windows(expected.len())
+                .any(|w| w == expected),
             "{name}"
         );
-        assert!(program[variant].get("controlled_by").is_none(), "{name}");
 
-        match effect {
+        let [effect] = card.printed.replacement_effects.as_slice() else {
+            panic!("{name} should have one printed replacement");
+        };
+        let mut effect = effect.clone();
+        match &mut effect {
             ReplacementEffect::ExileIfWouldDie { whose, .. }
             | ReplacementEffect::ConniveInstead { whose, .. } => *whose = Whose::ANY,
             _ => panic!("unexpected replacement on {name}"),

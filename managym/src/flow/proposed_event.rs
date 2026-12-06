@@ -4962,7 +4962,10 @@ mod tests {
     #[test]
     fn creature_replacements_distinguish_owner_and_controller_even_after_departure() {
         use super::{CardPredicate, ReplacementEffect};
-        use crate::state::ability::{Actor, Whose};
+        use crate::state::ability::{
+            Actor::{AnyPlayer, Opponent, You},
+            Whose,
+        };
 
         let (mut game, ogre) = game_with_ogre();
         let owner = PlayerId(0);
@@ -4977,32 +4980,20 @@ mod tests {
             conniver: target,
             controller,
         };
-        let both = Whose {
-            owned_by: Actor::You,
-            controlled_by: Actor::Opponent,
-        };
-        for (whose, applies) in [
-            (Whose::ANY, true),
-            (Whose::owned_by(Actor::You), true),
-            (Whose::owned_by(Actor::Opponent), false),
-            (Whose::controlled_by(Actor::Opponent), true),
-            (Whose::controlled_by(Actor::You), false),
-            (both, true),
-            (
-                Whose {
-                    owned_by: Actor::Opponent,
-                    ..both
-                },
-                false,
-            ),
-            (
-                Whose {
-                    controlled_by: Actor::You,
-                    ..both
-                },
-                false,
-            ),
+        for (owned_by, controlled_by, applies) in [
+            (AnyPlayer, AnyPlayer, true),
+            (You, AnyPlayer, true),
+            (Opponent, AnyPlayer, false),
+            (AnyPlayer, Opponent, true),
+            (AnyPlayer, You, false),
+            (You, Opponent, true),
+            (Opponent, Opponent, false),
+            (You, You, false),
         ] {
+            let whose = Whose {
+                owned_by,
+                controlled_by,
+            };
             let mut branch = game.clone();
             branch.state[source].replacement_effects = vec![
                 ReplacementEffect::ExileIfWouldDie {
