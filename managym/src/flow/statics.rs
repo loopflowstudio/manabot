@@ -2921,13 +2921,7 @@ mod cache_tests {
             fork.colors_among_permanents(second, &any, Asker::Rules),
             red
         );
-        fork.apply_continuous(
-            None,
-            second,
-            [affected],
-            Modification::PhasedOut,
-            EffectDuration::Indefinite,
-        );
+        fork.phase_out(None, second, [affected]);
         assert_eq!(fork.colors_among_permanents(second, &any, Asker::Rules), 0);
         assert_eq!(game.colors_among_permanents(first, &any, Asker::Rules), red);
         assert_eq!(game.colors_among_permanents(second, &any, Asker::Rules), 0);

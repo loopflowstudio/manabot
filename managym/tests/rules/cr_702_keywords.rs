@@ -972,15 +972,8 @@ fn cr_702_24a_cumulative_upkeep_pays_each_hybrid_age_counter() {
 fn two_creatures_and_a_phased_out_creature() -> (Scenario, [PermanentId; 3]) {
     let mut s = five_color_setup(&["Day of Judgment", "Gray Ogre"]);
     let creatures = [(); 3].map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"));
-    use managym::state::effect::{EffectDuration, Modification};
     let affected = s.game().affected_permanent(creatures[2]).unwrap();
-    s.game_mut().apply_continuous(
-        None,
-        PlayerId(0),
-        [affected],
-        Modification::PhasedOut,
-        EffectDuration::Indefinite,
-    );
+    s.game_mut().phase_out(None, PlayerId(0), [affected]);
     assert!(s.game().is_phased_out(creatures[2]));
     (s, creatures)
 }
@@ -1014,6 +1007,23 @@ fn cr_702_26_phasing_out_with_a_bounded_duration_is_rejected() {
             outcome.is_err(),
             "{duration:?} must be rejected for PhasedOut"
         );
+    }
+}
+
+/// CR 702.26g: a permanent phasing out takes its Aura and Equipment along; all
+/// of them phase in together at the controller's untap step (CR 702.26a).
+#[test]
+fn cr_702_26g_phasing_out_takes_attachments_along_and_they_phase_in_together() {
+    let (mut s, [ogre, aura, axe]) = crate::rules::cr_704_sba::enchanted_and_equipped_ogre();
+    let affected = s.game().affected_permanent(ogre).unwrap();
+    s.game_mut().phase_out(None, PlayerId(0), [affected]);
+    for id in [ogre, aura, axe] {
+        assert!(s.game().is_phased_out(id));
+    }
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for id in [ogre, aura, axe] {
+        assert!(!s.game().is_phased_out(id));
     }
 }
 

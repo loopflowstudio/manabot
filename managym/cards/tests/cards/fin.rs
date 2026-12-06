@@ -28,7 +28,7 @@ use managym::{
     state::{
         ability::{CopyTargets, Effect, ObjectSelector, TargetRequirement, TargetSpec},
         card::Keyword,
-        effect::{EffectDuration, Modification},
+        effect::Modification,
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::{Color, Colors, Mana, SpendingContext},
         permanent::CounterKind,
@@ -5516,13 +5516,7 @@ fn zenos_does_not_transform_when_the_chosen_creature_phases_out() {
     let zenos = zenos_enters(&mut s);
     choose_creature(&mut s, wurm);
     let affected = s.game().affected_permanent(wurm).unwrap();
-    s.game_mut().apply_continuous(
-        None,
-        PlayerId(0),
-        [affected],
-        Modification::PhasedOut,
-        EffectDuration::Indefinite,
-    );
+    s.game_mut().phase_out(None, PlayerId(0), [affected]);
     s.game_mut().scenario_refresh_priority().unwrap();
     settle(&mut s);
     assert!(s.game().is_phased_out(wurm));
@@ -6126,13 +6120,7 @@ fn clive_counts_no_devotion_from_a_phased_out_permanent() {
     let mut s = five_color_setup(&["Clive, Ifrit's Dominant", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let affected = s.game().affected_permanent(ogre).unwrap();
-    s.game_mut().apply_continuous(
-        None,
-        PlayerId(0),
-        [affected],
-        Modification::PhasedOut,
-        EffectDuration::Indefinite,
-    );
+    s.game_mut().phase_out(None, PlayerId(0), [affected]);
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(s.game().is_phased_out(ogre));
     cast_clive(&mut s, true);
