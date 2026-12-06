@@ -213,3 +213,19 @@ Left open:
   192,000 in 2.5 h (under 47 ms). Scoring is all-or-nothing, one attempt.
 - With no free slot on a running G4, the launch rents a new 8-slot machine for
   `e0-tla` alone. Quote first and confirm it names a running host.
+
+## Review and publish
+
+- Treat the G4 quote as admission evidence only. Publish the offline software
+  and pre-run protocol without assuming the scoring fits the rental windows
+  or counting the target-native control as zero-shot.
+- Registered both E0 jobs in the repository-wide discovery tests and marked
+  the experiment as offline. Before the fix, discovery found an extra file
+  and the self-play report check looked for nonexistent combat metrics.
+- Final verification: 64 experiment tests passed, and the synthetic E0
+  smoke reproduced all 199 output lines. The focused belief/package/API run
+  passed 74 tests, including every belief test and the API snapshot. Its one
+  failure was the stale local engine binary exporting
+  `_restore_observation_batch`. Synced main already uses `setattr` for that
+  function, and this branch has no native changes. Leave the native rebuild
+  to PR CI rather than competing with another checkout's Cargo build.

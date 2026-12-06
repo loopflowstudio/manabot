@@ -1,0 +1,25 @@
+at: ce0737335cd526e6f43f502d72f6d791b4246b8c
+first:
+  - path: experiments/reports/cross_set_deck_belief.md
+    why: The hypothesis, reference arms, holdout splits, and rental boundary
+  - path: docs/belief-and-memory.md
+    why: Read archetypes from a partial deck
+  - path: manabot/belief/deck_hypothesis.py
+    why: Named member axes and replay checkpoint bindings
+  - path: manabot/belief/deck_stats.py
+    why: Shared deck coordinates across card files
+  - path: manabot/backends/torch/deck_hypothesis.py
+    why: Member-conditioned priors, legality, and ordered scores
+  - path: manabot/backends/torch/deck_hypothesis_archetype.py
+    why: Color and prototype codes with optional trunk feedback
+  - path: manabot/backends/torch/deck_hypothesis_fit.py
+    why: Draw-weighted training and supervised profile targets
+  - path: experiments/cross_set_deck_belief.py
+    why: Fit the folds and compare paired reveals
+  - path: tests/belief/test_cross_set_decks.py
+    why: Zero-shot masking, feedback ablation, and checkpoint checks
+  - path: tests/belief/test_cross_set_deck_inputs.py
+    why: Profile, bootstrap, and replay fixtures
+  - path: tests/eval/test_experiment_files.py
+    why: Etude discovers both offline jobs
+hide: []
