@@ -11544,3 +11544,252 @@ fn torgal_only_triggers_for_first_human_creature_spell_each_turn() {
         "Torgal entering mid-turn sees earlier Human cast"
     );
 }
+
+/// Cloud's ETB searches for an Equipment card, reveals it, puts it into hand,
+/// and shuffles; declining (fail to find) leaves the library shuffled with no
+/// card moved to hand.
+#[test]
+fn cloud_midgar_mercenary_etb_tutors_equipment_and_allows_decline() {
+    let mut s = five_color_setup(&["Cloud, Midgar Mercenary", "Goldvein Pick", "Gray Ogre"]);
+    let pick = pin_top(&mut s, &["Goldvein Pick"])[0];
+    let cloud = force_new_card_in_hand(&mut s, 0, "Cloud, Midgar Mercenary");
+    s.set_player_mana_pool(0, "WW");
+    cast_card(&mut s, cloud);
+    resolve_top(&mut s); // Cloud enters, ETB trigger goes on stack
+    resolve_top(&mut s); // ETB trigger begins search
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert!(offered_cards(&s).contains(&pick));
+    select_card(&mut s, pick);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, pick), Some(ZoneType::Hand));
+
+    // Declining ("fail to find") moves nothing to hand.
+    let mut s = five_color_setup(&["Cloud, Midgar Mercenary", "Goldvein Pick", "Gray Ogre"]);
+    let pick = pin_top(&mut s, &["Goldvein Pick"])[0];
+    let cloud = force_new_card_in_hand(&mut s, 0, "Cloud, Midgar Mercenary");
+    s.set_player_mana_pool(0, "WW");
+    cast_card(&mut s, cloud);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, pick), Some(ZoneType::Library));
+}
+
+/// While equipped, Cloud doubles triggered abilities of Cloud itself (including
+/// Equipment-granted triggers) and of Equipment attached to Cloud (even if
+/// controlled by an opponent), without doubling Equipment on other creatures or
+/// Auras attached to Cloud. While unequipped, Cloud's triggers fire once.
+#[test]
+fn cloud_midgar_mercenary_while_equipped_doubles_cloud_and_attached_equipment_only() {
+    use managym::state::ability::{Ability, Effect, TriggerCondition, TriggerSubject};
+
+    // 1) Unequipped Cloud does not double its own trigger.
+    let mut s = five_color_setup(&["Cloud, Midgar Mercenary", "Goldvein Pick", "Gray Ogre"]);
+    let cloud = ready(&mut s, 0, "Cloud, Midgar Mercenary");
+    let cloud_obj = card_of(&s, cloud);
+    s.game_mut().state[cloud_obj]
+        .abilities
+        .push(Ability::Triggered {
+            condition: TriggerCondition::attacks(TriggerSubject::This, managym::state::ability::Per::Object),
+            intervening_if: None,
+            program: vec![Effect::gain_life(1)].into(),
+        });
+    let life = s.life(0);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, cloud);
+    resolve_everything(&mut s);
+    assert_eq!(s.life(0), life + 1, "unequipped Cloud triggers once");
+
+    // 2) Equipped Cloud doubles its own trigger, Ceremonial Knife's granted
+    //    trigger on Cloud, and Goldvein Pick's trigger on the Equipment itself
+    //    (including opponent-controlled Equipment attached to Cloud), while an
+    //    Equipment attached to Gray Ogre triggers only once.
+    let mut s = five_color_setup(&[
+        "Cloud, Midgar Mercenary",
+        "Goldvein Pick",
+        "Ceremonial Knife",
+        "Stiltzkin, Moogle Merchant",
+        "Gray Ogre",
+    ]);
+    let cloud = ready(&mut s, 0, "Cloud, Midgar Mercenary");
+    let ogre = ready(&mut s, 0, "Gray Ogre");
+    let stiltzkin = ready(&mut s, 0, "Stiltzkin, Moogle Merchant");
+    let pick_on_cloud = s.force_permanent_on_battlefield(0, "Goldvein Pick");
+    let knife_on_cloud = s.force_permanent_on_battlefield(0, "Ceremonial Knife");
+    let pick_on_ogre = s.force_permanent_on_battlefield(0, "Goldvein Pick");
+    s.set_player_mana_pool(0, "6");
+    activate(&mut s, pick_on_cloud, 0);
+    assert!(s.choose_target(Target::Permanent(cloud)));
+    resolve_everything(&mut s);
+    activate(&mut s, knife_on_cloud, 0);
+    assert!(s.choose_target(Target::Permanent(cloud)));
+    resolve_everything(&mut s);
+    activate(&mut s, pick_on_ogre, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+
+    // Donate pick_on_cloud to opponent (still attached to Cloud) to verify
+    // StaticScope::AttachedToThis doesn't restrict Equipment controller.
+    activate(&mut s, stiltzkin, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(pick_on_cloud)));
+    resolve_everything(&mut s);
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[cloud, ogre]);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    resolve_everything(&mut s);
+
+    // Opponent's Goldvein Pick attached to Cloud triggers twice -> 2 Treasures for P1.
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Treasure Token").len(),
+        2,
+        "attached Equipment triggers twice even if opponent-controlled"
+    );
+    // P0's Goldvein Pick attached to Gray Ogre triggers once -> 1 Treasure for P0.
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Treasure Token").len(),
+        1,
+        "Equipment on another creature triggers once"
+    );
+    // Ceremonial Knife granted trigger on Cloud triggers twice -> 2 Blood tokens for P0.
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Blood Token").len(),
+        2,
+        "granted trigger on equipped Cloud triggers twice"
+    );
+}
+
+/// When Cloud dies while equipped, look-back-in-time snapshots latch Cloud's
+/// trigger doubling before departure (CR 603.10a): both Cloud's own dies trigger
+/// and an attached Equipment's "when equipped creature dies" trigger fire twice,
+/// while an attached Aura's dies trigger fires only once.
+#[test]
+fn cloud_midgar_mercenary_dying_while_equipped_doubles_dies_triggers_via_lki() {
+    use managym::state::ability::{Ability, Effect, TriggerCondition, TriggerSubject};
+
+    let mut s = five_color_setup(&[
+        "Cloud, Midgar Mercenary",
+        "Goldvein Pick",
+        "Ferocity of the Hunt",
+        "Lightning Bolt",
+    ]);
+    let cloud = s.force_permanent_on_battlefield(0, "Cloud, Midgar Mercenary");
+    let pick = s.force_permanent_on_battlefield(0, "Goldvein Pick");
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, pick, 0);
+    assert!(s.choose_target(Target::Permanent(cloud)));
+    resolve_everything(&mut s);
+
+    // Attach an Aura to Cloud as well (should NOT be doubled by Cloud).
+    let aura_card = force_new_card_in_hand(&mut s, 0, "Ferocity of the Hunt");
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, aura_card);
+    assert!(s.choose_target(Target::Permanent(cloud)));
+    resolve_everything(&mut s);
+    let aura = permanent_of(&s, aura_card).unwrap();
+
+    // Give Cloud a dies trigger (+2 life), the attached Equipment a dies trigger
+    // (+3 life), and replace the Aura's dies trigger with +5 life to count cleanly.
+    let cloud_obj = card_of(&s, cloud);
+    s.game_mut().state[cloud_obj]
+        .abilities
+        .push(Ability::Triggered {
+            condition: TriggerCondition::dies(TriggerSubject::This),
+            intervening_if: None,
+            program: vec![Effect::gain_life(2)].into(),
+        });
+    let pick_obj = card_of(&s, pick);
+    s.game_mut().state[pick_obj]
+        .abilities
+        .push(Ability::Triggered {
+            condition: TriggerCondition::dies(TriggerSubject::Attached),
+            intervening_if: None,
+            program: vec![Effect::gain_life(3)].into(),
+        });
+    let aura_obj = card_of(&s, aura);
+    s.game_mut().state[aura_obj].abilities = vec![Ability::Triggered {
+        condition: TriggerCondition::dies(TriggerSubject::Attached),
+        intervening_if: None,
+        program: vec![Effect::gain_life(5)].into(),
+    }];
+
+    let life = s.life(0);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(cloud)));
+    resolve_everything(&mut s);
+    // Cloud dies (4/2 takes 3): 2*2 (Cloud) + 2*3 (Equipment) + 1*5 (Aura, not doubled) = +15 life.
+    assert_eq!(s.life(0), life + 15);
+}
+
+/// Both instances of a linked triggered ability on an Equipment attached to
+/// Cloud remain linked to its second ability and sum values across all exiled
+/// cards (CR 607.2a).
+#[test]
+fn cloud_midgar_mercenary_linked_equipment_triggers_share_exiled_set() {
+    use managym::state::{
+        ability::{
+            Ability, Aggregate, Effect, LinkedExile, ObjectProperty, ObjectSelector, TriggerSubject,
+        },
+        card::ActivatedAbilityDefinition,
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&[
+        "Cloud, Midgar Mercenary",
+        "Goldvein Pick",
+        "Gray Ogre",
+        "Opt",
+        "Hill Giant",
+    ]);
+    let cloud = s.force_permanent_on_battlefield(0, "Cloud, Midgar Mercenary");
+    let pick = s.force_permanent_on_battlefield(0, "Goldvein Pick");
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, pick, 0);
+    assert!(s.choose_target(Target::Permanent(cloud)));
+    resolve_everything(&mut s);
+
+    // Give the attached Equipment a linked exile trigger + summing activated ability.
+    let pick_obj = card_of(&s, pick);
+    let equip = &mut s.game_mut().state[pick_obj];
+    equip.abilities.push(Ability::when_enters(
+        TriggerSubject::you_control(CardPredicate::creature()),
+        vec![Effect::exile_linked(
+            ObjectSelector::LibraryTop(Box::new(1.into())),
+            LinkedExile::WithSource,
+        )],
+    ));
+    let linked_activation = equip.activated_abilities.len();
+    equip.activated_abilities.push(ActivatedAbilityDefinition {
+        effects: vec![Effect::gain_life(
+            ObjectSelector::ExiledWithSource
+                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+        )],
+        ..Default::default()
+    });
+
+    let [first, second]: [_; 2] = pin_top(&mut s, &["Opt", "Hill Giant"]).try_into().unwrap();
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, ogre);
+    resolve_top(&mut s); // Ogre enters, Equipment triggers twice
+    while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 2, "Equipment trigger doubled");
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Library));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Exile));
+
+    let life = s.life(0);
+    activate(&mut s, pick, linked_activation);
+    resolve_top(&mut s);
+    assert_eq!(s.life(0), life + 5, "sums Opt (1) + Hill Giant (4)");
+}

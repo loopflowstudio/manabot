@@ -413,6 +413,10 @@ pub enum StaticScope {
     /// "Equipped creature" / "enchanted creature": the exact creature the
     /// source Equipment or Aura is attached to.
     Attached,
+    /// "[predicate] attached to this permanent" (Cloud, Midgar Mercenary's
+    /// "an Equipment attached to it"): any permanent matching `predicate`
+    /// currently attached to the source permanent, regardless of controller.
+    AttachedToThis(Box<CardPredicate>),
     /// "[predicate] spells you control" (Lo and Li's Lesson spells): stack
     /// spells only, read by `Game::spell_keywords`; no permanent matches.
     SpellsYouControl(CardPredicate),

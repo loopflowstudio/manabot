@@ -403,8 +403,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     };
     witnesses!(out, StaticScope;
         Matching { whose, predicate: predicate(), another: true },
-        This, Attached, SpellsYouControl(creature()), AttackingYou(creature()),
-        AttackingEnchantedPlayer,
+        This, Attached, AttachedToThis(predicate()), SpellsYouControl(creature()),
+        AttackingYou(creature()), AttackingEnchantedPlayer,
     );
     witnesses!(out, EntryScope;
         This,

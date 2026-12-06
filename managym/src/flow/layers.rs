@@ -1071,7 +1071,9 @@ impl ReadSet {
             self.condition(condition);
         }
         match scope {
-            StaticScope::Matching { predicate, .. } => self.predicate(predicate),
+            StaticScope::Matching { predicate, .. } | StaticScope::AttachedToThis(predicate) => {
+                self.predicate(predicate)
+            }
             StaticScope::AttackingYou(p) | StaticScope::SpellsYouControl(p) => self.predicate(p),
             StaticScope::This | StaticScope::Attached | StaticScope::AttackingEnchantedPlayer => {}
         }
@@ -3111,6 +3113,21 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 {
                     let controller = self.controller_of(source);
                     push_target(controller, id, out);
+                }
+                return start..out.len();
+            }
+            StaticScope::AttachedToThis(predicate) => {
+                if let Some(src) = source.permanent.filter(|&id| self.get(id).is_some()) {
+                    let controller = self.controller_of(source);
+                    let pred_source = self.predicate_source(predicate, Some(source));
+                    let reads_abilities = predicate.reads_abilities();
+                    for &id in self.targets {
+                        if self.input.attached(id) == Some(src)
+                            && self.matches_in_layer(id, predicate, pred_source, reads_abilities)
+                        {
+                            push_target(controller, id, out);
+                        }
+                    }
                 }
                 return start..out.len();
             }

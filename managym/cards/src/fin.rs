@@ -14,11 +14,11 @@ use managym_state::{
         TriggerSubject, TurnOccurrence, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
-        CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind,
-        Keyword, Keywords, ManaAbility, MeldResultDefinition, PrintedCharacteristics,
-        ReplacementEffect, SacrificeCost, StaticAbility, StaticContinuous, StaticKeywordGrant,
-        StaticScope, TransformAction,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalTriggers,
+        CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
+        EntryChoiceKind, Keyword, Keywords, ManaAbility, MeldResultDefinition,
+        PrintedCharacteristics, ReplacementEffect, SacrificeCost, StaticAbility, StaticContinuous,
+        StaticKeywordGrant, StaticScope, TransformAction,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction, SpendPredicate},
@@ -59,6 +59,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         summon_gf_cerberus(),
         ether(),
         torgal_a_fine_hound(),
+        cloud_midgar_mercenary(),
         summon_titan(),
         terra_magical_adept(),
         exdeath_void_warlock(),
@@ -6210,6 +6211,46 @@ fn torgal_a_fine_hound() -> CardDefinition {
                 effects: vec![Effect::any_color_mana()],
                 ..Default::default()
             }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+fn cloud_midgar_mercenary() -> CardDefinition {
+    let text_box = "When Cloud enters, search your library for an Equipment card, reveal it, put it into your hand, then shuffle.\nAs long as Cloud is equipped, if a triggered ability of Cloud or an Equipment attached to it triggers, that ability triggers an additional time.";
+    let is_equipped = Condition::SourceMatches(CardPredicate {
+        equipped: true,
+        ..Default::default()
+    });
+    CardDefinition {
+        key: "fin.cloud_midgar_mercenary",
+        scryfall_id: "2cf7e8a3-fad7-413d-b17c-7519a9cf5fb5",
+        printed: legendary(PrintedCharacteristics {
+            name: "Cloud, Midgar Mercenary".into(),
+            mana_cost: Some(ManaCost::parse("{W}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes(&["Human", "Soldier", "Mercenary"]),
+            power: Some(2),
+            toughness: Some(1),
+            abilities: vec![Ability::enters(vec![Effect::search_library(
+                CardPredicate::subtype("Equipment"),
+                1.into(),
+                vec![Effect::return_to_hand(ObjectSelector::Selected)],
+            )])],
+            statics: vec![
+                StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
+                    scope: StaticScope::This,
+                    condition: Some(is_equipped.clone()),
+                }),
+                StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
+                    scope: StaticScope::AttachedToThis(Box::new(CardPredicate::subtype(
+                        "Equipment",
+                    ))),
+                    condition: Some(is_equipped),
+                }),
+            ],
             text_box: text_box.into(),
             ..Default::default()
         }),
