@@ -4,3 +4,4 @@
 - Sync onto `main`: all five conflicted Academy opening fixtures have identical authored inputs on both sides. Use main's JSON as the seed and re-derive runtime fields and active receipts from the combined engine.
 - Review item 9 (route MillCards through ProposedEvent::Mill): not done. Only one card carries ModifyMill and The Water Crystal is legendary, so no CR 616.1 order is observable; `modified_mill_count` stays. Reversible.
 - MultiplyTokens stays an inline resolved player effect in proposed_event.rs (not a CR 616.1 candidate): Quina + Anointed Procession test already shows both orders; moving it is risky for no observable gain. Reversible.
+- Stolen Uniform 'no-cleanup-window' test dropped: the two existing tests already cover the revert-unattach and still-attached-to-opposing branches; the third had no distinct rule to pin. Reversible.
