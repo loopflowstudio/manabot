@@ -80,28 +80,26 @@ The Earth King test attacks with at least one creature below power 4 and has a c
 
 ## Passes
 
-1. **Pass 1 — Fix probe-discovered divergences, tighten the two partial witnesses, and close high-risk Clusters C1, C2, C3, C4, C6 (43 rulings + 2 tightenings):**
-   - Apply the 4 verified fixes (`the_earth_king` `TriggeringAmount`, `search_and_exile_named` own-library guard, `advance_to_next_step` unskipped-step `PlayerControl` activation, `MayOnceEachTurn` re-trigger suppression after checking `tla.rs:2936` & `msh.rs:876`).
-   - Tighten `benders_waterskin_untaps_during_the_other_players_untap_step` (with an active controller-untap lock) and `aangs_iceberg_exiled_aura_returns_attached_to_a_chosen_host` (hexproof/shroud host without targeting + remains in exile when no legal host exists).
-   - Write per-rule multi-assertion tests in `tla.rs` (reusing verified existing `secret_of_bloodbending` tests where they already assert the full ruling) for C1, C2, C3, C4, C6; append those 43 sorted rows to `oracle_rulings.jsonl`.
-   - Verify with targeted `cargo test -p managym-cards --test tla` and `rules_tests oracle_rulings_ledger_is_valid`.
+1. **Next implementation slice — close C1, C3 and C4 (24 rulings):**
+   - Use real bends for Avatar Aang. For `87b40a513534`, probe Avatar's Wrath with only the spared creature before choosing the ledger disposition. `Effect::Airbend` skips its bending batch when its object list is empty. Distinguish an empty list from a proposed action that can't complete before treating either as a supported Oracle witness.
+   - Close C3 with restricted/red mana retention and Badgermole Cub's actual tap-cost contrast. Close C4 with the two Fated Firepower behaviors and the remaining combat damage/indestructible/fight rulings. See *Source of truth* for engine paths and *Exact 12-cluster partition* for hashes. Run only the affected card tests and the offline guard.
 
-2. **Pass 2 — Close Clusters C5, C7, C8 (65 rulings):**
+2. **Following slice — Close Clusters C5, C7, C8 (64 rulings remain):**
    - Write per-rule multi-assertion tests in `tla.rs` (and `eld.rs` for `eld.epic_downfall` `7a99c970a2f1`) covering targeting/retargeting/resolution-time values (C5), cost reductions/free & exile casts/foretell/Planetarium (C7), and copies/non-DFC Saga transform/spell-ability copies (C8).
-   - Append those 65 sorted rows to `oracle_rulings.jsonl` and run targeted `tla`, `d_g`, and `oracle_rulings_ledger_is_valid`.
+   - Append those 64 sorted rows to `oracle_rulings.jsonl` and run targeted `tla`, `d_g`, and `oracle_rulings_ledger_is_valid`.
 
-3. **Pass 3 — Close Clusters C9, C10, C11, C12 (58 rulings):**
+3. **Following slice — Close Clusters C9, C10, C11, C12 (57 rulings remain):**
    - Write per-rule multi-assertion tests in `tla.rs` covering layers/CDAs/Blood Moon/Day of Black Sun (C9), combat/The Earth King/entering attacking/already blocked (C10), second-draw & draw-vs-put-into-hand (C11), and linked exile/counters/Katara/Ty Lee/misc triggers (C12).
-   - Append the final 58 sorted rows to `oracle_rulings.jsonl` (reaching 826/826 TLA rulings).
+   - Append the final 57 sorted rows to `oracle_rulings.jsonl` (reaching 826/826 TLA rulings).
 
-4. **Pass 4 — Pin TLA in `CLOSED_SETS`, regenerate affected fixtures, and run full verification:**
+4. **Final verification — Pin TLA in `CLOSED_SETS`, regenerate affected fixtures, and run full verification:**
    - Add `("tla", "Avatar: The Last Airbender", 826)` to `CLOSED_SETS` in `managym/tests/rules/oracle_rulings_ledger.rs` (verify `managym/README.md`, already updated in `write-docs`, still matches).
    - Rebuild the Python extension from `managym/`, run `uv run --extra dev python scripts/refresh_academy_fixtures.py`, and re-record conformance receipts in place via `./scripts/record-conformance` (required by the `tla.the_earth_king` definition fix).
-   - Run the live census (`--set vow --set fra --set hob --set fin --set tla`), offline guard, `cargo nextest` on all affected binaries (`tla`, `d_g`, `msh`, `rules_tests`, plus `scripts/verify_plan.py run`), `uv run python -m pytest tests/model/test_pinned_pilot.py` (fixes 2–4 change engine behavior; if the recorded game moves, stop — re-recording the pinned pilot is a declared break a person decides), `pytest tests/infra/test_rulings_census.py`, `cargo fmt --check`, and `cargo clippy --all-targets --all-features -- -D warnings`.
+   - Run the live census (`--set vow --set fra --set hob --set fin --set tla`), offline guard, `cargo nextest` on all affected binaries (`tla`, `d_g`, `fin`, `m` with `msh::` filter, `rules_tests`, plus `scripts/verify_plan.py run`), `uv run python -m pytest tests/model/test_pinned_pilot.py` (fixes 2–4 change engine behavior; if the recorded game moves, stop — re-recording the pinned pilot is a declared break a person decides), `pytest tests/infra/test_rulings_census.py`, `cargo fmt --check`, and `cargo clippy --all-targets --all-features -- -D warnings`.
 
-## Progress (decision pass 1)
+## Committed passes
 
-- Done (commits on branch): Bug #1 (Earth King TriggeringAmount + test) and Bug #2 (search_and_exile_named own-library guard + test); ledger rows `e4e1b887746b`, `d6e79232d938` added (TLA rows now 662/826 incl. these two).
-- Helper: `.lf/scratch/addrows.py <card> <hash> tested|needs|out-of-scope <test|slugs|reason> "<summary>"` appends one row from `tla_missing.jsonl`, re-sorting the ledger (output format verified byte-stable).
-- Test-writing tips: `five_color_setup` deck list must include opponent cards (e.g. "Hero's Downfall"); opponent mana needs `set_player_mana_pool(1, ..)` + `scenario_refresh_priority()` before casting; Rise of Sozin chapter I destroys creatures, force permanents after `enter_saga`.
-- Next pass: Bug #3 (tick.rs/turn.rs PlayerControl activation), Bug #4 (MayOnceEachTurn suppression, run `--test msh`), tighten the two partial witnesses, then clusters C1, C2, C3, C4, C6 (remaining rows). Pass 4 must still rebuild extension + refresh Academy fixtures + record-conformance (Earth King definition changed).
+- Decision pass 1 · `50b6c3cdce`, `6b2c4f1d44`: fixed Earth King trigger-time count and Wan Shi Tong own-library searches, added their two rows, passed focused tests and the offline guard. Earth King's definition change still requires the extension, Academy and conformance refresh at final verification.
+- Decision pass 2 · `d5254f43b2`, `2102b6b9e6`, `6f30120de8`, `7a563f690c`: fixed control through skipped combats and once-each-turn trigger suppression (confirmed both regressions before the fix). Closed C2 and C6, added Planetarium row `840a5c62fa1f`, and tightened both partial witnesses. Focused debug `tla`, `fin`, `m` (She-Hulk, in `msh::`) and the offline guard passed. 681/826 classified, 145 remain.
+
+Use `.lf/scratch/tla_missing.jsonl` against the current ledger, not the original census count. `.lf/scratch/addrows.py` inserts sorted TLA test rows. Use the actual module name for cross-set witnesses (Lost Days references the FIN Ragnarok test). Refresh the fixture, live census, nextest sweep and other final verification steps only after closure. The ELD `d_g` evidence has not been run.

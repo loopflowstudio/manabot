@@ -13,3 +13,5 @@
 
 4. **`tla.secret_of_bloodbending` `448b81551fd6` ("skips their next combat phase or turn") classified `needs: ["skip-turn"]`** (concept review, 2026-12-06). The engine fix and a combat-phase reproducer (`ptk.empty_city_ruse`) still land, but no catalog card skips a turn, so no test can assert the "or turn" clause and the plan forbids partial witnesses.
    - Reversible fallback: if the looser precedent of assumption 3 (witness the clauses the catalog can reach) is preferred, flip the row to `tested` citing the combat reproducer; the count stays 826 either way.
+
+5. **Use a fixture-granted shroud on a real Gray Ogre, and reuse the FIN Ragnarok test for Lost Days.** No built definition grants shroud. The Aura test exercises both actual keyword flags without inventing a card, and the FIN test already builds the meld through real play.
