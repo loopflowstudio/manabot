@@ -1090,7 +1090,10 @@ A nested automatic prefix considers concrete pool remainders and the parent's
 completion.
 An announced mana ability keeps its priced cost and rules text even if its
 source loses the ability during payment. It reserves the source’s owed tap,
-counters and sacrifice through nested decisions. Its unpaid life fee
+counters and sacrifice through nested decisions. Permanents chosen for a counted
+tap cost cannot also pay a funding ability's tap or sacrifice cost. The chosen
+permanents tap after the fee is funded and before the paid ability produces
+mana. Its unpaid life fee
 follows its mana, including when a spending decision holds the announcement.
 Mana output reads the board after all activation costs and their replacements
 resolve. Bloom Tender adds one mana per distinct color among its controller's

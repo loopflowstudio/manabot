@@ -381,6 +381,7 @@ fn upfront_mutates(
         return true;
     };
     let facts = ActivationFacts {
+        funded_tap_cost: activation.tap_cost.is_some() && activation.mana_cost.mana_value > 0,
         counters: activation.add_counters.is_some() || activation.remove_counters.is_some(),
         life: activation.life_cost > 0 || !activation.suffix.is_empty(),
         sacrifices: activation.sacrifice_source || activation.sacrifice.is_some(),
@@ -1068,6 +1069,9 @@ fn complete_upfront(game: &mut Game, caller: SuspendedResolution) -> Option<()> 
     };
     if game.state.permanents[*permanent].is_none()
         || !game.life_budget(*player).can_pay(activation.life_cost)
+        || game
+            .upfront_tap_payers(*player, *permanent, activation)
+            .is_none()
     {
         return None;
     }

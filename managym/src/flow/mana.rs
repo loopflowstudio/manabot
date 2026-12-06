@@ -3599,6 +3599,7 @@ impl Game {
                     Decision::ManaUpfront {
                         permanent,
                         activation,
+                        sacrifice_remaining,
                         ..
                     } => {
                         model.reserve_mana_activation(
@@ -3610,6 +3611,17 @@ impl Game {
                         for object in activation.sacrificed() {
                             if let Some(chosen) = self.state.permanent_of(object) {
                                 model.reserve(SourceReservation::owed(chosen, false, true));
+                            }
+                        }
+                        for object in activation.chosen.paid_as(How::Tapped) {
+                            if let Some(chosen) = self.state.permanent_of(object) {
+                                // The same activation may tap and then sacrifice an object.
+                                // Once its choices are made, no nested ability may take it.
+                                model.reserve_source(if *sacrifice_remaining == 0 {
+                                    SourceReservation::owed(chosen, true, false)
+                                } else {
+                                    SourceReservation::tap(chosen)
+                                });
                             }
                         }
                     }
@@ -3774,6 +3786,8 @@ impl Game {
                             life_cost,
                             life_delta: life_delta.unwrap_or(0),
                             facts: ActivationFacts {
+                                funded_tap_cost: ability.tap_cost().is_some()
+                                    && ability.mana_cost.mana_value > 0,
                                 exhaust_closes_reuse: ability.restrictions.exhaust && reuse_exhaust,
                                 counters: remove_counters.is_some()
                                     || ability.add_counters().is_some(),
@@ -5611,10 +5625,9 @@ impl Game {
         self.advance_mana_upfront()
     }
 
-    /// Tap the selected permanent now, or owe it to the activation's
-    /// sacrifice, which happens with the other costs (CR 601.2h).
+    /// Reserve the selected permanent until the activation commits its costs.
     fn apply_mana_cost_choice(&mut self, permanent: PermanentId) {
-        let object = self.permanent_object(permanent);
+        let object = self.live_permanent(permanent).object;
         let Some(SuspendedResolution {
             decision:
                 Decision::ManaUpfront {
@@ -5628,15 +5641,14 @@ impl Game {
         else {
             return;
         };
-        if *tap_remaining > 0 {
+        let how = if *tap_remaining > 0 {
             *tap_remaining -= 1;
-            self.tap_permanent(permanent, false);
-        } else if let Some(object) = object {
+            How::Tapped
+        } else {
             *sacrifice_remaining -= 1;
-            activation
-                .chosen
-                .contribute(object, How::Sacrificed, Toward::Printed);
-        }
+            How::Sacrificed
+        };
+        activation.chosen.contribute(object, how, Toward::Printed);
     }
 
     /// Payment offers and coupled search read the same unpaid costs, in payment order.
@@ -5740,6 +5752,31 @@ impl Game {
         self.automatic_upfront_path(player).is_some()
     }
 
+    /// Check that the reserved appearances still satisfy the tap cost after funding.
+    fn upfront_tap_payers(
+        &self,
+        player: PlayerId,
+        source: PermanentId,
+        activation: &ManaUpfrontActivation,
+    ) -> Option<Vec<PermanentId>> {
+        let Some(cost) = &activation.tap_cost else {
+            return Some(Vec::new());
+        };
+        let asker = Asker::if_present(self.permanent_object(source));
+        activation
+            .chosen
+            .paid_as(How::Tapped)
+            .map(|object| {
+                let id = self.state.permanent_of(object)?;
+                let permanent = self.live_permanent(id);
+                (permanent.controller == player
+                    && !permanent.tapped
+                    && self.permanent_matches_predicate(id, &cost.predicate, asker))
+                .then_some(id)
+            })
+            .collect()
+    }
+
     pub(crate) fn pay_mana_upfront(&mut self, player: PlayerId) -> Result<(), AgentError> {
         if matches!(
             self.state.suspended_decision.as_ref().map(|s| &s.decision),
@@ -5794,6 +5831,10 @@ impl Game {
         else {
             unreachable!()
         };
+        let tap_payers = self
+            .upfront_tap_payers(player, permanent, &activation)
+            .expect("a payable activation has eligible tap payers");
+        self.commit_cost_taps(tap_payers);
         // Tapping the source for mana (CR 106.12) records what the source
         // was, so a sacrifice cost leaves its last known information; the
         // triggered mana abilities it triggers are read from the board once

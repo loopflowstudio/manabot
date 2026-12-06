@@ -65,7 +65,7 @@ pub struct ManaUpfrontActivation {
     /// and sacrificed with the other costs (CR 601.2h, 605.3b).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) sacrifice: Option<SacrificeCost>,
-    /// The permanents chosen so far for `sacrifice`, owed until it commits.
+    /// The permanents chosen for counted taps and sacrifices, owed until completion.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub(crate) chosen: PaymentReceipt,
     pub(crate) output: Effect,

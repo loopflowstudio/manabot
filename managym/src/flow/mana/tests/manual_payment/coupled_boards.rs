@@ -1257,6 +1257,112 @@ fn coupled_waterbend_can_enable_an_initially_absent_mana_grant() {
 }
 
 #[test]
+fn counted_mana_tap_commits_after_funding_and_before_output() {
+    use crate::flow::event::GameEvent;
+
+    let mut game = payment_game(
+        370,
+        [
+            ("Forest", 37),
+            ("Island", 1),
+            ("Mountain", 1),
+            ("Gray Ogre", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    game.mana_floats[PAYER.0] = ManaFloats::All;
+    let payer = put(&mut game, "Island");
+    let funder = put(&mut game, "Mountain");
+    let filter = put(&mut game, "Gray Ogre");
+    let payer_object = game.permanent_object(payer).unwrap();
+    let island = CardPredicate {
+        named: Some("Island".into()),
+        ..Default::default()
+    };
+    let island_tapped = Condition::at_least(
+        ObjectSelector::each_you_control(CardPredicate {
+            tapped: true,
+            ..island.clone()
+        })
+        .count(),
+        1,
+    );
+    let funder_object = game.permanent_object(funder).unwrap();
+    game.state[funder_object].mana_abilities.clear();
+    game.state[funder_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::If {
+            condition: island_tapped.clone(),
+            then: vec![Effect::add_mana(Mana::parse("C"))],
+            otherwise: vec![Effect::add_mana(Mana::parse("G"))],
+        }],
+        ..Default::default()
+    }];
+    game.state[payer_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Sacrificed)],
+        effects: vec![Effect::add_mana(Mana::parse("G"))],
+        ..Default::default()
+    }];
+    let filter_object = game.permanent_object(filter).unwrap();
+    game.state[filter_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::tap(island, 1)],
+        mana_cost: ManaCost::parse("G"),
+        effects: vec![Effect::If {
+            condition: island_tapped,
+            then: vec![Effect::add_mana(Mana::parse("R"))],
+            otherwise: vec![Effect::add_mana(Mana::parse("C"))],
+        }],
+        ..Default::default()
+    }];
+    game.scenario_refresh_priority().unwrap();
+    let start_events = game.state.events.len();
+    step_action(&mut game, activate(filter, 0)).unwrap();
+    step_action(
+        &mut game,
+        Action::SelectCard {
+            player: PAYER,
+            object: payer_object,
+        },
+    )
+    .unwrap();
+
+    assert!(!game.live_permanent(payer).tapped);
+    assert!(!offer(&game, &tap(payer)));
+    assert!(!offer(&game, &activate(payer, 0)));
+    assert!(game.continuation_frames(PAYER).iter().any(|frame| {
+        frame
+            .effect_execution_references
+            .contains(&game.visible_reference(payer_object, PAYER))
+    }));
+    let mut fork = game.clone();
+    step_action(&mut fork, activate(funder, 0)).unwrap();
+    assert!(!fork.live_permanent(payer).tapped);
+    choose_mana(&mut fork, "G");
+    if offer(&fork, &Action::PayCost { player: PAYER }) {
+        step_action(&mut fork, Action::PayCost { player: PAYER }).unwrap();
+    }
+    choose_mana(&mut fork, "R");
+    finish_payment(&mut fork);
+    assert!(fork.live_permanent(payer).tapped);
+    assert!(!game.live_permanent(payer).tapped);
+    assert_eq!(fork.pooled_mana(PAYER), Mana::parse("R"));
+    let taps: Vec<_> = fork
+        .state
+        .events
+        .iter()
+        .skip(start_events)
+        .filter_map(|event| match event {
+            GameEvent::PermanentTapped {
+                permanent,
+                for_mana,
+            } => Some((*permanent, *for_mana)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(taps, [(funder, true), (payer, false)]);
+}
+
+#[test]
 fn coupled_help_tap_enables_the_mana_for_a_colored_pip() {
     for (help, helper_name, printed) in [
         (AdditionalCost::Improvise, "White Lotus Tile", "1G"),

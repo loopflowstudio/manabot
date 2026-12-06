@@ -662,12 +662,17 @@ impl<'game> Projection<'game> {
                 .collect(),
             ..Default::default()
         };
-        Ok(self.announce_activation(
+        let node = self.announce_activation(
             player,
             ActivationSource::Permanent(permanent),
             activation_program(&terms, None)?,
             0,
-        ))
+        );
+        self.cost_objects(node, &activation.chosen);
+        for object in activation.sacrificed() {
+            self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
+        }
+        Ok(node)
     }
 
     fn mana_upfront(
@@ -687,7 +692,7 @@ impl<'game> Projection<'game> {
         else {
             unreachable!("expected a mana activation fee");
         };
-        let node = self.upfront_subject(*player, *permanent, activation)?;
+        self.upfront_subject(*player, *permanent, activation)?;
         self.interrupted_payment(*player, suspended, resume.as_deref())?;
         if *tap_remaining > 0 {
             let tap = activation.tap_cost.as_ref().expect("counted tap cost");
@@ -695,9 +700,6 @@ impl<'game> Projection<'game> {
         }
         if *sacrifice_remaining > 0 {
             let cost = activation.sacrifice.as_ref().expect("chosen sacrifice");
-            for object in activation.sacrificed() {
-                self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
-            }
             self.ask_term = Some(AskTerm::Sacrifice);
             self.ask_text = program(&(&cost.predicate, cost.another, Toward::Printed))?;
             self.remaining = Some(*sacrifice_remaining as i32);

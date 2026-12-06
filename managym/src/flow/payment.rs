@@ -1645,9 +1645,8 @@ impl Game {
     /// The receipt of the cost being paid. While a decision is suspended it
     /// is the innermost payment's in that decision's caller chain: a spend
     /// choice carries its payment, with the units it has already spent
-    /// appended as completion appends them, and a mana ability's own cost or
-    /// output choice returns to the payment that activated it. Otherwise it
-    /// is the announced payment's.
+    /// appended as completion appends them. A mana ability's output choice
+    /// returns to the payment that activated it.
     pub(crate) fn pending_receipt(&self) -> Option<PaymentReceipt> {
         fn receipt_of(caller: ResolutionRef<'_>) -> Option<PaymentReceipt> {
             let ResolutionRef::Decision(decision) = caller else {
@@ -1656,6 +1655,9 @@ impl Game {
             match decision {
                 Decision::Payment(PaymentProgress { receipt, .. })
                 | Decision::Behold(PaymentProgress { receipt, .. }) => Some(receipt.clone()),
+                Decision::ManaUpfront { activation, .. } if !activation.chosen.is_empty() => {
+                    Some(activation.chosen.clone())
+                }
                 Decision::ManaSpend {
                     completion, spent, ..
                 } => match completion.as_ref() {
@@ -2086,15 +2088,20 @@ impl Game {
         else {
             unreachable!("crew or saddle payment");
         };
-        let tapped: Vec<_> = selected
+        let tapped = selected
             .into_iter()
             .map(|object| {
-                let permanent = self.state.permanent_of(object).expect("selected creature");
-                assert!(self.state.tap(permanent), "selected creature is untapped");
                 payment.receipt.contribute(object, How::Tapped, toward);
-                permanent
+                self.state.permanent_of(object).expect("selected creature")
             })
             .collect();
+        self.commit_cost_taps(tapped);
+    }
+
+    pub(super) fn commit_cost_taps(&mut self, tapped: Vec<PermanentId>) {
+        for &permanent in &tapped {
+            assert!(self.state.tap(permanent), "selected tap payer is untapped");
+        }
         // Every tap has happened before any observer sees the event.
         for permanent in tapped {
             self.emit(GameEvent::PermanentTapped {

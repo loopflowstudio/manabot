@@ -305,6 +305,7 @@ impl BoardArithmeticProfile {
 
     pub(super) fn activation_mutates(self, facts: ActivationFacts, help: Help) -> bool {
         facts.exhaust_closes_reuse
+            || facts.funded_tap_cost
             || facts.counters
             || facts.unverified_suffix
             || facts.life
@@ -325,6 +326,8 @@ impl BoardArithmeticProfile {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct ActivationFacts {
+    /// A chosen tap must survive the nested activations that fund its fee.
+    pub(super) funded_tap_cost: bool,
     /// This payment step can make previously used exhaust abilities unavailable.
     pub(super) exhaust_closes_reuse: bool,
     pub(super) counters: bool,
