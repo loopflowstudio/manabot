@@ -202,3 +202,14 @@ Left open:
 ## Compress
 - Treat readout shape as checkpoint architecture and auxiliary objective weights as fit inputs. Keep fixed E0 weights and preserve previously written readout headers on load. Use the existing synthetic CPU fold to compare the scoring and training paths.
 - Commit `26f2e9f6e9`. All 16 distinct focused cases passed, including the legacy single-format round trip, old readout headers, loss gradients, order splits, paired bootstrap and declared jobs. The synthetic CPU fold reproduced all 199 output lines. All 18 archived and fresh milestone pairs had identical tensor arrays and matching identities under the current loader. The final nine arm declarations matched the retained architecture and objective settings.
+
+## QA (2026-12-05)
+
+- Held-out loss keys are now `eval/held_out_nats/<target>/<arm>`, one report
+  chart per target. Changed before any paid run logged the old keys.
+- `etude limit set` and the real launch were not run; only `--quote`.
+- E0 job caps are left as declared although no GPU timing exists. `e0-tla` has
+  144,000 steps in 2.0 h (under 50 ms each, before scoring); `e0-rotate`
+  192,000 in 2.5 h (under 47 ms). Scoring is all-or-nothing, one attempt.
+- With no free slot on a running G4, the launch rents a new 8-slot machine for
+  `e0-tla` alone. Quote first and confirm it names a running host.
