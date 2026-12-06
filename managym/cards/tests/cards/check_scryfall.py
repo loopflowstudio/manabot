@@ -77,16 +77,16 @@ def build_entries(
     return sorted(entries, key=lambda entry: entry.label)
 
 
-def printed_pt(printed: int | None, cda: dict | None) -> str | None:
+def printed_pt(printed: int | None, cda: dict | str | None) -> str | None:
     if cda is None:
         return None if printed is None else str(printed)
-    arithmetic = cda.get("Arithmetic", {})
-    if arithmetic.get("op") == "Add":
-        offset = arithmetic["left"].get("Fixed", 0) + arithmetic["right"].get(
-            "Fixed", 0
-        )
-        if offset:
-            return f"{offset}+*"
+    match cda:
+        case {"Arithmetic": {"op": "Add", "left": left, "right": right}}:
+            offset = sum(
+                term.get("Fixed", 0) for term in (left, right) if isinstance(term, dict)
+            )
+            if offset:
+                return f"{offset}+*"
     return "*"
 
 

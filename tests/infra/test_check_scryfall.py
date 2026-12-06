@@ -123,15 +123,18 @@ def test_zero_cost_is_not_absent_and_empty_color_override_is_colorless() -> None
     assert check.compare_faces(devoid, face(mana_cost="{R}")) == []
 
 
-def test_only_characteristic_defining_set_base_pt_renders_a_star() -> None:
+@pytest.mark.parametrize("variable", [{"Property": {}}, "TargetShare"])
+def test_only_characteristic_defining_set_base_pt_renders_a_star(
+    variable: dict | str,
+) -> None:
     pt = {
         "SetBasePt": {
-            "power": {"Property": {}},
+            "power": variable,
             "toughness": {
                 "Arithmetic": {
                     "op": "Add",
                     "left": {"Fixed": 1},
-                    "right": {"Property": {}},
+                    "right": variable,
                 }
             },
         }

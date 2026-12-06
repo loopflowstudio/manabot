@@ -155,9 +155,7 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   mocked e2e setups at `/?setup=1` still say Start game), play a land and Pass Turn.
   Stop with SIGINT to the `scripts/play.py` Python process (`pgrep -f
   'scripts/play.py'`); SIGINT to the `./scripts/play` shell wrapper's PID
-  leaves both servers running. To play specific cards, wait about three
-  seconds after `connected` (an earlier click on the panel did not stay
-  usable), open "Import decklist
+  leaves both servers running. To play specific cards, open "Import decklist
   files", check "Use imported decks for the next game", set both files
   (`setInputFiles` with counted lines such as `4 Heartbeat of Spring`), press
   "Check decklists", wait for `Ready —`, pick the `passive` opponent with
