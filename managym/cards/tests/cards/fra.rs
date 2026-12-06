@@ -364,6 +364,19 @@ fn codie_copies_prepared_spells_and_prepares_each_creature() {
     assert!(prepared.contains(&kept[0]));
 }
 
+const PLANESWALKER_LANDS: [(&str, &str); 10] = [
+    ("Dedicated Commons", "RW"),
+    ("Fatehold Annex", "WU"),
+    ("Formidable Commons", "BG"),
+    ("Innovative Commons", "UR"),
+    ("Konstrari Annex", "RG"),
+    ("Meticulous Commons", "WB"),
+    ("Stingerquill Annex", "BR"),
+    ("Theorix Annex", "UB"),
+    ("Transformative Commons", "GU"),
+    ("Vigorbloom Annex", "GW"),
+];
+
 #[test]
 fn commons_and_annex_lands_check_their_controllers_planeswalkers_and_pay_either_color() {
     use crate::support::{
@@ -373,18 +386,7 @@ fn commons_and_annex_lands_check_their_controllers_planeswalkers_and_pay_either_
     };
     use managym::state::permanent::CounterKind;
 
-    for (name, colors) in [
-        ("Dedicated Commons", "RW"),
-        ("Fatehold Annex", "WU"),
-        ("Formidable Commons", "BG"),
-        ("Innovative Commons", "UR"),
-        ("Konstrari Annex", "RG"),
-        ("Meticulous Commons", "WB"),
-        ("Stingerquill Annex", "BR"),
-        ("Theorix Annex", "UB"),
-        ("Transformative Commons", "GU"),
-        ("Vigorbloom Annex", "GW"),
-    ] {
+    for (name, colors) in PLANESWALKER_LANDS {
         tapped_dual_land_pays_either_color(name, colors, |_, _| {});
         for controller in [0, 1] {
             let mut s = five_color_unfunded_setup(&[name, "Gray Ogre"]);
@@ -397,6 +399,46 @@ fn commons_and_annex_lands_check_their_controllers_planeswalkers_and_pay_either_
                 controller != 0,
                 "{name}, planeswalker seat {controller}"
             );
+        }
+    }
+}
+
+#[test]
+fn planeswalker_lands_do_not_count_a_simultaneous_planeswalker() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, pin_top},
+        inspect::{counters_of, tapped},
+        play::{cast_card, choose_mode, pass_until, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{permanent::CounterKind, player::ManaPayment},
+    };
+
+    let ajani = "Ajani Resolute";
+    for (land, _) in PLANESWALKER_LANDS {
+        for top in [[ajani, land], [land, ajani]] {
+            let mut s = five_color_unfunded_setup(&["Genesis Wave", ajani, land]);
+            s.game_mut().mana_payment[0] = ManaPayment::Auto;
+            s.set_player_mana_pool(0, "2GGG");
+            let cards = pin_top(&mut s, &top);
+            let wave = move_to_hand(&mut s, "Genesis Wave");
+            cast_card(&mut s, wave);
+            choose_mode(&mut s, 2);
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            for card in cards {
+                select_card(&mut s, card);
+            }
+            settle(&mut s);
+
+            let [walker] = s.battlefield_permanents_named(0, ajani)[..] else {
+                panic!("Genesis Wave puts Ajani onto the battlefield with {land}");
+            };
+            assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 2);
+            let [land_id] = s.battlefield_permanents_named(0, land)[..] else {
+                panic!("Genesis Wave puts {land} onto the battlefield with Ajani");
+            };
+            assert!(tapped(&s, land_id), "{land} revealed in order {top:?}");
         }
     }
 }
@@ -1683,6 +1725,138 @@ fn way_grants_share_the_holders_loyalty_quota_and_leave_with_the_way() {
             .collect();
         assert_eq!(offered, (printed..printed + 4).collect::<Vec<_>>());
     }
+}
+
+#[test]
+fn loyalty_grants_share_one_activation_per_planeswalker() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        play::{activate, settle},
+    };
+    use managym::{agent::action::Action, state::permanent::CounterKind};
+
+    let jace = "The Theorist, Jace Beleren";
+    let ajani = "Ajani Resolute";
+    let grants = [
+        "Avatar of Burgeoning Echoes",
+        "Kiora of Salt and Sand",
+        "Sanctum Lurker",
+        "Way of the Cryomancer",
+        "Way of the Deathbringer",
+        "Way of the Healer",
+        "Way of the Pyromancer",
+        "Way of the Warlord",
+        "Way of the Wildspeaker",
+    ];
+    let mut s = five_color_setup(&[&grants[..], &[jace, ajani]].concat());
+    let jace = place_pw(&mut s, 0, jace);
+    let ajani = place_pw(&mut s, 0, ajani);
+    for grant in grants {
+        s.force_permanent_on_battlefield(0, grant);
+    }
+    for walker in [jace, ajani] {
+        set_counters(&mut s, walker, CounterKind::Loyalty, 24);
+    }
+    let offered = |s: &Scenario, walker| {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::ActivateAbility {
+                    permanent,
+                    ability_index,
+                    ..
+                } if *permanent == walker => Some(*ability_index),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let all = (0..3 + grants.len()).collect::<Vec<_>>();
+    assert_eq!(offered(&s, jace), all);
+    assert_eq!(offered(&s, ajani), all);
+    for index in all.iter().copied() {
+        let mut branch = s.clone();
+        activate(&mut branch, jace, index);
+        settle(&mut branch);
+        assert!(offered(&branch, jace).is_empty(), "activated index {index}");
+        assert_eq!(offered(&branch, ajani), all, "activated index {index}");
+    }
+}
+
+#[test]
+fn pyromancer_loyalty_uses_the_stack_and_can_be_countered() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::counters_of,
+        play::{activate, cast_card, choose, choose_mode, offers_ability, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::PlayerId, permanent::CounterKind, player::ManaPayment,
+            stack_object::StackObject,
+        },
+    };
+
+    let jace = "The Theorist, Jace Beleren";
+    let ajani = "Ajani Resolute";
+    let way = "Way of the Pyromancer";
+    let counter = "Sublime Epiphany";
+    let mut s = five_color_unfunded_setup(&[jace, ajani, way, counter]);
+    let jace = place_pw(&mut s, 0, jace);
+    let ajani = place_pw(&mut s, 0, ajani);
+    s.force_permanent_on_battlefield(0, way);
+    let grant = printed_abilities(&s, jace);
+    let other_grant = printed_abilities(&s, ajani);
+
+    for (active, step) in [(0, StepKind::Upkeep), (1, StepKind::Main)] {
+        let mut branch = s.clone();
+        branch.advance_to_active_step(active, step);
+        if active == 1 {
+            branch.pass_priority();
+        }
+        assert_eq!(branch.action_space().player, Some(PlayerId(0)));
+        assert!(!offers_ability(&mut branch, jace, grant));
+    }
+
+    assert!(offers_ability(&mut s, jace, grant));
+    assert!(offers_ability(&mut s, ajani, other_grant));
+    activate(&mut s, jace, grant);
+    let [ability @ StackObject::ActivatedAbility(_)] = s.game().state.stack_objects.as_slice()
+    else {
+        panic!("the mana-producing loyalty ability uses the stack");
+    };
+    let target = ability.as_target();
+    let mana = |s: &Scenario| s.game().state.players[0].mana_pool.total();
+    assert_eq!(mana(&s), 0);
+    assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 4);
+    assert!(!offers_ability(&mut s, ajani, other_grant));
+
+    let mut resolved = s.clone();
+    settle(&mut resolved);
+    assert_eq!(mana(&resolved), 1);
+    assert!(offers_ability(&mut resolved, ajani, other_grant));
+
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let counter = force_new_card_in_hand(&mut s, 1, counter);
+    s.game_mut().mana_payment[1] = ManaPayment::Auto;
+    s.set_player_mana_pool(1, "4UU");
+    cast_card(&mut s, counter);
+    choose_mode(&mut s, 1);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    }
+    assert!(s.choose_target(target));
+    settle(&mut s);
+    assert_eq!(mana(&s), 0);
+    assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 4);
+    assert!(!offers_ability(&mut s, jace, grant));
+    assert!(!offers_ability(&mut s, jace, 0));
+    assert!(offers_ability(&mut s, ajani, other_grant));
 }
 
 /// Way of the Warlord's two target clauses are independent: the player is
