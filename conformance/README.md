@@ -1,40 +1,25 @@
 # Conformance fixtures
 
 Three active w17 receipts check rules-engine determinism and Academy replay parity.
-Each verifier owns one canonical file and updates it in place; prior receipts
-stay in git history rather than accumulating suffixed copies or new `-vN`
-directories.
+Each verifier owns one file. Git history holds earlier recordings.
 
 ## Re-recording after an intended change
 
-Inspect any failure first (replay drifted semantic cases or confirm the rules
-or catalog change explains the diff). Once the change is intended, re-record
-all three receipts in dependency order with one command:
+Replay the drifted cases. Once the rules or catalog change explains the
+differences, re-record all three receipts in place.
 
 ```bash
 ./scripts/record-conformance
 ```
 
-```text
-recorded 14 replay cases / 2810 commands and 15 Phase rows
-RUL5_PARITY_OK commands=174 checkpoints=175 viewers=1050 divergence=none object_ref=94@1 object_rejection=stale_object stale_address_rejection=stale_revision
-```
+The command builds the release extension, records the semantic kernel and
+authored match, then replays that match to record parity. On success, the
+last line starts with `RUL5_PARITY_OK`. Review the diff and explain why the
+digests moved in the commit or PR description.
 
-`./scripts/record-conformance` builds the release `_managym` extension, then
-runs the semantic-kernel recorder, the authored-match authority generator, and
-the parity writer in order. The parity verifier derives authority pins from the
-authority receipt rather than hardcoded constants and stores no source-file
-hashes, so re-recording requires no manual Python edits and behavior-neutral
-source edits leave the receipts unchanged:
-
-```console
-$ git status --short conformance/
- M conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0.json
- M conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0.json
- M conformance/semantic-kernel-w17-v6/evidence.json
-```
-
-Explain why digests moved in the commit or PR description.
+On a sync conflict, take either side of the active receipts, remove any
+suffixed copies or extra version directories, and run the recorder against
+the combined catalog. CI checks the corpus directories and their JSON files.
 
 ## Active receipts
 
@@ -71,16 +56,6 @@ Explain why digests moved in the commit or PR description.
   engine checkpoints through `conformance/authority_probe.py`. Run
   `uv run --extra dev python -m conformance.authored_match_parity verify` to
   check parity without rebuilding the extension.
-
-## In-place policy and sync conflicts
-
-- Never copy a corpus, append a suffixed receipt filename, or create a new
-  sibling version directory (such as `semantic-kernel-w17-v7/`).
-  `tests/infra/test_conformance_inventory.py` enforces the exact file set under
-  `conformance/` in CI.
-- On a merge or sync conflict in an active receipt, take either side, delete
-  any suffixed copies or extra version directories from the branch, run
-  `./scripts/record-conformance`, and commit the refreshed receipts.
 
 ## Frozen historical receipts and archive
 

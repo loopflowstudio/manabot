@@ -16,7 +16,7 @@ from starlette.testclient import WebSocketTestSession
 from conformance.authored_match_receipt import (
     AUTHORITY_RECEIPT_PATH,
     FIXED_TIME,
-    atomic_write_receipt,
+    write_receipt_bytes,
 )
 from conformance.authority_probe import ConformanceGameSession, semantic_event_payloads
 import managym
@@ -34,10 +34,6 @@ RECEIPT_PATH = (
     ROOT
     / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0.json"
 )
-
-
-def _json_bytes(value: object) -> bytes:
-    return (json.dumps(value, indent=2, sort_keys=True) + "\n").encode()
 
 
 def _canonical_bytes(value: object) -> bytes:
@@ -739,7 +735,8 @@ def build_receipt() -> dict[str, Any]:
 
 def write_receipt() -> dict[str, Any]:
     receipt = build_receipt()
-    atomic_write_receipt(RECEIPT_PATH, _json_bytes(receipt))
+    data = (json.dumps(receipt, indent=2, sort_keys=True) + "\n").encode()
+    write_receipt_bytes(RECEIPT_PATH, data)
     return receipt
 
 

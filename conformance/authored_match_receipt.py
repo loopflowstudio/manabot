@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from copy import deepcopy
-import json
 from pathlib import Path
 from random import Random
 from tempfile import TemporaryDirectory
@@ -99,12 +98,6 @@ class DeterministicServerOfferPolicy:
             prompt_family=context.action_space,
         )
         return int(offer["id"])
-
-
-def _json_bytes(value: object) -> bytes:
-    return (
-        json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
-    ).encode("utf-8")
 
 
 def _program_index() -> tuple[
@@ -447,24 +440,9 @@ def generate_authored_match_receipt() -> dict[str, Any]:
     }
 
 
-def atomic_write_receipt(path: Path, data: bytes) -> None:
-    temporary = path.with_suffix(".json.tmp")
-    temporary.write_bytes(data)
-    temporary.replace(path)
-
-
-def write_or_check_authored_match_receipt(*, check: bool) -> None:
-    path = AUTHORITY_RECEIPT_PATH
-    if not check:
-        atomic_write_receipt(path, _json_bytes(generate_authored_match_receipt()))
-        return
-    try:
-        checked = path.read_bytes()
-    except FileNotFoundError as error:
-        raise RuntimeError(
-            f"authored match receipt is missing at {path}; run `./scripts/record-conformance`"
-        ) from error
-    if checked != _json_bytes(generate_authored_match_receipt()):
-        raise RuntimeError(
-            "authored match receipt is stale; inspect the drift and run `./scripts/record-conformance`"
-        )
+def write_receipt_bytes(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=path.parent) as directory:
+        staged = Path(directory) / "receipt.tmp"
+        staged.write_bytes(data)
+        staged.replace(path)
