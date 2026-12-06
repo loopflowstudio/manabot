@@ -1101,13 +1101,7 @@ impl Game {
                     continue;
                 };
                 let key = origin.key(source);
-                if once
-                    && self
-                        .state
-                        .turn
-                        .ability_triggers_this_turn
-                        .contains_key(&key)
-                {
+                if self.once_each_turn_spent(key) {
                     continue;
                 }
                 let rule = ability.trigger_rule();
@@ -1246,12 +1240,7 @@ impl Game {
             };
             if once {
                 let key = ability.key(source);
-                if self
-                    .state
-                    .turn
-                    .ability_triggers_this_turn
-                    .contains_key(&key)
-                {
+                if self.once_each_turn_spent(key) {
                     continue;
                 }
                 self.spend_once_each_turn(key);
@@ -2206,12 +2195,7 @@ impl Game {
                 }
                 let (_, once) = self.match_trigger_wrappers(condition, event, object, caster)?;
                 let key = AbilityKey::printed(object, self.state[object].definition_id, index);
-                if (once
-                    && self
-                        .state
-                        .turn
-                        .ability_triggers_this_turn
-                        .contains_key(&key))
+                if self.once_each_turn_spent(key)
                     || intervening_if.as_ref().is_some_and(|condition| {
                         !self.check_intervening_if(condition, caster, object, None)
                     })
@@ -2310,13 +2294,7 @@ impl Game {
                         event,
                         GameEvent::CardMoved { object_id, .. } if *object_id == object
                     );
-                    if once
-                        && self
-                            .state
-                            .turn
-                            .ability_triggers_this_turn
-                            .contains_key(&key)
-                    {
+                    if self.once_each_turn_spent(key) {
                         continue;
                     }
                     let mut matched = false;
