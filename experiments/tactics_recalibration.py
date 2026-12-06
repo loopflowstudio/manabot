@@ -984,8 +984,30 @@ def summarize_shell_comparison(
             elif a_ok and not s_ok:
                 lost.append(a_pos.position)
             if a_pos.deals and s_pos.deals:
-                a_first = a_pos.deals[0].line[0].label if a_pos.deals[0].line else None
-                s_first = s_pos.deals[0].line[0].label if s_pos.deals[0].line else None
+                a_act = a_pos.deals[0].line[0] if a_pos.deals[0].line else None
+                s_act = s_pos.deals[0].line[0] if s_pos.deals[0].line else None
+                a_first = (
+                    (
+                        a_act.action_type,
+                        a_act.subjects,
+                        a_act.description,
+                        a_act.declared,
+                        a_act.mode,
+                    )
+                    if a_act is not None
+                    else None
+                )
+                s_first = (
+                    (
+                        s_act.action_type,
+                        s_act.subjects,
+                        s_act.description,
+                        s_act.declared,
+                        s_act.mode,
+                    )
+                    if s_act is not None
+                    else None
+                )
                 if a_first != s_first:
                     action_flips += 1
         a_rate = a_row.solve_rate or 0.0
