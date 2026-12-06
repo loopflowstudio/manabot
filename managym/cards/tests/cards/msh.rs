@@ -455,6 +455,24 @@ fn teamwork_is_not_offered_when_the_mana_creature_must_pay_the_mana() {
     );
 }
 
+/// Teamwork is offered when some mana creature can tap for the power while
+/// another still pays the spell's mana.
+#[test]
+fn teamwork_is_offered_when_one_of_two_mana_creatures_pays_the_mana() {
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+    s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    for _ in 0..2 {
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        crate::support::game::clear_summoning_sickness(&mut s, elves);
+    }
+    s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    hand_card(&mut s, "Go Nuts!", "");
+    assert!(
+        offers_teamwork(&s),
+        "Bear and one Elves tap for 3; the other Elves pays {{G}}"
+    );
+}
+
 fn gone(s: &Table, permanent: PermanentId) -> bool {
     s.game().state.permanents[permanent].is_none()
 }

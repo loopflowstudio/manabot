@@ -1201,21 +1201,31 @@ impl Game {
             .sum();
         let cost = self.unpriced_spell_cost_with(object, cast, extra)?;
         // CR 702.194a: the creatures tapped for teamwork no longer make
-        // mana, so the mana is checked on the board they leave.
+        // mana, so the mana is checked on every board a teamwork payment can
+        // leave.
         let teamwork = match cast
             .spell(&self.state[object])
             .teamwork()
             .filter(|_| cast.kicked)
         {
-            Some(power) => Some(self.teamwork_taps_fork(player, power)?),
+            Some(power) => {
+                let boards = self.teamwork_tap_boards(player, power);
+                if boards.is_empty() {
+                    return None;
+                }
+                Some(boards)
+            }
             None => None,
         };
-        let payer = teamwork.as_ref().unwrap_or(self);
         let payable = |announced| {
             let priced = self.price_spell_cost(player, object, cast, targets, announced);
-            payer
-                .can_pay_priced_spell(player, object, cast, &priced, life, extra)
-                .then_some(priced)
+            let paid = match &teamwork {
+                Some(boards) => boards.iter().any(|board| {
+                    board.can_pay_priced_spell(player, object, cast, &priced, life, extra)
+                }),
+                None => self.can_pay_priced_spell(player, object, cast, &priced, life, extra),
+            };
+            paid.then_some(priced)
         };
         let hybrid = cast.hybrid.unwrap_or_default();
         if cost.hybrid_options(0).is_none() {
@@ -1225,33 +1235,60 @@ impl Game {
         }
     }
 
-    /// The board after tapping the creatures that best leave mana to cast a
-    /// spell using teamwork for `power`: those without mana abilities first,
-    /// strongest first. `None` when the untapped creatures lack the power.
-    fn teamwork_taps_fork(&self, player: PlayerId, power: u8) -> Option<Game> {
-        let mut candidates: Vec<_> = self
+    /// The boards a teamwork payment of `power` can leave. Creatures without
+    /// mana abilities are tapped for free; the creatures that make mana are
+    /// tapped in each minimal combination that covers the rest, since which
+    /// ones stay untapped decides what the spell can still pay. Empty when
+    /// the untapped creatures lack the power.
+    fn teamwork_tap_boards(&self, player: PlayerId, power: u8) -> Vec<Game> {
+        const MAX_MANA_CREATURES: usize = 12;
+        let (mana, plain): (Vec<_>, Vec<_>) = self
             .untapped_creature_powers(player, None)
             .filter(|(_, power)| *power > 0)
-            .map(|(id, power)| {
-                let mana = self
-                    .characteristics(id)
+            .partition(|(id, _)| {
+                self.characteristics(*id)
                     .activated_abilities
                     .iter()
-                    .any(|ability| ability.is_mana_ability());
-                (mana, std::cmp::Reverse(power), id)
-            })
-            .collect();
-        candidates.sort_by_key(|(mana, power, _)| (*mana, *power));
-        let mut fork = self.clone();
+                    .any(|ability| ability.is_mana_ability())
+            });
+        let mut base = self.clone();
         let mut owed = i64::from(power);
-        for (_, std::cmp::Reverse(power), id) in candidates {
+        for (id, power) in plain {
             if owed <= 0 {
                 break;
             }
-            fork.state.tap(id);
-            owed -= power;
+            base.state.tap(id);
+            owed -= i64::from(power);
         }
-        (owed <= 0).then_some(fork)
+        if owed <= 0 {
+            return vec![base];
+        }
+        let mana = &mana[..mana.len().min(MAX_MANA_CREATURES)];
+        let covers = |mask: usize| {
+            mana.iter()
+                .enumerate()
+                .filter(|(i, _)| mask >> i & 1 == 1)
+                .map(|(_, (_, power))| i64::from(*power))
+                .sum::<i64>()
+        };
+        (1..1usize << mana.len())
+            .filter(|mask| {
+                let sum = covers(*mask);
+                sum >= owed
+                    && (0..mana.len())
+                        .filter(|i| mask >> i & 1 == 1)
+                        .all(|i| sum - i64::from(mana[i].1) < owed)
+            })
+            .map(|mask| {
+                let mut board = base.clone();
+                for (i, (id, _)) in mana.iter().enumerate() {
+                    if mask >> i & 1 == 1 {
+                        board.state.tap(*id);
+                    }
+                }
+                board
+            })
+            .collect()
     }
 
     fn can_pay_priced_spell(
