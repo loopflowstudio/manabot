@@ -124,7 +124,6 @@ impl Game {
             targets: Vec::new(),
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
-            target_shares: Vec::new(),
         });
         self.cost_components(player, &operation)
     }

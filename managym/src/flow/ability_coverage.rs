@@ -279,7 +279,7 @@ impl Game {
         ability: &ActivatedAbilityDefinition,
     ) -> Option<CoverageKey> {
         if let Some(grant) = ability.acquired {
-            return self.coverage_grant(grant);
+            return self.coverage_grant(grant.key);
         }
         let face = self.coverage_face(source)?;
         let printed = default_content_pack().definition(face)?;

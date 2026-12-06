@@ -321,7 +321,8 @@ fn dominion_bracelet_exiles_the_chosen_grantor_at_the_equipped_price() {
             .activated_abilities
             .iter()
             .position(|a| {
-                a.granted_by
+                a.acquired
+                    .and_then(|grant| grant.attachment)
                     .is_some_and(|g| g.grantor == bracelets[selected])
             })
             .unwrap();

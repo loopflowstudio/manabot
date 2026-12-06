@@ -705,6 +705,7 @@ _TORCH_FREE_IMPORTS = (
     "manabot.belief.deck_mixture",
     "manabot.belief.deck_data",
     "manabot.belief.deck_eval",
+    "manabot.belief.deck_stats",
     "manabot.belief.demo",
     "manabot.belief.hand_checkpoint",
     "manabot.belief.hand_prediction",
@@ -836,3 +837,69 @@ def test_no_string_matching_observation_capacity_or_git_rev_parse() -> None:
         if "rev-parse" in path.read_text():
             violations.append(f"{path.relative_to(REPO_ROOT)}: invokes git rev-parse")
     assert violations == []
+
+
+def test_active_training_configs_serialize_without_exclude_if() -> None:
+    """Active model/training fields serialize explicitly; exclude_if stays on wire allowlist."""
+    from manabot.infra.config import ModelConfig, ObservationConfig
+    from manabot.training.learning import DampedPolicyLearning, Kickstart, Learning
+    from manabot.training.loops.self_play import SelfPlay
+
+    active_configs = (
+        ModelConfig,
+        ObservationConfig,
+        DampedPolicyLearning,
+        Learning,
+        Kickstart,
+        SelfPlay,
+    )
+    violations: list[str] = []
+    for cls in active_configs:
+        for name, field in cls.model_fields.items():
+            if cls is SelfPlay and name == "world":
+                continue
+            if field.exclude_if is not None:
+                violations.append(f"{cls.__name__}.{name}")
+    assert violations == [], f"Active training fields must not use exclude_if: {violations}"
+
+    allowed_exclude_if = {
+        "AuthoredMatchup",
+        "BaselineReport",
+        "Counts",
+        "Deal",
+        "DecisionInput",
+        "DeckMatchup",
+        "EvaluationKey",
+        "EvaluationResult",
+        "GameAttempt",
+        "GameErrorPolicy",
+        "GameErrorState",
+        "GameInputs",
+        "LocalSearchConfig",  # Historical receipt and registration fields.
+        "MatchConfig",
+        "MatchRow",
+        "MonitorProtocol",
+        "MonitorResult",
+        "OpponentDeckHypothesizerMetadata",
+        "PlayerRegistration",
+        "RunSettings",
+        "SelfPlay",
+        "SelfPlayRecipe",
+        "SnapshotRecipe",
+        "StreamRootState",
+        "TrainingCoordinates",
+        "UniformDecks",
+    }
+    unexpected: list[str] = []
+    for path in sorted((REPO_ROOT / "manabot").rglob("*.py")):
+        tree = ast.parse(path.read_text(), str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef):
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.keyword) and sub.arg == "exclude_if":
+                        if node.name not in allowed_exclude_if:
+                            unexpected.append(
+                                f"{path.relative_to(REPO_ROOT)}:{node.lineno}: {node.name}"
+                            )
+                        break
+    assert unexpected == [], f"Unexpected exclude_if outside wire/identity allowlist: {unexpected}"
