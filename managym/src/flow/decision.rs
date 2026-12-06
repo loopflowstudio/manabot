@@ -1068,8 +1068,9 @@ pub enum Decision {
         spent: PaymentReceipt,
         completion: Box<SpendCompletion>,
     },
-    /// A mana ability's announced cost, before its output exists. `paid`
-    /// holds what has committed to that cost so far (its chosen taps).
+    /// A mana ability's announced cost, before its output exists.
+    /// `activation.chosen` holds what has committed to that cost so far
+    /// (its chosen taps and sacrifices).
     ManaUpfront {
         player: PlayerId,
         permanent: PermanentId,
