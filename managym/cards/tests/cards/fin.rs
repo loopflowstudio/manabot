@@ -9205,6 +9205,52 @@ fn serah_becomes_a_crystal_that_pumps_legends_with_two_other_legends() {
     assert_eq!(power_of(&s, vincent), 4);
 }
 
+/// "Checks at the moment it would trigger, and again as it resolves"
+/// (CR 603.4): once the condition fails in response, the stacked ability
+/// does nothing.
+#[test]
+fn fin_intervening_if_triggers_recheck_their_condition_on_resolution() {
+    // Exdeath: six permanent cards at the end step, one leaves in response.
+    let mut s = five_color_setup(&["Exdeath, Void Warlock"]);
+    let exdeath = s.force_permanent_on_battlefield(0, "Exdeath, Void Warlock");
+    let mut graveyard = Vec::new();
+    for name in ["Forest", "Mountain", "Island", "Plains", "Swamp", "Forest"] {
+        graveyard.push(plant_in_graveyard(&mut s, 0, name));
+    }
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "it triggered");
+    move_card(&mut s, graveyard[0], ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(name_of(&s, exdeath), "Exdeath, Void Warlock");
+
+    // Raise a Chocobo: four Birds at the beginning of the turn, one leaves.
+    let mut s = five_color_setup(&["Sidequest: Raise a Chocobo", "Sazh's Chocobo"]);
+    let quest = s.force_permanent_on_battlefield(0, "Sidequest: Raise a Chocobo");
+    let mut birds = Vec::new();
+    for _ in 0..4 {
+        birds.push(s.force_permanent_on_battlefield(0, "Sazh's Chocobo"));
+    }
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "it triggered");
+    let bird = card_of(&s, birds[0]);
+    move_card(&mut s, bird, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(name_of(&s, quest), "Sidequest: Raise a Chocobo");
+
+    // Serah: two other legendary creatures at the beginning of combat.
+    let mut s = five_color_setup(&["Serah Farron", "Vincent Valentine", "Exdeath, Void Warlock"]);
+    let serah = s.force_permanent_on_battlefield(0, "Serah Farron");
+    s.force_permanent_on_battlefield(0, "Vincent Valentine");
+    let exdeath = s.force_permanent_on_battlefield(0, "Exdeath, Void Warlock");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "it triggered");
+    let exdeath = card_of(&s, exdeath);
+    move_card(&mut s, exdeath, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(name_of(&s, serah), "Serah Farron");
+}
+
 fn ultimecia_end_step(graveyard_cards: usize) -> Scenario {
     let mut s = five_color_setup(&["Ultimecia, Time Sorceress"]);
     s.force_permanent_on_battlefield(0, "Ultimecia, Time Sorceress");
