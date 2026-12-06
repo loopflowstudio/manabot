@@ -707,14 +707,7 @@ release notes 1:1 and capture set-specific twists. `SETS` in
 `tests/rules/mechanic_rulings_ledger.rs` is the authoritative table of covered
 sets, source URLs, and ruling counts.
 [Mechanic rulings ledger](tests/fixtures/mechanic_rulings.jsonl) ·
-[Ledger guard](tests/rules/mechanic_rulings_ledger.rs) ·
-Release notes:
-[VOW](https://magic.wizards.com/en/news/feature/innistrad-crimson-vow-release-notes-2021-11-10) ·
-[FDN](https://magic.wizards.com/en/news/feature/foundations-release-notes) ·
-[TLA](https://magic.wizards.com/en/news/feature/avatar-the-last-airbender-release-notes) ·
-[FRA](https://magic.wizards.com/en/news/feature/reality-fracture-release-notes) ·
-[HOB](https://magic.wizards.com/en/news/feature/the-hobbit-release-notes) ·
-[FIN](https://magic.wizards.com/en/news/feature/final-fantasy-release-notes)
+[Ledger guard and release-note sources](tests/rules/mechanic_rulings_ledger.rs)
 
 Run the offline guard with `--no-capture` from the repository root to validate
 the ledger and print the per-`(set, mechanic)` sign-off rollup:
@@ -725,14 +718,11 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
 ```
 
 ```text
-set  mechanic                  total  tested  ignored  needs  out-of-scope
-fdn  damage-assignment-order       2       2        0      0             0
-...
+set  mechanic                  total  tested  ignored  needs out-of-scope
 vow  cleave                        4       4        0      0             0
+vow  daybound-nightbound          12      10        0      0             2
+...
 vow  soulbond                      8       0        0      8             0
-vow  transforming-dfc             11      10        0      0             1
-    PASS [   0.03s] managym::rules_tests rules::mechanic_rulings_ledger::mechanic_rulings_ledger_is_valid
-     Summary [   0.03s] 1 test run: 1 passed, 0 skipped
 ```
 
 In the rollup, `tested` counts active passing witnesses and `ignored` counts
@@ -748,17 +738,19 @@ strictly by `(set, mechanic, n)` with consecutive 1-based `n` within each
 `(set, mechanic)`.
 
 ```json
-{"set":"vow","mechanic":"cleave","n":1,"rule":"702.148a","status":"tested","test":"cards::vow::cleave_removes_each_bracketed_targeting_restriction","summary":"Casting a spell for its cleave cost removes the bracketed text while the spell is on the stack."}
-{"set":"fin","mechanic":"job-select","n":1,"rule":"702.182a","status":"needs","needs":["job-select"],"summary":"Job select triggers on entry to create a 1/1 colorless Hero token and attach the Equipment to it."}
-{"set":"vow","mechanic":"transforming-dfc","n":10,"rule":"903.4","status":"out-of-scope","reason":"commander","summary":"In Commander, a double-faced card's color identity combines mana symbols and color indicators from both faces."}
+{"set":"vow","mechanic":"cleave","n":1,"rule":"702.148a","status":"tested","test":"cards::vow::cleave_removes_each_bracketed_targeting_restriction","summary":"On the stack, cleaving a spell removes the rules text between square brackets."}
+{"set":"vow","mechanic":"daybound-nightbound","n":4,"rule":"732.2a","status":"out-of-scope","reason":"multiplayer","summary":"In Two-Headed Giant, day becomes night if nobody on the previous active team cast a spell."}
+{"set":"vow","mechanic":"soulbond","n":2,"rule":"702.95a","status":"needs","needs":["soulbond"],"summary":"Neither soulbond trigger chooses a target."}
 ```
 
 - **`tested`** — names `test` as `cards::<set>::<fn>` (`cards/tests/cards/<set>.rs`)
   exercising real cards of that set, or `rules::<mod>::<fn>`
   (`tests/rules/<mod>.rs`) for engine-general rules updates. The guard checks
   that the module and `#[test]` are unconditional. Expected outcomes come
-  strictly from the release notes and Comprehensive Rules. Fix small general
-  bugs inline; for a larger divergence, leave a faithful reproducing test
+  from the release notes and Comprehensive Rules. If the rules have changed
+  since publication, keep the row, describe the change and test the current
+  ruling. Fix small general bugs inline. For a larger divergence, leave a
+  faithful reproducing test
   marked `#[ignore = "MTG-<n>: <reason>"]` with a filed bug Task. Name tests
   using the set file's convention (card-then-behavior, without ledger ordinals
   or set prefixes) and add a line comment naming the witnessed rulings, such as

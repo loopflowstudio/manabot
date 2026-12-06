@@ -4,6 +4,37 @@ use crate::game::Scenario;
 use managym::state::game_object::{ObjectId, PermanentId};
 use managym_engine as managym;
 
+/// A slow land checks only lands already on the battlefield, even when
+/// Genesis Wave puts several slow lands onto the battlefield together.
+pub fn slow_lands_ignore_simultaneous_entrants(lands: [&str; 2]) {
+    use crate::{
+        game::{five_color_unfunded_setup, force_lands, move_to_hand, pin_top},
+        inspect::{permanent_of, tapped},
+        play::{cast_card, choose_mode, pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+
+    for existing in [1, 2] {
+        let mut s = five_color_unfunded_setup(&["Genesis Wave", lands[0], lands[1]]);
+        force_lands(&mut s, 0, "Mountain", existing);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2GGG");
+        let top = pin_top(&mut s, &lands);
+        let wave = move_to_hand(&mut s, "Genesis Wave");
+        cast_card(&mut s, wave);
+        choose_mode(&mut s, 2);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        for &card in &top {
+            select_card(&mut s, card);
+        }
+        settle(&mut s);
+        for card in top {
+            let id = permanent_of(&s, card).expect("selected land entered");
+            assert_eq!(tapped(&s, id), existing == 1);
+        }
+    }
+}
+
 /// Resolve Airbender Ascension's four-counter end-step trigger up to any entry choice.
 pub fn blink_with_ascension(s: &mut Scenario, target: PermanentId) {
     use managym::{
