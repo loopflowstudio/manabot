@@ -11377,14 +11377,20 @@ fn sandworm_lets_the_controller_search_even_when_the_land_survives() {
     assert!(s.game().state.permanents[mountain].is_some(), "survived");
 }
 
-/// Ether is a mana ability (CR 605.1a): it exiles itself as a cost without
-/// the stack, adds {U}, and the next instant or sorcery cast this turn is
-/// copied.
+/// Ether is a mana ability (CR 605.1a): it is offered at priority under
+/// `ManaFloats::Usable` even without a spend, exiles itself as a cost without
+/// using the stack, adds {U}, and copies the next instant or sorcery cast this
+/// turn.
 #[test]
 fn ether_exiles_itself_for_mana_and_copies_the_next_instant() {
     let mut s = five_color_setup(&["Ether", "Lightning Bolt"]);
     let ether = s.force_permanent_on_battlefield(0, "Ether");
     let ether_card = card_of(&s, ether);
+    s.game_mut().mana_floats[0] = ManaFloats::Usable;
+    assert!(
+        offers_ability(&mut s, ether, 0),
+        "Ether has side effects so Usable offers it even without a spend"
+    );
     s.set_player_mana_pool(0, "R");
     activate(&mut s, ether, 0);
     settle(&mut s);
@@ -11394,8 +11400,151 @@ fn ether_exiles_itself_for_mana_and_copies_the_next_instant() {
     let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     cast_card(&mut s, bolt);
     target_opponent(&mut s);
+    resolve_top(&mut s); // Ether's delayed trigger resolves and offers copy retargeting
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. })); // keep original target (opponent)
     resolve_everything(&mut s);
     assert_eq!(s.game().state.players[1].life, life - 6, "bolt and its copy");
+}
+
+/// Activating Ether's mana ability while paying a spell's mana cost creates the
+/// delayed trigger before the spell becomes cast (CR 601.2g-i), so that spell
+/// itself is copied.
+#[test]
+fn ether_activated_during_spell_casting_copies_that_very_spell() {
+    let mut s = five_color_unfunded_setup(&["Ether", "Opt"]);
+    let ether = s.force_permanent_on_battlefield(0, "Ether");
+    let ether_card = card_of(&s, ether);
+    let opt = force_new_card_in_hand(&mut s, 0, "Opt");
+    let hand_before = s.zone_size(0, ZoneType::Hand) - 1;
+    // Cast Opt ({U}) with an empty pool: Ether is the only blue source, so
+    // paying for Opt activates Ether during casting (CR 601.2g).
+    cast_card(&mut s, opt);
+    // Complete any mana payment prompt if offered, then resolve Opt and its copy.
+    while !matches!(
+        s.action_space().kind,
+        ActionSpaceKind::Priority | ActionSpaceKind::GameOver
+    ) {
+        s.step_action(0);
+    }
+    assert_eq!(zone_of(&s, ether_card), Some(ZoneType::Exile));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "Opt and Ether's delayed copy trigger are both on the stack"
+    );
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand_before + 2,
+        "Opt and its copy each drew a card"
+    );
+}
+
+/// Ether's delayed trigger ignores creatures, copies a targetless spell even
+/// when paid without Ether's mana, copies only the first instant/sorcery that
+/// turn, and expires at end of turn if unused.
+#[test]
+fn ether_copies_next_instant_or_sorcery_without_spending_its_mana_and_ignores_creatures() {
+    let mut s = five_color_setup(&["Ether", "Gray Ogre", "Opt", "Lightning Bolt"]);
+    s.game_mut().mana_floats[0] = ManaFloats::Usable;
+    let ether = s.force_permanent_on_battlefield(0, "Ether");
+    s.set_player_mana_pool(0, "");
+    activate(&mut s, ether, 0);
+    settle(&mut s);
+
+    // Spend Ether's {U} on a creature (Gray Ogre): creature spell does not consume the trigger.
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, ogre);
+    resolve_everything(&mut s);
+
+    // Cast targetless Opt paid with fresh {U} -> copied (draws 2).
+    let opt = force_new_card_in_hand(&mut s, 0, "Opt");
+    let hand_before = s.zone_size(0, ZoneType::Hand) - 1;
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, opt);
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand_before + 2,
+        "first instant after creature is copied"
+    );
+
+    // Second instant this turn (Lightning Bolt) is NOT copied.
+    let life = s.life(1);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.life(1), life - 3, "second instant is not copied");
+
+    // Unused delayed trigger expires at end of turn.
+    let mut s = five_color_setup(&["Ether", "Lightning Bolt"]);
+    s.game_mut().mana_floats[0] = ManaFloats::Usable;
+    let ether = s.force_permanent_on_battlefield(0, "Ether");
+    s.set_player_mana_pool(0, "");
+    activate(&mut s, ether, 0);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    let life = s.life(1);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.life(1), life - 3, "delayed trigger expired at end of turn");
+}
+
+/// Ether's copy is created on the stack (not cast, so cast triggers fire once)
+/// and lets you choose new targets for the copy.
+#[test]
+fn ether_copy_allows_retargeting_and_is_not_cast() {
+    let mut s = five_color_setup(&["Ether", "Lightning Bolt", "Vivi Ornitier", "Gray Ogre"]);
+    s.game_mut().mana_floats[0] = ManaFloats::Usable;
+    let ether = s.force_permanent_on_battlefield(0, "Ether");
+    let vivi = s.force_permanent_on_battlefield(0, "Vivi Ornitier"); // triggers on noncreature spell cast
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, ether, 0);
+    settle(&mut s);
+
+    let opp_life = s.life(1);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s); // original Bolt targets opponent
+    // Order Vivi's cast trigger and Ether's delayed copy trigger, then retarget copy to Gray Ogre.
+    while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    // Resolve until ChooseTarget (copy retargeting) or stack empties.
+    let mut retargeted = false;
+    for _ in 0..40 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                assert!(s.choose_target(Target::Permanent(ogre)));
+                retargeted = true;
+            }
+            ActionSpaceKind::Priority => {
+                if s.game().state.stack_objects.is_empty() {
+                    break;
+                }
+                s.pass_priority();
+            }
+            _ => s.step_action(0),
+        }
+    }
+    assert!(retargeted, "copy offered target choice");
+    assert!(s.game().state.permanents[ogre].is_none(), "retargeted copy killed ogre");
+    // Original Bolt dealt 3 to opponent, Vivi triggered once (not for copy) -> +1 counter & 1 damage to opponent.
+    assert_eq!(
+        counters_of(&s, vivi, CounterKind::PlusOnePlusOne),
+        1,
+        "copy was not cast so Vivi triggered only once"
+    );
+    assert_eq!(s.life(1), opp_life - 4, "3 from original Bolt + 1 from single Vivi trigger");
 }
 
 /// Torgal's entry counter count is evaluated as the Human enters the
