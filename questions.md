@@ -42,3 +42,5 @@
 18. **How do the attack tests isolate timing?** Use Wargling's printed buff for the Were-Worm's 11-to-12 case and hold the rest of the board fixed in the exact-12 control. Clear the sole qualifying Ogre's counters after the trigger reaches the stack so the Ogre can still witness team effects. Attack with Wargling and the Scrounger separately so the Scrounger's counters can't supply a new 4-power creature before Wargling resolves.
 
 19. **Which X creature gives an unambiguous Part in Friendship result?** Use Fblthp, Knows the Way. It survives being put onto the battlefield without paying X, so one land sends it to hand and two lands put it onto the battlefield. For Dancing, use Wildwood Scourge cast with X = 3 and count the four added counters before Scourge resolves.
+
+20. **How to isolate event history from presence on the battlefield?** Use real draws, with the permanent entering after draw one or draw two, and keep the distinct controller and opponent checks in their card witnesses. For the Queen, vary whether an actual Bolt was cast before arrival and inspect the stack before resolving a possible recruit. These are two-player witnesses.
