@@ -1,5 +1,7 @@
 """CUDA forward compilation gating, state/EMA isolation, and Dynamo recompile hygiene."""
 
+import logging
+import re
 from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
@@ -374,6 +376,60 @@ def test_compiled_inference_on_bucketed_rows_matches_eager() -> None:
     finally:
         torch.fx.experimental._config.use_duck_shape = prior
         torch._dynamo.reset()
+
+
+def test_grown_buckets_do_not_recompile_the_bucket_axes() -> None:
+    """Without duck sizing, a growing bucket never specializes against a model width."""
+    agent, space, match = _make_agent()
+    agent.eval()
+    collector = open_collector(
+        space,
+        match,
+        Reward(RewardConfig()),
+        num_envs=4,
+        execution_rows=4,
+        seed=31,
+        opponent_mode="self",
+        numerics=CollectionSession(device="cpu", seed=31, layout=layout(bucketed=True)),
+    )
+    try:
+        rollout = collect(collector, agent, num_steps=24)
+        selections = [
+            rollout.observations(np.arange(n)).observation
+            for n in (2, 5, 12, 40, 90, 96)
+        ]
+    finally:
+        close_collector(collector)
+
+    reasons: list[str] = []
+
+    class Capture(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            reasons.append(record.getMessage())
+
+    handler = Capture()
+    logger = logging.getLogger("torch._dynamo")
+    prior = torch.fx.experimental._config.use_duck_shape
+    torch._dynamo.reset()
+    torch._logging.set_logs(recompiles=True)
+    logger.addHandler(handler)
+    try:
+        torch_compile._configure_dynamic_shapes()
+        compiled = torch.compile(
+            type(agent)._forward_distribution_body, backend="eager", dynamic=True
+        )
+        for selection in selections:
+            obs = device_input(agent, selection, layout=layout(bucketed=True))
+            with torch.inference_mode():
+                compiled(agent, obs, None)
+    finally:
+        logger.removeHandler(handler)
+        torch._logging.set_logs()
+        torch.fx.experimental._config.use_duck_shape = prior
+        torch._dynamo.reset()
+
+    mismatches = [r for r in reasons if re.search(r"size mismatch at index [1-9]", r)]
+    assert not mismatches, mismatches
 
 
 def test_public_definitions_adds_each_named_row_once() -> None:

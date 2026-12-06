@@ -86,8 +86,10 @@ def _configure_dynamic_shapes() -> None:
     """Keep bucketed axes symbolic instead of aliasing them to model widths.
 
     Duck sizing equates every dimension of the same size, so a bucket of 8
-    facts specializes against an 8-wide feature axis and exhausts the recompile
-    limit as buckets grow. The flag is process-global: it also applies to every
+    facts specializes against an 8-wide feature axis and recompiles as buckets
+    grow. With it off, bucket axes stop recompiling; the `B=1` versus `B>=2`
+    split and optional-branch recompiles remain and still count toward the
+    recompile limit. The flag is process-global: it also applies to every
     compiled learner forward and backward.
     """
     import torch.fx.experimental._config as fx_config
