@@ -3170,6 +3170,10 @@ a zone change.
 
 A player who casts a spell, activates an ability, or takes a special action
 while holding priority keeps it and resets the pass count (CR 117.3c).
+A mana ability used during payment leaves the count alone until the enclosing
+action or resolution finishes. For example, after the active player passes,
+the count stays at one while the other player taps an Island or sacrifices a
+Treasure to cast an instant. It returns to zero when the cast completes.
 Placing waiting triggers on the stack keeps the holder and restarts the pass
 count, since earlier passes were over a smaller stack (CR 117.4, 117.5). The
 active player receives priority first in steps that grant priority and after a

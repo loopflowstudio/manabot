@@ -5061,6 +5061,8 @@ impl Game {
         self.resume_after_mana_production(player)
     }
 
+    /// An enclosing payment owns its completion. Only standalone mana
+    /// production finishes a priority action here.
     pub(super) fn resume_after_mana_production(
         &mut self,
         player: PlayerId,
@@ -5069,7 +5071,7 @@ impl Game {
             return self.advance_mana_upfront();
         }
         match self.paying() {
-            Some((_, payment, CostComponent::Mana { cost, help })) => {
+            Some((payer, payment, CostComponent::Mana { cost, help })) if payer == player => {
                 // A manual production prefix with exactly the units it needs
                 // has no spending choice, unless the payer can float more or
                 // use a non-mana way of paying.
