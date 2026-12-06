@@ -852,15 +852,11 @@ pub enum Condition {
         zone: Option<ZoneType>,
         owner: Option<Actor>,
     },
-    /// Resolution only: the frame's primary target is still a permanent and
-    /// matches [predicate] ("if that creature is an Ally").
+    /// Resolution only: the frame's primary permanent target matches the
+    /// predicate, using last known information if it has left the battlefield.
     TargetMatches(CardPredicate),
     /// Resolution only: every chosen target passed its legality check (CR 608.2b).
     AllTargetsLegal,
-    /// Resolution only: the frame's primary target was dealt damage this
-    /// turn, read from its last known information once it has left ("Exile
-    /// target creature. If it was dealt damage this turn, ...").
-    TargetDealtDamageThisTurn,
     /// Source question: the ability's source permanent is tapped ("if Katara
     /// is tapped").
     SourceTapped,
@@ -1175,11 +1171,9 @@ impl Condition {
             Self::TargetMatches(predicate)
             | Self::TargetCardExiled(predicate)
             | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
-            Self::AllTargetsLegal
-            | Self::TargetDealtDamageThisTurn
-            | Self::Moved
-            | Self::WonFlip
-            | Self::TargetControlledByYou => Needs::FRAME,
+            Self::AllTargetsLegal | Self::Moved | Self::WonFlip | Self::TargetControlledByYou => {
+                Needs::FRAME
+            }
             Self::AttachedToYours { attachment, host } => {
                 Needs::predicate(attachment).union(Needs::predicate(host))
             }
