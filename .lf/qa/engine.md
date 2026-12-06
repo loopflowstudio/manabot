@@ -31,6 +31,7 @@
 ## Card capture
 
 - Run `uv run python -m pytest tests/env/test_card_capture.py` on the rebuilt extension. The fixtures cover tokens that have not yet entered a zone and cards entering from the original sideboard.
+- For library shuffles and reordering, add `--lib -E 'test(renewing_a_revealed_library_card)'` to the debug command above. A revealed card that gets a new incarnation must record a Library-to-Library move so `CapturedCards` can validate the history.
 - For replay changes, stop a `ScalarCapture` record at an interrupted decision and compare `walk(record, capture_cards=True).cards()` with `captured_cards(env)` at the same decision.
 
 ## Viewer event redaction
