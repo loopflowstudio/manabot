@@ -277,12 +277,35 @@ class RolloutValues:
     by_depth: FloatArray  # [depth, worlds, actions], carrying finished results forward
     commands: NDArray[np.int64]
     terminal: NDArray[np.bool_]
+    truncated_decisions: int
 
 
 Evaluate = Callable[
     [managym.ObservationBatch], tuple[NDArray[np.floating], NDArray[np.floating]]
 ]
 FORWARD_ROWS = 1024
+
+
+def truncated_action_slots(
+    vector: managym.VectorEnv,
+    rows: Sequence[tuple[managym.ObservationBatch, int]],
+    active: Sequence[bool],
+    capacity: int,
+) -> list[int]:
+    """Read native offers only where the encoded row could have hit the cap."""
+    counts: dict[managym.ObservationBatch, list[int]] = {}
+    saturated = []
+    for (batch, row), live in zip(rows, active, strict=True):
+        if live and batch not in counts:
+            counts[batch] = batch.action_counts
+        saturated.append(live and counts[batch][row] == capacity)
+    if not any(saturated):
+        return []
+    return [
+        slot
+        for slot, frame in enumerate(vector.semantic_decision_frames_json(saturated))
+        if frame is not None and len(DecisionFrame.from_json(frame).offers) > capacity
+    ]
 
 
 def policy_probabilities(
@@ -445,6 +468,8 @@ def rollout_values(
             check()
 
     commands = np.zeros(len(choices), dtype=np.int64)
+    truncated_decisions = np.zeros(len(choices), dtype=np.int64)
+    action_cap = layout.limits.actions
     terminal = np.zeros(len(choices), dtype=np.bool_)
     values = np.zeros(len(choices), dtype=np.float64)
     by_depth = np.empty((depth, len(choices)), dtype=np.float64)
@@ -475,6 +500,17 @@ def rollout_values(
             actors = pool.vector.current_agent_indices()
             winners = pool.vector.winner_indices()
             slot_rows = pool.vector.observation_rows()
+            if action_overflow == "first-legal":
+                live = [
+                    active and not ended
+                    for active, ended in zip(
+                        pool.active, pool.outcomes["terminated"], strict=True
+                    )
+                ]
+                for slot in truncated_action_slots(
+                    pool.vector, slot_rows, live, action_cap
+                ):
+                    truncated_decisions[pool.indices[slot]] += 1
             for slot, (index, active) in enumerate(
                 zip(pool.indices, pool.active, strict=True)
             ):
@@ -537,6 +573,7 @@ def rollout_values(
                 by_depth[:, span].reshape(depth, *shape),
                 commands[span].reshape(shape),
                 terminal[span].reshape(shape),
+                int(truncated_decisions[span].sum()),
             )
         )
     return results
