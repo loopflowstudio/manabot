@@ -5369,6 +5369,26 @@ fn iroh_tea_master() -> CardDefinition {
     let text_box = "When Iroh enters, create a Food token.\nAt the beginning of combat on your turn, you may have target opponent gain control of target permanent you control. When you do, create a 1/1 white Ally creature token. Put a +1/+1 counter on that token for each permanent you own that your opponents control.";
     let yours = || TargetSpec::permanent_you_control(CardPredicate::default());
 
+    let create_ally = Effect::WhenYouDo {
+        x: None,
+        program: vec![
+            Effect::create_tokens("token.ally", 1),
+            Effect::put_counters(
+                ObjectSelector::CreatedThisWay,
+                CounterKind::PlusOnePlusOne,
+                ObjectSelector::each(ObjectClause {
+                    whose: Whose {
+                        controlled_by: Actor::Opponent,
+                        owned_by: Actor::You,
+                    },
+                    ..ObjectClause::permanent(CardPredicate::default())
+                })
+                .count(),
+            ),
+        ]
+        .into(),
+    };
+
     CardDefinition {
         key: "tla.iroh_tea_master",
         scryfall_id: "d1f5e10d-0a89-4129-9717-a921f20d3616",
@@ -5381,17 +5401,10 @@ fn iroh_tea_master() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             abilities: vec![
-                Ability::Triggered {
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
-                    intervening_if: None,
-                    program: vec![Effect::create_tokens("token.food", 1)].into(),
-                },
+                Ability::enters(vec![Effect::create_tokens("token.food", 1)]),
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                     intervening_if: None,
-                    // In a two-player game the target opponent is the opponent.
                     program: vec![
                         Effect::TargetClause {
                             requirement: TargetRequirement::one(TargetSpec::opponent()),
@@ -5399,37 +5412,21 @@ fn iroh_tea_master() -> CardDefinition {
                         },
                         Effect::TargetClause {
                             requirement: TargetRequirement::one(yours()),
-                            effects: vec![Effect::OptionalPayment {
-                                cost: PaymentCost::Mana(ManaCost::default()),
-                                if_paid: vec![
-                                    Effect::GainControl {
-                                        player: PlayerSelector::EachOpponent,
-                                        what: ObjectSelector::Target(yours()),
-                                        duration: EffectDuration::Indefinite,
-                                    },
-                                    Effect::WhenYouDo {
-                                        x: None,
-                                        program: vec![
-                                            Effect::create_tokens("token.ally", 1),
-                                            Effect::put_counters(
-                                                ObjectSelector::CreatedThisWay,
-                                                CounterKind::PlusOnePlusOne,
-                                                ObjectSelector::each(ObjectClause {
-                                                    whose: Whose {
-                                                        controlled_by: Actor::Opponent,
-                                                        owned_by: Actor::You,
-                                                    },
-                                                    ..ObjectClause::permanent(
-                                                        CardPredicate::default(),
-                                                    )
-                                                })
-                                                .count(),
-                                            ),
-                                        ]
-                                        .into(),
-                                    },
-                                ],
-                                if_declined: vec![],
+                            effects: vec![Effect::If {
+                                condition: Condition::AllTargetsLegal,
+                                then: vec![Effect::OptionalPayment {
+                                    cost: PaymentCost::Mana(ManaCost::default()),
+                                    if_paid: vec![
+                                        Effect::GainControl {
+                                            player: PlayerSelector::TargetClause(0),
+                                            what: ObjectSelector::Target(yours()),
+                                            duration: EffectDuration::Indefinite,
+                                        },
+                                        create_ally,
+                                    ],
+                                    if_declined: vec![],
+                                }],
+                                otherwise: vec![],
                             }],
                         },
                     ]
@@ -9167,15 +9164,7 @@ fn the_earth_king() -> CardDefinition {
                     ),
                     program: vec![Effect::search_library(
                         CardPredicate::basic_land(),
-                        ObjectSelector::each_you_control(CardPredicate {
-                            attacking: true,
-                            ..CardPredicate {
-                                card_type: Some(CardType::Creature),
-                                min_power: Some(4),
-                                ..Default::default()
-                            }
-                        })
-                        .count(),
+                        EffectValue::TriggeringAmount,
                         vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     )]
                     .into(),

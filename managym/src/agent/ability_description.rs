@@ -1118,6 +1118,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             condition => format!("not ({})", condition_text_in(triggering, condition)),
         },
         Condition::Kicked => "it was kicked".into(),
+        Condition::AllTargetsLegal => "all targets are still legal".into(),
         Condition::TargetMatches(predicate) => format!(
             "that target is a {}",
             predicate_description(predicate, "permanent")

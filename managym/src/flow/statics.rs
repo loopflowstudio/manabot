@@ -2469,6 +2469,9 @@ impl Game {
                 },
                 |frame| frame.kicked,
             ),
+            Condition::AllTargetsLegal => frame.is_some_and(|frame| {
+                !frame.targets.is_empty() && frame.targets.iter().all(|slot| slot.legal)
+            }),
             Condition::TargetMatches(predicate) => frame
                 .and_then(EffectFrame::primary_target)
                 .is_some_and(|target| match target {

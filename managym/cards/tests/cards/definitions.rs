@@ -947,6 +947,7 @@ impl TargetAudit {
                 "Target"
                     | "Targets"
                     | "AllTargets"
+                    | "AllTargetsLegal"
                     | "TargetAndSameName"
                     | "TargetPlayersZone"
                     | "TargetPlayer"
@@ -1101,6 +1102,16 @@ fn rejects_invalid_target_provenance() {
                 condition: Condition::TargetMatches(CardPredicate::creature()),
                 then: vec![damage(ObjectSelector::AllTargets)],
                 otherwise: vec![Effect::gain_life(EffectValue::TargetDivision)],
+            }],
+            vec![],
+            Placement::Spell,
+            "target read without a targeting clause",
+        ),
+        (
+            vec![Effect::If {
+                condition: Condition::AllTargetsLegal,
+                then: vec![Effect::gain_life(1)],
+                otherwise: vec![],
             }],
             vec![],
             Placement::Spell,

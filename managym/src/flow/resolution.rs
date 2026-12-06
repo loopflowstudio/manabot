@@ -1770,7 +1770,9 @@ impl Game {
         any_number: bool,
     ) -> Option<Decision> {
         self.remember_hand(owner);
-        self.emit(GameEvent::LibrarySearched { player: owner });
+        if player == owner {
+            self.emit(GameEvent::LibrarySearched { player });
+        }
         Some(Decision::SearchNamed {
             player,
             owner,
@@ -3690,12 +3692,7 @@ impl Game {
             }
             Effect::MayOnceEachTurn { effects } => {
                 let key = frame.ability_key?;
-                if self
-                    .state
-                    .turn
-                    .ability_triggers_this_turn
-                    .contains_key(&key)
-                {
+                if self.once_each_turn_spent(key) {
                     return None;
                 }
                 // An option that is itself a free cast is spent by casting.

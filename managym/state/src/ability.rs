@@ -864,6 +864,8 @@ pub enum Condition {
     /// Resolution only: the frame's primary permanent target matches the
     /// predicate, using last known information if it has left the battlefield.
     TargetMatches(CardPredicate),
+    /// Resolution only: every chosen target passed its legality check (CR 608.2b).
+    AllTargetsLegal,
     /// Source question: the ability's source permanent is tapped ("if Katara
     /// is tapped").
     SourceTapped,
@@ -1188,7 +1190,9 @@ impl Condition {
             Self::TargetMatches(predicate)
             | Self::TargetCardExiled(predicate)
             | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
-            Self::Moved | Self::WonFlip | Self::TargetControlledByYou => Needs::FRAME,
+            Self::AllTargetsLegal | Self::Moved | Self::WonFlip | Self::TargetControlledByYou => {
+                Needs::FRAME
+            }
             Self::AttachedToYours { attachment, host } => {
                 Needs::predicate(attachment).union(Needs::predicate(host))
             }
@@ -3234,8 +3238,9 @@ pub enum Effect {
         optional: bool,
     },
     /// "You may [effects]. Do this only once each turn." Offered only while
-    /// the exact source has not taken this ability's option this turn; only
-    /// accepting spends it (the ability itself triggers every time).
+    /// the exact source has not taken this ability's option this turn. Taking
+    /// it stops further triggers and makes this option unavailable to any
+    /// copies of the ability already on the stack.
     MayOnceEachTurn {
         effects: Vec<Effect>,
     },
