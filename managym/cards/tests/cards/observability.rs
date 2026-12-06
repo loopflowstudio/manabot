@@ -1917,6 +1917,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
         Condition::Kicked => "Condition::Kicked",
+        Condition::AllTargetsLegal => "Condition::AllTargetsLegal",
         Condition::TargetMatches(_) => "Condition::TargetMatches",
         Condition::OwnsMeldPair { .. } => "Condition::OwnsMeldPair",
         Condition::TargetDealtDamageThisTurn => "Condition::TargetDealtDamageThisTurn",
@@ -1999,6 +2000,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
+        Condition::AllTargetsLegal,
         Condition::TargetMatches(CardPredicate::creature()),
         Condition::OwnsMeldPair {
             partner: "Fang, Fearless l'Cie".into(),

@@ -855,6 +855,8 @@ pub enum Condition {
     /// Resolution only: the frame's primary target is still a permanent and
     /// matches [predicate] ("if that creature is an Ally").
     TargetMatches(CardPredicate),
+    /// Resolution only: every chosen target passed its legality check (CR 608.2b).
+    AllTargetsLegal,
     /// Resolution only: the frame's primary target was dealt damage this
     /// turn, read from its last known information once it has left ("Exile
     /// target creature. If it was dealt damage this turn, ...").
@@ -1173,7 +1175,8 @@ impl Condition {
             Self::TargetMatches(predicate)
             | Self::TargetCardExiled(predicate)
             | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
-            Self::TargetDealtDamageThisTurn
+            Self::AllTargetsLegal
+            | Self::TargetDealtDamageThisTurn
             | Self::Moved
             | Self::WonFlip
             | Self::TargetControlledByYou => Needs::FRAME,

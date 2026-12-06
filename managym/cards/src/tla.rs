@@ -5387,7 +5387,6 @@ fn iroh_tea_master() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                     intervening_if: None,
-                    // In a two-player game the target opponent is the opponent.
                     program: vec![
                         Effect::TargetClause {
                             requirement: TargetRequirement::one(TargetSpec::opponent()),
@@ -5395,37 +5394,41 @@ fn iroh_tea_master() -> CardDefinition {
                         },
                         Effect::TargetClause {
                             requirement: TargetRequirement::one(yours()),
-                            effects: vec![Effect::OptionalPayment {
-                                cost: PaymentCost::Mana(ManaCost::default()),
-                                if_paid: vec![
-                                    Effect::GainControl {
-                                        player: PlayerSelector::EachOpponent,
-                                        what: ObjectSelector::Target(yours()),
-                                        duration: EffectDuration::Indefinite,
-                                    },
-                                    Effect::WhenYouDo {
-                                        x: None,
-                                        program: vec![
-                                            Effect::create_tokens("token.ally", 1),
-                                            Effect::put_counters(
-                                                ObjectSelector::CreatedThisWay,
-                                                CounterKind::PlusOnePlusOne,
-                                                ObjectSelector::each(ObjectClause {
-                                                    whose: Whose {
-                                                        controlled_by: Actor::Opponent,
-                                                        owned_by: Actor::You,
-                                                    },
-                                                    ..ObjectClause::permanent(
-                                                        CardPredicate::default(),
-                                                    )
-                                                })
-                                                .count(),
-                                            ),
-                                        ]
-                                        .into(),
-                                    },
-                                ],
-                                if_declined: vec![],
+                            effects: vec![Effect::If {
+                                condition: Condition::AllTargetsLegal,
+                                then: vec![Effect::OptionalPayment {
+                                    cost: PaymentCost::Mana(ManaCost::default()),
+                                    if_paid: vec![
+                                        Effect::GainControl {
+                                            player: PlayerSelector::TargetClause(0),
+                                            what: ObjectSelector::Target(yours()),
+                                            duration: EffectDuration::Indefinite,
+                                        },
+                                        Effect::WhenYouDo {
+                                            x: None,
+                                            program: vec![
+                                                Effect::create_tokens("token.ally", 1),
+                                                Effect::put_counters(
+                                                    ObjectSelector::CreatedThisWay,
+                                                    CounterKind::PlusOnePlusOne,
+                                                    ObjectSelector::each(ObjectClause {
+                                                        whose: Whose {
+                                                            controlled_by: Actor::Opponent,
+                                                            owned_by: Actor::You,
+                                                        },
+                                                        ..ObjectClause::permanent(
+                                                            CardPredicate::default(),
+                                                        )
+                                                    })
+                                                    .count(),
+                                                ),
+                                            ]
+                                            .into(),
+                                        },
+                                    ],
+                                    if_declined: vec![],
+                                }],
+                                otherwise: vec![],
                             }],
                         },
                     ]
