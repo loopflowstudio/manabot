@@ -6812,6 +6812,43 @@ fn summon_bahamut_destroys_draws_then_burns_for_the_other_permanents_mana_value(
 }
 
 #[test]
+fn summon_bahamut_mega_flare_counts_a_transformed_permanents_front_face_value() {
+    let mut s = five_color_setup(&[
+        "Summon: Bahamut",
+        "Cecil, Dark Knight",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let saga = s.force_permanent_on_battlefield(0, "Summon: Bahamut");
+    let cecil = s.force_permanent_on_battlefield(0, "Cecil, Dark Knight");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    transform(&mut s, cecil);
+    reach_chapter(&mut s, saga, 4);
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.life(1),
+        20 - (1 + 3),
+        "Cecil's front face keeps 1 (CR 712.8e)"
+    );
+}
+
+#[test]
+fn summon_bahamut_mega_flare_still_burns_when_the_saga_is_destroyed_in_response() {
+    let mut s = five_color_setup(&["Summon: Bahamut", "Gray Ogre", "Lightning Bolt"]);
+    let saga = s.force_permanent_on_battlefield(0, "Summon: Bahamut");
+    let card = card_of(&s, saga);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    reach_chapter(&mut s, saga, 4);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.life(1),
+        20 - 3,
+        "the other permanents' value, not the Saga's 9"
+    );
+}
+
+#[test]
 fn dion_gives_knights_flying_on_your_turn_and_awakens_into_bahamut() {
     let mut s = five_color_setup(&[
         "Dion, Bahamut's Dominant",
@@ -7450,6 +7487,38 @@ fn card_collection_transforms_into_a_vehicle_with_eight_cards_in_the_graveyard()
     s.advance_to_active_step(0, StepKind::End);
     settle(&mut s);
     assert_eq!(name_of(&s, quest), "Magicked Card");
+}
+
+#[test]
+fn catch_a_fish_shows_the_opponent_the_card_only_when_it_is_taken() {
+    for take in [true, false] {
+        let mut s = five_color_setup(&["Sidequest: Catch a Fish", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Sidequest: Catch a Fish");
+        let card = pin_top(&mut s, &["Gray Ogre"])[0];
+        let definition = s.game().state[card].definition_id.0;
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        resolve_top(&mut s);
+        if take {
+            select_card(&mut s, card);
+        } else {
+            command(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        let seen = Observation::for_player(s.game(), PlayerId(1));
+        assert_eq!(
+            seen.opponent
+                .known_hand
+                .get(&definition)
+                .copied()
+                .unwrap_or(0),
+            u32::from(take),
+            "revealed only when taken"
+        );
+        assert!(
+            seen.opponent.known_library.is_empty(),
+            "the looked-at top card stays private"
+        );
+    }
 }
 
 #[test]
