@@ -347,3 +347,23 @@ fn take_up_the_shield_adds_counter_lifelink_and_indestructible() {
     assert!(chars.keywords.has(Keyword::Lifelink));
     assert!(chars.keywords.has(Keyword::Indestructible));
 }
+
+#[test]
+fn take_up_the_shield_fizzles_when_its_only_target_is_gone() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::card_of,
+        play::{cast, pay_rest, resolve_top},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Take Up the Shield", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Take Up the Shield");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    let object = card_of(&s, ogre);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.game().state.stack_objects.is_empty());
+}

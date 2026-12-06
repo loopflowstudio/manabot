@@ -3453,6 +3453,84 @@ fn super_intelligence_draws_for_the_enchanted_creatures_controller() {
     assert_eq!(hand(&s, 0), mine);
 }
 
+/// Once the other attacker leaves combat the target is "alone" again
+/// (CR 506.5), so the ability becomes legal mid-combat.
+#[test]
+fn crowd_of_true_believers_becomes_legal_when_the_other_attacker_leaves() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        play::{attack_with_group, pass_until},
+    };
+    let mut s = five_color_setup(&["Crowd of True Believers", "Gray Ogre", "Hill Giant"]);
+    let crowd = s.force_permanent_on_battlefield(0, "Crowd of True Believers");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    for id in [crowd, ogre, giant] {
+        ready_id(&mut s, id);
+    }
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[ogre, giant]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!crate::support::inspect::can_activate(&s, crowd));
+    let object = card_of(&s, giant);
+    move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(crate::support::inspect::can_activate(&s, crowd));
+}
+
+fn ready_id(s: &mut Table, id: PermanentId) {
+    s.game_mut().state.permanents[id]
+        .as_mut()
+        .unwrap()
+        .summoning_sick = false;
+}
+
+/// The Aura falls off with its creature, so a later upkeep draws nothing.
+#[test]
+fn super_intelligence_does_nothing_once_the_enchanted_creature_is_gone() {
+    use crate::support::game::{five_color_setup, move_card};
+    let mut s = five_color_setup(&["Super Intelligence", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::cast(&mut s, "Super Intelligence");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let object = card_of(&s, ogre);
+    move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Super Intelligence")
+        .is_empty());
+    let theirs = crate::support::inspect::hand(&s, 1).len();
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 1).len(), theirs);
+}
+
+/// Harnessing again is legal and leaves one ∞ trigger, not two (CR 701.64a).
+#[test]
+fn the_mind_stone_reharness_adds_no_second_infinity_trigger() {
+    use crate::support::play::{activate_named, spend_colorless};
+    let (mut s, stone, _) = mind_stone_board(true);
+    s.game_mut().state.permanents[stone]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_named(&mut s, "The Mind Stone", 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    s.advance_to_step(StepKind::End);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::ChooseTarget,
+        "one trigger only"
+    );
+}
+
 /// A second creature entering attacking before resolution makes the target
 /// illegal (CR 608.2b): the whole ability does nothing, life gain included.
 #[test]
