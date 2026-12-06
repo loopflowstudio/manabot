@@ -52,6 +52,13 @@ def printing(layout="normal", **kwargs) -> dict:
     return {"id": PRINTING_ID, "layout": layout, "set": "set", **kwargs}
 
 
+def install_catalog(monkeypatch: pytest.MonkeyPatch, rows: list[dict]) -> None:
+    monkeypatch.setattr(managym, "content_pool", lambda _: {"definitions": rows})
+    monkeypatch.setattr(
+        managym, "card_definitions_json", lambda: json.dumps([definition()] * len(rows))
+    )
+
+
 def test_compare_structured_fields_without_mana_or_color_order_artifacts() -> None:
     engine = check.engine_face(
         definition(
@@ -293,31 +300,28 @@ def test_bulk_cli_filters_a_union_by_key_and_set_and_reports_missing_printings(
         row("skip.third", index=2, scryfall_id="skipped"),
         row("set.fixture", index=3, fixture=True),
     ]
-    monkeypatch.setattr(managym, "content_pool", lambda _: {"definitions": rows})
+    install_catalog(monkeypatch, rows)
     monkeypatch.setattr(
-        managym, "card_definitions_json", lambda: json.dumps([definition()] * 4)
+        check, "fetch", lambda _: pytest.fail("bulk fetched a printing")
+    )
+    monkeypatch.setattr(
+        check.time, "sleep", lambda _: pytest.fail("bulk waited for rate limit")
     )
     path = tmp_path / "default-cards.jsonl.gz"
     with gzip.open(path, "wt") as source:
         for sf in ({"id": "skipped"}, printing(**face())):
             source.write(json.dumps(sf) + "\n")
-    assert (
-        check.main(
-            [
-                "--bulk",
-                str(path),
-                "--set",
-                "set",
-                "--key",
-                "other.second",
-                "--key",
-                "unknown",
-            ],
-            fetch_card=lambda _: pytest.fail("bulk fetched a printing"),
-            sleep=lambda _: pytest.fail("bulk waited for rate limit"),
-        )
-        == 1
-    )
+    args = [
+        "--bulk",
+        str(path),
+        "--set",
+        "set",
+        "--key",
+        "other.second",
+        "--key",
+        "unknown",
+    ]
+    assert check.main(args) == 1
     assert capsys.readouterr().out.splitlines() == [
         "unknown: no catalog printing",
         "other.second: printing missing is absent from bulk",
@@ -329,38 +333,27 @@ def test_live_cli_paces_between_requests_and_continues_after_fetch_failure(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
     rows = [row("set.a", scryfall_id="failed"), row("set.b", index=1)]
-    monkeypatch.setattr(managym, "content_pool", lambda _: {"definitions": rows})
-    monkeypatch.setattr(
-        managym, "card_definitions_json", lambda: json.dumps([definition()] * 2)
-    )
+    install_catalog(monkeypatch, rows)
     events = []
 
-    def get(identity: str) -> dict:
-        events.append(identity)
-        if identity == "failed":
+    def open_request(request, *, timeout):
+        events.append(request.full_url)
+        if request.full_url.endswith("/failed"):
             raise urllib.error.URLError("offline")
-        return printing(**face())
+        assert request.get_header("User-agent") == "manabot-research/0.1"
+        assert request.get_header("Accept") == "application/json"
+        assert timeout == 30
+        return BytesIO(json.dumps(printing(**face())).encode())
 
-    assert check.main([], fetch_card=get, sleep=events.append) == 1
-    assert events == ["failed", 0.1, PRINTING_ID]
+    monkeypatch.setattr(check.urllib.request, "urlopen", open_request)
+    monkeypatch.setattr(check.time, "sleep", events.append)
+    assert check.main([]) == 1
+    base = "https://api.scryfall.com/cards"
+    assert events == [f"{base}/failed", 0.1, f"{base}/{PRINTING_ID}"]
     assert capsys.readouterr().out.splitlines() == [
         "set.a: cannot fetch printing failed: <urlopen error offline>",
         "checked 2 definitions, 1 problems",
     ]
-
-
-def test_live_fetch_requests_exact_printing_with_scryfall_headers(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def open_request(request, *, timeout):
-        assert request.full_url == f"https://api.scryfall.com/cards/{PRINTING_ID}"
-        assert request.get_header("User-agent") == "manabot-research/0.1"
-        assert request.get_header("Accept") == "application/json"
-        assert timeout == 30
-        return BytesIO(json.dumps({"id": PRINTING_ID}).encode())
-
-    monkeypatch.setattr(check.urllib.request, "urlopen", open_request)
-    assert check.fetch(PRINTING_ID) == {"id": PRINTING_ID}
 
 
 def test_native_catalog_face_join_and_snapshot_agreement() -> None:

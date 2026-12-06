@@ -7,7 +7,6 @@ Usage: uv run python managym/cards/tests/cards/check_scryfall.py --help
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
 from dataclasses import dataclass
 import gzip
 import json
@@ -58,7 +57,12 @@ class CatalogEntry:
 def build_entries(
     rows: list[managym.PoolDefinition], definitions: list[dict]
 ) -> list[CatalogEntry]:
-    kinds = {row["card_def_id"]: row["kind"] for row in rows}
+    backs = {}
+    for row in rows:
+        if row["kind"] == "back_face":
+            index = row["card_def_id"]
+            back = definitions[index]
+            backs[index, back["name"]] = back
     entries = []
     for row in rows:
         if row["fixture"] or not row["scryfall_id"]:
@@ -67,11 +71,7 @@ def build_entries(
             continue
         index = row["card_def_id"]
         definition = definitions[index]
-        back = None
-        if definition.get("back_face") and kinds.get(index + 1) == "back_face":
-            candidate = definitions[index + 1]
-            if candidate["name"] == definition["back_face"]:
-                back = candidate
+        back = backs.get((index + 1, definition.get("back_face")))
         entries.append(CatalogEntry(row, definition, back))
     return sorted(entries, key=lambda entry: entry.label)
 
@@ -92,35 +92,30 @@ def printed_pt(printed: int | None, cda: dict | None) -> str | None:
 def engine_face(definition: dict) -> dict:
     pt = {}
     for static in definition.get("statics", ()):
-        continuous = static.get("Continuous", {}) if isinstance(static, dict) else {}
-        if continuous.get("characteristic_defining"):
-            for modification in continuous["modifications"]:
-                if isinstance(modification, dict) and "SetBasePt" in modification:
-                    pt.update(modification["SetBasePt"])
+        match static:
+            case {
+                "Continuous": {"characteristic_defining": True, "modifications": mods}
+            }:
+                for modification in mods:
+                    match modification:
+                        case {"SetBasePt": values}:
+                            pt.update(values)
     return {
         "name": definition["name"],
         "type_line": type_line(definition),
         "mana_cost": cost_symbols(definition.get("mana_cost")),
         "colors": colors(definition),
-        **{
-            field: printed_pt(definition.get(field), pt.get(field))
-            for field in ("power", "toughness")
-        },
+        "power": printed_pt(definition.get("power"), pt.get("power")),
+        "toughness": printed_pt(definition.get("toughness"), pt.get("toughness")),
         "loyalty": definition.get("loyalty"),
         "defense": definition.get("defense"),
     }
 
 
-def parse_type_line(line: str) -> tuple[bool, list[str], list[str]]:
-    front, _, subtypes = line.partition("—")
-    words = front.split()
-    token = words[:1] == ["Token"]
-    return token, words[1:] if token else words, subtypes.split()
-
-
 def normalize(field: str, value: object) -> object:
     if field == "type_line":
-        return parse_type_line(value or "")
+        front, _, subtypes = (value or "").partition("—")
+        return front.split(), subtypes.split()
     if field == "mana_cost":
         return sorted(PIPS.findall(value or ""))
     if field == "colors":
@@ -136,27 +131,20 @@ def compare_faces(engine: dict, scryfall: dict, label: str = "") -> list[str]:
     ]
 
 
-def token_name(face: dict, key: str | None) -> str:
-    return face["name"] if key in NAMED_TOKENS else f"{face['name']} Token"
-
-
-def token_problems(entry: CatalogEntry, card: dict, faces: list[dict]) -> list[str]:
-    engine = engine_face(entry.definition)
-    key = entry.row["key"]
-    if card["layout"] == "token":
-        return compare_faces(engine, {**card, "name": token_name(card, key)})
-
-    names = [token_name(face, key) for face in faces]
+def token_problems(engine: dict, faces: list[dict], key: str) -> list[str]:
+    if key not in NAMED_TOKENS:
+        faces = [face | {"name": f"{face['name']} Token"} for face in faces]
+    if len(faces) == 1:
+        return compare_faces(engine, faces[0])
     matches = [
-        compare_faces(engine, {**face, "name": name}, f"face {i}: ")
-        for i, (face, name) in enumerate(zip(faces, names, strict=True), 1)
-        if name == engine["name"]
+        compare_faces(engine, face, f"face {i}: ")
+        for i, face in enumerate(faces, 1)
+        if face["name"] == engine["name"]
     ]
-    return (
-        min(matches, key=len)
-        if matches
-        else [f"no token face named {engine['name']!r} in {names!r}"]
-    )
+    if matches:
+        return min(matches, key=len)
+    names = [face["name"] for face in faces]
+    return [f"no token face named {engine['name']!r} in {names!r}"]
 
 
 def inset_face(face: dict) -> dict:
@@ -206,43 +194,39 @@ def problems(entry: CatalogEntry, card: dict) -> list[str]:
     if layout == "prepare":
         inset = "prepared"
     elif layout == "adventure":
-        inset = (
-            "omen"
-            if "Omen" in parse_type_line(faces[1]["type_line"])[2]
-            else "adventure"
-        )
+        subtypes = faces[1]["type_line"].partition("—")[2].split()
+        inset = "omen" if "Omen" in subtypes else "adventure"
     for key in INSETS:
         if key != inset and definition.get(key) is not None:
             out.append(f"unexpected engine {key} inset for layout {layout!r}")
 
+    engine = engine_face(definition)
     if row["kind"] == "token":
-        return [*out, *token_problems(entry, card, faces)]
+        return out + token_problems(engine, faces or [card], row["key"])
     if not faces:
-        return [*out, *compare_faces(engine_face(definition), card)]
+        return out + compare_faces(engine, card)
 
     front, second = faces
-    if inset is not None:
+    if inset:
         # Adventure, Omen and Prepare put the main face's colors on the card.
-        front = {**front, "colors": card["colors"]}
-        out.extend(compare_faces(engine_face(definition), front, "front: "))
-        if definition.get(inset) is None:
-            out.append(f"missing engine {inset} inset {second['name']!r}")
-        else:
-            out.extend(
-                compare_faces(
-                    engine_face(definition[inset]), inset_face(second), f"{inset}: "
-                )
-            )
+        front = front | {"colors": card["colors"]}
+        second = inset_face(second)
+        second_definition = definition.get(inset)
     else:
-        out.extend(compare_faces(engine_face(definition), front, "front: "))
-        if entry.back_definition is not None:
-            out.extend(
-                compare_faces(engine_face(entry.back_definition), second, "back: ")
+        second_definition = entry.back_definition
+    out.extend(compare_faces(engine, front, "front: "))
+    if second_definition is not None:
+        out.extend(
+            compare_faces(
+                engine_face(second_definition), second, f"{inset or 'back'}: "
             )
-        elif back_name:
-            out.append(f"cannot pair engine back face {back_name!r}")
-        else:
-            out.append(f"missing engine back face {second['name']!r}")
+        )
+    elif inset:
+        out.append(f"missing engine {inset} inset {second['name']!r}")
+    elif back_name:
+        out.append(f"cannot pair engine back face {back_name!r}")
+    else:
+        out.append(f"missing engine back face {second['name']!r}")
     return out
 
 
@@ -267,12 +251,7 @@ def bulk_printings(path: Path, ids: set[str]) -> dict[str, dict]:
     return selected
 
 
-def main(
-    argv: list[str] | None = None,
-    *,
-    fetch_card: Callable[[str], dict] = fetch,
-    sleep: Callable[[float], None] = time.sleep,
-) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
         "--bulk", type=Path, help="local Scryfall Default Cards .jsonl.gz"
@@ -293,12 +272,11 @@ def main(
         print(f"{key}: no catalog printing")
         failures += 1
     if args.set or args.key:
-        keys, sets = set(args.key), set(args.set)
         entries = [
             entry
             for entry in entries
             if (key := entry.row["key"])
-            and (key in keys or key.partition(".")[0] in sets)
+            and (key in args.key or key.partition(".")[0] in args.set)
         ]
     if args.bulk and entries:
         try:
@@ -323,9 +301,9 @@ def main(
             )
         else:
             if i:
-                sleep(REQUEST_INTERVAL)
+                time.sleep(REQUEST_INTERVAL)
             try:
-                card = fetch_card(printing_id)
+                card = fetch(printing_id)
             except (OSError, ValueError) as error:
                 found = [f"cannot fetch printing {printing_id}: {error}"]
             else:

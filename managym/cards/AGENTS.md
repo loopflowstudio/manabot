@@ -47,13 +47,10 @@ with identity, `printed` and runtime object kind, plus a `DefinitionKind`
 and `fixture` flag recorded by `ContentPack` at registration. Read the
 catalog classification from those fields. Copy effects copy `printed`,
 which excludes identity and object kind.
-The cards crate's `tests/cards/scryfall.rs`
-checks id shape, uniqueness and token keys offline; `tests/cards/check_scryfall.py`
-checks face structure and printed fields (name, type line, mana cost, colors,
-P/T, loyalty, defense) for non-fixture cards, meld results and tokens with an id
-against exact Scryfall printings (paced live API or `--bulk` Default Cards
-`.jsonl.gz`), never in CI
-([Scryfall printing check](tests/cards/README.md#scryfall-printing-check)).
+The cards crate's `tests/cards/scryfall.rs` checks id shape, uniqueness and
+token keys offline. Run `tests/cards/check_scryfall.py` outside CI to compare
+face structure and printed fields against exact Scryfall printings.
+[Scryfall printing check](tests/cards/README.md#scryfall-printing-check)
 
 Set lookups combine each authored printing with the Scryfall reprints in
 `managym/cards/src/reprints.tsv`. Limited booster lookups read `boosters.tsv`.

@@ -425,9 +425,12 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             path.endswith(".rs")
             or path.startswith(("managym/state/", "managym/tests/support/"))
             or CURATED_EXAMPLE_INPUTS in changed_inputs[path]
-            or Path(path).is_relative_to(card_tests.CARD_ROOT)
+            or (
+                Path(path).is_relative_to(card_tests.CARD_ROOT)
+                and path not in PYTHON_CHECKS
+            )
             for path in changed_inputs
-            if path not in ALLOCATION_TARGET.inputs and path not in PYTHON_CHECKS
+            if path not in ALLOCATION_TARGET.inputs
         )
     ):
         cargo_metadata = Command(CARGO_CWD, card_tests.CARGO_METADATA_ARGS)
