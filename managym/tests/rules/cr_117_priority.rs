@@ -5,13 +5,9 @@ use managym::{
         turn::{PlayerControl, StepKind},
     },
     state::{
-        ability::{
-            Ability, Actor, CastFrom, CastWindow, Effect, ObjectSelector, PlayerControlDuration,
-            TargetSpec, TriggerCondition,
-        },
+        ability::{CastFrom, CastWindow, Effect, PlayerControlDuration},
         game_object::PlayerId,
         player::ManaPayment,
-        predicate::CardPredicate,
         stack_object::StackObject,
         target::Target,
         zone::ZoneType,
@@ -22,8 +18,8 @@ use crate::support::{
     game::*,
     inspect::{card_of, library_card, now, top_activation, top_spell, zone_of},
     play::{
-        activate, cast, cast_card, choose, choose_entry_value, choose_mode, pay_rest, resolve_top,
-        select_card, tap_for_mana,
+        activate, cast, cast_card, choose, choose_entry_value, choose_mode, fork_choosing,
+        pay_rest, resolve_top, select_card, tap_for_mana,
     },
 };
 
@@ -168,39 +164,26 @@ fn cr_117_5_cast_trigger_does_not_take_priority_from_the_caster() {
 
 #[test]
 fn cr_117_5_apnap_trigger_order_and_targets_keep_the_casters_priority() {
-    let mut s =
-        five_color_unfunded_setup(&["Opt", "Gray Ogre", "Hill Giant", "Monastery Swiftspear"]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let mut s = five_color_unfunded_setup(&["Opt", "Mayhem Devil", "Monastery Swiftspear"]);
+    let devils = [(); 2].map(|_| s.force_permanent_on_battlefield(0, "Mayhem Devil"));
     let swiftspear = s.force_permanent_on_battlefield(1, "Monastery Swiftspear");
-    let active_sources = [card_of(&s, ogre), card_of(&s, giant)];
-    let nonactive_source = card_of(&s, swiftspear);
-    for source in active_sources {
-        inject_ability(
-            &mut s,
-            source,
-            Ability::Triggered {
-                condition: TriggerCondition::casts(Actor::Opponent, CardPredicate::default()),
-                intervening_if: None,
-                program: vec![Effect::deal_damage(
-                    1,
-                    ObjectSelector::Target(TargetSpec::creature()),
-                )]
-                .into(),
-            },
-        );
-    }
+    let treasure = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(1))
+        .unwrap();
     let opt = force_new_card_in_hand(&mut s, 1, "Opt");
-    s.set_player_mana_pool(1, "U");
-    s.game_mut().mana_payment[1] = ManaPayment::Auto;
-
+    s.allow_priority_floats();
     s.pass_priority();
+
+    // Sacrificing Treasure triggers both Devils. Casting Opt triggers prowess.
     cast_card(&mut s, opt);
+    activate(&mut s, treasure, 0);
+    choose_mode(&mut s, 1); // Blue
     assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
     assert_eq!(s.action_space().actions.len(), 2);
     s.step_action(0);
-    for target in [Target::Permanent(giant), Target::Permanent(ogre)] {
+    for target in devils.map(Target::Permanent) {
         assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
         assert_eq!(s.action_space().player, Some(PlayerId(0)));
         assert_eq!(s.game().state.priority.holder, PlayerId(1));
@@ -217,12 +200,13 @@ fn cr_117_5_apnap_trigger_order_and_targets_keep_the_casters_priority() {
         [first.controller, second.controller, prowess.controller],
         [PlayerId(0), PlayerId(0), PlayerId(1)]
     );
+    let active_sources = devils.map(|devil| card_of(&s, devil));
     assert!(active_sources.contains(&first.source_object()));
     assert!(active_sources.contains(&second.source_object()));
     assert_ne!(first.source_object(), second.source_object());
-    assert_eq!(first.targets, [Target::Permanent(giant)]);
-    assert_eq!(second.targets, [Target::Permanent(ogre)]);
-    assert_eq!(prowess.source_object(), nonactive_source);
+    assert_eq!(first.targets, [Target::Permanent(devils[0])]);
+    assert_eq!(second.targets, [Target::Permanent(devils[1])]);
+    assert_eq!(prowess.source_object(), card_of(&s, swiftspear));
     assert_priority(&s, 1, 0);
 }
 
@@ -291,30 +275,27 @@ fn cr_117_3c_nonactive_mana_choice_restarts_the_pass_count() {
 
 #[test]
 fn cr_117_3c_mana_during_payment_leaves_passes_until_the_cast_commits() {
-    let mut root = five_color_unfunded_setup(&["Pop Quiz"]);
-    let quiz = force_new_card_in_hand(&mut root, 1, "Pop Quiz");
-    let island = root.force_permanent_on_battlefield(1, "Island");
-    let forest = root.force_permanent_on_battlefield(1, "Forest");
-    let mountain = root.force_permanent_on_battlefield(1, "Mountain");
-    root.game_mut().create_token("token.treasure", PlayerId(1));
-    let treasure = root.battlefield_permanents_named(1, "Treasure Token")[0];
-    root.allow_priority_floats();
-    root.pass_priority();
-    assert_priority(&root, 1, 1);
-    cast_card(&mut root, quiz);
+    let mut s = five_color_unfunded_setup(&["Think Twice"]);
+    let spell = force_new_card_in_hand(&mut s, 1, "Think Twice");
+    let island = s.force_permanent_on_battlefield(1, "Island");
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    let treasure = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(1))
+        .unwrap();
+    s.allow_priority_floats();
+    s.pass_priority();
+    assert_priority(&s, 1, 1);
+    cast_card(&mut s, spell);
 
-    for choice_mana in [false, true] {
-        let mut s = root.clone();
-        if choice_mana {
-            activate(&mut s, treasure, 0);
-            choose_mode(&mut s, 1); // Blue
-        } else {
-            choose(
-                &mut s,
-                |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == island),
-            );
-        }
+    let fixed = fork_choosing(
+        &s,
+        |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == island),
+    );
+    activate(&mut s, treasure, 0);
+    choose_mode(&mut s, 1); // Blue
 
+    for (source, mut s) in [("Island", fixed), ("Treasure", s)] {
         assert!(matches!(
             s.game().pending_choice,
             Some(PendingChoice::Pay {
@@ -323,16 +304,11 @@ fn cr_117_3c_mana_during_payment_leaves_passes_until_the_cast_commits() {
             })
         ));
         assert_eq!(s.game().state.priority.holder, PlayerId(1));
-        assert_eq!(
-            s.game().state.priority.consecutive_passes,
-            1,
-            "choice_mana={choice_mana}"
-        );
+        assert_eq!(s.game().state.priority.consecutive_passes, 1, "{source}");
 
         tap_for_mana(&mut s, forest);
-        tap_for_mana(&mut s, mountain);
         pay_rest(&mut s);
-        assert_eq!(top_spell(&s).object, now(&s, quiz));
+        assert_eq!(top_spell(&s).object, now(&s, spell));
         assert_priority(&s, 1, 0);
     }
 }
@@ -341,8 +317,10 @@ fn cr_117_3c_mana_during_payment_leaves_passes_until_the_cast_commits() {
 fn cr_117_3c_mana_ability_keeps_priority_through_its_sacrifice_trigger() {
     let mut s = five_color_unfunded_setup(&["Mayhem Devil"]);
     let devil = s.force_permanent_on_battlefield(0, "Mayhem Devil");
-    s.game_mut().create_token("token.treasure", PlayerId(1));
-    let treasure = s.battlefield_permanents_named(1, "Treasure Token")[0];
+    let treasure = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(1))
+        .unwrap();
     s.allow_priority_floats();
     s.pass_priority();
     assert_priority(&s, 1, 1);

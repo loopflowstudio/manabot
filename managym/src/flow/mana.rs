@@ -4944,10 +4944,8 @@ impl Game {
         player: PlayerId,
         permanent: PermanentId,
     ) -> Result<(), AgentError> {
-        let Some(start) = self.produce_fixed_tap(player, permanent) else {
-            return Ok(());
-        };
-        self.finish_mana_production(player, Some(start))
+        let start = self.produce_fixed_tap(player, permanent);
+        self.finish_mana_production(player, start)
     }
 
     /// An enclosing payment owns its completion. Only mana produced at
