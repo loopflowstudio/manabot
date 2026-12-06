@@ -3102,7 +3102,11 @@ fn the_mind_stone_harness_enables_end_step_blink() {
     let before = card_of(&s, ogre);
     s.advance_to_step(StepKind::End);
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
-    assert_eq!(offered_permanents(&s), vec![ogre], "not {stone:?} or a land");
+    assert_eq!(
+        offered_permanents(&s),
+        vec![ogre],
+        "not {stone:?} or a land"
+    );
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
@@ -3119,7 +3123,9 @@ fn the_mind_stone_loses_harnessed_when_blinked() {
     use managym::state::predicate::CardPredicate;
     let (mut s, stone, _) = mind_stone_board(true);
     let spell = move_to_hand(&mut s, "Unsummon");
-    let artifact = TargetSpec::permanent(CardPredicate::card_type(managym::state::card::CardType::Artifact));
+    let artifact = TargetSpec::permanent(CardPredicate::card_type(
+        managym::state::card::CardType::Artifact,
+    ));
     s.game_mut().state[spell].spell_effects = vec![
         Effect::exile(ObjectSelector::Target(artifact)),
         Effect::return_to_owner(ObjectSelector::Moved, false, None),
@@ -3177,8 +3183,13 @@ fn copy_of_harnessed_mind_stone_must_be_harnessed_separately() {
 
 /// Cast a Wakandan Royal Guard beside a second Guard and a Gray Ogre and aim
 /// its entry trigger at `pick`; returns the counters on the aimed permanent.
-fn royal_guard_counters(pick: impl Fn(PermanentId, PermanentId, PermanentId) -> PermanentId) -> u32 {
-    use crate::support::{game::five_color_setup, play::{cast, spend_colorless}};
+fn royal_guard_counters(
+    pick: impl Fn(PermanentId, PermanentId, PermanentId) -> PermanentId,
+) -> u32 {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, spend_colorless},
+    };
     let mut s = five_color_setup(&["Wakandan Royal Guard", "Gray Ogre"]);
     let other = s.force_permanent_on_battlefield(0, "Wakandan Royal Guard");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -3190,7 +3201,11 @@ fn royal_guard_counters(pick: impl Fn(PermanentId, PermanentId, PermanentId) -> 
     let aimed = pick(this, other, ogre);
     assert!(s.choose_target(Target::Permanent(aimed)));
     settle(&mut s);
-    counter_count(&s, aimed, managym::state::permanent::CounterKind::PlusOnePlusOne)
+    counter_count(
+        &s,
+        aimed,
+        managym::state::permanent::CounterKind::PlusOnePlusOne,
+    )
 }
 
 /// Another Hero gets two counters; the Guard itself (CR 400.7: "another")
@@ -3216,7 +3231,10 @@ fn crowd_of_true_believers_needs_an_attacker_that_is_alone() {
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
         for id in [crowd, ogre, giant] {
-            s.game_mut().state.permanents[id].as_mut().unwrap().summoning_sick = false;
+            s.game_mut().state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .summoning_sick = false;
         }
         pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
         if second_attacker {
@@ -3245,7 +3263,11 @@ fn super_intelligence_draws_for_the_enchanted_creatures_controller() {
     let (mine, theirs) = (hand(&s, 0), hand(&s, 1));
     s.advance_to_active_step(1, StepKind::Upkeep);
     settle(&mut s);
-    assert_eq!(hand(&s, 1), theirs + 1, "the opponent draws at their upkeep");
+    assert_eq!(
+        hand(&s, 1),
+        theirs + 1,
+        "the opponent draws at their upkeep"
+    );
     assert_eq!(hand(&s, 0), mine);
 }
 
@@ -3262,7 +3284,10 @@ fn crowd_of_true_believers_fizzles_when_another_creature_joins_the_attack() {
     let crowd = s.force_permanent_on_battlefield(0, "Crowd of True Believers");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     for id in [crowd, ogre] {
-        s.game_mut().state.permanents[id].as_mut().unwrap().summoning_sick = false;
+        s.game_mut().state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .summoning_sick = false;
     }
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with(&mut s, ogre);
@@ -3270,7 +3295,11 @@ fn crowd_of_true_believers_fizzles_when_another_creature_joins_the_attack() {
     activate(&mut s, crowd, 0);
     assert!(s.choose_target(Target::Permanent(ogre)));
     s.game_mut()
-        .create_token_attacking("token.soldier", PlayerId(0), AttackTarget::Player(PlayerId(1)))
+        .create_token_attacking(
+            "token.soldier",
+            PlayerId(0),
+            AttackTarget::Player(PlayerId(1)),
+        )
         .unwrap();
     let life = s.life(0);
     resolve_top(&mut s);
@@ -3293,7 +3322,9 @@ fn us_agent_attaches_the_sturdy_shield_it_creates() {
     let agent = s.battlefield_permanents_named(0, "U.S.Agent, John Walker")[0];
     let shield = s.battlefield_permanents_named(0, "Sturdy Shield");
     assert_eq!(shield.len(), 1);
-    assert!(crate::support::inspect::permanent(&s, shield[0]).attached_to.is_some());
+    assert!(crate::support::inspect::permanent(&s, shield[0])
+        .attached_to
+        .is_some());
     assert_eq!(pt(&s, agent), (4, 4));
 }
 
@@ -3352,17 +3383,27 @@ fn okoye_gives_first_strike_to_attacking_tokens_only() {
         inspect::keywords,
         play::{attack_with, enter_and_settle, pass_until},
     };
-    use managym::{flow::combat::AttackTarget, state::{card::Keyword, game_object::PlayerId}};
+    use managym::{
+        flow::combat::AttackTarget,
+        state::{card::Keyword, game_object::PlayerId},
+    };
     let mut s = five_color_setup(&["Okoye, Dora Milaje Leader", "Gray Ogre"]);
     enter_and_settle(&mut s, "Okoye, Dora Milaje Leader");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    s.game_mut().state.permanents[ogre].as_mut().unwrap().summoning_sick = false;
+    s.game_mut().state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .summoning_sick = false;
     let idle = s.battlefield_permanents_named(0, "Soldier Token");
     assert_eq!(idle.len(), 2);
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with(&mut s, ogre);
     s.game_mut()
-        .create_token_attacking("token.soldier_1_1_w", PlayerId(0), AttackTarget::Player(PlayerId(1)))
+        .create_token_attacking(
+            "token.soldier_1_1_w",
+            PlayerId(0),
+            AttackTarget::Player(PlayerId(1)),
+        )
         .unwrap();
     let all = s.battlefield_permanents_named(0, "Soldier Token");
     let attacking: Vec<_> = all.iter().filter(|id| !idle.contains(id)).collect();
@@ -3389,7 +3430,10 @@ fn the_coming_of_galactus_creates_galactus_on_chapter_four() {
 }
 
 fn ready(s: &mut Table, id: PermanentId) {
-    s.game_mut().state.permanents[id].as_mut().unwrap().summoning_sick = false;
+    s.game_mut().state.permanents[id]
+        .as_mut()
+        .unwrap()
+        .summoning_sick = false;
 }
 
 /// Luke Cage attacking alone gets +2/+0 and indestructible; with a second
@@ -3439,7 +3483,11 @@ fn machinesmith_automaton_grows_for_another_artifact_only() {
 fn madame_hydra_makes_a_villain_for_a_villain_spell_only() {
     use crate::support::{game::five_color_setup, play::cast};
     for villain in [true, false] {
-        let name = if villain { "Machinesmith Automaton" } else { "Gray Ogre" };
+        let name = if villain {
+            "Machinesmith Automaton"
+        } else {
+            "Gray Ogre"
+        };
         let mut s = five_color_setup(&["Madame Hydra", name]);
         s.force_permanent_on_battlefield(0, "Madame Hydra");
         cast(&mut s, name);
@@ -3504,7 +3552,9 @@ fn stolen_stark_tech_attaches_on_entry_and_indestructible_outlasts_it() {
     let equipment = s.battlefield_permanents_named(0, "Stolen Stark Tech")[0];
     assert_eq!(
         permanent(&s, equipment).attached_to,
-        Some(managym::state::game_object::AttachmentTarget::Permanent(permanent(&s, ogre).object))
+        Some(managym::state::game_object::AttachmentTarget::Permanent(
+            permanent(&s, ogre).object
+        ))
     );
     assert_eq!(pt(&s, ogre), (3, 2));
     assert!(keywords(&s, ogre).has(Keyword::Indestructible));
@@ -3528,7 +3578,9 @@ fn super_suit_attaches_on_entry_and_untaps() {
     let suit = s.battlefield_permanents_named(0, "Super Suit")[0];
     assert_eq!(
         permanent(&s, suit).attached_to,
-        Some(managym::state::game_object::AttachmentTarget::Permanent(permanent(&s, ogre).object))
+        Some(managym::state::game_object::AttachmentTarget::Permanent(
+            permanent(&s, ogre).object
+        ))
     );
     assert!(!tapped(&s, ogre));
     assert_eq!(pt(&s, ogre), (3, 4));
@@ -3636,7 +3688,11 @@ fn panther_pounce_investigates_when_the_creature_target_is_gone() {
 /// controller; Redwing's attack trigger is surveil 1 (token definition).
 #[test]
 fn falcon_winged_wonder_creates_a_legendary_flying_redwing() {
-    use crate::support::{game::five_color_setup, inspect::keywords, play::{cast, spend_colorless}};
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{cast, spend_colorless},
+    };
     let mut s = five_color_setup(&["Falcon, Winged Wonder"]);
     cast(&mut s, "Falcon, Winged Wonder");
     spend_colorless(&mut s);
@@ -3645,8 +3701,15 @@ fn falcon_winged_wonder_creates_a_legendary_flying_redwing() {
     let wings = s.battlefield_permanents_named(0, "Redwing");
     assert_eq!(wings.len(), 1);
     assert!(keywords(&s, wings[0]).has(managym::state::card::Keyword::Flying));
-    assert_eq!(crate::support::inspect::pt_modifications(&s, wings[0]), (0, 0));
-    assert_eq!(s.battlefield_permanents_named(0, "Falcon, Winged Wonder").len(), 1);
+    assert_eq!(
+        crate::support::inspect::pt_modifications(&s, wings[0]),
+        (0, 0)
+    );
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Falcon, Winged Wonder")
+            .len(),
+        1
+    );
     assert!(s.battlefield_permanents_named(1, "Redwing").is_empty());
 }
 
@@ -3654,7 +3717,10 @@ fn falcon_winged_wonder_creates_a_legendary_flying_redwing() {
 /// actions, an indestructible creature does too, a 5/5 survives as a 1/1.
 #[test]
 fn dark_deed_gives_minus_four_minus_four_until_end_of_turn() {
-    use crate::support::{game::five_color_setup, play::{cast, spend_colorless}};
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, spend_colorless},
+    };
     let mut s = five_color_setup(&["Dark Deed", "Gray Ogre", "Hill Giant"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     cast(&mut s, "Dark Deed");
@@ -3670,7 +3736,10 @@ fn dark_deed_gives_minus_four_minus_four_until_end_of_turn() {
 /// indestructible target still lets the surveil happen.
 #[test]
 fn hour_of_defeat_destroys_then_surveils() {
-    use crate::support::{game::five_color_setup, play::{cast, spend_colorless}};
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, spend_colorless},
+    };
     use managym::state::{game_object::Target, zone::ZoneType};
     let mut s = five_color_setup(&["Hour of Defeat", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -3689,7 +3758,10 @@ fn hour_of_defeat_destroys_then_surveils() {
 /// Arc Reactor enters tapped, taps for {C}{C}{C}, and has improvise.
 #[test]
 fn arc_reactor_enters_tapped_and_taps_for_three_colorless() {
-    use crate::support::{game::five_color_setup, play::{cast, spend_colorless}};
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, spend_colorless},
+    };
     let mut s = five_color_setup(&["Arc Reactor"]);
     cast(&mut s, "Arc Reactor");
     spend_colorless(&mut s);
@@ -3749,7 +3821,11 @@ fn declare_attack(names: &[&str], extra: &[&str], alone: bool) -> (Table, Vec<Pe
 fn agents_of_shield_pumps_only_a_lone_attacker() {
     for alone in [true, false] {
         let (s, ids) = declare_attack(&["Gray Ogre", "Agents of S.H.I.E.L.D."], &[], alone);
-        assert_eq!(pt(&s, ids[0]), if alone { (3, 3) } else { (2, 2) }, "alone={alone}");
+        assert_eq!(
+            pt(&s, ids[0]),
+            if alone { (3, 3) } else { (2, 2) },
+            "alone={alone}"
+        );
     }
 }
 
@@ -3792,7 +3868,10 @@ fn hydra_infiltration_drains_on_a_lone_attack() {
 /// Hero in Training always draws; it gains 2 only with another Hero.
 #[test]
 fn hero_in_training_gains_life_only_with_another_hero() {
-    use crate::support::{game::five_color_setup, play::{cast, spend_colorless}};
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, spend_colorless},
+    };
     for other in [false, true] {
         let mut s = five_color_setup(&["Hero in Training", "Agent of Atlas"]);
         if other {
@@ -3804,14 +3883,21 @@ fn hero_in_training_gains_life_only_with_another_hero() {
         resolve_top(&mut s);
         settle(&mut s);
         assert_eq!(s.life(0), if other { 22 } else { 20 }, "other={other}");
-        assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), hand + 1, "other={other}");
+        assert_eq!(
+            s.zone_size(0, managym::state::zone::ZoneType::Hand),
+            hand + 1,
+            "other={other}"
+        );
     }
 }
 
 /// Hire a Crew makes the Villain first, so the new token gets the +1/+0 too.
 #[test]
 fn hire_a_crew_pumps_the_token_it_just_made() {
-    use crate::support::{game::five_color_setup, play::{cast, spend_colorless}};
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, spend_colorless},
+    };
     let mut s = five_color_setup(&["Hire a Crew", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     cast(&mut s, "Hire a Crew");
@@ -3845,7 +3931,10 @@ fn agent_phil_coulson_counters_each_other_hero() {
 /// Agents of HYDRA leave a 2/1 Villain behind when they die.
 #[test]
 fn agents_of_hydra_leave_a_villain_when_they_die() {
-    use crate::support::{game::five_color_setup, play::{cast, spend_colorless}};
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, spend_colorless},
+    };
     let mut s = five_color_setup(&["Agents of HYDRA", "Dark Deed"]);
     let agents = s.force_permanent_on_battlefield(0, "Agents of HYDRA");
     cast(&mut s, "Dark Deed");
@@ -3853,14 +3942,19 @@ fn agents_of_hydra_leave_a_villain_when_they_die() {
     spend_colorless(&mut s);
     resolve_top(&mut s);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Agents of HYDRA").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Agents of HYDRA")
+        .is_empty());
     assert_eq!(s.battlefield_permanents_named(0, "Villain Token").len(), 1);
 }
 
 /// Agent of Atlas and Kree Commandos have prowess: a noncreature spell pumps.
 #[test]
 fn prowess_creatures_grow_for_a_noncreature_spell() {
-    use crate::support::{game::five_color_setup, play::{cast, spend_colorless}};
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, spend_colorless},
+    };
     let mut s = five_color_setup(&["Agent of Atlas", "Kree Commandos", "Dark Deed", "Gray Ogre"]);
     let atlas = s.force_permanent_on_battlefield(0, "Agent of Atlas");
     let kree = s.force_permanent_on_battlefield(0, "Kree Commandos");
@@ -3876,7 +3970,10 @@ fn prowess_creatures_grow_for_a_noncreature_spell() {
 /// Futurist Forge draws on entry, then can be sacrificed for two more.
 #[test]
 fn futurist_forge_draws_on_entry_and_when_sacrificed() {
-    use crate::support::{game::five_color_setup, play::{activate, cast, spend_colorless}};
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, cast, spend_colorless},
+    };
     use managym::state::zone::ZoneType::Hand;
     let mut s = five_color_setup(&["Futurist Forge"]);
     let hand = s.zone_size(0, Hand);
@@ -3890,7 +3987,9 @@ fn futurist_forge_draws_on_entry_and_when_sacrificed() {
     s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, forge, 0);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Futurist Forge").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Futurist Forge")
+        .is_empty());
     assert_eq!(s.zone_size(0, Hand), hand + 3);
 }
 
@@ -3907,7 +4006,9 @@ fn guerrilla_gorilla_destroys_noncreature_artifacts_and_enchantments() {
     assert!(s.choose_target(managym::state::game_object::Target::Permanent(staff)));
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Glider Staff").is_empty());
-    assert!(s.battlefield_permanents_named(0, "Guerrilla Gorilla").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Guerrilla Gorilla")
+        .is_empty());
 }
 
 /// Ghost has flash and can't be blocked, where an identical Ogre can be.
@@ -3931,9 +4032,10 @@ fn ghost_spectral_saboteur_has_flash_and_cannot_be_blocked() {
         attack_with(&mut s, attacker);
         pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
         let blockable = s.action_space().kind == ActionSpaceKind::DeclareBlocker
-            && has_action(&s, |a| {
-                matches!(a, Action::DeclareBlocker { attacker: Some(a), .. } if *a == attacker)
-            });
+            && has_action(
+                &s,
+                |a| matches!(a, Action::DeclareBlocker { attacker: Some(a), .. } if *a == attacker),
+            );
         assert_eq!(blockable, name == "Gray Ogre", "{name}");
     }
 }
@@ -3941,7 +4043,10 @@ fn ghost_spectral_saboteur_has_flash_and_cannot_be_blocked() {
 /// HYDRA Infiltration's entry trigger makes the target opponent discard two.
 #[test]
 fn hydra_infiltration_makes_the_opponent_discard_two_on_entry() {
-    use crate::support::{game::five_color_setup, play::{cast, spend_colorless}};
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, spend_colorless},
+    };
     use managym::state::zone::ZoneType::{Graveyard, Hand};
     let mut s = five_color_setup(&["HYDRA Infiltration", "Gray Ogre"]);
     for _ in 0..3 {
@@ -4048,4 +4153,88 @@ fn falcons_wing_harness_attaches_and_grants_flying_and_ward() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert_eq!(pt(&s, ogre), (2, 2));
     assert!(!keywords(&s, ogre).has(Keyword::Flying));
+}
+
+/// The Drone enters and makes a 1/1 white Soldier.
+#[test]
+fn shield_deployment_drone_makes_a_soldier() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_unfunded_setup(&["S.H.I.E.L.D. Deployment Drone"]);
+    enter_and_settle(&mut s, "S.H.I.E.L.D. Deployment Drone");
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 1);
+}
+
+/// {2}, {T}: Create a Treasure.
+#[test]
+fn stark_industries_executive_taps_for_a_treasure() {
+    use crate::support::play::{activate, spend_colorless};
+    let mut s = five_color_unfunded_setup(&["Stark Industries Executive"]);
+    let exec = s.force_permanent_on_battlefield(0, "Stark Industries Executive");
+    ready(&mut s, exec);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, exec, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, exec));
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Equipped creature gets +2/+2; the Daggers are indestructible.
+#[test]
+fn vibranium_energy_daggers_equip_pumps_two_two() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{activate, spend_colorless},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Vibranium Energy Daggers", "Gray Ogre"]);
+    let daggers = s.force_permanent_on_battlefield(0, "Vibranium Energy Daggers");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(keywords(&s, daggers).has(Keyword::Indestructible));
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, daggers, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(pt(&s, ogre), (4, 4));
+}
+
+/// Another Villain entering gives Yellowjacket +1/+0 and lifelink until end
+/// of turn; a non-Villain does not.
+#[test]
+fn yellowjacket_grows_and_gains_lifelink_for_another_villain() {
+    use crate::support::{game::pin_top, inspect::keywords, play::enter_and_settle};
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&[
+        "Yellowjacket, Heartless Marauder",
+        "Red Room Recruit",
+        "Gray Ogre",
+        "Island",
+    ]);
+    pin_top(&mut s, &["Island"]);
+    let jacket = s.force_permanent_on_battlefield(0, "Yellowjacket, Heartless Marauder");
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(pt(&s, jacket), (1, 2));
+    enter_and_settle(&mut s, "Red Room Recruit");
+    assert_eq!(pt(&s, jacket), (2, 2));
+    assert!(keywords(&s, jacket).has(Keyword::Lifelink));
+}
+
+/// Basic landcycling {2} from hand fetches a basic land.
+#[test]
+fn aim_scientists_basic_landcycling_fetches_a_basic_land() {
+    use crate::support::play::{activate_card, pass_until};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["A.I.M. Scientists", "Island"]);
+    let card = force_new_card_in_hand(&mut s, 0, "A.I.M. Scientists");
+    s.set_player_mana_pool(0, "2");
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    activate_card(&mut s, card, 0);
+    crate::support::play::spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
 }
