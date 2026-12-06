@@ -5549,6 +5549,43 @@ fn brynhildr_card_is_playable_during_turns_you_put_a_lore_counter() {
     assert!(!castable(&mut s, exiled));
 }
 
+/// An ordinary play grant carries no lore-counter gate: the flag the
+/// observation exposes is only for Saga grants that ask for it.
+#[test]
+fn an_ordinary_play_grant_does_not_ask_for_a_lore_counter() {
+    use managym::state::permission::{PlayDuration, PlayTerms};
+    let mut s = five_color_setup(&["Lightning Bolt", "Gray Ogre"]);
+    let instant = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let top = pin_top(&mut s, &["Lightning Bolt"])[0];
+    s.game_mut().state[instant].targeting = Vec::new();
+    s.game_mut().state[instant].spell_effects = vec![
+        Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
+        Effect::GrantPlay {
+            what: ObjectSelector::Moved,
+            until: PlayDuration::WhileInZone,
+            terms: Box::new(PlayTerms::default()),
+        },
+    ];
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, instant);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let top = now(&s, top);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "R");
+    assert!(castable(&mut s, top), "the grant opens the exiled card");
+    let observation = Observation::for_player(s.game(), PlayerId(1));
+    let permission = observation
+        .opponent_cards
+        .iter()
+        .find(|card| !card.cast_permissions.is_empty())
+        .expect("the granted card shows its permission")
+        .cast_permissions[0]
+        .clone();
+    assert!(!permission.put_lore_counter_on_source);
+}
+
 #[test]
 fn brynhildr_needs_your_own_counter_on_that_saga() {
     let mut s = five_color_setup(&["Summon: Brynhildr", "Lightning Bolt"]);
@@ -5816,6 +5853,28 @@ fn crystal_fragments_returns_as_alexander_and_prevents_damage_to_your_creatures(
         damage_marked(&s, later),
         3,
         "the shield ended with the turn"
+    );
+}
+
+/// "Creatures you control" asks Alexander's controller, not the damage source's:
+/// an opponent's Bolt at the opponent's own creature is not prevented.
+#[test]
+fn alexander_shield_belongs_to_its_controller_whoever_deals_the_damage() {
+    let mut s = five_color_setup(&["Crystal Fragments", "Gray Ogre", "Lightning Bolt"]);
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    awaken(&mut s, "Crystal Fragments", "WWWWWWW");
+    settle(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    pass_to_player(&mut s, 1);
+    s.set_player_mana_pool(1, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(
+        s.game().state.permanents[theirs].is_none(),
+        "the opponent's creature is not shielded by the opponent's own Bolt"
     );
 }
 

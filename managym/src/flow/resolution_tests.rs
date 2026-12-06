@@ -4184,6 +4184,60 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
 }
 
 #[test]
+fn partly_paid_counter_removal_cost_cannot_be_declined() {
+    use crate::flow::decision::{Decision, EffectFrame, SuspendedResolution};
+    use crate::flow::payment::{CostComponent, PaymentProgress};
+    let player = PlayerId(0);
+    let (mut game, _, _) = fixture(player);
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let ogre_object = game.permanent_object(ogre).unwrap();
+    game.state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::PlusOnePlusOne, 2);
+    game.state.suspended_decision = Some(SuspendedResolution {
+        frame: EffectFrame::new(player, Vec::new()),
+        decision: Decision::Payment(PaymentProgress::new(
+            player,
+            vec![CostComponent::RemoveCounters {
+                from: ObjectSelector::each_you_control(CardPredicate::creature()),
+                kind: Some(CounterKind::PlusOnePlusOne),
+                remaining: 2,
+                choosing_from: None,
+            }],
+            vec![Effect::gain_life(3)],
+            vec![],
+        )),
+    });
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    let declines = |game: &Game| {
+        game.action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|action| matches!(action, Action::Decline { .. }))
+    };
+    assert!(declines(&game), "nothing is paid yet");
+    checked_command(
+        &mut game,
+        Action::SelectCard {
+            player,
+            object: ogre_object,
+        },
+    );
+    assert_eq!(
+        game.state.permanents[ogre]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::PlusOnePlusOne),
+        1
+    );
+    assert!(!declines(&game), "one counter is gone; the payer is committed");
+}
+
+#[test]
 fn retained_batch_combat_defers_every_hit_until_all_replacements_are_chosen() {
     use crate::flow::combat::CombatState;
     use crate::state::{
