@@ -1,37 +1,37 @@
 {
   "tolerance": 0.1,
   "reference": {
-    "commit": "142f2748d6f382073d608b9b61bdb28c162f91f1",
-    "date": "2026-12-05",
-    "run": "https://github.com/loopflowstudio/manabot/actions/runs/47475400707",
+    "commit": "8337d4279dafff8ff4382aa66e1116493f13c38f",
+    "date": "2026-12-06",
+    "run": "https://github.com/loopflowstudio/manabot/actions/runs/47643278904",
     "runner": "GitHub-hosted ubuntu-24.04, Intel(R) Xeon(R) 6975P-C (4 vCPU), release",
-    "reason": "skip DeclareBlockers and CombatDamage when no attackers are declared (CR 508.8)"
+    "reason": "Record deferred mana spending on the head that also retains priority under CR 117.3c. Mana stays pooled through production, so spend offers can change the seeded decisions. Compared with the priority-only reference, all three Search-64 digests and the step digest change (115,786 to 115,326 decisions in 512 games). All paired timings pass at the unchanged 10% tolerance."
   },
   "bench_search": {
-    "worst_s": 1.6990588770000001,
-    "total_s": 71.979,
+    "worst_s": 2.0395909100000003,
+    "total_s": 85.107,
     "seeds": {
       "1": {
-        "worst_s": 1.6990588770000001,
-        "total_s": 31.325804769,
-        "digest": 16887867001761502607
+        "worst_s": 2.0395909100000003,
+        "total_s": 37.976464702499996,
+        "digest": 14961808819894569790
       },
       "2": {
-        "worst_s": 1.0152603055,
-        "total_s": 18.778958034499997,
-        "digest": 4762082723140902459
+        "worst_s": 1.7064950515000001,
+        "total_s": 23.279295701500004,
+        "digest": 7166459260172071542
       },
       "3": {
-        "worst_s": 1.1918568665,
-        "total_s": 21.8741086475,
-        "digest": 5016026495055840944
+        "worst_s": 1.410447566,
+        "total_s": 23.851556733500004,
+        "digest": 3123251953196826373
       }
     }
   },
   "bench_steps": {
-    "steps_per_s": 30176.28674456444,
-    "steps": 115897,
+    "steps_per_s": 26433.677089181274,
+    "steps": 115326,
     "games": 512,
-    "digest": 3012881727928954212
+    "digest": 11917411422967211440
   }
 }

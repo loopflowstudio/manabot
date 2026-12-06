@@ -110,7 +110,8 @@ impl Projection<'_> {
                 return Ok(());
             }
             EntryChoice::Parity(parity) => (EntryChoiceKind::Parity, program(parity)?),
-            EntryChoice::Number(_) => return Ok(()),
+            // Number is resolution-only; Objects links permanents in standing_edges.
+            EntryChoice::Number(_) | EntryChoice::Objects(_) => return Ok(()),
         };
         let mut terms = program(&kind)?;
         terms.extend(value);
@@ -318,8 +319,14 @@ impl Projection<'_> {
                     let (cause, player) = discard.cause_and_player();
                     source = match (discard, &frame.completion) {
                         (DiscardCause::Effect { source, .. }, _) => source,
-                        (DiscardCause::Cost(_), FrameCompletion::DiscardPayment(payment)) => {
+                        (DiscardCause::Cost(_), FrameCompletion::CostStep { payment, .. }) => {
                             self.game.payment_source_object(&payment.operation)
+                        }
+                        (DiscardCause::Cost(_), FrameCompletion::Paid { payment, .. }) => {
+                            self.game.payment_source_object(&payment.operation)
+                        }
+                        (DiscardCause::Cost(_), FrameCompletion::Activated { ability, .. }) => {
+                            Some(ability.source_object)
                         }
                         _ => source,
                     };

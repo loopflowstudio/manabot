@@ -1,4 +1,4 @@
-Read when the change touches the `semantic_conformance` CLI (`coverage`, `fuzz`, `replay`, `check`) or `managym/src/conformance*`.
+Read when the change touches `conformance/`, its record/verify scripts, the `semantic_conformance` CLI (`coverage`, `fuzz`, `replay`, `check`) or `managym/src/conformance*`.
 
 # Semantic conformance CLI
 
@@ -25,11 +25,11 @@ Read when the change touches the `semantic_conformance` CLI (`coverage`, `fuzz`,
   setup, and a paired `reference` receipt with counters must be refused.
 - A reused `--failure-dir` keeps receipts from earlier runs. Trust the report's
   `failures` list, not the directory listing.
-- `check --root conformance/semantic-kernel-w17-v6` reports all 14 cases as
-  drifted, on main as well: it compares against `evidence.json`, while
-  `tests/semantic_conformance_tests.rs` pins the current
-  `evidence-cant-block-static.json`. Use `cargo test --test
-  semantic_conformance_tests` (23 tests, about 10 s) for the frozen cases.
+- `check --root conformance/semantic-kernel-w17-v6` and
+  `cargo test --manifest-path managym/Cargo.toml --test semantic_conformance_tests`
+  both check `conformance/semantic-kernel-w17-v6/evidence.json`. After an
+  intended change, re-record all three canonical conformance receipts in place
+  with `./scripts/record-conformance` (never add suffixed copies).
 - To find out whether a `never_reached` row is a counting bug or a start gap,
   add a throwaway unit test to `flow/ability_coverage.rs` tests: `Game::new`,
   `step(0)` twice, `scenario_clear_hand`, `scenario_force_card_in_hand`,
@@ -37,3 +37,16 @@ Read when the change touches the `semantic_conformance` CLI (`coverage`, `fuzz`,
   `game.ability_coverage = Some(Box::default())`, cast, then print `counts`.
   Restore the file afterwards. Test decks need cards in the lib test pack;
   `Duress` works, `Raise Dead` does not.
+
+## Conformance receipts
+
+- `./scripts/record-conformance` on an unchanged tree must leave
+  `git status --short` empty (about 30 s warm; 4 min from a
+  `git clone . .runs/qa/clone`). `./scripts/verify-authored-match-parity` works
+  from any directory.
+- Break the three receipts (delete them; wrap them in conflict markers), run the
+  three checks in `conformance/README.md`, then confirm the recorder restores
+  them. SIGINT to its process group must leave no partial files.
+- A change to `scripts/verify_plan.py` or a helper it imports needs all of
+  `tests/infra/test_verify_plan.py`: its temporary checkouts copy named scripts
+  (`VERIFIER_SCRIPTS`).

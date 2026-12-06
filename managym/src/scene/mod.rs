@@ -47,7 +47,8 @@ use crate::{
             AttachmentTarget, Object, ObjectId, ObjectKind, ObjectLki, PlayerId, Target,
         },
         payment::{How, PaymentReceipt, Toward},
-        permanent::CounterKind,
+        permanent::{CounterKind, EntryChoice},
+        permission::LeaveStack,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -357,48 +358,6 @@ fn number(value: i32) -> Program {
     vec![(TokenKind::Integer as u16, value)]
 }
 
-fn target_amount(share: u8, division: i32) -> Option<i32> {
-    let amount = if share > 0 {
-        i32::from(share)
-    } else {
-        division
-    };
-    (amount > 0).then_some(amount)
-}
-
-/// The rules store whole-spell shares and per-clause divisions by target slot.
-#[derive(Clone, Copy, Default)]
-struct TargetAmounts<'a> {
-    shares: &'a [u8],
-    divisions: &'a [i32],
-}
-
-impl<'a> TargetAmounts<'a> {
-    fn divisions(divisions: &'a [i32]) -> Self {
-        Self {
-            shares: &[],
-            divisions,
-        }
-    }
-
-    fn stack(item: &'a StackObject) -> Self {
-        Self {
-            shares: match item {
-                StackObject::Spell(spell) => &spell.target_shares,
-                _ => &[],
-            },
-            divisions: item.target_divisions(),
-        }
-    }
-
-    fn get(self, slot: usize) -> Option<i32> {
-        target_amount(
-            self.shares.get(slot).copied().unwrap_or_default(),
-            self.divisions.get(slot).copied().unwrap_or_default(),
-        )
-    }
-}
-
 /// Insets use the field that introduces their text in the printed catalog.
 fn inset_word(profile: SpellProfile) -> Option<Word> {
     let field = match profile {
@@ -465,17 +424,20 @@ impl Projection<'_> {
         definition: CardDefId,
         profile: SpellProfile,
         effects: &[Effect],
-        exile_instead_of_graveyard: bool,
+        leave_stack: LeaveStack,
     ) -> Result<usize, SceneReadError> {
         let node = self.node(NodeData::Object(data), Some(definition), program(&effects)?);
         if let Some(word) = inset_word(profile) {
             self.nodes[node].programs.push(vec![word]);
         }
-        if exile_instead_of_graveyard {
-            self.nodes[node]
-                .programs
-                .push(replacements::exile_instead_of_graveyard()?);
-        }
+        let consequence = match leave_stack {
+            LeaveStack::Normal => None,
+            LeaveStack::ExileInsteadOfGraveyard => {
+                Some(replacements::exile_instead_of_graveyard()?)
+            }
+            route => Some(program(&route)?),
+        };
+        self.nodes[node].programs.extend(consequence);
         Ok(node)
     }
 
@@ -729,7 +691,7 @@ impl Projection<'_> {
                     card.definition_id,
                     s.profile,
                     &card.spell_effects_for_modes(&s.chosen_modes),
-                    s.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard,
+                    s.leave_stack,
                 )?
             }
             StackObject::TriggeredAbility(t) => self.node(
@@ -767,7 +729,7 @@ impl Projection<'_> {
             text,
             item.targets(),
             item.target_req_indices(),
-            TargetAmounts::stack(item),
+            item.target_divisions(),
         )
     }
 
@@ -786,6 +748,21 @@ impl Projection<'_> {
                         host,
                         (EdgeKind::Attached, None),
                     );
+                }
+                if let Some(EntryChoice::Objects(chosen)) = permanent.chosen.as_deref() {
+                    let source = self.cards[&permanent.object];
+                    let mut targets: Vec<_> = chosen
+                        .iter()
+                        .filter_map(|&object| {
+                            let id = game.state.permanent_of(object)?;
+                            let target = game.state.permanents[id].as_ref()?;
+                            Some((target.id, object))
+                        })
+                        .collect();
+                    targets.sort_unstable_by_key(|&(id, _)| id);
+                    for (_, object) in targets {
+                        self.object_edge(source, object, answer(AnswerLabel::Chosen));
+                    }
                 }
             }
         }
@@ -812,7 +789,19 @@ impl Projection<'_> {
                 (How::Beheld, _) => answer(AnswerLabel::Beheld),
                 _ => continue,
             };
-            self.object_edge(subject, paid.object, role);
+            // The receipt names the card in hand that was chosen. Once the
+            // discard has happened (CR 601.2h) the card is shown where it
+            // was put.
+            let object = match paid.how {
+                How::Discarded if !self.cards.contains_key(&paid.object) => self
+                    .game
+                    .state
+                    .zones
+                    .successor(paid.object)
+                    .unwrap_or(paid.object),
+                _ => paid.object,
+            };
+            self.object_edge(subject, object, role);
         }
     }
 
@@ -969,20 +958,18 @@ impl Projection<'_> {
         text: &Instructions<'_>,
         targets: &[Target],
         requirements: &[usize],
-        amounts: TargetAmounts<'_>,
+        divisions: &[i32],
     ) -> Result<(), SceneReadError> {
         for (slot, target) in targets.iter().enumerate() {
             let requirement = requirements.get(slot).copied().unwrap_or(0);
-            let edge = self.bind_target(
+            self.bind_target(
                 source,
                 text,
                 requirement,
                 *target,
                 answer(AnswerLabel::Target),
+                divisions.get(slot),
             )?;
-            if let Some(amount) = amounts.get(slot) {
-                edge.literal.extend(number(amount));
-            }
         }
         Ok(())
     }
@@ -994,10 +981,15 @@ impl Projection<'_> {
         requirement: usize,
         target: Target,
         role: Relation,
-    ) -> Result<&mut Edge, SceneReadError> {
+        division: Option<&i32>,
+    ) -> Result<(), SceneReadError> {
         let (span, operand) = text.binding(requirement, &self.nodes[source].programs[0])?;
         let target = self.target(target);
-        Ok(self.instruction_edge(source, (span.start, span.end), role, target, operand))
+        let edge = self.instruction_edge(source, (span.start, span.end), role, target, operand);
+        if let Some(&amount) = division.filter(|&&amount| amount > 0) {
+            edge.literal.extend(number(amount));
+        }
+        Ok(())
     }
 }
 

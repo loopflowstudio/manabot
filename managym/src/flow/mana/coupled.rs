@@ -1,7 +1,8 @@
 //! Exact payment transitions when an activation changes what another step reads.
 
 use super::*;
-use crate::flow::payment::TapPayment;
+use crate::flow::payment::{GraveyardExile, TapPayment};
+use crate::state::card::{Keyword, Keywords, StaticAbility};
 use crate::state::effect::Modification;
 use crate::state::payment::Toward;
 use std::borrow::Cow;
@@ -13,6 +14,9 @@ pub(super) struct CoupledPayment<'a> {
     ordered_taps: bool,
     pub(super) reservations: Vec<SourceReservation>,
     help: Help,
+    /// Graveyard cards the cost exiles after its mana that the mana
+    /// abilities must put there first (CR 601.2g-h).
+    graveyard: Option<GraveyardExile>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -29,8 +33,9 @@ impl HelpedCost {
     }
 }
 
-pub(super) enum PaymentCandidate {
-    Produce(PermanentId, ManaActivationKind),
+#[derive(Clone)]
+pub(super) enum PaymentCandidate<Production = (PermanentId, ManaActivationKind)> {
+    Produce(Production),
     /// A permanent selected for a tap or sacrifice cost.
     Chosen(PermanentId),
     HelpTap(PermanentId, TapPayment),
@@ -47,56 +52,15 @@ enum PaymentCoupling {
 }
 
 impl PaymentModel<'_> {
-    /// Only for independent taps. After the selected ability produces mana,
-    /// paying N pips can need at most N further taps of identical sources:
-    /// any tap that supplies no spent unit can be omitted. Keep every other
-    /// output profile, and reserve the chosen permanent's whole tap.
-    pub(super) fn independent_tap_payable(
-        &self,
-        source_index: usize,
-        ability_pos: usize,
-        pool: &Mana,
-        pending: &[Obligation],
-        mut pips: usize,
-    ) -> bool {
-        let source = &self.sources[source_index];
-        let ability = &source.abilities[ability_pos];
-        if pending.is_empty() {
-            return !ability.outputs.is_empty();
-        }
-        let others = self.sources.iter().filter(|other| {
-            if !other.untapped || other.permanent == source.permanent {
-                return false;
-            }
-            if !source.same_payment_profile(other) {
-                return true;
-            }
-            if pips == 0 {
-                return false;
-            }
-            pips -= 1;
-            true
-        });
-        let remainder = Self {
-            sources: Arc::new(others.cloned().collect()),
-            life: self.life,
-            coupled: None,
-            cache: None,
-        };
-        let mut obligations = ability.obligations();
-        obligations.extend_from_slice(pending);
-        remainder
-            .search(pool.clone(), obligations, SourcePolicy::All)
-            .is_some()
-    }
-
     /// The synchronous prefix uses only simple taps. It is safe when
     /// those taps cannot alter the board that prices or produces mana.
     pub(super) fn exact_tap_model(&self) -> Option<Self> {
-        if self.coupled.as_ref()?.ordered_taps {
+        let coupled = self.coupled.as_ref()?;
+        if coupled.ordered_taps || coupled.graveyard.is_some() {
             return None;
         }
         Some(Self {
+            scan: self.scan,
             coupled: None,
             cache: None,
             sources: self.sources.clone(),
@@ -112,20 +76,14 @@ impl PaymentModel<'_> {
         obligations: Vec<Obligation>,
     ) -> bool {
         if let Some(coupled) = &self.coupled {
-            return coupled
-                .plan(
-                    pool,
-                    obligations,
-                    SourcePolicy::All,
-                    Some(PaymentCandidate::Produce(
-                        permanent,
-                        ManaActivationKind::FixedTap,
-                    )),
-                )
-                .is_some();
+            return coupled.payable_after(
+                pool,
+                obligations,
+                PaymentCandidate::Produce((permanent, ManaActivationKind::FixedTap)),
+            );
         }
         pool.add(output);
-        self.payable_after_tap(permanent, pool, obligations)
+        self.payable(PaymentQuery::new(&pool, &obligations).reserving_tap(permanent))
     }
 }
 
@@ -133,15 +91,17 @@ fn coupling(
     profile: BoardArithmeticProfile,
     help: Help,
     loses_rules: bool,
+    reads_graveyard: bool,
     ability: &ManaActivation,
 ) -> PaymentCoupling {
     if profile.reads.mana
+        || reads_graveyard && ability.facts.sacrifices
         || profile.stateful_tap()
             && (ability.tap_source
                 || ability
                     .chosen
                     .as_ref()
-                    .is_some_and(|chosen| chosen.how == How::Tapped && chosen.remaining > 0))
+                    .is_some_and(|c| c.how == How::Tapped && c.remaining > 0))
         || profile.activation_mutates(ability.facts, help)
     {
         PaymentCoupling::Mutator
@@ -157,43 +117,94 @@ fn coupling(
 }
 
 impl<'a> CoupledPayment<'a> {
-    /// Count ordinary mana pips only when each tap consumes itself and
-    /// produces one of its current outputs.
-    pub(super) fn independent_tap_pips(&self, obligations: &[Obligation]) -> Option<usize> {
-        let game = self.game;
-        if game.state.suspended_decision.is_some()
-            || !game.state.effects.is_empty()
-            || game.functioning_command_objects(None).next().is_some()
+    /// Sacrificing a source may supply a missing graveyard card. The mana
+    /// profile alone cannot tell a card from a token or a redirected death.
+    /// Keep payment-local bindings distinct even if the board allows a swap.
+    pub(super) fn graveyard_source_reps(
+        &self,
+        sources: &[ManaSource],
+        include_simple_taps: bool,
+    ) -> Option<Vec<Option<usize>>> {
+        let graveyard = self.graveyard.as_ref()?;
+        self.game
+            .interchangeable_permanent_reps(sources.iter().map(|source| {
+                let candidate = source
+                    .abilities
+                    .iter()
+                    .any(|a| include_simple_taps || !a.automatic)
+                    && Some(source.object) != graveyard.source
+                    && Some(source.object) != graveyard.excluded
+                    && !self
+                        .reservations
+                        .iter()
+                        .any(|r| r.permanent == source.permanent);
+                candidate.then_some(source.permanent)
+            }))
+    }
+
+    /// The coupled search tries its pure finish first. Once delve has no
+    /// generic pip left, that finish is an ordinary mana payment if only
+    /// fixed sources remain and tapping them cannot change their output.
+    pub(super) fn fixed_delve_witness(
+        &self,
+        model: &PaymentModel<'_>,
+        pool: &Mana,
+        obligations: &[Obligation],
+        policy: SourcePolicy,
+    ) -> Option<Vec<PaymentStep>> {
+        let [Obligation::Helped(helped)] = obligations else {
+            return None;
+        };
+        if policy != SourcePolicy::All
+            || helped.permissions.help.delve.is_none()
+            || helped.cost.generic() != 0
+            || helped.permissions.help.convoke
+            || helped.life != 0
+            || self.ordered_taps
+            || self.graveyard.is_some()
+            || self.game.state.suspended_decision.is_some()
+            || self.game.is_game_over()
+            || model.sources.iter().any(|s| !s.abilities.is_empty())
         {
             return None;
         }
-        let pips = obligations.iter().try_fold(0, |total, owed| match owed {
-            Obligation::Pay {
-                cost,
+        if let Some(path) =
+            model.indexed_plan(pool, &[Obligation::mana(helped.cost.clone())], policy)
+        {
+            return path;
+        }
+        model.direct_witness(
+            pool.clone(),
+            &DirectPayment {
+                cost: &helped.cost,
                 taps: Taps::None,
-            } => Some(total + usize::from(cost.mana_value)),
-            _ => None,
-        })?;
-        // Inspect the copiable rules on both sides, including abilities currently
-        // unavailable. A tap could enable one that the payment model cannot see.
-        game.state
-            .permanents
-            .iter()
-            .flatten()
-            .all(|permanent| {
+                split: None,
+            },
+        )
+    }
+
+    /// Losing hexproof on tap cannot change a mana-only payment if no
+    /// mana ability reads the board. Check both seats, including inactive rules.
+    pub(super) fn taps_are_independent(&self, obligations: &[Obligation]) -> bool {
+        let game = self.game;
+        let hexproof = Keywords::of(&[Keyword::Hexproof]);
+        self.graveyard.is_none()
+            && obligations.iter().all(|owed| matches!(owed, Obligation::Pay { taps: Taps::None, .. }))
+            && game.state.suspended_decision.is_none()
+            && game.state.effects.is_empty()
+            && game.functioning_command_objects(None).next().is_none()
+            && game.state.permanents.iter().flatten().all(|permanent| {
                 let object = &game.state[permanent.object];
-                object.triggered_mana_abilities.is_empty()
-                    && object
-                        .statics
-                        .iter()
-                        .all(BoardArithmeticProfile::static_allows_independent_taps)
+                object.statics.iter().all(|ability| {
+                    matches!(ability, StaticAbility::KeywordGrant(grant) if grant.keywords == hexproof)
+                })
+                    && object.triggered_mana_abilities.is_empty()
                     && object.activated_abilities.iter().all(|ability| {
                         !ability.is_mana_ability()
                             || ability.is_simple_mana_tap()
                                 && !profile::ability_reads_board(ability)
                     })
             })
-            .then_some(pips)
     }
 
     pub(super) fn new(
@@ -202,6 +213,7 @@ impl<'a> CoupledPayment<'a> {
         profile: BoardArithmeticProfile,
         help: Help,
         sources: &[ManaSource],
+        graveyard: Option<GraveyardExile>,
     ) -> Option<Self> {
         // The resource filters can remove sources after this check. Keeping a
         // coupled classification is safe even when a reservation does so.
@@ -217,6 +229,7 @@ impl<'a> CoupledPayment<'a> {
                             .any(|decision| upfront_mutates(game, profile, help, decision))
                 });
         (ordered_taps
+            || graveyard.is_some()
             || help.delve.is_some() && profile.stateful_delve()
             || sources
                 .iter()
@@ -228,6 +241,7 @@ impl<'a> CoupledPayment<'a> {
             ordered_taps,
             reservations: Vec::new(),
             help,
+            graveyard,
         })
     }
 
@@ -287,18 +301,55 @@ impl<'a> CoupledPayment<'a> {
         })
     }
 
+    pub(super) fn payable(
+        &self,
+        pool: Mana,
+        obligations: Vec<Obligation>,
+        policy: SourcePolicy,
+    ) -> bool {
+        self.search(pool, obligations, policy, None, SearchMode::Feasibility)
+            .is_some()
+    }
+
+    pub(super) fn payable_after(
+        &self,
+        pool: Mana,
+        obligations: Vec<Obligation>,
+        candidate: PaymentCandidate,
+    ) -> bool {
+        self.search(
+            pool,
+            obligations,
+            SourcePolicy::All,
+            Some(candidate),
+            SearchMode::Feasibility,
+        )
+        .is_some()
+    }
+
     pub(super) fn plan(
+        &self,
+        pool: Mana,
+        obligations: Vec<Obligation>,
+        policy: SourcePolicy,
+        candidate: Option<PaymentCandidate>,
+    ) -> Option<Vec<PaymentStep>> {
+        self.search(pool, obligations, policy, candidate, SearchMode::Witness)
+    }
+
+    fn search(
         &self,
         pool: Mana,
         mut obligations: Vec<Obligation>,
         policy: SourcePolicy,
         candidate: Option<PaymentCandidate>,
+        mode: SearchMode,
     ) -> Option<Vec<PaymentStep>> {
         #[cfg(test)]
         {
             self.game.payment_cache.borrow_mut().coupled.searches += 1;
         }
-        let mut fork = self.game.clone();
+        let mut fork = fork_for_payment(self.game);
         fork.pending_choice = None;
         let native = self.game.native_mana_obligations(self.player);
         if obligations.starts_with(&native) {
@@ -338,6 +389,7 @@ impl<'a> CoupledPayment<'a> {
         let automatic_prefix = policy == SourcePolicy::AutomaticPrefix;
         let mut search = CoupledSearch {
             payment: self,
+            mode,
             policy: if automatic_prefix {
                 SourcePolicy::All
             } else {
@@ -352,12 +404,12 @@ impl<'a> CoupledPayment<'a> {
             let taps = fork.iter_battlefield_permanents(self.player).count();
             return (0..=taps).find_map(|budget| {
                 search.prefix_taps = Some(budget);
-                search.visit(fork.clone(), &obligations)
+                search.visit(fork_for_payment(&fork), &obligations, None)
             });
         }
         match candidate {
             Some(step) => search.after(fork, &obligations, step),
-            None => search.visit(fork, &obligations),
+            None => search.visit(fork, &obligations, None),
         }
     }
 }
@@ -381,6 +433,7 @@ fn upfront_mutates(
         return true;
     };
     let facts = ActivationFacts {
+        funded_tap_cost: activation.tap_cost.is_some() && activation.mana_cost.mana_value > 0,
         counters: activation.add_counters.is_some() || activation.remove_counters.is_some(),
         life: activation.life_cost > 0 || !activation.suffix.is_empty(),
         sacrifices: activation.sacrifice_source || activation.sacrifice.is_some(),
@@ -482,7 +535,39 @@ impl std::hash::Hash for CoupledMemoKey {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SearchMode {
+    Witness,
+    Feasibility,
+}
+
+/// A graveyard-shortfall witness can sacrifice a chain of mana sources.
+/// Retain each parent so its first output can consume the activation fork.
+#[derive(Clone, Copy)]
+struct ManaProducer<'a> {
+    before: &'a Game,
+    permanent: PermanentId,
+    ability: usize,
+}
+
+impl ManaProducer<'_> {
+    fn begin(self, player: PlayerId) -> Game {
+        let mut game = fork_for_payment(self.before);
+        game.begin_mana_activation(player, self.permanent, self.ability);
+        game
+    }
+
+    /// Re-enter the output choice reached directly by paying a zero mana fee.
+    fn output_choice(self, player: PlayerId) -> Option<Game> {
+        let mut game = self.begin(player);
+        let caller = game.state.suspended_decision_mut().take()?;
+        complete_upfront(&mut game, caller)?;
+        Some(game)
+    }
+}
+
 struct CoupledSearch<'a, 'game> {
+    mode: SearchMode,
     payment: &'a CoupledPayment<'game>,
     policy: SourcePolicy,
     /// Remaining exact taps before the initial fee. Its callers may use
@@ -513,6 +598,14 @@ impl SourceClassCache<'_, (), ()> {
 }
 
 impl CoupledSearch<'_, '_> {
+    /// Whether the cost's graveyard exiles, paid after its mana, can be.
+    fn graveyard_holds(&self, game: &Game) -> bool {
+        self.payment
+            .graveyard
+            .as_ref()
+            .is_none_or(|need| game.graveyard_holds(self.payment.player, need))
+    }
+
     fn after(
         &mut self,
         mut game: Game,
@@ -525,39 +618,14 @@ impl CoupledSearch<'_, '_> {
         let player = self.payment.player;
         let mut obligations = Cow::Borrowed(obligations);
         match candidate {
-            PaymentCandidate::Produce(permanent, ManaActivationKind::Activated(ability)) => {
+            PaymentCandidate::Produce((permanent, ManaActivationKind::Activated(ability))) => {
                 game.begin_mana_activation(player, permanent, ability);
             }
-            PaymentCandidate::Produce(permanent, ManaActivationKind::FixedTap) => {
+            PaymentCandidate::Produce((permanent, ManaActivationKind::FixedTap)) => {
                 game.produce_fixed_tap(player, permanent);
             }
             PaymentCandidate::Chosen(permanent) => {
-                if matches!(
-                    game.state.suspended_decision.as_ref().map(|s| &s.decision),
-                    Some(Decision::ManaUpfront {
-                        tap_remaining,
-                        sacrifice_remaining,
-                        ..
-                    }) if *tap_remaining > 0 || *sacrifice_remaining > 0
-                ) {
-                    game.apply_mana_cost_choice(permanent);
-                } else {
-                    // Only a native mana activation owes a chosen sacrifice,
-                    // and its decision records it.
-                    let Some(Obligation::Choose(ChosenObjects {
-                        how: How::Tapped,
-                        candidates,
-                        remaining,
-                    })) = obligations.to_mut().first_mut()
-                    else {
-                        return None;
-                    };
-                    if !candidates.contains(&permanent) {
-                        return None;
-                    }
-                    *remaining = remaining.checked_sub(1)?;
-                    game.tap_permanent(permanent, false);
-                }
+                game.apply_mana_cost_choice(permanent);
             }
             PaymentCandidate::HelpTap(permanent, payment) => {
                 let Some(Obligation::Helped(helped)) = obligations.to_mut().first_mut() else {
@@ -575,6 +643,7 @@ impl CoupledSearch<'_, '_> {
                     return None;
                 }
                 game.move_object(object, ZoneType::Exile);
+                helped.permissions = helped.permissions.after_cost_paid();
                 helped.pay_pip(Color::Generic);
             }
             PaymentCandidate::Mode(mode) => {
@@ -608,14 +677,19 @@ impl CoupledSearch<'_, '_> {
                             },
                         )?;
                     }
-                    search.visit(game, &obligations)
+                    search.visit(game, &obligations, None)
                 });
             }
         }
-        self.visit(game, &obligations)
+        self.visit(game, &obligations, None)
     }
 
-    fn visit(&mut self, mut game: Game, obligations: &[Obligation]) -> Option<Vec<PaymentStep>> {
+    fn visit(
+        &mut self,
+        mut game: Game,
+        obligations: &[Obligation],
+        producer: Option<&ManaProducer<'_>>,
+    ) -> Option<Vec<PaymentStep>> {
         if game.is_game_over() {
             return None;
         }
@@ -642,14 +716,18 @@ impl CoupledSearch<'_, '_> {
         {
             self.payment.game.payment_cache.borrow_mut().coupled.states += 1;
         }
-        let result = self.expand(game, obligations);
+        let result = self.expand(game, obligations, producer);
         if result.is_none() {
             self.failed.insert(key);
         }
         result
     }
 
-    fn source_model<'g>(&self, game: &'g Game) -> PaymentModel<'g> {
+    fn reserved_model<'a>(
+        &self,
+        game: &'a Game,
+        obligations: &[Obligation],
+    ) -> (PaymentModel<'a>, BoardArithmeticProfile) {
         #[cfg(test)]
         {
             self.payment
@@ -659,6 +737,8 @@ impl CoupledSearch<'_, '_> {
                 .coupled
                 .source_models += 1;
         }
+        #[cfg(feature = "benchmark")]
+        crate::benchmark_payments::coupled_source_model();
         let mut model = game.pure_payment_model(self.payment.player);
         model.cache = None;
         for &reservation in &self.payment.reservations {
@@ -666,10 +746,21 @@ impl CoupledSearch<'_, '_> {
         }
         game.reserve_mana_callers(&mut model);
         game.mark_help_taps(&mut model, self.payment.help);
-        model
+        let profile = game.with_layer_board(|board| board.arithmetic);
+        if matches!(obligations.first(), Some(Obligation::Helped(helped))
+            if !helped.permissions.stage.mana_abilities_open())
+        {
+            model.close_mana_abilities(profile);
+        }
+        (model, profile)
     }
 
-    fn expand(&mut self, mut game: Game, obligations: &[Obligation]) -> Option<Vec<PaymentStep>> {
+    fn expand(
+        &mut self,
+        mut game: Game,
+        obligations: &[Obligation],
+        producer: Option<&ManaProducer<'_>>,
+    ) -> Option<Vec<PaymentStep>> {
         let player = self.payment.player;
         let pool = game.pooled_mana(player);
         let mut fee_purpose: &[SpendingContext] = &[];
@@ -691,17 +782,26 @@ impl CoupledSearch<'_, '_> {
                     if self.policy == SourcePolicy::FixedOnly {
                         return None;
                     }
-                    return (0..choices.len()).find_map(|mode| {
-                        self.after(game.clone(), obligations, PaymentCandidate::Mode(mode))
-                            .map(|path| prepend(PaymentStep::Output(mode), path))
-                    });
+                    // A sacrifice may already have supplied the missing graveyard
+                    // card. Try meeting the unpaid colored pips before searching
+                    // another sacrifice. The other modes remain available on failure.
+                    let preferred = (self.mode == SearchMode::Feasibility
+                        && self.payment.graveyard.is_some())
+                    .then(|| preferred_mana_output(choices, &pool, obligations))
+                    .flatten();
+                    let count = choices.len();
+                    return self.mana_output(game, obligations, count, preferred, producer);
                 }
                 Decision::OrderReplacement {
                     candidates,
                     player: chooser,
                 } => {
                     let mut modes = (0..candidates.len()).map(|mode| {
-                        self.after(game.clone(), obligations, PaymentCandidate::Mode(mode))
+                        self.after(
+                            fork_for_payment(&game),
+                            obligations,
+                            PaymentCandidate::Mode(mode),
+                        )
                     });
                     return if *chooser == player {
                         modes.flatten().next()
@@ -728,14 +828,16 @@ impl CoupledSearch<'_, '_> {
                         )
                         .next();
                     if let Some(choice) = choice {
-                        let model = self.source_model(&game);
+                        let (model, _) = self.reserved_model(&game, obligations);
                         return self.choose_object(&game, obligations, &model, &choice);
                     }
                     if activation.mana_cost.mana_value == 0 || self.prefix_taps == Some(0) {
-                        return self.fund_upfront(game, obligations);
+                        return self.fund_upfront(game, obligations, producer);
                     }
                     if pool.can_pay(&activation.mana_cost) {
-                        if let Some(path) = self.fund_upfront(game.clone(), obligations) {
+                        if let Some(path) =
+                            self.fund_upfront(fork_for_payment(&game), obligations, producer)
+                        {
                             return Some(path);
                         }
                     }
@@ -746,10 +848,9 @@ impl CoupledSearch<'_, '_> {
         }
         let funding = !fee_purpose.is_empty();
         if !funding && obligations.is_empty() {
-            return Some(Vec::new());
+            return self.graveyard_holds(&game).then(Vec::new);
         }
-        let model = self.source_model(&game);
-        let profile = game.with_layer_board(|board| board.arithmetic);
+        let (model, profile) = self.reserved_model(&game, obligations);
         let loses_rules = model
             .sources
             .iter()
@@ -762,7 +863,15 @@ impl CoupledSearch<'_, '_> {
                 let abilities: Vec<_> = source
                     .abilities
                     .iter()
-                    .map(|a| coupling(profile, self.payment.help, loses_rules, a))
+                    .map(|a| {
+                        coupling(
+                            profile,
+                            self.payment.help,
+                            loses_rules,
+                            self.payment.graveyard.is_some(),
+                            a,
+                        )
+                    })
                     .collect();
                 let fixed = if profile.stateful_tap() {
                     PaymentCoupling::Mutator
@@ -822,11 +931,21 @@ impl CoupledSearch<'_, '_> {
             }
             for (_, kind) in steps {
                 self.prefix_taps = prefix_taps.map(|budget| budget - 1);
-                let path = self.after(
-                    game.clone(),
-                    obligations,
-                    PaymentCandidate::Produce(source.permanent, kind),
-                );
+                let path = match kind {
+                    ManaActivationKind::Activated(ability) if self.payment.graveyard.is_some() => {
+                        let producer = ManaProducer {
+                            before: &game,
+                            permanent: source.permanent,
+                            ability,
+                        };
+                        self.visit(producer.begin(player), obligations, Some(&producer))
+                    }
+                    _ => self.after(
+                        fork_for_payment(&game),
+                        obligations,
+                        PaymentCandidate::Produce((source.permanent, kind)),
+                    ),
+                };
                 self.prefix_taps = prefix_taps;
                 if let Some(path) = path {
                     return Some(prepend(kind.step(source.permanent), path));
@@ -850,20 +969,45 @@ impl CoupledSearch<'_, '_> {
                     return None;
                 }
                 self.spend(game, cost.clone(), &mut |search, game| {
-                    search.visit(game, tail)
+                    search.visit(game, tail, None)
                 })
                 .map(|path| prepend(PaymentStep::Spend, path))
             }
             Obligation::Pay { .. } => unreachable!("native search receives unsplit help"),
-            Obligation::Choose(choice) if choice.remaining == 0 => self.visit(game, tail),
-            Obligation::Choose(choice) => self.choose_object(&game, obligations, &model, choice),
+            Obligation::Choose(_) => unreachable!("the native activation owns its cost choices"),
             Obligation::PayLife(amount) => {
                 game.life_budget(player).pay(*amount)?;
                 game.change_life(player, -(*amount as i32));
-                self.visit(game, tail)
+                self.visit(game, tail, None)
             }
             Obligation::Output { .. } => unreachable!("the native activation owns its output"),
         }
+    }
+
+    fn mana_output(
+        &mut self,
+        mut game: Game,
+        obligations: &[Obligation],
+        count: usize,
+        preferred: Option<usize>,
+        producer: Option<&ManaProducer<'_>>,
+    ) -> Option<Vec<PaymentStep>> {
+        let player = self.payment.player;
+        let mut modes = preferred
+            .into_iter()
+            .chain((0..count).filter(|&mode| Some(mode) != preferred));
+        let mut output = |game, mode| {
+            self.after(game, obligations, PaymentCandidate::Mode(mode))
+                .map(|path| prepend(PaymentStep::Output(mode), path))
+        };
+        if let Some(producer) = producer {
+            let path = output(game, modes.next()?);
+            if path.is_some() || count == 1 {
+                return path;
+            }
+            game = producer.output_choice(player)?;
+        }
+        modes.find_map(|mode| output(fork_for_payment(&game), mode))
     }
 
     /// Try paying from the current board without another mutating step. Delve
@@ -877,6 +1021,10 @@ impl CoupledSearch<'_, '_> {
         pool: Mana,
         obligations: &[Obligation],
     ) -> Option<Vec<PaymentStep>> {
+        // The sources left to the pure model put no card into a graveyard.
+        if !self.graveyard_holds(game) {
+            return None;
+        }
         let mut concrete = Vec::new();
         for obligation in obligations {
             if let Obligation::Helped(helped) = obligation {
@@ -894,17 +1042,73 @@ impl CoupledSearch<'_, '_> {
                 concrete.push(obligation.clone());
             }
         }
-        let mut pure = model.clone();
-        for (source, (fixed, roles)) in Arc::make_mut(&mut pure.sources).iter_mut().zip(roles) {
-            if *fixed == PaymentCoupling::Mutator {
-                source.reserve_tap();
+        let projected_plan = |pool, concrete| {
+            let mut pure = model.clone();
+            for (source, (fixed, roles)) in Arc::make_mut(&mut pure.sources).iter_mut().zip(roles) {
+                if *fixed == PaymentCoupling::Mutator {
+                    source.reserve_tap();
+                }
+                let mut roles = roles.iter();
+                source
+                    .abilities
+                    .retain(|_| *roles.next().unwrap() != PaymentCoupling::Mutator);
             }
-            let mut roles = roles.iter();
-            source
-                .abilities
-                .retain(|_| *roles.next().unwrap() != PaymentCoupling::Mutator);
+            pure.cached_plan(pool, concrete, self.policy)
+        };
+        if self.mode != SearchMode::Witness && self.policy == SourcePolicy::All {
+            if let Some(demand) = Demand::new(model.life, &concrete, self.policy) {
+                let payable = demand.without_taps(&pool).or_else(|| {
+                    let projected =
+                        model
+                            .sources
+                            .iter()
+                            .zip(roles)
+                            .map(|(source, (fixed, roles))| {
+                                let abilities = source.abilities.iter().zip(roles).filter_map(
+                                    |(ability, role)| {
+                                        (*role != PaymentCoupling::Mutator).then_some(ability)
+                                    },
+                                );
+                                (source, *fixed != PaymentCoupling::Mutator, abilities)
+                            });
+                    SupplyIndex::projected(projected).payable(&pool, &demand, [None; 3], None)
+                });
+                if let Some(payable) = payable {
+                    #[cfg(debug_assertions)]
+                    if model.sources.len() <= 8 {
+                        assert_eq!(
+                            payable,
+                            projected_plan(pool.clone(), concrete.clone()).is_some(),
+                            "indexed finish differs from projected payment"
+                        );
+                    }
+                    return payable.then(Vec::new);
+                }
+            }
         }
-        pure.cached_plan(pool, concrete, self.policy, None)
+        // The direct solver reads only fixed outputs and taps. If projection
+        // preserves those taps and removes every activation, it can read the
+        // reserved sources in place, in the same order.
+        let direct = PaymentModel::direct_shape(&concrete, true).filter(|_| {
+            self.policy == SourcePolicy::All
+                && roles.iter().all(|(fixed, abilities)| {
+                    *fixed != PaymentCoupling::Mutator
+                        && abilities
+                            .iter()
+                            .all(|role| *role == PaymentCoupling::Mutator)
+                })
+        });
+        if let Some(payment) = direct {
+            // This branch projected away the activations. Asking for a
+            // fixed-only match reads the same remaining taps in place.
+            if payment.split.is_none() {
+                if let Some(path) = model.indexed_plan(&pool, &concrete, SourcePolicy::FixedOnly) {
+                    return path;
+                }
+            }
+            return model.direct_witness(pool, &payment);
+        }
+        projected_plan(pool, concrete)
     }
 
     fn pay_helped(
@@ -925,7 +1129,7 @@ impl CoupledSearch<'_, '_> {
                         continue;
                     }
                     if let Some(path) = self.after(
-                        game.clone(),
+                        fork_for_payment(game),
                         obligations,
                         PaymentCandidate::DelveExile(object),
                     ) {
@@ -942,8 +1146,8 @@ impl CoupledSearch<'_, '_> {
         if game.pooled_mana(player).can_pay(&cost) {
             let mut after_spend: Vec<_> = Obligation::life(helped.life).into_iter().collect();
             after_spend.extend_from_slice(&obligations[1..]);
-            if let Some(path) = self.spend(game.clone(), cost, &mut |search, game| {
-                search.visit(game, &after_spend)
+            if let Some(path) = self.spend(fork_for_payment(game), cost, &mut |search, game| {
+                search.visit(game, &after_spend, None)
             }) {
                 return Some(prepend(PaymentStep::Spend, path));
             }
@@ -966,7 +1170,7 @@ impl CoupledSearch<'_, '_> {
                     PaymentStep::Convoke(source.permanent)
                 };
                 if let Some(path) = self.after(
-                    game.clone(),
+                    fork_for_payment(game),
                     obligations,
                     PaymentCandidate::HelpTap(source.permanent, payment),
                 ) {
@@ -991,7 +1195,7 @@ impl CoupledSearch<'_, '_> {
             .find_map(|index| {
                 let source = &model.sources[index];
                 self.after(
-                    game.clone(),
+                    fork_for_payment(game),
                     obligations,
                     PaymentCandidate::Chosen(source.permanent),
                 )
@@ -1003,18 +1207,22 @@ impl CoupledSearch<'_, '_> {
         &mut self,
         mut game: Game,
         obligations: &[Obligation],
+        producer: Option<&ManaProducer<'_>>,
     ) -> Option<Vec<PaymentStep>> {
         let caller = game.state.suspended_decision_mut().take()?;
         let Decision::ManaUpfront { activation, .. } = &caller.decision else {
             return None;
         };
+        // A producer replay starts before spending. Keep the funded board
+        // for alternate outputs of a mana-costed activation.
+        let producer = producer.filter(|_| activation.mana_cost.mana_value == 0);
         let prefix_taps = self.prefix_taps.take();
         let path = self.spend(
             game,
             activation.mana_cost.clone(),
             &mut |search, mut game| {
                 complete_upfront(&mut game, caller.clone())?;
-                search.visit(game, obligations)
+                search.visit(game, obligations, producer)
             },
         );
         self.prefix_taps = prefix_taps;
@@ -1047,11 +1255,29 @@ impl CoupledSearch<'_, '_> {
             return None;
         }
         pool.spending_choices(&cost).into_iter().find_map(|choice| {
-            let mut fork = game.clone();
+            let mut fork = fork_for_payment(&game);
             fork.spend_mana_unit(player, &choice.unit, &cost);
             self.spend_inner(fork, choice.remaining, finish, visited)
         })
     }
+}
+
+/// Prefer an output that covers a required mana type the pool lacks.
+fn preferred_mana_output(
+    choices: &[Mana],
+    pool: &Mana,
+    obligations: &[Obligation],
+) -> Option<usize> {
+    let cost = match obligations.first()? {
+        Obligation::Pay { cost, .. } => cost,
+        Obligation::Helped(helped) => &helped.cost,
+        _ => return None,
+    };
+    let available = pool.usable_colors(&cost.purpose);
+    choices.iter().position(|output| {
+        let colors = output.usable_colors(&cost.purpose);
+        (0..colors.len()).any(|i| colors[i] > 0 && available[i] < cost.cost[i])
+    })
 }
 
 fn complete_upfront(game: &mut Game, caller: SuspendedResolution) -> Option<()> {
@@ -1068,11 +1294,20 @@ fn complete_upfront(game: &mut Game, caller: SuspendedResolution) -> Option<()> 
     };
     if game.state.permanents[*permanent].is_none()
         || !game.life_budget(*player).can_pay(activation.life_cost)
+        || game
+            .upfront_tap_payers(*player, *permanent, activation)
+            .is_none()
     {
         return None;
     }
     game.complete_mana_upfront(caller);
     Some(())
+}
+
+fn fork_for_payment(game: &Game) -> Game {
+    #[cfg(feature = "benchmark")]
+    crate::benchmark_payments::coupled_fork();
+    game.clone()
 }
 
 fn prepend(step: PaymentStep, mut path: Vec<PaymentStep>) -> Vec<PaymentStep> {

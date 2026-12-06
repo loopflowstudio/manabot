@@ -1,6 +1,8 @@
 //! Global Series Jiang Yanggu & Mu Yanling.
 use managym_state::{
-    ability::{Ability, Effect, ObjectSelector, Per, Scope, TriggerCondition, TriggerSubject},
+    ability::{
+        Ability, Effect, ObjectClause, ObjectSelector, Per, TriggerCondition, TriggerSubject,
+    },
     card::{CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
     mana::ManaCost,
     predicate::CardPredicate,
@@ -29,13 +31,10 @@ fn ancestor_dragon() -> CardDefinition {
                 ),
                 intervening_if: None,
                 program: vec![Effect::gain_life(
-                    ObjectSelector::each(
-                        Scope::BATTLEFIELD,
-                        CardPredicate {
-                            attacking: true,
-                            ..CardPredicate::creature()
-                        },
-                    )
+                    ObjectSelector::each(ObjectClause::permanent(CardPredicate {
+                        attacking: true,
+                        ..CardPredicate::creature()
+                    }))
                     .count(),
                 )]
                 .into(),

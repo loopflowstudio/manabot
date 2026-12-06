@@ -317,7 +317,7 @@ impl Game {
             || clause.relation.is_none()
             || matches!(context.producer, TargetProducer::Activation { .. });
         let mut eligible = raw(clause).filter(|&target| {
-            self.can_add_clause_target(clause, context.x, chosen.clone(), target)
+            self.can_add_clause_target(clause, player, context.x, chosen.clone(), target)
                 && (!check_relation
                     || self.relations_admit(
                         requirements,
@@ -359,6 +359,7 @@ impl Game {
             eligible.iter().any(|&partner| {
                 self.can_add_clause_target(
                     clause,
+                    player,
                     context.x,
                     chosen.clone().chain([target]),
                     partner,
@@ -845,18 +846,24 @@ impl Game {
     pub(super) fn can_add_clause_target(
         &self,
         requirement: &TargetRequirement,
+        controller: PlayerId,
         x: i32,
         chosen: impl Iterator<Item = Target> + Clone,
         target: Target,
     ) -> bool {
         !chosen.clone().any(|previous| previous == target)
-            && (!requirement.total_mana_value_x
-                || self.target_mana_value(target)
-                    + chosen
+            && requirement
+                .total_mana_value_at_most
+                .as_ref()
+                .is_none_or(|limit| {
+                    let frame = EffectFrame::at_announcement(controller, None, x);
+                    let total: u32 = chosen
                         .clone()
+                        .chain([target])
                         .map(|target| self.target_mana_value(target))
-                        .sum::<u32>()
-                    <= x as u32)
+                        .sum();
+                    i64::from(total) <= i64::from(self.effect_value(limit, &frame))
+                })
             && requirement
                 .together
                 .is_none_or(|together| self.targets_hold_together(together, chosen.chain([target])))

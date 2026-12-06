@@ -16,9 +16,11 @@ as a crash, and the run finishes with status 1. A worker's clock stops between
 tests, so a worker waiting for more work is never ended.
 """
 
+from collections.abc import Iterator
 import faulthandler
 import os
 from pathlib import Path
+import sys
 
 import pytest
 
@@ -56,6 +58,16 @@ def _is_xdist_controller(config: pytest.Config) -> bool:
 @pytest.fixture(autouse=True)
 def _etude_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ETUDE_HOME", str(tmp_path / "etude-home"))
+
+
+@pytest.fixture(autouse=True)
+def _restore_torch_threads() -> Iterator[None]:
+    torch = sys.modules.get("torch")
+    before = torch.get_num_threads() if torch is not None else None
+    yield
+    torch = sys.modules.get("torch")
+    if before is not None and torch is not None and torch.get_num_threads() != before:
+        torch.set_num_threads(before)
 
 
 def pytest_configure(config: pytest.Config) -> None:

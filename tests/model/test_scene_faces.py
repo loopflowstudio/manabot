@@ -30,6 +30,7 @@ from tests.fixtures.scene_nodes import (
     relation,
     resolve,
     seeded_policy,
+    tokens_in_program,
     word,
 )
 
@@ -64,7 +65,8 @@ def test_disturb_mana_value_at_target_payment_and_stack() -> None:
     stacked = observe(env, card_frames=True)
 
     names = definition_names(env)
-    for scene, depth in ((targeting, 0), (payment, 0), (stacked, 1)):
+    # The spell is on top of the stack from its announcement (CR 601.2a).
+    for scene, depth in ((targeting, 1), (payment, 1), (stacked, 1)):
         node = about(scene)
         assert printing(names, scene, node) == "Drogskol Armaments"
         frame = columns(scene, node)
@@ -657,10 +659,11 @@ def test_spew_flame_binds_its_target_and_returns_smaug_as_a_cast_offer(
         columns(exile, focused_target(recast))["zone"]
         == int(managym.ZoneEnum.EXILE) + 1
     )
-    # The adventure's exile grants the creature cast; the offer names that permission.
-    face, permission = literal_parts(recast)
+    face, permission, price = literal_parts(recast)
     assert face.text == literal_parts(creature)[0].text
     assert permission.word == word("field", "permission")
+    assert price.word == word("variant", "Action::PayCost")
+    assert (TOKEN_KINDS["integer"], 7) in price.text
     env.step(recast.offered)
     resolve(env)
     actor = env.current_agent_index()
@@ -702,7 +705,7 @@ def test_modal_creature_faces_with_empty_spell_text_score_differently(
     # Photon appears only inside the back-face offer. Verify that its expanded
     # printed text is present there and receives gradient through the scorer.
     row = position.edge_literal[position.offer_edges[back.offered]]
-    tokens = table.pool_tokens[table.pool_rows == row]
+    tokens = tokens_in_program(table, int(row))
     printed = policy.vocabulary.catalog.expand_word((kind, back_id))
     words = torch.tensor(policy.vocabulary.catalog.bind(printed).words)
     starts = (table.words[tokens].unfold(0, len(words), 1) == words).all(1)

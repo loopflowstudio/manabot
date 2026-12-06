@@ -385,6 +385,12 @@ pub struct LegacyCastPermissionView {
     /// Casting a spell with it pays life equal to the spell's mana value rather than its mana cost.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pay_life: bool,
+    /// This turn the permitted player put a lore counter on the permanent that granted it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub put_lore_counter_on_source: bool,
+    /// Ends as the permitted player's next end step begins.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub until_your_next_end_step: bool,
     /// What must hold for the player to use it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub condition: Option<String>,
@@ -588,6 +594,9 @@ pub struct LegacyPermanentView {
     pub damaged_permanents: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub crewed_vehicles: Vec<u32>,
+    /// The permanents this one chose, for its linked abilities.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chosen_permanents: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ability_resolutions: Vec<(u32, u32)>,
     /// It was dealt damage this turn.
@@ -865,6 +874,14 @@ pub struct StackEntryView {
     pub flashback: bool,
 }
 
+/// Current mana not covered by the pool, alongside all floating mana.
+#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ManaProgressView {
+    pub remaining: String,
+    pub floating: String,
+}
+
 /// Read-only explanation of the current native continuation. This adds no
 /// choices, forecasts, or local transaction state to the experience contract.
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
@@ -884,6 +901,9 @@ pub struct DecisionContextView {
     pub reserved_sacrifice: RequiredNullable<DecisionObjectView>,
     #[serde(deserialize_with = "deserialize_required_nullable")]
     pub mana_cost: RequiredNullable<String>,
+    /// The balance after eligible floating mana, without spending it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mana_progress: Option<ManaProgressView>,
     #[serde(deserialize_with = "deserialize_required_nullable")]
     pub chosen_mode: RequiredNullable<u32>,
     /// `source` is a spell (`spell`) or an activated ability
@@ -1031,6 +1051,7 @@ impl LegacyHeroObservation {
                     || !context.copy_order.is_empty()
                     || context.retarget.is_some()
                     || context.mana_cost.0.is_some()
+                    || context.mana_progress.is_some()
                     || context.chosen_mode.0.is_some())
         })
     }

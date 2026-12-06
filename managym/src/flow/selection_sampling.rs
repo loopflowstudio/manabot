@@ -911,11 +911,28 @@ impl Game {
                         from,
                         selected,
                         min,
+                        walk,
                         ..
                     }) => {
-                        let from = from.as_ref().and_then(SelectionDomain::whole_zone);
-                        retain(from.map(|source| source.as_ref()), selected);
-                        if let Some(source) = from {
+                        // Earlier choosers' hidden-hand picks, and what they
+                        // passed over, stay cards in their owners' hands.
+                        for &object in walk
+                            .iter()
+                            .flat_map(|walk| walk.chosen.iter().chain(&walk.unchosen))
+                        {
+                            if self.state.zones.zone_of(object) == Some(ZoneType::Hand) {
+                                let source = ZoneSelection {
+                                    owner: self.state[object].owner,
+                                    zone: ZoneType::Hand,
+                                    predicate: CardPredicate::default(),
+                                };
+                                retain(Some(&source), &[object]);
+                            }
+                        }
+                        // Picks already made from a hidden pool keep
+                        // satisfying its predicate in every sampled world.
+                        retain(from.as_ref().map(SelectionDomain::selection), selected);
+                        if let Some(source) = from.as_ref().and_then(SelectionDomain::whole_zone) {
                             minimums.push(SelectionMinimum {
                                 source: source.as_ref().clone(),
                                 min: *min,
@@ -1559,8 +1576,15 @@ impl Game {
                 candidates,
                 selected,
                 min,
+                walk,
                 ..
             } => {
+                if let Some(walk) = walk {
+                    rebind(
+                        walk.chosen.iter_mut().chain(&mut walk.unchosen),
+                        &rebinding.objects,
+                    );
+                }
                 rebind(selected.iter_mut(), &rebinding.objects);
                 let eligible = |pool: &[ObjectId], source: &ZoneSelection| {
                     pool.iter()
@@ -1591,7 +1615,9 @@ impl Game {
                             .collect();
                         *candidates = eligible(pool, source);
                     }
-                    Some(SelectionDomain::LibraryTop(source)) => {
+                    Some(
+                        SelectionDomain::LibraryTop(source) | SelectionDomain::LibraryPool(source),
+                    ) => {
                         // A resampled inspected prefix holds different cards:
                         // re-read which qualify, declining when none does.
                         rebind(pool.iter_mut(), &rebinding.objects);

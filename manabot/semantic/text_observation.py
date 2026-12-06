@@ -109,7 +109,6 @@ _STAGES = frozenset(
         "opening_entry",
         "priority",
         "targets",
-        "target_shares",
         "divide",
         "announcement",
         "additional_cost",
@@ -1184,6 +1183,8 @@ class _Renderer:
             terms.append("as a land play")
         if permission.pay_life:
             terms.append("paying life equal to mana value instead of the mana cost")
+        if permission.put_lore_counter_on_source:
+            terms.append("they put a lore counter on its source this turn")
         if permission.flashback:
             terms.append("with flashback, exiling the spell when it leaves the stack")
         if permission.on_adventure:
@@ -1192,6 +1193,8 @@ class _Renderer:
             terms.append("this turn only")
         if permission.through_next_turn:
             terms.append("until the end of their next turn")
+        if permission.until_your_next_end_step:
+            terms.append("until their next end step")
         if permission.own_turn_only:
             terms.append("during their own turn only")
         if permission.after_turn is not None:
@@ -1341,6 +1344,8 @@ class _Renderer:
             parts.append(f"dealt damage to {self.name(target)} this turn")
         for vehicle in permanent.crewed_vehicles:
             parts.append(f"crewed {self.name(vehicle)} this turn")
+        for chosen in permanent.chosen_permanents:
+            parts.append(f"chose {self.name(chosen)}")
         if permanent.dealt_damage_this_turn:
             parts.append("dealt damage this turn")
         if permanent.copy is not None:
@@ -1633,7 +1638,7 @@ class _Renderer:
         if context.stage in {
             "partition_piles",
             "choose_pile",
-            "target_shares",
+            "divide",
             "retarget",
             "additional_cost",
         }:
@@ -1697,6 +1702,11 @@ class _Renderer:
             )
         if context.mana_cost is not None:
             lines.append(f"Outstanding mana cost: {context.mana_cost}.")
+        if context.mana_progress is not None:
+            progress = context.mana_progress
+            lines.append(
+                f"Mana to produce: {progress.remaining} left · {progress.floating} floating."
+            )
         lines += ["", "Bound public card definitions:"]
         lines.extend(self._definitions_lines())
         lines += [

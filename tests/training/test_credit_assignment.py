@@ -27,7 +27,7 @@ from manabot.eval.behaviour import CastTiming, Play
 from manabot.infra.config import ModelConfig, RewardConfig
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import BatchRow, ObservationSelection
-from manabot.training.learning import BatchClosure, DampedPolicyLearning
+from manabot.training.learning import BatchClosure, DampedPolicyLearning, Kickstart
 from manabot.training.rollout.actions import ActionRows, PackedActions
 from manabot.training.rollout.collection import (
     Collector,
@@ -39,7 +39,7 @@ from manabot.training.rollout.collection import (
 )
 from manabot.training.update_metrics import metric_row
 from manabot.training.updates.damped_policy import update_damped_iteration
-from manabot.training.updates.selection import select_sources
+from manabot.training.updates.selection import select_sources, source_diagnostics
 from manabot.training.updates.targets import compute_batch_targets
 import managym
 from managym import SlotLoad
@@ -327,6 +327,40 @@ def test_complete_game_targets_and_actual_loss_gradients(
     )
     for hook in hooks:
         hook.remove()
+
+
+def test_kickstart_adds_teacher_gradient_on_fixed_rollout() -> None:
+    student = TableAgent("scalar")
+    teacher = TableAgent("scalar")
+    with torch.no_grad():
+        teacher.offers[:, :2] = torch.tensor([0.75, 0.25]).log()
+    collector = collector_for(student, "both")
+    batch = collect(collector, student, 1)
+    ids = markers(batch)
+    trainer = Learner(student, "cpu", minibatch_rows=len(ids))
+    rule = learning(kickstart=Kickstart(policy_weight=0.5, fade_updates=1))
+
+    gradients = []
+    hook = student.offers.register_hook(gradients.append)
+    try:
+        result = update_damped_iteration(trainer, batch, rule, 1, teacher=teacher)
+    finally:
+        hook.remove()
+
+    assert result["numerical"]["optimizer_steps"] == 1
+    (actual,) = gradients
+    expected = torch.zeros_like(actual)
+    for row, marker in enumerate(ids):
+        if marker % 10 == 1:  # A single legal action has no policy gradient.
+            continue
+        p = torch.tensor([0.25, 0.75])
+        taken = torch.nn.functional.one_hot(torch.tensor(batch.actions[row, 0]), 2)
+        # Add the forward-KL gradient to the regular advantage gradient.
+        expected[marker, :2] = (
+            ADVANTAGES[marker] * (p - taken) + 0.5 * (p - p.flip(0))
+        ) / len(ids)
+    torch.testing.assert_close(actual, expected)
+    assert teacher.offers.grad is None
 
 
 @pytest.mark.parametrize("kind", ["scalar", "categorical_wdl"])
@@ -701,10 +735,20 @@ def test_action_type_stratification_keeps_passes_within_each_source(
         action_types=action_types,
     )
     assert kept.tolist() == [0, 2, 4, 7]
-    assert [source.diagnostics() for source in summaries] == [
-        {"eligible": 4, "retained": 2, "retention_rate": 0.5},
-        {"eligible": 3, "retained": 2, "retention_rate": 2 / 3},
-    ]
+    assert source_diagnostics(summaries, sources, kept) == {
+        "fresh": {
+            "eligible": 4,
+            "retained": 2,
+            "critic_rows": 2,
+            "retention_rate": 0.5,
+        },
+        "snapshot": {
+            "eligible": 3,
+            "retained": 2,
+            "critic_rows": 2,
+            "retention_rate": 2 / 3,
+        },
+    }
 
 
 @pytest.mark.parametrize(

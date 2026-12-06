@@ -24,13 +24,11 @@ pub struct SpellOnStack {
     #[serde(rename = "source_card_registry_key")]
     pub source_definition_id: CardDefId,
     pub targets: Vec<Target>,
-    /// Positional CR 601.2d division. Copies retain it through retargeting.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub target_shares: Vec<u8>,
     /// Which targeting requirement (index into the card's
     /// `target_requirements()`) each entry of `targets` was chosen for.
     pub target_req_indices: Vec<usize>,
     /// Announced divided amounts aligned with `targets` (CR 601.2d); empty when undivided.
+    /// Copies retain these amounts through retargeting.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub target_divisions: Vec<i32>,
     /// Whether the kicker cost was paid while casting (CR 702.33).
@@ -102,6 +100,9 @@ pub struct ActivatedAbilityOnStack {
     /// No catalog identity describes this dynamically granted program.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub program: bool,
+    /// Captured from the activated definition; no copy of it is ever made.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cant_be_copied: bool,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub source_transforms: u32,
     /// The definition lending the activated ability, fixed at activation.
@@ -135,14 +136,10 @@ pub struct ActivatedAbilityOnStack {
     /// (CR 606.4); `None` for any other ability.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub loyalty_change: Option<i32>,
-    /// For an ability granted by an attached permanent: that exact object and
-    /// its grant, fixed at activation (`ability_index` names the grantee's list).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub granted_by: Option<AbilityGrant>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
-    /// activated ability, or `None` for printed / Layer-1 copied abilities.
+    /// activated ability, fixed at activation. Printed / Layer-1 copies have none.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub acquired: Option<super::ability::GrantKey>,
+    pub acquired: Option<AbilityGrant>,
     /// What activating it paid (CR 602.2b): the mana spent and the objects
     /// tapped, sacrificed, discarded or exiled for its cost.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]

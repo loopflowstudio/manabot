@@ -37,7 +37,7 @@ runs track under its stem:
 
 ```sh
 uv run etude launch experiments/elemental.py --revision COMMIT --updates 3200 \
-    --hours 11.9 --usd-per-run 9 --rent l4
+    --hours 11.9 --usd-per-run 9 --rent l40s
 uv run etude eval experiments/elemental.py --source r2://manabot/jobs     # play what is new
 uv run etude report experiments/elemental.py --source r2://manabot/jobs --open  # draw what it played
 ```
@@ -165,16 +165,21 @@ hand. The report's job is to make that easy:
 
 - **Lead with the plain answer:** the effect, its uncertainty and what it
   means for the question.
-- **Compare against the incumbent, not against a bar.** What we run today is
-  the default. A new backend, layout or technique has to justify its cost
-  (code to keep, complexity, dollars) with an advantage where the work spends
-  its time. Say how large the advantage is and where it appears and
-  disappears: batch size, width, device, phase.
+- **Make the best guess from full context, not against a bar.** Often the
+  control is no more established than the trial. Weigh effect and uncertainty
+  together with memory, speed, scaling ceiling, maintenance cost, and theory,
+  and say where the advantage appears and disappears (batch size, width,
+  device, phase). Examples: Transformer vs. packed GRU (`52.25%`
+  `[50.00, 54.49]`, `2.1` vs. `13.5 GiB` VRAM, higher ceiling) → pick
+  Transformer; actor-only filtering (`+3.33 pp` `[−4.33, +11.33]` at
+  `1.45×` wall time) → keep opt-in; `card_frames` at `w160l8` (`46.7%` /
+  `47.5%` plus prep cost) → leave off.
 - **Separate what the numbers support from what they do not:** one host, a
   replayed update, a noise floor measured from a repeat run, how many seeds.
-- **Recommend, with the reasoning, as a recommendation,** and name what would
-  change it. Adopt, keep as a switch, drop and measure more are all
-  legitimate outcomes, and inconclusive is a result.
+- **Bring a recommendation for final approval,** with the reasoning and what
+  would change it — never default to the control only because a high bar was
+  missed. Adopt, keep as a switch, drop, and measure more are all legitimate
+  outcomes, and inconclusive is a result.
 
 - **Adopt wins in the default.** Change the shared configuration when every
   recipe can inherit the improvement. For a gain specific to a workload or

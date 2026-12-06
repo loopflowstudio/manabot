@@ -10,7 +10,7 @@ size on the current self-play loop with policy input v11.
 `training_jobs()` declares one wall-bounded job per size,
 `eval_jobs(state)` plays the comparisons below and `report()` draws them.
 
-    uv run etude launch experiments/tla_frontier.py --revision COMMIT --rent l4
+    uv run etude launch experiments/tla_frontier.py --revision COMMIT --rent l40s
     uv run etude report experiments/tla_frontier.py --source r2://manabot/jobs --open
 
 `etude launch` reads both declarations: typed again once checkpoints are
@@ -284,12 +284,15 @@ def corpus() -> UniformDecks:
     return UniformDecks.model_validate(json.loads(CORPUS.read_bytes())["deck_source"])
 
 
-def model(size: SizeLabel) -> ModelConfig:
-    network = (
+def network_shape(size: SizeLabel) -> dict[str, int]:
+    return (
         {"hidden_dim": 64, "attention_layers": 2, "num_attention_heads": 4}
         if size == SMALL
         else PROTOCOL.large.model_dump(exclude={"expected_updates"})
     )
+
+
+def model(size: SizeLabel) -> ModelConfig:
     return ModelConfig(
         world="world",
         value_kind="scalar",
@@ -299,7 +302,7 @@ def model(size: SizeLabel) -> ModelConfig:
         belief_card_vocab_size=0,
         belief_owner_role_vocab_size=2,
         belief_hidden_zone_vocab_size=7,
-        **network,
+        **network_shape(size),
     )
 
 
@@ -373,23 +376,21 @@ def settings(config: FrontierConfig, *, compare_inputs: bool = False) -> SelfPla
         raise ValueError("milestones must fall on the export cadence")
     from manabot.training.loops.self_play import SelfPlay
 
-    network = model(config.size)
-    scene = (
-        SceneConfig(
-            network.hidden_dim,
-            network.num_attention_heads,
-            network.attention_layers,
+    scene = None
+    if config.policy_input == "scene":
+        shape = network_shape(config.size)
+        scene = SceneConfig(
+            shape["hidden_dim"],
+            shape["num_attention_heads"],
+            shape["attention_layers"],
             encoder="gru",
             card_frames=config.card_frames,
         )
-        if config.policy_input == "scene"
-        else None
-    )
     capped = scene is not None or compare_inputs
     return SelfPlay(
         deck_source=corpus(),
         observation=OBSERVATION,
-        model=network,
+        model=model(config.size) if scene is None else None,
         scene=scene,
         learning=learning(config.size),
         behavior="current-self",

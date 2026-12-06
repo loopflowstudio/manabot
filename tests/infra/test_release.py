@@ -167,7 +167,12 @@ def test_release_requires_matching_tag_and_notes(
         module.check("v0.0.0")
 
 
-def _artifacts(directory: Path, *, legacy_academy_sdist: bool = False) -> None:
+def _artifacts(
+    directory: Path,
+    *,
+    legacy_academy_sdist: bool = False,
+    etude_requirement: str = "etude-sdk~=0.5.1",
+) -> None:
     """Small archives exercise paired inventories without compiling the engine."""
     for project in ("managym", "manabot"):
         metadata = f"Name: {project}\nVersion: 0.2.0\nRequires-Python: >=3.12, <3.14\n"
@@ -188,7 +193,7 @@ def _artifacts(directory: Path, *, legacy_academy_sdist: bool = False) -> None:
                 "Requires-Dist: managym==0.2.0\n"
                 "Requires-Dist: torch>=2.15.0 ; sys_platform == 'linux'\n"
                 "Requires-Dist: torch>=2.15.0 ; sys_platform != 'linux'\n"
-                "Requires-Dist: etude-sdk>=0.5.1\n"
+                f"Requires-Dist: {etude_requirement}\n"
             )
             tags = ["py3-none-any"]
         for tag in tags:
@@ -250,6 +255,12 @@ def test_release_requires_both_platforms_and_interpreters(tmp_path: Path) -> Non
         module.validate(tmp_path, True)
 
 
+def test_release_rejects_unbounded_etude_dependency(tmp_path: Path) -> None:
+    _artifacts(tmp_path, etude_requirement="etude-sdk>=0.5.1")
+    with pytest.raises(ValueError, match="supported Etude series"):
+        _load("validate").validate(tmp_path, True)
+
+
 @pytest.mark.parametrize("archive_type", ["wheel", "sdist"])
 def test_engine_artifacts_reject_the_top_level_academy_shim(
     tmp_path: Path, archive_type: str
@@ -291,7 +302,7 @@ def test_engine_wheel_ships_the_files_training_provenance_hashes(
         (b"Name: manabot", b"Name: managym"),
         (b"Version: 0.2.0", b"Version: 9.9.9"),
         (b">=3.12, <3.14", b">=3.12, <3.13"),
-        (b"etude-sdk>=0.5.1", b"etude-sdk==0.3.2"),
+        (b"etude-sdk~=0.5.1", b"etude-sdk==0.3.2"),
     ],
 )
 def test_source_metadata_must_match_wheels(
@@ -578,3 +589,40 @@ def test_launch_docs_match_installed_wheel_commands() -> None:
         text = (ROOT / name).read_text()
         assert constants["INSTALL_COMMAND"] + "\n" + constants["LAUNCH_COMMAND"] in text
     assert constants["DEFAULT_URL"] in (ROOT / "docs/academy.md").read_text()
+
+
+def test_managym_cargo_lib_is_inline_table() -> None:
+    """Maturin strips a [lib] section header during sdist assembly; keep lib inline."""
+    text = (ROOT / "managym/Cargo.toml").read_text()
+    assert not re.search(r"(?m)^\[lib\]\s*$", text), (
+        "managym/Cargo.toml must use an inline `lib = { ... }` table, not `[lib]`"
+    )
+    assert re.search(r"(?m)^lib\s*=\s*\{", text)
+
+
+def test_pyproject_torch_markers_stay_split_and_aligned() -> None:
+    """Public torch requirements split Linux/non-Linux markers matching training-runtime."""
+    data = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    project_torch = [
+        dep for dep in data["project"]["dependencies"] if dep.startswith("torch")
+    ]
+    runtime_torch = [
+        dep
+        for dep in data["dependency-groups"]["training-runtime"]
+        if dep.startswith("torch")
+    ]
+    source_markers = {
+        entry["marker"]
+        for entry in data["tool"]["uv"]["sources"]["torch"]
+        if entry.get("group") == "training-runtime"
+    }
+    expected_markers = {"sys_platform == 'linux'", "sys_platform != 'linux'"}
+    assert len(project_torch) == 2
+    assert len(runtime_torch) == 2
+    proj_specs = {dep.split(";", 1)[0].strip() for dep in project_torch}
+    proj_markers = {dep.split(";", 1)[1].strip() for dep in project_torch}
+    runtime_markers = {dep.split(";", 1)[1].strip() for dep in runtime_torch}
+    assert len(proj_specs) == 1, f"Split torch minimums must match: {project_torch}"
+    assert proj_markers == expected_markers
+    assert runtime_markers == expected_markers
+    assert source_markers == expected_markers

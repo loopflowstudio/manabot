@@ -1584,6 +1584,9 @@
           "prepared": {
             "kind": "attribute"
           },
+          "put_lore_counter_on_source": {
+            "kind": "attribute"
+          },
           "source_permanent_id": {
             "kind": "attribute"
           },
@@ -1591,6 +1594,9 @@
             "kind": "attribute"
           },
           "through_next_turn": {
+            "kind": "attribute"
+          },
+          "until_your_next_end_step": {
             "kind": "attribute"
           },
           "waterbend": {
@@ -1741,6 +1747,9 @@
             "kind": "attribute"
           },
           "mana_outputs": {
+            "kind": "attribute"
+          },
+          "mana_remaining": {
             "kind": "attribute"
           },
           "mode": {
@@ -2684,6 +2693,9 @@
           "reach": {
             "kind": "attribute"
           },
+          "shroud": {
+            "kind": "attribute"
+          },
           "split_second": {
             "kind": "attribute"
           },
@@ -3206,6 +3218,9 @@
             "kind": "attribute"
           },
           "chosen": {
+            "kind": "attribute"
+          },
+          "chosen_permanents": {
             "kind": "attribute"
           },
           "colors": {
@@ -4189,6 +4204,17 @@
           }
         }
       },
+      "UnfundedMana": {
+        "kind": "class",
+        "members": {
+          "cost": {
+            "kind": "attribute"
+          },
+          "hybrid": {
+            "kind": "attribute"
+          }
+        }
+      },
       "VectorEnv": {
         "kind": "class",
         "members": {
@@ -4315,13 +4341,17 @@
             "kind": "method",
             "signature": "(self, active=...)"
           },
+          "set_group_weights": {
+            "kind": "method",
+            "signature": "(self, weights)"
+          },
           "set_observation_layout": {
             "kind": "method",
             "signature": "(self, state, layout, action_overflow=...)"
           },
           "set_training_decks": {
             "kind": "method",
-            "signature": "(self, decks, distinct=..., *, group_sizes=...)"
+            "signature": "(self, decks, distinct=..., *, group_sizes=..., group_weights=..., same_group_prob=...)"
           },
           "set_uniform_roster": {
             "kind": "method",

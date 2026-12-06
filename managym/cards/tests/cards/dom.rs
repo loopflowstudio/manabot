@@ -503,6 +503,54 @@ fn tempest_djinn_counts_only_its_controllers_basic_islands() {
 }
 
 #[test]
+fn tetsuko_does_not_undo_a_committed_block_when_stats_shrink() {
+    use crate::support::{
+        game::{combat_priority_setup, until_end_of_turn},
+        inspect::{card_of, permanent},
+    };
+    use managym::state::effect::Modification;
+
+    let mut s =
+        combat_priority_setup(&["Tetsuko Umezawa, Fugitive", "Hill Giant", "Wall of Stone"]);
+    s.force_permanent_on_battlefield(0, "Tetsuko Umezawa, Fugitive");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let wall = s.force_permanent_on_battlefield(1, "Wall of Stone");
+    let giant_card = card_of(&s, giant);
+    clear_summoning_sickness(&mut s, giant);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, giant);
+    s.advance_to_step(StepKind::DeclareBlockers);
+    s.declare_block();
+
+    for (power, toughness) in [(1, 3), (3, 1), (3, 0)] {
+        let mut branch = s.clone();
+        until_end_of_turn(
+            &mut branch,
+            giant,
+            Modification::SetBasePt {
+                power: Some(power),
+                toughness: Some(toughness),
+            },
+        );
+        assert!(branch.game().cant_be_blocked(giant));
+        branch.advance_to_step(StepKind::EndOfCombat);
+        branch.assert_life(1, 20);
+        assert_eq!(
+            permanent(&branch, wall).damage,
+            if toughness == 0 { 0 } else { power }
+        );
+        assert_eq!(
+            zone_of(&branch, giant_card),
+            Some(if toughness == 0 {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Battlefield
+            })
+        );
+    }
+}
+
+#[test]
 fn yargle_glutton_of_urborg_is_a_legendary_nine_three_printed_in_fra() {
     use crate::support::game::five_color_setup;
 

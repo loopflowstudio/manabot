@@ -247,39 +247,10 @@ fn slow_lands_count_only_preexisting_lands_you_control() {
 
 #[test]
 fn slow_lands_do_not_count_their_simultaneous_entrants() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_lands, move_to_hand, pin_top},
-        inspect::tapped,
-        play::{cast_card, choose, choose_mode, pass_until, select_card, settle},
-    };
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        state::player::ManaPayment,
-    };
-    for existing in [1, 2] {
-        let mut s = five_color_unfunded_setup(&["Genesis Wave", "Deserted Beach", "Haunted Ridge"]);
-        force_lands(&mut s, 0, "Mountain", existing);
-        s.game_mut().mana_payment[0] = ManaPayment::Auto;
-        s.set_player_mana_pool(0, "2GGG");
-        let top = pin_top(&mut s, &["Deserted Beach", "Haunted Ridge"]);
-        let wave = move_to_hand(&mut s, "Genesis Wave");
-        cast_card(&mut s, wave);
-        choose_mode(&mut s, 2);
-        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        for card in top {
-            select_card(&mut s, card);
-        }
-        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
-            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-        }
-        settle(&mut s);
-        for name in ["Deserted Beach", "Haunted Ridge"] {
-            assert_eq!(
-                tapped(&s, s.battlefield_permanents_named(0, name)[0]),
-                existing == 1
-            );
-        }
-    }
+    crate::support::cards::slow_lands_ignore_simultaneous_entrants([
+        "Deserted Beach",
+        "Haunted Ridge",
+    ]);
 }
 
 #[test]
@@ -323,17 +294,48 @@ fn cr_608_2i_search_party_captain_counts_attacker_that_lost_creature_type() {
     assert_eq!(top_spell(&s).spent.total(), 3);
 }
 
-/// Bramble Armor attaches itself to a creature as it enters: +2/+1.
+/// The entry trigger attaches after the Armor resolves, without equipping.
 #[test]
 fn bramble_armor_attaches_as_it_enters() {
-    use crate::support::play::{pass_until, spend_colorless};
-    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
-    let mut s = five_color_setup(&["Bramble Armor", "Gray Ogre"]);
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, permanent, permanent_of},
+        play::{pass_until, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::Target,
+    };
+    let mut empty = five_color_setup(&["Bramble Armor"]);
+    let armor = cast(&mut empty, "Bramble Armor");
+    spend_colorless(&mut empty);
+    settle(&mut empty);
+    let armor = permanent_of(&empty, armor).expect("castable without a creature");
+    assert_eq!(permanent(&empty, armor).attached_to, None);
+
+    let mut s = five_color_setup(&["Bramble Armor", "Gray Ogre", "High Fae Trickster"]);
+    s.force_permanent_on_battlefield(0, "High Fae Trickster");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    cast(&mut s, "Bramble Armor");
+    s.advance_to_active_step(1, StepKind::End);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "1G");
+    let armor = cast(&mut s, "Bramble Armor");
     spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let armor = permanent_of(&s, armor).expect("the spell has resolved");
+    assert_eq!(permanent(&s, armor).attached_to, None);
     assert!(s.choose_target(Target::Permanent(ogre)));
+
+    let mut removed = s.clone();
+    let victim = card_of(&removed, ogre);
+    move_card(&mut removed, victim, ZoneType::Hand);
+    settle(&mut removed);
+    assert_eq!(permanent(&removed, armor).attached_to, None);
+
     settle(&mut s);
-    assert_eq!(s.game().characteristics(ogre).pt(), (4, 3));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(
+        s.game().characteristics(ogre).pt(),
+        (4, 3),
+        "free, on the opponent's turn"
+    );
 }

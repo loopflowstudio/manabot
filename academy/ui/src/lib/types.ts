@@ -67,6 +67,10 @@ export interface CastPermission {
   play_lands?: boolean;
   /** Casting with it pays life equal to mana value rather than the mana cost. */
   pay_life?: boolean;
+  /** This turn the permitted player put a lore counter on the permanent that granted it. */
+  put_lore_counter_on_source?: boolean;
+  /** Ends as the permitted player's next end step begins. */
+  until_your_next_end_step?: boolean;
   /** What must hold to use it, such as "you control a Wizard". */
   condition?: string;
 }
@@ -192,6 +196,8 @@ export interface PermanentState {
   damaged_permanents?: number[];
   /** The Vehicles it crewed this turn. */
   crewed_vehicles?: number[];
+  /** The permanents it chose, for its linked abilities. */
+  chosen_permanents?: number[];
   ability_resolutions?: [number, number][];
   /** It was dealt damage this turn. */
   dealt_damage_this_turn?: boolean;
@@ -360,6 +366,7 @@ export interface DecisionContextView {
   targets: DecisionTargetView[];
   reserved_sacrifice: DecisionObjectView | null;
   mana_cost: string | null;
+  mana_progress?: { remaining: string; floating: string } | null;
   chosen_mode: number | null;
   /** `source` is being announced, so it is on the stack by the rules (CR 601.2a, 602.2a). */
   announcing?: 'spell' | 'activated_ability';

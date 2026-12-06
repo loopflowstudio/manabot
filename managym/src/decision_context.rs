@@ -16,8 +16,8 @@ use crate::{
     },
     experience::{
         DecisionContextView, DecisionObjectView, DecisionTargetView, KeepTargetView,
-        OfferSubjectView, PaidView, RequiredNullable, RetargetSubjectView, RetargetView,
-        StackRenderId, SubjectRef,
+        ManaProgressView, OfferSubjectView, PaidView, RequiredNullable, RetargetSubjectView,
+        RetargetView, StackRenderId, SubjectRef,
     },
     flow::{
         decision::Decision,
@@ -26,12 +26,35 @@ use crate::{
         retarget::Retargeted,
     },
     state::{
-        card::CastOption,
+        card::{CastOption, SpellProfile},
         game_object::{ObjectId, PlayerId, Target},
         payment::{PaidWith, PaymentReceipt, Toward},
         stack_object::StackObject,
     },
 };
+
+fn mana_symbols(amounts: [u32; 7], hybrids: &[[u8; 2]]) -> String {
+    let mut symbols = String::new();
+    let colors = ["W", "U", "B", "R", "G", "C", "2"];
+    if amounts[6] != 0 {
+        symbols.push_str(&format!("{{{}}}", amounts[6]));
+    }
+    for (amount, symbol) in amounts[..6].iter().zip(colors) {
+        for _ in 0..*amount {
+            symbols.push_str(&format!("{{{symbol}}}"));
+        }
+    }
+    for &[a, b] in hybrids {
+        symbols.push_str(&format!(
+            "{{{}/{}}}",
+            colors[a as usize], colors[b as usize]
+        ));
+    }
+    if symbols.is_empty() {
+        symbols.push_str("{0}");
+    }
+    symbols
+}
 
 impl Game {
     fn decision_object(&self, object: ObjectId) -> Option<DecisionObjectView> {
@@ -426,6 +449,7 @@ impl Game {
             targets: Vec::new(),
             reserved_sacrifice: RequiredNullable(None),
             mana_cost: RequiredNullable(None),
+            mana_progress: None,
             chosen_mode: RequiredNullable(None),
             recent_facts: Vec::new(),
             announcing: None,
@@ -469,12 +493,21 @@ impl Game {
         );
         // Presentation consumes the same typed current facts as the native
         // observation and policy tensors. Only labels and instructions live here.
-        if let Some(frame) = frames
-            .iter()
-            .find(|frame| frame.kind == 8)
-            .or_else(|| frames.iter().find(|frame| frame.kind == 4))
-            .or_else(|| frames.iter().find(|frame| frame.kind == 5))
-        {
+        // A mana ability being paid for names itself and its own cost (CR
+        // 605.3a); the spell or ability it pays toward stays its parent frame.
+        use crate::agent::continuation::{kind, obligation};
+        let mana_activation = frames.iter().rev().find(|frame| {
+            frame.kind == kind::OBLIGATION && frame.decision == obligation::MANA_UPFRONT
+        });
+        let subject = mana_activation
+            .or_else(|| {
+                frames
+                    .iter()
+                    .find(|frame| frame.kind == kind::PLACING_TRIGGER)
+            })
+            .or_else(|| frames.iter().find(|frame| frame.kind == kind::ANNOUNCEMENT))
+            .or_else(|| frames.iter().find(|frame| frame.kind == kind::RESOLUTION));
+        if let Some(frame) = subject {
             let live = |reference: crate::agent::continuation::VisibleReference| {
                 let display_id = reference.object? as u32;
                 self.state.latest_objects().find_map(|(object, _)| {
@@ -498,18 +531,24 @@ impl Game {
             view.source = RequiredNullable(
                 live(frame.source)
                     .map(|(source, mut view)| {
-                        // An announced inset spell is named for itself, not its card.
-                        if let Some(spell) = self.state[source]
-                            .spell_profiles()
-                            .find(|profile| {
-                                !profile.is_front()
-                                    && spell_profile_code(*profile) == frame.spell_profile
-                            })
-                            .and_then(|profile| {
-                                crate::cards::content_pack::default_content_pack()
-                                    .spell_definition(&self.state[source], profile)
-                            })
-                        {
+                        // An announced inset spell is named for itself, not its
+                        // card: on the stack it already shows that face (CR
+                        // 601.2a); a card still being offered names it by profile.
+                        let shown = if self.spell_on_stack(source).is_some() {
+                            self.state[source].front_or_inset(SpellProfile::Front)
+                        } else {
+                            self.state[source]
+                                .spell_profiles()
+                                .find(|profile| {
+                                    !profile.is_front()
+                                        && spell_profile_code(*profile) == frame.spell_profile
+                                })
+                                .and_then(|profile| {
+                                    crate::cards::content_pack::default_content_pack()
+                                        .spell_definition(&self.state[source], profile)
+                                })
+                        };
+                        if let Some(spell) = shown {
                             view.label = spell.name.clone();
                         }
                         view
@@ -534,7 +573,7 @@ impl Game {
                 }
             }
             // An announcement frame names the spell or ability being put on the stack.
-            if frame.kind == 4 && view.source.0.is_some() {
+            if frame.kind == kind::ANNOUNCEMENT && view.source.0.is_some() {
                 view.announcing = Some(
                     if frame.ability.is_some() {
                         "activated_ability"
@@ -544,32 +583,39 @@ impl Game {
                     .into(),
                 );
             }
-            if let Some(cost) = frame.cost {
-                let mut symbols = String::new();
-                if cost[6] > 0 {
-                    symbols.push_str(&format!("{{{}}}", cost[6]));
-                }
-                for (amount, symbol) in cost[..6].iter().zip(["W", "U", "B", "R", "G", "C"]) {
-                    for _ in 0..*amount {
-                        symbols.push_str(&format!("{{{symbol}}}"));
-                    }
-                }
-                for pair in &frame.hybrid {
-                    let colors = ["W", "U", "B", "R", "G", "C", "2"];
-                    symbols.push_str(&format!(
-                        "{{{}/{}}}",
-                        colors[pair[0] as usize], colors[pair[1] as usize]
-                    ));
-                }
-                if symbols.is_empty() {
-                    symbols.push_str("{0}");
-                }
-                view.mana_cost = RequiredNullable(Some(symbols));
-            }
         }
-        // What is committed to the pending cost, for a cast, an activation
-        // and a resolving payment alike: each object and each unit of mana
-        // spent toward it as it was produced, in the order paid.
+        // A nested fee or spend has its own cost and payer.
+        let payment = frames
+            .iter()
+            .rev()
+            .find_map(|frame| Some((frame, frame.mana_remaining.as_ref()?)));
+        let cost_frame = if let Some((frame, remaining)) = payment {
+            let pool = self.state.players[frame.controller].mana_pool.mana();
+            let mut floating = [0_u32; 7];
+            for amounts in
+                std::iter::once(&pool.mana).chain(pool.classes().iter().map(|(_, amounts)| amounts))
+            {
+                for (total, &count) in floating.iter_mut().zip(amounts) {
+                    *total += u32::from(count);
+                }
+            }
+            view.mana_progress = Some(ManaProgressView {
+                remaining: mana_symbols(remaining.cost.map(u32::from), &remaining.hybrid),
+                floating: mana_symbols(floating, &[]),
+            });
+            Some(frame)
+        } else {
+            subject
+        };
+        if let Some(frame) = cost_frame {
+            view.mana_cost = RequiredNullable(
+                frame
+                    .cost
+                    .map(|cost| mana_symbols(cost.map(u32::from), &frame.hybrid)),
+            );
+        }
+        // Chosen objects and actually spent mana, in receipt order. Floating
+        // mana is not part of this receipt.
         let visible = self.visible_objects(viewer);
         view.paid = self
             .pending_receipt()
@@ -588,7 +634,9 @@ impl Game {
                 },
             })
             .collect();
-        if let Some((_, _, CostComponent::TapPower { selected, .. })) = self.paying() {
+        if let Some((_, _, CostComponent::TapPower { selected, .. })) =
+            self.paying().filter(|_| mana_activation.is_none())
+        {
             view.paid.extend(selected.iter().filter_map(|&selected| {
                 let object = self.paid_object(selected, viewer)?;
                 let duplicate = [PlayerId(0), PlayerId(1)]
@@ -627,9 +675,9 @@ impl Game {
         let (stage, instruction) = match &self.pending_choice {
             Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
                 CostComponent::Mana { help, .. } if *help != Help::default() =>
-                    ("payment", "Produce mana, pay part of the cost another way, or finish the announced payment. Mana produced now pays toward the cost as it is made; mana that cannot pay it, or is surplus, stays in the pool, and so does new mana when pooled mana of another class or color could pay the same pip, for the spend choice. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed."),
+                    ("payment", "Produce mana, pay part of the cost another way, or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed."),
                 CostComponent::Mana { .. } =>
-                    ("payment", "Produce mana or finish the announced payment. Mana produced now pays toward the cost as it is made; mana that cannot pay it, or is surplus, stays in the pool, and so does new mana when pooled mana of another class or color could pay the same pip, for the spend choice. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. The payment ends once no mana is owed."),
+                    ("payment", "Produce mana or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. The payment ends once no mana is owed."),
                 CostComponent::Behold(_) =>
                     ("additional_cost", "Choose a permanent you control or reveal an eligible card from your hand."),
                 CostComponent::Exile { .. } =>
@@ -684,8 +732,7 @@ impl Game {
             Some(PendingChoice::ChooseTargets { .. } | PendingChoice::ActivatedTarget(_)) =>
                 ("targets", "Choose a target for the current clause. Previously selected targets remain bound to their clauses."),
             Some(PendingChoice::DivideAmount { .. }) =>
-                ("divide", "Assign damage to this target; each target receives at least 1, and the last target receives the remainder."),
-            Some(PendingChoice::DivideAmongTargets { .. }) => ("target_shares", "Assign the indicated target its share. Every target must receive at least one."),
+                ("divide", "Assign this target's share; each target receives at least 1, and the last target receives the remainder."),
             Some(PendingChoice::AnnounceHybrid { .. }) => ("mode", "Choose how to pay the hybrid mana symbol."),
             Some(PendingChoice::SpellMode { .. }) => ("mode", "Choose a spell mode."),
             Some(PendingChoice::ActivationX { .. }) => ("announcement", "Choose the value of X. Each choice is a value the announced total cost can pay."),
@@ -713,12 +760,12 @@ impl Game {
                 Decision::EachPlayerMay { .. } => ("each_player_may", "Choose whether to take the optional effect."),
                 Decision::EnterAsCopy { .. } => ("resolution_choice", "Choose a permanent to copy, or decline this copy replacement."),
                 Decision::ManaUpfront { sacrifice_remaining, tap_remaining: 0, .. } if *sacrifice_remaining > 0 => ("additional_cost", "Choose a permanent to sacrifice to pay the mana ability's cost. Each selection is reserved and sacrificed with the other costs; the continuation records the unpaid count."),
-                Decision::ManaUpfront { tap_remaining, .. } if *tap_remaining > 0 => ("tap_payment", "Choose an untapped permanent to pay the ability's tap cost. Each selection commits a tap; the continuation records the unpaid count."),
+                Decision::ManaUpfront { tap_remaining, .. } if *tap_remaining > 0 => ("tap_payment", "Choose an untapped permanent to pay the ability's tap cost. Each selected tap is reserved until the mana ability pays its costs."),
                 Decision::ManaUpfront { .. } => ("mana_payment", "Pay the mana ability activation cost before choosing its output."),
                 Decision::ManaChoice { production: crate::flow::decision::ManaProduction::Bonus { .. }, .. } => ("mana_color", "Choose the type of mana the source's triggered mana ability adds, one of the types the tapped permanent's mana ability produced. The tapping player chooses; the produced mana is already in the pool and this does not open priority."),
                 Decision::ManaSpend { .. } => ("mana_spend", "Choose one unit of mana to spend. Its color, restriction, spend effect and expiry are retained. Each offered choice can complete every saved payment; spent units cannot be undone."),
                 Decision::ManaChoice { .. } => ("mana_color", "Choose the mana to add. The mana ability's activation costs have already committed; this does not open priority."),
-                Decision::ChooseObject { .. } => ("resolution_choice", "Choose a permanent you control for the resolving instruction (sacrifice, tap, ...), not as an announcement cost."),
+                Decision::ChooseObject { .. } => ("resolution_choice", "Choose an eligible permanent for the resolving instruction (sacrifice, tap, ...), not as an announcement cost."),
                 Decision::Learn { .. } => ("learn", "Take a Lesson, discard and draw, or decline Learn. Navigation does not commit a choice."),
                 Decision::Scry { .. } => ("scry", "Choose the placement of the inspected cards."),
                 Decision::OrderLibrary { end, .. } => match OrderedEnd::from(*end) {
@@ -750,7 +797,8 @@ impl Game {
                 Decision::NameCard { .. } => ("name_card", "Choose a card name from this group of the installed naming vocabulary."),
                 Decision::Modal { .. } => ("resolution_mode", "Choose a mode for the resolving effect."),
                 Decision::Discard { .. } => ("discard", "Choose a card to discard, or decline when offered."),
-                Decision::SelectCards { from: Some(crate::flow::decision::SelectionDomain::LibraryTop(_)), .. } => ("private_inspection", "Choose from the library cards you looked at, or decline. Only you have seen them; a later instruction says whether a chosen card is revealed."),
+                Decision::SelectCards { .. } if suspended.decision.library_look() == Some(crate::flow::decision::LibraryLook::Private) => ("private_inspection", "Choose from the library cards you looked at, or decline. Only you have seen them; a later instruction says whether a chosen card is revealed."),
+                Decision::SelectCards { .. } if suspended.decision.library_look() == Some(crate::flow::decision::LibraryLook::Revealed) => ("select_cards", "Choose from the library cards revealed to every player, or decline when offered. The resolving effect says where the chosen cards and the rest go."),
                 Decision::SelectCards { walk: Some(_), .. } => ("each_player_chooses", "Choose from the eligible objects for yourself. Each player chooses in turn, then the resolving effect acts on every player's choices together."),
                 Decision::SelectCards { origin: crate::flow::decision::SelectionOrigin::Library, .. } => ("private_search", "Inspect the permitted library candidates. Choose a card, then finish searching when offered."),
                 Decision::SelectCards { .. } => ("select_cards", "Choose from the eligible cards, then finish selection when offered."),

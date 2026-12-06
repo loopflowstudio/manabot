@@ -3,11 +3,12 @@
 use std::sync::Arc;
 
 use crate::{
-    ability::{Actor, Condition, EffectValue},
+    ability::{Actor, Condition, EffectValue, ObjectSelector},
     card::StaticAbility,
     mana::ManaCost,
     permanent::CounterKind,
     predicate::CardPredicate,
+    zone::ZoneType,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -78,6 +79,58 @@ impl CostModification {
         self.target = Some(target);
         self
     }
+
+    /// Whether moving a card out of `from` and onto the stack (CR 601.2a)
+    /// can change this modifier's condition or amount. Only fixed amounts
+    /// and counts of permanents or of cards in other zones are known not to
+    /// change; anything else may.
+    pub fn reads_cast_move(&self, from: ZoneType) -> bool {
+        let amount = match &self.change {
+            CostChange::Increase(amount) | CostChange::Reduce { amount, .. } => match amount {
+                ManaAmount::Generic(value) => value_reads_zones(value, [from, ZoneType::Stack]),
+                ManaAmount::Mana(_) => false,
+            },
+            CostChange::Alternative(_) | CostChange::Loyalty(_) => false,
+        };
+        amount
+            || self
+                .condition
+                .as_ref()
+                .is_some_and(|condition| condition_reads_zones(condition, [from, ZoneType::Stack]))
+    }
+}
+
+fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
+    match value {
+        EffectValue::Fixed(_) => false,
+        EffectValue::Objects { of, in_zone: None } => match of.as_ref() {
+            ObjectSelector::Each {
+                clause,
+                except: None,
+                max_mana_value: None,
+                exact_mana_value: None,
+                ..
+            } => zones.into_iter().any(|zone| clause.accepts_zone(zone)),
+            _ => true,
+        },
+        EffectValue::Arithmetic { left, right, .. } => {
+            value_reads_zones(left, zones) || value_reads_zones(right, zones)
+        }
+        _ => true,
+    }
+}
+
+fn condition_reads_zones(condition: &Condition, zones: [ZoneType; 2]) -> bool {
+    match condition {
+        Condition::Compare { left, right, .. } => {
+            value_reads_zones(left, zones) || value_reads_zones(right, zones)
+        }
+        Condition::AllOf(items) | Condition::AnyOf(items) => items
+            .iter()
+            .any(|condition| condition_reads_zones(condition, zones)),
+        Condition::Not(condition) => condition_reads_zones(condition, zones),
+        _ => true,
+    }
 }
 
 impl From<CostModification> for StaticAbility {
@@ -96,6 +149,11 @@ pub enum CostSubject {
     },
     Activated {
         source: CardPredicate,
+        equip: bool,
+    },
+    /// "This Equipment's equip abilities": activations of this permanent's
+    /// own abilities, only its equip abilities with `equip`.
+    ThisActivated {
         equip: bool,
     },
 }

@@ -1007,7 +1007,7 @@ items in the group.
 | OrderLibrary top / bottom (2+ cards) | ordered list | last card placed | Supported |
 | PartitionPiles (2+ cards) | face-up subset (remaining go face-down) | split finishes (opponent chooses pile next) | Supported |
 | Multi-card subset picks (SelectCards max > 1, Discard 2+, OpponentSplitsRevealed, KeepCreatures) | subset within engine limits | selection finishes | Planned follow-up |
-| Amount distributions (DistributeCounters, DivideAmongTargets, AssignCombatDamage) | amount per recipient | amounts exhausted | Planned follow-up |
+| Amount distributions (DistributeCounters, DivideAmount, AssignCombatDamage) | amount per recipient | amounts exhausted | Planned follow-up |
 | OrderTriggers | trigger order | only while no trigger asks a mode or target between picks | Planned follow-up |
 | Retarget, ManaUpfront, ManaSpend, OrderEntryChoices, OrderReplacement | — | — | Stays sequential (later options depend on earlier picks) |
 | ManifestDread, ChooseToExile, DiscardFromRevealedHand, OrderMeldedCards, ExileLinked, LegendRule, ChoosePile | — | — | Single step |
@@ -1111,6 +1111,11 @@ Treasure, paying life, or paying a filter fee) keep `Activate ability: <Name>`
 and always stop.
 
 **Mana payment** defaults to **Manual**. Choose **Automatic** to have the engine select sources, colors and spending after you accept a cost. You still choose whether to pay optional costs, which spells to cast, and which abilities to activate.
+
+When you tap a Mountain toward a spell that costs {1}{R}, the payment prompt
+reads “{1} left · {R} floating”. The red mana stays in your pool until you
+pay. Restricted mana that cannot pay this cost still appears in the pool
+without reducing the balance.
 
 Under **Mana floats**, **Off** is the default. Choose **Only when the mana could be used** to float when a legal action can spend mana or tapping the source
 can trigger an ability. Usable also offers an activation that pays life,
@@ -2163,7 +2168,8 @@ A session implements `observe(view)`, `choose(view)` and `close()`. The shared
 runner calls `observe(view)` once after every committed state transition (after
 setup, after each committed Command by either seat, and on terminal `game_over`),
 with `view.choices` populated only when this seat is acting and
-`view.observation.recent_events` carrying the last step's public events.
+`view.observation.recent_events` projected for that policy's seat, including
+while it waits. See [recent events and hidden-zone moves](engine.md#recent-events-and-hidden-zone-moves).
 `choose(view)` proposes an action for the already-observed pending decision and
 may be retried without another `observe()` call if a proposal fails or times out;
 recurrent policies should update state in `observe()` only (native decision

@@ -43,6 +43,7 @@ const recordStatuses: Record<string, string> = {
   CantActivateAbilities: "Can't activate abilities",
   MustBeBlockedByAllAble: 'Must be blocked by all able',
   ProtectionFromEverything: 'Protection from everything',
+  PreventDamageTo: 'Prevent damage to permanents',
   PreventCombatDamage: 'Prevent combat damage to this',
   PreventDamageDealtBy: 'Prevent damage dealt by this',
   ExileIfWouldDie: 'Exile if it would die',

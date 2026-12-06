@@ -3100,6 +3100,7 @@ fn enter_until_decision(s: &mut crate::support::game::Scenario, name: &str) {
 /// CR 701.47a: without an Army, amass creates a 0/0 Goblin Army and puts
 /// the counters on it; with one, the counters go on the existing Army and
 /// no token is created.
+// Release notes: hob/amass #1 (CR 701.47a)
 #[test]
 fn amass_creates_an_army_only_when_you_control_none() {
     let mut s = five_color_setup(&["Goblin-town Flunkies"]);
@@ -3140,6 +3141,38 @@ fn amass_under_bard_chooses_the_army_goblin_plate_mail_attaches_to() {
     let view = s.game().characteristics(chosen);
     assert_eq!((view.power, view.toughness), (2, 1));
     assert!(view.keywords.has(Keyword::Menace));
+}
+
+// Release notes: hob/amass #3 (CR 701.47a)
+#[test]
+fn goblin_plate_mail_can_choose_either_distinct_army() {
+    use crate::support::{
+        inspect::{card_of, counters_of, permanent},
+        play::select_card,
+    };
+    let mut s = five_color_setup(&[
+        "Goblin-town Flunkies",
+        "Taurean Mauler",
+        "Goblin Plate Mail",
+    ]);
+    enter_and_settle(&mut s, "Goblin-town Flunkies");
+    let [goblins] = s.battlefield_permanents_named(0, ARMY)[..] else {
+        panic!("one Goblin Army");
+    };
+    let mauler = s.force_permanent_on_battlefield(0, "Taurean Mauler");
+    enter_until_decision(&mut s, "Goblin Plate Mail");
+    let count =
+        |s: &crate::support::game::Scenario, id| counters_of(s, id, CounterKind::PlusOnePlusOne);
+    for army in [goblins, mauler] {
+        let mut branch = s.clone();
+        let selected = card_of(&branch, army);
+        select_card(&mut branch, selected);
+        settle(&mut branch);
+        assert_eq!(count(&branch, goblins), 1 + i32::from(army == goblins));
+        assert_eq!(count(&branch, mauler), i32::from(army == mauler));
+        let mail = permanent_named(&branch, "Goblin Plate Mail");
+        assert_eq!(permanent(&branch, mail).attached_object(), Some(selected));
+    }
 }
 
 /// The Army an amass chose is part of the resolving frame the policy reads.
@@ -3185,6 +3218,7 @@ fn amass_shows_the_chosen_army_while_a_counter_replacement_is_pending() {
 
 /// CR 701.47a: an Army that isn't a Goblin becomes one in addition to its
 /// other types, after the counters, for as long as it stays on the battlefield.
+// Release notes: hob/amass #2 (CR 701.47a)
 #[test]
 fn amass_makes_a_non_goblin_army_a_goblin() {
     use crate::support::game::until_end_of_turn;
@@ -3876,6 +3910,7 @@ fn enter_with_triggers(s: &mut crate::support::game::Scenario, name: &str) {
 /// discard. Under Bard the draw is two cards and the token is doubled; a
 /// nonland card a replacement exiles instead of discarding to the graveyard
 /// was still discarded (CR 701.9a), so it still makes the token.
+// Release notes: hob/recruit #1 (CR 701.70a, 117.2e)
 #[test]
 fn recruit_under_bard_counts_the_discarded_card_wherever_it_went() {
     use crate::support::{
@@ -3900,6 +3935,16 @@ fn recruit_under_bard_counts_the_discarded_card_wherever_it_went() {
         }
         let top = pin_top(&mut s, &["Gray Ogre", "Plains"]);
         enter_with_triggers(&mut s, "Patient Instructor");
+        pass_until(&mut s, ActionSpaceKind::Discard);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert_eq!(
+            hand(&s, 0).len(),
+            2,
+            "both draws happened before the choice"
+        );
+        assert!(s
+            .battlefield_permanents_named(0, "Human Soldier Token")
+            .is_empty());
         discard_named(&mut s, discard);
         settle(&mut s);
         assert_eq!(hand(&s, 0).len(), 1, "Bard draws two, one is discarded");
@@ -6507,7 +6552,7 @@ fn thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links() {
             .characteristics(thranduil)
             .activated_abilities
             .iter()
-            .map(|ability| ability.acquired.expect("acquired set"))
+            .map(|ability| ability.acquired.expect("acquired set").key)
             .collect::<Vec<_>>()
     };
 
@@ -7092,6 +7137,7 @@ fn burglars_plot_exchange_shared_type_departure_and_same_controller() {
     );
 }
 
+// Release notes: hob/adventure #4 (CR 716.3d)
 #[test]
 fn thranduils_decree_treats_an_adventure_on_the_stack_as_a_sorcery() {
     use crate::support::{
@@ -7311,6 +7357,7 @@ fn thorin_actual_attachment_reflexive_trigger_and_vow_to_erebor_optional_attach(
 /// follow it to a new creature, and survive the Equipment losing all
 /// abilities. Sting counts the target opponent's creatures, and Dwalin's
 /// entry hones every Equipment its controller has.
+// Release notes: hob/hone #1–2 (CR 122.1j)
 #[test]
 fn dwalin_hone_counters_survive_ability_loss_and_follow_reattachment() {
     use crate::support::{
@@ -8119,6 +8166,7 @@ fn azog_reads_boosted_power_and_amasses_even_if_destruction_fails() {
         enter_until_decision(&mut s, "Azog, Moria's Ruin");
         assert!(s.choose_target(Target::Permanent(giant)));
         if !indestructible {
+            s.pass_priority(); // the caster holds priority until they pass (CR 117.3c)
             cast(&mut s, "Giant Growth");
             assert!(s.choose_target(Target::Permanent(giant)));
             resolve_top(&mut s);
@@ -8157,6 +8205,7 @@ fn azog_does_nothing_with_no_target_or_after_the_target_blinks() {
         enter_until_decision(&mut s, "Azog, Moria's Ruin");
         if blink {
             assert!(s.choose_target(Target::Permanent(giant)));
+            s.pass_priority(); // the caster holds priority until they pass (CR 117.3c)
             flicker_permanent(&mut s, giant);
             assert_ne!(now(&s, object), object);
         } else {
@@ -8706,8 +8755,8 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
     use managym::flow::event::{DamageTarget, GameEvent};
     use managym::state::{
         ability::{
-            Ability, Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, PlayerSelector,
-            Scope, TriggerCondition, TriggerSubject,
+            Ability, Actor, Aggregate, Effect, ObjectClause, ObjectProperty, ObjectSelector,
+            PlayerSelector, TriggerCondition, TriggerSubject,
         },
         predicate::CardPredicate,
         zone::ZoneType,
@@ -8773,8 +8822,7 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
             managym::state::card::CardType::Creature,
         ];
         s.game_mut().state[wipe].spell_effects = vec![Effect::destroy(ObjectSelector::each(
-            Scope::BATTLEFIELD,
-            victims,
+            ObjectClause::permanent(victims),
         ))];
         assert_eq!(zone_of(&s, wipe), Some(ZoneType::Hand));
         cast_card(&mut s, wipe);
@@ -8900,5 +8948,422 @@ fn great_gilded_boat_recruits_when_you_attack() {
         s.battlefield_permanents_named(0, "Human Soldier Token")
             .len(),
         1
+    );
+}
+
+// Release notes: hob/landfall #1–3 (CR 603.6a, 603.3b)
+#[test]
+fn attercop_and_thranduils_company_see_land_entry_not_type_change() {
+    crate::support::cards::landfall_entry_and_trigger_order(["Attercop", "Thranduil's Company"], 0);
+}
+
+// Release notes: hob/storied #1–6 (CR 702.195a–c, 110.1)
+#[test]
+fn thorin_counts_distinct_permanents_and_finishes_the_story_before_the_legend_rule() {
+    use crate::support::{
+        game::{force_new_card_in_hand, response_priority_setup, until_end_of_turn},
+        inspect::card_of,
+        play::{cast_card, move_and_settle, resolve_top},
+    };
+    use managym::state::{card::CardType, effect::Modification, zone::ZoneType};
+    let thorin = "Thorin Oakenshield";
+    let sting = "Sting, Bilbo's Sword";
+    let mut s = response_priority_setup(&[
+        thorin,
+        sting,
+        "Dwarven Shortsword",
+        "Dori, Bearer of Friends",
+        "Forest",
+    ]);
+    let weapon = s.force_permanent_on_battlefield(0, sting);
+    let first = s.force_permanent_on_battlefield(0, thorin);
+    assert!(s.game().characteristics(weapon).is_legendary);
+    assert!(s.game().characteristics(weapon).types.is_artifact());
+    let story = |s: &crate::support::game::Scenario| s.game().state.players[0].enduring_story;
+    assert!(!story(&s), "the legendary Equipment counts only once");
+
+    let mut without_storied = s.clone();
+    until_end_of_turn(&mut without_storied, first, Modification::LoseAllAbilities);
+    without_storied.force_permanent_on_battlefield(0, "Dwarven Shortsword");
+    assert!(!story(&without_storied));
+
+    let mut artifact_land = s.clone();
+    let forest = artifact_land.force_permanent_on_battlefield(0, "Forest");
+    assert!(!story(&artifact_land), "an ordinary land does not qualify");
+    until_end_of_turn(
+        &mut artifact_land,
+        forest,
+        Modification::AddTypes(vec![CardType::Artifact]),
+    );
+    artifact_land
+        .game_mut()
+        .scenario_refresh_priority()
+        .unwrap();
+    assert!(story(&artifact_land), "an artifact land does qualify");
+
+    let mut token = s.clone();
+    move_and_settle(&mut token, card_of(&s, weapon), ZoneType::Graveyard);
+    let dori = force_new_card_in_hand(&mut token, 0, "Dori, Bearer of Friends");
+    cast_card(&mut token, dori);
+    resolve_top(&mut token);
+    assert!(!story(&token), "Dori alone brings the count to two");
+    settle(&mut token);
+    assert_eq!(
+        token
+            .battlefield_permanents_named(0, "Treasure Token")
+            .len(),
+        1
+    );
+    assert!(story(&token));
+
+    let card = force_new_card_in_hand(&mut s, 0, thorin);
+    cast_card(&mut s, card);
+    assert!(!story(&s), "a third qualifying spell is not a permanent");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    assert!(
+        story(&s),
+        "the designation is earned before the legend rule"
+    );
+    assert!(
+        s.game().state.stack_objects.is_empty(),
+        "storied is never stacked"
+    );
+    settle(&mut s);
+    let [survivor] = s.battlefield_permanents_named(0, thorin)[..] else {
+        panic!("the legend rule leaves just one Thorin");
+    };
+    let survivor = card_of(&s, survivor);
+    move_and_settle(&mut s, survivor, ZoneType::Graveyard);
+    let weapon = card_of(&s, weapon);
+    move_and_settle(&mut s, weapon, ZoneType::Graveyard);
+    assert!(
+        story(&s),
+        "even with both the source and qualifying permanents gone"
+    );
+}
+
+// Release notes: hob/hone #2–3 (CR 122.1j)
+#[test]
+fn dwalin_hones_a_plain_shortsword_and_its_bonus_leaves_with_it() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{card_of, permanent},
+        play::move_and_settle,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Dwarven Shortsword", "Dwalin, Weaponmaster"]);
+    enter_and_settle(&mut s, "Dwarven Shortsword");
+    let sword = permanent_named(&s, "Dwarven Shortsword");
+    let dwarf = s
+        .game()
+        .state
+        .permanent_of(permanent(&s, sword).attached_object().unwrap())
+        .unwrap();
+    let base = s.game().characteristics(dwarf).pt();
+    enter_and_settle(&mut s, "Dwalin, Weaponmaster");
+    assert_eq!(s.game().characteristics(dwarf).pt(), (base.0 + 1, base.1));
+    let mut removed = s.clone();
+    set_counters(&mut removed, sword, CounterKind::Hone, 0);
+    assert_eq!(removed.game().characteristics(dwarf).pt(), base);
+
+    let card = card_of(&s, sword);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(
+        s.game().characteristics(dwarf).pt(),
+        (base.0 - 1, base.1 - 2)
+    );
+}
+
+// Release notes: hob/adventure #1 (CR 716.4)
+#[test]
+fn speak_secrets_cannot_recover_bilbo_as_burglars_plot() {
+    use crate::support::{
+        game::{move_to_hand, pin_top, response_priority_setup},
+        inspect::zone_of,
+        play::{cast_profile, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let bilbo = "Bilbo, Luckwearer";
+    let bird = "Most Decrepit Old Bird";
+    let mut s = response_priority_setup(&[bilbo, bird, "Think Twice"]);
+    s.set_player_mana_pool(0, "1U");
+    let milled = pin_top(&mut s, &[bilbo, "Think Twice", "Island", "Mountain"]);
+    let bird = move_to_hand(&mut s, bird);
+    cast_profile(&mut s, bird, SpellProfile::Adventure);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, milled[1]), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, milled[0]), Some(ZoneType::Graveyard));
+}
+
+// Release notes: hob/adventure #2, #4–6, #8–9 (CR 716.2a, 716.3b, 716.3d, 716.4, 117.1a)
+#[test]
+fn bofurs_adventure_uses_its_own_face_and_only_resolution_permits_a_later_cast() {
+    use crate::support::{
+        game::{move_to_hand, response_priority_setup},
+        inspect::{now, permanent_of, top_spell, zone_of},
+        play::{cast_profile, cast_profiles, castable, settle},
+    };
+    use managym::state::{card::InsetSpell, mana::Color, zone::ZoneType};
+    let bofur = "Bofur, Reliable Guardian";
+    let mut s = response_priority_setup(&[bofur, "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = move_to_hand(&mut s, bofur);
+    assert!(matches!(
+        &s.game().state[card].inset,
+        Some(InsetSpell::Adventure(_))
+    ));
+
+    let mut arbitrary_exile = s.clone();
+    let exiled = arbitrary_exile
+        .game_mut()
+        .move_object(card, ZoneType::Exile);
+    assert!(!castable(&mut arbitrary_exile, exiled));
+
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let adventure = &s.game().state[top_spell(&s).object];
+    assert_eq!(adventure.name, "Concerted Care");
+    assert!(adventure.types.is_instant() && adventure.has_subtype("Adventure"));
+    assert_eq!(adventure.colors(), [Color::White].into_iter().collect());
+    assert_eq!(adventure.mana_value_with_x(0), 2);
+    assert!(
+        adventure.inset.is_none(),
+        "the Adventure spell does not itself have an Adventure"
+    );
+
+    let mut lost_target = s.clone();
+    let target = crate::support::inspect::card_of(&lost_target, ogre);
+    lost_target
+        .game_mut()
+        .move_object(target, ZoneType::Graveyard);
+    settle(&mut lost_target);
+    assert_eq!(zone_of(&lost_target, card), Some(ZoneType::Graveyard));
+    assert!(!castable(&mut lost_target, card));
+
+    settle(&mut s);
+    let exiled = now(&s, card);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    let face = &s.game().state[exiled];
+    assert_eq!(face.name, bofur);
+    assert!(face.types.is_creature());
+    assert!(matches!(&face.inset, Some(InsetSpell::Adventure(_))));
+    let mut off_turn = s.clone();
+    off_turn.advance_to_active_step(1, StepKind::Main);
+    off_turn.pass_priority();
+    off_turn.set_player_mana_pool(0, "5WW");
+    assert!(!castable(&mut off_turn, exiled));
+
+    s.set_player_mana_pool(0, "5WW");
+    assert_eq!(cast_profiles(&mut s, exiled), [SpellProfile::Front]);
+    cast_profile(&mut s, card, SpellProfile::Front);
+    assert!(matches!(
+        &s.game().state[top_spell(&s).object].inset,
+        Some(InsetSpell::Adventure(_))
+    ));
+    settle(&mut s);
+    assert!(permanent_of(&s, card).is_some());
+}
+
+// Release notes: hob/adventure #3, #12 (CR 716.3a, 118.9)
+#[test]
+fn a_free_sorcery_permission_casts_burglars_plot_but_not_bilbo() {
+    use crate::support::{
+        game::{move_to_hand, response_priority_setup},
+        inspect::{top_spell, zone_of},
+        play::{cast_profile, cast_profiles},
+    };
+    use managym::state::{
+        ability::Actor,
+        card::StaticAbility,
+        permission::{PlayScope, StaticPlay},
+        predicate::CardPredicate,
+        zone::ZoneType,
+    };
+    let mut s = response_priority_setup(&["Bilbo, Luckwearer", "Omniscience", "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    let omniscience = s.force_permanent_on_battlefield(0, "Omniscience");
+    let source = s.game().permanent_object(omniscience).unwrap();
+    s.game_mut().state[source].statics = vec![StaticAbility::PlayPermission(std::sync::Arc::new(
+        StaticPlay::new(
+            PlayScope::Zone {
+                zone: ZoneType::Hand,
+                owner: Actor::You,
+            },
+            PlayTerms {
+                predicate: CardPredicate::instant_or_sorcery(),
+                max_mana_value: Some(6.into()),
+                cost: PlayCost::WithoutPayingManaCost,
+                ..PlayTerms::default()
+            },
+        ),
+    ))];
+    let ogres = [0, 1].map(|seat| s.force_permanent_on_battlefield(seat, "Gray Ogre"));
+    let bilbo = move_to_hand(&mut s, "Bilbo, Luckwearer");
+    s.set_player_mana_pool(0, "");
+    assert_eq!(cast_profiles(&mut s, bilbo), [SpellProfile::Adventure]);
+    cast_profile(&mut s, bilbo, SpellProfile::Adventure);
+    for ogre in ogres {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    assert_eq!(top_spell(&s).spent.total(), 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bilbo), Some(ZoneType::Exile));
+}
+
+// Release notes: hob/adventure #7 (CR 716.3c–d, 704.5e)
+#[test]
+fn a_copied_concerted_care_disappears_in_exile_without_another_bofur() {
+    use crate::support::{
+        game::{move_to_hand, response_priority_setup},
+        inspect::{now, top_spell, zone_of},
+        play::{cast, cast_profile, resolve_top},
+    };
+    use managym::{
+        flow::event::GameEvent,
+        state::{game_object::ObjectKind, zone::ZoneType},
+    };
+    let mut s = response_priority_setup(&["Bofur, Reliable Guardian", "Fork", "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = move_to_hand(&mut s, "Bofur, Reliable Guardian");
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let adventure = top_spell(&s).object;
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(Target::StackSpell(adventure)));
+    resolve_top(&mut s);
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        crate::support::play::choose(&mut s, |action| {
+            matches!(action, managym::agent::action::Action::Decline { .. })
+        });
+    }
+    let copy = top_spell(&s).object;
+    assert_eq!(s.game().state[copy].kind(), ObjectKind::SpellCopy);
+    assert_eq!(s.game().state[copy].name, "Concerted Care");
+    resolve_top(&mut s);
+    assert!(s.game().state.events.iter().any(|event| matches!(
+        event,
+        GameEvent::CardMoved { departed: Some(departed), from: Some(ZoneType::Stack), to: ZoneType::Exile, .. }
+            if *departed == copy
+    )), "the resolving copy goes to exile before it ceases to exist");
+    assert_eq!(zone_of(&s, copy), None);
+    assert_eq!(now(&s, card), adventure);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+}
+
+// Release notes: hob/adventure #10 (CR 716.2b, 400.7, 704.5d)
+#[test]
+fn bofur_copies_keep_the_adventure_only_until_they_change_zones() {
+    use crate::support::{
+        game::response_priority_setup,
+        inspect::{card_of, now, zone_of},
+        play::{cast, cast_clone_as, move_and_settle},
+    };
+    use managym::state::zone::ZoneType;
+    let bofur = "Bofur, Reliable Guardian";
+    let mut s = response_priority_setup(&[bofur, "Clone", "Croaking Counterpart"]);
+    s.game_mut().skip_trivial = false;
+    let original = s.force_permanent_on_battlefield(1, bofur);
+    s.set_player_mana_pool(0, "4UUG");
+    let mut copied_card = s.clone();
+    let clone = cast_clone_as(&mut copied_card, original);
+    let clone_object = now(&copied_card, clone);
+    assert!(copied_card.game().state[clone_object]
+        .front_or_inset(SpellProfile::Adventure)
+        .is_some());
+    cast(&mut s, "Croaking Counterpart");
+    assert!(s.choose_target(Target::Permanent(original)));
+    settle(&mut s);
+    let token = s
+        .battlefield_permanents_named(0, bofur)
+        .into_iter()
+        .map(|id| card_of(&s, id))
+        .next()
+        .unwrap();
+    assert!(s.game().state[token]
+        .front_or_inset(SpellProfile::Adventure)
+        .is_some());
+    move_and_settle(&mut s, token, ZoneType::Hand);
+    assert_eq!(zone_of(&s, token), None);
+    move_and_settle(&mut copied_card, clone, ZoneType::Hand);
+    let card = &copied_card.game().state[now(&copied_card, clone)];
+    assert_eq!(card.name, "Clone");
+    assert!(card.front_or_inset(SpellProfile::Adventure).is_none());
+}
+
+// Release notes: hob/adventure #11 (CR 716.5)
+#[test]
+fn burglars_plot_is_a_name_without_a_separate_card() {
+    crate::support::cards::assert_nameable_inset("Bilbo, Luckwearer", "Burglar's Plot");
+}
+
+// Release notes: hob/amass #4 (CR 701.47a, 603.6a)
+#[test]
+fn fearsome_goblin_pair_enters_a_zero_power_army_before_adding_counters() {
+    use crate::support::{game::response_priority_setup, inspect::card_of, play::choose};
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let mut s = response_priority_setup(&["Fearsome Goblin Pair", "Mentor of the Meek"]);
+    s.force_permanent_on_battlefield(0, "Mentor of the Meek");
+    let pair = s.force_permanent_on_battlefield(0, "Fearsome Goblin Pair");
+    let object = card_of(&s, pair);
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().move_object(object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert_eq!(army_counters(&s, 0), [4]);
+    let before = s.zone_size(0, ZoneType::Hand);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+}
+
+// Release notes: hob/amass #5 (CR 608.2b)
+#[test]
+fn azog_does_not_amass_when_his_only_target_disappears() {
+    use crate::support::{game::response_priority_setup, inspect::card_of};
+    use managym::state::zone::ZoneType;
+    let mut s = response_priority_setup(&["Azog, Moria's Ruin", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_decision(&mut s, "Azog, Moria's Ruin");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let card = card_of(&s, ogre);
+    s.game_mut().move_object(card, ZoneType::Hand);
+    settle(&mut s);
+    for seat in [0, 1] {
+        assert!(s.battlefield_permanents_named(seat, ARMY).is_empty());
+    }
+}
+
+// Release notes: hob/amass #6 (CR 701.47c)
+#[test]
+fn goblin_plate_mail_attaches_to_the_army_even_when_amass_puts_no_counters() {
+    use crate::support::inspect::{card_of, permanent};
+    use managym::state::ability::{Ability, Effect, TriggerProgram};
+    let mail = "Goblin Plate Mail";
+    let mut s = five_color_setup(&[mail, "Goblin-town Flunkies"]);
+    enter_and_settle(&mut s, "Goblin-town Flunkies");
+    let first = s.battlefield_permanents_named(0, ARMY)[0];
+    let printed = crate::support::inspect::library_card(&s, 0, mail);
+    // Deliberately use X=0 for the real Mail program. It still has to bind the Army.
+    let [Ability::Triggered {
+        program: TriggerProgram::Effects(effects),
+        ..
+    }] = &mut s.game_mut().state[printed].abilities[..]
+    else {
+        panic!("printed mail trigger")
+    };
+    let Effect::Amass { count, .. } = &mut effects[0] else {
+        panic!("printed amass")
+    };
+    *count = 0.into();
+    enter_and_settle(&mut s, mail);
+    assert_eq!(army_counters(&s, 0), [1]);
+    assert_eq!(
+        permanent(&s, permanent_named(&s, mail)).attached_object(),
+        Some(card_of(&s, first))
     );
 }

@@ -22,8 +22,8 @@ use crate::{
     },
     state::{
         ability::{
-            AbilityOrigin, Condition, EffectiveTrigger, HistoryTurn, LinkedAbilitySource,
-            PaymentCost, ValueNeeds,
+            AbilityOrigin, Actor, Condition, EffectiveTrigger, HistoryTurn, LinkedAbilitySource,
+            PaymentCost, ValueNeeds, Whose,
         },
         card::{
             ActivatedAbilityDefinition, CardTypes, CombatRule, Keyword, Keywords,
@@ -844,7 +844,8 @@ impl Game {
                             if modifier.who.includes(controller, PlayerId(seat)) {
                                 let modifiers = match modifier.subject {
                                     CostSubject::Spells { .. } => &mut rules.spell_cost_modifiers,
-                                    CostSubject::Activated { .. } => {
+                                    CostSubject::Activated { .. }
+                                    | CostSubject::ThisActivated { .. } => {
                                         &mut rules.activation_cost_modifiers
                                     }
                                     CostSubject::This => continue,
@@ -870,12 +871,18 @@ impl Game {
                     }),
                     StaticAbility::ReuseExhaustOnceEachTurn => permissions.reuse_exhaust = true,
                     StaticAbility::CombatRule {
-                        scope: StaticScope::YouControl(affected),
+                        scope,
                         rule: CombatRule::StationWithToughnessWhenGreater,
                         condition: None,
-                    } => permissions
-                        .station_rules
-                        .push((affected.clone(), object_id)),
+                    } => {
+                        if let Some(predicate) =
+                            scope.inclusive_predicate(Whose::controlled_by(Actor::You))
+                        {
+                            permissions
+                                .station_rules
+                                .push((predicate.clone(), object_id));
+                        }
+                    }
                     _ => {}
                 }
             };
@@ -1907,6 +1914,11 @@ impl Game {
         if let Some(spell) = self.spell_on_stack(object) {
             keywords = keywords.union(spell.spent.keywords_gained());
         }
+        for record in self.state.effects.on(object) {
+            if let Modification::AddKeywords(gained) = record.modification {
+                keywords = keywords.union(gained);
+            }
+        }
         if !self.layer_board().static_kinds.spell_keyword_grant {
             return keywords;
         }
@@ -1950,13 +1962,17 @@ impl Game {
                     .is_some_and(|player| self.attacking_player(target, player))
             }
             StaticScope::SpellsYouControl(_) => return false,
-            StaticScope::OtherYouControl(p)
-                if source != Some(target) && source_controller == target_controller =>
+            StaticScope::Matching {
+                whose,
+                predicate,
+                another,
+            } if (!another || source != Some(target))
+                && whose.matches(source_controller, target_controller, || {
+                    Some(self.state[self.live_permanent(target).object].owner)
+                }) =>
             {
-                p
+                predicate.as_ref()
             }
-            StaticScope::YouControl(p) if source_controller == target_controller => p,
-            StaticScope::OpponentsControl(p) if source_controller != target_controller => p,
             StaticScope::AttackingYou(p)
                 if self
                     .state
@@ -1967,8 +1983,6 @@ impl Game {
             {
                 p
             }
-            StaticScope::Other(p) if source != Some(target) => p,
-            StaticScope::All(p) => p,
             _ => return false,
         };
         matches(predicate)
@@ -2140,11 +2154,23 @@ impl Game {
         if let Some(id) = self.state.permanent_of(object) {
             return self.has_restriction(id, Restriction::CantActivateNonmanaAbilities);
         }
-        self.layer_board().restrictions.iter().any(|(source, controller, rule)| {
-            rule.kind == Restriction::CantActivateNonmanaAbilities &&
-            !self.restriction_excepted(rule, *source, *controller) &&
-            matches!(&rule.scope, StaticScope::All(p) if self.object_matches_predicate(object, p, Asker::Source(self.live_permanent(*source).object)))
-        })
+        self.layer_board()
+            .restrictions
+            .iter()
+            .any(|(source, controller, rule)| {
+                rule.kind == Restriction::CantActivateNonmanaAbilities
+                    && !self.restriction_excepted(rule, *source, *controller)
+                    && rule
+                        .scope
+                        .inclusive_predicate(Whose::ANY)
+                        .is_some_and(|predicate| {
+                            self.object_matches_predicate(
+                                object,
+                                predicate,
+                                Asker::Source(self.live_permanent(*source).object),
+                            )
+                        })
+            })
     }
 
     /// "attacks each combat if able" (CR 508.1d): the declaration offers it
@@ -2161,9 +2187,8 @@ impl Game {
         object: ObjectId,
         cast: crate::flow::game::CastChoices,
     ) -> bool {
-        let granted_flash = cast
-            .route
-            .and_then(|route| self.resolve_play_permission(object, route))
+        let granted_flash = self
+            .cast_play_permission(object, cast)
             .is_some_and(|permission| permission.terms.flash);
         self.has_instant_timing_with_flash(player, object, cast, granted_flash)
     }
@@ -2308,6 +2333,9 @@ impl Game {
             }
             Condition::FirstOfTurn(occurrence) => self.state.turn.first_of_turn(*occurrence),
             Condition::YourTurn => self.active_player() == controller,
+            Condition::PutLoreCounterOnSourceThisTurn => {
+                source.is_some_and(|saga| self.state.turn.put_lore_counter_on(controller, saga))
+            }
             Condition::HasEnduringStory => self.state.players[controller.0].enduring_story,
             Condition::DayNight(when) => self.state.turn.day_night == Some(*when),
             Condition::AnyGraveyardAtLeast { count } => [PlayerId(0), PlayerId(1)]
@@ -2474,6 +2502,7 @@ impl Game {
                 ).unwrap_or(false))
             }
             Condition::Moved => frame.is_some_and(|frame| !frame.moved.is_empty()),
+            Condition::WonFlip => frame.is_some_and(|frame| frame.won_flip),
             Condition::TargetControlledByYou => {
                 let Some(Target::Permanent(permanent_id)) =
                     frame.and_then(EffectFrame::primary_target)
@@ -2594,7 +2623,8 @@ impl Game {
     pub(crate) fn can_tap_grantor(&self, ability: &ActivatedAbilityDefinition) -> bool {
         !ability.taps_grantor()
             || ability
-                .granted_by
+                .acquired
+                .and_then(|grant| grant.attachment)
                 .and_then(|grant| self.state.permanent_of(grant.grantor))
                 .and_then(|id| self.state.permanents[id].as_ref())
                 .is_some_and(|grantor| !grantor.tapped)
@@ -2624,7 +2654,7 @@ impl Game {
 mod cache_tests {
     use super::*;
     use crate::state::{
-        ability::{Effect, ObjectSelector, PaymentCost},
+        ability::{Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, PaymentCost},
         card::StaticContinuous,
         effect::{EffectDuration, Modification},
         mana::Mana,
@@ -2903,6 +2933,293 @@ mod cache_tests {
         assert_eq!(game.colors_among_permanents(second, &any, Asker::Rules), 0);
     }
 
+    fn announce_from_hand(game: &mut Game) {
+        let player = PlayerId(0);
+        let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let hand_size = game.hand_size(player);
+        let spell = game.push_spell_to_stack(card, player, vec![], vec![], Default::default());
+        assert_eq!(game.state.zones.zone_of(spell), Some(ZoneType::Stack));
+        assert_eq!(game.hand_size(player), hand_size - 1);
+    }
+
+    fn assert_cast_reuses_board(game: &mut Game) {
+        let board = game.layer_board();
+        game.snapshot_trigger_sources();
+        let triggers = game.derived.borrow().trigger_index.clone().unwrap();
+        announce_from_hand(game);
+        assert!(Arc::ptr_eq(&board, &game.layer_board()));
+        game.snapshot_trigger_sources();
+        assert!(Arc::ptr_eq(
+            &triggers,
+            game.derived.borrow().trigger_index.as_ref().unwrap()
+        ));
+    }
+
+    #[test]
+    fn announcing_a_spell_reuses_boards_with_counters_and_resolved_animation() {
+        let opponent = PlayerId(1);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", [("Gray Ogre".into(), 40)].into()),
+                PlayerConfig::new(
+                    "b",
+                    [("Helpful Hunter".into(), 20), ("Mountain".into(), 20)].into(),
+                ),
+            ],
+            244,
+            false,
+        );
+        game.keep_opening_hands();
+        game.scenario_force_battlefield(opponent, "Helpful Hunter", true)
+            .unwrap();
+        let land = game
+            .scenario_force_battlefield(opponent, "Mountain", true)
+            .unwrap();
+        assert_cast_reuses_board(&mut game);
+
+        assert!(game.change_counters(land, CounterKind::PlusOnePlusOne, 1));
+        assert_cast_reuses_board(&mut game);
+
+        game.animate_permanent(land, None, opponent);
+        assert_cast_reuses_board(&mut game);
+        let view = game.characteristics(land);
+        assert!(view.is_creature() && view.keywords.has(Keyword::Haste));
+        assert_eq!(view.pt(), (1, 1));
+
+        game.apply_continuous(
+            None,
+            opponent,
+            [game.affected_permanent(land).unwrap()],
+            Modification::pump(2, 1),
+            EffectDuration::EndOfTurn,
+        );
+        assert_cast_reuses_board(&mut game);
+        assert_eq!(game.characteristics(land).pt(), (3, 2));
+    }
+
+    #[test]
+    fn announcing_a_spell_reuses_subtype_bonuses_with_and_without_a_lesson() {
+        let opponent = PlayerId(1);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", [("Gray Ogre".into(), 40)].into()),
+                PlayerConfig::new(
+                    "b",
+                    [
+                        ("First-Time Flyer".into(), 10),
+                        ("White Lotus Reinforcements".into(), 10),
+                        ("Firebending Lesson".into(), 20),
+                    ]
+                    .into(),
+                ),
+            ],
+            244,
+            false,
+        );
+        game.keep_opening_hands();
+        let flyer = game
+            .scenario_force_battlefield(opponent, "First-Time Flyer", true)
+            .unwrap();
+        let lotus = game
+            .scenario_force_battlefield(opponent, "White Lotus Reinforcements", true)
+            .unwrap();
+        assert_eq!(game.characteristics(flyer).pt(), (2, 3));
+        assert_eq!(game.characteristics(lotus).pt(), (2, 3));
+        assert_cast_reuses_board(&mut game);
+
+        let lesson = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, opponent)
+            .iter()
+            .copied()
+            .find(|&id| game.state[id].name == "Firebending Lesson")
+            .unwrap();
+        game.move_object(lesson, ZoneType::Graveyard);
+        assert_eq!(game.characteristics(flyer).pt(), (3, 4));
+        assert_cast_reuses_board(&mut game);
+    }
+
+    #[test]
+    fn announcing_a_spell_reuses_type_counts_until_the_counted_zones_change() {
+        let player = PlayerId(0);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new(
+                    "a",
+                    [
+                        ("Dragonfly Swarm".into(), 10),
+                        ("Suki, Kyoshi Warrior".into(), 10),
+                        ("Firebending Lesson".into(), 10),
+                        ("Maro".into(), 10),
+                    ]
+                    .into(),
+                ),
+                PlayerConfig::new("b", [("Mountain".into(), 40)].into()),
+            ],
+            244,
+            false,
+        );
+        game.keep_opening_hands();
+        let swarm = game
+            .scenario_force_battlefield(player, "Dragonfly Swarm", true)
+            .unwrap();
+        assert_eq!(game.characteristics(swarm).power, 0);
+        assert_cast_reuses_board(&mut game);
+        let suki = game
+            .scenario_force_battlefield(player, "Suki, Kyoshi Warrior", true)
+            .unwrap();
+        assert_eq!(game.characteristics(suki).power, 2);
+        assert_cast_reuses_board(&mut game);
+
+        let lesson = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, player)
+            .iter()
+            .copied()
+            .find(|&id| game.state[id].name == "Firebending Lesson")
+            .unwrap();
+        game.move_object(lesson, ZoneType::Graveyard);
+        assert_eq!(game.characteristics(swarm).power, 1);
+        assert_cast_reuses_board(&mut game);
+
+        let maro = game
+            .scenario_force_battlefield(player, "Maro", true)
+            .unwrap();
+        assert_eq!(game.characteristics(suki).power, 3);
+        let before = game.characteristics(maro).power;
+        announce_from_hand(&mut game);
+        assert_eq!(game.characteristics(maro).power, before - 1);
+        assert_eq!(game.characteristics(swarm).power, 1);
+        assert_eq!(game.characteristics(suki).power, 3);
+    }
+
+    #[test]
+    fn announcing_a_spell_refreshes_direct_and_indirect_hand_thresholds() {
+        let player = PlayerId(0);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", [("Maro".into(), 30), ("Gray Ogre".into(), 10)].into()),
+                PlayerConfig::new("b", [("Mountain".into(), 40)].into()),
+            ],
+            244,
+            false,
+        );
+        game.keep_opening_hands();
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let maro = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, player)
+            .iter()
+            .copied()
+            .find(|&id| game.state[id].name == "Maro")
+            .unwrap();
+        game.move_object(maro, ZoneType::Graveyard);
+        let hand_size = game.hand_size(player);
+        for condition in [
+            Condition::at_least(
+                EffectValue::Player {
+                    who: crate::state::ability::PlayerSelector::You,
+                    quantity: crate::state::ability::PlayerQuantity::CardsInHand,
+                },
+                hand_size,
+            ),
+            Condition::at_least(
+                ObjectSelector::graveyard(
+                    Actor::You,
+                    CardPredicate {
+                        min_power: Some(hand_size),
+                        ..CardPredicate::subtype("Elemental")
+                    },
+                )
+                .count(),
+                1,
+            ),
+        ] {
+            let mut fork = game.clone();
+            let object = fork.live_permanent(ogre).object;
+            fork.state[object].statics.push(StaticAbility::continuous(
+                StaticScope::This,
+                Some(condition),
+                vec![Modification::pump(1, 1)],
+            ));
+            fork.apply_continuous(
+                None,
+                player,
+                [fork.affected_permanent(ogre).unwrap()],
+                Modification::pump(2, 0),
+                EffectDuration::EndOfTurn,
+            );
+            assert_eq!(fork.characteristics(ogre).pt(), (5, 3));
+            announce_from_hand(&mut fork);
+            assert_eq!(fork.characteristics(ogre).pt(), (4, 2));
+        }
+
+        // Count graveyard creatures excluding those whose power is at the
+        // threshold. Casting makes Maro cross it without changing graveyards.
+        let predicate = CardPredicate::creature().and_not(CardPredicate {
+            min_power: Some(hand_size),
+            ..CardPredicate::creature()
+        });
+        let object = game.live_permanent(ogre).object;
+        game.state[object]
+            .statics
+            .push(StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(ObjectSelector::graveyard(Actor::You, predicate).count()),
+                toughness: None,
+            }]));
+        assert_eq!(game.characteristics(ogre).power, 0);
+        announce_from_hand(&mut game);
+        assert_eq!(game.characteristics(ogre).power, 1);
+    }
+
+    #[test]
+    fn announcing_a_spell_updates_power_read_through_a_graveyard_card() {
+        let player = PlayerId(0);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", [("Maro".into(), 40)].into()),
+                PlayerConfig::new("b", [("Gray Ogre".into(), 40)].into()),
+            ],
+            244,
+            false,
+        );
+        game.keep_opening_hands();
+        let ogre = game
+            .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+            .unwrap();
+        let maro = game.state.zones.top(ZoneType::Library, player).unwrap();
+        game.move_object(maro, ZoneType::Graveyard);
+        let affected = game.affected_permanent(ogre).unwrap();
+        // The Ogre reads the graveyard. Maro, the only creature card there,
+        // defines its power from its owner's current hand even in that zone.
+        let power = ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::creature())
+            .property(ObjectProperty::Power, Aggregate::Sum);
+        game.apply_continuous(
+            None,
+            player,
+            [affected],
+            Modification::GrantStatic(Box::new(StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::SetBasePt {
+                    power: Some(power),
+                    toughness: None,
+                }],
+            ))),
+            EffectDuration::Indefinite,
+        );
+        let hand_size = game.hand_size(player);
+        assert_eq!(game.characteristics(ogre).power, hand_size);
+        let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        game.push_spell_to_stack(card, player, vec![], vec![], Default::default());
+        assert_eq!(game.characteristics(ogre).power, hand_size - 1);
+    }
+
     #[test]
     fn drawing_adds_only_a_history_revision_to_the_zone_move() {
         let players =
@@ -3177,7 +3494,7 @@ mod cache_tests {
                 [affected],
                 Modification::GrantStatic(Box::new(StaticAbility::Continuous(StaticContinuous {
                     scope: if in_scope {
-                        StaticScope::YouControl(tapped.clone())
+                        StaticScope::you_control(tapped.clone())
                     } else {
                         StaticScope::This
                     },
@@ -3218,7 +3535,7 @@ mod cache_tests {
         grant_pt_static(
             &mut game,
             id,
-            StaticScope::YouControl(CardPredicate {
+            StaticScope::you_control(CardPredicate {
                 no_counters: true,
                 ..Default::default()
             }),
@@ -3239,7 +3556,8 @@ mod cache_tests {
     fn counter_revision_reuses_unrelated_board_and_evicts_counter_readers() {
         use crate::flow::proposed_event::ProposedDamageTarget;
         use crate::state::ability::{
-            Aggregate, CompareOp, ObjectProperty, ObjectSelector, PlayerSelector, Scope, TurnCount,
+            Aggregate, CompareOp, ObjectClause, ObjectProperty, ObjectSelector, PlayerSelector,
+            TurnCount,
         };
 
         let mut game = Game::new(
@@ -3381,7 +3699,7 @@ mod cache_tests {
             attacker,
             StaticScope::This,
             Some(Condition::compare(
-                ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::default()).property(
+                ObjectSelector::each(ObjectClause::permanent(CardPredicate::default())).property(
                     ObjectProperty::Counters(CounterKind::Loyalty),
                     Aggregate::Sum,
                 ),
@@ -3396,6 +3714,76 @@ mod cache_tests {
             .change_counters(walker, CounterKind::Loyalty, -1)
             .is_some());
         assert_eq!(loyalty_branch.characteristics(attacker).pt(), (3, 3));
+    }
+
+    #[test]
+    fn static_matching_scope_preserves_ownership_and_another_when_grants_batch() {
+        let you = PlayerId(0);
+        let opponent = PlayerId(1);
+        let deck = || [("Gray Ogre".into(), 40)].into();
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("you", deck()),
+                PlayerConfig::new("opponent", deck()),
+            ],
+            418,
+            true,
+        );
+        game.play().unwrap();
+        let mut ogre = |player| {
+            game.scenario_force_battlefield(player, "Gray Ogre", true)
+                .unwrap()
+        };
+        let [source, ally, stolen, enemy] = [ogre(you), ogre(you), ogre(opponent), ogre(opponent)];
+        game.apply_continuous(
+            None,
+            you,
+            [game.affected_permanent(stolen).unwrap()],
+            Modification::Control,
+            EffectDuration::Indefinite,
+        );
+
+        let owners = StaticScope::matching(
+            Whose {
+                controlled_by: Actor::You,
+                owned_by: Actor::Opponent,
+            },
+            CardPredicate::creature(),
+            false,
+        );
+        let others = StaticScope::other_you_control(CardPredicate::creature());
+        let grant = |scope, keyword| {
+            StaticAbility::continuous(
+                scope,
+                None,
+                vec![Modification::AddKeywords(Keywords::of(&[keyword]))],
+            )
+        };
+        let object = game.permanent_object(source).unwrap();
+        game.state[object].statics = vec![
+            grant(
+                StaticScope::you_control(CardPredicate::creature()),
+                Keyword::Flying,
+            ),
+            grant(others.clone(), Keyword::Vigilance),
+            grant(owners.clone(), Keyword::Haste),
+            StaticAbility::restriction(owners, Restriction::CantBlock),
+            StaticAbility::restriction(others, Restriction::CantAttack),
+        ];
+
+        for (id, controlled, another, stolen) in [
+            (source, true, false, false),
+            (ally, true, true, false),
+            (stolen, true, true, true),
+            (enemy, false, false, false),
+        ] {
+            let keywords = game.characteristics(id).keywords;
+            assert_eq!(keywords.has(Keyword::Flying), controlled);
+            assert_eq!(keywords.has(Keyword::Vigilance), another);
+            assert_eq!(keywords.has(Keyword::Haste), stolen);
+            assert_eq!(game.has_restriction(id, Restriction::CantAttack), another);
+            assert_eq!(game.has_restriction(id, Restriction::CantBlock), stolen);
+        }
     }
 
     #[test]
@@ -3428,7 +3816,7 @@ mod cache_tests {
             .unwrap();
         let anthem_obj = game.permanent_object(anthem).unwrap();
         game.state[anthem_obj].statics = vec![StaticAbility::continuous(
-            StaticScope::YouControl(CardPredicate::creature()),
+            StaticScope::you_control(CardPredicate::creature()),
             Some(Condition::at_least(
                 ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
                     .count(),
@@ -3443,7 +3831,7 @@ mod cache_tests {
         // The emblem has no name, so it cannot be its own namesake.
         assert!(game.state[emblem].name.is_empty());
         game.state[emblem].statics = vec![StaticAbility::continuous(
-            StaticScope::YouControl(CardPredicate::creature()),
+            StaticScope::you_control(CardPredicate::creature()),
             Some(Condition::SourceMatches(CardPredicate::excluding(
                 CardPredicate::namesake(),
             ))),
@@ -3484,7 +3872,7 @@ mod cache_tests {
         grant_pt_static(
             &mut game,
             hare,
-            StaticScope::YouControl(CardPredicate::creature()),
+            StaticScope::you_control(CardPredicate::creature()),
             None,
             1,
         );
