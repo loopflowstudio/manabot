@@ -60,6 +60,11 @@ def selected(
         ("scripts/cards/coverage.py", {"python_unit"}),
         ("scripts/cards/limited_sheets.py", {"python_unit"}),
         ("scripts/cards/refresh_printings.py", {"python_unit"}),
+        ("managym/cards/tests/cards/check_scryfall.py", {"python_unit"}),
+        (
+            "managym/academy/card_faces.py",
+            {"python_unit", "academy_integration", "protocol_v1"},
+        ),
         (".lf/wave/coverage/targets.tsv", {"python_unit"}),
         (".lf/wave/coverage/targets/fra-spg.tsv", {"python_unit"}),
         (".lf/wave/coverage/review.jsonl", {"python_unit"}),
