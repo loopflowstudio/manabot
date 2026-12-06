@@ -256,3 +256,6 @@ Classified remaining 177 rulings (64 hashes; 3 out-of-scope: Ozolith x2, player 
 ## Pass 3 (blockers 1 and 3 done)
 - Archive fallback strips CounterPutThisTurn; `counters_put_this_turn` added to .pyi, public_api.json, text-observation field table; mechanic ledger fixed (increment power-or-toughness, prepare n=12 tested). cargo check --features python and mechanic_rulings 2/2 pass.
 - Remaining: (2) record-conformance + semantic_conformance_tests; (4) six Oracle/mechanic witness gaps (sos.rs, oracle_rulings.jsonl); (5) .so rebuild/install, judge_qa_census, Academy fixtures, handoff checks, Handoff Verification Record. Also prepare n=1/n=13 witness alignment.
+
+## Pass 4
+Target 2 done (conformance re-recorded, 24/24, committed). Remaining: target 4 (six witness gaps in sos.rs + ledgers), target 5 (.so rebuild, judge_qa_census, handoff checks, record).
