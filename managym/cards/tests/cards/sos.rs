@@ -1047,6 +1047,34 @@ fn cast_copy(s: &mut Scenario, copy: ObjectId, target: Option<Target>) {
 }
 
 #[test]
+fn prepare_spell_with_no_legal_targets_does_nothing_and_the_creature_stays_unprepared() {
+    use crate::support::{
+        game::move_card,
+        play::{pay_rest, play_and_settle, resolve_top},
+    };
+    let mut s = response_priority_setup(&["Abigale, Poet Laureate", "Gray Ogre"]);
+    let abigale = s.force_permanent_on_battlefield(0, "Abigale, Poet Laureate");
+    let cast = play_and_settle(&mut s, "Gray Ogre");
+    let ogre = crate::support::inspect::permanent_of(&s, cast).expect("the creature resolved");
+    let stanza = prepared_copy(&s, "Heroic Stanza").expect("casting a creature prepares it");
+    assert!(castable(&mut s, stanza));
+    cast_card(&mut s, stanza);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+        pay_rest(&mut s);
+    }
+    // Casting unprepared the creature; the target then leaves before resolution.
+    assert!(!is_prepared(&s, abigale));
+    let object = card_of(&s, ogre);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(prepared_copy(&s, "Heroic Stanza").is_none());
+    assert!(!is_prepared(&s, abigale));
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+}
+
+#[test]
 fn encouraging_aviator_prepares_on_attack_and_jump_grants_flying() {
     use crate::support::{game::clear_summoning_sickness, inspect::keywords, play::attack_with};
     let mut s = response_priority_setup(&["Encouraging Aviator", "Gray Ogre"]);
