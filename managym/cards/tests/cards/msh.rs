@@ -331,6 +331,29 @@ fn monica_and_photon_cast_for_their_own_cost_and_keep_the_chosen_face() {
     }
 }
 
+/// Outside the stack and battlefield a modal card has only its front face's
+/// name, mana value and colors, in every non-battlefield zone.
+#[test]
+fn a_modal_card_outside_stack_and_battlefield_has_only_front_characteristics() {
+    use crate::support::game::{move_card, move_from_library};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Monica Rambeau"]);
+    let mut card = move_from_library(&mut s, 0, "Monica Rambeau", ZoneType::Hand);
+    for zone in [ZoneType::Hand, ZoneType::Graveyard, ZoneType::Exile, ZoneType::Library] {
+        if zone != ZoneType::Hand {
+            card = move_card(&mut s, card, zone);
+        }
+        let printed = &s.game().state[card];
+        assert_eq!(printed.name, "Monica Rambeau", "{zone:?}");
+        assert_eq!(printed.mana_value_cost().unwrap().mana_value, 3, "{zone:?}");
+        assert_eq!(
+            printed.mana_value_cost().unwrap().color_bits(),
+            1 << managym::state::mana::Color::White as u8,
+            "{zone:?}"
+        );
+    }
+}
+
 use managym::state::game_object::{ObjectId, PermanentId, Target};
 
 /// Take the teamwork option, choose `targets` in order, then tap `taps`.
