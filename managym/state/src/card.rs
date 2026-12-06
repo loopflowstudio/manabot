@@ -713,6 +713,16 @@ pub enum EntryChoiceKind {
     Parity,
 }
 
+/// What a permanent's controller does as it transforms.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum TransformAction {
+    /// "You get an emblem" (CR 114.4).
+    CreateEmblem {
+        #[serde(rename = "emblem_key")]
+        emblem: String,
+    },
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum EntryUnless {
     Condition(Condition),
@@ -767,6 +777,11 @@ pub enum ReplacementEffect {
     /// prevented (CR 615.1a). Only a resolved `Modification::PreventCombatDamage`
     /// record offers it; no definition prints it.
     PreventCombatDamage,
+    /// "As this creature transforms into [this face], ..." (CR 614.1c): part
+    /// of the transform of a permanent already on the battlefield, read from
+    /// the face it turns to. Nothing uses the stack, and a permanent entering
+    /// transformed has not transformed (CR 712.14a).
+    AsTransforms(TransformAction),
     ModifyLifeGain {
         who: super::ability::Actor,
         additional: i32,

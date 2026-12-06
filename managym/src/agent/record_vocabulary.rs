@@ -275,6 +275,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 DamageTransform, EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless,
                 GraveyardMover, Keywords, LoyaltyCost, Redirect, ReplacementEffect, Restriction,
                 SacrificeCost, SpellProfile, StateBasedAction, StaticAbility, TapCost,
+                TransformAction,
             },
             effect::{CopyEffect, CopyException, Modification},
             game_object::PlayerId,
@@ -591,6 +592,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             on: EntryScope::This, kind: counter, count: EffectValue::Fixed(1), condition: Some(Condition::YourTurn),
         },
         UnspentManaBecomesRed,
+        AsTransforms(TransformAction::CreateEmblem { emblem: "emblem.sephiroth".into() }),
         ModifyCounters {
             effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1,
         },

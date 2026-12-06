@@ -21,7 +21,10 @@ use crate::{
     },
     state::{
         ability::{DayNight, LibraryEnd},
-        card::{CardDefId, Keyword, PrintedCharacteristics, StaticAbility},
+        card::{
+            CardDefId, Keyword, PrintedCharacteristics, ReplacementEffect, StaticAbility,
+            TransformAction,
+        },
         effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
             CardId, Object, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
@@ -1576,7 +1579,36 @@ impl Game {
         }
         self.refresh_control();
         for &(permanent, _) in transforms {
+            self.perform_transform_actions(permanent);
             self.emit(GameEvent::PermanentTransformed { permanent });
+        }
+    }
+
+    /// The "as this transforms" replacements of the face now showing, unless
+    /// the permanent has lost its abilities (CR 614.12).
+    fn perform_transform_actions(&mut self, id: PermanentId) {
+        let Some(permanent) = self.state.permanents[id].as_ref() else {
+            return;
+        };
+        let (object, controller) = (permanent.object, permanent.controller);
+        let actions: Vec<TransformAction> = self
+            .copiable_printed(object)
+            .replacement_effects
+            .iter()
+            .filter_map(|effect| match effect {
+                ReplacementEffect::AsTransforms(action) => Some(action.clone()),
+                _ => None,
+            })
+            .collect();
+        if actions.is_empty() || self.with_layer_board(|board| board.view(id).abilities_lost) {
+            return;
+        }
+        for action in actions {
+            match action {
+                TransformAction::CreateEmblem { emblem } => {
+                    self.create_emblem(&emblem, controller);
+                }
+            }
         }
     }
 

@@ -753,6 +753,7 @@ impl ReplacementCandidate {
             ReplacementEffect::AsEntersChoose { kind, .. } => {
                 format!("Choose {kind:?} as this enters")
             }
+            ReplacementEffect::AsTransforms(_) => "As this transforms".into(),
             ReplacementEffect::EntersAsCopy { .. } => "Enter as a copy".into(),
         }
     }

@@ -279,6 +279,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::PreventCombatDamage
         | ReplacementEffect::ModifyDamage { .. }
         | ReplacementEffect::UnspentManaBecomesRed
+        | ReplacementEffect::AsTransforms(_)
         | ReplacementEffect::ModifyCounters { .. }
         | ReplacementEffect::ReplaceTokenCreation { .. }
         | ReplacementEffect::MultiplyTokens { .. } => FunctionZones::Default,

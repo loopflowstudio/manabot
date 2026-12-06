@@ -14,7 +14,7 @@ use managym_state::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
         EntryChoiceKind, Keyword, Keywords, ManaAbility, MeldResultDefinition,
         PrintedCharacteristics, ReplacementEffect, SacrificeCost, StaticAbility,
-        StaticKeywordGrant, StaticScope,
+        StaticKeywordGrant, StaticScope, TransformAction,
     },
     effect::{EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction, SpendPredicate},
@@ -26,6 +26,7 @@ use managym_state::{
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        sephiroth_fabled_soldier(),
         the_fire_crystal(),
         relms_sketching(),
         cecil(),
@@ -3386,4 +3387,87 @@ fn eden_seat_of_the_sanctum() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn sephiroth_fabled_soldier() -> CardDefinition {
+    let text_box = "Whenever Sephiroth enters or attacks, you may sacrifice another creature. If you do, draw a card.\nWhenever another creature dies, target opponent loses 1 life and you gain 1 life. If this is the fourth time this ability has resolved this turn, transform Sephiroth.";
+    let back_text = "Flying\nSuper Nova \u{2014} As this creature transforms into Sephiroth, One-Winged Angel, you get an emblem with \"Whenever a creature dies, target opponent loses 1 life and you gain 1 life.\"\nWhenever Sephiroth attacks, you may sacrifice any number of other creatures. If you do, draw that many cards.";
+    let offering = || {
+        vec![
+            Effect::may_sacrifice(CardPredicate::creature(), true),
+            Effect::if_you_do(vec![Effect::draw_cards(1.into())]),
+        ]
+    };
+    let others = ObjectSelector::each_other_you_control(CardPredicate::creature());
+    let creature = PrintedCharacteristics {
+        supertypes: vec!["Legendary".into()],
+        types: CardTypes::new([CardType::Creature]),
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "fin.sephiroth_fabled_soldier",
+        scryfall_id: "85eaf5e7-77dc-4842-a70c-ce4ac7f724df",
+        printed: PrintedCharacteristics {
+            name: "Sephiroth, Fabled SOLDIER".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            subtypes: subtypes(&["Human", "Avatar", "Soldier"]),
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![
+                Ability::enters(offering()),
+                attack_trigger(offering()),
+                Ability::Triggered {
+                    condition: TriggerCondition::dies(TriggerSubject::another(
+                        CardPredicate::creature(),
+                    )),
+                    intervening_if: None,
+                    program: vec![
+                        Effect::LoseLife {
+                            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+                            amount: EffectValue::Fixed(1),
+                        },
+                        Effect::gain_life(1),
+                        Effect::OnNthResolutionThisTurn {
+                            n: 4,
+                            effect: Box::new(Effect::TransformSource),
+                        },
+                    ]
+                    .into(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..creature.clone()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Sephiroth, One-Winged Angel".into(),
+            subtypes: subtypes(&["Angel", "Nightmare", "Avatar"]),
+            power: Some(5),
+            toughness: Some(5),
+            color_override: Some(Colors::from_iter([Color::Black])),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            replacement_effects: vec![ReplacementEffect::AsTransforms(
+                TransformAction::CreateEmblem {
+                    emblem: "emblem.sephiroth".into(),
+                },
+            )],
+            abilities: vec![attack_trigger(vec![Effect::select_cards(
+                others.clone(),
+                CardPredicate::default(),
+                0,
+                others.count(),
+                vec![
+                    Effect::Sacrifice {
+                        who: PlayerSelector::You,
+                        what: ObjectSelector::Selected,
+                        optional: false,
+                        exploit: false,
+                    },
+                    Effect::draw_cards(ObjectSelector::Moved.count()),
+                ],
+                vec![],
+            )])],
+            text_box: back_text.into(),
+            ..creature
+        })),
+    }
 }

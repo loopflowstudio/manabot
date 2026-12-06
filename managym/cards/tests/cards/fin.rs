@@ -5014,3 +5014,88 @@ fn eden_mills_two_and_may_sacrifice_to_return_another_permanent_card() {
     assert!(s.game().state.permanents[eden].is_some());
     assert!(permanent(&s, eden).tapped);
 }
+
+/// The fourth death resolves Sephiroth's trigger into the transform, and the
+/// emblem arrives with it: nothing waits on the stack, and it drains after
+/// Sephiroth is gone.
+#[test]
+fn sephiroth_transforms_on_the_fourth_drain_and_keeps_an_emblem() {
+    let mut s = five_color_setup(&["Sephiroth, Fabled SOLDIER", "Gray Ogre", "Lightning Bolt"]);
+    let sephiroth = s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    let ogres: Vec<_> = (0..4)
+        .map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"))
+        .collect();
+    for (deaths, ogre) in ogres.into_iter().enumerate() {
+        assert_eq!(emblem_count(&s), 0);
+        bolt(&mut s, ogre);
+        assert_eq!(s.game().state.players[1].life, 20 - (deaths as i32 + 1));
+    }
+    let source = s.game().permanent_object(sephiroth).unwrap();
+    assert_eq!(s.game().state[source].name, "Sephiroth, One-Winged Angel");
+    assert_eq!(emblem_count(&s), 1);
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// "Transforms into" is not "enters transformed" (CR 712.14a), and a second
+/// transform stacks a second emblem; a permanent without abilities gets none.
+#[test]
+fn sephiroth_gets_an_emblem_only_as_it_transforms() {
+    let mut s = five_color_setup(&["Sephiroth, Fabled SOLDIER"]);
+    let sephiroth = s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    for emblems in [1, 1, 2] {
+        s.game_mut()
+            .transform_permanent(sephiroth, TransformCause::Instruction);
+        assert_eq!(emblem_count(&s), emblems);
+    }
+}
+
+fn emblem_count(s: &Scenario) -> usize {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Command, PlayerId(0))
+        .len()
+}
+
+/// Lightning Bolt a creature and answer the death triggers that follow.
+fn bolt(s: &mut Scenario, victim: PermanentId) {
+    cast(s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(victim)));
+    spend_colorless(s);
+    resolve_top(s);
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        target_opponent(s);
+    }
+    settle(s);
+}
+
+/// The back face sacrifices as many others as chosen at once, draws that
+/// many, and the emblem drains for each of those deaths.
+#[test]
+fn sephiroth_one_winged_angel_draws_for_each_sacrifice() {
+    let mut s = five_color_setup(&["Sephiroth, Fabled SOLDIER", "Gray Ogre"]);
+    let sephiroth = s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    let ogres: Vec<_> = (0..2)
+        .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+        .collect();
+    let cards: Vec<_> = ogres.iter().map(|&ogre| card_of(&s, ogre)).collect();
+    s.game_mut()
+        .transform_permanent(sephiroth, TransformCause::Instruction);
+    clear_summoning_sickness(&mut s, sephiroth);
+    let held = hand(&s, 0).len();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, sephiroth);
+    resolve_top(&mut s);
+    for _ in &ogres {
+        command(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        target_opponent(&mut s);
+    }
+    settle(&mut s);
+    for card in cards {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+    assert_eq!(hand(&s, 0).len(), held + 2);
+    assert_eq!(s.life(1), 18);
+}
