@@ -239,18 +239,16 @@ impl Game {
                     PresentationRule::LethalDamage
                 };
                 rules.push((object_ref, rule));
-                candidates.push((object_ref, destroy));
+                candidates.push(object_ref);
             }
-            candidates.sort_by_key(|(object_ref, _)| *object_ref);
+            candidates.sort();
 
             let mut events: Vec<_> = candidates
                 .into_iter()
-                .map(|(target, destroy)| {
-                    if destroy {
-                        ProposedEvent::Destroy { target }
-                    } else {
-                        self.zone_move_proposal(target, ZoneType::Graveyard, Default::default())
-                    }
+                .map(|target| {
+                    // State-based destruction is not an effect, so a shield
+                    // counter does not replace it (CR 122.1c, 704.5g-h).
+                    self.zone_move_proposal(target, ZoneType::Graveyard, Default::default())
                 })
                 .collect();
             events.extend(

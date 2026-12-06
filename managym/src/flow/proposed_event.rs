@@ -2935,7 +2935,10 @@ impl Game {
             .any(|candidate| candidate.effect.prevents_damage())
             && !self.damage_can_be_prevented()
         {
-            candidates.retain(|candidate| !candidate.effect.prevents_damage());
+            // A shield counter still comes off; the damage is dealt anyway.
+            candidates.retain(|candidate| {
+                !candidate.effect.prevents_damage() || candidate.effect.removes_shield_counter()
+            });
         }
         candidates
     }
@@ -3439,12 +3442,16 @@ impl Game {
                 }
                 DamageTransform::Add(_) => {}
                 DamageTransform::PreventAndRemoveCounters { kind, then } => {
+                    let unpreventable = !self.damage_can_be_prevented();
                     pending.counter_removal = Some(PreventedCounterRemoval {
                         source: candidate.identity.source,
                         kind: *kind,
                         // A shield counter (CR 122.1c) takes one counter
-                        // however much damage it prevents.
+                        // however much damage it prevents; when the damage
+                        // can't be prevented it is dealt and the counter
+                        // still comes off (CR 615.12).
                         amount: match kind {
+                            CounterKind::Shield if unpreventable => 1,
                             CounterKind::Shield => std::mem::take(amount).min(1),
                             _ => std::mem::take(amount),
                         },

@@ -616,6 +616,20 @@ impl ReplacementEffect {
             _ => false,
         }
     }
+
+    /// Whether this is a shield counter's damage prevention (CR 122.1c).
+    pub fn removes_shield_counter(&self) -> bool {
+        matches!(
+            self,
+            Self::ModifyDamage {
+                transform: DamageTransform::PreventAndRemoveCounters {
+                    kind: CounterKind::Shield,
+                    ..
+                },
+                ..
+            }
+        )
+    }
 }
 
 /// Which object a graveyard replacement applies to (CR 400.6).
