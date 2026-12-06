@@ -2072,6 +2072,52 @@ fn hama_casts_an_opponents_artifact_under_your_control() {
     }
 }
 
+/// Hama's exiled sorcery follows sorcery timing, is paid only by waterbending
+/// (mana alone never casts it), and a {X} spell has X = 0, so its waterbend
+/// cost is its mana value with X counted as 0.
+#[test]
+fn hama_exiled_sorcery_keeps_timing_pays_only_waterbend_and_has_x_zero() {
+    let mut s = five_color_setup(&["Hama, the Bloodbender", "Day of Black Sun", "Gray Ogre"]);
+    let day = library_card(&s, 1, "Day of Black Sun");
+    put_on_top(&mut s, day);
+    s.set_player_mana_pool(0, "UUUUU");
+    cast(&mut s, "Hama, the Bloodbender");
+    advance_targeting_opponent(&mut s, ActionSpaceKind::LookAndSelect);
+    let day = now(&s, day);
+    select_card(&mut s, day);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, day), Some(ZoneType::Exile));
+
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hama = permanent_named(&s, "Hama, the Bloodbender");
+    // Not at instant speed: combat is not a main phase.
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, day), "a sorcery waits for the main phase");
+    s.advance_to_step(StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, day), "Hama and an Ogre waterbend {{2}}");
+    cast_card(&mut s, day);
+    // No X to announce and no {B}{B}: the only payment is the waterbend {2}.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Waterbend);
+    for helper in [ogre, hama] {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == helper),
+        );
+    }
+    assert_eq!(top_spell(&s).spent.total(), 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, day), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Gray Ogre"),
+        [ogre],
+        "X = 0 destroys no creature of mana value 3"
+    );
+}
+
 /// Haru triggers for each other Ally entering, not for itself. Two earthbends
 /// on one land stack counters and leave two independent delayed returns: the
 /// land returns once, tapped, as a new object.
