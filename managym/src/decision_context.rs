@@ -108,7 +108,9 @@ impl Game {
         visible.reference.object?;
         match target {
             Target::Permanent(permanent) => self.decision_object(self.permanent_object(permanent)?),
-            Target::GraveyardCard(object) => self.decision_object(object),
+            Target::GraveyardCard(object) | Target::ExiledCard(object) => {
+                self.decision_object(object)
+            }
             _ => None,
         }
     }

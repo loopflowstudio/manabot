@@ -73,6 +73,7 @@ fn tokens(controller: PlayerId, count: i32) -> ProposedEvent {
         }),
         controller,
         count,
+        added: None,
         entry: ZoneEntry::default(),
     }
 }
@@ -573,6 +574,7 @@ mod tests {
             .replacement_effects
             .push(ReplacementEffect::ModifyLifeGain {
                 who: Actor::AnyPlayer,
+                multiplier: 1,
                 additional: 2,
             });
         let mut unblocked = game.clone();
@@ -713,6 +715,7 @@ mod tests {
             .replacement_effects
             .extend([1, 2].map(|additional| ReplacementEffect::ModifyLifeGain {
                 who: Actor::AnyPlayer,
+                multiplier: 1,
                 additional,
             }));
         let mut batch = game.event_batch(

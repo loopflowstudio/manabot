@@ -174,6 +174,10 @@ pub struct TriggeredManaAbility {
 pub enum TriggeredManaOutput {
     /// "add an additional {G}" (Badgermole Cub).
     Fixed(Mana),
+    /// "taps a land for {C}, add an additional {C}" (Ultima): adds `mana`
+    /// only when the triggering production included `produced` mana, once
+    /// however much of it there was (CR 106.12a).
+    FixedIfProduced { produced: Color, mana: Mana },
     /// "adds one mana of any type that [permanent] produced" (Heartbeat of
     /// Spring): one mana of a type, colorless included, among the mana the
     /// triggering ability actually produced (CR 106.12a). The tapping player
@@ -190,6 +194,17 @@ impl TriggeredManaOutput {
         }
         match self {
             Self::Fixed(mana) => vec![mana.clone()],
+            Self::FixedIfProduced {
+                produced: wanted,
+                mana,
+            } => {
+                let slot = *wanted as usize;
+                if produced.unrestricted_colors()[slot] + produced.restricted_colors()[slot] == 0 {
+                    Vec::new()
+                } else {
+                    vec![mana.clone()]
+                }
+            }
             Self::OneProducedType => {
                 let restricted = produced.restricted_colors();
                 let unrestricted = produced.unrestricted_colors();
@@ -574,6 +589,11 @@ pub enum Restriction {
     CantAttackAlone,
     /// "Can't attack" (CR 508.1c), checked only as attackers are declared.
     CantAttack,
+    /// "Its activated abilities can't be activated" (CR 602.5): mana
+    /// abilities included, unlike `CantActivateNonmanaAbilities`.
+    CantActivateAbilities,
+    /// "Must be blocked if able" (CR 509.1c).
+    MustBeBlocked,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -592,6 +612,11 @@ pub enum DamageTransform {
         kind: CounterKind,
         then: Vec<Effect>,
     },
+    /// "If damage would be dealt to [recipient], prevent that damage. This
+    /// deals that much damage to this permanent instead": a redirection
+    /// (CR 614.9) that survives "damage can't be prevented" and applies only
+    /// while the source is still on the battlefield.
+    RedirectToSource,
 }
 
 impl DamageTransform {
@@ -604,7 +629,7 @@ impl DamageTransform {
     pub fn prevents(&self) -> bool {
         match self {
             Self::Prevent(_) | Self::PreventAll | Self::PreventAndRemoveCounters { .. } => true,
-            Self::Double | Self::Add(_) => false,
+            Self::Double | Self::Add(_) | Self::RedirectToSource => false,
         }
     }
 }
@@ -897,6 +922,13 @@ pub enum ReplacementEffect {
         predicate: CardPredicate,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         then: Vec<Effect>,
+        /// The exiled card is linked to this permanent (CR 607.2a).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        linked: bool,
+        /// "and you gain N life": the replacement's controller gains it as
+        /// the creature is exiled, with no stack (CR 614.6).
+        #[serde(skip_serializing_if = "crate::is_zero")]
+        gain_life: i32,
     },
     GraveyardInstead {
         what: GraveyardMover,
@@ -937,10 +969,23 @@ pub enum ReplacementEffect {
     /// the face it turns to. Nothing uses the stack, and a permanent entering
     /// transformed has not transformed (CR 712.14a).
     AsTransforms(TransformAction),
+    /// Life gained becomes `gained * multiplier + additional` (CR 614.1a).
     ModifyLifeGain {
         who: super::ability::Actor,
+        #[serde(skip_serializing_if = "is_one_multiplier")]
+        multiplier: i32,
         additional: i32,
     },
+    /// Cards milled become `milled * multiplier + additional` (CR 614.1a).
+    ModifyMill {
+        who: super::ability::Actor,
+        #[serde(skip_serializing_if = "is_one_multiplier")]
+        multiplier: i32,
+        additional: i32,
+    },
+    /// Set an entering permanent's tapped status to untapped
+    /// (granted by `StaticAbility::EntersUntapped`).
+    EntersUntapped,
     ModifyDamage {
         source: DamageSource,
         recipient: DamageRecipient,
@@ -984,6 +1029,15 @@ pub enum ReplacementEffect {
     /// (CR 616.1g). Entry and copy terms belong to every resulting token.
     MultiplyTokens {
         multiplier: i32,
+    },
+    /// "If one or more tokens that are creatures would be created under your
+    /// control, those tokens plus `count` `token` are created instead"
+    /// (CR 614.1a); the addition is created once, however many were.
+    AddTokens {
+        predicate: CardPredicate,
+        #[serde(rename = "token_name")]
+        token: String,
+        count: i32,
     },
     ReplaceTokenCreation {
         predicate: CardPredicate,
@@ -1904,6 +1958,18 @@ pub enum CombatRule {
 pub struct AdditionalTriggers {
     pub scope: StaticScope,
     pub condition: Option<crate::ability::Condition>,
+    /// Only triggers caused by this event count; `None` covers every cause.
+    pub on: Option<AdditionalTriggerEvent>,
+    /// Also covers the triggered abilities of the grantor controller's own
+    /// emblems, which are not permanents the scope can match (CR 603.2d).
+    pub include_own_emblems: bool,
+}
+
+/// The event whose causing of a trigger makes it trigger an additional time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum AdditionalTriggerEvent {
+    /// "If a creature dying causes a triggered ability ... to trigger".
+    CreatureDies,
 }
 
 impl AdditionalTriggers {
@@ -1911,6 +1977,8 @@ impl AdditionalTriggers {
         Self {
             scope,
             condition: None,
+            on: None,
+            include_own_emblems: false,
         }
     }
 }
@@ -1920,6 +1988,13 @@ impl serde::Serialize for AdditionalTriggers {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
         let Some(condition) = &self.condition else {
+            if self.on.is_some() || self.include_own_emblems {
+                let mut state = serializer.serialize_struct("AdditionalTriggers", 3)?;
+                state.serialize_field("scope", &self.scope)?;
+                state.serialize_field("on", &self.on)?;
+                state.serialize_field("include_own_emblems", &self.include_own_emblems)?;
+                return state.end();
+            }
             return match self
                 .scope
                 .inclusive_predicate(Whose::controlled_by(Actor::You))
@@ -1928,9 +2003,13 @@ impl serde::Serialize for AdditionalTriggers {
                 None => self.scope.serialize(serializer),
             };
         };
-        let mut state = serializer.serialize_struct("AdditionalTriggers", 2)?;
+        let mut state = serializer.serialize_struct("AdditionalTriggers", 4)?;
         state.serialize_field("scope", &self.scope)?;
         state.serialize_field("condition", condition)?;
+        if self.on.is_some() || self.include_own_emblems {
+            state.serialize_field("on", &self.on)?;
+            state.serialize_field("include_own_emblems", &self.include_own_emblems)?;
+        }
         state.end()
     }
 }
@@ -1947,6 +2026,8 @@ pub enum InheritedAbilitySource {
 /// A static ability (CR 604), interpreted by the rules engine.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum StaticAbility {
+    /// "The first time you flip a coin each turn, you win the flip."
+    FirstCoinFlipWins,
     /// During your turn, reuse an exhaust ability if you have begun none this turn.
     ReuseExhaustOnceEachTurn,
     /// You may activate each power-up ability of your permanents one more time (CR 702.193).
@@ -2088,6 +2169,15 @@ pub enum StaticAbility {
     },
     /// Matching objects entering the battlefield don't cause abilities to trigger (CR 603.6a).
     SuppressEntersTriggers(CardPredicate),
+    /// "[predicate] permanents you control enter untapped" (CR 614.1c):
+    /// Wandering Minstrel's lands. The entering controller orders this with
+    /// any other applicable replacements (CR 616.1).
+    EntersUntapped {
+        predicate: CardPredicate,
+    },
+    /// Damage marked on this permanent isn't removed as the turn's cleanup
+    /// step ends (CR 514.2).
+    KeepMarkedDamage,
     /// "As long as this has [threshold], [predicate] lands are [subtype]"
     /// (CR 305.7): they lose all other land types and abilities and have
     /// that basic land type's mana ability.
@@ -2168,7 +2258,9 @@ impl StaticAbility {
     pub fn coverage_rating(&self) -> AbilityRating {
         use crate::effect::Modification;
         match self {
-            Self::Protection(_) => AbilityRating::Application,
+            Self::EntersUntapped { .. } | Self::KeepMarkedDamage | Self::Protection(_) => {
+                AbilityRating::Application
+            }
             Self::AttachedHas(_)
             | Self::GrantsAnyColorManaAbility(_)
             | Self::HasActivatedAbilitiesOf { .. }
@@ -3247,4 +3339,8 @@ mod keyword_tests {
             assert!(!Keywords::default().has(keyword));
         }
     }
+}
+
+fn is_one_multiplier(multiplier: &i32) -> bool {
+    *multiplier == 1
 }
