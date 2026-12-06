@@ -36,7 +36,7 @@ use crate::{
         statics::Asker,
     },
     state::{
-        ability::{Effect, LibraryEnd, ObjectSelector},
+        ability::{Effect, LibraryEnd, ObjectClause, ObjectSelector},
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         effect::CopyException,
         game_object::{AbilitySource, CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
@@ -1100,7 +1100,7 @@ pub enum Decision {
     /// the choice.
     ChooseObject {
         player: PlayerId,
-        predicate: CardPredicate,
+        clause: ObjectClause,
         /// The permanent an "another" or "all other" leaves out, never a
         /// candidate.
         #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1773,8 +1773,7 @@ impl Game {
         None
     }
 
-    /// The permanents a pending `Decision::ChooseObject` may select: those
-    /// `player` controls matching the predicate, less the excluded one.
+    /// The permanents matching a pending choice's clause, less any exclusions.
     pub(crate) fn choice_candidates(
         &self,
         decision: &Decision,
@@ -1782,7 +1781,7 @@ impl Game {
     ) -> Vec<PermanentId> {
         let Decision::ChooseObject {
             player,
-            predicate,
+            clause,
             excluded,
             effect,
             ..
@@ -1813,17 +1812,20 @@ impl Game {
             }
             _ => None,
         };
-        self.battlefield_permanents(*player)
-            .into_iter()
-            .filter(|id| self.permanent_matches_predicate(*id, predicate, asker))
-            .filter(|id| !excluded.contains(id))
-            .filter(|&host| {
-                attachments.as_ref().is_none_or(|ids| {
-                    ids.iter()
-                        .any(|&attachment| self.can_attach_to(attachment, host))
-                })
-            })
-            .collect()
+        debug_assert!(clause.only_battlefield());
+        let mut candidates: Vec<_> = self.with_layer_board(|board| {
+            self.clause_permanents(clause, *player, asker, board)
+                .filter(|id| !excluded.contains(id))
+                .collect()
+        });
+        if let Some(attachments) = attachments {
+            candidates.retain(|&host| {
+                attachments
+                    .iter()
+                    .any(|&attachment| self.can_attach_to(attachment, host))
+            });
+        }
+        candidates
     }
 
     pub(super) fn controls_army(&self, frame: &EffectFrame) -> bool {

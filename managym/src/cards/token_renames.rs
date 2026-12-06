@@ -111,6 +111,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "SpendPredicate::ActivateCardType", None),
     (Structure, "/SpendPredicate::ActivateCardType", None),
     (Variant, "SpendPredicate::ActivateEquip", None),
+    // Ability kind now sits inside the stack ability domain.
+    (Field, "ability_kind", None),
     // Target clauses now serialize their domains and restrictions separately.
     (Variant, "TargetSpec::Ability", None),
     (Structure, "/TargetSpec::Ability", None),

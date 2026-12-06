@@ -1,5 +1,5 @@
 //! Commander Legends.
-use managym_state::ability::{CastFrom, CastWindow, TurnCount};
+use managym_state::ability::{CastFrom, CastWindow, ObjectClause, TurnCount};
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
@@ -38,10 +38,9 @@ fn sakashima_of_a_thousand_faces() -> CardDefinition {
             toughness: Some(1),
             statics: vec![no_legend_rule.clone()],
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::controlled_by(Actor::You),
-                    predicate: CardPredicate::creature(),
-                },
+                on: managym_state::card::EntryCopyScope::This(ObjectClause::permanent_you_control(
+                    CardPredicate::creature(),
+                )),
                 exceptions: vec![CopyException::GrantStatic(Box::new(no_legend_rule))],
                 additional_counters: None,
             }],

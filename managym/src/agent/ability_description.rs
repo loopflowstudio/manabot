@@ -1519,61 +1519,65 @@ fn target_description(spec: &TargetSpec) -> String {
         return "target any target".into();
     }
     let mut choices = Vec::new();
-    for branch in spec.branches() {
-        if let Some(actor) = branch.player_selector() {
-            choices.push(
-                match actor {
-                    Actor::You => "you",
-                    Actor::Opponent => "opponent",
-                    Actor::AnyPlayer => "player",
-                }
-                .into(),
-            );
-        }
-        let spells = branch.targets_zone(ZoneType::Stack);
-        let permanents = branch.targets_zone(ZoneType::Battlefield);
-        let graveyard = branch.targets_zone(ZoneType::Graveyard);
-        let abilities = branch.targets_abilities();
-        let whose = whose_description(branch.whose, false);
-        let count = if branch.single_target {
-            " with a single target"
-        } else {
-            ""
+    if let Some(actor) = spec.player_selector() {
+        choices.push(
+            match actor {
+                Actor::You => "you",
+                Actor::Opponent => "opponent",
+                Actor::AnyPlayer => "player",
+            }
+            .into(),
+        );
+    }
+    let count = if spec.single_target {
+        " with a single target"
+    } else {
+        ""
+    };
+    let stack = spec.accepts_zone(ZoneType::Stack);
+    let battlefield = spec.permanent_clause().is_some();
+    let graveyards = spec.accepts_zone(ZoneType::Graveyard);
+    let combine_stack = spec.abilities.is_some_and(|ability| {
+        ability.kind.is_none()
+            && stack
+            && spec.objects.any_of.is_empty()
+            && spec.objects.predicate.is_default()
+            && spec.objects.whose == Whose::controlled_by(ability.controller)
+            && !spec.objects.not_cast_from_owners_hand
+    });
+    if let Some(ability) = spec.abilities.filter(|_| !combine_stack) {
+        let noun = match ability.kind {
+            Some(StackAbilityKind::Activated) => "activated ability",
+            Some(StackAbilityKind::Triggered) => "triggered ability",
+            None => "activated or triggered ability",
         };
+        let whose = whose_description(Whose::controlled_by(ability.controller), false);
+        choices.push(format!("{noun}{whose}{count}"));
+    }
+    for branch in spec.objects.branches() {
+        let spells = stack && branch.admits_zone(ZoneType::Stack);
+        let permanents = battlefield && branch.admits_zone(ZoneType::Battlefield);
+        let graveyard = graveyards && branch.admits_zone(ZoneType::Graveyard);
+        let whose = whose_description(branch.whose, false);
         let origin = if branch.not_cast_from_owners_hand {
             " that wasn't cast from its owner's hand"
         } else {
             ""
         };
-        if spells
-            && abilities
-            && branch.ability_kind.is_none()
-            && branch.predicate.is_default()
-            && origin.is_empty()
-        {
-            let stack = if branch.single_target {
+        if spells && combine_stack {
+            let noun = if spec.single_target {
                 "spell or ability"
             } else {
                 "spell, activated ability, or triggered ability"
             };
-            choices.push(format!("{stack}{whose}{count}"));
-        } else if spells && permanents && !graveyard && !abilities && origin.is_empty() {
+            choices.push(format!("{noun}{whose}{count}"));
+        } else if spells && permanents && !graveyard && origin.is_empty() {
             let object = predicate_description(&branch.predicate, "spell or permanent");
             choices.push(format!("{object}{whose}"));
             continue;
-        } else {
-            if spells {
-                let spell = predicate_description(&branch.predicate, "spell");
-                choices.push(format!("{spell}{whose}{count}{origin}"));
-            }
-            if abilities {
-                let ability = match branch.ability_kind {
-                    Some(StackAbilityKind::Activated) => "activated ability",
-                    Some(StackAbilityKind::Triggered) => "triggered ability",
-                    None => "activated or triggered ability",
-                };
-                choices.push(format!("{ability}{whose}{count}"));
-            }
+        } else if spells {
+            let spell = predicate_description(&branch.predicate, "spell");
+            choices.push(format!("{spell}{whose}{count}{origin}"));
         }
         if permanents {
             let permanent = predicate_description(&branch.predicate, "permanent");
@@ -1719,11 +1723,24 @@ fn describe_selector(
         ),
         ObjectSelector::You => "you".into(),
         ObjectSelector::NextSpellYouCast => "the next spell you cast".into(),
-        ObjectSelector::Chosen { predicate, except } => format!(
-            "{}{}",
-            if except.is_some() { "another " } else { "a " },
-            predicate_description(predicate, "permanent")
-        ),
+        ObjectSelector::Chosen { clause, except } => {
+            let choices = clause
+                .branches()
+                .filter(|branch| branch.admits_zone(ZoneType::Battlefield))
+                .map(|branch| {
+                    let noun = predicate_description(&branch.predicate, "permanent");
+                    let whose = if branch.whose == Whose::controlled_by(Actor::You) {
+                        String::new()
+                    } else {
+                        whose_description(branch.whose, false)
+                    };
+                    format!("{noun}{whose}")
+                })
+                .collect::<Vec<_>>()
+                .join(" or ");
+            let article = if except.is_some() { "another" } else { "a" };
+            format!("{article} {choices}")
+        }
         ObjectSelector::Each {
             of,
             predicate,
@@ -3416,10 +3433,12 @@ mod tests {
     #[test]
     fn stack_kind_targets_and_random_discard_read_as_printed() {
         let consign = Effect::Counter {
-            what: ObjectSelector::Target(TargetSpec::any_of(vec![
-                TargetSpec::ability_matching(StackAbilityKind::Triggered),
-                TargetSpec::spell_matching(CardPredicate::colorless()),
-            ])),
+            what: ObjectSelector::Target(TargetSpec {
+                objects: crate::state::ability::ObjectClause::spell_matching(
+                    CardPredicate::colorless(),
+                ),
+                ..TargetSpec::ability_matching(StackAbilityKind::Triggered)
+            }),
             exile_if: None,
         };
         let mind_twist = Effect::discard_at_random(

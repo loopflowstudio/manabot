@@ -267,7 +267,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             ability::{
                 Ability, AbilityOrigin, Actor, Condition, DamageKind, DamageRecipientFilter,
                 DayNight, Effect, EffectValue, EffectiveTrigger, KeywordAction, LibraryEnd,
-                ObjectSelector, PaymentCost, Scope, TriggerCondition, TriggerSubject, Whose,
+                ObjectClause, ObjectSelector, PaymentCost, TriggerCondition, TriggerSubject, Whose,
             },
             binding::ZoneSelection,
             card::{
@@ -410,7 +410,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Matching { whose, predicate: predicate() },
     );
     witnesses!(out, EntryCopyScope;
-        This { scope: Scope::TargetPlayerControls, predicate: creature() },
+        This(ObjectClause::creature()),
         Matching { whose, predicate: predicate() },
     );
     witnesses!(out, ManaRestriction;
@@ -620,7 +620,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         MultiplyTokens { multiplier: 2 },
         ReplaceTokenCreation { predicate: creature(), token: "token.spirit".into() },
         EntersAsCopy {
-            on: EntryCopyScope::This { scope: Scope::TargetPlayerControls, predicate: creature() },
+            on: EntryCopyScope::This(ObjectClause::creature()),
             exceptions: vec![CopyException::Nonlegendary],
             additional_counters: Some((counter, EffectValue::Fixed(1))),
         },

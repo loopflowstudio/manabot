@@ -14,6 +14,7 @@ use crate::{
     },
     decision::{Command, DecisionFrame},
     flow::{
+        decision::EffectFrame,
         game::Game,
         retarget::Retargeted,
         statics::Asker,
@@ -21,8 +22,9 @@ use crate::{
     },
     state::{
         ability::{
-            Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector, PlayerSelector,
-            Scope, TargetRequirement, TargetSpec, TargetsTogether, TriggerSubject, Whose,
+            Actor, Aggregate, Effect, EffectValue, ObjectClause, ObjectProperty, ObjectSelector,
+            PlayerSelector, Scope, TargetRequirement, TargetSpec, TargetsTogether, TriggerSubject,
+            Whose,
         },
         card::{CardType, Keyword, Keywords},
         effect::{EffectDuration, Modification},
@@ -35,12 +37,16 @@ use crate::{
 
 /// Hexproof until end of turn, as a resolved spell would grant it.
 fn grant_hexproof(game: &mut Game, id: PermanentId) {
+    grant_keyword(game, id, Keyword::Hexproof);
+}
+
+fn grant_keyword(game: &mut Game, id: PermanentId, keyword: Keyword) {
     let affected = game.affected_permanent(id).unwrap();
     game.apply_continuous(
         None,
         PlayerId(0),
         [affected],
-        Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+        Modification::AddKeywords(Keywords::of(&[keyword])),
         EffectDuration::EndOfTurn,
     );
 }
@@ -292,12 +298,16 @@ fn alternatives_offer_each_target_once_in_domain_order() {
     };
     let buried = game.move_object(game.permanent_object(land).unwrap(), ZoneType::Graveyard);
     // The creature matches two branches. Branch order does not order the offers.
-    let spec = TargetSpec::any_of(vec![
-        TargetSpec::creature(),
-        TargetSpec::spell(),
-        TargetSpec::graveyard_card(CardPredicate::default()),
-        TargetSpec::any_target(),
-    ]);
+    let spec = TargetSpec {
+        players: Some(Actor::AnyPlayer),
+        objects: ObjectClause::any_of(vec![
+            ObjectClause::creature(),
+            ObjectClause::spell_matching(CardPredicate::default()),
+            ObjectClause::graveyard_card_by(Actor::AnyPlayer, CardPredicate::default()),
+            TargetSpec::any_target().objects,
+        ]),
+        ..Default::default()
+    };
     assert_eq!(
         game.legal_targets_for_spec(&spec, PlayerId(0)),
         [
@@ -347,15 +357,17 @@ fn cross_zone_targets_distinguish_owner_and_controller_without_duplicate_offers(
     game.commit_control_change(id, opponent, None, None);
 
     let zones = ZoneSet::of(&[ZoneType::Battlefield, ZoneType::Graveyard]);
-    let owned = TargetSpec {
+    let owned = ObjectClause {
         whose: Whose::owned_by(Actor::You),
-        ..TargetSpec::objects(zones, CardPredicate::creature())
+        ..ObjectClause::new(zones, CardPredicate::creature())
     };
-    let controlled = TargetSpec {
+    let controlled = ObjectClause {
         whose: Whose::controlled_by(Actor::You),
-        ..TargetSpec::objects(zones, CardPredicate::creature())
+        ..ObjectClause::new(zones, CardPredicate::creature())
     };
-    let shared = TargetSpec::any_of(vec![owned.clone(), controlled.clone()]);
+    let shared = ObjectClause::any_of(vec![owned.clone(), controlled.clone()]).into();
+    let owned = owned.into();
+    let controlled = controlled.into();
     assert_eq!(
         game.legal_targets_for_spec(&shared, you),
         vec![Target::GraveyardCard(graveyard), permanent]
@@ -395,10 +407,11 @@ fn ownership_restrictions_agree_across_targets_scopes_and_trigger_subjects() {
         controlled_by: Actor::Opponent,
     };
     let predicate = CardPredicate::creature();
-    let target = TargetSpec {
+    let target = ObjectClause {
         whose,
-        ..TargetSpec::permanent(predicate.clone())
-    };
+        ..ObjectClause::permanent(predicate.clone())
+    }
+    .into();
     let count = ObjectSelector::each(Scope::Permanents(whose), predicate.clone()).count();
     let subject = TriggerSubject::Matching {
         whose,
@@ -889,10 +902,11 @@ fn controlled_target_branches_use_layered_types_in_battlefield_order() {
         .unwrap();
     let land_target = Target::Permanent(land);
     let opposing_target = Target::Permanent(opposing_creature);
-    let spec = TargetSpec::any_of(vec![
-        TargetSpec::creature_opponent_controls(),
-        TargetSpec::creature_you_control(),
-    ]);
+    let spec = ObjectClause::any_of(vec![
+        ObjectClause::creature_opponent_controls(),
+        ObjectClause::creature_you_control(),
+    ])
+    .into();
     assert_eq!(
         game.legal_targets_for_spec(&spec, you),
         vec![creature, opposing_target]
@@ -991,6 +1005,146 @@ fn response_hexproof_rechecks_selected_targets_and_all_invalid_stops_ability() {
             );
         }
     }
+}
+
+#[test]
+fn shroud_blocks_targets_for_both_players_but_not_an_object_choice() {
+    let (mut game, _, _, Target::Permanent(ogre), _) = fixture() else {
+        unreachable!()
+    };
+    grant_keyword(&mut game, ogre, Keyword::Shroud);
+    let object = game.permanent_object(ogre).unwrap();
+    for (chooser, clause) in [
+        (PlayerId(0), ObjectClause::creature_you_control()),
+        (PlayerId(1), ObjectClause::creature_opponent_controls()),
+    ] {
+        let mut branch = game.clone();
+        let spec = TargetSpec::from(clause.clone());
+        assert!(branch.legal_targets_for_spec(&spec, chooser).is_empty());
+        assert!(!branch.test_target_is_legal(Target::Permanent(ogre), &spec, chooser));
+        branch.run_frame(EffectFrame::new(
+            chooser,
+            vec![Effect::tap(ObjectSelector::chosen_matching(clause))],
+        ));
+        let choice = branch.suspended_decision_action_space().unwrap();
+        let select = Action::SelectCard {
+            player: chooser,
+            object,
+        };
+        assert_eq!(choice.actions, [select.clone()]);
+        branch.publish_action_space(choice);
+        step_action(&mut branch, &select);
+        assert!(is_tapped(&branch, ogre));
+    }
+}
+
+#[test]
+fn shroud_gained_after_announcement_stops_resolution_even_for_the_controller() {
+    let (mut game, source, _, target @ Target::Permanent(ogre), _) = fixture() else {
+        unreachable!()
+    };
+    let player = PlayerId(0);
+    game.state.pending_triggers.push(trigger(
+        source,
+        vec![
+            Effect::tap(ObjectSelector::Target(TargetSpec::creature())),
+            Effect::gain_life(7),
+        ],
+        0,
+    ));
+    assert!(game.flush_triggers().is_some());
+    game.trigger_target_action(player, Some(target)).unwrap();
+    assert!(game.flush_triggers().is_none());
+
+    grant_keyword(&mut game, ogre, Keyword::Shroud);
+    game.resolve_top_of_stack();
+    assert!(!is_tapped(&game, ogre));
+    assert_eq!(game.state.players[player.0].life, 20);
+}
+
+#[test]
+fn noncast_aura_can_choose_and_stay_on_a_shrouded_creature() {
+    use crate::flow::proposed_event::{EventBinding, ZoneEntry};
+
+    let mut game = main_phase_game(&[("Gray Ogre", 4), ("Pacifism", 4), ("Plains", 32)], 719);
+    let caster = PlayerId(0);
+    let host = game
+        .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    grant_keyword(&mut game, host, Keyword::Shroud);
+    let aura = game
+        .state
+        .latest_objects()
+        .find(|(_, object)| object.owner == caster && object.name == "Pacifism")
+        .unwrap()
+        .0;
+    let mut frame = EffectFrame::new(caster, vec![]);
+    let entry = game.zone_move_proposal(aura, ZoneType::Battlefield, ZoneEntry::default());
+    frame.batch = Some(game.event_batch(EventBinding::None, [entry]));
+    game.run_frame(frame);
+
+    let choice = game.suspended_decision_action_space().unwrap();
+    let select = Action::ChooseTarget {
+        player: caster,
+        target: Target::Permanent(host),
+    };
+    assert_eq!(choice.actions, [select.clone()]);
+    game.publish_action_space(choice);
+    step_action(&mut game, &select);
+    assert!(matches!(
+        game.perform_state_based_actions(),
+        crate::flow::sba::SbaProgress::Stable
+    ));
+    let aura = game.state.permanent_of(game.state.now(aura)).unwrap();
+    assert_eq!(game.attached_permanent(aura), Some(host));
+}
+
+#[test]
+fn hexproof_blocks_an_opposing_target_but_not_direct_choice_or_each_opponent_sacrifices() {
+    let (mut game, _, _, _, _) = fixture();
+    let caster = PlayerId(0);
+    let opponent = PlayerId(1);
+    let ogre = game
+        .scenario_force_battlefield(opponent, "Gray Ogre", true)
+        .unwrap();
+    let object = game.permanent_object(ogre).unwrap();
+    grant_hexproof(&mut game, ogre);
+    assert!(game
+        .legal_targets_for_spec(&TargetSpec::creature_opponent_controls(), caster)
+        .is_empty());
+
+    for (chooser, effect) in [
+        (
+            caster,
+            Effect::tap(ObjectSelector::chosen_matching(
+                ObjectClause::creature_opponent_controls(),
+            )),
+        ),
+        (
+            opponent,
+            Effect::ForPlayer {
+                player: PlayerSelector::EachOpponent,
+                effects: vec![Effect::sacrifice(CardPredicate::creature())],
+            },
+        ),
+    ] {
+        game.run_frame(EffectFrame::new(caster, vec![effect]));
+        let choice = game.suspended_decision_action_space().unwrap();
+        let select = Action::SelectCard {
+            player: chooser,
+            object,
+        };
+        assert_eq!(choice.actions, [select.clone()]);
+        game.publish_action_space(choice);
+        step_action(&mut game, &select);
+        if chooser == caster {
+            assert!(is_tapped(&game, ogre));
+        }
+    }
+    assert_eq!(
+        game.state.zones.zone_of(game.state.now(object)),
+        Some(ZoneType::Graveyard)
+    );
 }
 
 #[test]

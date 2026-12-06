@@ -1352,12 +1352,16 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
     };
     if spell.is_some_and(|spell| {
         spell.target_requirements().iter().any(|target| {
-            let spec = &target.spec;
             target.min > 0
-                && spec.targets_zone(ZoneType::Battlefield)
-                && (spec.whose.controlled_by.is_you() || spec.whose.owned_by.is_you())
-                && spec.predicate.card_type == Some(CardType::Creature)
-                && spec.predicate.none_of.iter().any(|p| p.subtype.is_some())
+                && target.spec.permanent_clause().is_some_and(|clause| {
+                    clause.branches().any(|branch| {
+                        branch.admits_zone(ZoneType::Battlefield)
+                            && (branch.whose.controlled_by.is_you()
+                                || branch.whose.owned_by.is_you())
+                            && branch.predicate.card_type == Some(CardType::Creature)
+                            && branch.predicate.none_of.iter().any(|p| p.subtype.is_some())
+                    })
+                })
         })
     }) {
         needs.push(Need::NonChangelingTarget);
@@ -1455,13 +1459,20 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             ..
         } = ability;
         for target in ability.trigger_rule().target_requirements(None).iter() {
-            let spec = &target.spec;
-            if target.min > 0
-                && spec.targets_zone(ZoneType::Battlefield)
-                && spec.predicate == planeswalker
+            if target.min == 0 {
+                continue;
+            }
+            for branch in target
+                .spec
+                .permanent_clause()
+                .into_iter()
+                .flat_map(|clause| clause.branches())
+                .filter(|branch| {
+                    branch.admits_zone(ZoneType::Battlefield) && branch.predicate == planeswalker
+                })
             {
                 needs.push(Need::Planeswalker {
-                    who: if spec.whose.controlled_by.is_you() || spec.whose.owned_by.is_you() {
+                    who: if branch.whose.controlled_by.is_you() || branch.whose.owned_by.is_you() {
                         Actor::You
                     } else {
                         Actor::Opponent

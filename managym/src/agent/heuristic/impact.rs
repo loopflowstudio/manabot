@@ -394,7 +394,9 @@ impl EffectContext<'_, '_> {
                 + board
                     .creatures(false)
                     .take(12)
-                    .filter(|p| !p.keywords.has(Keyword::Hexproof))
+                    .filter(|p| {
+                        !p.keywords.has(Keyword::Hexproof) && !p.keywords.has(Keyword::Shroud)
+                    })
                     .map(|enemy| {
                         board
                             .creatures(true)
@@ -406,7 +408,9 @@ impl EffectContext<'_, '_> {
         }
         if effects.bite_sources > 0 {
             let viable = board.creatures(false).filter(|p| {
-                !p.keywords.has(Keyword::Hexproof) && !p.keywords.has(Keyword::Indestructible)
+                !p.keywords.has(Keyword::Hexproof)
+                    && !p.keywords.has(Keyword::Shroud)
+                    && !p.keywords.has(Keyword::Indestructible)
             });
             return base
                 + viable
@@ -870,13 +874,17 @@ impl EffectContext<'_, '_> {
         if spec.is_some_and(|spec| {
             let you = PlayerId(board.raw.agent.id as usize);
             if let Some(p) = permanent {
-                spec.permanent_predicates(
-                    you,
-                    PlayerId(p.controller_id as usize),
-                    PlayerId(p.owner_id as usize),
-                )
-                .next()
-                .is_none()
+                p.keywords.has(Keyword::Shroud)
+                    || spec.permanent_clause().is_none_or(|clause| {
+                        clause
+                            .permanent_predicates(
+                                you,
+                                PlayerId(p.controller_id as usize),
+                                PlayerId(p.owner_id as usize),
+                            )
+                            .next()
+                            .is_none()
+                    })
             } else if player.is_some() {
                 !spec.matches_player(you, PlayerId(id as usize))
             } else if let Some(card) = object.filter(|card| card.zone == ZoneType::Graveyard) {
@@ -910,7 +918,10 @@ impl EffectContext<'_, '_> {
             return if active == 0 && board.own(p) {
                 board
                     .creatures(false)
-                    .filter(|enemy| !enemy.keywords.has(Keyword::Hexproof))
+                    .filter(|enemy| {
+                        !enemy.keywords.has(Keyword::Hexproof)
+                            && !enemy.keywords.has(Keyword::Shroud)
+                    })
                     .map(|enemy| self.bite_gain(effects, enemy, &chosen, Some(p)))
                     .fold(0.0, f32::max)
             } else if !board.own(p) && !chosen.is_empty() {
@@ -1078,12 +1089,16 @@ pub(super) fn uncertain_target(board: &Board<'_>, id: i32, known_side: bool) -> 
 }
 
 fn accepts(spec: &TargetSpec, permanent: &PermanentData, agent: i32) -> bool {
-    spec.permanent_predicates(
-        PlayerId(agent as usize),
-        PlayerId(permanent.controller_id as usize),
-        PlayerId(permanent.owner_id as usize),
-    )
-    .any(|rule| predicate(permanent, rule))
+    !permanent.keywords.has(Keyword::Shroud)
+        && spec.permanent_clause().is_some_and(|clause| {
+            clause
+                .permanent_predicates(
+                    PlayerId(agent as usize),
+                    PlayerId(permanent.controller_id as usize),
+                    PlayerId(permanent.owner_id as usize),
+                )
+                .any(|rule| predicate(permanent, rule))
+        })
 }
 
 fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData, agent: i32) -> bool {

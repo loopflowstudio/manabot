@@ -1,4 +1,4 @@
-use crate::state::ability::{InlineTrigger, TriggerEvent, TriggerProgram};
+use crate::state::ability::{InlineTrigger, ObjectClause, TriggerEvent, TriggerProgram};
 use crate::state::permission::PlayDuration;
 // resolution.rs
 // Resolving stack objects. Effects execute through an EffectFrame so a
@@ -2031,7 +2031,7 @@ impl Game {
         frame: &mut EffectFrame,
     ) -> Option<Decision> {
         if frame.chosen.is_none() {
-            if let Some((predicate, except, optional)) = effect.chosen() {
+            if let Some((clause, except, optional)) = effect.chosen() {
                 // What a sacrifice moves answers a following "if you do"; a
                 // declined or impossible choice moves nothing.
                 let excluded = self
@@ -2044,7 +2044,7 @@ impl Game {
                 }
                 let decision = Decision::ChooseObject {
                     player: frame.controller,
-                    predicate: predicate.clone(),
+                    clause: clause.clone(),
                     excluded,
                     optional,
                     effect: Box::new(effect.clone()),
@@ -2940,7 +2940,7 @@ impl Game {
                 let Some(chosen) = frame.chosen else {
                     return Some(Decision::ChooseObject {
                         player: frame.controller,
-                        predicate: CardPredicate::creature(),
+                        clause: ObjectClause::creature_you_control(),
                         excluded: self.source_permanent_id(frame).into_iter().collect(),
                         optional: false,
                         effect: Box::new(effect.clone()),
@@ -3727,7 +3727,9 @@ impl Game {
                     if self.controls_army(frame) {
                         return Some(Decision::ChooseObject {
                             player: frame.controller,
-                            predicate: CardPredicate::army_creature(),
+                            clause: ObjectClause::permanent_you_control(
+                                CardPredicate::army_creature(),
+                            ),
                             excluded: Vec::new(),
                             optional: false,
                             effect: Box::new(locked),
@@ -5160,6 +5162,9 @@ impl Game {
         let controller = source.controller;
         match target {
             Target::Permanent(id) => {
+                let Some(clause) = spec.permanent_clause() else {
+                    return false;
+                };
                 let Some(permanent) = self.state.permanents.get(id.0).and_then(|p| p.as_ref())
                 else {
                     return false;
@@ -5171,14 +5176,16 @@ impl Game {
                         // when rechecking already selected targets (CR 608.2b).
                         let view = board.view(id);
                         let opposing = permanent.controller != controller;
-                        let disallowed = (opposing && view.keywords.has(Keyword::Hexproof))
+                        let disallowed = view.keywords.has(Keyword::Shroud)
+                            || (opposing && view.keywords.has(Keyword::Hexproof))
                             || view.static_abilities.iter().any(|ability| match ability {
                                 StaticAbility::HexproofFrom(q) => opposing && source.matches(*q),
                                 _ => ability.protects_from(|q| source.matches(q)),
                             });
                         !disallowed
-                            && self
-                                .permanent_matches_spec_on_board(id, spec, controller, asker, board)
+                            && self.permanent_matches_clause_on_board(
+                                id, clause, controller, asker, board,
+                            )
                     })
             }
             // Protection from everything: no spell or ability can target
@@ -5330,25 +5337,39 @@ impl Game {
         }
     }
 
-    /// Whether a battlefield permanent matches a spec's characteristics and
-    /// controller relation, without targeting rules (hexproof): the
-    /// targeting check, and an Aura's enchant legality (CR 704.5m).
-    pub(crate) fn permanent_matches_spec(
+    /// Battlefield matches in seat order, without targeting restrictions.
+    pub(super) fn clause_permanents<'a>(
+        &'a self,
+        clause: &'a ObjectClause,
+        controller: PlayerId,
+        asker: Asker<'a>,
+        board: &'a LayerBoard,
+    ) -> impl Iterator<Item = PermanentId> + 'a {
+        clause
+            .battlefield_seats(controller)
+            .flat_map(|seat| self.iter_battlefield_permanents(seat))
+            .filter(move |&id| {
+                self.permanent_matches_clause_on_board(id, clause, controller, asker, board)
+            })
+    }
+
+    /// Match a permanent without targeting restrictions (e.g. CR 704.5m).
+    pub(crate) fn permanent_matches_clause(
         &self,
         id: PermanentId,
-        spec: &TargetSpec,
+        clause: &ObjectClause,
         controller: PlayerId,
         asker: Asker<'_>,
     ) -> bool {
         self.with_layer_board(|board| {
-            self.permanent_matches_spec_on_board(id, spec, controller, asker, board)
+            self.permanent_matches_clause_on_board(id, clause, controller, asker, board)
         })
     }
 
-    fn permanent_matches_spec_on_board(
+    fn permanent_matches_clause_on_board(
         &self,
         id: PermanentId,
-        spec: &TargetSpec,
+        clause: &ObjectClause,
         controller: PlayerId,
         asker: Asker<'_>,
         board: &LayerBoard,
@@ -5356,18 +5377,19 @@ impl Game {
         let Some(permanent) = self.state.permanents[id].as_ref() else {
             return false;
         };
-        spec.permanent_predicates(
-            controller,
-            permanent.controller,
-            self.state[permanent.object].owner,
-        )
-        .any(|predicate| {
-            if predicate.only_card_types() {
-                predicate.matches_card_types(|ty| board.view(id).types.types.contains(&ty))
-            } else {
-                self.permanent_matches_predicate_on_board(id, predicate, asker, board)
-            }
-        })
+        clause
+            .permanent_predicates(
+                controller,
+                permanent.controller,
+                self.state[permanent.object].owner,
+            )
+            .any(|predicate| {
+                if predicate.only_card_types() {
+                    predicate.matches_card_types(|ty| board.view(id).types.types.contains(&ty))
+                } else {
+                    self.permanent_matches_predicate_on_board(id, predicate, asker, board)
+                }
+            })
     }
 
     /// The object's mana value: a transformed permanent's front face

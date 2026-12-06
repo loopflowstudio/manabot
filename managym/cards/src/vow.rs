@@ -11,7 +11,7 @@ use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttachHost, AttackSize, AttackedKind, CompareOp, Condition,
         DamageKind, DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency,
-        Effect, EffectValue, Except, LibraryEnd, LinkedExile, Modes, ObjectProperty,
+        Effect, EffectValue, Except, LibraryEnd, LinkedExile, Modes, ObjectClause, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
         TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
         TurnStep, Whose,
@@ -5472,10 +5472,7 @@ fn mirrorhall_mimic() -> CardDefinition {
         scryfall_id: "823ad188-bd56-476d-9853-bed90bfad582",
         printed: disturb("{3}{U}{U}", PrintedCharacteristics {
                 replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                    on: EntryCopyScope::This {
-                        scope: Scope::BATTLEFIELD,
-                        predicate: CardPredicate::creature(),
-                    },
+                    on: EntryCopyScope::This(ObjectClause::permanent(CardPredicate::creature())),
                     exceptions: vec![CopyException::AddSubtypes(vec!["Spirit".into()])],
                     additional_counters: None,
                 }],
@@ -6960,10 +6957,13 @@ fn lunar_rejection() -> CardDefinition {
 fn wash_away() -> CardDefinition {
     let counter = |not_cast_from_owners_hand| {
         vec![Effect::Counter {
-            what: ObjectSelector::Target(TargetSpec {
-                not_cast_from_owners_hand,
-                ..TargetSpec::spell()
-            }),
+            what: ObjectSelector::Target(
+                ObjectClause {
+                    not_cast_from_owners_hand,
+                    ..ObjectClause::spell_matching(CardPredicate::default())
+                }
+                .into(),
+            ),
             exile_if: None,
         }]
     };
@@ -7106,7 +7106,10 @@ fn hullbreaker_horror() -> CardDefinition {
                     unchosen: false,
                     modes: vec![
                         vec![Effect::return_to_hand(ObjectSelector::Target(
-                            TargetSpec { whose: Whose::controlled_by(Actor::Opponent), ..TargetSpec::spell() },
+                            ObjectClause {
+                                whose: Whose::controlled_by(Actor::Opponent),
+                                ..ObjectClause::spell_matching(CardPredicate::default())
+                            }.into(),
                         ))],
                         vec![Effect::return_to_hand(ObjectSelector::Target(
                             TargetSpec::permanent(CardPredicate::nonland()),

@@ -1,8 +1,9 @@
 //! Shadows over Innistrad.
+use managym_state::ability::ObjectClause;
 use managym_state::ability::PlayerQuantity;
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
+        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
         TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
@@ -36,10 +37,7 @@ fn altered_ego() -> CardDefinition {
             toughness: Some(0),
             statics: vec![StaticAbility::CantBeCountered],
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::BATTLEFIELD,
-                    predicate: CardPredicate::creature(),
-                },
+                on: managym_state::card::EntryCopyScope::This(ObjectClause::permanent(CardPredicate::creature())),
                 exceptions: vec![],
                 additional_counters: Some((CounterKind::PlusOnePlusOne, EffectValue::X)),
             }],

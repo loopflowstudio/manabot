@@ -2152,8 +2152,10 @@ impl Game {
         let enchant = face.enchant().filter(|_| !face.types.is_creature());
         let aura = super::resolution::TargetingSource::printed(player, face);
         let can_enchant = |id: PermanentId, spec: &crate::state::ability::TargetSpec| {
-            self.permanent_matches_spec(id, spec, player, Asker::Source(object_id))
-                && !self.protected_from(id, |quality| aura.matches(quality))
+            spec.permanent_clause().is_some_and(|clause| {
+                self.permanent_matches_clause(id, clause, player, Asker::Source(object_id))
+                    && !self.protected_from(id, |quality| aura.matches(quality))
+            })
         };
         if let Some(attachment) = entry.attached_to {
             // CR 303.4g: an Aura that can't enchant the stated object or
@@ -2223,20 +2225,15 @@ impl Game {
             })
             .filter_map(|candidate| match &candidate.effect {
                 ReplacementEffect::EntersAsCopy {
-                    on: EntryCopyScope::This { scope, predicate },
+                    on: EntryCopyScope::This(clause),
                     ..
                 } => {
                     let player = self.entry_controller(*object_id, entry);
-                    let models: Vec<_> = self
-                        .permanents_in_scope(*scope, player, Some(*object_id), None)
-                        .filter(|&id| {
-                            self.permanent_matches_predicate(
-                                id,
-                                predicate,
-                                Asker::Source(*object_id),
-                            )
-                        })
-                        .collect();
+                    debug_assert!(clause.only_battlefield());
+                    let models: Vec<_> = self.with_layer_board(|board| {
+                        self.clause_permanents(clause, player, Asker::Source(*object_id), board)
+                            .collect()
+                    });
                     (!models.is_empty()).then_some((candidate, Some(models)))
                 }
                 ReplacementEffect::EntersAsCopy {
@@ -2378,7 +2375,7 @@ impl Game {
         if matches!(
             candidate.effect,
             ReplacementEffect::EntersAsCopy {
-                on: EntryCopyScope::This { .. },
+                on: EntryCopyScope::This(_),
                 ..
             }
         ) {
@@ -3084,7 +3081,7 @@ impl Game {
                     ReplacementEffect::EntersPrepared
                     | ReplacementEffect::EntersTapped
                     | ReplacementEffect::EntersAsCopy {
-                        on: EntryCopyScope::This { .. },
+                        on: EntryCopyScope::This(_),
                         ..
                     } => effect.clone(),
                     ReplacementEffect::EntersWithCounters {

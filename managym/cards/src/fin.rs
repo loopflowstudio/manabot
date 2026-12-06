@@ -1,4 +1,5 @@
 //! Final Fantasy.
+use managym_state::ability::AbilityTarget;
 use managym_state::ability::{
     Aggregate, CompareOp, HistoryTurn, Modes, ObjectProperty, PlayerQuantity, TargetsTogether,
     TriggerProgram, TurnCount,
@@ -10,7 +11,7 @@ use managym_state::{
         Ability, Actor, Condition, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency,
         Effect, EffectValue, Except, LibraryEnd, ObjectSelector, PaymentCost, Per, PlayerSelector,
         Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnOccurrence,
-        TurnStep, Whose,
+        TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
@@ -803,8 +804,11 @@ fn sazh_s_chocobo() -> CardDefinition {
 fn gogo_master_of_mimicry() -> CardDefinition {
     let text_box = "{X}{X}, {T}: Copy target activated or triggered ability you control X times. You may choose new targets for the copies. This ability can't be copied and X can't be 0. (Mana abilities can't be targeted.)";
     let ability = TargetSpec {
-        whose: Whose::controlled_by(Actor::You),
-        ..TargetSpec::ability()
+        abilities: Some(AbilityTarget {
+            controller: Actor::You,
+            kind: None,
+        }),
+        ..TargetSpec::default()
     };
     CardDefinition {
         key: "fin.gogo_master_of_mimicry",
@@ -4405,13 +4409,10 @@ fn summon_choco_mog() -> CardDefinition {
 }
 
 fn summon_primal_garuda() -> CardDefinition {
-    let tapped_foe = TargetSpec {
-        whose: Whose::controlled_by(Actor::Opponent),
-        ..TargetSpec::permanent(CardPredicate {
-            tapped: true,
-            ..CardPredicate::creature()
-        })
-    };
+    let tapped_foe = TargetSpec::permanent_opponent_controls(CardPredicate {
+        tapped: true,
+        ..CardPredicate::creature()
+    });
     let ally = TargetSpec::creature_you_control();
     summon_saga(
         "fin.summon_primal_garuda",
