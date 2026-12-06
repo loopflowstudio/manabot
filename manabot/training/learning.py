@@ -155,6 +155,7 @@ class DampedPolicyLearning(Strict):
     gradient: Literal["damped_policy"]
     policy_lambda: float = Field(default=0.5, ge=0, le=1)
     value_lambda: float = Field(default=0.8, ge=0, le=1)
+    snapshot_value_lambda: float | None = Field(default=None, ge=0, le=1)
     policy_lambda_clock: Clock = "decision"
     value_lambda_clock: Clock = "decision"
     selection_lambda: float | None = Field(default=None, ge=0, le=1)
@@ -162,6 +163,7 @@ class DampedPolicyLearning(Strict):
     advantage_scale: float = Field(default=1.0, gt=0, allow_inf_nan=False)
     filter_kind: Literal["quantile", "top_count"] = "quantile"
     filter_scope: Literal["actor_critic", "actor"] = "actor_critic"
+    snapshot_critic_scope: Literal["filtered", "all"] = "filtered"
     filter_stratify: Literal["none", "action_type"] = "none"
     advantage_quantile: float = Field(default=0.75, ge=0, le=1)
     root_actor_weight: float = Field(default=1.0, ge=0)

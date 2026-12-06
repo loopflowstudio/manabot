@@ -85,3 +85,9 @@ entries:
     use_when: Checking current research goals, standing hardware/cost baselines, and open scientific questions
     summary: Standing TLA/FDN research direction, L40S/G4 defaults, key ledger takeaways, and skill rating contract.
     tags: [research, tla, fdn, baselines, rating]
+
+  - id: value-lens
+    path: manabot/eval/value_lens.py
+    use_when: Measuring critic calibration, value accuracy, or Brier/GapMSE on real games
+    summary: Real-Game Value Lens (`scripts/run_value_lens.py`, `docs/evaluation.md#real-game-value-lens`). Use split-half GapMSE on pilot-selected contested held-out roots (15-85% win rate) for critic evaluation and game-weighted progress-decile `fresh_critic_brier` online; raw single-game elapsed-turn Brier/ECE mixes critic error with future-draw variance and game-length confounding.
+    tags: [value, critic, calibration, brier, ece, gapmse, value-lens, eval]

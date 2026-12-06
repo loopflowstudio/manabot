@@ -268,6 +268,7 @@ def test_evaluation_child_modules_import_without_array_framework() -> None:
         import manabot.eval.agents
         import manabot.eval.credit_assignment_probe
         import manabot.eval.timing_drift
+        import manabot.eval.value_lens
         import manabot.eval.vector
         import manabot.eval.workers
         heavy = sorted(
