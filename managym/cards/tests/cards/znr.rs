@@ -568,6 +568,73 @@ fn glasspool_mana_value_tracks_the_face_in_use() {
 }
 
 #[test]
+fn glasspool_chosen_name_matches_only_the_face_cast_or_played() {
+    use crate::support::{
+        game::{inject_ability, move_to_hand},
+        inspect::card_of,
+        play::{cast_card, choose, choose_entry_value, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            ability::{Ability, Actor, Effect, TriggerCondition},
+            card::SpellProfile,
+            predicate::{CardPredicate, SourceRelation},
+        },
+    };
+
+    let mut s = five_color_setup(&["Sorcerous Spyglass", "Glasspool Mimic"]);
+    cast(&mut s, "Sorcerous Spyglass");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    for (name, choose_land) in [("Glasspool Mimic", false), ("Glasspool Shore", true)] {
+        let mut s = s.clone();
+        choose_entry_value(&mut s, name);
+        let spyglass = s.battlefield_permanents_named(0, "Sorcerous Spyglass")[0];
+        let source = card_of(&s, spyglass);
+        let named = CardPredicate {
+            source_relation: Some(SourceRelation::ChosenName),
+            ..Default::default()
+        };
+        // Use the Spyglass's real name choice with both event predicates.
+        // Their different life gains identify which face matched.
+        for (condition, amount) in [
+            (TriggerCondition::casts(Actor::You, named.clone()), 1),
+            (
+                TriggerCondition::PlaysLand {
+                    who: Actor::You,
+                    predicate: named,
+                },
+                2,
+            ),
+        ] {
+            inject_ability(
+                &mut s,
+                source,
+                Ability::Triggered {
+                    condition,
+                    intervening_if: None,
+                    program: vec![Effect::gain_life(amount)].into(),
+                },
+            );
+        }
+        let spell = move_to_hand(&mut s, "Glasspool Mimic");
+        let land = move_to_hand(&mut s, "Glasspool Mimic");
+        cast_card(&mut s, spell);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(0), if choose_land { 20 } else { 21 });
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, profile: SpellProfile::BackFace, .. } if *object == land),
+        );
+        settle(&mut s);
+        assert_eq!(s.life(0), if choose_land { 22 } else { 21 });
+    }
+}
+
+#[test]
 fn glasspool_mimics_added_types_are_copiable() {
     use crate::support::{
         inspect::permanent_of,
