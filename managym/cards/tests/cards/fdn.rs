@@ -10732,3 +10732,79 @@ fn vampire_soulcaller_cant_block() {
     assert_eq!(cant_block_sources(&s, soulcaller), [None]);
     assert_eq!(blocks_against(&mut s, attacker), [(ogre, vec![attacker])]);
 }
+
+// Release notes: fdn/flashback #1, #3–5 (CR 702.34a, 601.2f, 202.3)
+#[test]
+fn think_twice_flashback_pays_the_alternative_cost_and_exiles_on_departure() {
+    crate::support::cards::flashback_cast_and_departure("Think Twice", "2U", 2);
+}
+
+// Release notes: fdn/flashback #2, #5–6 (CR 117.1a, 702.34a, 117.3b)
+#[test]
+fn revenge_of_the_rats_and_think_twice_follow_printed_timing_after_mill() {
+    crate::support::cards::flashback_after_mill("Think Twice", "Revenge of the Rats");
+}
+
+// Release notes: fdn/food #1–2 (CR 205.3g, 118.10)
+#[test]
+fn cat_collector_food_is_an_artifact_and_can_only_be_sacrificed_once() {
+    let mut s = five_color_setup(&[
+        "Cat Collector",
+        "Solemn Simulacrum",
+        "Gray Ogre",
+        "Feed the Cycle",
+    ]);
+    enter_and_settle(&mut s, "Cat Collector");
+    crate::support::cards::food_subtype_and_sacrifice(&mut s);
+}
+
+// Release notes: fdn/landfall #1–3 (CR 603.6a, 603.3b)
+#[test]
+fn elfsworn_giant_and_grappling_kraken_see_land_entry_not_type_change() {
+    crate::support::cards::landfall_entry_and_trigger_order(
+        ["Elfsworn Giant", "Grappling Kraken"],
+        1,
+    );
+}
+
+// Release notes: fdn/raid #1–3 (CR 508.1, 603.4, 513.1)
+#[test]
+fn midnight_snack_entering_after_a_planeswalker_attack_still_creates_food() {
+    use crate::support::{
+        game::{clear_summoning_sickness, set_counters},
+        play::{command, play_and_settle},
+    };
+    use managym::{agent::action::Action, flow::combat::AttackTarget};
+    let mut s = five_color_setup(&[
+        "Midnight Snack",
+        "Goblin Boarders",
+        "Gray Ogre",
+        "The Theorist, Jace Beleren",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let jace = s.force_permanent_on_battlefield(1, "The Theorist, Jace Beleren");
+    set_counters(&mut s, jace, CounterKind::Loyalty, 1);
+    let defender = card_of(&s, jace);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    command(&mut s, |a| {
+        matches!(a,
+        Action::DeclareAttacker { attack: Some(AttackTarget::Permanent(target)), .. } if *target == defender)
+    });
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(permanent_of(&s, defender).is_none());
+    let attacker = card_of(&s, ogre);
+    move_card(&mut s, attacker, ZoneType::Graveyard);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2R");
+    let boarders = play_and_settle(&mut s, "Goblin Boarders");
+    assert_eq!(
+        crate::support::inspect::counters(&s, permanent_of(&s, boarders).unwrap()),
+        1
+    );
+    s.set_player_mana_pool(0, "2B");
+    play_and_settle(&mut s, "Midnight Snack");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+}

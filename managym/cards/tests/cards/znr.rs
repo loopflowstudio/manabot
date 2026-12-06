@@ -308,3 +308,55 @@ fn glasspool_mimic_put_onto_the_battlefield_enters_as_a_copy() {
     assert_eq!(&*s.game().characteristics(copy).name, "Runeclaw Bear");
     assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 2);
 }
+
+// Release notes: fdn/kicker #3–5 (CR 702.33d, 707.10)
+#[test]
+fn gnarlid_colony_copies_its_kicker_on_the_stack_but_not_on_the_battlefield() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{counters, now, permanent_of, top_spell},
+        play::{cast_card, cast_clone_as, choose, resolve_top, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            ability::{CopyTargets, Effect, ObjectSelector, TargetSpec},
+            game_object::Target,
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&["Gnarlid Colony", "Clone", "Counterspell"]);
+    let uncast = move_to_hand(&mut s, "Gnarlid Colony");
+    let uncast = crate::support::game::move_card(&mut s, uncast, ZoneType::Battlefield);
+    assert_eq!(counters(&s, permanent_of(&s, uncast).unwrap()), 0);
+
+    let colony = move_to_hand(&mut s, "Gnarlid Colony");
+    let copy = move_to_hand(&mut s, "Counterspell");
+    s.game_mut().state[copy].spell_effects = vec![Effect::CopySpell {
+        what: ObjectSelector::Target(TargetSpec::spell()),
+        exceptions: vec![],
+        targets: CopyTargets::MayChooseNew,
+    }];
+    cast_card(&mut s, colony);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    cast_card(&mut s, copy);
+    assert!(s.choose_target(Target::StackSpell(now(&s, colony))));
+    resolve_top(&mut s);
+    assert!(top_spell(&s).kicked);
+    resolve_top(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, "Gnarlid Colony")
+        .into_iter()
+        .find(|&id| counters(&s, id) == 2)
+        .expect("kicked spell copy resolved first");
+    assert_eq!(
+        s.game().state[crate::support::inspect::card_of(&s, copy)].kind(),
+        managym::state::game_object::ObjectKind::Token
+    );
+    settle(&mut s);
+    let original = permanent_of(&s, colony).unwrap();
+    assert_eq!(counters(&s, original), 2);
+    let clone = cast_clone_as(&mut s, original);
+    assert_eq!(counters(&s, permanent_of(&s, clone).unwrap()), 0);
+}

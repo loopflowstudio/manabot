@@ -72,13 +72,15 @@ Local verification and CI require that test to pass in their nextest JUnit repor
 - Engine rules that are not about one card — injected abilities, fixture cards
   such as Crossroads of Destiny, token mechanics — stay in the engine's
   `managym/tests/rules/`.
-- Single-card ledger witnesses live in their card's set file. If you rename a
-  `cards::<set>::<test>`, update its references in the
+- Single-card ledger witnesses live in the card's first-printing set file.
+  When renaming a `cards::<set>::<test>`, update its references in the
   [CR example](../../../tests/fixtures/cr_examples.jsonl),
-  [external scenario](../../../tests/fixtures/external_scenarios.jsonl), and
+  [external scenario](../../../tests/fixtures/external_scenarios.jsonl),
+  [release-note rulings](../../../tests/fixtures/mechanic_rulings.jsonl), and
   [judge Q&A](../../../tests/fixtures/judge_qa.jsonl) ledgers. An ignored
   witness needs a bug Task in `#[ignore = "<id>: <reason>"]` (legacy
-  `MTG-<n>` or six lowercase hex digits).
+  `MTG-<n>` or six lowercase hex digits). Removing the attribute restores
+  active coverage.
 - A set file is flat and in the card order of its set file's `cards()`. A
   setup used by one card's tests sits just before them; tests that exercise a
   mechanic across many cards follow at the end.
