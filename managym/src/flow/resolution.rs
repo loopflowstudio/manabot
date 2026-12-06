@@ -390,20 +390,9 @@ impl<'a> GameValueEnv<'a> {
                     .into_iter()
                     .for_each(|object| visit(object, None));
             }
-            ObjectSelector::This if frame.is_none() => {
+            ObjectSelector::This | ObjectSelector::ExactSource if frame.is_none() => {
                 self.source
-                    .and_then(|object| game.state.live(object))
-                    .into_iter()
-                    .for_each(|object| visit(object, None));
-            }
-            ObjectSelector::ExactSource if frame.is_none() => {
-                self.source
-                    .and_then(|object| game.state.live(object))
-                    .filter(|object| {
-                        game.state
-                            .permanent_of(*object)
-                            .is_none_or(|id| !game.is_phased_out(id))
-                    })
+                    .and_then(|object| game.live_source_object(object))
                     .into_iter()
                     .for_each(|object| visit(object, None));
             }
@@ -1453,6 +1442,7 @@ impl Game {
             copiable_ability,
             remembered: triggered.remembered,
             source_identity: Some(triggered.source_identity),
+            follows_departure: triggered.follows_departure,
             inherited_from: triggered.inherited_from,
             source_transforms: triggered.source_transforms,
             kicked: triggered.kicked,
@@ -1532,7 +1522,14 @@ impl Game {
                     target: *target,
                     requirement,
                     legal: requirements.get(requirement).is_some_and(|req| {
-                        self.target_fits_clause(*target, req, &targeting, source, stacked.x())
+                        self.target_fits_clause(
+                            *target,
+                            req,
+                            &targeting,
+                            source,
+                            stacked.x(),
+                            stacked.follows_departure(),
+                        )
                     }),
                     division: divisions.get(index).copied().unwrap_or(0),
                 }
@@ -2270,7 +2267,7 @@ impl Game {
                 if selected.is_empty()
                     && *to == ZoneType::Library
                     && library_end.is_none()
-                    && *what == ObjectSelector::ExactSource
+                    && matches!(what, ObjectSelector::This | ObjectSelector::ExactSource)
                 {
                     if let Some(owner) = source.and_then(|object| self.object_owner(object)) {
                         self.shuffle_library(owner);
@@ -4772,12 +4769,7 @@ impl Game {
         match what {
             ObjectSelector::ExactSource => frame
                 .source_ref()
-                .and_then(|source| self.state.live(source))
-                .filter(|object| {
-                    self.state
-                        .permanent_of(*object)
-                        .is_none_or(|id| !self.is_phased_out(id))
-                })
+                .and_then(|source| self.live_source_object(source))
                 .into_iter()
                 .collect(),
             ObjectSelector::This => self.source_objects(frame),
@@ -5085,15 +5077,23 @@ impl Game {
             })
     }
 
+    fn live_source_object(&self, source: ObjectId) -> Option<ObjectId> {
+        self.state.live(source).filter(|object| {
+            self.state
+                .permanent_of(*object)
+                .is_none_or(|id| !self.is_phased_out(id))
+        })
+    }
+
     fn source_objects(&self, frame: &EffectFrame) -> Vec<ObjectId> {
         match frame.source_ref() {
-            Some(source) => self.state.live(source).map_or_else(
-                || {
-                    self.object_lki(source)
-                        .map_or_else(Vec::new, |_| self.departure_arrivals(source).collect())
-                },
-                |object| vec![object],
-            ),
+            Some(source) => match self.live_source_object(source) {
+                Some(object) => vec![object],
+                None if frame.follows_departure && self.object_lki(source).is_some() => {
+                    self.departure_arrivals(source).collect()
+                }
+                None => Vec::new(),
+            },
             None => frame
                 .source()
                 .filter(|source| self.spell_on_stack(*source).is_some())
@@ -5351,6 +5351,7 @@ impl Game {
         source: AbilitySource,
         targeting: TargetingSource,
         x: i32,
+        follows_departure: bool,
     ) -> impl Iterator<Item = Target> + 'a {
         let linked = self.linked_to_printed(source.object());
         self.target_candidates(&requirement.spec, targeting.controller, Some(linked))
@@ -5360,6 +5361,7 @@ impl Game {
                 Asker::Source(source.object()),
                 Some(source),
                 x,
+                follows_departure,
             ))
     }
 
@@ -5371,6 +5373,7 @@ impl Game {
         targeting: &TargetingSource,
         source: AbilitySource,
         x: i32,
+        follows_departure: bool,
     ) -> bool {
         self.target_clause_filter(
             requirement,
@@ -5378,6 +5381,7 @@ impl Game {
             Asker::Source(source.object()),
             Some(source),
             x,
+            follows_departure,
         )(&target)
     }
 
@@ -5389,9 +5393,14 @@ impl Game {
         face: &PrintedCharacteristics,
         x: i32,
     ) -> bool {
-        self.target_clause_filter(requirement, *targeting, Asker::PendingSpell(face), None, x)(
-            &target,
-        )
+        self.target_clause_filter(
+            requirement,
+            *targeting,
+            Asker::PendingSpell(face),
+            None,
+            x,
+            false,
+        )(&target)
     }
 
     fn target_clause_filter<'a>(
@@ -5401,6 +5410,7 @@ impl Game {
         asker: Asker<'a>,
         source: Option<AbilitySource>,
         x: i32,
+        follows_departure: bool,
     ) -> impl FnMut(&Target) -> bool + 'a {
         // Every candidate sees the same board. A later target choice or resolution
         // creates its own filter and reads the limit from that position.
@@ -5408,7 +5418,9 @@ impl Game {
         move |&target| {
             if !self.target_is_legal(target, &requirement.spec, &targeting, asker)
                 || (requirement.another
-                    && source.is_some_and(|source| self.target_is_source(target, source)))
+                    && source.is_some_and(|source| {
+                        self.target_is_source(target, source, follows_departure)
+                    }))
             {
                 return false;
             }
@@ -5421,7 +5433,12 @@ impl Game {
                     Target::Player(_) | Target::StackAbility(_) => return false,
                 };
                 let limit = mana_value_limit.get_or_insert_with(|| {
-                    let frame = EffectFrame::at_announcement(targeting.controller, source, x);
+                    let frame = EffectFrame::at_announcement(
+                        targeting.controller,
+                        source,
+                        x,
+                        follows_departure,
+                    );
                     self.effect_value_in(max, &frame, None, asker)
                 });
                 return i64::from(mana_value) <= i64::from(*limit);
@@ -5430,18 +5447,24 @@ impl Game {
         }
     }
 
-    fn target_is_source(&self, target: Target, source: AbilitySource) -> bool {
+    fn target_is_source(
+        &self,
+        target: Target,
+        source: AbilitySource,
+        follows_departure: bool,
+    ) -> bool {
         match target {
             Target::Permanent(id) => self.permanent_object(id) == Some(source.object()),
             Target::ExiledCard(card) => card == source.object(),
             Target::GraveyardCard(card) => {
                 card == source.object()
-                    || source.reference().is_some_and(|object| {
-                        self.object_lki(object).is_some()
-                            && self
-                                .departure_arrivals(object)
-                                .any(|arrival| arrival == card)
-                    })
+                    || follows_departure
+                        && source.reference().is_some_and(|object| {
+                            self.object_lki(object).is_some()
+                                && self
+                                    .departure_arrivals(object)
+                                    .any(|arrival| arrival == card)
+                        })
             }
             _ => false,
         }

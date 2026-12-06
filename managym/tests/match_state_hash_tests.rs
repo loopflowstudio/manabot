@@ -427,6 +427,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     );
 
     let mut triggered = TriggeredAbilityOnStack {
+        follows_departure: false,
         inherited_from: None,
         source_face: None,
         program: false,

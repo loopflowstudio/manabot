@@ -326,6 +326,8 @@ pub struct EffectFrame {
         serialize_with = "crate::state::game_object::serialize_frame_source"
     )]
     pub source_identity: Option<crate::state::game_object::AbilitySource>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub follows_departure: bool,
     /// The player the effects resolve for ("you").
     pub controller: PlayerId,
     /// The spell or ability's controller when an instruction acts for a different player.
@@ -506,9 +508,11 @@ impl EffectFrame {
         controller: PlayerId,
         source_identity: Option<AbilitySource>,
         x: i32,
+        follows_departure: bool,
     ) -> Self {
         Self {
             source_identity,
+            follows_departure,
             x,
             ..Self::new(controller, Vec::new())
         }
@@ -545,6 +549,7 @@ impl EffectFrame {
             inherited_from: None,
             source_transforms: 0,
             source_identity: None,
+            follows_departure: false,
             controller,
             resolving_controller: None,
             resolutions_this_turn: 0,
@@ -602,6 +607,7 @@ impl EffectFrame {
             inherited_from: self.inherited_from,
             source_transforms: self.source_transforms,
             source_identity: self.source_identity,
+            follows_departure: self.follows_departure,
             resolutions_this_turn: self.resolutions_this_turn,
             triggering_amount: self.triggering_amount,
             kicked: self.kicked,
@@ -6536,7 +6542,9 @@ mod source_scope_tests {
         let object = game.state.latest_objects().next().unwrap().0;
         let mut parent = EffectFrame::new(PlayerId(0), vec![]);
         parent.bind_source(Some(object), Some(object));
+        parent.follows_departure = true;
         let child = parent.child_scope(vec![]);
+        assert!(child.follows_departure);
         assert_eq!(
             child.source_identity,
             Some(AbilitySource::new(object, Some(object)))

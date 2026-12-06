@@ -1819,7 +1819,12 @@ impl Game {
                     continue;
                 };
                 if to_zone == ZoneType::Graveyard || (or_exiled && to_zone == ZoneType::Exile) {
-                    self.fire_delayed_trigger(&trigger, departed, player);
+                    self.fire_delayed_trigger(
+                        &trigger,
+                        departed,
+                        player,
+                        trigger.source_ref() == Some(departing_object),
+                    );
                 }
             }
         }

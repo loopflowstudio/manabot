@@ -1750,6 +1750,7 @@ immediate graveyard or exile arrival is derived once when the trigger fires:
 | `Dies`, `LeavesTheBattlefield`, or `Sacrificed` leaf whose matched subject is the source (or a `Per::Batch` death batch containing the source) | Yes (CR 400.7e) |
 | `Dies`, `LeavesTheBattlefield`, or `Sacrificed` leaf on `TriggerSubject::Attached` when the source was an Aura as the event happened | Yes (CR 400.7f) |
 | Delayed `Leaves` trigger watching its own source (such as earthbend) | Yes (CR 400.7e) |
+| Delayed `Whenever` trigger | Uses the same rule as its matched leaf above |
 | Activated abilities, spells, state triggers, entry/attack/step/damage triggers, reflexive `WhenYouDo` triggers, non-Aura `Attached` triggers, and other delayed triggers | No (CR 400.7) |
 
 A compound trigger follows only on occurrences whose matched leaf qualifies:

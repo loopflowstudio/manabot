@@ -2281,10 +2281,10 @@ pub enum LibraryEnd {
 /// continuous effect a permanent or the player `You` names.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ObjectSelector {
-    /// The source: the exact permanent, graveyard card or spell the ability
-    /// or spell belongs to. Once the source has left the battlefield, the
-    /// card it became in the graveyard or exile it went to (CR 400.7,
-    /// 603.10a: "return this card", "exile it"); never a later object.
+    /// The exact source while live and not phased out. A qualifying
+    /// departure trigger can also find its immediate graveyard or exile
+    /// arrival (CR 400.7e, f). Use `Paid`, `Moved` or `Remembered` to name
+    /// an object moved by this ability's cost or effect (CR 400.7j).
     This,
     /// The bound source object only while that incarnation is live.
     ExactSource,
@@ -6111,7 +6111,18 @@ impl TriggerCondition {
     /// Leaves-the-battlefield triggers look back to the pre-move battlefield
     /// (CR 603.6c, 603.10a). Called on a leaf after matching wrappers.
     pub fn is_battlefield_departure(&self) -> bool {
-        matches!(self, Self::Dies { .. } | Self::LeavesTheBattlefield { .. })
+        self.departure_subject().is_some() && !matches!(self, Self::Sacrificed { .. })
+    }
+
+    /// Subject of a leaf that can follow a battlefield departure (CR 400.7e, f).
+    /// A sacrifice is matched before its move, so it needs no look-back.
+    pub fn departure_subject(&self) -> Option<&TriggerSubject> {
+        match self {
+            Self::Dies { subject, .. }
+            | Self::LeavesTheBattlefield { subject }
+            | Self::Sacrificed { subject } => Some(subject),
+            _ => None,
+        }
     }
 
     /// Whether this condition is checked against the game state (CR 603.8).

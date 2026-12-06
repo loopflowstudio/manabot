@@ -1728,12 +1728,12 @@ Both Arcanis and Avatar Destiny use `ObjectSelector::This`. The engine derives
 at trigger firing whether an occurrence follows a departed battlefield source
 into its immediate graveyard or exile arrival (CR 400.7e, f; see
 [Source identity](../docs/engine.md#source-identity)): Arcanis's activated
-ability stays bound to the live battlefield permanent (so a zone change or
-phasing out ends that identity), Avatar Destiny's Aura `Dies` trigger follows
-the Aura into its graveyard arrival, and Cemetery Desecrator's compound
-`AnyOf([ETB, Dies])` trigger follows only on its `Dies` occurrence. Cost and
-same-resolution moves use `Paid`, `Moved`, or `Remembered`, not `This`
-(CR 400.7j).
+ability stays bound to the live battlefield permanent (so it finds nothing
+if Arcanis has left or is phased out at resolution), Avatar Destiny's Aura
+`Dies` trigger follows the Aura into its graveyard arrival, and Cemetery
+Desecrator's compound `AnyOf([ETB, Dies])` trigger follows only on its `Dies`
+occurrence. Cost and same-resolution moves use `Paid`, `Moved`, or
+`Remembered`, not `This` (CR 400.7j).
 An effect on the enchanted or equipped permanent uses `ObjectSelector::Attached`.
 It reads the attachment at resolution. If the source left in response, its last
 known attachment identifies the exact permanent it last enchanted or equipped.
