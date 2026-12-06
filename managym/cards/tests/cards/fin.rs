@@ -9221,6 +9221,27 @@ fn sleep_magic_taps_holds_and_falls_off_when_the_creature_is_damaged() {
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
 }
 
+/// Stuck in Summoner's Sanctum taps an artifact or creature, keeps it tapped
+/// and forbids every activated ability, mana abilities included (CR 602.5).
+#[test]
+fn stuck_in_summoners_sanctum_locks_a_mana_creature_down() {
+    let mut s = five_color_setup(&["Stuck in Summoner's Sanctum", "Llanowar Elves"]);
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, elves);
+    assert!(!s.game().activations_prohibited(elves));
+    cast(&mut s, "Stuck in Summoner's Sanctum");
+    assert!(s.choose_target(Target::Permanent(elves)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(crate::support::inspect::tapped(&s, elves));
+    assert!(s.game().activations_prohibited(elves));
+    assert!(!s.game().activations_prohibited(
+        s.battlefield_permanents_named(0, "Stuck in Summoner's Sanctum")[0]
+    ));
+    assert!(s.game().doesnt_untap(elves));
+}
+
 /// Tonberry enters tapped with a stun counter and has first strike and
 /// deathtouch only on its controller's turn.
 #[test]

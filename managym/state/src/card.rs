@@ -572,6 +572,11 @@ pub enum Restriction {
     CantAttackAlone,
     /// "Can't attack" (CR 508.1c), checked only as attackers are declared.
     CantAttack,
+    /// "Its activated abilities can't be activated" (CR 602.5): mana
+    /// abilities included, unlike `CantActivateNonmanaAbilities`.
+    CantActivateAbilities,
+    /// "Must be blocked if able" (CR 509.1c).
+    MustBeBlocked,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]

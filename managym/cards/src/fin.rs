@@ -110,6 +110,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         beatrix_loyal_general(),
         evil_reawakened(),
         sleep_magic(),
+        stuck_in_summoners_sanctum(),
         tonberry(),
         item_shopkeep(),
         diamond_weapon(),
@@ -6904,6 +6905,44 @@ fn sleep_magic() -> CardDefinition {
                 },
             ],
             text_box: "Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step.\nWhen enchanted creature is dealt damage, sacrifice this Aura.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn stuck_in_summoners_sanctum() -> CardDefinition {
+    let target = TargetSpec::permanent(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Creature],
+        ..Default::default()
+    });
+    CardDefinition {
+        key: "fin.stuck_in_summoners_sanctum",
+        scryfall_id: "6678501e-6349-4e37-ab4c-a31a3d408d52",
+        printed: PrintedCharacteristics {
+            name: "Stuck in Summoner's Sanctum".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            keywords: Keywords::of(&[Keyword::Flash]),
+            spell_effects: vec![Effect::enchant(target)],
+            statics: vec![
+                StaticAbility::Restriction(StaticRestriction {
+                    scope: StaticScope::Attached,
+                    kind: Restriction::DoesntUntap,
+                    unless: None,
+                }),
+                StaticAbility::Restriction(StaticRestriction {
+                    scope: StaticScope::Attached,
+                    kind: Restriction::CantActivateAbilities,
+                    unless: None,
+                }),
+            ],
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::This,
+                vec![Effect::tap(ObjectSelector::Attached)],
+            )],
+            text_box: "Flash\nEnchant artifact or creature\nWhen this Aura enters, tap enchanted permanent.\nEnchanted permanent doesn't untap during its controller's untap step and its activated abilities can't be activated.".into(),
             ..Default::default()
         },
         ..Default::default()

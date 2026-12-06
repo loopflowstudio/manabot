@@ -230,6 +230,10 @@ impl Game {
     /// abilities and fixed mana taps included.
     pub fn activations_prohibited(&self, permanent_id: PermanentId) -> bool {
         self.permanent_has_modification(permanent_id, &Modification::CantActivateAbilities)
+            || self.has_restriction(
+                permanent_id,
+                crate::state::card::Restriction::CantActivateAbilities,
+            )
     }
 
     /// "If it would die this turn, exile it instead."
