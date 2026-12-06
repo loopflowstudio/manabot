@@ -1680,9 +1680,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
         },
         Ability::Triggered {
             intervening_if: None,
-            condition: TriggerCondition::EntersTheBattlefield {
-                subject: TriggerSubject::This,
-            },
+            condition: TriggerCondition::enters(TriggerSubject::This),
             program: vec![Effect::gain_life(3)].into(),
         },
     ];
@@ -3426,6 +3424,7 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         controller: PlayerId(0),
         present: true,
         set: Some(AbilitySet::Printed(game.state[source].definition_id)),
+        entry_filter: Default::default(),
     };
     assert!(game.trigger_condition_fires(&condition, owner, &event));
 }

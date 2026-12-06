@@ -55,9 +55,7 @@ fn gain_land(
             types: CardTypes::new([CardType::Land]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![Effect::gain_life(1)].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -1782,7 +1780,7 @@ fn super_adaptoid() -> CardDefinition {
             }])],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::AnyOf(vec![
-                    TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This },
+                    TriggerCondition::enters(TriggerSubject::This),
                     TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 ]),
                 intervening_if: None,

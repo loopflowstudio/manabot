@@ -57,9 +57,7 @@ fn massacre_wurm() -> CardDefinition {
             toughness: Some(5),
             abilities: vec![
                 Ability::Triggered {
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::enters(TriggerSubject::This),
                     intervening_if: None,
                     program: vec![Effect::until_end_of_turn(
                         ObjectSelector::each(ObjectClause::creature_opponent_controls()),

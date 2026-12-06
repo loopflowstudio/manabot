@@ -167,9 +167,7 @@ fn kindly_customer() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             }],
             text_box: text_box.into(),
@@ -193,9 +191,7 @@ fn koala_sheep() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![Effect::gain_life(3)].into(),
             }],
             text_box: text_box.into(),
@@ -689,9 +685,7 @@ fn katara_heroic_healer() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Lifelink]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![Effect::put_counters(
                     ObjectSelector::each_other_you_control(CardPredicate::creature()),
                     CounterKind::PlusOnePlusOne,
@@ -749,9 +743,7 @@ fn toucan_puffin() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature_you_control()),
                     Modification::pump(2, 0),
@@ -797,9 +789,7 @@ fn allied_teamwork() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![Effect::create_tokens("token.ally", 1)].into(),
             }],
             statics: vec![StaticAbility::continuous(
@@ -886,9 +876,7 @@ fn toph_greatest_earthbender() -> CardDefinition {
             toughness: Some(3),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![Effect::Earthbend {
                     count: EffectValue::ManaSpentToCast { color: None },
                     what: ObjectSelector::Target(TargetSpec::land_you_control()),

@@ -28,9 +28,7 @@ fn dockside_extortionist() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![Effect::create_tokens(
                     "token.treasure",
                     ObjectSelector::each(ObjectClause::permanent_opponent_controls(

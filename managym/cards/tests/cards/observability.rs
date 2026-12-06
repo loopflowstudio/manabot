@@ -1635,10 +1635,10 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
 
 fn trigger_witnesses() -> Vec<TriggerCondition> {
     let this = || TriggerSubject::This;
-    let enters = || Box::new(TriggerCondition::EntersTheBattlefield { subject: this() });
+    let enters = || Box::new(TriggerCondition::enters(this()));
     vec![
         TriggerCondition::AnyOf(vec![
-            TriggerCondition::EntersTheBattlefield { subject: this() },
+            TriggerCondition::enters(this()),
             TriggerCondition::dies(this()),
         ]),
         TriggerCondition::YouCycleThis,
@@ -1800,7 +1800,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::OnceEachTurn {
             condition: enters(),
         },
-        TriggerCondition::EntersTheBattlefield { subject: this() },
+        TriggerCondition::enters(this()),
         TriggerCondition::dies(this()),
         TriggerCondition::attacks(this(), Per::Object),
         TriggerCondition::Blocks {
@@ -7525,7 +7525,7 @@ fn self_entry_adds_to_the_learning_tokens_for_another_nontoken_cat() {
     let encode = |subject| {
         tokens_of(&ObjectDefinition::face(PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield { subject },
+                condition: TriggerCondition::enters(subject),
                 intervening_if: None,
                 program: vec![Effect::create_tokens("token.cat_1_1_w", 1)].into(),
             }],

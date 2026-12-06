@@ -103,12 +103,10 @@ fn elemental_bond() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(CardPredicate {
+                condition: TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate {
                         min_power: Some(3),
                         ..CardPredicate::creature()
-                    }),
-                },
+                    })),
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             }],
             text_box: text_box.into(),
@@ -193,9 +191,7 @@ fn dwynens_elite() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: Some(Condition::compare(
                     ObjectSelector::each_other_you_control(CardPredicate::subtype("Elf")).count(),
                     CompareOp::Ge,
@@ -249,9 +245,7 @@ fn harbinger_of_the_tides() -> CardDefinition {
             text_box: text.into(),
             additional_costs: vec![AdditionalCost::FlashSurcharge(ManaCost::parse("{2}"))],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: vec![Effect::TargetClause {
                     requirement: managym_state::ability::TargetRequirement::one(target.clone()),

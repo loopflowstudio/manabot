@@ -117,9 +117,7 @@ fn noxious_gearhulk() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Menace]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::another(TargetSpec::creature()),
                     effects: vec![Effect::OptionalPayment {

@@ -38,9 +38,7 @@ fn caradora_heart_of_alacria() -> CardDefinition {
             power: Some(4),
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: vec![Effect::choose_one(vec![
                     vec![

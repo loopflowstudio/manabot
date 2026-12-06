@@ -32,9 +32,7 @@ fn proft_s_eidetic_memory() -> CardDefinition {
             abilities: vec![
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::enters(TriggerSubject::This),
                     program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
                 },
                 Ability::Triggered {

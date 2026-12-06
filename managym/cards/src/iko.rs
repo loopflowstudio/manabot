@@ -95,9 +95,7 @@ fn bastion_of_remembrance() -> CardDefinition {
             abilities: vec![
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::enters(TriggerSubject::This),
                     program: vec![Effect::create_tokens("token.human_soldier", 1)].into(),
                 },
                 Ability::Triggered {

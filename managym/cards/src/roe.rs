@@ -41,9 +41,7 @@ fn prophetic_prism() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {

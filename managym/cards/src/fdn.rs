@@ -194,9 +194,7 @@ fn kiora_the_rising_tide() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![
                 Ability::Triggered {
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::enters(TriggerSubject::This),
                     intervening_if: None,
                     program: vec![
                         Effect::draw_cards(EffectValue::Fixed(2)),
@@ -906,9 +904,7 @@ fn cat_collector() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![
                 Ability::Triggered {
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::enters(TriggerSubject::This),
                     intervening_if: None,
                     program: vec![Effect::create_tokens("token.food", 1)].into(),
                 },
@@ -1309,9 +1305,7 @@ fn skyship_buccaneer() -> CardDefinition {
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: Some(Condition::AttackedThisTurn),
                 program: vec![Effect::draw_cards(1.into())].into(),
             }],
@@ -1434,9 +1428,7 @@ fn gorehorn_raider() -> CardDefinition {
             power: Some(4),
             toughness: Some(4),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: Some(Condition::AttackedThisTurn),
                 program: vec![Effect::deal_damage(
                     2,
@@ -1657,9 +1649,7 @@ fn tragic_banshee() -> CardDefinition {
             power: Some(5),
             toughness: Some(3),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 // Death history is read as the ability resolves (CR 608.2h).
                 program: vec![Effect::TargetClause {
@@ -2030,9 +2020,7 @@ fn hare_apparent() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: vec![Effect::create_tokens(
                     "token.rabbit",
@@ -3370,9 +3358,7 @@ fn apothecary_stomper() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Vigilance]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: TriggerProgram::Modes(Modes {
                     min: 0,
                     up_to: None,
@@ -3579,9 +3565,7 @@ fn redcap_gutter_dweller() -> CardDefinition {
             abilities: vec![
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::enters(TriggerSubject::This),
                     program: vec![Effect::create_tokens("token.rat", 2)].into(),
                 },
                 Ability::Triggered {
@@ -3785,9 +3769,7 @@ fn celestial_armor() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flash]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![
                     Effect::attach(ObjectSelector::Target(TargetSpec::creature_you_control())),
                     Effect::until_end_of_turn(
@@ -4149,9 +4131,7 @@ fn sun_blessed_healer() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Lifelink]),
             additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{1}{W}"))],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: Some(Condition::Kicked),
                 program: vec![Effect::put_onto_battlefield(
                     ObjectSelector::Target(TargetSpec::graveyard_card_you_own(CardPredicate {
@@ -4272,7 +4252,7 @@ fn curator_of_destinies() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             statics: vec![StaticAbility::CantBeCountered],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: vec![Effect::SeparatePiles { look: 5, public: false }].into(),
             }],
@@ -4439,9 +4419,7 @@ fn gutless_plunderer() -> CardDefinition {
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Deathtouch]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: Some(Condition::AttackedThisTurn),
                 program: vec![Effect::select_cards(
                     ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
@@ -4479,9 +4457,7 @@ fn strongbox_raider() -> CardDefinition {
             power: Some(5),
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: Some(Condition::AttackedThisTurn),
                 program: vec![
                     Effect::exile(ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(2)))),

@@ -483,9 +483,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
 
     let once_ability = Ability::Triggered {
         condition: TriggerCondition::OnceEachTurn {
-            condition: Box::new(TriggerCondition::EntersTheBattlefield {
-                subject: TriggerSubject::This,
-            }),
+            condition: Box::new(TriggerCondition::enters(TriggerSubject::This)),
         },
         intervening_if: None,
         program: Vec::new().into(),

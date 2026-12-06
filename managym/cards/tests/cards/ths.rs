@@ -346,9 +346,7 @@ fn ordeal_of_nylea_attached_survives_aura_departure_and_ignores_event_objects() 
         &mut s,
         ordeal_object,
         Ability::Triggered {
-            condition: TriggerCondition::EntersTheBattlefield {
-                subject: TriggerSubject::another(CardPredicate::creature()),
-            },
+            condition: TriggerCondition::enters(TriggerSubject::another(CardPredicate::creature())),
             intervening_if: None,
             program: vec![
                 Effect::tap(ObjectSelector::Triggering),

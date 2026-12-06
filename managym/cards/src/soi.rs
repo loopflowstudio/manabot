@@ -64,12 +64,10 @@ fn tireless_tracker() -> CardDefinition {
             abilities: vec![
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::you_control(CardPredicate {
+                    condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate {
                             card_type: Some(CardType::Land),
                             ..Default::default()
-                        }),
-                    },
+                        })),
                     program: vec![Effect::create_tokens("token.clue", 1)].into(),
                 },
                 Ability::Triggered {

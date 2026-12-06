@@ -115,9 +115,7 @@ pub fn temple(
             types: CardTypes::new([CardType::Land]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![Effect::Scry { count: 1 }].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {

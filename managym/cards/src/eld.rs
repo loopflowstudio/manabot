@@ -77,9 +77,7 @@ fn embercleave() -> CardDefinition {
                 ),
             ],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: vec![Effect::attach(ObjectSelector::Target(
                     TargetSpec::creature_you_control(),
@@ -221,11 +219,9 @@ fn the_great_henge() -> CardDefinition {
             }],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(
+                condition: TriggerCondition::enters(TriggerSubject::you_control(
                         CardPredicate::creature().and_not(CardPredicate::token()),
-                    ),
-                },
+                    )),
                 program: vec![
                     Effect::put_counters(
                         ObjectSelector::Triggering,
@@ -258,11 +254,9 @@ fn wildborn_preserver() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flash, Keyword::Reach]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(
+                condition: TriggerCondition::enters(TriggerSubject::another_you_control(
                         CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
-                    ),
-                },
+                    )),
                 program: vec![Effect::OptionalManaPaymentX {
                     if_paid: vec![Effect::WhenYouDo {
                         x: None,
@@ -452,9 +446,7 @@ fn charming_prince() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: TriggerProgram::Modes(Modes {
                     min: 0,

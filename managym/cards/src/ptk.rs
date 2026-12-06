@@ -37,9 +37,7 @@ fn corrupt_court_official() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![Effect::Discard {
                     what: ObjectSelector::Target(TargetSpec::opponent()),
                     count: 1.into(),

@@ -26,12 +26,10 @@ fn tireless_provisioner() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(CardPredicate {
+                condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate {
                         card_type: Some(CardType::Land),
                         ..Default::default()
-                    }),
-                },
+                    })),
                 program: vec![Effect::choose_one(vec![
                     vec![Effect::create_tokens("token.food", 1)],
                     vec![Effect::create_tokens("token.treasure", 1)],
@@ -89,9 +87,7 @@ fn carth_the_lion() -> CardDefinition {
             )
             .into()],
             abilities: [
-                TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                TriggerCondition::enters(TriggerSubject::This),
                 TriggerCondition::dies(TriggerSubject::you_control(planeswalker.clone())),
             ]
             .into_iter()

@@ -42,9 +42,7 @@ fn storm_fleet_spy() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: Some(Condition::AttackedThisTurn),
                 program: vec![Effect::draw_cards(1.into())].into(),
             }],
@@ -130,9 +128,7 @@ fn pirate_s_cutlass() -> CardDefinition {
             subtypes: vec!["Equipment".into()],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![Effect::attach(ObjectSelector::Target(
                     TargetSpec::permanent_you_control(CardPredicate::subtype("Pirate")),
                 ))]

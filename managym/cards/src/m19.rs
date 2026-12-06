@@ -86,9 +86,7 @@ fn volley_veteran() -> CardDefinition {
             power: Some(4),
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: vec![Effect::deal_damage(
                     ObjectSelector::each_you_control(CardPredicate::subtype("Goblin")).count(),

@@ -254,9 +254,7 @@ fn nullpriest_of_oblivion() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Lifelink, Keyword::Menace]),
             additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{3}{B}"))],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: Some(Condition::Kicked),
                 program: vec![Effect::put_onto_battlefield(
                     ObjectSelector::Target(TargetSpec::graveyard_card_you_own(

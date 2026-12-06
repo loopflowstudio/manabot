@@ -57,9 +57,7 @@ fn man_o_war() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![Effect::return_to_hand(ObjectSelector::Target(
                     TargetSpec::creature(),
                 ))]

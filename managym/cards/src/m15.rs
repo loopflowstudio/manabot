@@ -24,9 +24,7 @@ fn meteorite() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![Effect::deal_damage(
                     2,
                     ObjectSelector::Target(TargetSpec::any_target()),

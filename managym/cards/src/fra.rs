@@ -444,9 +444,7 @@ fn infinite_coursework() -> CardDefinition {
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: vec![
                     Effect::tap(ObjectSelector::Attached),
@@ -755,9 +753,7 @@ fn semester_foreseer() -> CardDefinition {
             power: Some(3),
             toughness: Some(4),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: vec![Effect::Surveil { count: 1 }].into(),
             }],
@@ -4029,7 +4025,7 @@ fn null_summoner() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::WasCast {
-                    condition: Box::new(TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This }),
+                    condition: Box::new(TriggerCondition::enters(TriggerSubject::This)),
                 },
                 intervening_if: None,
                 program: vec![Effect::ExileLinked {
@@ -4101,7 +4097,7 @@ fn uldaros_theorix() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::WasCast {
-                    condition: Box::new(TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This }),
+                    condition: Box::new(TriggerCondition::enters(TriggerSubject::This)),
                 },
                 intervening_if: None,
                 program: vec![Effect::TargetClause {
@@ -6427,9 +6423,7 @@ fn roiling_canopy() -> CardDefinition {
             }],
             text_box: text_box.into(),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(forest),
-                },
+                condition: TriggerCondition::enters(TriggerSubject::you_control(forest)),
                 intervening_if: Some(Condition::compare(other_forests.count(), CompareOp::Ge, 5)),
                 program: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature_you_control()),
@@ -6549,11 +6543,9 @@ fn mabel_valley_hero() -> CardDefinition {
             power: Some(1),
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::ThisOr(Box::new(TriggerSubject::another_you_control(
+                condition: TriggerCondition::enters(TriggerSubject::ThisOr(Box::new(TriggerSubject::another_you_control(
                         CardPredicate::creature(),
-                    ))),
-                },
+                    )))),
                 intervening_if: None,
                 program: vec![Effect::put_counters(
                     ObjectSelector::Target(target),
@@ -6667,9 +6659,7 @@ fn apex_witchstalker() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Menace]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::AnyOf(vec![
-                    TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
+                    TriggerCondition::enters(TriggerSubject::This),
                     TriggerCondition::dies(TriggerSubject::This),
                 ]),
                 intervening_if: None,
@@ -8212,9 +8202,7 @@ fn aerid_konstrari() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::AnyOf(vec![
-                    TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
+                    TriggerCondition::enters(TriggerSubject::This),
                     TriggerCondition::dies(TriggerSubject::This),
                 ]),
                 intervening_if: None,
@@ -9144,9 +9132,7 @@ fn vraska_the_cutting_glare() -> CardDefinition {
         printed: PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Deathtouch]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: Some(Condition::at_least(
                     ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
                         .count(),

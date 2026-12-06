@@ -591,9 +591,7 @@ fn vanille() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![
                 Ability::Triggered {
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::enters(TriggerSubject::This),
                     intervening_if: None,
                     program: vec![
                         Effect::MillCards {
@@ -781,12 +779,10 @@ fn sazh_s_chocobo() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(CardPredicate {
+                condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate {
                         card_type: Some(CardType::Land),
                         ..Default::default()
-                    }),
-                },
+                    })),
                 program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
@@ -1312,9 +1308,7 @@ fn firion_wild_rose_warrior() -> CardDefinition {
                 keywords: Keywords::of(&[Keyword::Haste]),
             })],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(equipment),
-                },
+                condition: TriggerCondition::enters(TriggerSubject::you_control(equipment)),
                 intervening_if: None,
                 program: vec![
                     Effect::CreateTokenCopy {
@@ -5577,9 +5571,7 @@ fn legendary_creature() -> CardPredicate {
 
 fn enters_or_attacks() -> TriggerCondition {
     TriggerCondition::AnyOf(vec![
-        TriggerCondition::EntersTheBattlefield {
-            subject: TriggerSubject::This,
-        },
+        TriggerCondition::enters(TriggerSubject::This),
         TriggerCondition::attacks(TriggerSubject::This, Per::Object),
     ])
 }

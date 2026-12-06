@@ -128,12 +128,10 @@ fn mentor_of_the_meek() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(CardPredicate {
+                condition: TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate {
                         max_power: Some(2),
                         ..CardPredicate::creature()
-                    }),
-                },
+                    })),
                 program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{1}")),
                     if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],

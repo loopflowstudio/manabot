@@ -62,9 +62,7 @@ fn intruder_alarm() -> CardDefinition {
             })],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another(CardPredicate::creature()),
-                },
+                condition: TriggerCondition::enters(TriggerSubject::another(CardPredicate::creature())),
                 program: vec![Effect::untap(
                     ObjectSelector::each(ObjectClause::creature()),
                 )]

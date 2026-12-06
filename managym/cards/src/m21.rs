@@ -292,9 +292,7 @@ fn garruks_uprising() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![
                 Ability::Triggered {
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::enters(TriggerSubject::This),
                     intervening_if: Some(Condition::at_least(
                         ObjectSelector::each_you_control(powerful.clone()).count(),
                         1,

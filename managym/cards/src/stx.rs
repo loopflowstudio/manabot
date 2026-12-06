@@ -162,9 +162,7 @@ fn gnarled_professor() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Trample]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![Effect::Learn].into(),
             }],
             text_box: text_box.into(),
@@ -229,9 +227,7 @@ fn professor_of_symbology() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![Effect::Learn].into(),
             }],
             text_box: text_box.into(),
@@ -306,9 +302,7 @@ fn campus_guide() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 // "then shuffle and put that card on top": the shuffle
                 // precedes the placement, so the revealed card ends on top.
                 program: vec![Effect::choose_one(vec![

@@ -681,7 +681,8 @@ impl Profile {
             if matches!(
                 condition,
                 TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This
+                    subject: TriggerSubject::This,
+                    ..
                 }
             ) {
                 profile.entry_bonus += impact;

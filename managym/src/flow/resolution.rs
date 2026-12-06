@@ -871,7 +871,18 @@ impl Game {
                     _ => None,
                 }
             }
-            Target::GraveyardCard(object) => self.card_property(object, property),
+            Target::GraveyardCard(object) => self.card_property(object, property).or_else(|| {
+                // CR 608.2h: a card that already left the graveyard during this
+                // resolution (e.g. Reanimate) is read by its graveyard printed
+                // characteristics (X = 0, ignoring any battlefield copy state).
+                let (_, printed) = self.state.objects.retained_base(object)?;
+                Some(Self::printing_property(
+                    printed,
+                    property,
+                    || printed.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
+                    || (printed.power.unwrap_or(0), printed.toughness.unwrap_or(0)),
+                ))
+            }),
             _ => None,
         }
     }

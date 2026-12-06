@@ -122,9 +122,7 @@ fn cr_610_3d_banisher_priests_return_both_cards_together() {
             &mut s,
             card,
             Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: Some(Condition::at_least(
                     ObjectSelector::each_you_control(CardPredicate::creature()).count(),
                     2,

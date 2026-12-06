@@ -958,9 +958,7 @@ mod tests {
             PlayerId(0),
             [affected_koh],
             Modification::GrantTriggered(Box::new(Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: vec![Effect::MayCast(CastWindow {
                     predicate: CardPredicate::creature(),

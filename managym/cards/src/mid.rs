@@ -150,9 +150,7 @@ fn bloodtithe_collector() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: opponent_lost_life(),
                 program: vec![Effect::ForPlayer {
                     player: PlayerSelector::EachOpponent,

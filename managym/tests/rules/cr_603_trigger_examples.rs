@@ -164,9 +164,7 @@ fn cr_603_6b_entry_uses_continuous_types_and_abilities() {
     watch(
         &mut animate,
         watcher,
-        TriggerCondition::EntersTheBattlefield {
-            subject: TriggerSubject::any(CardPredicate::creature()),
-        },
+        TriggerCondition::enters(TriggerSubject::any(CardPredicate::creature())),
     );
     let source = card_of(&animate, watcher);
     animate.game_mut().state[source]
@@ -413,9 +411,7 @@ fn cr_603_6b_land_uses_type_granted_by_simultaneous_entrant() {
     watch(
         &mut s,
         watcher,
-        TriggerCondition::EntersTheBattlefield {
-            subject: TriggerSubject::any(CardPredicate::subtype("Forest")),
-        },
+        TriggerCondition::enters(TriggerSubject::any(CardPredicate::subtype("Forest"))),
     );
     let island = plant_in_graveyard(&mut s, 0, "Island");
     let forest = plant_in_graveyard(&mut s, 0, "Forest");
@@ -737,4 +733,44 @@ fn cr_603_10a_doubler_condition_is_read_before_the_batch() {
     destroy_permanent_types(&mut s, vec![CardType::Creature]);
     settle(&mut s);
     s.assert_life(0, 24);
+}
+
+#[test]
+fn cr_603_2c_enter_batch_triggers_once_and_respects_suppression() {
+    use managym::state::{
+        ability::{Effect, Per, TriggerCondition, TriggerSubject},
+        card::StaticAbility,
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&["Sol Ring", "Rise of the Dark Realms", "Gray Ogre", "Bear Cub"]);
+    let watcher = s.force_permanent_on_battlefield(0, "Sol Ring");
+    watch(
+        &mut s,
+        watcher,
+        TriggerCondition::EntersTheBattlefield {
+            subject: TriggerSubject::you_control(CardPredicate::creature()),
+            per: Per::Batch,
+        },
+    );
+    crate::support::game::move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    crate::support::game::move_from_library(&mut s, 0, "Bear Cub", ZoneType::Graveyard);
+
+    let mut suppressed = s.clone();
+    let watcher_card = card_of(&suppressed, watcher);
+    suppressed.game_mut().state[watcher_card]
+        .statics
+        .push(StaticAbility::SuppressEntersTriggers(CardPredicate::creature()));
+    suppressed.game_mut().scenario_refresh_priority().unwrap();
+
+    // Two creatures enter simultaneously: batch trigger fires ONCE (+1 life, not +2).
+    cast(&mut s, "Rise of the Dark Realms");
+    settle(&mut s);
+    s.assert_life(0, 21);
+
+    // When all entering creatures are suppressed by SuppressEntersTriggers, batch trigger does not fire.
+    cast(&mut suppressed, "Rise of the Dark Realms");
+    settle(&mut suppressed);
+    suppressed.assert_life(0, 20);
+    let _ = Effect::gain_life(1);
 }

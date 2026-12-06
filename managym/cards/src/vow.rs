@@ -3489,9 +3489,7 @@ fn voldaren_bloodcaster() -> CardDefinition {
                 // it alone (CR 701.27f).
                 Ability::Triggered {
                     condition: TriggerCondition::WasCreated {
-                        condition: Box::new(TriggerCondition::EntersTheBattlefield {
-                            subject: TriggerSubject::you_control(blood_token()),
-                        }),
+                        condition: Box::new(TriggerCondition::enters(TriggerSubject::you_control(blood_token()))),
                     },
                     intervening_if: Some(you_control_at_least(5, blood_token())),
                     program: vec![Effect::transform_this()].into(),
@@ -3839,11 +3837,9 @@ fn anje_maid_of_dishonor() -> CardDefinition {
             // removes her Vampire type; once each turn, however many enter.
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::OnceEachTurn {
-                    condition: Box::new(TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::ThisOr(Box::new(
+                    condition: Box::new(TriggerCondition::enters(TriggerSubject::ThisOr(Box::new(
                             TriggerSubject::another_you_control(vampire()),
-                        )),
-                    }),
+                        )))),
                 },
                 intervening_if: None,
                 program: vec![Effect::create_tokens(BLOOD, 1)].into(),
@@ -4077,12 +4073,10 @@ fn welcoming_vampire() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::OnceEachTurn {
-                    condition: Box::new(TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::another_you_control(CardPredicate {
+                    condition: Box::new(TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate {
                             max_power: Some(2),
                             ..CardPredicate::creature()
-                        }),
-                    }),
+                        }))),
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
@@ -5690,9 +5684,7 @@ fn katilda_dawnhart_martyr() -> CardDefinition {
 fn spirit_on_enter_or_aura_target(subject: TriggerSubject) -> Ability {
     Ability::Triggered {
         condition: TriggerCondition::AnyOf(vec![
-            TriggerCondition::EntersTheBattlefield {
-                subject: TriggerSubject::This,
-            },
+            TriggerCondition::enters(TriggerSubject::This),
             TriggerCondition::BecomesTargeted {
                 subject,
                 by: Actor::AnyPlayer,
@@ -6778,9 +6770,7 @@ fn resistance_squad() -> CardDefinition {
             // An intervening "if" clause, checked as the trigger fires and
             // again on resolution (CR 603.4).
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: Some(Condition::compare(
                     ObjectSelector::each_other_you_control(CardPredicate::subtype("Human")).count(),
                     CompareOp::Ge,
@@ -7172,9 +7162,7 @@ fn exile_from_a_graveyard(except: Option<Except>, then: Vec<Effect>) -> Effect {
 fn enters_or_attacks(effects: Vec<Effect>) -> Ability {
     Ability::Triggered {
         condition: TriggerCondition::AnyOf(vec![
-            TriggerCondition::EntersTheBattlefield {
-                subject: TriggerSubject::This,
-            },
+            TriggerCondition::enters(TriggerSubject::This),
             TriggerCondition::attacks(TriggerSubject::This, Per::Object),
         ]),
         intervening_if: None,
@@ -7289,9 +7277,7 @@ fn cemetery_desecrator() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Menace]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::AnyOf(vec![
-                    TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
+                    TriggerCondition::enters(TriggerSubject::This),
                     TriggerCondition::dies(TriggerSubject::This),
                 ]),
                 intervening_if: None,
@@ -9104,9 +9090,7 @@ fn courier_bat() -> CardDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: Some(Condition::this_turn_at_least(
                     PlayerSelector::You,
                     TurnCount::LifeGained,

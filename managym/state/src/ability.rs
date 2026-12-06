@@ -31,7 +31,7 @@ impl Ability {
 
     pub fn when_enters(subject: TriggerSubject, effects: impl Into<TriggerProgram>) -> Self {
         Self::Triggered {
-            condition: TriggerCondition::EntersTheBattlefield { subject },
+            condition: TriggerCondition::enters(subject),
             intervening_if: None,
             program: effects.into(),
         }
@@ -459,9 +459,13 @@ pub enum TriggerCondition {
     SpellTargetsOnlyThis {
         predicate: CardPredicate,
     },
-    /// "When [subject] enters the battlefield."
+    /// "When [subject] enters the battlefield": once for each matching
+    /// permanent (`Object`), or once for one or more matching permanents that
+    /// enter simultaneously (`Batch`, CR 603.2c).
     EntersTheBattlefield {
         subject: TriggerSubject,
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// The subject turns to its other face (CR 701.27), optionally matching
     /// its resulting characteristics. Some abilities also trigger on entry.
@@ -922,6 +926,14 @@ pub enum Condition {
 }
 
 impl TriggerCondition {
+    /// "When [subject] enters the battlefield", once for each matching permanent.
+    pub fn enters(subject: TriggerSubject) -> Self {
+        Self::EntersTheBattlefield {
+            subject,
+            per: Per::Object,
+        }
+    }
+
     /// "When [subject] dies", once for each matching permanent.
     pub fn dies(subject: TriggerSubject) -> Self {
         Self::Dies {
@@ -1315,8 +1327,9 @@ pub enum DamageRecipientFilter {
 }
 
 /// A step whose beginning triggers abilities (CR 503.1a, 504.2, 505.4,
-/// 507.1, 513.1). `FirstMain` is the precombat main phase; `Combat` is the
-/// beginning of combat step.
+/// 507.1, 513.1). `FirstMain` is the precombat main phase; `SecondMain` is
+/// the postcombat main phase (CR 505.1a); `Combat` is the beginning of combat
+/// step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum TurnStep {
     Upkeep,
@@ -1325,6 +1338,7 @@ pub enum TurnStep {
     Combat,
     End,
     EndOfCombat,
+    SecondMain,
 }
 
 /// A per-player count of this turn's committed events, as

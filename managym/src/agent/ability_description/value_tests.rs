@@ -227,3 +227,23 @@ fn nested_value_preserves_grouping_and_selector_in_both_outputs() {
         .map(name_value)
     );
 }
+
+#[test]
+fn describes_batch_etb_and_second_main_phase() {
+    use managym_state::{
+        ability::{Actor, Per, TriggerCondition, TriggerSubject, TurnStep},
+        predicate::CardPredicate,
+    };
+    let batch_etb = TriggerCondition::EntersTheBattlefield {
+        subject: TriggerSubject::you_control(CardPredicate::token()),
+        per: Per::Batch,
+    };
+    let batch_text = super::condition_description(&batch_etb, "enchanted creature");
+    assert!(
+        batch_text.starts_with("Whenever one or more") && batch_text.ends_with("enter"),
+        "got: {batch_text}"
+    );
+    let second_main = TriggerCondition::beginning_of(TurnStep::SecondMain, Actor::You);
+    let second_main_text = super::condition_description(&second_main, "enchanted creature");
+    assert_eq!(second_main_text, "At the beginning of your second main phase");
+}

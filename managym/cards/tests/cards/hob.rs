@@ -3655,9 +3655,7 @@ fn bard_doubled_twins_enter_together_and_both_leave_at_the_end_step() {
         &mut s,
         bard,
         Ability::Triggered {
-            condition: TriggerCondition::EntersTheBattlefield {
-                subject: TriggerSubject::you_control(tokens.clone()),
-            },
+            condition: TriggerCondition::enters(TriggerSubject::you_control(tokens.clone())),
             intervening_if: Some(Condition::at_least(
                 ObjectSelector::each_you_control(tokens).count(),
                 2,

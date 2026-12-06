@@ -52,9 +52,7 @@ fn goblin_bushwhacker() -> CardDefinition {
             toughness: Some(1),
             additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{R}"))],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: Some(Condition::Kicked),
                 program: Effect::pump_and_grant_until_end_of_turn(
                     ObjectSelector::each_you_control(CardPredicate::creature()),
@@ -86,12 +84,10 @@ fn lotus_cobra() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(CardPredicate {
+                condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate {
                         card_type: Some(CardType::Land),
                         ..Default::default()
-                    }),
-                },
+                    })),
                 program: vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
                 )]
@@ -226,9 +222,7 @@ fn valakut_the_molten_pinnacle() -> CardDefinition {
             }],
             abilities: vec![Ability::Triggered {
                 intervening_if: Some(Condition::at_least(other_mountains.count(), 5)),
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(mountain),
-                },
+                condition: TriggerCondition::enters(TriggerSubject::you_control(mountain)),
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::any_target()),
                     effects: vec![Effect::OptionalPayment {
@@ -467,7 +461,7 @@ power: Some(2),
 toughness: Some(2),
 additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{B}"))],
 abilities: vec![Ability::Triggered {
-condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This },
+condition: TriggerCondition::enters(TriggerSubject::This),
 intervening_if: Some(Condition::Kicked),
 program: vec![Effect::ForPlayer { player: PlayerSelector::Target(Box::new(TargetSpec::player())), effects: vec![Effect::sacrifice(CardPredicate::creature())] }].into()
 }],

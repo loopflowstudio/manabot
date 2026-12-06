@@ -227,6 +227,7 @@ fn bound_x(condition: &TriggerCondition) -> Option<&'static str> {
     match condition.leaf() {
         TriggerCondition::EntersTheBattlefield {
             subject: TriggerSubject::This,
+            ..
         } => Some("X"),
         TriggerCondition::PutsCountersOn { .. }
         | TriggerCondition::NthCounter { .. }
@@ -286,9 +287,19 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             "Whenever a player casts a {} that targets only this",
             predicate_description(predicate, "spell")
         ),
-        TriggerCondition::EntersTheBattlefield { subject } => format!(
+        TriggerCondition::EntersTheBattlefield {
+            subject,
+            per: Per::Object,
+        } => format!(
             "When {} enters the battlefield",
             subject_description(subject, attached)
+        ),
+        TriggerCondition::EntersTheBattlefield {
+            subject,
+            per: Per::Batch,
+        } => format!(
+            "Whenever {} enter",
+            one_or_more(subject, "permanents", attached)
         ),
         TriggerCondition::Transforms { subject, into, or_enters } => {
             let who = subject_description(subject, attached);
@@ -512,6 +523,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 TurnStep::Combat => "combat",
                 TurnStep::End => "end step",
                 TurnStep::EndOfCombat => "end of combat step",
+                TurnStep::SecondMain => "second main phase",
             };
             format!("At the beginning of {whose} {step}")
         }

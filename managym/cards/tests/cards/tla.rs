@@ -23058,9 +23058,7 @@ fn oracle_battle_fan_token_enters_as_one_one_before_becoming_equipped() {
             &mut s,
             object,
             Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(predicate),
-                },
+                condition: TriggerCondition::enters(TriggerSubject::another_you_control(predicate)),
                 intervening_if: None,
                 program: vec![Effect::gain_life(amount)].into(),
             },

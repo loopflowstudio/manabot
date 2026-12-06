@@ -847,6 +847,7 @@ fn life_history_need(
     match event {
         TriggerCondition::EntersTheBattlefield {
             subject: TriggerSubject::This,
+            ..
         } if matches!(
             (who, count),
             (PlayerSelector::EachOpponent, TurnCount::LifeLost)
@@ -1516,6 +1517,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 event,
                 TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    ..
                 }
             );
             enters |= self_entry;
@@ -1751,6 +1753,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                         TriggerSubject::Matching {
                             whose, predicate, ..
                         },
+                    ..
                 } if !whose.controlled_by.is_opponent() && !whose.owned_by.is_opponent() => {
                     match from {
                         Some(ZoneType::Exile) if **predicate == CardPredicate::default() => {

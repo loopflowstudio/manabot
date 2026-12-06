@@ -823,9 +823,7 @@ fn bilbo_baggins_burglar() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             }],
@@ -1181,12 +1179,10 @@ fn thranduil_sindarin_liege() -> CardDefinition {
                 }],
             })],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(CardPredicate {
+                condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate {
                         card_type: Some(CardType::Land),
                         ..Default::default()
-                    }),
-                },
+                    })),
                 intervening_if: None,
                 program: vec![Effect::create_tokens("token.elf", 1)].into(),
             }],
@@ -1631,9 +1627,7 @@ fn last_light_of_durins_day() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(CardPredicate::subtype("Mountain")),
-                },
+                condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate::subtype("Mountain"))),
                 intervening_if: None,
                 program: vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::Quest, 1),
@@ -4452,9 +4446,7 @@ fn silvan_reveler() -> CardDefinition {
                 ]),
                 Ability::Triggered {
                     condition: TriggerCondition::InGraveyard {
-                        condition: Box::new(TriggerCondition::EntersTheBattlefield {
-                            subject: TriggerSubject::you_control(land.clone()),
-                        }),
+                        condition: Box::new(TriggerCondition::enters(TriggerSubject::you_control(land.clone()))),
                     },
                     intervening_if: None,
                     program: vec![Effect::OptionalPayment {
@@ -4583,12 +4575,10 @@ fn kili_the_resourceful() -> CardDefinition {
             ],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::OnceEachTurn {
-                    condition: Box::new(TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::another_you_control(CardPredicate {
+                    condition: Box::new(TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate {
                             subtypes_any: vec!["Dwarf".into(), "Equipment".into()],
                             ..Default::default()
-                        }),
-                    }),
+                        }))),
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
@@ -4994,9 +4984,7 @@ fn woodland_weavemaster() -> CardDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Vigilance]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(CardPredicate::subtype("Elf")),
-                },
+                condition: TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate::subtype("Elf"))),
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
@@ -5095,9 +5083,7 @@ fn bifur_melodic_rider() -> CardDefinition {
             text_box: text_box.into(),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::AnyOf(vec![
-                    TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
+                    TriggerCondition::enters(TriggerSubject::This),
                     TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 ]),
                 intervening_if: None,
@@ -6580,9 +6566,7 @@ fn the_notary_hobbits() -> CardDefinition {
         PrintedCharacteristics {
             supertypes: vec!["Legendary".into()],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: Some(Condition::SourceMatches(CardPredicate::nontoken())),
                 program: vec![Effect::CreateTokenCopy {
                     count: 2.into(),

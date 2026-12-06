@@ -107,9 +107,7 @@ fn bloomvine_regent() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 // It is a Dragon itself: "this creature or another Dragon".
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(CardPredicate::subtype("Dragon")),
-                },
+                condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate::subtype("Dragon"))),
                 program: vec![Effect::gain_life(3)].into(),
             }],
             text_box: "Flying\nWhenever this creature or another Dragon you control enters, you gain 3 life.".into(),
@@ -135,9 +133,7 @@ fn twinmaw_stormbrood() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 program: vec![Effect::gain_life(5)].into(),
             }],
             text_box: "Flying\nWhen this creature enters, you gain 5 life.".into(),
@@ -266,9 +262,7 @@ fn sagu_wildling() -> CardDefinition {
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: vec![Effect::gain_life(3)].into(),
             }],
@@ -314,9 +308,7 @@ fn disruptive_stormbrood() -> CardDefinition {
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::up_to(1, target.clone()),
@@ -372,9 +364,7 @@ fn purging_stormbrood() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             statics: vec![StaticAbility::Ward(PaymentCost::Life(2))],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
@@ -513,9 +503,7 @@ fn marang_river_regent() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             text_box: front_text.into(),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
@@ -667,9 +655,7 @@ fn feral_deathgorger() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Deathtouch]),
             text_box: text.into(),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement {

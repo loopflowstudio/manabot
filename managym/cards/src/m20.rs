@@ -75,9 +75,7 @@ fn agent_of_treachery() -> CardDefinition {
             abilities: vec![
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::enters(TriggerSubject::This),
                     program: vec![Effect::GainControl {
                         player: PlayerSelector::You,
                         what: ObjectSelector::Target(TargetSpec::permanent(
