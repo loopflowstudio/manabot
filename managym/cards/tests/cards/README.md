@@ -250,6 +250,47 @@ uv run python scripts/cards/coverage.py refresh \
   --cube elemental=.cache/cubes/elemental.txt
 ```
 
+## Scryfall printing check
+
+Compare non-fixture cards, tokens and meld results in the world catalog with
+their exact Scryfall printing IDs. Rebuild the native extension after changing
+definitions. [Extension rebuild instructions](../../../AGENTS.md#rust-commands-and-bindings)
+
+Check selected keys live, with 0.1 s between requests:
+
+```sh
+uv run python managym/cards/tests/cards/check_scryfall.py \
+  --key tdm.disruptive_stormbrood --key msh.monica_rambeau \
+  --key fin.esper_origins --key token.jace
+```
+
+Check a set offline using the same Default Cards archive as
+`refresh_printings.py`. [Scryfall bulk downloads](https://scryfall.com/docs/api/bulk-data)
+
+```sh
+uv run python managym/cards/tests/cards/check_scryfall.py \
+  --bulk .cache/scryfall/default-cards.jsonl.gz --set tla
+```
+
+Repeat `--key` and `--set` to check their union. Sets match the prefix before
+the dot, so `--set token` selects token printings. Omit both filters to check
+the whole catalog, including unkeyed meld results (reported by registry name).
+
+The check verifies the set for cards and the layout for each kind of printing.
+It pairs transform and modal backs, selects the Adventure, Omen or Prepare
+inset, and for double-faced tokens compares faces with the same CR 111.4 name.
+Unsupported multi-face layouts are reported. Each face comparison covers name,
+type line, mana symbols (including repeated pips and `{0}`), colors, power and
+toughness (including `*` and `N+*`), loyalty and defense.
+
+Each mismatch names the definition, face when applicable, field and both values.
+Unknown keys and sets, missing printings and fetch failures also count toward the final
+`checked <N> definitions, <M> problems` summary. Any problem gives exit status 1.
+
+CI checks printing IDs and set tables in the Rust catalog tests and compares
+card faces against the name-keyed fixture in `conformance_tests.rs`. The exact
+printing check is a maintenance command and also covers tokens and inset faces.
+
 ## Effect vocabulary checks
 
 On the default content pack, debug builds check every stream leaving

@@ -1223,9 +1223,9 @@ impl<'game> Projection<'game> {
                     ..
                 } => {
                     let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                    // Looking at the library's top shows those cards in
+                    // Cards looked at or revealed from the library show in
                     // order; a search shows the whole library as its owner's.
-                    if matches!(from, Some(SelectionDomain::LibraryTop(_))) {
+                    if suspended.decision.library_look().is_some() {
                         self.inspected_cards(node, pool)?;
                     }
                     let whole_zone = from.as_ref().and_then(SelectionDomain::whole_zone);

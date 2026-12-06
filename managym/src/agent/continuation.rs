@@ -1850,6 +1850,7 @@ mod tests {
                 remaining: 1,
             },
             Decision::SelectCards {
+                look: None,
                 origin: crate::flow::decision::SelectionOrigin::Other,
                 may: false,
                 distinct_names: false,
@@ -1865,6 +1866,7 @@ mod tests {
                 walk: None,
             },
             Decision::SelectCards {
+                look: None,
                 origin: crate::flow::decision::SelectionOrigin::Other,
                 may: false,
                 distinct_names: false,
@@ -1880,7 +1882,7 @@ mod tests {
                 walk: Some(Box::new(crate::flow::decision::SelectionWalk {
                     from: crate::state::ability::ObjectSelector::Selected,
                     own: true,
-                    min: 0,
+                    min: 0.into(),
                     max: None,
                     max_total_power: None,
                     waiting: vec![],

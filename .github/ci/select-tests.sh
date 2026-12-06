@@ -26,11 +26,13 @@ select_path() {
       scripts/audit_rules.py|scripts/bench_card_rebuild.py|scripts/cards/*) select_jobs python_unit ;;
       .lf/wave/coverage/targets.tsv|.lf/wave/coverage/targets/*.tsv|.lf/wave/coverage/review.jsonl)
         select_jobs python_unit ;;
+      managym/cards/tests/cards/check_scryfall.py) select_jobs python_unit ;;
       manabot/README.md) select_jobs integration ;;
       content/DECKS.md|README.md|WORLDS.md|*/README.md|academy/ui/DESIGN.md) ;;
       managym/academy/packs/*) select_jobs rust integration academy_integration protocol_v1 frontend semantic_conformance clean_machine_play ;;
       managym/academy/fixtures/*|managym/academy/server.py|managym/academy/presentation.py|managym/academy/play_demo.py|managym/academy/curated_pack.py|managym/academy/villain.py|managym/academy/presets.py)
         select_jobs academy_integration protocol_v1 frontend ;;
+      managym/academy/card_faces.py) select_jobs python_unit academy_integration protocol_v1 ;;
       managym/academy/*) select_jobs academy_integration protocol_v1 ;;
       content/*|conformance/*|manabot/managym/*|managym/src/*|managym/state/src/*|managym/cards/src/*|managym/cards/sets/*|managym/cards/shared/*|managym/cards/tokens/*|managym/*.py|managym/*.pyi)
         all ;;
