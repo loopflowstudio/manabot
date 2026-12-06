@@ -259,3 +259,6 @@ Classified remaining 177 rulings (64 hashes; 3 out-of-scope: Ozolith x2, player 
 
 ## Pass 4
 Target 2 done (conformance re-recorded, 24/24, committed). Remaining: target 4 (six witness gaps in sos.rs + ledgers), target 5 (.so rebuild, judge_qa_census, handoff checks, record).
+
+## Pass 5
+Target 4 partial: skycoach_waypoint witness added + ledger remapped (oracle_rulings 1/1 passes). Remaining target 4: repartee (4 behaviors), scolding_administrator (mixed/LKI counters), conciliator_s_duelist (aura/equipment/counters), converge (free/reduced/tax), abigale/emeritus_of_conflict/abundance. Then target 5.
