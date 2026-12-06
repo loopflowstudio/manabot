@@ -20,14 +20,14 @@ use crate::{
         decision::{CastOffer, EffectFrame, FrameCompletion},
         event::GameEvent,
         game::{
-            ActivatedTargeting, ActivationSource, CastChoices, Game, HybridAnnouncement,
-            PendingChoice, SpellTargeting,
+            ActivatedTargeting, ActivationSource, CastChoices, CastOrigin, DivisionParent, Game,
+            HybridAnnouncement, PendingChoice, SpellTargeting,
         },
         knowledge::Announcement,
         modes::ModeSelection,
         payment::{
-            bargain_cost, AnnouncedSpell, CostComponent, CostPermissionContext, Help, Operation,
-            Payment,
+            bargain_cost, forage_food_cost, AnnouncedSpell, CostComponent, CostPermissionContext,
+            GraveyardExile, Help, Operation, Payment, FORAGE_CARDS,
         },
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         statics::{Asker, CastProhibition, PlayerPlayRules},
@@ -48,7 +48,7 @@ use crate::{
             LeaveStack, PlayCost, PlayFace, PlayKeyword, PlayLimit, PlayScope, PlayTerms,
         },
         predicate::{CardPredicate, GraveyardArrival},
-        stack_object::ActivatedAbilityOnStack,
+        stack_object::{ActivatedAbilityOnStack, SpellOnStack},
         zone::ZoneType,
     },
 };
@@ -97,9 +97,40 @@ fn copiable_activation(ability: &ActivatedAbilityDefinition) -> Arc<CopyExceptio
     Arc::new(CopyException::GrantActivated(Box::new(retained)))
 }
 
+impl From<SpellTargeting> for AnnouncedSpell {
+    fn from(targeting: SpellTargeting) -> Self {
+        Self {
+            object: targeting.object,
+            cast: targeting.cast,
+            chosen_modes: targeting.chosen_modes,
+            targets: targeting.targets.chosen,
+            target_req_indices: targeting.targets.clauses,
+            target_divisions: targeting.targets.divisions,
+        }
+    }
+}
+
+impl AnnouncedSpell {
+    fn write_choices_to(self, spell: &mut SpellOnStack) {
+        spell.x = self.cast.x;
+        spell.kicked = self.cast.kicked;
+        spell.chosen_modes = self.chosen_modes;
+        spell.targets = self.targets;
+        spell.target_req_indices = self.target_req_indices;
+        spell.target_divisions = self.target_divisions;
+    }
+}
+
 impl CastChoices {
+    /// The printed spell being cast. Once announced, the card on the stack
+    /// already shows that face (CR 601.2a, 712.11b).
     pub(crate) fn spell(self, object: &Object) -> &Arc<PrintedCharacteristics> {
-        crate::cards::content_pack::spell_face(object, self.profile).expect("offered spell profile")
+        let profile = if self.origin.is_some() {
+            SpellProfile::Front
+        } else {
+            self.profile
+        };
+        crate::cards::content_pack::spell_face(object, profile).expect("offered spell profile")
     }
 
     /// The chosen spell's mana value, including X. A transforming back face
@@ -684,9 +715,7 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Option<ManaCost> {
-        let permission = cast
-            .route
-            .and_then(|route| self.resolve_play_permission(object, route));
+        let permission = self.cast_play_permission(object, cast);
         self.casting_mana_cost_with_permission(object, cast, permission.as_ref())
     }
 
@@ -705,16 +734,21 @@ impl Game {
             spell.cleave_cost().cloned()
         } else if let (true, Some((cost, _))) = (cast.kicked, spell.alternative_mana()) {
             Some(cost.clone())
-        } else if cast.route.is_some() {
-            permission?.mana_cost(spell)
+        } else if let Some(permission) = permission {
+            permission.mana_cost(spell)
         } else {
             spell.mana_cost.clone()
         }
     }
 
-    /// The zone `object` is cast from: where it is while its costs are
-    /// paid (CR 601.2h precedes the move of CR 601.2i), or the zone a spell
-    /// already on the stack left.
+    pub(crate) fn cast_origin_zone(&self, object: ObjectId, cast: CastChoices) -> Option<ZoneType> {
+        cast.origin
+            .map(|origin| origin.zone)
+            .or_else(|| self.state.zones.zone_of(object))
+    }
+
+    /// The zone the announced spell left, or the zone the card is still in
+    /// before the cast (CR 601.2a).
     pub(super) fn casting_zone(&self, object: ObjectId) -> ZoneType {
         match self.state.zones.zone_of(object) {
             Some(ZoneType::Stack) | None => self
@@ -731,9 +765,7 @@ impl Game {
         cast: CastChoices,
     ) -> Vec<Vec<CostComponent>> {
         let spell = cast.spell(&self.state[object]);
-        let permission = cast
-            .route
-            .and_then(|route| self.resolve_play_permission(object, route));
+        let permission = self.cast_play_permission(object, cast);
         let extra = permission
             .as_ref()
             .map_or(&[][..], |p| p.terms.additional_costs.as_slice());
@@ -929,6 +961,7 @@ impl Game {
             )?;
         }
         self.announce(Announcement::Spell, |game| {
+            let (object, cast) = game.announce_spell_on_stack(player, object, cast);
             if game.cast_needs_x_announcement(object, cast) {
                 game.pending_choice = Some(PendingChoice::AnnounceX {
                     player,
@@ -939,6 +972,25 @@ impl Game {
             }
             game.begin_kicker_choice(player, object, cast)
         })
+    }
+
+    /// CR 601.2a. Later choices name the stack object, while permissions and
+    /// exile links still name the appearance it left.
+    fn announce_spell_on_stack(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> (ObjectId, CastChoices) {
+        let cast = CastChoices {
+            origin: Some(CastOrigin {
+                object,
+                zone: self.casting_zone(object),
+            }),
+            ..cast
+        };
+        let spell = self.push_spell_to_stack(object, player, Vec::new(), Vec::new(), cast);
+        (spell, cast)
     }
 
     /// Announcement and read-only explanation use the selected casting cost,
@@ -986,6 +1038,38 @@ impl Game {
         cast: CastChoices,
         targets: Option<&[Target]>,
     ) -> Option<ManaCost> {
+        // CR 601.2f: the total cost is determined with the spell already on
+        // the stack (CR 601.2a). Before it is announced, a modifier that
+        // reads what its move changes (a graveyard count for a flashback
+        // spell, say) is read on a fork where it has moved; the spell no
+        // longer counts toward its own reduction.
+        let announced = || {
+            let mut announced = self.clone();
+            let (spell, cast) = announced.announce_spell_on_stack(player, object, cast);
+            announced.payable_spell_cost(player, spell, cast, targets)
+        };
+        let moves = cast
+            .origin
+            .is_none()
+            .then(|| self.spell_cost_reads_cast_move(player, object));
+        if moves == Some(Some(true)) {
+            return announced();
+        }
+        let cost = self.payable_spell_cost_where_it_is(player, object, cast, targets);
+        debug_assert!(
+            moves != Some(Some(false)) || cost == announced(),
+            "a cost modifier read the spell's move to the stack"
+        );
+        cost
+    }
+
+    fn payable_spell_cost_where_it_is(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        targets: Option<&[Target]>,
+    ) -> Option<ManaCost> {
         // The alternatives are compiled once per query; each branch is
         // tried in printed order and passed through affordability and
         // pricing without being recomputed.
@@ -1009,6 +1093,32 @@ impl Game {
             .nth(cast.additional_cost.unwrap_or(0))
             .unwrap_or_default();
         self.payable_spell_branch(player, object, cast, targets, &extra)
+    }
+
+    /// Whether a modifier of `object`'s cost reads something the spell's move
+    /// to the stack changes (CR 601.2a, f); `None` when no modifier applies
+    /// or the spell is already there. A count of graveyard cards or of
+    /// permanents does not change when the spell leaves a hand.
+    fn spell_cost_reads_cast_move(&self, player: PlayerId, object: ObjectId) -> Option<bool> {
+        let from = self
+            .state
+            .zones
+            .zone_of(object)
+            .filter(|zone| *zone != ZoneType::Stack)?;
+        let mut modified = false;
+        let mut reads = |modifier: &crate::state::cost_modification::CostModification| {
+            modified = true;
+            modifier.reads_cast_move(from)
+        };
+        let reads = self.with_layer_board(|board| {
+            board.play_rules[player.0]
+                .spell_cost_modifiers
+                .iter()
+                .any(|source| reads(&source.modifier))
+        }) || self.functioning_object_statics(object).any(|ability| {
+            matches!(ability, StaticAbility::CostModification(modifier) if reads(modifier))
+        });
+        modified.then_some(reads)
     }
 
     /// [`Game::payable_spell_cost`] for `cast` with its selected additional
@@ -1061,6 +1171,56 @@ impl Game {
         life: u32,
         extra: &[CostComponent],
     ) -> bool {
+        let help = self.spell_help(player, object, cast, cost);
+        let pool = self.pooled_mana(player);
+        let graveyard = extra.iter().find_map(|component| match component {
+            CostComponent::ExileFromGraveyard {
+                predicate,
+                remaining,
+            } => Some(GraveyardExile {
+                source: Some(object),
+                excluded: Some(object),
+                predicate: predicate.clone(),
+                count: *remaining,
+            }),
+            _ => None,
+        });
+        // CR 601.2g-h: mana abilities are activated before any cost is paid,
+        // so they read the graveyard as it is. The costs are then paid in any
+        // order, so each card a discard or sacrifice puts into the graveyard
+        // is one more card delve may exile (CR 702.66a): it pays {1} of the
+        // generic part and nothing else.
+        let payable = |game: &Game, arrivals: usize, sacrifice: Option<(&[PermanentId], usize)>| {
+            let cost = help.cost_after_arrivals(cost, arrivals);
+            game.payable_with_help_and_life(
+                player,
+                &pool,
+                &cost,
+                CostPermissionContext::from_help(help),
+                life,
+                sacrifice,
+                graveyard
+                    .clone()
+                    .filter(|cost| !game.graveyard_holds(player, cost)),
+            )
+        };
+        let discards = extra
+            .iter()
+            .filter(|part| {
+                matches!(
+                    part,
+                    CostComponent::Discard | CostComponent::DiscardMatching(_)
+                )
+            })
+            .count();
+        let discarded = match help.delve {
+            Some(_) if discards > 0 => self
+                .discard_candidates(player, Some(object))
+                .filter(|card| self.joins_graveyard_unreplaced(player, *card, ZoneType::Hand))
+                .take(discards)
+                .count(),
+            _ => 0,
+        };
         let bargain = (cast.kicked && cast.spell(&self.state[object]).bargain()).then(bargain_cost);
         let sacrifice = extra
             .iter()
@@ -1069,22 +1229,61 @@ impl Game {
                 _ => None,
             })
             .or(bargain.as_ref());
-        if sacrifice.is_none()
-            && extra
-                .iter()
-                .any(|part| matches!(part, CostComponent::Forage { .. }))
+        let food;
+        let (sacrifice, asker) = if let Some(cost) = sacrifice {
+            (cost, Asker::Source(object))
+        } else if extra
+            .iter()
+            .any(|part| matches!(part, CostComponent::Forage { .. }))
         {
-            return self.can_forage(player, object, cost, life);
+            // Forage can instead exile three cards, including discards.
+            if self.forage_by_exile_payable(
+                player,
+                object,
+                discarded,
+                help.delve.is_some(),
+                &payable,
+            ) {
+                return true;
+            }
+            food = forage_food_cost();
+            (&food, Asker::Rules)
+        } else {
+            return payable(self, discarded, None);
+        };
+        let candidates: Vec<_> = self
+            .sacrifice_candidates(player, &sacrifice.predicate, asker)
+            .collect();
+        payable(self, discarded, Some((&candidates, sacrifice.count)))
+    }
+
+    /// Whether `player` can forage for `spell` by exiling three graveyard
+    /// cards and still pay the rest. `discarded` cards a discard cost puts
+    /// into the graveyard can be among the three. With delve the cards forage
+    /// exiles are not there to delve: the rest is asked on a fork without
+    /// them.
+    fn forage_by_exile_payable(
+        &self,
+        player: PlayerId,
+        spell: ObjectId,
+        discarded: usize,
+        delve: bool,
+        payable: &dyn Fn(&Game, usize, Option<(&[PermanentId], usize)>) -> bool,
+    ) -> bool {
+        let graveyard = self.graveyard_payers(player, spell);
+        let needed = usize::from(FORAGE_CARDS);
+        if graveyard.len() + discarded < needed {
+            return false;
         }
-        let help = self.spell_help(player, object, cast, cost);
-        self.payable_with_help_and_life(
-            player,
-            &self.pooled_mana(player),
-            cost,
-            CostPermissionContext::from_help(help),
-            life,
-            sacrifice.map(|cost| (cost, Asker::Source(object))),
-        )
+        let from_graveyard = needed.saturating_sub(discarded);
+        if from_graveyard == 0 || !delve {
+            return payable(self, discarded.saturating_sub(needed), None);
+        }
+        let mut fork = self.clone();
+        for card in &graveyard[..from_graveyard] {
+            fork.move_object(*card, ZoneType::Exile);
+        }
+        payable(&fork, 0, None)
     }
 
     /// CR 601.3a allows proposing an X spell if any legal announcement is permitted.
@@ -1240,9 +1439,7 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> bool {
-        let permission = cast
-            .route
-            .and_then(|route| self.resolve_play_permission(object, route));
+        let permission = self.cast_play_permission(object, cast);
         self.alternative_cost_available_with_permission(player, object, cast, permission.as_ref())
     }
 
@@ -1322,9 +1519,8 @@ impl Game {
             .required_waterbend()
             .map(|cost| cost.with_x(cast.x).generic());
         let waterbend = optional.chain(required).fold(0u8, u8::saturating_add);
-        let granted = cast
-            .route
-            .and_then(|route| self.resolve_play_permission(object, route))
+        let granted = self
+            .cast_play_permission(object, cast)
             .is_some_and(|permission| permission.terms.cost == PlayCost::WaterbendManaValue);
         if granted {
             u8::MAX
@@ -1622,15 +1818,7 @@ impl Game {
 
     pub(super) fn finish_casting(&mut self, targeting: SpellTargeting) -> Result<(), AgentError> {
         let player = targeting.player;
-        let spell = AnnouncedSpell {
-            object: targeting.object,
-            cast: targeting.cast,
-            chosen_modes: targeting.chosen_modes,
-            targets: targeting.targets.chosen,
-            target_req_indices: targeting.targets.clauses,
-            target_divisions: targeting.targets.divisions,
-        };
-        self.begin_payment(player, Operation::Spell(spell))
+        self.begin_payment(player, Operation::Spell(targeting.into()))
     }
 
     /// Whether `cast` takes `card`'s exile-from-hand alternative cost: such a
@@ -1657,7 +1845,8 @@ impl Game {
             return Vec::new();
         };
         if (not_your_turn && self.active_player() == player)
-            || !self.state.zones.contains(object, ZoneType::Hand, player)
+            || self.cast_origin_zone(object, cast) != Some(ZoneType::Hand)
+            || self.state[object].owner != player
         {
             return Vec::new();
         }
@@ -1671,20 +1860,61 @@ impl Game {
             .collect()
     }
 
-    pub(super) fn commit_spell_payment(&mut self, player: PlayerId, payment: Payment) {
-        let Operation::Spell(AnnouncedSpell {
+    /// The announcement in progress, as far as it has been made.
+    fn pending_spell_announcement(&self) -> Option<AnnouncedSpell> {
+        let bare = |object: ObjectId, cast: CastChoices| AnnouncedSpell {
             object,
             cast,
-            chosen_modes,
-            targets,
-            target_req_indices,
-            target_divisions,
-        }) = payment.operation
-        else {
+            chosen_modes: Vec::new(),
+            targets: Vec::new(),
+            target_req_indices: Vec::new(),
+            target_divisions: Vec::new(),
+        };
+        match self.pending_choice.as_ref()? {
+            PendingChoice::AnnounceX { object, cast, .. }
+            | PendingChoice::KickerChoice { object, cast, .. }
+            | PendingChoice::AdditionalCost { object, cast, .. }
+            | PendingChoice::AnnounceHybrid { object, cast, .. } => Some(bare(*object, *cast)),
+            PendingChoice::SpellMode {
+                object,
+                cast,
+                chosen_modes,
+                ..
+            } => Some(AnnouncedSpell {
+                chosen_modes: chosen_modes.clone(),
+                ..bare(*object, *cast)
+            }),
+            PendingChoice::ChooseTargets { targeting: t, .. } => Some(t.clone().into()),
+            PendingChoice::DivideAmount { parent, .. } => match parent.as_ref() {
+                DivisionParent::Spell(t) => Some(t.clone().into()),
+                DivisionParent::Activation(_) | DivisionParent::Trigger { .. } => None,
+            },
+            PendingChoice::Pay { payment, .. } => match &payment.operation {
+                Operation::Spell(spell) => Some(spell.clone()),
+                _ => None,
+            },
+            PendingChoice::ActivatedTarget(_) | PendingChoice::ActivationX { .. } => None,
+        }
+    }
+
+    /// CR 601.2a–d: the spell has been on the stack since it was
+    /// announced, and each choice is part of it as soon as it is made, so
+    /// every viewer reads the announced X, kicker, mode and targets there.
+    pub(super) fn write_announced_choices(&mut self) {
+        let Some(announced) = self.pending_spell_announcement() else {
+            return;
+        };
+        let Some(spell) = self.spell_on_stack_mut(announced.object) else {
+            return;
+        };
+        announced.write_choices_to(spell);
+    }
+
+    pub(super) fn commit_spell_payment(&mut self, player: PlayerId, payment: Payment) {
+        let Operation::Spell(announced) = payment.operation else {
             unreachable!("activation prepared before costs")
         };
-        // Recorded before the move, so its invalidation precedes the move's
-        // board reads; the move then names the stack appearance.
+        let AnnouncedSpell { object, cast, .. } = announced;
         self.state.turn.casts_mut().this_turn[player.0].push(crate::flow::turn::RecordedCast {
             object,
             profile: cast.profile,
@@ -1692,26 +1922,30 @@ impl Game {
         if cast.spell(&self.state[object]).types.is_creature() {
             self.end_next_creature_cast_flash(player);
         }
-        let exiled = (self.state.zones.zone_of(object) == Some(ZoneType::Exile)).then_some(object);
+        let exiled = cast
+            .origin
+            .filter(|origin| origin.zone == ZoneType::Exile)
+            .map(|origin| origin.object);
         if let Some(exiled) = exiled {
+            if cast.from_prepared {
+                if let Some(source) = cast.route.and_then(|route| match route {
+                    PlayRoute::Grant(key) => self.issued_grant(exiled, key)?.source,
+                    _ => None,
+                }) {
+                    self.unprepare(source);
+                }
+            }
             self.end_until_source_cast_from_exile(exiled);
         }
-        // CR 601.2i — A cast spell is put onto the stack.
-        let object =
-            self.push_spell_to_stack(object, player, targets.clone(), target_req_indices, cast);
-        self.state.name_last_cast(player, object);
         if self.state.effects.awaits_spell(player) {
             self.state.effects.bind_next_spell(player, object);
         }
-        let Some(crate::state::stack_object::StackObject::Spell(spell)) =
-            self.state.stack_objects_mut().last_mut()
-        else {
-            unreachable!("just pushed spell")
-        };
+        // CR 601.2i — the spell, on the stack since 601.2a, becomes cast.
+        let spell = self.spell_on_stack_mut(object).expect("announced spell");
         let paid = u32::from(payment.receipt.total());
-        spell.chosen_modes = chosen_modes;
+        let targets = announced.targets.clone();
+        announced.write_choices_to(spell);
         spell.spent = payment.receipt;
-        spell.target_divisions = target_divisions;
         let total = &mut self.state.turn_history_mut(player).mana_spent_casting;
         let spend_before = *total;
         *total = total.saturating_add(paid);

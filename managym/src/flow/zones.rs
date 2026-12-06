@@ -940,8 +940,14 @@ impl Game {
         cast: CastChoices,
     ) -> ObjectId {
         self.spend_play_route(controller, cast);
-        let cast_from = self.state.zones.zone_of(object).expect("cast source zone");
-        let prepared_source = self.preparation_source(object);
+        let cast_from = self
+            .cast_origin_zone(object, cast)
+            .expect("cast source zone");
+        let prepared_source = cast
+            .origin
+            .is_none()
+            .then(|| self.preparation_source(object))
+            .flatten();
         // CR 400.7g, h: the spell is the object the card became on the stack.
         let object = self.move_object_with_entry(
             object,
@@ -952,8 +958,6 @@ impl Game {
                 ..Default::default()
             },
         );
-        // CR 723.3: casting the associated copy ends preparation, even
-        // if the spell is later countered. Leave its stack appearance alone.
         if let Some(source) = prepared_source {
             self.unprepare(source);
         }
@@ -1159,20 +1163,16 @@ impl Game {
         to_zone: ZoneType,
         entry: ZoneEntry,
     ) -> ProposedEvent {
-        let mut entry = entry.for_zone(to_zone);
-        if to_zone == ZoneType::Battlefield {
-            entry.face = self.night_entry_face(object_id, entry.face);
-        }
         ProposedEvent::ZoneMove {
             object_id,
             from: self.state.zones.zone_of(object_id),
             to: to_zone,
-            entry,
+            entry: entry.for_zone(to_zone),
         }
     }
 
-    /// The face that would enter. A missing face or an instant
-    /// or sorcery face cannot enter the battlefield (CR 304.4, 307.4).
+    /// The face that would enter (CR 712.11a, 712.14). A missing face or an
+    /// instant or sorcery face cannot enter the battlefield (CR 304.4, 307.4).
     pub(super) fn battlefield_entry_face(
         &self,
         object: ObjectId,
@@ -1302,6 +1302,13 @@ impl Game {
         departing_lki: Option<ObjectLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> EventResult {
+        // CR 111.8: a token that has left the battlefield can't move to
+        // another zone; it waits where it is to cease to exist (CR 704.5d).
+        if old_zone.is_some_and(|zone| zone != ZoneType::Battlefield)
+            && self.state[prior_object].kind() == crate::state::game_object::ObjectKind::Token
+        {
+            return EventResult::default();
+        }
         let object = self.state.entry_object(prior_object);
         let owner = object.owner;
         let definition = object.definition_id;
@@ -1360,7 +1367,15 @@ impl Game {
         let object_id = self
             .state
             .mint_appearance(prior_object, holder, to_zone, entry.entry_copy);
-        entry.show_profile(&mut self.state[object_id]);
+        // A front-face spell from hand already shows its cast profile.
+        // mint_appearance recorded the hand change. A mutable object borrow
+        // here would also invalidate every battlefield characteristic.
+        if !(old_zone == Some(ZoneType::Hand)
+            && to_zone == ZoneType::Stack
+            && entry.profile.is_front())
+        {
+            entry.show_profile(&mut self.state[object_id]);
+        }
         if let Some(player) = entry.adventure_player {
             if self.state[object_id].is_card() {
                 self.state
@@ -1928,5 +1943,15 @@ impl Game {
             StackObject::Spell(spell) if spell.object == object => Some(spell),
             _ => None,
         })
+    }
+
+    pub(crate) fn spell_on_stack_mut(&mut self, object: ObjectId) -> Option<&mut SpellOnStack> {
+        self.state
+            .stack_objects_mut()
+            .iter_mut()
+            .find_map(|item| match item {
+                StackObject::Spell(spell) if spell.object == object => Some(spell),
+                _ => None,
+            })
     }
 }

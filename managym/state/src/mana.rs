@@ -1393,7 +1393,7 @@ impl Mana {
     }
 
     /// Pooled mana by W/U/B/R/G/C from ordinary mana and classes allowed for `purpose`.
-    fn usable_colors(&self, purpose: &SpendingContext) -> [u8; 6] {
+    pub fn usable_colors(&self, purpose: &SpendingContext) -> [u8; 6] {
         let mut available = self.mana;
         for (class, amounts) in self.classes() {
             if class.allows(purpose) {

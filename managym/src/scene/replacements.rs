@@ -319,8 +319,14 @@ impl Projection<'_> {
                     let (cause, player) = discard.cause_and_player();
                     source = match (discard, &frame.completion) {
                         (DiscardCause::Effect { source, .. }, _) => source,
-                        (DiscardCause::Cost(_), FrameCompletion::DiscardPayment(payment)) => {
+                        (DiscardCause::Cost(_), FrameCompletion::CostStep { payment, .. }) => {
                             self.game.payment_source_object(&payment.operation)
+                        }
+                        (DiscardCause::Cost(_), FrameCompletion::Paid { payment, .. }) => {
+                            self.game.payment_source_object(&payment.operation)
+                        }
+                        (DiscardCause::Cost(_), FrameCompletion::Activated { ability, .. }) => {
+                            Some(ability.source_object)
                         }
                         _ => source,
                     };

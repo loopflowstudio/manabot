@@ -132,8 +132,17 @@ pub enum FrameCompletion {
     },
     /// After stack exile, finish state-based actions before starting cleanup.
     EndTurn,
-    /// Resume the interrupted announced cost with the discarded arrival.
-    DiscardPayment(Box<Payment>),
+    /// Resume the announced payment once its chosen discards, sacrifices
+    /// and graveyard exiles have happened (CR 601.2h), delving `delve`'s
+    /// card from where they put it.
+    CostStep {
+        payment: Box<Payment>,
+        #[serde(
+            skip_serializing_if = "Option::is_none",
+            serialize_with = "crate::state::game_object::exact"
+        )]
+        delve: Option<ObjectId>,
+    },
     /// A discard paid during resolution belongs to this saved caller.
     DiscardDuringResolution(Box<SuspendedResolution>),
     /// The spell's whole cost is paid; `payment.receipt` is what it actually
@@ -211,7 +220,7 @@ impl FrameCompletion {
             | Self::EndTurn
             | Self::Spell { .. } => true,
             Self::StateBased { .. }
-            | Self::DiscardPayment(_)
+            | Self::CostStep { .. }
             | Self::DiscardDuringResolution(_)
             | Self::Paid { .. }
             | Self::Activated { .. }
@@ -1061,6 +1070,8 @@ pub enum Decision {
         completion: Box<SpendCompletion>,
     },
     /// A mana ability's announced cost, before its output exists.
+    /// `activation.chosen` holds what has committed to that cost so far
+    /// (its chosen taps and sacrifices).
     ManaUpfront {
         player: PlayerId,
         permanent: PermanentId,
@@ -1581,7 +1592,7 @@ impl SuspendedResolution {
                     }
                 }
                 FrameCompletion::StateBased { next } => completion_chain(next, out),
-                FrameCompletion::DiscardPayment(_)
+                FrameCompletion::CostStep { .. }
                 | FrameCompletion::Paid { .. }
                 | FrameCompletion::Activated { .. }
                 | FrameCompletion::EndTurn
@@ -2048,13 +2059,8 @@ impl Game {
                         }
                         return Ok(());
                     }
-                    FrameCompletion::DiscardPayment(mut payment) => {
-                        payment.receipt.contribute(
-                            frame.this_way[0],
-                            How::Discarded,
-                            Toward::Printed,
-                        );
-                        return self.advance_payment(frame.controller, *payment);
+                    FrameCompletion::CostStep { payment, delve } => {
+                        return self.resume_cost_step(frame.controller, *payment, delve);
                     }
                     FrameCompletion::DiscardDuringResolution(caller) => {
                         let Decision::Payment(mut payment) = caller.decision else {
@@ -3575,11 +3581,7 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("discard cost must be a card in hand".into()));
                 }
-                self.pay_discard_cost(
-                    player,
-                    object,
-                    FrameCompletion::DiscardDuringResolution(Box::new(suspended)),
-                )
+                self.pay_resolution_discard(player, object, Box::new(suspended))
             }
             (Decision::Payment(payment), Action::WaterbendTap { permanent, .. }) => {
                 if !self.can_pay_remaining_tail(payment, &suspended.frame) {

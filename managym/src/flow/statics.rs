@@ -2167,9 +2167,8 @@ impl Game {
         object: ObjectId,
         cast: crate::flow::game::CastChoices,
     ) -> bool {
-        let granted_flash = cast
-            .route
-            .and_then(|route| self.resolve_play_permission(object, route))
+        let granted_flash = self
+            .cast_play_permission(object, cast)
             .is_some_and(|permission| permission.terms.flash);
         self.has_instant_timing_with_flash(player, object, cast, granted_flash)
     }
@@ -2635,7 +2634,7 @@ impl Game {
 mod cache_tests {
     use super::*;
     use crate::state::{
-        ability::{Effect, ObjectSelector, PaymentCost},
+        ability::{Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, PaymentCost},
         card::StaticContinuous,
         effect::{EffectDuration, Modification},
         mana::Mana,
@@ -2912,6 +2911,293 @@ mod cache_tests {
         assert_eq!(fork.colors_among_permanents(second, &any, Asker::Rules), 0);
         assert_eq!(game.colors_among_permanents(first, &any, Asker::Rules), red);
         assert_eq!(game.colors_among_permanents(second, &any, Asker::Rules), 0);
+    }
+
+    fn announce_from_hand(game: &mut Game) {
+        let player = PlayerId(0);
+        let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let hand_size = game.hand_size(player);
+        let spell = game.push_spell_to_stack(card, player, vec![], vec![], Default::default());
+        assert_eq!(game.state.zones.zone_of(spell), Some(ZoneType::Stack));
+        assert_eq!(game.hand_size(player), hand_size - 1);
+    }
+
+    fn assert_cast_reuses_board(game: &mut Game) {
+        let board = game.layer_board();
+        game.snapshot_trigger_sources();
+        let triggers = game.derived.borrow().trigger_index.clone().unwrap();
+        announce_from_hand(game);
+        assert!(Arc::ptr_eq(&board, &game.layer_board()));
+        game.snapshot_trigger_sources();
+        assert!(Arc::ptr_eq(
+            &triggers,
+            game.derived.borrow().trigger_index.as_ref().unwrap()
+        ));
+    }
+
+    #[test]
+    fn announcing_a_spell_reuses_boards_with_counters_and_resolved_animation() {
+        let opponent = PlayerId(1);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", [("Gray Ogre".into(), 40)].into()),
+                PlayerConfig::new(
+                    "b",
+                    [("Helpful Hunter".into(), 20), ("Mountain".into(), 20)].into(),
+                ),
+            ],
+            244,
+            false,
+        );
+        game.keep_opening_hands();
+        game.scenario_force_battlefield(opponent, "Helpful Hunter", true)
+            .unwrap();
+        let land = game
+            .scenario_force_battlefield(opponent, "Mountain", true)
+            .unwrap();
+        assert_cast_reuses_board(&mut game);
+
+        assert!(game.change_counters(land, CounterKind::PlusOnePlusOne, 1));
+        assert_cast_reuses_board(&mut game);
+
+        game.animate_permanent(land, None, opponent);
+        assert_cast_reuses_board(&mut game);
+        let view = game.characteristics(land);
+        assert!(view.is_creature() && view.keywords.has(Keyword::Haste));
+        assert_eq!(view.pt(), (1, 1));
+
+        game.apply_continuous(
+            None,
+            opponent,
+            [game.affected_permanent(land).unwrap()],
+            Modification::pump(2, 1),
+            EffectDuration::EndOfTurn,
+        );
+        assert_cast_reuses_board(&mut game);
+        assert_eq!(game.characteristics(land).pt(), (3, 2));
+    }
+
+    #[test]
+    fn announcing_a_spell_reuses_subtype_bonuses_with_and_without_a_lesson() {
+        let opponent = PlayerId(1);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", [("Gray Ogre".into(), 40)].into()),
+                PlayerConfig::new(
+                    "b",
+                    [
+                        ("First-Time Flyer".into(), 10),
+                        ("White Lotus Reinforcements".into(), 10),
+                        ("Firebending Lesson".into(), 20),
+                    ]
+                    .into(),
+                ),
+            ],
+            244,
+            false,
+        );
+        game.keep_opening_hands();
+        let flyer = game
+            .scenario_force_battlefield(opponent, "First-Time Flyer", true)
+            .unwrap();
+        let lotus = game
+            .scenario_force_battlefield(opponent, "White Lotus Reinforcements", true)
+            .unwrap();
+        assert_eq!(game.characteristics(flyer).pt(), (2, 3));
+        assert_eq!(game.characteristics(lotus).pt(), (2, 3));
+        assert_cast_reuses_board(&mut game);
+
+        let lesson = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, opponent)
+            .iter()
+            .copied()
+            .find(|&id| game.state[id].name == "Firebending Lesson")
+            .unwrap();
+        game.move_object(lesson, ZoneType::Graveyard);
+        assert_eq!(game.characteristics(flyer).pt(), (3, 4));
+        assert_cast_reuses_board(&mut game);
+    }
+
+    #[test]
+    fn announcing_a_spell_reuses_type_counts_until_the_counted_zones_change() {
+        let player = PlayerId(0);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new(
+                    "a",
+                    [
+                        ("Dragonfly Swarm".into(), 10),
+                        ("Suki, Kyoshi Warrior".into(), 10),
+                        ("Firebending Lesson".into(), 10),
+                        ("Maro".into(), 10),
+                    ]
+                    .into(),
+                ),
+                PlayerConfig::new("b", [("Mountain".into(), 40)].into()),
+            ],
+            244,
+            false,
+        );
+        game.keep_opening_hands();
+        let swarm = game
+            .scenario_force_battlefield(player, "Dragonfly Swarm", true)
+            .unwrap();
+        assert_eq!(game.characteristics(swarm).power, 0);
+        assert_cast_reuses_board(&mut game);
+        let suki = game
+            .scenario_force_battlefield(player, "Suki, Kyoshi Warrior", true)
+            .unwrap();
+        assert_eq!(game.characteristics(suki).power, 2);
+        assert_cast_reuses_board(&mut game);
+
+        let lesson = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, player)
+            .iter()
+            .copied()
+            .find(|&id| game.state[id].name == "Firebending Lesson")
+            .unwrap();
+        game.move_object(lesson, ZoneType::Graveyard);
+        assert_eq!(game.characteristics(swarm).power, 1);
+        assert_cast_reuses_board(&mut game);
+
+        let maro = game
+            .scenario_force_battlefield(player, "Maro", true)
+            .unwrap();
+        assert_eq!(game.characteristics(suki).power, 3);
+        let before = game.characteristics(maro).power;
+        announce_from_hand(&mut game);
+        assert_eq!(game.characteristics(maro).power, before - 1);
+        assert_eq!(game.characteristics(swarm).power, 1);
+        assert_eq!(game.characteristics(suki).power, 3);
+    }
+
+    #[test]
+    fn announcing_a_spell_refreshes_direct_and_indirect_hand_thresholds() {
+        let player = PlayerId(0);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", [("Maro".into(), 30), ("Gray Ogre".into(), 10)].into()),
+                PlayerConfig::new("b", [("Mountain".into(), 40)].into()),
+            ],
+            244,
+            false,
+        );
+        game.keep_opening_hands();
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let maro = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, player)
+            .iter()
+            .copied()
+            .find(|&id| game.state[id].name == "Maro")
+            .unwrap();
+        game.move_object(maro, ZoneType::Graveyard);
+        let hand_size = game.hand_size(player);
+        for condition in [
+            Condition::at_least(
+                EffectValue::Player {
+                    who: crate::state::ability::PlayerSelector::You,
+                    quantity: crate::state::ability::PlayerQuantity::CardsInHand,
+                },
+                hand_size,
+            ),
+            Condition::at_least(
+                ObjectSelector::graveyard(
+                    Actor::You,
+                    CardPredicate {
+                        min_power: Some(hand_size),
+                        ..CardPredicate::subtype("Elemental")
+                    },
+                )
+                .count(),
+                1,
+            ),
+        ] {
+            let mut fork = game.clone();
+            let object = fork.live_permanent(ogre).object;
+            fork.state[object].statics.push(StaticAbility::continuous(
+                StaticScope::This,
+                Some(condition),
+                vec![Modification::pump(1, 1)],
+            ));
+            fork.apply_continuous(
+                None,
+                player,
+                [fork.affected_permanent(ogre).unwrap()],
+                Modification::pump(2, 0),
+                EffectDuration::EndOfTurn,
+            );
+            assert_eq!(fork.characteristics(ogre).pt(), (5, 3));
+            announce_from_hand(&mut fork);
+            assert_eq!(fork.characteristics(ogre).pt(), (4, 2));
+        }
+
+        // Count graveyard creatures excluding those whose power is at the
+        // threshold. Casting makes Maro cross it without changing graveyards.
+        let predicate = CardPredicate::creature().and_not(CardPredicate {
+            min_power: Some(hand_size),
+            ..CardPredicate::creature()
+        });
+        let object = game.live_permanent(ogre).object;
+        game.state[object]
+            .statics
+            .push(StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(ObjectSelector::graveyard(Actor::You, predicate).count()),
+                toughness: None,
+            }]));
+        assert_eq!(game.characteristics(ogre).power, 0);
+        announce_from_hand(&mut game);
+        assert_eq!(game.characteristics(ogre).power, 1);
+    }
+
+    #[test]
+    fn announcing_a_spell_updates_power_read_through_a_graveyard_card() {
+        let player = PlayerId(0);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", [("Maro".into(), 40)].into()),
+                PlayerConfig::new("b", [("Gray Ogre".into(), 40)].into()),
+            ],
+            244,
+            false,
+        );
+        game.keep_opening_hands();
+        let ogre = game
+            .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+            .unwrap();
+        let maro = game.state.zones.top(ZoneType::Library, player).unwrap();
+        game.move_object(maro, ZoneType::Graveyard);
+        let affected = game.affected_permanent(ogre).unwrap();
+        // The Ogre reads the graveyard. Maro, the only creature card there,
+        // defines its power from its owner's current hand even in that zone.
+        let power = ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::creature())
+            .property(ObjectProperty::Power, Aggregate::Sum);
+        game.apply_continuous(
+            None,
+            player,
+            [affected],
+            Modification::GrantStatic(Box::new(StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::SetBasePt {
+                    power: Some(power),
+                    toughness: None,
+                }],
+            ))),
+            EffectDuration::Indefinite,
+        );
+        let hand_size = game.hand_size(player);
+        assert_eq!(game.characteristics(ogre).power, hand_size);
+        let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        game.push_spell_to_stack(card, player, vec![], vec![], Default::default());
+        assert_eq!(game.characteristics(ogre).power, hand_size - 1);
     }
 
     #[test]
