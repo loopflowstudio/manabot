@@ -21,6 +21,11 @@ fn token_producer_imperious_perfect() {
 }
 
 #[test]
+fn imperious_perfect_leaving_makes_marked_damage_lethal() {
+    crate::lord_departure_makes_marked_damage_lethal("Imperious Perfect", "Dwynen's Elite");
+}
+
+#[test]
 fn cr_701_20c_silvergill_can_reveal_an_already_revealed_card() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand},
