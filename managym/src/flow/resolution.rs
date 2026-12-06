@@ -2202,14 +2202,7 @@ impl Game {
                 if count <= 0 {
                     return None;
                 }
-                let objects: Vec<ObjectId> = match spell {
-                    ObjectSelector::Triggering => match frame.context {
-                        Some(Target::StackSpell(object)) => vec![object],
-                        _ => Vec::new(),
-                    },
-                    _ => self.select(spell, frame),
-                };
-                for object in objects {
+                for object in self.select(spell, frame) {
                     if let Some(index) = self.stack_index_of(Target::StackSpell(object)) {
                         if let StackObject::Spell(stacked) =
                             &mut self.state.stack_objects_mut()[index]
@@ -5078,7 +5071,11 @@ impl Game {
                 },
                 |object| vec![object],
             ),
-            Some(Target::GraveyardCard(object) | Target::ExiledCard(object)) => {
+            Some(
+                Target::GraveyardCard(object)
+                | Target::ExiledCard(object)
+                | Target::StackSpell(object),
+            ) => {
                 self.state.live(object).into_iter().collect()
             }
             _ => Vec::new(),
