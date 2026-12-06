@@ -75,11 +75,18 @@ def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     if args.backend == "mlx" and args.device is not None:
         parser.error("--device selects a Torch device")
     if args.verb == "capture":
+        pack = args.out_dir / PACK_NAME
+        if args.out_dir.exists() and not args.out_dir.is_dir():
+            parser.error(f"--out-dir is not a directory: {args.out_dir}")
+        if pack.exists():
+            parser.error(f"{pack} already holds a root pack; choose another --out-dir")
         args.roots = args.games if args.roots is None else args.roots
         if args.roots > args.games or args.seed < 0:
             parser.error(
                 "--roots must not exceed --games and --seed must be nonnegative"
             )
+    elif not (args.cache / PACK_NAME).is_file():
+        parser.error(f"no root pack in --cache: {args.cache / PACK_NAME}")
     return args
 
 
@@ -114,7 +121,9 @@ def _games(
         )
 
 
-def _capture(policy: PolicyEvaluator[V11Policy], args: argparse.Namespace) -> RootPack:
+def _capture(
+    policy: PolicyEvaluator[V11Policy], parent_sha256: str, args: argparse.Namespace
+) -> RootPack:
     deal_seed, capture_seed, branch_seed = np.random.SeedSequence(args.seed).spawn(3)
     roots, failures = capture_stratified_roots(
         policy,
@@ -138,7 +147,7 @@ def _capture(policy: PolicyEvaluator[V11Policy], args: argparse.Namespace) -> Ro
         max_steps=args.max_steps,
     )
     return RootPack(
-        parent_sha256=file_sha256(args.checkpoint),
+        parent_sha256=parent_sha256,
         seed=seed,
         max_steps=args.max_steps,
         roots=results,
@@ -160,13 +169,15 @@ def _print_report(report: ValueLensReport) -> None:
         print(
             f"| {name} | {m.n} | {m.gap_mse:.4f} | {m.gap_mse_se:.4f} | "
             f"{m.gap_rmse_pp:.1f} | {m.irreducible_var:.4f} | "
-            f"{m.bias_pp:+.1f} | {m.corr:.3f} | {m.miss20_pct:.1f} | {m.sign_flip_pct:.1f} |"
+            f"{m.bias_pp:{'+' if m.n else ''}.1f} | {m.corr:.3f} | {m.miss20_pct:.1f} | {m.sign_flip_pct:.1f} |"
         )
 
 
 def main(argv: Sequence[str] | None = None) -> None:
     args = arguments(argv)
     target = "mlx" if args.backend == "mlx" else (args.device or "cpu")
+    # Identify the bytes being loaded; the file may move during a long capture.
+    parent_sha256 = file_sha256(args.checkpoint) if args.verb == "capture" else None
     policy = load_evaluator(args.checkpoint, args.precision, device=target)
     if policy.policy.value_semantic != "signed_outcome":
         raise ValueError("value lens requires a signed-outcome critic")
@@ -174,7 +185,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         f"Checkpoint: {args.checkpoint} on {policy.execution.device} ({policy.execution.precision})"
     )
     if args.verb == "capture":
-        pack = _capture(policy, args)
+        # Fail on an unwritable destination before spending the rollouts.
+        args.out_dir.mkdir(parents=True, exist_ok=True)
+        assert parent_sha256 is not None
+        pack = _capture(policy, parent_sha256, args)
         path = args.out_dir / PACK_NAME
         save_root_pack(path, pack)
         print(f"Root pack: {path}")

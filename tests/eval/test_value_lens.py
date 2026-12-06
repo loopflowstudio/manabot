@@ -338,6 +338,10 @@ def test_capture_and_score_cli_keeps_the_parent_pilot(
     capture = capsys.readouterr().out
     artifact = cache / "root-pack.json"
     assert "Captured 2/2 roots" in capture
+    # A pack is what every candidate is compared on, so capture never replaces one.
+    with pytest.raises(SystemExit):
+        main(["capture", "--checkpoint", str(checkpoint), "--out-dir", str(cache)])
+    assert "already holds a root pack" in capsys.readouterr().err
     assert "| gap_mse | gap_mse_se | gap_rmse_pp |" in capture
     assert "| contested before late (T2-5) |" in capture
     original = artifact.read_bytes()

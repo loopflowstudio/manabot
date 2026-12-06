@@ -102,8 +102,8 @@ streams, and a capture probability of 1 to exercise a restart in two updates.
 It does not test warm-Adam performance or the production capture rate.
 
 ```sh
-smoke_dir=.runs/state-reinjection-smoke
-mkdir -p "$smoke_dir"
+mkdir -p .runs
+smoke_dir=$(mktemp -d .runs/state-reinjection-smoke-XXXXXX)
 printf '%s\n' 'from experiments.state_reinjection import train' > "$smoke_dir/recipe.py"
 ETUDE_TRACK_DIR="$smoke_dir/track" uv run --extra artifacts etude train \
   "$smoke_dir/recipe.py" --experiment state_reinjection_smoke \

@@ -315,3 +315,21 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   `.runs/qa679/drivers/drift.py PARENT FORK bf16|float32`. One TLA deal takes
   6 s on MLX and 43 s on CPU. The parent compared with itself gives exactly
   zero on CPU and about 1e-5 KL per row on MLX bf16.
+- Value lens (`scripts/run_value_lens.py`, `manabot/eval/value_lens.py`): run
+  the [state re-injection smoke](../../experiments/reports/state_reinjection.md#local-handoff-smoke)
+  verbatim (about 2 minutes, CPU). Gray Ogre mirrors give mostly deterministic
+  continuations, so 4 roots can all be wins for the acting seat. To check the
+  critic's seat perspective, capture a trained TLA/FDN learner:
+  `fetch_etude_checkpoint(experiments.credit_assignment_forks.PARENT.artifact,
+  Path(".runs/<x>/00000400-raw.safetensors"))`, then `capture --population
+  tla-fdn --backend mlx --precision bf16 --games 32 --pilot 8 --half 8
+  --streams 32` (800 games, about 10 minutes on a loaded M4 Max, 5.8 GB peak
+  RSS; run it in the background). Expect overall `corr` well above zero (0.88
+  on 2026-12-05). `--self-rollouts` with the parent itself on CPU must
+  reproduce the parent table.
+- The state re-injection report page renders from a local fixture run:
+  `ETUDE_HOME=$PWD/.runs/<x>/home ETUDE_TRACK_DIR=<x>/track uv run etude train
+  experiments/state_reinjection.py --job parent-u400 --config
+  '{"arm":"midgame-restarts","fixture":true,"device":"cpu","updates":6,"checkpoint_every":6,"streams":6,"rows":64,"workers":1,"threads":1}'`,
+  then `etude report ... --source <x>/track --out <x>/html`. Without evals the
+  training panels sit below 256 unplayed-seating notes.

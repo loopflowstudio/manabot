@@ -868,6 +868,11 @@ uv run --extra mlx python scripts/run_value_lens.py score \
   --backend mlx --precision bf16
 ```
 
+The first `--population` run downloads the held-out deck pools, which needs
+the R2 credentials (`doppler run -p manabot -c prd -- uv run ...`).
+`capture` never replaces a pack: give each parent checkpoint its own
+`--out-dir`.
+
 For a CPU fixture with Gray Ogre decks, pass `--match gray-ogre`. The
 [state re-injection smoke](../experiments/reports/state_reinjection.md#local-handoff-smoke)
 includes checkpoint creation, root capture and cache re-scoring.
@@ -921,6 +926,8 @@ excluded from its half's mean. If all draws in a scoring half fail, that
 root does not enter the estimates. Failures that depend on game outcomes
 can bias the read. Empty slices report `n=0` with `NaN` metrics. `gap_mse_se`
 requires `n >= 2`, and `corr` requires `n >= 3` with nonzero variance.
+On MLX `bf16`, re-scoring one pack with one checkpoint can move metrics in the
+fourth decimal; CPU re-scores reproduce exactly.
 `manabot.eval.value_lens` is
 backend-agnostic and Torch-free (`tests/test_package_boundaries.py` enforces
 it); backend selection lives in `scripts/run_value_lens.py`.
