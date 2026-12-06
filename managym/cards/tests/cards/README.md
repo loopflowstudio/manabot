@@ -285,8 +285,8 @@ tla.suki_kyoshi_warrior: mana_cost is '{2}{G}{W}', Scryfall has '{2}{G/W}{G/W}'
 checked 278 definitions, 1 problems
 ```
 
-Drop `--set` and `--key` to check the full catalog (instant with `--bulk`,
-about four minutes live).
+Drop `--set` and `--key` to check the full catalog. The bulk check takes a
+few seconds once the archive is downloaded. The live check takes several minutes.
 
 - **Options:** `--bulk <path>` reads a local Default Cards `.jsonl.gz` archive
   with no network requests. `--set <prefix>` (repeatable) selects definitions

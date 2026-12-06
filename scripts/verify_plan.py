@@ -286,7 +286,10 @@ PYTHON_WITHOUT_EXTENSION = {
     "tests/infra/test_release.py",
     "tests/infra/test_verify_plan.py",
 }
+SCRYFALL_CHECK = "tests/infra/test_check_scryfall.py"
 PYTHON_CHECKS = {
+    "managym/cards/tests/cards/check_scryfall.py": (SCRYFALL_CHECK,),
+    "managym/academy/card_faces.py": (SCRYFALL_CHECK, "tests/academy/test_card_faces.py"),
     "managym/src/python/bindings.rs": (VECTOR_SNAPSHOTS, GAME_SNAPSHOTS),
     "managym/src/python/layout_bindings.rs": OBSERVATION_PYTHON,
     "manabot/env/observation.py": ("tests/env/test_observation.py", NAMED_LAYOUT),
@@ -424,7 +427,7 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             or CURATED_EXAMPLE_INPUTS in changed_inputs[path]
             or Path(path).is_relative_to(card_tests.CARD_ROOT)
             for path in changed_inputs
-            if path not in ALLOCATION_TARGET.inputs
+            if path not in ALLOCATION_TARGET.inputs and path not in PYTHON_CHECKS
         )
     ):
         cargo_metadata = Command(CARGO_CWD, card_tests.CARGO_METADATA_ARGS)
@@ -445,7 +448,9 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     active_roots = set(card_sources.values())
     for path in ordinary_paths:
         file = Path(path)
-        if file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
+        if path in PYTHON_CHECKS:
+            python.update(PYTHON_CHECKS[path])
+        elif file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
             cards.append(file)
         elif path in {
             "managym/src/agent/vector_env.rs",
@@ -454,8 +459,6 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         }:
             rust.add(VECTOR)
             python.update((VECTOR_SNAPSHOTS, NATIVE_CAPACITIES))
-        elif path in PYTHON_CHECKS:
-            python.update(PYTHON_CHECKS[path])
         elif path in {
             "managym/src/agent/env/snapshot.rs",
             "managym/src/agent/env/snapshot/replay.rs",

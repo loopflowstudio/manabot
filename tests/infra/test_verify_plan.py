@@ -1728,6 +1728,23 @@ def test_card_printings_data_selects_catalog_without_a_python_build(
     assert plan.extension_command() is None
 
 
+@pytest.mark.parametrize(
+    ("path", "academy_tests"),
+    [
+        ("managym/cards/tests/cards/check_scryfall.py", ()),
+        ("managym/academy/card_faces.py", ("tests/academy/test_card_faces.py",)),
+    ],
+)
+def test_printed_face_checks_select_focused_python_tests(
+    path: str, academy_tests: tuple[str, ...]
+) -> None:
+    plan = verify_plan.build_plan(ROOT, (path,))
+    assert plan.python == (*academy_tests, "tests/infra/test_check_scryfall.py")
+    assert not plan.rust
+    assert plan.cargo_metadata is None
+    assert plan.extension_command() is not None
+
+
 @pytest.mark.parametrize("rust_passes", (False, True))
 def test_mixed_plan_checks_rust_before_building_the_extension(
     checkout: Path, monkeypatch: pytest.MonkeyPatch, rust_passes: bool
