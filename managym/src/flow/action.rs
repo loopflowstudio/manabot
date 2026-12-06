@@ -683,6 +683,10 @@ impl Game {
                 }
                 _ => return None,
             }),
+            Some(Decision::ChooseConniver { candidates, .. }) => Some(format!(
+                "Have {} connive next",
+                self.observed_object_name(*candidates.get(mode)?)
+            )),
             Some(Decision::OrderMeldedCards { cards, .. }) => {
                 let card = self.state.cards[*cards.get(mode)?];
                 Some(format!(
@@ -1649,7 +1653,9 @@ impl Game {
                 permanent,
                 ability_index,
             } => {
-                if self.state.suspended_decision.is_some() {
+                if self.state.suspended_decision.is_some()
+                    || matches!(self.paying(), Some((_, _, CostComponent::Mana { .. })))
+                {
                     self.activate_mana_ability(*player, *permanent, *ability_index)
                 } else {
                     self.activate_ability_action(*player, *permanent, *ability_index)
@@ -1922,6 +1928,8 @@ fn choice_verb(effect: &Effect) -> &'static str {
         Effect::Sacrifice { .. } => "Sacrifice",
         Effect::Prepare { .. } => "Prepare",
         Effect::Unprepare { .. } => "Unprepare",
+        Effect::Harness { .. } => "Harness",
+        Effect::Connive { .. } => "Connive",
         Effect::Tap { .. } => "Tap",
         Effect::Untap { .. } => "Untap",
         Effect::Destroy { .. } => "Destroy",

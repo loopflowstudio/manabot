@@ -2409,6 +2409,12 @@ impl Game {
                 }
                 None
             }
+            Effect::Harness { what } => {
+                for id in self.selected_permanents(what, frame) {
+                    self.harness(id);
+                }
+                None
+            }
             Effect::Tap { what } => {
                 for id in self.selected_permanents(what, frame) {
                     self.tap_permanent(id, false);
@@ -3770,6 +3776,26 @@ impl Game {
                 let start = self.cards_drawn_by_seat();
                 frame.batch = Some(self.draw_batch(frame, owed, start, false));
                 None
+            }
+            Effect::Connive { what } => {
+                let mut connivers: Vec<_> = match what {
+                    ObjectSelector::This => frame.source_ref().into_iter().collect(),
+                    ObjectSelector::Triggering => {
+                        self.select_one_or_lki(what, frame).into_iter().collect()
+                    }
+                    ObjectSelector::Remembered => frame
+                        .remembered
+                        .iter()
+                        .map(|binding| binding.object)
+                        .collect(),
+                    _ => self.select(what, frame),
+                };
+                // One permanent can be named by more than one target slot.
+                if connivers.len() > 1 {
+                    let mut seen = std::collections::HashSet::with_capacity(connivers.len());
+                    connivers.retain(|&id| seen.insert(id));
+                }
+                self.next_conniver(frame, connivers)
             }
             Effect::CreateEmblem { key } => {
                 self.create_emblem(key, frame.controller);

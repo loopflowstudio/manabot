@@ -719,7 +719,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 55] = [
+pub const MODIFICATION_NAMES: [&str; 56] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -775,6 +775,7 @@ pub const MODIFICATION_NAMES: [&str; 55] = [
     "EntersWithCounters",
     "PreventDamageTo",
     "CantActivatePowerUp",
+    "Harnessed",
 ];
 
 impl ContinuousEffectData {
@@ -900,6 +901,7 @@ impl ContinuousEffectData {
             Modification::DoesntUntap => "DoesntUntap",
             Modification::Saddled => "Saddled",
             Modification::Prepared => "Prepared",
+            Modification::Harnessed => "Harnessed",
             Modification::CantActivateAbilities => "CantActivateAbilities",
             Modification::MustBeBlocked => "MustBeBlocked",
             Modification::MustBeBlockedByAllAble => "MustBeBlockedByAllAble",
@@ -2648,6 +2650,7 @@ impl Observation {
             | GameEvent::Proliferated { .. }
             | GameEvent::CoinFlipped { .. }
             | GameEvent::Surveilled { .. }
+            | GameEvent::Connived { .. }
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::BlocksAssigned(_)
             | GameEvent::CardCycled { .. }

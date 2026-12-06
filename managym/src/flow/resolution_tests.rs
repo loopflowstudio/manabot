@@ -2104,6 +2104,116 @@ fn checked_command(game: &mut Game, action: Action) {
 }
 
 #[test]
+fn simultaneous_connives_finish_one_at_a_time_in_apnap_order() {
+    use crate::flow::decision::Decision;
+
+    let (mut game, _, _) = fixture(PlayerId(0));
+    let active = game.active_player();
+    let opponent = game.non_active_player();
+    let first = game
+        .scenario_force_battlefield(active, "Gray Ogre", true)
+        .unwrap();
+    let second = game
+        .scenario_force_battlefield(active, "Gray Ogre", true)
+        .unwrap();
+    let third = game
+        .scenario_force_battlefield(opponent, "Gray Ogre", true)
+        .unwrap();
+    game.scenario_force_card_in_hand(active, "Gray Ogre")
+        .unwrap();
+    let target = TargetSpec::creature();
+    stack(
+        &mut game,
+        Entry::Spell,
+        opponent,
+        vec![
+            Effect::TargetClause {
+                requirement: TargetRequirement::up_to(3, target.clone()),
+                effects: vec![Effect::connive(ObjectSelector::Targets(target))],
+            },
+            Effect::gain_life(3),
+        ],
+        [third, first, second].map(Target::Permanent).to_vec(),
+        vec![0, 0, 0],
+    );
+    let cursor = game.state.events.len();
+    game.resolve_top_of_stack();
+    assert!(matches!(
+        &game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::ChooseConniver { player, candidates, .. }
+            if *player == active && candidates == &[game.permanent_object(first).unwrap(),
+                                                    game.permanent_object(second).unwrap()]
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    crate::scene::project(&game).expect("the next conniver choice projects");
+    checked_command(
+        &mut game,
+        Action::ChooseMode {
+            player: active,
+            mode: 1,
+        },
+    );
+    let counters = |game: &Game, id: PermanentId| {
+        game.state.permanents[id]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::PlusOnePlusOne)
+    };
+    assert_eq!([first, second, third].map(|id| counters(&game, id)), [0; 3]);
+    assert_eq!(game.action_space().unwrap().player, Some(active));
+    assert!(!game
+        .state
+        .events
+        .iter()
+        .skip(cursor)
+        .any(|e| matches!(e, GameEvent::Connived { .. })));
+    let discard = game.action_space().unwrap().actions.iter()
+        .find(|action| matches!(action, Action::SelectCard { object, .. } if game.state[*object].name == "Gray Ogre"))
+        .unwrap().clone();
+    checked_command(&mut game, discard);
+    assert_eq!(
+        [first, second, third].map(|id| counters(&game, id)),
+        [0, 1, 0]
+    );
+
+    for player in [active, opponent] {
+        let space = game.action_space().unwrap();
+        assert_eq!(space.player, Some(player));
+        assert_eq!(space.kind, crate::agent::action::ActionSpaceKind::Discard);
+        let discard = space.actions[0].clone();
+        checked_command(&mut game, discard);
+    }
+    let events: Vec<_> = game
+        .state
+        .events
+        .iter()
+        .skip(cursor)
+        .filter_map(|e| match e {
+            GameEvent::CardMoved {
+                controller,
+                discarded: true,
+                ..
+            } => Some((*controller, "discard")),
+            GameEvent::Connived { player } => Some((*player, "connive")),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        events,
+        [
+            (active, "discard"),
+            (active, "connive"),
+            (active, "discard"),
+            (active, "connive"),
+            (opponent, "discard"),
+            (opponent, "connive"),
+        ]
+    );
+    assert_eq!(game.state.players[opponent.0].life, 23);
+    assert!(game.state.stack_objects.is_empty());
+}
+
+#[test]
 fn simultaneous_damage_replacement_choices_follow_apnap_and_commit_lifelink_once() {
     use crate::{
         agent::observation::Observation,

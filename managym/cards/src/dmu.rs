@@ -22,6 +22,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         magnigoth_sentry(),
         resolute_reinforcements(),
         prayer_of_binding(),
+        take_up_the_shield(),
     ]
 }
 
@@ -275,6 +276,37 @@ fn prayer_of_binding() -> CardDefinition {
                 Effect::gain_life(2),
             ])],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn take_up_the_shield() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    CardDefinition {
+        key: "dmu.take_up_the_shield",
+        scryfall_id: "851e842e-a497-4c36-90ee-8d64f806c378",
+        printed: PrintedCharacteristics {
+            name: "Take Up the Shield".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            targeting: vec![TargetRequirement::one(creature.clone())],
+            spell_effects: vec![
+                Effect::put_counters(
+                    ObjectSelector::Target(creature.clone()),
+                    managym_state::permanent::CounterKind::PlusOnePlusOne,
+                    1,
+                ),
+                Effect::until_end_of_turn(
+                    ObjectSelector::Target(creature),
+                    Modification::AddKeywords(Keywords::of(&[
+                        Keyword::Lifelink,
+                        Keyword::Indestructible,
+                    ])),
+                ),
+            ],
+            text_box: "Put a +1/+1 counter on target creature. It gains lifelink and indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)".into(),
             ..Default::default()
         },
         ..Default::default()

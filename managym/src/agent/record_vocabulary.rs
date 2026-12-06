@@ -377,7 +377,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, DayNight; Day, Night);
     witnesses!(out, DamageKind; Any, Combat, Noncombat);
     witnesses!(out, KeywordAction;
-        Search, Scry, Surveil, Waterbend, Earthbend, Firebend, Airbend, Discard,
+        Search, Scry, Surveil, Connive, Waterbend, Earthbend, Firebend, Airbend, Discard,
         Proliferate,
     );
     witnesses!(out, Restriction;
@@ -494,6 +494,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         None,
         ThisWay,
         Surveil,
+        Connive,
         Countered { by: None, exiled: Vec::new() },
         Destroyed,
         OwnSacrifices,
@@ -608,7 +609,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
             Firebending, SetBasePt, ModifyPt, CantBeBlocked, CantBlock, DoesntUntap,
-            Saddled, CantActivateAbilities, MustBeBlockedByAllAble, MustBeBlocked, LoseKeywords,
+            Saddled, Harnessed, CantActivateAbilities, MustBeBlockedByAllAble, MustBeBlocked, LoseKeywords,
             ExileIfWouldDie, PreventCombatDamage, ExileIfWouldLeave, KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, PreventDamageDealtBy, AdditionalLandPlay,
             NextCreatureCastFlash, CantBeCountered, SkipsCombatPhasesNextTurn, LifeTotalCantChange,
@@ -630,6 +631,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         DiscardedInstead { by: Actor::You, to: ZoneType::Exile },
         EntersPrepared,
         DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },
+        ConniveInstead { controlled_by: Actor::You, predicate: creature(), effects: vec![] },
         PreventCombatDamage,
         ModifyLifeGain { who: Actor::You, additional: 1 },
         ModifyDamage {
@@ -742,6 +744,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &GameEvent::Scried { player });
     register_rules(out, &GameEvent::Proliferated { player });
     register_rules(out, &GameEvent::Surveilled { player });
+    register_rules(out, &GameEvent::Connived { player });
     register_rules(out, &GameEvent::LibrarySearched { player });
     register_rules(out, &ObjectSelector::NextSpellYouCast);
     register_rules(out, &TriggerCondition::YouCycleThis);

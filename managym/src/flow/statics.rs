@@ -2070,6 +2070,18 @@ impl Game {
         self.with_permanent_or_lki(id, |p| p.controller, |lki| lki.controller)
     }
 
+    /// Whether the permanent is the only creature still attacking (CR 506.5).
+    /// A departed attacker's row stays in `attack_targets`; only creatures
+    /// still in combat count (CR 506.4).
+    pub(crate) fn is_attacking_alone(&self, id: PermanentId) -> bool {
+        self.state.combat.as_deref().is_some_and(|combat| {
+            let mut attacking = combat
+                .attackers()
+                .filter(|&attacker| self.still_in_combat(attacker));
+            attacking.next() == Some(id) && attacking.next().is_none()
+        })
+    }
+
     /// Whether the permanent is attacking or blocking (CR 506.4).
     pub(crate) fn permanent_in_combat(&self, permanent_id: PermanentId) -> bool {
         self.state.permanents[permanent_id]
@@ -2480,6 +2492,16 @@ impl Game {
                         .unwrap_or(false),
                     _ => false,
                 }),
+            Condition::TargetIsSource => {
+                frame
+                    .and_then(EffectFrame::primary_target)
+                    .is_some_and(|target| match (target, source) {
+                        (Target::Permanent(id), Some(source)) => self.state.permanents[id]
+                            .as_ref()
+                            .is_some_and(|permanent| permanent.object == source),
+                        _ => false,
+                    })
+            }
             Condition::AttachedMatches(predicate) => source_id()
                 .and_then(|id| self.attached_permanent(id))
                 .is_some_and(|id| self.permanent_matches_predicate(id, predicate, asker)),
@@ -2501,19 +2523,17 @@ impl Game {
             Condition::SourceMatches(predicate) => asker.object().is_some_and(|object| {
                 self.recorded_object_matches_predicate(object, predicate, asker)
             }),
+            Condition::SourceHarnessed => {
+                source_permanent().is_some_and(|p| self.is_harnessed(p.object))
+            }
             Condition::SourceUnprepared => {
                 source_permanent().is_some_and(|p| !self.is_prepared(p.object))
             }
             // A departed attacker's row stays in `attack_targets`; only
             // creatures still in combat count (CR 506.4).
-            Condition::SourceAttackingAlone => source_id().is_some_and(|id| {
-                self.state.combat.as_deref().is_some_and(|combat| {
-                    let mut attacking = combat
-                        .attackers()
-                        .filter(|&attacker| self.still_in_combat(attacker));
-                    attacking.next() == Some(id) && attacking.next().is_none()
-                })
-            }),
+            Condition::SourceAttackingAlone => {
+                source_id().is_some_and(|id| self.is_attacking_alone(id))
+            }
             Condition::SourceTapped => source_permanent()
                 .map(|permanent| permanent.tapped)
                 .or_else(|| {
