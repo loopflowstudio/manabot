@@ -88,42 +88,47 @@ fn cr_608_2k_wall_of_tears_returns_a_blocked_noncreature() {
 fn cr_707_10_fling_copy_uses_the_original_sacrifice() {
     use crate::support::{
         game::{five_color_setup, until_end_of_turn},
-        inspect::{card_of, zone_of},
+        inspect::{card_of, top_spell, zone_of},
         play::{cast, choose, resolve_top, select_card, settle, spend_colorless, target_opponent},
     };
     use managym::{
         agent::action::Action,
-        state::{effect::Modification, zone::ZoneType},
+        state::{effect::Modification, game_object::Target, zone::ZoneType},
     };
 
-    let mut s = five_color_setup(&["Fling", "Teach by Example", "Gray Ogre"]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let sacrifice = card_of(&s, ogre);
-    until_end_of_turn(&mut s, ogre, Modification::pump(3, 0));
-    s.set_player_mana_pool(0, "UU");
-    cast(&mut s, "Teach by Example");
-    settle(&mut s);
-    s.set_player_mana_pool(0, "1R");
-    cast(&mut s, "Fling");
-    target_opponent(&mut s);
-    if zone_of(&s, sacrifice) != Some(ZoneType::Graveyard) {
-        select_card(&mut s, sacrifice);
-    }
-    spend_colorless(&mut s);
-    assert_eq!(zone_of(&s, sacrifice), Some(ZoneType::Graveyard));
-    resolve_top(&mut s);
-    if s.action_space()
-        .actions
-        .iter()
-        .any(|a| matches!(a, Action::Decline { .. }))
-    {
+    for copier in ["Teach by Example", "Fork"] {
+        let mut s = five_color_setup(&["Fling", copier, "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let sacrifice = card_of(&s, ogre);
+        until_end_of_turn(&mut s, ogre, Modification::pump(3, 0));
+        if copier == "Teach by Example" {
+            s.set_player_mana_pool(0, "UU");
+            cast(&mut s, copier);
+            settle(&mut s);
+        }
+        s.set_player_mana_pool(0, "1R");
+        cast(&mut s, "Fling");
+        target_opponent(&mut s);
+        if zone_of(&s, sacrifice) != Some(ZoneType::Graveyard) {
+            select_card(&mut s, sacrifice);
+        }
+        spend_colorless(&mut s);
+        assert_eq!(zone_of(&s, sacrifice), Some(ZoneType::Graveyard));
+        if copier == "Fork" {
+            let fling = top_spell(&s).object;
+            s.set_player_mana_pool(0, "RR");
+            cast(&mut s, copier);
+            assert!(s.choose_target(Target::StackSpell(fling)));
+        }
+        resolve_top(&mut s);
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        resolve_top(&mut s);
+        s.assert_life(1, 15);
+        resolve_top(&mut s);
+        s.assert_life(1, 10);
     }
-    assert_eq!(s.game().state.stack_objects.len(), 2);
-    resolve_top(&mut s);
-    s.assert_life(1, 15);
-    resolve_top(&mut s);
-    s.assert_life(1, 10);
 }
 
 /// Mulch puts the revealed lands into the hand and the rest into the

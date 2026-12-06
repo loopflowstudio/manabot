@@ -699,6 +699,10 @@ fn cr_707_10_fork_changes_the_copy_color_and_keeps_the_mode() {
     };
     assert_eq!(charm.chosen_modes, [2]);
     assert_eq!(copy.chosen_modes, charm.chosen_modes);
+    assert_eq!(
+        s.game().state[copy.object].mana_value_cost(),
+        s.game().state[charm.object].mana_value_cost()
+    );
     assert_eq!(s.game().state[charm.object].colors(), [Color::Green].into());
     assert_eq!(s.game().state[copy.object].colors(), [Color::Red].into());
     resolve_top(&mut s);
@@ -706,6 +710,90 @@ fn cr_707_10_fork_changes_the_copy_color_and_keeps_the_mode() {
     assert!(!keywords(&s, dragon).has(Keyword::Flying));
     settle(&mut s);
     assert!(!keywords(&s, angel).has(Keyword::Flying));
+}
+
+#[test]
+fn fork_keeps_x_target_count_and_division_without_casting_the_copy() {
+    use crate::support::inspect::top_spell;
+    use crate::support::play::{choose_mode, pay_rest};
+    use managym::state::game_object::ObjectKind;
+
+    let mut s = five_color_setup(&["Rolling Thunder", "Fork", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "3RR");
+    cast(&mut s, "Rolling Thunder");
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    choose_mode(&mut s, 2);
+    pay_rest(&mut s);
+    let original = top_spell(&s).clone();
+
+    s.set_player_mana_pool(0, "RR");
+    let fork = cast(&mut s, "Fork");
+    assert!(s.choose_target(Target::StackSpell(original.object)));
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    let copy = top_spell(&s);
+    assert_eq!(
+        copy.targets,
+        [Target::Player(PlayerId(0)), Target::Permanent(giant)]
+    );
+    assert_eq!(copy.x, 3);
+    assert_eq!(copy.target_divisions, [2, 1]);
+    assert_eq!(copy.controller, PlayerId(0));
+    assert_eq!(s.game().state[copy.object].owner, PlayerId(0));
+    assert_eq!(s.game().state[copy.object].kind(), ObjectKind::SpellCopy);
+    assert!(s.game().state.card_of(copy.object).is_none());
+    assert!(copy.spent.is_empty());
+    assert_eq!(s.game().state.turn.casts.this_turn[0].len(), 2);
+    assert_eq!(zone_of(&s, fork), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (18, 20));
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (18, 18));
+}
+
+#[test]
+fn fork_copy_controller_makes_and_pays_its_own_resolution_choice() {
+    use crate::support::{
+        game::{force_new_card_in_hand, put_onto_battlefield},
+        inspect::top_spell,
+        play::{pay_rest, select_card},
+    };
+
+    let mut s = five_color_setup(&["Entrust the Spark", "Fork", "Ajani Resolute", "Vivien Reid"]);
+    let ajani = put_onto_battlefield(&mut s, 0, "Ajani Resolute");
+    let vivien = put_onto_battlefield(&mut s, 1, "Vivien Reid");
+    let vivien_card = card_of(&s, vivien);
+    let fork = force_new_card_in_hand(&mut s, 1, "Fork");
+    let entrust = cast(&mut s, "Entrust the Spark");
+    spend_colorless(&mut s);
+    let original = top_spell(&s).object;
+    s.pass_priority();
+    cast_card(&mut s, fork);
+    assert!(s.choose_target(Target::StackSpell(original)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(top_spell(&s).controller, PlayerId(1));
+    assert_eq!(s.game().state[top_spell(&s).object].owner, PlayerId(1));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let ajani_card = card_of(&s, ajani);
+    assert!(!s.action_space().actions.iter().any(
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == ajani_card)
+    ));
+    select_card(&mut s, vivien_card);
+    assert_eq!(zone_of(&s, vivien_card), Some(ZoneType::Graveyard));
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    assert_eq!(zone_of(&s, ajani_card), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, entrust), Some(ZoneType::Graveyard));
 }
 
 #[test]

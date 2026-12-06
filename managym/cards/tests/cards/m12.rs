@@ -508,14 +508,18 @@ fn departure_angelic_destiny_and_enchanted_creature_die_together() {
 fn garruks_horde_reveals_the_top_and_casts_only_creatures_from_it() {
     use crate::support::{
         game::{five_color_setup, pin_top},
-        inspect::has_action,
+        inspect::{can_play_land, has_action},
         play::pay_rest,
     };
     use managym::{
         agent::{action::Action, observation::Observation},
         state::{game_object::PlayerId, zone::ZoneType},
     };
-    for (top, castable) in [("Gray Ogre", true), ("Giant Growth", false)] {
+    for (top, castable) in [
+        ("Gray Ogre", true),
+        ("Giant Growth", false),
+        ("Dryad Arbor", false),
+    ] {
         let mut s = five_color_setup(&["Garruk's Horde", top]);
         s.force_permanent_on_battlefield(0, "Garruk's Horde");
         let tops = pin_top(&mut s, &[top]);
@@ -539,6 +543,7 @@ fn garruks_horde_reveals_the_top_and_casts_only_creatures_from_it() {
             castable,
             "{top}"
         );
+        assert!(!can_play_land(&s, tops[0]), "{top}");
         if castable {
             crate::support::play::cast_card(&mut s, tops[0]);
             pay_rest(&mut s);
@@ -548,6 +553,69 @@ fn garruks_horde_reveals_the_top_and_casts_only_creatures_from_it() {
             );
         }
     }
+}
+
+#[test]
+fn garruks_horde_respects_flash_on_the_opponents_turn() {
+    use crate::support::{
+        game::{pin_top, response_priority_setup},
+        inspect::{can_cast, top_spell},
+        play::{cast_card, pay_rest},
+    };
+    use managym::state::game_object::PlayerId;
+
+    for (name, flash) in [("Spectral Sailor", true), ("Bear Cub", false)] {
+        let mut s = response_priority_setup(&["Garruk's Horde", name, "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Garruk's Horde");
+        let top = pin_top(&mut s, &[name])[0];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, top));
+        let mut response = s.clone();
+        cast(&mut response, "Lightning Bolt");
+        target_opponent(&mut response);
+        assert_eq!(can_cast(&response, top), flash);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(0, "1GU");
+        s.pass_priority();
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert_eq!(can_cast(&s, top), flash);
+        if flash {
+            cast_card(&mut s, top);
+            pay_rest(&mut s);
+            assert_eq!(top_spell(&s).cast_from, ZoneType::Library);
+        }
+    }
+}
+
+#[test]
+fn garruks_horde_casts_a_creature_for_its_full_kicked_cost() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{can_cast, counters_of, top_spell},
+        play::{cast_card, choose, pay_rest},
+    };
+    use managym::{agent::action::Action, state::permanent::CounterKind};
+
+    let mut s = five_color_unfunded_setup(&["Garruk's Horde", "Gnarlid Colony"]);
+    s.force_permanent_on_battlefield(0, "Garruk's Horde");
+    let top = pin_top(&mut s, &["Gnarlid Colony"])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, top));
+    s.set_player_mana_pool(0, "3GG");
+    cast_card(&mut s, top);
+    choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    assert!(top_spell(&s).kicked);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    settle(&mut s);
+    assert_eq!(
+        counters_of(
+            &s,
+            permanent_of(&s, top).unwrap(),
+            CounterKind::PlusOnePlusOne
+        ),
+        2
+    );
 }
 
 #[test]
