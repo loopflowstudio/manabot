@@ -4296,7 +4296,7 @@ fn captain_americas_shield_grants_vigilance_and_taps_a_defender_on_attack() {
 fn falcons_wing_harness_attaches_and_grants_flying_and_ward() {
     use crate::support::{
         game::{five_color_setup, move_card},
-        inspect::{keywords, now, permanent},
+        inspect::{keywords, now},
         play::enter_until_target,
     };
     use managym::state::{card::Keyword, zone::ZoneType};

@@ -29777,5 +29777,277 @@
     "power": "1",
     "toughness": "2",
     "type_line": "Legendary Creature — Human Rogue Villain"
+  },
+
+  "Agent 13, Sharon Carter": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Investigate"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Agent 13, Sharon Carter",
+    "oracle_text": "Whenever a creature you control attacks alone, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Spy Hero"
+  },
+  "Agent Phil Coulson": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Vigilance"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Agent Phil Coulson",
+    "oracle_text": "Vigilance\n{T}: Put a +1/+1 counter on each other Hero you control.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Spy Hero"
+  },
+  "Agent of Atlas": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Prowess"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Agent of Atlas",
+    "oracle_text": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Spy Hero"
+  },
+  "Agents of HYDRA": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Agents of HYDRA",
+    "oracle_text": "When this creature dies, create a 2/1 black Villain creature token with menace. (It can't be blocked except by two or more creatures.)",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Human Spy Villain"
+  },
+  "Agents of S.H.I.E.L.D.": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}",
+    "name": "Agents of S.H.I.E.L.D.",
+    "oracle_text": "Whenever a creature you control attacks alone, that creature gets +1/+1 until end of turn.",
+    "power": "2",
+    "toughness": "4",
+    "type_line": "Creature — Human Spy Hero"
+  },
+  "Avengers: Under Siege": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [
+      "Treasure"
+    ],
+    "mana_cost": "{2}{B}{R}",
+    "name": "Avengers: Under Siege",
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create two 2/1 black Villain creature tokens with menace.\nII — This Saga deals 2 damage to each non-Villain creature and each opponent.\nIII — Create a Treasure token for each Villain you control.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Saga"
+  },
+  "Black Widow, Double Agent": {
+    "colors": [
+      "B",
+      "W"
+    ],
+    "keywords": [
+      "Deathtouch"
+    ],
+    "mana_cost": "{1}{W}{B}",
+    "name": "Black Widow, Double Agent",
+    "oracle_text": "Deathtouch\nWhenever a creature you control attacks alone, it gains first strike and menace until end of turn. (It can't be blocked except by two or more creatures.)",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Hero Villain"
+  },
+  "Captain America's Shield": {
+    "colors": [],
+    "keywords": [
+      "Indestructible",
+      "Equip"
+    ],
+    "mana_cost": "{2}",
+    "name": "Captain America's Shield",
+    "oracle_text": "Indestructible\nEquipped creature gets +0/+8 and has vigilance.\nWhenever equipped creature attacks, tap target creature defending player controls.\nEquip {2}",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact — Equipment"
+  },
+  "Dark Deed": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Dark Deed",
+    "oracle_text": "Target creature gets -4/-4 until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Falcon's Wing Harness": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Falcon's Wing Harness",
+    "oracle_text": "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +1/+1 and has flying and ward {1}. (Whenever equipped creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)\nEquip {2}{U} ({2}{U}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Falcon, Winged Wonder": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Surveil",
+      "Avian Telepathy"
+    ],
+    "mana_cost": "{4}{U}",
+    "name": "Falcon, Winged Wonder",
+    "oracle_text": "Flying\nAvian Telepathy — When Falcon enters, create Redwing, a legendary 1/1 blue Bird Scout creature token with flying and \"Whenever Redwing attacks, surveil 1.\" (Look at the top card of your library. You may put it into your graveyard.)",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Human Hero"
+  },
+  "Futurist Forge": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Futurist Forge",
+    "oracle_text": "When this artifact enters, draw a card.\n{3}{U}, Sacrifice this artifact: Draw two cards.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Ghost, Spectral Saboteur": {
+    "colors": [
+      "B",
+      "U"
+    ],
+    "keywords": [
+      "Intangibility",
+      "Flash"
+    ],
+    "mana_cost": "{2}{U/B}",
+    "name": "Ghost, Spectral Saboteur",
+    "oracle_text": "Flash\nIntangibility — Ghost can't be blocked.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Rogue Villain"
+  },
+  "Guerrilla Gorilla": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Reach"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Guerrilla Gorilla",
+    "oracle_text": "Reach\nSacrifice this creature: Destroy target noncreature artifact or noncreature enchantment. Activate only as a sorcery.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Ape Soldier Hero"
+  },
+  "HYDRA Infiltration": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{B}",
+    "name": "HYDRA Infiltration",
+    "oracle_text": "When this enchantment enters, target opponent discards two cards.\nWhenever a creature you control attacks alone, target opponent loses 1 life and you gain 1 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Hero in Training": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}",
+    "name": "Hero in Training",
+    "oracle_text": "When this creature enters, draw a card. If you control another Hero, you gain 2 life.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Hero"
+  },
+  "Hire a Crew": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Hire a Crew",
+    "oracle_text": "Create a 2/1 black Villain creature token with menace, then creatures you control get +1/+0 until end of turn. (A creature with menace can't be blocked except by two or more creatures.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Hour of Defeat": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Surveil"
+    ],
+    "mana_cost": "{3}{B}",
+    "name": "Hour of Defeat",
+    "oracle_text": "Destroy target creature. Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Kree Commandos": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying",
+      "Prowess",
+      "Vigilance"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Kree Commandos",
+    "oracle_text": "Flying, vigilance\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Kree Soldier Villain"
+  },
+  "Arc Reactor": {
+    "colors": [],
+    "keywords": [
+      "Improvise"
+    ],
+    "mana_cost": "{5}",
+    "name": "Arc Reactor",
+    "oracle_text": "Improvise (Your artifacts can help cast this spell. Each artifact you tap after you're done activating mana abilities pays for {1}.)\nThis artifact enters tapped.\n{T}: Add {C}{C}{C}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
   }
 }
