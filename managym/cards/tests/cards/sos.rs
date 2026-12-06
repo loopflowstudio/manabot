@@ -629,6 +629,38 @@ fn glasswright_can_prepare_again_after_losing_abilities() {
 }
 
 #[test]
+fn skycoach_waypoint_does_nothing_to_a_creature_without_an_inset_or_already_prepared() {
+    use crate::support::play::{activate, spend_colorless};
+
+    let mut s = response_priority_setup(&["Goblin Glasswright", "Skycoach Waypoint", "Gray Ogre"]);
+    let glasswright = enter_battlefield(&mut s, "Goblin Glasswright");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let land = s.force_permanent_on_battlefield(0, "Skycoach Waypoint");
+    let copy = only_exiled(&s, "Craft with Pride");
+
+    s.set_player_mana_pool(0, "CCC");
+    activate(&mut s, land, 0);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(!is_prepared(&s, ogre));
+    assert_eq!(only_exiled(&s, "Craft with Pride"), copy);
+
+    let land2 = s.force_permanent_on_battlefield(0, "Skycoach Waypoint");
+    s.set_player_mana_pool(0, "CCC");
+    activate(&mut s, land2, 0);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(glasswright)));
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(is_prepared(&s, glasswright));
+    assert_eq!(only_exiled(&s, "Craft with Pride"), copy);
+}
+
+#[test]
 fn blinking_glasswright_replaces_its_prepared_copy() {
     use crate::support::play::flicker_permanent;
 
