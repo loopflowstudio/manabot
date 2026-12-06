@@ -110,7 +110,7 @@ impl Projection<'_> {
                 return Ok(());
             }
             EntryChoice::Parity(parity) => (EntryChoiceKind::Parity, program(parity)?),
-            // Neither is ever the answer to an entry question.
+            // Number is resolution-only; Objects links permanents in standing_edges.
             EntryChoice::Number(_) | EntryChoice::Objects(_) => return Ok(()),
         };
         let mut terms = program(&kind)?;

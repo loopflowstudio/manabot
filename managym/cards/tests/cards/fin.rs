@@ -5170,12 +5170,14 @@ fn zenos_spares_the_chosen_creature_and_transforms_when_it_leaves() {
         use managym::agent::observation_layout::relation;
         let seen = Observation::for_player(s.game(), PlayerId(1));
         let encoded = InputRows::read(&seen, &ObservationEncoderConfig::default()).unwrap();
-        let rows = encoded
+        let rows: Vec<_> = encoded
             .rows("relations")
             .into_iter()
             .filter(|row| row[relation::KIND] == 13.)
-            .count();
-        assert_eq!(rows, 1, "the opponent sees the chosen creature");
+            .collect();
+        assert_eq!(rows.len(), 1, "the opponent sees the chosen creature");
+        assert!(rows[0][relation::SOURCE] >= 0. && rows[0][relation::REFERENCE] >= 0.);
+        assert_ne!(rows[0][relation::SOURCE], rows[0][relation::REFERENCE]);
     }
 
     // Another creature leaving is not "the chosen creature".
@@ -5194,6 +5196,17 @@ fn zenos_spares_the_chosen_creature_and_transforms_when_it_leaves() {
         )))
     );
     assert!(chosen_permanents(&s, zenos).is_empty());
+    {
+        use managym::agent::observation_layout::relation;
+        let seen = Observation::for_player(s.game(), PlayerId(1));
+        let encoded = InputRows::read(&seen, &ObservationEncoderConfig::default()).unwrap();
+        let rows = encoded
+            .rows("relations")
+            .into_iter()
+            .filter(|row| row[relation::KIND] == 13.)
+            .count();
+        assert_eq!(rows, 0, "Shinryu carries no chosen creature relation");
+    }
 }
 
 fn move_and_settle_permanent(s: &mut Scenario, id: PermanentId) {
@@ -5523,10 +5536,24 @@ fn next_own_main(s: &mut Scenario) {
     settle(s);
 }
 
+fn has_lore_grant_fact(s: &Scenario, label: &str) -> bool {
+    use managym::{agent::observation_layout::fact, cards::tokens::name_value};
+    let seen = Observation::for_player(s.game(), PlayerId(1));
+    let rows = InputRows::read(&seen, &ObservationEncoderConfig::default()).unwrap();
+    let id = name_value(label) as u32;
+    let detail = name_value("put_lore_counter_on_source") as u32;
+    rows.rows("facts").iter().any(|row| {
+        let row_id = ((row[fact::ID_HIGH] as u32) << 16) | row[fact::ID_LOW] as u32;
+        let row_detail = ((row[fact::DETAIL_HIGH] as u32) << 16) | row[fact::DETAIL_LOW] as u32;
+        row_id == id && row_detail == detail
+    })
+}
+
 /// The entry lore counter opens the exiled card (CR 714.3a), the link
 /// outlives the Saga for that turn, and later turns need a new counter.
 #[test]
 fn brynhildr_card_is_playable_during_turns_you_put_a_lore_counter() {
+    use managym::agent::observation_encoder::{PLAY_GRANT, PLAY_GRANT_SOURCE};
     let mut s = five_color_setup(&["Summon: Brynhildr", "Lightning Bolt"]);
     let (saga, exiled) = brynhildr_exiles(&mut s, "Lightning Bolt");
     s.set_player_mana_pool(0, "R");
@@ -5539,14 +5566,30 @@ fn brynhildr_card_is_playable_during_turns_you_put_a_lore_counter() {
         .cast_permissions[0]
         .clone();
     assert!(permission.put_lore_counter_on_source);
+    assert!(
+        has_lore_grant_fact(&s, PLAY_GRANT),
+        "policy facts carry put_lore_counter_on_source on the exiled card"
+    );
+    assert!(
+        has_lore_grant_fact(&s, PLAY_GRANT_SOURCE),
+        "policy facts carry put_lore_counter_on_source on the granting Saga"
+    );
 
     move_and_settle(&mut s, saga, ZoneType::Graveyard);
     s.set_player_mana_pool(0, "R");
     assert!(castable(&mut s, exiled), "the link survives the Saga");
+    assert!(
+        has_lore_grant_fact(&s, PLAY_GRANT),
+        "policy facts retain put_lore_counter_on_source after the Saga leaves"
+    );
 
     next_own_main(&mut s);
     s.set_player_mana_pool(0, "R");
     assert!(!castable(&mut s, exiled));
+    assert!(
+        !has_lore_grant_fact(&s, PLAY_GRANT),
+        "next turn omits put_lore_counter_on_source until a new lore counter is placed"
+    );
 }
 
 /// An ordinary play grant carries no lore-counter gate: the flag the
@@ -5586,6 +5629,10 @@ fn an_ordinary_play_grant_does_not_ask_for_a_lore_counter() {
         .cast_permissions[0]
         .clone();
     assert!(!permission.put_lore_counter_on_source);
+    assert!(!has_lore_grant_fact(
+        &s,
+        managym::agent::observation_encoder::PLAY_GRANT
+    ));
     assert_eq!(
         counters_of(&s, saga_permanent, CounterKind::Lore),
         1,

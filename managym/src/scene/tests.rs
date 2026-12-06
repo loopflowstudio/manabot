@@ -1498,3 +1498,95 @@ fn nested_library_selections_show_their_looked_at_pool() {
     ));
     assert_eq!(looked(&game), 3, "the land pick");
 }
+
+#[test]
+fn zenos_scene_links_chosen_permanent() {
+    use crate::state::permanent::EntryChoice;
+    use std::sync::Arc;
+
+    let mut game = priority_fixture(&["Zenos yae Galvus", "Gray Ogre"]);
+    let zenos = game
+        .scenario_force_battlefield(PlayerId(0), "Zenos yae Galvus", true)
+        .unwrap();
+    let ogre = game
+        .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    let zenos_def = game.state[game.permanent_object(zenos).unwrap()]
+        .definition_id
+        .0;
+    let ogre_obj = game.permanent_object(ogre).unwrap();
+    let ogre_def = game.state[ogre_obj].definition_id.0;
+
+    game.refresh_priority_actions(PlayerId(0));
+    let before = project(&game).unwrap().admit().unwrap();
+    assert_eq!(
+        answers(&before, "chosen").count(),
+        0,
+        "no chosen-permanent edge before Zenos records a choice"
+    );
+
+    game.state.permanents[zenos].as_mut().unwrap().chosen =
+        Some(Arc::new(EntryChoice::Objects(vec![ogre_obj])));
+    let after = project(&game).unwrap().admit().unwrap();
+    let edges: Vec<_> = answers(&after, "chosen").collect();
+    assert_eq!(
+        edges.len(),
+        1,
+        "Scene emits a chosen edge from Zenos to its chosen creature"
+    );
+    assert_eq!(after.nodes[edges[0].source].definition, Some(zenos_def));
+    assert_eq!(after.nodes[edges[0].target].definition, Some(ogre_def));
+}
+
+#[test]
+fn brynhildr_scene_carries_put_lore_counter_on_source() {
+    use crate::state::{
+        ability::Condition,
+        permission::{PlayDuration, PlayTerms},
+    };
+
+    let mut game = priority_fixture(&["Summon: Brynhildr", "Lightning Bolt"]);
+    let saga = game
+        .scenario_force_battlefield(PlayerId(0), "Summon: Brynhildr", true)
+        .unwrap();
+    let saga_obj = game.permanent_object(saga).unwrap();
+    let bolt = game
+        .state
+        .latest_objects()
+        .find(|(_, card)| card.owner == PlayerId(0) && card.name == "Lightning Bolt")
+        .unwrap()
+        .0;
+    let exiled = game.move_object(bolt, ZoneType::Exile);
+    let mut grant = PlayGrant::new(
+        exiled,
+        PlayerId(0),
+        PlayDuration::WhileInZone,
+        PlayTerms {
+            condition: Some(Condition::PutLoreCounterOnSourceThisTurn),
+            ..PlayTerms::default()
+        },
+    );
+    grant.source = Some(saga_obj);
+    game.state.cast_permissions.grant(grant);
+    let field_word = field("put_lore_counter_on_source");
+    let has_field = |scene: &Scene| {
+        scene
+            .nodes
+            .iter()
+            .any(|node| node.programs.iter().any(|prog| prog.contains(&field_word)))
+    };
+
+    game.refresh_priority_actions(PlayerId(0));
+    let before = project(&game).unwrap().admit().unwrap();
+    assert!(
+        !has_field(&before),
+        "without a lore counter this turn, put_lore_counter_on_source stays absent"
+    );
+
+    game.state.turn.record_lore_counter(saga_obj, PlayerId(0));
+    let after = project(&game).unwrap().admit().unwrap();
+    assert!(
+        has_field(&after),
+        "Scene carries put_lore_counter_on_source when a lore counter was put on the Saga this turn"
+    );
+}

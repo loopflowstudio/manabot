@@ -1437,6 +1437,29 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "colors": "colors",
         "keyword_counter_timestamps": "keyword counter timestamps",
     },
+    managym.CastPermission: {
+        "player_id": "permitted player alias",
+        "cost": "cast for <mana>",
+        "this_turn": "this turn only",
+        "through_next_turn": "until the end of their next turn",
+        "own_turn_only": "during their own turn only",
+        "after_turn": "only after turn N",
+        "source_permanent_id": "while they control / permission follows controller of <source>",
+        "flash": "as though it had flash",
+        "any_mana": "spending mana of any type",
+        "waterbend": "generic may be paid by waterbending",
+        "foretold": "foretold, face down",
+        "follows_source_controller": "permission follows the controller of <source>",
+        "flashback": "with flashback, exiling the spell when it leaves the stack",
+        "on_adventure": "permanent spell only",
+        "prepared": "prepared copy, kept while linked to its source",
+        "face_down": "face down in exile",
+        "play_lands": "as a land play",
+        "pay_life": "paying life equal to mana value instead of the mana cost",
+        "put_lore_counter_on_source": "they put a lore counter on its source this turn",
+        "until_your_next_end_step": "until their next end step",
+        "condition": "if <condition>",
+    },
     managym.Card: {
         "characteristics": "name, P/T, types, keywords, cost, ward, kicker and Rules",
         "id": "the card's alias",
@@ -4062,3 +4085,35 @@ def test_angel_replaces_a_one_life_gain_and_updates_its_power_at_25() -> None:
             return
         _choose(env, "Pass priority")
     pytest.fail("Angel of Vitality did not replace the gain from 24 life")
+
+
+def test_zenos_chosen_permanents_and_brynhildr_lore_grant_reach_llm_text() -> None:
+    zenos_env = priority_root(
+        ("Zenos yae Galvus",),
+        ("Swamp",) * 5,
+        opponent=("Gray Ogre", "Hill Giant"),
+    )
+    _choose(zenos_env, "Zenos yae Galvus")
+    for _ in range(8):
+        decision = capture_text_decision(zenos_env)
+        if any("Hill Giant" in a.description for a in decision.actions):
+            _choose(zenos_env, "Hill Giant")
+        elif re.search(r"chose [A-Z]\d+", decision.text):
+            break
+        else:
+            _choose(zenos_env, "Pass priority")
+    else:
+        pytest.fail("Zenos's chosen permanent did not reach LLM text")
+
+    saga_env = priority_root(
+        ("Summon: Brynhildr",),
+        ("Mountain",) * 2,
+    )
+    _choose(saga_env, "Summon: Brynhildr")
+    for _ in range(8):
+        decision = capture_text_decision(saga_env)
+        if "they put a lore counter on its source this turn" in decision.text:
+            break
+        _choose(saga_env, "Pass priority")
+    else:
+        pytest.fail("Brynhildr's put_lore_counter_on_source did not reach LLM text")
