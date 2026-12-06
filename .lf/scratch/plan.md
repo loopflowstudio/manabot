@@ -125,7 +125,7 @@ Built review at `f97a86a0af`, against the MTG-737 stack parent `31333ef7a9`. The
 4. **Done — CPU critic and cohort selection** (`162c1b95c7`, `3238f5e6f3`): reproduced the scalar GEMM mismatch, passed the original CPU gate, made partial scoring and retry pins explicit, and selected the four paid learners. Blackwell parity is deferred (SSH timeout before a quote). `uv run --no-sync python scripts/verify_plan.py run --base 3b5d5550cb9a441e9504983be1cf4ab4587c4e74` passed 255 tests in 248.161 s, including the setup gates. The independent CPU parity and multiplicity selection passed 18 tests in 97.65 s, and the scoring and package boundary selection passed 55 tests in 52.15 s. The public API check, probe declaration check and Ruff passed.
 5. **Done — paid scorer declaration and local runtime check** (`743269d643`): pinned the four runs to the paid source, verified the source, card and heuristic digests and both 64-deal schedules on an isolated native rebuild, and confirmed the launch declares no new learners. `uv run --no-sync python scripts/verify_plan.py run --base 7eba7e01bdd739f1e5691118fa1a76798ed9cd55` passed 243 tests in 29.918 s, including CPU setup parity. Package boundaries passed 51 tests in 27.94 s. The public API and Ruff checks passed. The paid Blackwell and actual scoring-worker receipts remain unverified.
 
-6. **Replacement after the outage (base `ade7e2e4c4`).** Etude confirmed the
+6. **Replacement after the outage (`5f12b0574e`, base `ade7e2e4c4`).** Etude confirmed the
    four original survivors closed `machine_lost` at u79/u88/u87/u108. No Scene
    delivered a positive milestone. Replace the partial readout with the full
    repaired-source cohort on `colab-g4-s8`, with distinct `-critic-fix`
@@ -135,3 +135,12 @@ Built review at `f97a86a0af`, against the MTG-737 stack parent `31333ef7a9`. The
    rental, then quote the full cohort for the measured lease and current cap.
    Score the exact seven new addresses only. The original run and scorer
    receipts remain evidence, not candidates for the new readout.
+
+   All 8 allocation tests and all 51 package-boundary tests passed across
+   bounded invocations (19 passes in 295.52 s before the combined command was
+   stopped, 39 more in 131.30 s, and one in 4.80 s after adding the Academy
+   extra dependencies). The public API, Etude declaration, and Ruff checks
+   passed. `uv run --no-sync python scripts/verify_plan.py run --base ade7e2e4c4`
+   stopped before checks because the checkout environment lacks Maturin and
+   pytest. The verifier's native-build receipt is deferred to CI. No CUDA
+   result or new launch receipt exists.
