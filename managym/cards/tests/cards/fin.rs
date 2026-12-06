@@ -16425,6 +16425,20 @@ fn louisoixs_sacrifice_counters_noncreature_spells_but_not_creature_spells() {
 }
 
 #[test]
+fn louisoixs_sacrifice_counters_an_activated_ability() {
+    use managym::state::target::Target;
+    let mut s = five_color_setup(&["Louisoix's Sacrifice", "Fanatical Firebrand"]);
+    let sacrifice = force_new_card_in_hand(&mut s, 1, "Louisoix's Sacrifice");
+    let ping = firebrand_pings(&mut s);
+    s.pass_priority();
+    s.set_player_mana_pool(1, "2U");
+    cast_card(&mut s, sacrifice);
+    assert!(s.choose_target(Target::StackAbility(ping)));
+    settle(&mut s);
+    assert_eq!(s.life(1), 20, "the countered ping never resolved");
+}
+
+#[test]
 fn louisoixs_sacrifice_sacrificing_a_legend_pays_without_mana() {
     use managym::state::target::Target;
     let mut s = five_color_setup(&[
