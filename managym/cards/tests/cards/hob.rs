@@ -5690,11 +5690,10 @@ mod storied {
 #[test]
 fn balin_draws_and_burns_for_each_discarded_card() {
     use crate::support::{
-        game::{force_new_card_in_hand, move_card},
-        inspect::{hand, library_card},
-        play::choose_mode,
+        game::force_new_card_in_hand,
+        inspect::hand,
+        play::{choose_mode, resolve_top},
     };
-    use managym::state::zone::ZoneType;
 
     for (discard, story, cards) in [
         (false, true, 2),
@@ -5703,18 +5702,23 @@ fn balin_draws_and_burns_for_each_discarded_card() {
         (true, true, 0),
     ] {
         let mut s = five_color_setup(&["Balin, Loremaster"]);
+        s.game_mut().skip_trivial = false;
         s.game_mut().state.players[0].enduring_story = story;
         for _ in 0..cards {
             force_new_card_in_hand(&mut s, 0, "Mountain");
         }
         let before = hand(&s, 0);
         let life = s.life(1);
-        let balin = library_card(&s, 0, "Balin, Loremaster");
-        move_card(&mut s, balin, ZoneType::Battlefield);
-        s.game_mut().scenario_refresh_priority().unwrap();
-        pass_until(&mut s, ActionSpaceKind::Modal);
+        enter_with_triggers(&mut s, "Balin, Loremaster");
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert_eq!(hand(&s, 0), before, "the choice precedes the discard");
         choose_mode(&mut s, if discard { 0 } else { 1 });
-        settle(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert!(s.game().state.stack_objects.is_empty());
         let after = hand(&s, 0);
         assert_eq!(after.len(), cards);
         assert_eq!(
@@ -6835,10 +6839,17 @@ fn gollum_parity_counts_x_on_the_stack_and_spends_each_mode_once() {
     assert_eq!(hand(&s, 1).len(), opponent_hand + 1);
     cast_scourge(&mut s, 1);
     assert!(modes_offered(&s).is_empty());
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "only the spell remains"
+    );
     settle(&mut s);
     assert_eq!(hand(&s, 1).len(), opponent_hand + 1);
     assert_eq!(counters(&s, gollum), 1);
     s.assert_life(0, 18);
+    s.assert_life(1, 19);
     assert!(s.game().state.permanents[gollum].is_some(), "Gollum stays");
 }
 
@@ -7061,6 +7072,33 @@ fn gleaming_splendor_draws_for_both_targets_and_pays_off_the_second_draw() {
     assert_eq!(treasures(&s), 1, "the opponent's second draw");
 }
 
+#[test]
+fn gleaming_splendor_checks_the_opponents_draw_count_at_the_event() {
+    for arrives_after in [1, 2] {
+        let mut s = five_color_setup(&["Gleaming Splendor"]);
+        s.game_mut().draw_cards(PlayerId(1), arrives_after);
+        enter_and_settle(&mut s, "Gleaming Splendor");
+
+        s.game_mut().draw_cards(PlayerId(0), 2);
+        assert!(s.game().state.pending_triggers.is_empty(), "own draws");
+        for draw in (arrives_after + 1)..=4 {
+            s.game_mut().draw_cards(PlayerId(1), 1);
+            assert_eq!(
+                s.game().state.pending_triggers.len(),
+                usize::from(draw == 2)
+            );
+            if draw == 2 {
+                s.pass_priority();
+                settle(&mut s);
+            }
+        }
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            usize::from(arrives_after == 1)
+        );
+    }
+}
+
 /// Give player 0 a Gray Ogre with "{0}: Create a Treasure token." so a test
 /// can make tokens one stacked ability at a time.
 fn token_maker(s: &mut crate::support::game::Scenario) -> managym::state::game_object::PermanentId {
@@ -7145,6 +7183,16 @@ fn belladonna_took_counts_resolutions_of_its_token_trigger() {
     );
     assert_eq!(counters(&s, maker), 1);
     s.assert_life(0, life + 1);
+
+    for _ in 0..2 {
+        make(&mut s);
+        resolve_top(&mut s);
+        assert!(s.game().state.stack_objects.is_empty());
+        s.assert_life(0, life + 1);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+        assert_eq!(counters(&s, took), 1);
+        assert_eq!(counters(&s, maker), 1);
+    }
 }
 
 /// Lake-town Toymaker checks two draws as combat begins and pumps another
@@ -7215,24 +7263,71 @@ fn the_queen_of_dale_recruits_for_the_first_noncreature_spell_only() {
         play::{cast_card, play_and_settle},
     };
     use managym::state::{player::ManaPayment, zone::ZoneType};
-    let mut s = five_color_setup(&["The Queen of Dale", "Lightning Bolt", "Gray Ogre"]);
-    s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    s.force_permanent_on_battlefield(1, "The Queen of Dale");
-    let graveyard = |s: &crate::support::game::Scenario| {
-        s.game()
-            .state
-            .zones
-            .zone_objects(ZoneType::Graveyard, PlayerId(1))
-            .len()
-    };
-    play_and_settle(&mut s, "Gray Ogre");
-    assert_eq!(graveyard(&s), 0, "a creature spell");
-    for expected in [1, 1] {
-        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
-        cast_card(&mut s, bolt);
-        assert!(s.choose_target(Target::Player(PlayerId(1))));
-        settle(&mut s);
-        assert_eq!(graveyard(&s), expected, "recruit discards once");
+    for arrives_after in [0, 1] {
+        let mut s = five_color_setup(&["The Queen of Dale", "Lightning Bolt", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        if arrives_after == 0 {
+            s.force_permanent_on_battlefield(1, "The Queen of Dale");
+        }
+        play_and_settle(&mut s, "Gray Ogre");
+        s.assert_zone_size(1, ZoneType::Graveyard, 0);
+        for cast_before in 0..2 {
+            if arrives_after == 1 && cast_before == 1 {
+                s.force_permanent_on_battlefield(1, "The Queen of Dale");
+            }
+            let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+            cast_card(&mut s, bolt);
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            assert_eq!(
+                s.game().state.stack_objects.len(),
+                1 + usize::from(arrives_after == 0 && cast_before == 0),
+                "only the first noncreature spell can stack a recruit trigger"
+            );
+            settle(&mut s);
+            s.assert_zone_size(1, ZoneType::Graveyard, usize::from(arrives_after == 0));
+        }
+    }
+}
+
+#[test]
+fn apothecary_and_councillors_only_trigger_on_their_controllers_second_draw() {
+    use crate::support::inspect::counters;
+    use managym::state::zone::ZoneType;
+
+    for card in ["Lakeshore Apothecary", "Master's Councillors"] {
+        let mills = card == "Master's Councillors";
+        for arrives_after in [1, 2] {
+            let mut s = five_color_setup(&[card]);
+            s.game_mut().draw_cards(PlayerId(0), arrives_after);
+            enter_and_settle(&mut s, card);
+            let source = permanent_named(&s, card);
+            s.game_mut().draw_cards(PlayerId(1), 2);
+            assert!(s.game().state.pending_triggers.is_empty(), "opponent draws");
+
+            for draw in (arrives_after + 1)..=4 {
+                s.game_mut().draw_cards(PlayerId(0), 1);
+                assert_eq!(
+                    s.game().state.pending_triggers.len(),
+                    usize::from(draw == 2)
+                );
+                if draw == 2 {
+                    if mills {
+                        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+                        assert!(s.choose_target(Target::Player(PlayerId(1))));
+                    } else {
+                        s.pass_priority();
+                    }
+                    settle(&mut s);
+                }
+            }
+            let triggered = arrives_after == 1;
+            assert_eq!(counters(&s, source), i32::from(triggered && !mills));
+            s.assert_zone_size(
+                1,
+                ZoneType::Graveyard,
+                if triggered && mills { 3 } else { 0 },
+            );
+        }
     }
 }
 
