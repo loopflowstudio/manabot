@@ -129,6 +129,8 @@ pub(crate) fn chosen_object_action(frame: &ContinuationFrame) -> ChosenObjectAct
 /// Keep this vocabulary beside the writer: fresh catalog policies reject unknown tokens.
 pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "X",
+    "connive",
+    "conniving creature",
     "ability",
     "activation source",
     "accepted instructions",
@@ -349,6 +351,8 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "zone move",
     "resume payment after its costs",
     "delve",
+    "choose the next conniver",
+    "still to connive",
 ];
 
 /// The text products of a walk: every fact in `name: value` form for the LLM
@@ -771,6 +775,9 @@ impl<'a> Projection<'a> {
                 self.field("return", &"finish state-based actions");
                 self.completion(next)?;
             }
+            FrameCompletion::Connive { remaining, .. } => {
+                self.objects("still to connive", remaining);
+            }
             FrameCompletion::Frame(_)
             | FrameCompletion::Selection(_)
             | FrameCompletion::Pass(_)
@@ -800,6 +807,7 @@ impl<'a> Projection<'a> {
                     GameEvent::Scried { player }
                     | GameEvent::Proliferated { player }
                     | GameEvent::Surveilled { player }
+                    | GameEvent::Connived { player }
                     | GameEvent::LibrarySearched { player } => {
                         self.field("event", event);
                         self.note(|| {
@@ -1313,6 +1321,20 @@ impl<'a> Projection<'a> {
                 ProposedEvent::Draw { player, draw_step } => {
                     self.field("draw", &(player, draw_step));
                     self.summary(|| format!("Pending: player {} draws a card.", player.0));
+                }
+                ProposedEvent::Connive {
+                    conniver,
+                    controller,
+                } => {
+                    self.object("conniving creature", *conniver);
+                    self.field("connive", &controller);
+                    let visible = self.visible;
+                    self.summary(|| {
+                        format!(
+                            "Pending: {} connives.",
+                            Self::label(visible.reference(*conniver))
+                        )
+                    });
                 }
                 ProposedEvent::CounterChange {
                     provenance,
@@ -2050,6 +2072,12 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 )
             });
             out.decision_instructions(decision);
+        }
+        Decision::ChooseConniver {
+            candidates, others, ..
+        } => {
+            out.objects("choose the next conniver", candidates);
+            out.objects("still to connive", others);
         }
         Decision::OrderMeldedCards { cards, .. } => {
             for (mode, card) in cards.iter().enumerate() {
