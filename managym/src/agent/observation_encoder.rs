@@ -552,7 +552,8 @@ pub fn encode_rows(
     let mut next = continuation_rows;
     for source in obs.agent_permanents.iter().chain(&obs.opponent_permanents) {
         let pairs = (source.damaged_permanents.iter().map(|&target| (11, target)))
-            .chain(source.crewed_vehicles.iter().map(|&vehicle| (12, vehicle)));
+            .chain(source.crewed_vehicles.iter().map(|&vehicle| (12, vehicle)))
+            .chain(source.chosen_permanents.iter().map(|&chosen| (13, chosen)));
         for (kind, target) in pairs {
             check_capacity("turn history relations", next + 1, limits.relations)?;
             let mut row = [Cell::ZERO; relation::WIDTH];
@@ -1139,8 +1140,9 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     .catalog_name(s)
                     .map(|name| (FactKind::ChosenName, name_value(name))),
                 // A number is chosen only while an instruction resolves
-                // (`Effect::ChooseValue`); no permanent records one.
-                EntryChoice::Number(_) => None,
+                // (`Effect::ChooseValue`); no permanent records one. Chosen
+                // objects are relation rows (`chosen_permanents`).
+                EntryChoice::Number(_) | EntryChoice::Objects(_) => None,
             };
             if let Some((kind, id)) = fact {
                 push(object, kind, id, 1);
@@ -1834,9 +1836,8 @@ mod tests {
                 proposed_event::{EventBinding, ZoneEntry},
             },
             state::{
-                ability::Scope,
+                ability::ObjectClause,
                 card::{EntryCopyScope, ReplacementEffect},
-                predicate::CardPredicate,
             },
         };
         let mut game = focus_game();
@@ -1846,10 +1847,7 @@ mod tests {
         let token = game.prepare_token("token.food", player, None).unwrap();
         game.state.entry_object_mut(token).replacement_effects =
             vec![ReplacementEffect::EntersAsCopy {
-                on: EntryCopyScope::This {
-                    scope: Scope::BATTLEFIELD,
-                    predicate: CardPredicate::creature(),
-                },
+                on: EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: Vec::new(),
                 additional_counters: None,
             }];

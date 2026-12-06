@@ -463,3 +463,90 @@ fn essence_of_the_wild_copies_ignore_counters_and_a_second_essence() {
         3
     );
 }
+
+/// Altar's Reap sacrifices a creature as an additional cost and draws two
+/// cards; with no creature to sacrifice it cannot be cast.
+#[test]
+fn altars_reap_sacrifices_a_creature_to_draw_two() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{card_of, zone_of},
+        play::{cast, select_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Altar's Reap", "Gray Ogre"]);
+    let reap = move_to_hand(&mut s, "Altar's Reap");
+    assert!(!can_cast(&s, reap));
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    cast(&mut s, "Altar's Reap");
+    select_card(&mut s, ogre_card);
+    spend_colorless(&mut s);
+    let hand = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, managym::state::game_object::PlayerId(0))
+        .len();
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    let after = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, managym::state::game_object::PlayerId(0))
+        .len();
+    assert_eq!(after, hand + 2);
+}
+
+/// Heartless Summoning makes creature spells cost {2} less and gives your
+/// creatures -1/-1, so a 2/1 dies.
+#[test]
+fn heartless_summoning_discounts_creatures_and_shrinks_them() {
+    use crate::support::{game::move_to_hand, play::play_and_settle};
+    let mut s = five_color_unfunded_setup(&["Heartless Summoning", "Gray Ogre", "Savannah Lions"]);
+    s.set_player_mana_pool(0, "R");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    assert!(!can_cast(&s, ogre));
+    s.force_permanent_on_battlefield(0, "Heartless Summoning");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, ogre));
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    let ogre = permanent_of(&s, ogre).unwrap();
+    assert_eq!(s.game().characteristics(ogre).pt(), (1, 1));
+    s.set_player_mana_pool(0, "W");
+    let lions = play_and_settle(&mut s, "Savannah Lions");
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, lions),
+        Some(ZoneType::Graveyard)
+    );
+}
+
+/// Delver of Secrets flips at upkeep when the revealed top card is an instant
+/// or sorcery and stays put for any other card.
+#[test]
+fn delver_of_secrets_flips_only_on_an_instant_or_sorcery() {
+    use crate::support::{
+        game::pin_top,
+        inspect::offered_cards,
+        play::{pass_until, select_card},
+    };
+    for (top, flips) in [("Giant Growth", true), ("Gray Ogre", false)] {
+        let mut s = five_color_setup(&["Delver of Secrets", top]);
+        let delver = s.force_permanent_on_battlefield(0, "Delver of Secrets");
+        let tops = pin_top(&mut s, &[top]);
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(offered_cards(&s).len(), 1);
+        select_card(&mut s, tops[0]);
+        settle(&mut s);
+        let face = s.game().characteristics(delver);
+        if flips {
+            assert_eq!(face.name, "Insectile Aberration");
+            assert_eq!(face.pt(), (3, 2));
+        } else {
+            assert_eq!(face.name, "Delver of Secrets");
+        }
+    }
+}

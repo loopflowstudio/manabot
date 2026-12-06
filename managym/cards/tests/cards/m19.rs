@@ -410,3 +410,114 @@ fn cr_201_2b_contract_excludes_a_nameless_demon() {
     resolve_top(&mut s);
     s.assert_winner(0);
 }
+
+#[test]
+fn vivien_selects_a_creature_from_four_and_can_destroy_a_flyer() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, pin_top},
+        inspect::{card_of, zone_of},
+        play::{activate, choose, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Vivien Reid", "Gray Ogre", "Lightning Bolt", "Wind Drake"]);
+    let vivien = enter_battlefield(&mut s, "Vivien Reid");
+    let top = pin_top(
+        &mut s,
+        &["Lightning Bolt", "Gray Ogre", "Forest", "Mountain"],
+    );
+    activate(&mut s, vivien, 0);
+    resolve_top(&mut s);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard {object, ..} if *object == top[0])));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard {object, ..} if *object == top[1]),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let ogre = enter_battlefield(&mut s, "Gray Ogre");
+    let flyer = enter_battlefield(&mut s, "Wind Drake");
+    let object = card_of(&s, flyer);
+    activate(&mut s, vivien, 1);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(flyer)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn integrated_vivien_emblem_survives_combat_death_and_opponent_sees_it() {
+    use crate::support::{
+        game::{clear_summoning_sickness, set_counters},
+        inspect::counters_of,
+        play::{activate, choose, settle},
+    };
+    use managym::{
+        agent::{
+            action::{Action, ActionSpaceKind},
+            observation::Observation,
+        },
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::{card::Keyword, game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Vivien Reid", "Hill Giant"]);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    for seat in 0..2 {
+        s.set_player_mana_pool(
+            seat,
+            "CCCCCCCCCCCCCCCCWWWWWWWWUUUUUUUUBBBBBBBBRRRRRRRRGGGGGGGG",
+        );
+    }
+    let vivien = crate::support::game::put_onto_battlefield(&mut s, 0, "Vivien Reid");
+    set_counters(&mut s, vivien, CounterKind::Loyalty, 10);
+    let own_giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let opp_giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    clear_summoning_sickness(&mut s, opp_giant);
+
+    // -8 creates Vivien's emblem; Vivien left at 2 loyalty.
+    activate(&mut s, vivien, 2);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, vivien, CounterKind::Loyalty), 2);
+
+    // Opponent attacks Vivien with 3/3 Hill Giant -> Vivien dies!
+    let vivien_obj = s.game().permanent_object(vivien).unwrap();
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(obj)), .. } if *permanent == opp_giant && *obj == vivien_obj),
+        );
+    }
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(s.game().state.permanents[vivien].is_none());
+    assert_eq!(s.game().characteristics(own_giant).pt(), (5, 5));
+    assert!(s
+        .game()
+        .characteristics(own_giant)
+        .keywords
+        .has(Keyword::Indestructible));
+
+    // Opponent viewer sees the emblem in command zone.
+    let opp_obs = Observation::for_player(s.game(), PlayerId(1));
+    let opp_emblems: Vec<_> = opp_obs
+        .opponent_cards
+        .iter()
+        .filter(|row| row.zone == ZoneType::Command)
+        .collect();
+    assert_eq!(
+        opp_emblems.len(),
+        1,
+        "opponent viewer sees Vivien's emblem after Vivien dies"
+    );
+}

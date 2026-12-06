@@ -23,10 +23,12 @@ select_path() {
       scripts/engine_budget.py) select_jobs python_unit engine_budget ;;
       scripts/build_managym_extension.py|scripts/card_tests.py|scripts/verify_plan.py) select_jobs rust python_unit ;;
       .github/workflows/*) ;; # Separate workflows own their own triggers.
-      scripts/audit_rules.py|scripts/bench_card_rebuild.py|scripts/cards/*) select_jobs python_unit ;;
+      scripts/audit_rules.py|scripts/bench_card_rebuild.py|scripts/external_census.py|scripts/rulings_census.py|scripts/cards/*) select_jobs python_unit ;;
       .lf/wave/coverage/targets.tsv|.lf/wave/coverage/targets/*.tsv|.lf/wave/coverage/review.jsonl)
         select_jobs python_unit ;;
-      managym/cards/tests/cards/check_scryfall.py) select_jobs python_unit ;;
+      managym/cards/tests/cards/check_scryfall.py|managym/tests/fixtures/scryfall_exceptions.json|scripts/refresh_card_fixture.py)
+        select_jobs python_unit ;;
+      managym/tests/fixtures/scryfall_cards.json) select_jobs rust python_unit semantic_conformance ;;
       manabot/README.md) select_jobs integration ;;
       content/DECKS.md|README.md|WORLDS.md|*/README.md|academy/ui/DESIGN.md) ;;
       managym/academy/packs/*) select_jobs rust integration academy_integration protocol_v1 frontend semantic_conformance clean_machine_play ;;
@@ -34,6 +36,7 @@ select_path() {
         select_jobs academy_integration protocol_v1 frontend ;;
       managym/academy/card_faces.py) select_jobs python_unit academy_integration protocol_v1 ;;
       managym/academy/*) select_jobs academy_integration protocol_v1 ;;
+      managym/cards/src/oracle_ids.tsv|managym/tests/fixtures/oracle_rulings.jsonl|managym/tests/fixtures/oracle_rulings_none.txt) select_jobs rust ;;
       content/*|conformance/*|manabot/managym/*|managym/src/*|managym/state/src/*|managym/cards/src/*|managym/cards/sets/*|managym/cards/shared/*|managym/cards/tokens/*|managym/*.py|managym/*.pyi)
         all ;;
       tests/semantic/fixtures/elemental/*) select_jobs academy_integration ;;

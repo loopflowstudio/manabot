@@ -97,8 +97,8 @@ dom.muldrotha_the_gravetide	2x2 dom fdn fin
 dom.run_amok	dom khm
 dom.tatyova_benthic_druid	cmm dmr dom fdn
 dom.tempest_djinn	dom
-dom.tetsuko_umezawa_fugitive	fra
-dom.yargle_glutton_of_urborg	fra
+dom.tetsuko_umezawa_fugitive	cmm dom fra mom
+dom.yargle_glutton_of_urborg	cmm dom fra j22 mom
 drk.ball_lightning	4ed 5ed a25 drk jmp m10 me1 ren
 dsk.manifest_dread	dsk
 dst.darksteel_colossus	dst m10
@@ -286,7 +286,9 @@ fin.a_realm_reborn	fin
 fin.adventurers_inn	fin
 fin.aerith_rescue_mission	fin
 fin.ambrosia_whiteheart	fin
+fin.ardyn_the_usurper	fin
 fin.ashe_princess_of_dalmasca	fin
+fin.balamb_garden_seed_academy	fin
 fin.balamb_t_rexaur	fin
 fin.balthier_and_fran	fin
 fin.baron_airship_kingdom	fin
@@ -297,33 +299,45 @@ fin.call_the_mountain_chocobo	fin
 fin.capital_city	fin
 fin.cargo_ship	fin
 fin.cecil_dark_knight	fin
+fin.choco_comet	fin
 fin.choco_seeker_of_paradise	fin
+fin.chocobo_racetrack	fin
+fin.circle_of_power	fin
 fin.clash_of_the_eikons	fin
+fin.clive_ifrits_dominant	fin
 fin.coeurl	fin
 fin.coliseum_behemoth	fin
 fin.combat_tutorial	fin
 fin.commune_with_beavers	fin
 fin.cornered_by_black_mages	fin
 fin.crossroads_village	fin
+fin.crystal_fragments	fin
 fin.delivery_moogle	fin
+fin.dion_bahamuts_dominant	fin
 fin.dragoons_wyvern	fin
 fin.dwarven_castle_guard	fin
 fin.eden_seat_of_the_sanctum	fin
 fin.elixir	fin
+fin.emet_selch_unsundered	fin
 fin.esper_origins	fin
+fin.exdeath_void_warlock	fin
 fin.fang_fearless_lcie	fin
 fin.fight_on	fin
+fin.firion_wild_rose_warrior	fin
 fin.freya_crescent	fin
 fin.gaius_van_baelsar	fin
+fin.garland_knight_of_cornelia	fin
 fin.garnet_princess_of_alexandria	fin
 fin.genji_glove	fin
 fin.gilgamesh_master_at_arms	fin
 fin.giott_king_of_the_dwarves	fin
 fin.gladiolus_amicitia	fin
+fin.gogo_master_of_mimicry	fin
 fin.gohn_town_of_ruin	fin
 fin.gongaga_reactor_town	fin
 fin.goobbue_gardener	fin
 fin.guadosalam_farplane_gateway	fin
+fin.gysahl_greens	fin
 fin.hecteyes	fin
 fin.hill_gigas	fin
 fin.ignis_scientia	fin
@@ -331,6 +345,11 @@ fin.il_mheg_pixie	fin
 fin.insomnia_crown_city	fin
 fin.instant_ramen	fin
 fin.iron_giant	fin
+fin.jecht_reluctant_guardian	fin
+fin.jill_shivas_dominant	fin
+fin.joshua_phoenixs_dominant	fin
+fin.kefka_court_mage	fin
+fin.kuja_genome_sorcerer	fin
 fin.light_of_judgment	fin
 fin.locke_cole	fin
 fin.lunatic_pandora	fin
@@ -339,6 +358,7 @@ fin.magitek_infantry	fin
 fin.malboro	fin
 fin.memories_returning	fin
 fin.moogles_valor	fin
+fin.mysidian_elder	fin
 fin.namazu_trader	fin
 fin.opera_love_song	fin
 fin.overkill	fin
@@ -353,32 +373,63 @@ fin.reach_the_horizon	fin
 fin.relms_sketching	fin
 fin.resentful_revelation	fin
 fin.ring_of_the_lucii	fin
+fin.rinoa_heartilly	fin
 fin.rook_turret	fin
+fin.rufus_shinra	fin
 fin.rydias_return	fin
 fin.sabotender	fin
 fin.sandworm	fin
 fin.sazh_katzroy	fin
 fin.sazh_s_chocobo	fin
+fin.sephiroth_fabled_soldier	fin
 fin.sephiroths_intervention	fin
+fin.serah_farron	fin
 fin.sharlayan_nation_of_scholars	fin
 fin.shinra_reinforcements	fin
+fin.sidequest_card_collection	fin
+fin.sidequest_catch_a_fish	fin
+fin.sidequest_hunt_the_mark	fin
+fin.sidequest_play_blitzball	fin
+fin.sidequest_raise_a_chocobo	fin
+fin.sin_spiras_punishment	fin
 fin.stiltzkin_moogle_merchant	fin
+fin.summon_anima	fin
+fin.summon_bahamut	fin
+fin.summon_brynhildr	fin
+fin.summon_choco_mog	fin
+fin.summon_esper_ramuh	fin
+fin.summon_fat_chocobo	fin
+fin.summon_fenrir	fin
+fin.summon_gf_cerberus	fin
+fin.summon_gf_ifrit	fin
+fin.summon_knights_of_round	fin
+fin.summon_leviathan	fin
+fin.summon_primal_garuda	fin
+fin.summon_primal_odin	fin
+fin.summon_shiva	fin
+fin.summon_titan	fin
 fin.suplex	fin
 fin.swallowed_by_leviathan	fin
+fin.terra_magical_adept	fin
 fin.the_crystals_chosen	fin
+fin.the_emperor_of_palamecia	fin
 fin.the_fire_crystal	fin
 fin.the_gold_saucer	fin
 fin.the_regalia	fin
 fin.town_greeter	fin
 fin.treno_dark_city	fin
 fin.ultima	fin
+fin.ultimecia_time_sorceress	fin
 fin.undercity_dire_rat	fin
 fin.vanille_cheerful_lcie	fin
 fin.vector_imperial_capital	fin
+fin.venat_heart_of_hydaelyn	fin
+fin.vincent_valentine	fin
 fin.vivi_ornitier	fin
 fin.windurst_federation_center	fin
 fin.world_map	fin
 fin.yshtola_rhul	fin
+fin.zenos_yae_galvus	fin
 fin.zodiark_umbral_god	fin
 fra.academic_ascent	fra
 fra.aerid_konstrari	fra
@@ -872,14 +923,14 @@ mid.bramble_armor	dbl mid vow
 mid.cathar_commando	dbl fdn inr mid
 mid.consider	dbl fra mid
 mid.croaking_counterpart	dbl mid
-mid.deserted_beach	fra
+mid.deserted_beach	dbl fra inr mid
 mid.eaten_alive	dbl fdn inr j22 mid
-mid.haunted_ridge	fra
+mid.haunted_ridge	dbl fra inr mid
 mid.join_the_dance	dbl inr mid tla
-mid.overgrown_farmland	fra
-mid.rockfall_vale	fra
+mid.overgrown_farmland	dbl fra inr mid
+mid.rockfall_vale	dbl fra inr mid
 mid.search_party_captain	dbl mid
-mid.shipwreck_marsh	fra
+mid.shipwreck_marsh	dbl fra inr mid
 mid.stromkirk_bloodthief	dbl fdn mid
 mir.gravebane_zombie	6ed mir
 mir.maro	6ed 7ed 8ed 9ed mir
@@ -916,7 +967,7 @@ ogw.sphinx_of_the_final_word	ogw
 ogw.tajuru_pathwarden	j21 ogw
 ogw.untamed_hunger	ogw
 ogw.wastes	fin j22 ogw tsr
-one.blazing_crescendo	fra
+one.blazing_crescendo	fra one
 one.offer_immortality	one
 one.ovika_enigma_goliath	one
 ons.arcanis_the_omnipotent	10e dmr ema ons
@@ -955,7 +1006,7 @@ ptk.empty_city_ruse	tla
 ptk.taunting_challenge	tla
 rav.doubling_season	2xm bbd cmm fdn mma rav woe
 rav.guardian_of_vitu_ghazi	rav
-rav.last_gasp	fra
+rav.last_gasp	bbd fra jmp rav rvr uma
 rav.siege_wurm	grn m15 rav rvr
 rav.svogthos_the_restless_tomb	rav
 rix.brasss_bounty	fdn rix

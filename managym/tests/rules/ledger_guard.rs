@@ -141,6 +141,36 @@ fn referenced_test(path: &str, modules: &HashMap<String, TestModule>) -> Result<
     }
 }
 
+pub(super) fn valid_publication_date(value: &str, earliest_year: u16) -> bool {
+    let [year, month, day]: [&str; 3] = match value.split('-').collect::<Vec<_>>().try_into() {
+        Ok(parts) => parts,
+        Err(_) => return false,
+    };
+    if year.len() != 4
+        || month.len() != 2
+        || day.len() != 2
+        || ![year, month, day]
+            .iter()
+            .all(|part| part.bytes().all(|c| c.is_ascii_digit()))
+    {
+        return false;
+    }
+    let year: u16 = year.parse().unwrap();
+    let month: u8 = month.parse().unwrap();
+    let day: u8 = day.parse().unwrap();
+    let days = match month {
+        2 => {
+            28 + u8::from(
+                year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400)),
+            )
+        }
+        4 | 6 | 9 | 11 => 30,
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        _ => return false,
+    };
+    year >= earliest_year && (1..=days).contains(&day)
+}
+
 pub(super) fn valid_summary(summary: &str) -> bool {
     let summary = summary.trim();
     !summary.is_empty() && !summary.starts_with("Example:") && !summary.contains('\n')

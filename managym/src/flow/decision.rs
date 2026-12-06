@@ -36,7 +36,7 @@ use crate::{
         statics::Asker,
     },
     state::{
-        ability::{Effect, LibraryEnd, ObjectSelector},
+        ability::{Effect, LibraryEnd, ObjectClause, ObjectSelector},
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         effect::CopyException,
         game_object::{AbilitySource, CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
@@ -65,7 +65,7 @@ pub struct ManaUpfrontActivation {
     /// and sacrificed with the other costs (CR 601.2h, 605.3b).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) sacrifice: Option<SacrificeCost>,
-    /// The permanents chosen so far for `sacrifice`, owed until it commits.
+    /// The permanents chosen for counted taps and sacrifices, owed until completion.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub(crate) chosen: PaymentReceipt,
     pub(crate) output: Effect,
@@ -600,6 +600,7 @@ impl EffectFrame {
             ability_face: self.ability_face,
             acquired: self.acquired,
             draw_applied: self.draw_applied.clone(),
+            created: self.created.clone(),
             ..Self::new(self.controller, effects)
         }
     }
@@ -835,9 +836,6 @@ pub enum ManaProduction {
         tapped: ObjectId,
         produced: crate::state::mana::Mana,
         pending: Vec<PendingManaBonus>,
-        /// First unit of this production in the pool when paying an announced cost.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        commit_start: Option<usize>,
     },
 }
 
@@ -1099,7 +1097,7 @@ pub enum Decision {
     /// the choice.
     ChooseObject {
         player: PlayerId,
-        predicate: CardPredicate,
+        clause: ObjectClause,
         /// The permanent an "another" or "all other" leaves out, never a
         /// candidate.
         #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1699,19 +1697,25 @@ impl Game {
     ) -> Option<Decision> {
         while !walk.waiting.is_empty() {
             let player = walk.waiting.remove(0);
-            let pool: Vec<ObjectId> = self
-                .select(&walk.from, frame)
-                .into_iter()
-                .filter(|object| !walk.chosen.contains(object))
-                .filter(|&object| {
-                    !walk.own
-                        || self
-                            .state
-                            .permanent_of(object)
-                            .and_then(|id| self.state.permanents[id].as_ref())
-                            .is_some_and(|permanent| permanent.controller == player)
-                })
-                .collect();
+            // "A card from their hand": each chooser's own zone, never the
+            // resolving player's.
+            let hand = walk.own && walk.from == ObjectSelector::Zone(ZoneType::Hand);
+            let pool: Vec<ObjectId> = if hand {
+                self.selection_zone_objects(player, ZoneType::Hand)
+            } else {
+                self.select(&walk.from, frame)
+                    .into_iter()
+                    .filter(|object| !walk.chosen.contains(object))
+                    .filter(|&object| {
+                        !walk.own
+                            || self
+                                .state
+                                .permanent_of(object)
+                                .and_then(|id| self.state.permanents[id].as_ref())
+                                .is_some_and(|permanent| permanent.controller == player)
+                    })
+                    .collect()
+            };
             let mut bound = |value: &crate::state::ability::EffectValue| {
                 self.effect_value_for(value, frame, player).max(0) as usize
             };
@@ -1722,9 +1726,19 @@ impl Game {
                 // total (`available_selections`), so the whole pool stays offered:
                 // a negative-power pick can make room for one over the budget.
                 return Some(Decision::SelectCards {
-                    origin: SelectionOrigin::Other,
+                    origin: if hand {
+                        SelectionOrigin::Hand
+                    } else {
+                        SelectionOrigin::Other
+                    },
                     player,
-                    from: None,
+                    from: hand.then(|| {
+                        SelectionDomain::Zone(Arc::new(ZoneSelection {
+                            owner: player,
+                            zone: ZoneType::Hand,
+                            predicate: CardPredicate::default(),
+                        }))
+                    }),
                     candidates: pool.clone(),
                     pool,
                     look: None,
@@ -1756,8 +1770,7 @@ impl Game {
         None
     }
 
-    /// The permanents a pending `Decision::ChooseObject` may select: those
-    /// `player` controls matching the predicate, less the excluded one.
+    /// The permanents matching a pending choice's clause, less any exclusions.
     pub(crate) fn choice_candidates(
         &self,
         decision: &Decision,
@@ -1765,7 +1778,7 @@ impl Game {
     ) -> Vec<PermanentId> {
         let Decision::ChooseObject {
             player,
-            predicate,
+            clause,
             excluded,
             effect,
             ..
@@ -1796,17 +1809,15 @@ impl Game {
             }
             _ => None,
         };
-        self.battlefield_permanents(*player)
-            .into_iter()
-            .filter(|id| self.permanent_matches_predicate(*id, predicate, asker))
-            .filter(|id| !excluded.contains(id))
-            .filter(|&host| {
-                attachments.as_ref().is_none_or(|ids| {
+        let mut candidates = self.clause_permanents(clause, *player, asker);
+        candidates.retain(|host| {
+            !excluded.contains(host)
+                && attachments.as_ref().is_none_or(|ids| {
                     ids.iter()
-                        .any(|&attachment| self.can_attach_to(attachment, host))
+                        .any(|&attachment| self.can_attach_to(attachment, *host))
                 })
-            })
-            .collect()
+        });
+        candidates
     }
 
     pub(super) fn controls_army(&self, frame: &EffectFrame) -> bool {
@@ -2058,7 +2069,7 @@ impl Game {
                         return Ok(());
                     }
                     FrameCompletion::Paid { player, payment } => {
-                        self.commit_spell_payment(player, payment);
+                        self.commit_spell_payment(player, payment)?;
                         if let Some(caller) = self.state.cast_caller_mut().take() {
                             let mut caller = *caller;
                             // The window stays open while it allows another
@@ -2078,6 +2089,8 @@ impl Game {
                             frame = caller.frame;
                             continue;
                         }
+                        self.state.priority_mut().on_non_pass_action();
+                        return Ok(());
                     }
                     FrameCompletion::Activated {
                         mut ability,
@@ -2130,13 +2143,15 @@ impl Game {
                         }
                         self.complete_announcement(Announcement::Ability);
                         self.record_public_stack(controller, target);
+                        self.state.priority_mut().on_non_pass_action();
+                        return Ok(());
                     }
                     FrameCompletion::TurnFaceUp(object) => {
                         if self.state.permanent_of(object).is_some() {
                             self.state[object].turn_face_up();
                         }
                         self.complete_announcement(Announcement::TurnFaceUp);
-                        self.state.priority_mut().start_round(frame.controller);
+                        self.state.priority_mut().on_non_pass_action();
                         return Ok(());
                     }
                     FrameCompletion::Continue => return Ok(()),
@@ -2150,6 +2165,7 @@ impl Game {
                             self.process_game_events();
                         }
                         self.complete_announcement(Announcement::Land);
+                        self.state.priority_mut().on_non_pass_action();
                         return Ok(());
                     }
                     FrameCompletion::Spell { object, attach_to } => {
@@ -2594,6 +2610,7 @@ impl Game {
                 if let Some(
                     CostComponent::Sacrifice(..)
                     | CostComponent::Exile { .. }
+                    | CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::RemoveCounters { .. }
                     | CostComponent::Behold(_),
                 ) = payment.current()
@@ -2632,7 +2649,7 @@ impl Game {
                         focus: source_focus(),
                     });
                 }
-                let tail_payable = self.can_pay_remaining_tail(payment);
+                let tail_payable = self.can_pay_remaining_tail(payment, &suspended.frame);
                 let (cost, help) = match payment.owed.first() {
                     Some(CostComponent::Discard | CostComponent::DiscardMatching(_)) => {
                         let mut actions: Vec<_> = if tail_payable {
@@ -3072,11 +3089,7 @@ impl Game {
     }
 
     /// Apply a mana mode and retain its next decision, before advancing the caller.
-    pub(super) fn apply_mana_choice(
-        &mut self,
-        mut suspended: SuspendedResolution,
-        mode: usize,
-    ) -> Option<usize> {
+    pub(super) fn apply_mana_choice(&mut self, mut suspended: SuspendedResolution, mode: usize) {
         let Decision::ManaChoice {
             player,
             choices,
@@ -3094,14 +3107,6 @@ impl Game {
             && self.pending_choice.is_none()
             && self.mana_capture(player).is_some())
         .then(|| self.state.players[player.0].mana_pool.total());
-        // Bonus choices only append mana. Keep the boundary from
-        // before the original output until the whole production ends.
-        let start = match production {
-            ManaProduction::Output { .. } => resume
-                .is_none()
-                .then(|| self.state.players[player.0].mana_pool.unit_count()),
-            ManaProduction::Bonus { commit_start, .. } => *commit_start,
-        };
         let origin = match production {
             ManaProduction::Output { source, .. } => *source,
             ManaProduction::Bonus { source, .. } => Some(*source),
@@ -3127,7 +3132,7 @@ impl Game {
                 tapped: Some(tapped),
             } => {
                 let bonuses = self.production_bonuses(player, tapped);
-                self.resolve_mana_bonuses(player, *source, mana, bonuses, resume.take(), start)
+                self.resolve_mana_bonuses(player, *source, mana, bonuses, resume.take())
             }
             ManaProduction::Output { .. } => resume.take(),
             ManaProduction::Bonus {
@@ -3141,7 +3146,6 @@ impl Game {
                 produced,
                 std::mem::take(pending),
                 resume.take(),
-                start,
             ),
         };
         if let Some(before) = before {
@@ -3151,9 +3155,7 @@ impl Game {
         if let Some(next) = next {
             suspended.decision = *next;
             *self.state.suspended_decision_mut() = Some(suspended);
-            return None;
         }
-        start
     }
 
     pub(super) fn apply_replacement_order(
@@ -3492,6 +3494,7 @@ impl Game {
                 Some(
                     CostComponent::Sacrifice(..)
                         | CostComponent::Exile { .. }
+                        | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
                         | CostComponent::Behold(_)
                 )
@@ -3517,6 +3520,8 @@ impl Game {
                 ) {
                     self.advance_resolution_payment(payment, suspended.frame);
                 } else {
+                    // Part of the cost is spent; the payer cannot back out.
+                    payment.committed = true;
                     self.continue_resolution(suspended.frame, Some(payment.decision()));
                 }
                 Ok(())
@@ -3547,7 +3552,7 @@ impl Game {
                     Some(CostComponent::Discard | CostComponent::DiscardMatching(_))
                 ) =>
             {
-                if !self.can_pay_remaining_tail(payment) {
+                if !self.can_pay_remaining_tail(payment, &suspended.frame) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("cannot pay remaining resolution cost".into()));
                 }
@@ -3563,7 +3568,7 @@ impl Game {
                 self.pay_resolution_discard(player, object, Box::new(suspended))
             }
             (Decision::Payment(payment), Action::WaterbendTap { permanent, .. }) => {
-                if !self.can_pay_remaining_tail(payment) {
+                if !self.can_pay_remaining_tail(payment, &suspended.frame) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("cannot pay remaining resolution cost".into()));
                 }
@@ -3581,7 +3586,7 @@ impl Game {
                 tapped
             }
             (Decision::Payment(payment), Action::PayCost { .. }) => {
-                if !self.can_pay_remaining_tail(payment) {
+                if !self.can_pay_remaining_tail(payment, &suspended.frame) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("cannot pay remaining resolution cost".into()));
                 }
@@ -3663,20 +3668,8 @@ impl Game {
             }
             (Decision::ManaChoice { player, .. }, Action::ChooseMode { mode, .. }) => {
                 let player = *player;
-                let start = self.apply_mana_choice(suspended, *mode);
-                if self.state.suspended_decision.is_some() {
-                    return self.advance_mana_upfront();
-                }
-                self.state.priority_mut().on_non_pass_action(player);
-                if let Some(start) = start {
-                    self.commit_produced_mana(player, start);
-                    if matches!(self.paying(), Some((payer, _, CostComponent::Mana { .. })) if payer == player)
-                    {
-                        let payment = self.pending_payment(player)?.clone();
-                        return self.advance_payment(player, payment);
-                    }
-                }
-                Ok(())
+                self.apply_mana_choice(suspended, *mode);
+                self.resume_after_mana_production(player)
             }
             (
                 Decision::ChooseObject { .. },

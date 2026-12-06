@@ -237,6 +237,133 @@ fn cr_601_2a_announced_spell_is_on_the_stack_with_its_choices() {
     }
 }
 
+#[test]
+fn cr_601_2d_announced_division_survives_payment() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast, choose_mode, pay_rest, resolve_top},
+    };
+    use managym::{flow::game::PendingChoice, state::game_object::Target};
+
+    let mut s = five_color_setup(&["Rolling Thunder", "Hill Giant"]);
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    s.set_player_mana_pool(0, "3R");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.allow_priority_floats();
+    let targets = [Target::Player(PlayerId(1)), Target::Permanent(giant)];
+    cast(&mut s, "Rolling Thunder");
+    choose_mode(&mut s, 3);
+    for target in targets {
+        assert!(s.choose_target(target));
+    }
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    assert!(matches!(
+        s.game().pending_choice,
+        Some(PendingChoice::DivideAmount { .. })
+    ));
+    choose_mode(&mut s, 2);
+    assert!(matches!(
+        s.game().pending_choice,
+        Some(PendingChoice::Pay { .. })
+    ));
+    let spell = top_spell(&s);
+    assert_eq!(spell.x, 3);
+    assert_eq!(spell.targets, targets);
+    assert_eq!(spell.target_req_indices, [0, 0]);
+    assert_eq!(spell.target_divisions, [2, 1]);
+    let frames = s.game().continuation_frames(PlayerId(0));
+    let [stack, announcement] = frames.as_slice() else {
+        panic!("expected the stack spell and its payment announcement");
+    };
+    assert_eq!(announcement.x, 3);
+    assert_eq!(announcement.targets, stack.targets);
+    assert_eq!(announcement.targets[0].division, 2);
+    assert_eq!(announcement.targets[1].division, 1);
+    assert!(!stack.effect_execution.is_empty());
+    assert_eq!(announcement.effect_execution, stack.effect_execution);
+    assert_eq!(
+        announcement.effect_execution_references,
+        stack.effect_execution_references
+    );
+
+    crate::support::play::tap_for_mana(&mut s, mountain);
+    pay_rest(&mut s);
+    assert_eq!(top_spell(&s).target_divisions, [2, 1]);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.players[1].life, 18);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 1);
+}
+
+#[test]
+fn cr_601_2c_announced_mode_survives_payment() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast, choose_mode},
+    };
+    use managym::{flow::game::PendingChoice, state::game_object::Target};
+
+    let mut s = five_color_setup(&["Abrade", "Sol Ring", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.set_player_mana_pool(0, "1");
+    let artifact = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.allow_priority_floats();
+    cast(&mut s, "Abrade");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(artifact)));
+    assert!(matches!(
+        s.game().pending_choice,
+        Some(PendingChoice::Pay { .. })
+    ));
+    assert_eq!(top_spell(&s).chosen_modes, [1]);
+    assert_eq!(top_spell(&s).targets, [Target::Permanent(artifact)]);
+    let frames = s.game().continuation_frames(PlayerId(0));
+    let [stack, announcement] = frames.as_slice() else {
+        panic!("expected the stack spell and its payment announcement");
+    };
+    assert_eq!(announcement.mode, Some(1));
+    assert_eq!(announcement.targets, stack.targets);
+}
+
+#[test]
+fn cr_601_2f_preview_and_payment_use_the_final_target_price() {
+    use crate::support::{inspect::top_spell, play::cast};
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, player::ManaPayment},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Luminous Rebuke", "Hill Giant", "Gray Ogre"]);
+    let tapped = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[tapped]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Luminous Rebuke");
+    let target = Target::Permanent(tapped);
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::ChooseTarget { target: offered, .. } if *offered == target))
+        .unwrap();
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let preview = s
+        .game()
+        .payment_preview(PlayerId(0), frame.revision, &frame.fingerprint, index)
+        .unwrap();
+    assert_eq!(preview.cost.as_deref(), Some("{1}{W}"));
+    assert!(top_spell(&s).targets.is_empty());
+
+    s.step_action(index);
+    assert!(s.game().pending_choice.is_none());
+    assert_eq!(top_spell(&s).targets, [target]);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+}
+
 /// CR 111.8: a token that has left the battlefield can't move to another
 /// zone; it stays where it is until it ceases to exist.
 #[test]

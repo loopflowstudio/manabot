@@ -2,7 +2,7 @@
 //! which source stayed untapped. The affordability search has a weaker
 //! equivalence: it only needs to know whether the mana can be produced.
 
-use super::{Game, Mana, ManaCost, ManaSource, Obligation, PaymentModel, UsefulTap};
+use super::{Game, Mana, ManaCost, ManaSource, Obligation, PaymentModel, PaymentQuery, UsefulTap};
 
 impl Game {
     /// Every tap supplies exactly one unit. Removing a representative tests
@@ -51,29 +51,9 @@ impl Game {
             return None;
         }
 
-        // Fast arithmetic affordability check when every source is fixed-only.
-        let fixed_total = model
-            .sources
-            .iter()
-            .all(|s| s.abilities.is_empty())
-            .then(|| model.fixed_total(pool));
-        let payable_without = |source: &ManaSource| -> bool {
-            let obligations = || vec![Obligation::mana(cost.clone())];
-            if let Some(total) = &fixed_total {
-                let mut without = total.clone();
-                if let Some(output) = &source.fixed {
-                    without.spend(output);
-                }
-                let fast = without.can_pay(cost);
-                debug_assert_eq!(
-                    fast,
-                    model.payable_after_tap(source.permanent, pool.clone(), obligations()),
-                    "direct determined_source_counts differs from model"
-                );
-                fast
-            } else {
-                model.payable_after_tap(source.permanent, pool.clone(), obligations())
-            }
+        let obligations = [Obligation::mana(cost.clone())];
+        let payable_without = |source: &ManaSource| {
+            model.payable(PaymentQuery::new(pool, &obligations).reserving_tap(source.permanent))
         };
 
         // Check small (mandatory-candidate) groups first so a common board

@@ -28,7 +28,7 @@ use crate::{
 /// Increment this when changing the encoding of existing state values or the
 /// digest algorithm. Adding or removing state can keep the version when the
 /// encoding is byte-identical for states that do not use that state.
-pub const MATCH_STATE_HASH_VERSION: u32 = 43;
+pub const MATCH_STATE_HASH_VERSION: u32 = 47;
 
 /// A versioned BLAKE3 digest of canonical mutable match state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -102,6 +102,11 @@ struct CanonicalTurn<'a> {
         serialize_with = "crate::state::game_object::exact"
     )]
     crewed_this_turn: &'a Vec<(ObjectId, ObjectId)>,
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    lore_counters_put_this_turn: &'a Vec<(ObjectId, PlayerId)>,
 
     history: [crate::flow::turn::PlayerTurnHistory; 2],
     #[serde(
@@ -170,6 +175,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             combat_hit_sources: &turn.combat_hit_sources,
             attacks_this_turn: &turn.attacks_this_turn,
             crewed_this_turn: &turn.crewed_this_turn,
+            lore_counters_put_this_turn: &turn.lore_counters_put_this_turn,
 
             history: turn.history,
             graveyard_arrivals: turn.graveyard_arrivals.clone(),

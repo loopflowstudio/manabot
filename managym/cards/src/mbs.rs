@@ -1,7 +1,7 @@
 //! Mirrodin Besieged.
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
+        Ability, Actor, Effect, EffectValue, ObjectClause, ObjectSelector, PlayerSelector,
         TriggerCondition, TriggerSubject,
     },
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
@@ -28,7 +28,7 @@ fn slagstorm() -> CardDefinition {
             spell_effects: vec![Effect::choose_one(vec![
                 vec![Effect::deal_damage(
                     3,
-                    ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+                    ObjectSelector::each(ObjectClause::creature()),
                 )],
                 vec![Effect::DealDamageToPlayer {
                     by: None,
@@ -62,10 +62,7 @@ fn massacre_wurm() -> CardDefinition {
                     },
                     intervening_if: None,
                     program: vec![Effect::until_end_of_turn(
-                        ObjectSelector::each(
-                            Scope::controlled_by(Actor::Opponent),
-                            CardPredicate::creature(),
-                        ),
+                        ObjectSelector::each(ObjectClause::creature_opponent_controls()),
                         Modification::pump(-2, -2),
                     )]
                     .into(),
@@ -104,7 +101,7 @@ fn black_sun_s_zenith() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::put_counters(
-                    ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+                    ObjectSelector::each(ObjectClause::creature()),
                     CounterKind::MinusOneMinusOne,
                     EffectValue::X,
                 ),

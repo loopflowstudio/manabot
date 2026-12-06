@@ -335,6 +335,9 @@ impl Serialize for CastPermissionJson<'_> {
         if value.play_lands {
             map.serialize_entry("play_lands", &true)?;
         }
+        if value.put_lore_counter_on_source {
+            map.serialize_entry("put_lore_counter_on_source", &true)?;
+        }
         map.serialize_entry("player_id", &value.player_id)?;
         if value.prepared {
             map.serialize_entry("prepared", &true)?;
@@ -1035,6 +1038,8 @@ pub(super) struct WirePermanentData {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub crewed_vehicles: Vec<i32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chosen_permanents: Vec<i32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ability_resolutions: Vec<(usize, u32)>,
     /// It was dealt damage this turn, whether or not that damage is still
     /// marked.
@@ -1201,6 +1206,7 @@ impl From<WirePermanentData> for PermanentData {
             combat_damage_to_players: w.combat_damage_to_players,
             damaged_permanents: w.damaged_permanents,
             crewed_vehicles: w.crewed_vehicles,
+            chosen_permanents: w.chosen_permanents,
             ability_resolutions: w.ability_resolutions,
             used_abilities: w.used_abilities,
             entered_this_turn: w.entered_this_turn,
@@ -1288,6 +1294,7 @@ impl Serialize for PermanentData {
             combat_damage_to_players: self.combat_damage_to_players.clone(),
             damaged_permanents: self.damaged_permanents.clone(),
             crewed_vehicles: self.crewed_vehicles.clone(),
+            chosen_permanents: self.chosen_permanents.clone(),
             ability_resolutions: self.ability_resolutions.clone(),
             used_abilities: self.used_abilities.clone(),
             entered_this_turn: self.entered_this_turn,

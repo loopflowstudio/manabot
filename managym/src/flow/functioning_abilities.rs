@@ -157,10 +157,10 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
         | StaticAbility::ReuseExhaustOnceEachTurn
+        | StaticAbility::ExtraPowerUpActivation
         | StaticAbility::CombatRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
-        | StaticAbility::EntersTapped { .. }
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::TriggeredGrant(_)
@@ -199,6 +199,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Trains { .. }
         | TriggerCondition::NoCounters { .. }
         | TriggerCondition::State(_)
+        | TriggerCondition::ChosenPlayerLoses
         | TriggerCondition::Expend(_)
         | TriggerCondition::SpellTargetsOnlyThis { .. }
         | TriggerCondition::EntersTheBattlefield { .. }
@@ -251,34 +252,39 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         ReplacementEffect::DrawInstead { .. } => FunctionZones::Default,
         ReplacementEffect::EntersPrepared
         | ReplacementEffect::AsEntersChoose { .. }
-        | ReplacementEffect::EntersTapped
+        | ReplacementEffect::EntersTapped {
+            on: EntryScope::This,
+        }
         | ReplacementEffect::EntersTappedUnless(_)
         | ReplacementEffect::EntersWithCounters {
             on: EntryScope::This,
             ..
         }
         | ReplacementEffect::EntersAsCopy {
-            on: EntryCopyScope::This { .. },
+            on: EntryCopyScope::This(_),
             ..
         } => FunctionZones::EnteringBattlefield,
         ReplacementEffect::ExileIfWouldDie { .. }
         | ReplacementEffect::GraveyardInstead {
-            what:
-                GraveyardMover::ThisPermanent | GraveyardMover::Matching(_) | GraveyardMover::OwnedBy(_),
+            what: GraveyardMover::ThisPermanent | GraveyardMover::Matching { .. },
             ..
         }
+        | ReplacementEffect::EntersTapped {
+            on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
+        }
         | ReplacementEffect::EntersWithCounters {
-            on: EntryScope::OtherYouControl(_),
+            on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
             ..
         }
         | ReplacementEffect::EntersAsCopy {
-            on: EntryCopyScope::OtherYouControl(_),
+            on: EntryCopyScope::Matching { .. },
             ..
         }
         | ReplacementEffect::ModifyLifeGain { .. }
         | ReplacementEffect::PreventCombatDamage
         | ReplacementEffect::ModifyDamage { .. }
         | ReplacementEffect::UnspentManaBecomesRed
+        | ReplacementEffect::AsTransforms(_)
         | ReplacementEffect::ModifyCounters { .. }
         | ReplacementEffect::ReplaceTokenCreation { .. }
         | ReplacementEffect::MultiplyTokens { .. } => FunctionZones::Default,
@@ -568,13 +574,7 @@ mod tests {
 
     fn phase_out(game: &mut Game, permanent: PermanentId) {
         let affected = game.affected_permanent(permanent).unwrap();
-        game.apply_continuous(
-            None,
-            PlayerId(0),
-            [affected],
-            Modification::PhasedOut,
-            EffectDuration::EndOfTurn,
-        );
+        game.phase_out(None, PlayerId(0), [affected]);
     }
 
     fn install_test_abilities(
@@ -584,7 +584,7 @@ mod tests {
         block_life_gain: bool,
     ) {
         let mut statics = vec![StaticAbility::continuous(
-            StaticScope::YouControl(CardPredicate::creature()),
+            StaticScope::you_control(CardPredicate::creature()),
             None,
             vec![Modification::ModifyPt {
                 power: EffectValue::Fixed(pt_bonus),

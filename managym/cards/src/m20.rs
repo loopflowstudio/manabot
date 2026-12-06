@@ -1,9 +1,8 @@
 //! Core Set 2020.
 use managym_state::ability::{
-    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
-    PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier,
-    TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
-    Whose,
+    Ability, Actor, Condition, Effect, EffectValue, ObjectClause, ObjectSelector, PaymentCost, Per,
+    PlayerQuantity, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier, TargetRelation,
+    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep, Whose,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -90,13 +89,13 @@ fn agent_of_treachery() -> CardDefinition {
                 },
                 Ability::Triggered {
                     intervening_if: Some(Condition::at_least(
-                        ObjectSelector::each(
-                            Scope::Permanents(Whose {
+                        ObjectSelector::each(ObjectClause {
+                            whose: Whose {
                                 controlled_by: Actor::You,
                                 owned_by: Actor::Opponent,
-                            }),
-                            CardPredicate::default(),
-                        )
+                            },
+                            ..ObjectClause::permanent(CardPredicate::default())
+                        })
                         .count(),
                         3,
                     )),
@@ -271,7 +270,7 @@ fn empyrean_eagle() -> CardDefinition {
         scryfall_id: "ac555709-c7cc-4c64-8a6f-8fe2bc149fcd",
         printed: PrintedCharacteristics {
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate {
+                StaticScope::other_you_control(CardPredicate {
                     keyword: Some(Keyword::Flying),
                     ..CardPredicate::creature()
                 }),

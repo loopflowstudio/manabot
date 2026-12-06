@@ -3,9 +3,7 @@
 use super::*;
 use crate::agent::ability_description::cost_description;
 use crate::experience::{PooledManaView, SubjectRef};
-use crate::flow::game::CastChoices;
-use crate::flow::payment::AnnouncedSpell;
-use crate::flow::payment::CostComponent;
+use crate::flow::{game::CastChoices, payment::CostComponent};
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -110,24 +108,6 @@ impl PaymentPreview {
 }
 
 impl Game {
-    /// What casting `object` with `cast` would owe.
-    fn spell_owed(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: CastChoices,
-    ) -> Vec<CostComponent> {
-        let operation: Operation = Operation::Spell(AnnouncedSpell {
-            object,
-            cast,
-            chosen_modes: Vec::new(),
-            targets: Vec::new(),
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
-        });
-        self.cost_components(player, &operation)
-    }
-
     /// Query one legal action at its exact semantic authority address.
     pub fn payment_preview(
         &self,
@@ -222,7 +202,7 @@ impl Game {
                     cast
                 };
                 let mut cast = cast;
-                while self.hybrid_options(*object, cast).is_some() {
+                while self.hybrid_options(player, *object, cast).is_some() {
                     let mode = match self.payable_hybrid_options(player, *object, cast) {
                         [false, true] => 1,
                         [true, false] => 0,
@@ -233,9 +213,11 @@ impl Game {
                             ))
                         }
                     };
-                    cast = self.cast_with_hybrid_side(*object, cast, mode).unwrap();
+                    cast = self
+                        .cast_with_hybrid_side(player, *object, cast, mode)
+                        .unwrap();
                 }
-                let owed = self.spell_owed(player, *object, cast);
+                let owed = self.spell_cost_components(player, *object, cast, &[]);
                 if will_owe_a_choice(&owed) {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
@@ -251,7 +233,8 @@ impl Game {
             Action::ChooseTarget { target, .. } => match &self.pending_choice {
                 Some(PendingChoice::ChooseTargets { targeting, .. }) => {
                     let card = targeting.cast.spell(&self.state[targeting.object]);
-                    let owed = self.spell_owed(player, targeting.object, targeting.cast);
+                    let owed =
+                        self.spell_cost_components(player, targeting.object, targeting.cast, &[]);
                     if will_owe_a_choice(&owed) {
                         return Ok(PaymentPreview::needs_additional_cost());
                     }
@@ -298,7 +281,7 @@ impl Game {
                     if let Operation::Activation { targets, .. } = &mut operation {
                         targets.extend(targeting.targets.chosen.iter().copied().chain([*target]));
                     }
-                    let owed = self.cost_components(player, &operation);
+                    let owed = self.cost_components(player, &operation)?;
                     if will_owe_a_choice(&owed) {
                         return Ok(PaymentPreview::needs_additional_cost());
                     }
@@ -383,7 +366,7 @@ impl Game {
                 let source = ActivationSource::Permanent(*permanent);
                 let operation =
                     Operation::activation(source, *ability_index, Box::new(ability.clone()), 0);
-                let owed = self.cost_components(player, &operation);
+                let owed = self.cost_components(player, &operation)?;
                 if ability.mana_cost.x > 0 || will_owe_a_choice(&owed) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
@@ -486,7 +469,7 @@ impl Game {
         };
         let label = self.observed_object_name(object);
         let before = self.pooled_mana(player);
-        if self.produce_tap(player, tap, None).is_some() {
+        if self.produce_tap(player, tap).is_some() {
             return None;
         }
         let after = self.pooled_mana(player);
@@ -594,6 +577,91 @@ mod tests {
         assert_eq!(
             result.pool_after_production.unwrap().amounts,
             PreviewPool::from(&game.pooled_mana(PlayerId(0))).amounts
+        );
+    }
+
+    #[test]
+    fn payment_preview_executes_the_matched_modal_tap_and_uses_the_pool_first() {
+        use crate::flow::mana::tests::SEARCHED;
+
+        let payer = PlayerId(0);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new(
+                    "payer",
+                    BTreeMap::from([
+                        ("Forest".into(), 24),
+                        ("Kyoshi Village".into(), 8),
+                        ("Kyoshi Warriors".into(), 8),
+                    ]),
+                ),
+                PlayerConfig::new("other", BTreeMap::from([("Plains".into(), 40)])),
+            ],
+            165,
+            true,
+        );
+        game.keep_opening_hands();
+        game.scenario_force_card_in_hand(payer, "Kyoshi Warriors")
+            .unwrap();
+        let forest = game
+            .scenario_force_battlefield(payer, "Forest", true)
+            .unwrap();
+        let village = game
+            .scenario_force_battlefield(payer, "Kyoshi Village", true)
+            .unwrap();
+        let village_object = game
+            .object_event_ref(game.permanent_object(village).unwrap())
+            .unwrap();
+        let restricted = Mana::restricted_to(
+            crate::state::mana::ManaRestriction::spell(["Lesson"]),
+            [1, 0, 0, 0, 0, 0],
+        );
+        game.state
+            .mana_pool_mut(payer)
+            .add(&Mana::parse("RRR"), None);
+        game.state.mana_pool_mut(payer).add(&restricted, None);
+        game.scenario_refresh_priority().unwrap();
+
+        let index = game.action_space().unwrap().actions.iter().position(|action| {
+            matches!(action, Action::CastSpell { object, .. } if game.state[*object].name == "Kyoshi Warriors")
+        }).unwrap();
+        let before = witness(&game);
+        SEARCHED.set(0);
+        let proposal = preview(&game, index);
+        let preview_searches = SEARCHED.replace(0);
+        assert_eq!(witness(&game), before);
+        assert_eq!(proposal.state, PaymentPreviewState::Exact);
+        assert_eq!(proposal.sources.len(), 1);
+        assert_eq!(
+            proposal.sources[0].source,
+            SubjectRef::Object {
+                id: village_object.into()
+            }
+        );
+        assert_eq!(
+            proposal.pool_after_production.unwrap().amounts,
+            [2, 0, 0, 3, 0, 0]
+        );
+        assert_eq!(
+            proposal.pool_after_spending.unwrap().amounts,
+            [1, 0, 0, 0, 0, 0]
+        );
+
+        let cast = game.action_space().unwrap().actions[index].clone();
+        game.execute_action(&cast).unwrap();
+        assert!(game.state.permanents[village].as_ref().unwrap().tapped);
+        assert!(!game.state.permanents[forest].as_ref().unwrap().tapped);
+        assert_eq!(game.pooled_mana(payer), restricted);
+        let Some(crate::state::stack_object::StackObject::Spell(spell)) =
+            game.state.stack_objects.last()
+        else {
+            panic!("expected the paid spell on the stack");
+        };
+        assert_eq!(spell.spent.amounts(), [1, 0, 0, 3, 0, 0]);
+        assert_eq!(
+            (preview_searches, SEARCHED.get()),
+            (0, 0),
+            "fallback searches in preview and execution"
         );
     }
 

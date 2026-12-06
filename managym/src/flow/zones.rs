@@ -5,6 +5,7 @@ use std::{collections::VecDeque, sync::Arc};
 
 use crate::state::permission::{PlayDuration, PlayFace, PlayKeyword, PlayTerms};
 use crate::{
+    agent::action::AgentError,
     cards::content_pack::default_content_pack,
     experience::PresentationRule,
     flow::{
@@ -21,13 +22,17 @@ use crate::{
     },
     state::{
         ability::{DayNight, LibraryEnd},
-        card::{CardDefId, Keyword, PrintedCharacteristics, StaticAbility},
+        card::{
+            CardDefId, Keyword, PrintedCharacteristics, ReplacementEffect, StaticAbility,
+            TransformAction,
+        },
         effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
             CardId, Object, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
             TransformingFaces,
         },
         permanent::CounterKind,
+        permanent::EntryChoice,
         permanent::{Permanent, SpellEntry},
         predicate::CardPredicate,
         stack_object::{CopiableSpell, SpellLki, SpellOnStack, StackObject},
@@ -579,6 +584,7 @@ impl Game {
         self.emit(GameEvent::PermanentTapped {
             permanent: permanent_id,
             for_mana,
+            toward: None,
         });
         true
     }
@@ -939,11 +945,6 @@ impl Game {
         let cast_from = self
             .cast_origin_zone(object, cast)
             .expect("cast source zone");
-        let prepared_source = cast
-            .origin
-            .is_none()
-            .then(|| self.preparation_source(object))
-            .flatten();
         // CR 400.7g, h: the spell is the object the card became on the stack.
         let object = self.move_object_with_entry(
             object,
@@ -954,9 +955,6 @@ impl Game {
                 ..Default::default()
             },
         );
-        if let Some(source) = prepared_source {
-            self.unprepare(source);
-        }
         let id = self.state.id_gen_mut().next_id();
         let source_definition_id = self.state[object].definition_id;
         self.push_to_stack(StackObject::Spell(SpellOnStack {
@@ -1436,9 +1434,25 @@ impl Game {
             entry.show_battlefield_face(&mut self.state[object_id]);
             let prepared = entry.prepared;
             let entry_modifications = entry.entry_modifications.take();
+            // CR 400.7a: keywords an effect gave a permanent spell stay on
+            // the permanent it becomes.
+            let carried: Vec<ContinuousEffect> = if old_zone == Some(ZoneType::Stack) {
+                self.state
+                    .effects
+                    .on(prior_object)
+                    .filter(|record| matches!(record.modification, Modification::AddKeywords(_)))
+                    .map(|record| ContinuousEffect {
+                        affected: Affected::Object(object_id),
+                        ..record.clone()
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
             entry.spell = entry.spell.or_else(|| cast.map(std::sync::Arc::new));
             let permanent_id =
                 self.install_permanent(object_id, holder, entry, self.state.turn.turn_number, true);
+            self.push_effects(carried);
             let printed_land = self.state[object_id].types.is_land();
             let is_land = entry_modifications
                 .as_ref()
@@ -1603,7 +1617,80 @@ impl Game {
         }
         self.refresh_control();
         for &(permanent, _) in transforms {
+            self.perform_transform_actions(permanent);
             self.emit(GameEvent::PermanentTransformed { permanent });
+        }
+    }
+
+    /// The "as this transforms" replacements of the face now showing, unless
+    /// the permanent has lost its abilities (CR 614.12).
+    fn perform_transform_actions(&mut self, id: PermanentId) {
+        let Some(permanent) = self.state.permanents[id].as_ref() else {
+            return;
+        };
+        let (object, controller) = (permanent.object, permanent.controller);
+        let actions: Vec<TransformAction> = self
+            .copiable_printed(object)
+            .replacement_effects
+            .iter()
+            .filter_map(|effect| match effect {
+                ReplacementEffect::AsTransforms(action) => Some(action.clone()),
+                _ => None,
+            })
+            .collect();
+        if actions.is_empty() || self.with_layer_board(|board| board.view(id).abilities_lost) {
+            return;
+        }
+        for action in actions {
+            match action {
+                TransformAction::CreateEmblem { emblem } => {
+                    self.create_emblem(&emblem, controller);
+                }
+                TransformAction::ChooseOpponent => {
+                    let opponent = EntryChoice::Opponent(self.next_player(controller));
+                    if let Some(permanent) = self.state.permanents[id].as_mut() {
+                        permanent.chosen = Some(Arc::new(opponent));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Add `objects` to the creatures `id` chose. A permanent already holding
+    /// another kind of answer keeps it.
+    pub(crate) fn record_chosen_objects(&mut self, id: PermanentId, objects: Vec<ObjectId>) {
+        let Some(permanent) = self.state.permanents[id].as_ref() else {
+            return;
+        };
+        let mut chosen = match permanent.chosen.as_deref() {
+            None => Vec::new(),
+            Some(EntryChoice::Objects(chosen)) => chosen.clone(),
+            Some(_) => return,
+        };
+        let before = chosen.len();
+        for object in objects {
+            if !chosen.contains(&object) {
+                chosen.push(object);
+            }
+        }
+        if chosen.len() > before {
+            if let Some(permanent) = self.state.permanents[id].as_mut() {
+                permanent.chosen = Some(Arc::new(EntryChoice::Objects(chosen)));
+            }
+        }
+    }
+
+    /// The appearances the permanent `source` recorded as its chosen
+    /// creatures, while it remains on the battlefield.
+    pub(crate) fn chosen_objects(&self, source: ObjectId) -> &[ObjectId] {
+        match self
+            .state
+            .permanent_of(source)
+            .and_then(|id| self.state.permanents[id].as_ref())
+            .and_then(|permanent| permanent.chosen.as_deref())
+        {
+            Some(EntryChoice::Objects(chosen)) => chosen,
+            _ => &[],
         }
     }
 
@@ -1852,13 +1939,88 @@ impl Game {
         })
     }
 
-    pub(crate) fn spell_on_stack_mut(&mut self, object: ObjectId) -> Option<&mut SpellOnStack> {
-        self.state
-            .stack_objects_mut()
-            .iter_mut()
-            .find_map(|item| match item {
-                StackObject::Spell(spell) if spell.object == object => Some(spell),
-                _ => None,
-            })
+    /// A live spell announcement always names the stack appearance.
+    pub(crate) fn announced_spell(&self, object: ObjectId) -> Result<&SpellOnStack, AgentError> {
+        self.spell_on_stack(object)
+            .ok_or_else(|| missing_announced_spell(object))
+    }
+
+    pub(super) fn announced_spell_mut(
+        &mut self,
+        object: ObjectId,
+    ) -> Result<&mut SpellOnStack, AgentError> {
+        let Some(index) =
+            self.state.stack_objects.iter().position(
+                |item| matches!(item, StackObject::Spell(spell) if spell.object == object),
+            )
+        else {
+            return Err(missing_announced_spell(object));
+        };
+        let StackObject::Spell(spell) = &mut self.state.stack_objects_mut()[index] else {
+            unreachable!("checked spell index");
+        };
+        Ok(spell)
+    }
+}
+
+fn missing_announced_spell(object: ObjectId) -> AgentError {
+    AgentError(format!("announced spell {object:?} is not on the stack"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::*;
+    use crate::{
+        agent::observation::Observation,
+        flow::{
+            game::PendingChoice,
+            payment::{CostComponent, Operation, Payment},
+        },
+        state::{mana::ManaCost, player::PlayerConfig, zone::ZoneType},
+    };
+
+    #[test]
+    fn missing_announced_spell_returns_agent_error() {
+        let deck = BTreeMap::from([("Mountain".to_string(), 40)]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck),
+            ],
+            1,
+            false,
+        );
+        let player = PlayerId(0);
+        let hand_object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let expected = format!("announced spell {hand_object:?} is not on the stack");
+
+        let read_err = game.announced_spell(hand_object).unwrap_err();
+        assert_eq!(read_err.0, expected);
+
+        let writes_before = game.state.writes();
+        let write_err = game.announced_spell_mut(hand_object).unwrap_err();
+        assert_eq!(write_err.0, expected);
+        assert_eq!(game.state.writes(), writes_before);
+
+        let operation = Operation::Spell {
+            object: hand_object,
+            cast: CastChoices::default(),
+        };
+        let cost_err = game.cost_components(player, &operation).unwrap_err();
+        assert_eq!(cost_err.0, expected);
+
+        game.pending_choice = Some(PendingChoice::Pay {
+            player,
+            payment: Box::new(Payment {
+                operation,
+                owed: vec![CostComponent::mana(ManaCost::default())],
+                receipt: Default::default(),
+                stage: Default::default(),
+            }),
+        });
+        let obs_err = Observation::try_new(&game, &[]).unwrap_err();
+        assert_eq!(obs_err.0, expected);
     }
 }

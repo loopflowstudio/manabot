@@ -14,9 +14,9 @@ use crate::{
     },
     state::{
         ability::{
-            Ability, AbilityOrigin, Aggregate, Condition, Effect, EffectValue, EffectiveTrigger,
-            Except, GrantKey, ObjectProperty, ObjectSelector, PlayerQuantity, PlayerSelector,
-            PropertyValue, Scope, ValueNeeds,
+            Ability, AbilityOrigin, Actor, Aggregate, BoundController, Condition, Effect,
+            EffectValue, EffectiveTrigger, Except, GrantKey, ObjectProperty, ObjectSelector,
+            PlayerQuantity, PlayerSelector, PropertyValue, ValueNeeds, Whose,
         },
         card::{
             AbilityGrant, ActivatedAbilityDefinition, ActivationZone, AttachedGrant, CardType,
@@ -804,7 +804,8 @@ impl ReadSet {
             Some(SourceRelation::ChosenColor) => COLORS,
             Some(SourceRelation::SharesCardTypeWithExiledWithSource) => CARD_TYPES,
             // Mana value is not a layered field; `reads_mana_value` covers it.
-            Some(SourceRelation::ChosenParity) | None => 0,
+            Some(SourceRelation::ChosenParity | SourceRelation::ManaValueAtMostSourcePower)
+            | None => 0,
             Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
         };
         if p.named.is_some() {
@@ -887,19 +888,6 @@ impl ReadSet {
             ObjectSelector::Zone(zone) | ObjectSelector::TargetPlayersZone { zone, .. } => {
                 self.zone(*zone)
             }
-            ObjectSelector::ZoneMatching {
-                zone,
-                predicate,
-                except,
-                ..
-            } => {
-                let changes_on_delve = self.zone(*zone);
-                self.selector_predicate(predicate, changes_on_delve);
-                if let Some(Except::Matching { predicate, .. }) = except {
-                    self.selector_predicate(predicate, changes_on_delve);
-                }
-                changes_on_delve
-            }
             ObjectSelector::ExiledWithSource => {
                 self.zone(ZoneType::Exile);
                 false
@@ -913,26 +901,37 @@ impl ReadSet {
                 false
             }
             ObjectSelector::Each {
-                of,
-                predicate,
+                clause,
+                controller,
                 except,
                 exact_mana_value,
                 max_mana_value,
-                ..
             } => {
-                if !matches!(of, Scope::Permanents(whose) if whose.controlled_by.is_any())
-                    || matches!(except, Some(Except::Matching { whose, .. }) if !whose.controlled_by.is_any())
-                {
-                    self.fields |= CONTROL;
+                let mut changes_on_delve = false;
+                for branch in clause.branches_in(ZoneType::Battlefield) {
+                    if controller.is_some() || !branch.whose.controlled_by.is_any() {
+                        self.fields |= CONTROL;
+                    }
+                    self.predicate(&branch.predicate);
                 }
-                self.predicate(predicate);
-                if let Some(Except::Matching { predicate, .. }) = except {
+                if controller.is_none() {
+                    for zone in [ZoneType::Graveyard, ZoneType::Exile] {
+                        for branch in clause.branches_in(zone) {
+                            changes_on_delve |= self.zone(zone);
+                            self.selector_predicate(&branch.predicate, true);
+                        }
+                    }
+                }
+                if let Some(Except::Matching { whose, predicate }) = except {
+                    if !whose.controlled_by.is_any() {
+                        self.fields |= CONTROL;
+                    }
                     self.predicate(predicate);
                 }
                 for bound in [exact_mana_value, max_mana_value].into_iter().flatten() {
                     self.value(bound);
                 }
-                false
+                changes_on_delve
             }
             _ => false,
         }
@@ -981,6 +980,9 @@ impl ReadSet {
             }
             EffectValue::GraveyardsAtLeast { .. } => {
                 self.zone(ZoneType::Graveyard);
+            }
+            EffectValue::Devotion { .. } => {
+                self.zone(ZoneType::Battlefield);
             }
             EffectValue::Player {
                 quantity: PlayerQuantity::CardsInHand,
@@ -1069,13 +1071,8 @@ impl ReadSet {
             self.condition(condition);
         }
         match scope {
-            StaticScope::All(p)
-            | StaticScope::Other(p)
-            | StaticScope::OtherYouControl(p)
-            | StaticScope::YouControl(p)
-            | StaticScope::OpponentsControl(p)
-            | StaticScope::AttackingYou(p)
-            | StaticScope::SpellsYouControl(p) => self.predicate(p),
+            StaticScope::Matching { predicate, .. } => self.predicate(predicate),
+            StaticScope::AttackingYou(p) | StaticScope::SpellsYouControl(p) => self.predicate(p),
             StaticScope::This | StaticScope::Attached | StaticScope::AttackingEnchantedPlayer => {}
         }
     }
@@ -1219,12 +1216,6 @@ impl SourcePlan {
     /// Type counts and fixed bonuses can survive a hand change. An unclassified
     /// expression can read a hand indirectly, e.g. through a graveyard Maro.
     fn independent_of_hand(&self) -> bool {
-        fn subtype_only(predicate: &CardPredicate) -> bool {
-            predicate
-                .subtype
-                .as_ref()
-                .is_some_and(|subtype| *predicate == CardPredicate::subtype(subtype))
-        }
         let [(_, Operation::Modify(modification))] = self.parts.as_slice() else {
             return false;
         };
@@ -1241,11 +1232,7 @@ impl SourcePlan {
         }
         let scope = match &self.scope {
             StaticScope::This | StaticScope::Attached => true,
-            StaticScope::Other(p)
-            | StaticScope::OtherYouControl(p)
-            | StaticScope::All(p)
-            | StaticScope::YouControl(p)
-            | StaticScope::OpponentsControl(p) => subtype_only(p),
+            StaticScope::Matching { predicate, .. } => predicate.sole_subtype().is_some(),
             _ => false,
         };
         scope
@@ -1254,9 +1241,8 @@ impl SourcePlan {
                 Some(Condition::Compare { left, right, .. }) => {
                     matches!(right.as_ref(), EffectValue::Fixed(_))
                         && matches!(left.as_ref(), EffectValue::Objects { of, in_zone: None }
-                            if matches!(of.as_ref(), ObjectSelector::ZoneMatching {
-                                zone: ZoneType::Graveyard, predicate, except: None, ..
-                            } if subtype_only(predicate)))
+                            if of.as_each_zone_card(ZoneType::Graveyard)
+                                .is_some_and(|(_, predicate)| predicate.sole_subtype().is_some()))
                 }
                 _ => false,
             }
@@ -1267,17 +1253,11 @@ fn counts_by_card_type(value: &EffectValue) -> bool {
     let EffectValue::Objects { of, in_zone: None } = value else {
         return false;
     };
-    let predicate = if let ObjectSelector::ZoneMatching {
-        zone: ZoneType::Graveyard,
-        predicate,
-        except: None,
-        owner: _,
-    } = of.as_ref()
-    {
-        predicate
-    } else if let Some(predicate) = of.as_each_you_control() {
-        predicate
-    } else {
+    let Some(predicate) = of
+        .as_each_zone_card(ZoneType::Graveyard)
+        .map(|(_, predicate)| predicate)
+        .or_else(|| of.as_each_you_control())
+    else {
         return false;
     };
     // Compare the whole predicate so a new field cannot silently qualify.
@@ -1623,8 +1603,10 @@ impl CreatureInstructions {
             return None;
         };
         match (&plan.scope, modification) {
-            (StaticScope::YouControl(p), Modification::AddKeywords(_))
-                if *p == CardPredicate::creature() =>
+            (scope, Modification::AddKeywords(_))
+                if scope
+                    .inclusive_predicate(Whose::controlled_by(Actor::You))
+                    .is_some_and(|p| *p == CardPredicate::creature()) =>
             {
                 Some(Self::ControlledKeywordGrant)
             }
@@ -2554,52 +2536,78 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     .for_each(|id| visit(eval.input.permanent(id).object, Some(id)));
             }
             ObjectSelector::Each {
-                of,
-                predicate,
+                clause,
+                controller: bound,
                 except,
                 exact_mana_value,
                 max_mana_value,
             } => {
-                if !matches!(of, Scope::Permanents(_) | Scope::ChosenPlayerControls)
-                    || !matches!(except, None | Some(Except::This | Except::Matching { .. }))
-                {
+                debug_assert!(clause.only_batch_zones());
+                let chosen = match bound {
+                    None => None,
+                    Some(BoundController::ChosenPlayer) => {
+                        let chosen = self
+                            .source
+                            .and_then(|source| source.permanent)
+                            .and_then(|id| eval.input.permanent(id).chosen_opponent());
+                        let Some(chosen) = chosen else {
+                            return Some(());
+                        };
+                        Some(chosen)
+                    }
+                    _ => return None,
+                };
+                if !matches!(except, None | Some(Except::This | Except::Matching { .. })) {
                     return None;
                 }
                 let exact = exact_mana_value.as_ref().map(|n| evaluate_value(self, n));
                 let max = max_mana_value.as_ref().map(|n| evaluate_value(self, n));
-                let chosen = self
-                    .source
-                    .and_then(|source| source.permanent)
-                    .and_then(
-                        |source| match eval.input.permanent(source).chosen.as_deref() {
-                            Some(EntryChoice::Opponent(player)) => Some(*player),
-                            _ => None,
-                        },
-                    );
-                for &id in eval.live {
-                    let player = eval.controller(id);
-                    let object = eval.input.permanent(id).object;
-                    let in_scope = match of {
-                        Scope::Permanents(whose) => {
-                            whose.matches(controller, player, || Some(eval.input.record(id).owner))
+                let is_source =
+                    |object| source == Some(object) && matches!(except, Some(Except::This));
+                if clause.accepts_zone(ZoneType::Battlefield) {
+                    for &id in eval.live {
+                        if !eval.input.phased_in(id) {
+                            continue;
                         }
-                        Scope::ChosenPlayerControls => chosen == Some(player),
-                        _ => unreachable!(),
-                    };
-                    if in_scope
-                        && eval.input.phased_in(id)
-                        && !(source == Some(object) && matches!(except, Some(Except::This)))
-                        && !matches!(
-                            except,
-                            Some(Except::Matching { whose, predicate: excluded })
-                                if whose.matches(controller, player, || Some(eval.input.record(id).owner))
-                                    && eval.matches(id, excluded, self.source)
-                        )
-                        && eval.matches(id, predicate, self.source)
-                        && exact.is_none_or(|n| eval.input.mana_value(id) == n)
-                        && max.is_none_or(|n| eval.input.mana_value(id) <= n)
-                    {
-                        visit(object, Some(id));
+                        let player = eval.controller(id);
+                        if chosen.is_some_and(|chosen| chosen != player) {
+                            continue;
+                        }
+                        let object = eval.input.permanent(id).object;
+                        let owner = eval.input.record(id).owner;
+                        if !is_source(object)
+                            && !matches!(except, Some(Except::Matching { whose, predicate: excluded })
+                                if whose.matches(controller, player, || Some(owner))
+                                    && eval.matches(id, excluded, self.source))
+                            && clause
+                                .permanent_predicates(controller, player, owner)
+                                .any(|predicate| eval.matches(id, predicate, self.source))
+                            && super::value::matches_mana_value(exact, max, || {
+                                eval.input.mana_value(id)
+                            })
+                        {
+                            visit(object, Some(id));
+                        }
+                    }
+                }
+                if bound.is_none() {
+                    for (zone, owner) in clause.public_zone_seats(controller) {
+                        for card in game.state.zone_cards(zone, owner) {
+                            if eval.input.departed_zone(zone, card) {
+                                continue;
+                            }
+                            let object = game.state.object_of(card);
+                            if !is_source(object)
+                                && clause
+                                    .zone_predicates(zone, controller, owner)
+                                    .any(|predicate| self.card_matcher(predicate)(object))
+                                && super::value::matches_mana_value(exact, max, || {
+                                    i32::from(game.object_mana_value(object))
+                                })
+                            {
+                                visit(object, None);
+                            }
+                        }
                     }
                 }
             }
@@ -2609,34 +2617,6 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     .filter(|&card| !eval.input.departed_zone(*zone, card))
                     .map(|card| game.state.object_of(card))
                     .for_each(|object| visit(object, None));
-            }
-            ObjectSelector::ZoneMatching {
-                zone,
-                owner,
-                predicate,
-                except,
-            } => {
-                debug_assert!(matches!(zone, ZoneType::Graveyard | ZoneType::Exile));
-                if !matches!(except, None | Some(Except::This)) {
-                    return None;
-                }
-                let matches = self.card_matcher(predicate);
-                for seat in [PlayerId(0), PlayerId(1)] {
-                    if !owner.includes(controller, seat) {
-                        continue;
-                    }
-                    for card in game.state.zone_cards(*zone, seat) {
-                        if eval.input.departed_zone(*zone, card) {
-                            continue;
-                        }
-                        let object = game.state.object_of(card);
-                        if !(source == Some(object) && matches!(except, Some(Except::This)))
-                            && matches(object)
-                        {
-                            visit(object, None);
-                        }
-                    }
-                }
             }
             _ => return None,
         }
@@ -3115,7 +3095,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 return start..out.len();
             }
         }
-        let (predicate, only_other, controlled) = match &plan.scope {
+        let (predicate, another, whose): (&CardPredicate, bool, Whose) = match &plan.scope {
             StaticScope::This => {
                 if let Some(id) = source.permanent.filter(|&id| self.get(id).is_some()) {
                     let controller = self.controller(id);
@@ -3151,13 +3131,12 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 return start..out.len();
             }
             StaticScope::SpellsYouControl(_) => return start..start,
-            StaticScope::OtherYouControl(p) => (p, true, Some(true)),
-            StaticScope::YouControl(p) => (p, false, Some(true)),
-            StaticScope::OpponentsControl(p) | StaticScope::AttackingYou(p) => {
-                (p, false, Some(false))
-            }
-            StaticScope::Other(p) => (p, true, None),
-            StaticScope::All(p) => (p, false, None),
+            StaticScope::Matching {
+                whose,
+                predicate,
+                another,
+            } => (predicate, *another, *whose),
+            StaticScope::AttackingYou(p) => (p, false, Whose::controlled_by(Actor::Opponent)),
         };
         let controller = self.controller_of(source);
         let shared = batch.and_then(|batch| {
@@ -3191,8 +3170,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         let pred_source = self.predicate_source(predicate, Some(source));
         let reads_abilities = predicate.reads_abilities();
         for &id in self.targets {
-            if (!only_other || Some(id) != source.permanent)
-                && controlled.is_none_or(|own| own == (self.controller(id) == controller))
+            if (!another || Some(id) != source.permanent)
+                && (whose.is_any()
+                    || whose.matches(controller, self.controller(id), || {
+                        Some(self.input.record(id).owner)
+                    }))
                 && attacking_you
                     .as_ref()
                     .is_none_or(|attackers| attackers[id.0])
@@ -3370,6 +3352,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 exiled_name: None,
                 exiled_card_types: None,
                 legendary_name_you_control: None,
+                power: None,
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));
@@ -4076,7 +4059,7 @@ fn build_source_plan(
             add(Layer::Ability, Modification::AddKeywords(g.keywords));
         }
         StaticAbility::SetsLandType(set) => {
-            plan.scope = StaticScope::All(set.predicate.clone());
+            plan.scope = StaticScope::all(set.predicate.clone());
             plan.condition = Some(set.condition.clone());
             plan.parts
                 .push((Layer::Type, Operation::LandType(set.subtype.clone())));
@@ -4127,7 +4110,7 @@ fn build_source_plan(
             ));
         }
         StaticAbility::GrantsAnyColorManaAbility(predicate) => {
-            plan.scope = StaticScope::YouControl(predicate.clone());
+            plan.scope = StaticScope::you_control(predicate.clone());
             add(
                 Layer::Ability,
                 Modification::GrantActivated(Box::new(tap_for_mana(Effect::any_color_mana()))),

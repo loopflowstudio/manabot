@@ -257,7 +257,7 @@ fn goblin_oriflamme() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate {
+                StaticScope::you_control(CardPredicate {
                     card_type: Some(CardType::Creature),
                     attacking: true,
                     ..Default::default()

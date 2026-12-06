@@ -160,7 +160,7 @@ diff. The common Rust routes appear below.
 | --- | --- |
 | Card source or behavior test | Its module in the owning Cargo test binary |
 | Card test root, set registration or bucket manifest | The owning binary |
-| Printing data (`reprints.tsv`, `boosters.tsv`) | Catalog tests |
+| Printing and collation data (`reprints.tsv`, `boosters.tsv`, `collation/*.json`) | Catalog tests |
 | Rules, game state, shared card or token code, test support | All card targets, plus representative Rust or Python checks where CI selects them |
 | Observation rows, encoding, history, effects or vocabulary | Native observation and card observability tests, named-layout and capacity checks. Effect projection and vocabulary also select Python effect-token and admission tests. |
 | Vector or snapshot handling | Vector slot-load or replay-divergence tests and the corresponding Python checks |
@@ -478,15 +478,32 @@ engine and a warm launch cannot expose serialized startup.
 ### Card-batch handoff checks
 
 Run these checks on the final card slice. Together they cover registered cards
-against the Scryfall fixture, printings and set tables, release-note mechanic
-rulings, native state edits, decision and field labels in LLM text, and policy
-input readings. Add new checks here when they enumerate a whole vocabulary.
+against the Scryfall fixture, printings and set tables, card-attached Oracle
+rulings, release-note mechanic rulings, native state edits, decision and field
+labels in LLM text, and policy input readings. Add new checks here when they
+enumerate a whole vocabulary.
+
+Rebuild and atomically install the native extension for the current catalog
+([extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)).
+When cards, meld results, or printed tokens were added, refresh printing
+metadata (`reprints.tsv`, `boosters.tsv`, and `oracle_ids.tsv`) and the
+printing-ID-keyed Scryfall snapshot (`managym/tests/fixtures/scryfall_cards.json`)
+before running the catalog, Scryfall, and rulings checks:
+
+```bash
+uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>
+uv run python scripts/refresh_card_fixture.py --bulk <default-cards.jsonl.gz>
+```
+
+(Omit `--bulk` on `refresh_card_fixture.py` to fetch live via batched Scryfall
+`/cards/collection`.)
 
 Run the Rust commands in `managym/` so Cargo picks up the workspace configuration.
 
 ```bash
 (cd managym && cargo test --test conformance_tests)
 (cd managym && cargo test -p managym-cards --test catalog scryfall::)
+(cd managym && cargo test --test rules_tests oracle_rulings)
 (cd managym && cargo test --test rules_tests mechanic_rulings -- --nocapture)
 (cd managym && cargo test -p managym-engine --lib state_edit)
 ```
@@ -494,21 +511,41 @@ Run the Rust commands in `managym/` so Cargo picks up the workspace configuratio
 **Mechanic closure.** A mechanic (and so a set) is closed only when every
 ruling in its Wizards release-notes section is `tested` or `out-of-scope` in
 `managym/tests/fixtures/mechanic_rulings.jsonl` (known rules bugs stay `tested`
-with `#[ignore = "MTG-<n>: …"]` and do not block playable cards). For a newly
+with `#[ignore = "<bug task ID>: …"]` and do not block playable cards). For a newly
 closing set, add its `(set, url, count)` row to `SETS` in
 `managym/tests/rules/mechanic_rulings_ledger.rs`. A PR that closes a mechanic
 or set pastes the guard's per-`(set, mechanic)` count table
 (`total / tested / ignored / needs / out-of-scope`) and lists any divergences
 fixed or filed. [Release-note mechanic rulings ledger](../managym/README.md#release-note-mechanic-rulings-ledger)
 
-Rebuild and atomically install the native extension to check the current
-catalog, then run the Python commands from the repository root.
-[Extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)
+**Limited collation closure.** A Limited set is closed only when its checked-in
+collation file (`managym/cards/src/collation/<set>.json`) is generated with
+`scripts/cards/refresh_collation.py`, `uv run python scripts/cards/coverage.py report --set <set> --close <set>`
+exits 0 with zero `missing_collation`, `collation_missing_cards`, and
+`collation_target_mismatch` (add `<set>` to `CLOSED_LIMITED_SETS` in
+`scripts/cards/coverage.py` and `CLOSED_COLLATIONS` in
+`managym/cards/tests/cards/scryfall.rs` on the closing PR; in-progress sets
+report collation status as informational only), and
+`uv run python scripts/cards/validate_collation.py --table` passes against
+17Lands unopened-pack data (paste the comparison table in the closing PR).
+[Booster collation](../managym/cards/tests/cards/README.md#booster-collation)
+
+Then run the Python checks from the repository root:
 
 ```bash
+uv run --extra dev pytest tests/infra/test_check_scryfall.py -q
+uv run --no-project python scripts/rulings_census.py --set <set>
 uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
 uv run --extra dev pytest tests/model/test_input_scales.py -q
 ```
+
+Include the census's tested, out-of-scope, blocked (`needs`), and ignored
+bug-witness counts (plus any divergences fixed or filed) in the PR
+description. When a set's census closes for its built cards, pin its ruling count in
+`CLOSED_SETS` in `managym/tests/rules/oracle_rulings_ledger.rs`. Update that
+count when adding cards to a closed set or when the scoped live census confirms
+a ruling change.
+[Oracle rulings ledger](../managym/README.md#oracle-rulings-ledger)
 
 When Python edit surfaces also changed, run:
 
@@ -611,6 +648,8 @@ neither skipped nor succeeded.
 | Change | Selected jobs |
 |---|---|
 | Native engine, `content/`, `conformance/`, shared Python/Cargo dependencies, CI selector or `ci.yml` | All |
+| `managym/tests/fixtures/scryfall_cards.json` | Rust, Python unit, semantic conformance |
+| `managym/tests/fixtures/scryfall_exceptions.json` | Python unit |
 | `managym/tests/` | Rust, semantic conformance |
 | `managym/.config/nextest.toml` | Rust |
 | `managym/examples/bench_footprint.rs` | Rust |
@@ -628,7 +667,7 @@ neither skipped nor succeeded.
 | `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, other `scripts/`, `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
 | `manabot/infra/`, `tests/infra/test_external_consumer.py` | Python unit, integration |
 | `scripts/verify_plan.py`, `scripts/card_tests.py`, `scripts/build_managym_extension.py` | Rust, Python unit |
-| `scripts/bench_card_rebuild.py` | Python unit |
+| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py` | Python unit |
 | `engine-budget.yml`, `managym/examples/curated/`, `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
 | `AGENTS.md`, `CLAUDE.md`, `*/AGENTS.md`, `*/CLAUDE.md`, `experiments/ledger.tsv`, `manabot/RESEARCH.md` | Python unit |
 | `website/`, `tests/infra/`, rules audit | Python unit |
@@ -787,21 +826,15 @@ After syncing a sibling Task, compare the candidate commit in
 integrated head to the PR and wait for its Engine Budget comparison before
 acting on a regression or moving the reference.
 
-**Current reference: smart automatic payments with manual source choices.**
-Commit `657deddd8f` is adopted from
-[PR #524 CI run 44140856590](https://github.com/loopflowstudio/manabot/actions/runs/44140856590)
-(2026-11-17 UTC, Intel Xeon Platinum 8573C). Smarter automatic source selection changes
-all three search digests and the step digest, with 124,687 decisions instead
-of 127,974 across 512 games. The rebuilt previous reference reproduces every
-committed digest. Every same-runner timing limit passes; the **10% tolerance**
-is unchanged. Changed gameplay means these figures compare different workloads,
-rather than isolating the cost of source selection.
-
-| Metric | Previous reference `d35d1a421d` | Adopted candidate |
-|---|---:|---:|
-| Worst search reply | 4.652 s | 4.757 s (+2.3%) |
-| Total search | 153.379 s | 164.071 s (+7.0%) |
-| Step throughput | 16,316.8/s | 16,214.1/s |
+**Current reference for deferred mana spending.** Commit `8337d4279d`
+keeps produced mana in the pool until the cost is paid and retains priority
+for the player who acted. The paired run against the priority-only reference
+changes all three Search-64 digests and records 115,326 steps instead of
+115,786 across 512 games. Worst reply is 2.038 → 2.040 s, total search time
+80.722 → 85.107 s, and throughput 27,715 → 26,434 steps/s. All three pass
+at the same 10% tolerance. The changed trajectories mean these timings do
+not isolate the cost of the matcher.
+[PR #824 CI run 47643278904](https://github.com/loopflowstudio/manabot/actions/runs/47643278904)
 
 **Previous reference: MTG-382 manual source choices.** Commit `d35d1a421d` is
 adopted from [PR #554 CI run 44134904565](https://github.com/loopflowstudio/manabot/actions/runs/44134904565)

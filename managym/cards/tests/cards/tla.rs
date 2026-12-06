@@ -121,6 +121,71 @@ fn aangs_iceberg_exiles_until_it_leaves_and_scries_only_if_sacrificed() {
         .is_empty());
 }
 
+/// Exiling a creature takes its Aura to the graveyard, and the creature comes
+/// back as a new, untapped object.
+#[test]
+fn aangs_iceberg_exiling_a_creature_sends_its_aura_to_the_graveyard() {
+    let mut s = five_color_unfunded_setup(&["Aang's Iceberg", "Watery Grasp", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let grasp = enchant(&mut s, "Watery Grasp", "U", ogre);
+    let grasp_card = card_of(&s, grasp);
+    let ogre_card = card_of(&s, ogre);
+    let other_card = card_of(&s, other);
+
+    s.set_player_mana_pool(0, "2W");
+    cast(&mut s, "Aang's Iceberg");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, grasp_card), Some(ZoneType::Graveyard));
+    let iceberg = s.battlefield_permanents_named(0, "Aang's Iceberg")[0];
+    s.set_player_mana_pool(0, "6");
+    activate(&mut s, iceberg, 0);
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let back = permanent_of(&s, ogre_card).expect("Ogre returns");
+    assert!(!permanent(&s, back).tapped, "a new object, untapped");
+    assert!(permanent_of(&s, other_card).is_some());
+    let _ = grasp;
+}
+
+/// An exiled Aura returns attached to a host its owner chooses, restricted by
+/// its enchant ability.
+#[test]
+fn aangs_iceberg_exiled_aura_returns_attached_to_a_chosen_host() {
+    let mut s = five_color_unfunded_setup(&["Aang's Iceberg", "Watery Grasp", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let grasp = enchant(&mut s, "Watery Grasp", "U", ogre);
+    let grasp_card = card_of(&s, grasp);
+    s.set_player_mana_pool(0, "2W");
+    cast(&mut s, "Aang's Iceberg");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(grasp)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, grasp_card), Some(ZoneType::Exile));
+    let iceberg = s.battlefield_permanents_named(0, "Aang's Iceberg")[0];
+    s.set_player_mana_pool(0, "6");
+    activate(&mut s, iceberg, 0);
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let back = permanent_of(&s, grasp_card).expect("Aura returns");
+    assert_eq!(
+        permanent(&s, back).attached_object(),
+        s.game().permanent_object(ogre)
+    );
+}
+
 /// Aang's Journey finds only a basic land, reveals it into hand and gains 2
 /// life; kicked, it also searches for a Shrine card (none in this library, so
 /// that search fails to find).
@@ -1794,7 +1859,7 @@ fn hama_exiles_a_milled_spell_and_casts_it_by_waterbending() {
         .collect();
     cast(&mut s, "Hama, the Bloodbender");
     for _ in 0..3 {
-        choose_mode(&mut s, 0); // {U} for {U/B}
+        spend_named(&mut s, |label| label.starts_with("Spend {U}"));
     }
     spend_colorless(&mut s);
     assert_eq!(top_spell(&s).spent.amounts(), [0, 3, 0, 0, 0, 2]);
@@ -2018,7 +2083,7 @@ fn hama_casts_an_opponents_artifact_under_your_control() {
         .collect();
     cast(&mut s, "Hama, the Bloodbender");
     for _ in 0..3 {
-        choose_mode(&mut s, 0); // {U} for {U/B}
+        spend_named(&mut s, |label| label.starts_with("Spend {U}"));
     }
     spend_colorless(&mut s);
     assert_eq!(top_spell(&s).spent.amounts(), [0, 3, 0, 0, 0, 2]);
@@ -2070,6 +2135,52 @@ fn hama_casts_an_opponents_artifact_under_your_control() {
             .any(|permanent| permanent.characteristics.name == "Prophetic Prism");
         assert_eq!(mine, viewer == PlayerId(0));
     }
+}
+
+/// Hama's exiled sorcery follows sorcery timing, is paid only by waterbending
+/// (mana alone never casts it), and a {X} spell has X = 0, so its waterbend
+/// cost is its mana value with X counted as 0.
+#[test]
+fn hama_exiled_sorcery_keeps_timing_pays_only_waterbend_and_has_x_zero() {
+    let mut s = five_color_setup(&["Hama, the Bloodbender", "Day of Black Sun", "Gray Ogre"]);
+    let day = library_card(&s, 1, "Day of Black Sun");
+    put_on_top(&mut s, day);
+    s.set_player_mana_pool(0, "UUUUU");
+    cast(&mut s, "Hama, the Bloodbender");
+    advance_targeting_opponent(&mut s, ActionSpaceKind::LookAndSelect);
+    let day = now(&s, day);
+    select_card(&mut s, day);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, day), Some(ZoneType::Exile));
+
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hama = permanent_named(&s, "Hama, the Bloodbender");
+    // Not at instant speed: combat is not a main phase.
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, day), "a sorcery waits for the main phase");
+    s.advance_to_step(StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, day), "Hama and an Ogre waterbend {{2}}");
+    cast_card(&mut s, day);
+    // No X to announce and no {B}{B}: the only payment is the waterbend {2}.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Waterbend);
+    for helper in [ogre, hama] {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == helper),
+        );
+    }
+    assert_eq!(top_spell(&s).spent.total(), 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, day), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Gray Ogre"),
+        [ogre],
+        "X = 0 destroys no creature of mana value 3"
+    );
 }
 
 /// Haru triggers for each other Ally entering, not for itself. Two earthbends
@@ -4140,7 +4251,7 @@ fn earth_kingdom_soldier_offers_zero_one_or_two_distinct_own_creatures() {
         let b = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let opponent = s.force_permanent_on_battlefield(1, "Gray Ogre");
         cast(&mut s, "Earth Kingdom Soldier");
-        choose_mode(&mut s, 0); // {G} for {G/W}
+        spend_named(&mut s, |label| label.starts_with("Spend {G}"));
         spend_colorless(&mut s);
         assert_eq!(top_spell(&s).spent.amounts(), [0, 0, 0, 0, 1, 4]);
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
@@ -6631,6 +6742,44 @@ fn flopsie_counters_your_team_and_limits_big_attackers_to_one_blocker() {
 }
 
 #[test]
+fn flopsie_does_not_undo_a_double_block_when_power_grows_afterward() {
+    let mut s =
+        five_color_unfunded_setup(&["Flopsie, Bumi's Buddy", "Gray Ogre", "Llanowar Elves"]);
+    let flopsie = s.force_permanent_on_battlefield(0, "Flopsie, Bumi's Buddy");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    }
+    clear_summoning_sickness(&mut s, flopsie);
+    clear_summoning_sickness(&mut s, ogre);
+
+    declare_attackers(&mut s, &[ogre]);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+        "blockers".into(),
+    );
+    choose(&mut s, |a| is_block_of(a, ogre));
+    assert!(
+        may_block(&s, ogre),
+        "a power-3 attacker can be double-blocked"
+    );
+    choose(&mut s, |a| is_block_of(a, ogre));
+    add_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let blockers = s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .map(|c| c.attacker_to_blockers.get(&ogre).map_or(0, Vec::len));
+    assert_eq!(
+        blockers,
+        Some(2),
+        "the block is not undone by later power growth"
+    );
+}
+
+#[test]
 fn the_boulder_earthbends_for_each_four_power_creature_on_attack() {
     let mut s = five_color_unfunded_setup(&["The Boulder, Ready to Rumble", "Gray Ogre"]);
     let boulder = s.force_permanent_on_battlefield(0, "The Boulder, Ready to Rumble");
@@ -6970,6 +7119,36 @@ fn fated_firepower_enters_with_x_fire_counters_and_adds_them_to_damage() {
         "your own creature: unchanged"
     );
     assert_eq!(lesson_damage(&mut s, drake), 4, "their creature: 2 + 2");
+}
+
+#[test]
+fn fated_firepower_extra_damage_comes_from_the_original_source() {
+    let mut s = five_color_unfunded_setup(&["Fated Firepower", "Wind Drake", "Firebending Lesson"]);
+    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+    s.set_player_mana_pool(0, "RRR2");
+    cast(&mut s, "Fated Firepower");
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Firebending Lesson");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(drake)));
+    s.drain_events();
+    settle(&mut s);
+    let sources: Vec<_> = s
+        .drain_events()
+        .iter()
+        .filter_map(|event| match event {
+            GameEvent::DamageDealt { source, amount, .. } => Some((*source, *amount)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sources.iter().map(|(_, a)| *a).sum::<u32>(), 4);
+    assert!(
+        sources.windows(2).all(|w| w[0].0 == w[1].0),
+        "one source: {sources:?}"
+    );
 }
 
 #[test]
@@ -7350,6 +7529,42 @@ fn hakoda_reveals_the_top_card_to_you_and_casts_allies_from_it() {
     let source = card_of(&s, hakoda);
     move_card(&mut s, source, ZoneType::Graveyard);
     assert!(!sees_library_card(&s, 0, ogre), "permission ended");
+}
+
+#[test]
+fn hakoda_hides_the_next_top_card_until_the_cast_from_the_top_finishes() {
+    let mut s = five_color_unfunded_setup(&[
+        "Hakoda, Selfless Commander",
+        "Avatar Enthusiasts",
+        "Gray Ogre",
+    ]);
+    let next = library_to_top(&mut s, 0, "Gray Ogre");
+    let ally = library_to_top(&mut s, 0, "Avatar Enthusiasts");
+    s.set_player_mana_pool(0, "WWGGRR");
+    s.force_permanent_on_battlefield(0, "Hakoda, Selfless Commander");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(sees_library_card(&s, 0, ally));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == ally),
+    );
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::Priority,
+        "payment is open"
+    );
+    assert!(
+        !sees_library_card(&s, 0, next),
+        "the new top card stays hidden while the cast is in progress"
+    );
+    spend_named(&mut s, |label| label.contains("{G}"));
+    spend_named(&mut s, |label| label.contains("{G}"));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ally), Some(ZoneType::Battlefield));
+    assert!(
+        sees_library_card(&s, 0, next),
+        "visible once the cast is done"
+    );
 }
 
 #[test]
@@ -8156,7 +8371,7 @@ fn ally_entry_context_buffs_the_entering_ally_and_haru_earthbends() {
     s.force_permanent_on_battlefield(0, "Haru, Hidden Talent");
     let land = s.force_permanent_on_battlefield(0, "Forest");
     cast(&mut s, "Pretending Poxbearers");
-    choose_mode(&mut s, 0); // {W} for {W/B}
+    spend_named(&mut s, |label| label.starts_with("Spend {W}"));
     spend_colorless(&mut s);
     assert_eq!(top_spell(&s).spent.amounts(), [1, 0, 0, 0, 0, 1]);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
@@ -8597,7 +8812,7 @@ fn jet_entry_damage_and_death_choose_up_to_two_distinct_creatures() {
     let other = s.force_permanent_on_battlefield(1, "Gnarled Professor");
     cast(&mut s, "Jet, Freedom Fighter");
     for _ in 0..3 {
-        choose_mode(&mut s, 1); // {W} for {R/W}
+        spend_named(&mut s, |label| label.starts_with("Spend {W}"));
     }
     spend_colorless(&mut s);
     assert_eq!(top_spell(&s).spent.amounts(), [3, 0, 0, 0, 0, 2]);
@@ -9024,6 +9239,62 @@ fn hybrid_draw_payoffs_use_draw_count_and_trigger_on_the_second_draw_only() {
             if draw >= 2 { 3 } else { 1 }
         );
     }
+}
+
+/// Foggy Swamp Spirit Keeper triggers on the second card drawn each turn, once
+/// per turn: a draw-three spell triggers it after resolving, and cards put into
+/// hand without "draw" (Master Piandao) are not draws.
+#[test]
+fn spirit_keeper_counts_only_draws_triggers_once_and_waits_for_the_spell() {
+    let mut s = five_color_setup(&["Foggy Swamp Spirit Keeper", "Waterbending Lesson"]);
+    s.force_permanent_on_battlefield(0, "Foggy Swamp Spirit Keeper");
+    let lesson = library_card(&s, 0, "Waterbending Lesson");
+    move_card(&mut s, lesson, ZoneType::Hand);
+    s.set_player_mana_pool(0, "3U");
+    cast(&mut s, "Waterbending Lesson");
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the trigger waits until the draw-three spell has finished resolving"
+    );
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Spirit Token").len(),
+        1,
+        "triggered on the second card only, not again on the third"
+    );
+
+    let mut s = five_color_setup(&[
+        "Foggy Swamp Spirit Keeper",
+        "Master Piandao",
+        "Abandon Attachments",
+    ]);
+    s.force_permanent_on_battlefield(0, "Foggy Swamp Spirit Keeper");
+    let master = s.force_permanent_on_battlefield(0, "Master Piandao");
+    s.game_mut().state.permanents[master]
+        .as_mut()
+        .unwrap()
+        .summoning_sick = false;
+    let top = pin_top(
+        &mut s,
+        &["Abandon Attachments", "Forest", "Island", "Swamp"],
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.declare_attack();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == top[0]),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    settle(&mut s);
+    assert!(
+        s.battlefield_permanents_named(0, "Spirit Token").is_empty(),
+        "putting a card into hand was not a draw, so this is only the first draw"
+    );
 }
 
 #[test]
@@ -10087,7 +10358,11 @@ fn suki_counts_a_creature_after_gaining_control_until_it_phases_out() {
     assert_eq!(s.game().characteristics(suki).power, 1);
     until_end_of_turn(&mut s, ogre, Modification::Control);
     assert_eq!(s.game().characteristics(suki).power, 2);
-    until_end_of_turn(&mut s, ogre, Modification::PhasedOut);
+    let phasing = s
+        .game()
+        .affected_permanent(ogre)
+        .expect("permanent on the battlefield");
+    s.game_mut().phase_out(None, PlayerId(0), [phasing]);
     assert_eq!(s.game().characteristics(suki).power, 1);
 }
 
@@ -12866,6 +13141,25 @@ fn fire_nation_raider_makes_a_clue_only_after_you_attacked() {
     assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 }
 
+/// Raid asks only whether you attacked with a creature this turn: two
+/// attackers give one Clue, and the attacker need not still be on the
+/// battlefield.
+#[test]
+fn raid_counts_the_whole_turn_even_after_the_attackers_are_gone() {
+    let mut s = five_color_setup(&["Fire Nation Raider", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let first_card = card_of(&s, first);
+    let second_card = card_of(&s, second);
+    attack_and_settle(&mut s, &[first, second], None);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    move_card(&mut s, first_card, ZoneType::Graveyard);
+    move_card(&mut s, second_card, ZoneType::Graveyard);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    enter_and_settle(&mut s, "Fire Nation Raider");
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+}
+
 /// The end-step trigger exists only after a raid; it targets another
 /// creature or Vehicle you control.
 #[test]
@@ -14023,6 +14317,64 @@ fn hei_bai_feeds_on_a_sacrifice_and_passes_its_counters_on_when_it_leaves() {
     assert_eq!(counters(&s, heir), 2);
 }
 
+/// Hei Bai hands over a copy of every counter kind it had (not just +1/+1),
+/// -1/-1 counters included, which can kill the recipient; a Buzzard-Wasp
+/// Colony targeted by it gets counters from both abilities.
+#[test]
+fn hei_bai_copies_every_counter_kind_and_a_colony_recipient_receives_both_triggers() {
+    let mut s = five_color_setup(&[
+        "Hei Bai, Spirit of Balance",
+        "Gray Ogre",
+        "Buzzard-Wasp Colony",
+    ]);
+    let heir = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hei_bai = s.force_permanent_on_battlefield(0, "Hei Bai, Spirit of Balance");
+    set_counters(&mut s, hei_bai, CounterKind::PlusOnePlusOne, 2);
+    set_counters(&mut s, hei_bai, CounterKind::Stun, 3);
+    let hei_bai_card = card_of(&s, hei_bai);
+    move_card(&mut s, hei_bai_card, ZoneType::Hand);
+    resolve_until_target(&mut s);
+    assert!(s.choose_target(Target::Permanent(heir)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, heir, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(counters_of(&s, heir, CounterKind::Stun), 3, "every kind");
+
+    // -1/-1 counters are carried over and can kill the recipient.
+    let mut s = five_color_setup(&["Hei Bai, Spirit of Balance", "Gray Ogre"]);
+    let victim = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let victim_card = card_of(&s, victim);
+    let hei_bai = s.force_permanent_on_battlefield(0, "Hei Bai, Spirit of Balance");
+    set_counters(&mut s, hei_bai, CounterKind::MinusOneMinusOne, 2);
+    let hei_bai_card = card_of(&s, hei_bai);
+    move_card(&mut s, hei_bai_card, ZoneType::Hand);
+    resolve_until_target(&mut s);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, victim_card), Some(ZoneType::Graveyard));
+
+    // Dying with a Colony in play: the Colony copies the counters itself and
+    // also receives Hei Bai's copy when targeted.
+    let mut s = five_color_setup(&[
+        "Hei Bai, Spirit of Balance",
+        "Buzzard-Wasp Colony",
+        "Lightning Strike",
+    ]);
+    let colony = s.force_permanent_on_battlefield(0, "Buzzard-Wasp Colony");
+    let hei_bai = s.force_permanent_on_battlefield(0, "Hei Bai, Spirit of Balance");
+    set_counters(&mut s, hei_bai, CounterKind::Stun, 2);
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(hei_bai)));
+    choose_mode(&mut s, 0);
+    resolve_until_target(&mut s);
+    assert!(s.choose_target(Target::Permanent(colony)));
+    settle(&mut s);
+    assert_eq!(
+        counters_of(&s, colony, CounterKind::Stun),
+        4,
+        "both abilities"
+    );
+}
+
 /// Entry airbends up to one creature; each creature you control entering
 /// adds a quest counter; at four the end step blinks a creature you control,
 /// which returns as a new object without its counters.
@@ -14517,6 +14869,41 @@ fn buzzard_wasp_colony_sacrifices_for_a_card_and_inherits_counters() {
     settle(&mut s);
     assert_eq!(counters(&s, colony), 1);
     assert_eq!(counters_of(&s, colony, CounterKind::Stun), 2);
+}
+
+/// Two Colonies each put every kind of counter the dying creature had onto
+/// themselves (copied, not moved), including -1/-1 counters.
+#[test]
+fn buzzard_wasp_colonies_each_copy_every_counter_kind_including_minus_counters() {
+    let mut s = five_color_setup(&["Buzzard-Wasp Colony", "Gray Ogre", "Lightning Strike"]);
+    let first = s.force_permanent_on_battlefield(0, "Buzzard-Wasp Colony");
+    let second = s.force_permanent_on_battlefield(0, "Buzzard-Wasp Colony");
+    assert_ne!(first, second);
+    let marked = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, marked, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, marked, CounterKind::Stun, 2);
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(marked)));
+    settle(&mut s);
+    for colony in [first, second] {
+        assert_eq!(counters_of(&s, colony, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, colony, CounterKind::Stun), 2);
+    }
+
+    let cursed = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, cursed, CounterKind::MinusOneMinusOne, 1);
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(cursed)));
+    settle(&mut s);
+    for colony in [first, second] {
+        // The copied -1/-1 counter cancels the Colony's +1/+1 counter (CR 704.5q).
+        assert_eq!(
+            counters_of(&s, colony, CounterKind::PlusOnePlusOne),
+            0,
+            "-1/-1 counters are copied too"
+        );
+        assert_eq!(counters_of(&s, colony, CounterKind::MinusOneMinusOne), 0);
+    }
 }
 
 /// The active player keeps power 4 or less, then the other; everything
@@ -15281,7 +15668,7 @@ fn ability_loss_over_all_creatures_removes_an_entering_counter_replacement() {
             s.game_mut().state[ogre]
                 .statics
                 .push(StaticAbility::Continuous(StaticContinuous {
-                    scope: StaticScope::All(CardPredicate {
+                    scope: StaticScope::all(CardPredicate {
                         card_type: Some(CardType::Creature),
                         ..Default::default()
                     }),
@@ -15819,6 +16206,36 @@ fn the_legend_of_kuruk_returns_transformed_as_avatar_kuruk() {
     assert_eq!(s.game().state[kuruk_card].name, "The Legend of Kuruk");
 }
 
+/// A nonmodal double-faced card has its front face's mana value on every
+/// zone and face, and only the face that is up counts on the battlefield.
+#[test]
+fn the_legend_of_kuruk_keeps_front_mana_value_and_front_characteristics_off_the_battlefield() {
+    let mut s = five_color_setup(&["The Legend of Kuruk"]);
+    let saga = put_onto_battlefield(&mut s, 0, "The Legend of Kuruk");
+    let card = card_of(&s, saga);
+    let front_value = s.game().state[card].mana_value_with_x(0);
+    assert_eq!(front_value, 4, "front face {{2}}{{U}}{{U}}");
+    assert!(!current_object(&s, card).is_transformed());
+    set_counters(&mut s, saga, CounterKind::Lore, 2);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    next_main_phase(&mut s);
+    settle(&mut s);
+    let kuruk = permanent_of(&s, card).unwrap();
+    assert!(current_object(&s, card).is_transformed());
+    assert_eq!(s.game().characteristics(kuruk).name, "Avatar Kuruk");
+    assert!(s.game().characteristics(kuruk).is_creature());
+    assert_eq!(
+        current_object(&s, card).mana_value_with_x(0),
+        front_value,
+        "back face up still has the front face's mana value"
+    );
+
+    let card = move_card(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(s.game().state[card].name, "The Legend of Kuruk");
+    assert!(!s.game().state[card].is_transformed());
+    assert_eq!(s.game().state[card].mana_value_with_x(0), front_value);
+}
+
 /// Avatar Kuruk makes a Spirit for each spell its controller casts, and its
 /// exhaust waterbend grants an extra turn after this one (CR 500.7).
 #[test]
@@ -16188,6 +16605,48 @@ fn foggy_swamp_visions_copies_the_exiled_creature_cards_until_the_end_step() {
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     assert!(s.battlefield_permanents_named(0, "Craw Wurm").is_empty());
     assert_eq!(s.game().state.turn.history[0].permanents_sacrificed, 2);
+}
+
+/// Foggy Swamp Visions' tokens copy exactly the exiled printed cards: enters
+/// triggers and "enters with" counters work, and an {X} in the mana cost is 0.
+#[test]
+fn foggy_swamp_visions_copies_are_exact_printed_copies_with_x_zero() {
+    let mut s = five_color_unfunded_setup(&[
+        "Foggy Swamp Visions",
+        "Forecasting Fortune Teller",
+        "Mossborn Hydra",
+        "Guiding Hydra",
+    ]);
+    let ids = [
+        plant_in_graveyard(&mut s, 0, "Forecasting Fortune Teller"),
+        plant_in_graveyard(&mut s, 0, "Mossborn Hydra"),
+        plant_in_graveyard(&mut s, 0, "Guiding Hydra"),
+    ];
+    s.set_player_mana_pool(0, "BBB3");
+    cast(&mut s, "Foggy Swamp Visions");
+    choose_mode(&mut s, 3);
+    for object_id in ids {
+        let object = now(&s, object_id);
+        assert!(s.choose_target(Target::GraveyardCard(object)));
+    }
+    if s.action_space().kind == ActionSpaceKind::Waterbend {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Clue Token").len(),
+        1,
+        "the copied enters trigger fired"
+    );
+    let hydra = s.battlefield_permanents_named(0, "Mossborn Hydra");
+    assert_eq!(hydra.len(), 1);
+    assert_eq!(counters_of(&s, hydra[0], CounterKind::PlusOnePlusOne), 1);
+    assert!(
+        s.battlefield_permanents_named(0, "Guiding Hydra")
+            .is_empty(),
+        "X is 0 for the copy, so it enters with no counters and dies as a 0/0"
+    );
 }
 
 /// Bumi earthbends 4 as he enters; his combat damage untaps your lands and
@@ -17502,6 +17961,26 @@ fn the_rise_of_sozin_may_name_a_back_face_with_no_matches() {
 }
 
 #[test]
+fn the_rise_of_sozin_may_name_a_prepare_inset_but_not_exile_its_base_card() {
+    let mut s = five_color_setup(&["The Rise of Sozin", "Diviner of Victory"]);
+    let diviner = force_new_card_in_hand(&mut s, 1, "Diviner of Victory");
+    enter_saga(&mut s, "The Rise of Sozin");
+    next_main_phase(&mut s);
+    target_opponent(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+
+    let mut base_name = s.clone();
+    sozin_name(&mut base_name, "Diviner of Victory");
+    assert!(offered_cards(&base_name).contains(&diviner));
+
+    sozin_name(&mut s, "Unwind History");
+    assert!(offered_cards(&s).is_empty());
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(s.game().state.suspended_decision.is_none());
+    assert_eq!(zone_of(&s, diviner), Some(ZoneType::Hand));
+}
+
+#[test]
 fn aang_swift_savior_does_not_transform_again_after_an_intervening_round_trip() {
     let mut s = five_color_setup(&["Aang, Swift Savior"]);
     let aang = s.force_permanent_on_battlefield(0, "Aang, Swift Savior");
@@ -17747,8 +18226,52 @@ fn foggy_swamp_visions_waits_for_its_controllers_next_end_step() {
 }
 
 #[test]
+fn suki_hybrid_cost_accepts_any_green_white_combination() {
+    let name = "Suki, Kyoshi Warrior";
+    let mut root = five_color_unfunded_setup(&[name]);
+    let suki = force_new_card_in_hand(&mut root, 0, name);
+    let printed = &root.game().state[suki];
+    assert_eq!(printed.mana_cost.as_ref().unwrap().mana_value, 4);
+    assert_eq!(printed.colors(), [Color::Green, Color::White].into());
+
+    for pool in ["3G", "3W", "4"] {
+        let mut s = root.clone();
+        s.set_player_mana_pool(0, pool);
+        assert!(!castable(&mut s, suki), "unexpected cast with {pool}");
+    }
+
+    for pool in ["2GG", "2WW", "2GW"] {
+        let mut s = root.clone();
+        s.set_player_mana_pool(0, pool);
+        cast_card(&mut s, suki);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority, "{pool}");
+        assert_eq!(top_spell(&s).spent.amounts(), Mana::parse(pool).mana);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    // CR 601.2h: only a real choice about what to spend needs an offer.
+    for (halves, spent, left) in [
+        (["G", "G"], "2GG", "WW"),
+        (["G", "W"], "2GW", "GW"),
+        (["W", "W"], "2WW", "GG"),
+    ] {
+        let mut s = root.clone();
+        s.set_player_mana_pool(0, "2GGWW");
+        cast_card(&mut s, suki);
+        for color in halves {
+            spend_named(&mut s, |label| {
+                label.starts_with(&format!("Spend {{{color}}}"))
+            });
+        }
+        spend_colorless(&mut s);
+        assert_eq!(top_spell(&s).spent.amounts(), Mana::parse(spent).mana);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(left));
+    }
+}
+
+#[test]
 fn suki_cda_power_applies_in_hand_library_graveyard_exile_stack_and_outside() {
-    let mut s = five_color_setup(&["Suki, Kyoshi Warrior", "Gray Ogre"]);
+    let mut s = five_color_unfunded_setup(&["Suki, Kyoshi Warrior", "Gray Ogre"]);
     let suki = library_card(&s, 0, "Suki, Kyoshi Warrior");
     assert_eq!(s.game().object_pt(suki).0, 0);
     s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -17775,8 +18298,8 @@ fn suki_cda_power_applies_in_hand_library_graveyard_exile_stack_and_outside() {
     s.game_mut()
         .state
         .place_object(suki, PlayerId(0), ZoneType::Hand);
+    s.set_player_mana_pool(0, "2GG");
     cast_card(&mut s, suki);
-    spend_colorless(&mut s);
     let suki = now(&s, suki);
     assert_eq!(s.game().object_pt(suki).0, 2);
     // A control-changing effect changes the spell's "you", not its owner.

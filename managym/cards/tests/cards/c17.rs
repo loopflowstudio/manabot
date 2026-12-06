@@ -190,13 +190,8 @@ fn phased_out_blocker_leaves_combat_while_attacker_stays_blocked() {
         pass_until(&mut s, ActionSpaceKind::Priority);
 
         let blocker_affected = s.game().affected_permanent(blocker).unwrap();
-        s.game_mut().apply_continuous(
-            None,
-            PlayerId(1),
-            [blocker_affected],
-            Modification::PhasedOut,
-            EffectDuration::UntilYourNextTurn,
-        );
+        s.game_mut()
+            .phase_out(None, PlayerId(1), [blocker_affected]);
 
         let view = Observation::for_player(s.game(), PlayerId(0));
         let attacker_row = view

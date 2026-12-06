@@ -254,3 +254,26 @@ fn cr_707_2_clone_copies_chimeric_staff_without_its_animation() {
     animate(&mut s, copy, 3);
     assert_eq!(s.game().characteristics(copy).pt(), (3, 3));
 }
+
+/// Telepathy shows its controller the opponent's hand while it is on the
+/// battlefield, and the hand is hidden again once it leaves.
+#[test]
+fn telepathy_reveals_the_opponents_hand_only_while_on_the_battlefield() {
+    use crate::support::{game::force_new_card_in_hand, inspect::card_of};
+    use managym::{agent::observation::Observation, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Telepathy", "Plains"]);
+    force_new_card_in_hand(&mut s, 1, "Plains");
+    let seen = |s: &crate::support::game::Scenario| {
+        Observation::for_player(s.game(), PlayerId(0))
+            .opponent_cards
+            .iter()
+            .filter(|c| c.zone == ZoneType::Hand)
+            .count()
+    };
+    assert_eq!(seen(&s), 0);
+    let telepathy = s.force_permanent_on_battlefield(0, "Telepathy");
+    assert_eq!(seen(&s), s.zone_size(1, ZoneType::Hand));
+    let card = card_of(&s, telepathy);
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(seen(&s), 0);
+}

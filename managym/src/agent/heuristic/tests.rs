@@ -1063,7 +1063,7 @@ fn heuristic_untaps_the_best_tapped_creature_and_sacrifices_the_cheapest() {
     ] {
         game.suspend_rule_decision(Decision::ChooseObject {
             player,
-            predicate: predicate.clone(),
+            clause: crate::state::ability::ObjectClause::permanent_you_control(predicate.clone()),
             excluded: Vec::new(),
             optional: false,
             effect: Box::new(effect),

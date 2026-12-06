@@ -1,12 +1,12 @@
 //! Kaladesh.
 use managym_state::ability::{
-    Ability, Actor, Aggregate, Condition, Effect, ObjectProperty, ObjectSelector, PaymentCost,
-    Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, Aggregate, Condition, Effect, ObjectClause, ObjectProperty, ObjectSelector,
+    PaymentCost, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::card::{
-    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntersUnder, Keyword,
-    Keywords, PrintedCharacteristics, StaticAbility,
+    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
+    PrintedCharacteristics, ReplacementEffect,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Mana, ManaCost};
@@ -93,10 +93,7 @@ fn fumigate() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             text_box: text_box.into(),
             spell_effects: vec![
-                Effect::destroy(ObjectSelector::each(
-                    Scope::BATTLEFIELD,
-                    CardPredicate::creature(),
-                )),
+                Effect::destroy(ObjectSelector::each(ObjectClause::creature())),
                 Effect::gain_life(ObjectSelector::Moved.count()),
             ],
             ..Default::default()
@@ -159,9 +156,8 @@ fn authority_of_the_consuls() -> CardDefinition {
             name: "Authority of the Consuls".into(),
             mana_cost: Some(ManaCost::parse("{W}")),
             types: CardTypes::new([CardType::Enchantment]),
-            statics: vec![StaticAbility::EntersTapped {
-                under: EntersUnder::Opponent,
-                predicate: CardPredicate::creature(),
+            replacement_effects: vec![ReplacementEffect::EntersTapped {
+                on: EntryScope::opponents_control(CardPredicate::creature()),
             }],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false),

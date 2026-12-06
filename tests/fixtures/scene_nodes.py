@@ -191,6 +191,19 @@ def columns(scene: _Scene, index: int) -> dict[str, int]:
     return dict(zip((field[0] for field in schema), node.values, strict=True))
 
 
+def mana_remaining(scene: _Scene) -> int:
+    (balance,) = [
+        program
+        for index, node in enumerate(scene.nodes)
+        if node.kind == word("NodeKind", "Player") and columns(scene, index)["payer"]
+        for program in node.programs
+        if program[:1] == [word("field", "remaining")]
+    ]
+    kind, amount = balance[balance.index(word("field", "mana_value")) + 1]
+    assert kind == TOKEN_KINDS["integer"]
+    return amount
+
+
 def printing(names: dict[int, str], scene: _Scene, node: int) -> str:
     definition = scene.nodes[node].definition
     assert definition is not None

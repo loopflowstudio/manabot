@@ -39,12 +39,16 @@ class NameCandidateEncoder(nn.Module):
             torch.from_numpy(program_rows) if program_rows is not None else None,
         )
 
-        # Static catalog routes are prepared once on the host; neither the
-        # route nor the derived mask is checkpoint state or a learned identity.
-        named = self.definitions != 0
-        self.register_buffer("_public_mask", named, persistent=False)
+        # Static catalog routes are prepared once on the host; neither
+        # `_public_names` nor `_public_rows` is checkpoint state or a learned identity.
+        public_names = (self.definitions != 0).nonzero().flatten()
+        self.register_buffer("_public_names", public_names, persistent=False)
         self.register_buffer(
-            "_public_names", named.nonzero().flatten(), persistent=False
+            "_public_rows",
+            torch.from_numpy(program_rows)[public_names]
+            if program_rows is not None
+            else None,
+            persistent=False,
         )
 
     def forward(self, batch: Prepared[torch.Tensor]) -> torch.Tensor:
@@ -62,9 +66,7 @@ class NameCandidateEncoder(nn.Module):
         )
         return embedded + groups
 
-    def public_definitions(
-        self, programs: torch.Tensor, *, bucketed: bool
-    ) -> torch.Tensor:
+    def public_definitions(self, programs: torch.Tensor) -> torch.Tensor:
         """The definition vectors objects read: their programs, plus each
         public name's vector when `onto_definitions` (`ModelConfig.definition_names`).
 
@@ -79,19 +81,9 @@ class NameCandidateEncoder(nn.Module):
         """
         if not self.onto_definitions:
             return programs
-        assert self.program_rows is not None
-        named = self._public_mask
-        if bucketed:
-            # Definition-free names add zero to padding row 0.
-            return programs.index_add(
-                0,
-                self.program_rows,
-                torch.where(named[:, None], self.embedding.weight, 0).to(
-                    programs.dtype
-                ),
-            )
+        assert self._public_rows is not None
         return programs.index_add(
             0,
-            self.program_rows[self._public_names],
+            self._public_rows,
             self.embedding.weight[self._public_names].to(programs.dtype),
         )

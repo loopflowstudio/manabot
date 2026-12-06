@@ -89,7 +89,22 @@ FRONTIER_JOBS = {"tla-frontier-c5fba4-w64": 1, "tla-frontier-c5fba4-w160l8": 1}
 # Each file, the flags its declaration needs, and its runs per job.
 DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     (batched_baseline, (), {"batched_baseline": 1}),
-    (cross_set_deck_belief, (), {"e0-tla": 1, "e0-rotate": 1}),
+    (
+        cross_set_deck_belief,
+        (),
+        {
+            "e0-tla-s0": 1,
+            "e0-tla-s1": 1,
+            "e0-tla-s2": 1,
+            "e0-tla-s3": 1,
+            "e0-fdn-s0": 1,
+            "e0-fdn-s1": 1,
+            "e0-vow-s0": 1,
+            "e0-vow-s1": 1,
+            "e0-fra-s0": 1,
+            "e0-fra-s1": 1,
+        },
+    ),
     (
         collection_overlap,
         (),
@@ -276,6 +291,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "jace_vs_manabot_search",
         "mana_taps",
         "opponent_memory",
+        "search_beta_and_heuristic",
         "search_filtering",
         "search_sweep",
         "search_tree_architecture",

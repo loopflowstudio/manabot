@@ -76,6 +76,8 @@ pub enum Toward {
     Station,
     /// A card reserved for a printed cost that exiles cards from a graveyard.
     GraveyardExile,
+    /// The creature tapped to teamwork (CR 702.194a).
+    Teamwork,
 }
 
 /// An object that paid part of a cost instead of, or beside, mana. `object`

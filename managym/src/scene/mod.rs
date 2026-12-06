@@ -47,7 +47,7 @@ use crate::{
             AttachmentTarget, Object, ObjectId, ObjectKind, ObjectLki, PlayerId, Target,
         },
         payment::{How, PaymentReceipt, Toward},
-        permanent::CounterKind,
+        permanent::{CounterKind, EntryChoice},
         permission::LeaveStack,
         stack_object::StackObject,
         zone::ZoneType,
@@ -749,6 +749,21 @@ impl Projection<'_> {
                         (EdgeKind::Attached, None),
                     );
                 }
+                if let Some(EntryChoice::Objects(chosen)) = permanent.chosen.as_deref() {
+                    let source = self.cards[&permanent.object];
+                    let mut targets: Vec<_> = chosen
+                        .iter()
+                        .filter_map(|&object| {
+                            let id = game.state.permanent_of(object)?;
+                            let target = game.state.permanents[id].as_ref()?;
+                            Some((target.id, object))
+                        })
+                        .collect();
+                    targets.sort_unstable_by_key(|&(id, _)| id);
+                    for (_, object) in targets {
+                        self.object_edge(source, object, answer(AnswerLabel::Chosen));
+                    }
+                }
             }
         }
     }
@@ -768,7 +783,11 @@ impl Projection<'_> {
             let role = match (paid.how, paid.toward) {
                 (
                     How::Tapped,
-                    Toward::Crew | Toward::Saddle | Toward::Printed | Toward::Station,
+                    Toward::Crew
+                    | Toward::Saddle
+                    | Toward::Printed
+                    | Toward::Station
+                    | Toward::Teamwork,
                 ) => answer(AnswerLabel::Tapped),
                 (How::Discarded, _) => answer(AnswerLabel::Discarded),
                 (How::Beheld, _) => answer(AnswerLabel::Beheld),

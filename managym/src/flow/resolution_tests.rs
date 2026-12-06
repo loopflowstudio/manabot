@@ -20,7 +20,7 @@ use crate::{
     state::{
         ability::{
             AbilityKey, Aggregate, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-            EffectValue, InlineTrigger, LibraryEnd, ObjectProperty, ObjectSelector,
+            EffectValue, InlineTrigger, LibraryEnd, ObjectClause, ObjectProperty, ObjectSelector,
             TargetRequirement, TargetSpec, TriggerEvent, TriggerProgram, ValueNeeds,
         },
         card::{ActivatedAbilityDefinition, CardType, EntryScope, Keyword, Keywords},
@@ -221,6 +221,7 @@ fn stack(
                     .effects
                     .clone(),
                 program: false,
+                cant_be_copied: false,
                 source_transforms: 0,
                 inherited_from: None,
                 id,
@@ -951,7 +952,7 @@ fn counter_uses_every_legal_slot_in_the_named_clause() {
 
 #[test]
 fn except_target_excludes_the_whole_active_legal_clause_only() {
-    use crate::state::ability::{Except, Scope};
+    use crate::state::ability::Except;
     let player = PlayerId(0);
     let (mut game, first, second) = fixture(player);
     let protected = game
@@ -972,8 +973,8 @@ fn except_target_excludes_the_whole_active_legal_clause_only() {
                 effects: vec![Effect::deal_damage(
                     1,
                     ObjectSelector::Each {
-                        of: Scope::BATTLEFIELD,
-                        predicate: CardPredicate::creature(),
+                        clause: ObjectClause::creature(),
+                        controller: None,
                         except: Some(Except::Target),
                         max_mana_value: None,
                         exact_mana_value: None,
@@ -2268,7 +2269,7 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
         flow::decision::{Decision, EffectFrame},
         state::{
             ability::Condition,
-            card::{GraveyardMover, Redirect, ReplacementEffect, StaticAbility},
+            card::{GraveyardMover, Redirect, ReplacementEffect},
         },
     };
 
@@ -2298,7 +2299,7 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
         let own = game.permanent_object(own).unwrap();
         let enemy = game.permanent_object(enemy).unwrap();
         game.state[own].replacement_effects = vec![ReplacementEffect::EntersWithCounters {
-            on: EntryScope::OtherYouControl(Box::new(CardPredicate::creature())),
+            on: EntryScope::other_you_control(CardPredicate::creature()),
             kind: CounterKind::PlusOnePlusOne,
             count: 1.into(),
             // The Mountain grants the counter to the entering creature.
@@ -2306,15 +2307,14 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
                 CardType::Land,
             ))),
         }];
-        game.state[enemy].statics = vec![StaticAbility::EntersTapped {
-            under: crate::state::card::EntersUnder::Opponent,
-            predicate: CardPredicate::creature(),
+        game.state[enemy].replacement_effects = vec![ReplacementEffect::EntersTapped {
+            on: EntryScope::opponents_control(CardPredicate::creature()),
         }];
         for source in [own, enemy] {
             game.state[source]
                 .replacement_effects
                 .push(ReplacementEffect::GraveyardInstead {
-                    what: GraveyardMover::Matching(CardPredicate {
+                    what: GraveyardMover::all_cards(CardPredicate {
                         card_type: Some(CardType::Instant),
                         ..Default::default()
                     }),
@@ -3062,14 +3062,14 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
         source.state[object]
             .replacement_effects
             .push(ReplacementEffect::GraveyardInstead {
-                what: GraveyardMover::Matching(CardPredicate::creature()),
+                what: GraveyardMover::all_cards(CardPredicate::creature()),
                 to,
             });
         if to == Redirect::Exile {
             source.state[object]
                 .replacement_effects
                 .push(ReplacementEffect::GraveyardInstead {
-                    what: GraveyardMover::Matching(CardPredicate {
+                    what: GraveyardMover::all_cards(CardPredicate {
                         card_type: Some(CardType::Land),
                         ..Default::default()
                     }),
@@ -3115,7 +3115,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 SuspendedResolution,
             },
             game::PendingChoice,
-            payment::{AnnouncedSpell, CostComponent, Operation, Payment},
+            payment::{CostComponent, Operation, Payment},
         },
         known_decklist::HypothesisError,
         state::{card::ActivationZone, deck::Deck, player::DecklistDisclosure},
@@ -3125,20 +3125,17 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
     let (mut source, _, _) = fixture(owner);
     let spell = fixture_card(&source, owner, "Lightning Bolt");
     source.state.place_object(spell, owner, ZoneType::Hand);
-    let announce = |object| Payment {
-        stage: Default::default(),
-        operation: Operation::Spell(AnnouncedSpell {
-            object,
-            cast: Default::default(),
-            chosen_modes: Vec::new(),
-            targets: Vec::new(),
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
-        }),
-        owed: Vec::new(),
-        receipt: Default::default(),
+    let announce = |game: &mut Game, card| {
+        let (object, cast) = game.announce_spell_on_stack(owner, card, Default::default());
+        Payment {
+            stage: Default::default(),
+            operation: Operation::Spell { object, cast },
+            owed: Vec::new(),
+            receipt: Default::default(),
+        }
     };
-    let payment = announce(spell);
+    let mut casting = source.clone();
+    let payment = announce(&mut casting, spell);
     let activated = source
         .prepare_card_activated_ability(
             owner,
@@ -3170,9 +3167,10 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
         completion: Box::new(completion),
     };
     let casting_or_activating = "cannot sample while the opponent is casting or activating";
-    for (label, completion, resume, expected) in [
+    for (label, root, completion, resume, expected) in [
         (
             "cost step",
+            &casting,
             FrameCompletion::CostStep {
                 payment: Box::new(payment.clone()),
                 delve: None,
@@ -3182,6 +3180,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
         ),
         (
             "paid",
+            &casting,
             FrameCompletion::StateBased {
                 next: Box::new(FrameCompletion::Paid {
                     player: owner,
@@ -3193,6 +3192,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
         ),
         (
             "activated",
+            &source,
             FrameCompletion::Activated {
                 ability: activated,
                 source_after_cost: Some(spell),
@@ -3203,12 +3203,14 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
         ),
         (
             "announced",
+            &casting,
             FrameCompletion::Continue,
-            Some(mana_spend(SpendCompletion::Announced(payment))),
+            Some(mana_spend(SpendCompletion::Announced(payment.clone()))),
             casting_or_activating,
         ),
         (
             "foretell",
+            &source,
             FrameCompletion::Continue,
             Some(mana_spend(SpendCompletion::Foretell(
                 source.state.card_of(spell).unwrap(),
@@ -3216,7 +3218,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             "cannot sample while the opponent is foretelling",
         ),
     ] {
-        let mut game = source.clone();
+        let mut game = root.clone();
         game.state.disclosure = DecklistDisclosure::Closed;
         *game.state.suspended_decision_mut() = Some(SuspendedResolution {
             frame: EffectFrame {
@@ -3276,7 +3278,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
         },
         resume: None,
     };
-    let mut nested = source.clone();
+    let mut nested = casting;
     nested.pending_choice = Some(PendingChoice::Pay {
         player: owner,
         payment: Box::new(Payment {
@@ -3284,7 +3286,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 cost: crate::state::mana::ManaCost::parse("{R}"),
                 help: Default::default(),
             }],
-            ..announce(spell)
+            ..payment.clone()
         }),
     });
     *nested.state.suspended_decision_mut() = Some(SuspendedResolution {
@@ -3298,11 +3300,12 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
     assert!(source.hides_face_down_exile(exiled, viewer));
     for saved_caller in [false, true] {
         let mut game = source.clone();
+        let payment = announce(&mut game, exiled);
         let paid = SuspendedResolution {
             frame: EffectFrame {
                 completion: FrameCompletion::Paid {
                     player: owner,
-                    payment: announce(exiled),
+                    payment,
                 },
                 ..EffectFrame::new(owner, Vec::new())
             },
@@ -3512,8 +3515,6 @@ fn library_keyword_completion_handles_empty_libraries_and_zero_counts() {
 
 #[test]
 fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures() {
-    use crate::state::ability::Scope;
-
     let player = PlayerId(0);
     let (mut game, first, _) = fixture(player);
     let victim = game.permanent_object(first).unwrap();
@@ -3522,10 +3523,7 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
         Entry::Spell,
         player,
         vec![
-            Effect::destroy(ObjectSelector::each(
-                Scope::BATTLEFIELD,
-                CardPredicate::creature(),
-            )),
+            Effect::destroy(ObjectSelector::each(ObjectClause::creature())),
             Effect::SelectCards {
                 may: false,
                 distinct_names: false,
@@ -3559,7 +3557,7 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
 
 #[test]
 fn gain_control_binds_only_permanents_that_changed_controller() {
-    use crate::state::ability::{PlayerSelector, Scope};
+    use crate::state::ability::PlayerSelector;
 
     let player = PlayerId(0);
     let (mut game, first, second) = fixture(player);
@@ -3573,7 +3571,7 @@ fn gain_control_binds_only_permanents_that_changed_controller() {
         vec![
             Effect::GainControl {
                 player: PlayerSelector::You,
-                what: ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+                what: ObjectSelector::each(ObjectClause::creature()),
                 duration: EffectDuration::Indefinite,
             },
             Effect::put_counters(ObjectSelector::Moved, CounterKind::PlusOnePlusOne, 1),
@@ -3868,13 +3866,11 @@ fn retained_batch_counter_order_is_affected_players_choice_and_commits_once() {
             vec![
                 Effect::put_counters(
                     ObjectSelector::Each {
-                        of: crate::state::ability::Scope::controlled_by(
-                            crate::state::ability::Actor::Opponent,
-                        ),
-                        predicate: CardPredicate {
+                        clause: ObjectClause::permanent_opponent_controls(CardPredicate {
                             card_type: Some(CardType::Creature),
                             ..Default::default()
-                        },
+                        }),
+                        controller: None,
                         except: None,
                         max_mana_value: None,
                         exact_mana_value: None,
@@ -4112,6 +4108,7 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
     game.state[source_object].abilities = vec![crate::state::ability::Ability::Triggered {
         condition: crate::state::ability::TriggerCondition::BecomesTapped {
             subject: crate::state::ability::TriggerSubject::This,
+            toward: None,
         },
         program: vec![Effect::gain_life(9)].into(),
         intervening_if: None,
@@ -4184,6 +4181,63 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
     assert_eq!(game.state.players[player.0].mana_pool.total(), 0);
     assert_eq!(game.state.events.iter().filter(|event| matches!(event, GameEvent::PermanentSacrificed { object_id: object, .. } if *object == source_object)).count(), 1);
     assert_eq!(game.state.events.iter().filter(|event| matches!(event, GameEvent::CardMoved { departed: Some(object), to: ZoneType::Battlefield, .. } if *object == returned_ref)).count(), 1);
+}
+
+#[test]
+fn partly_paid_counter_removal_cost_cannot_be_declined() {
+    use crate::flow::decision::{Decision, EffectFrame, SuspendedResolution};
+    use crate::flow::payment::{CostComponent, PaymentProgress};
+    let player = PlayerId(0);
+    let (mut game, _, _) = fixture(player);
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let ogre_object = game.permanent_object(ogre).unwrap();
+    game.state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::PlusOnePlusOne, 2);
+    game.state.suspended_decision = Some(SuspendedResolution {
+        frame: EffectFrame::new(player, Vec::new()),
+        decision: Decision::Payment(PaymentProgress::new(
+            player,
+            vec![CostComponent::RemoveCounters {
+                from: ObjectSelector::each_you_control(CardPredicate::creature()),
+                kind: Some(CounterKind::PlusOnePlusOne),
+                remaining: 2,
+                choosing_from: None,
+            }],
+            vec![Effect::gain_life(3)],
+            vec![],
+        )),
+    });
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    let declines = |game: &Game| {
+        game.action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|action| matches!(action, Action::Decline { .. }))
+    };
+    assert!(declines(&game), "nothing is paid yet");
+    checked_command(
+        &mut game,
+        Action::SelectCard {
+            player,
+            object: ogre_object,
+        },
+    );
+    assert_eq!(
+        game.state.permanents[ogre]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::PlusOnePlusOne),
+        1
+    );
+    assert!(
+        !declines(&game),
+        "one counter is gone; the payer is committed"
+    );
 }
 
 #[test]
@@ -5056,6 +5110,7 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
                     power: Some(EffectValue::Fixed(4)),
                     toughness: Some(EffectValue::Fixed(5)),
                 }],
+                tapped: false,
                 tapped_and_attacking: false,
             },
             Effect::gain_life(3),
@@ -6581,6 +6636,7 @@ fn departed_copy_source_keeps_catalog_faces_only_on_a_transforming_card() {
                 count: 1.into(),
                 of: ObjectSelector::This,
                 exceptions: Vec::new(),
+                tapped: false,
                 tapped_and_attacking: false,
             }],
         );
@@ -7308,6 +7364,7 @@ fn a_departed_manifests_token_copy_captures_through_replacement_pauses() {
                 count: 1.into(),
                 of: ObjectSelector::This,
                 exceptions: Vec::new(),
+                tapped: false,
                 tapped_and_attacking: false,
             },
             Effect::gain_life(3),
@@ -8036,7 +8093,7 @@ fn departed_copy_with_exception_keeps_its_face_predicates_and_hash() {
     plain.move_object(clone, ZoneType::Graveyard);
     game.state[clone].become_copy_of(
         &copied,
-        &[CopyException::AddSubtypes(vec!["Lesson".into()])],
+        &[CopyException::AddSubtypes(vec!["Wizard".into()])],
     );
     let graveyard = game.move_object(clone, ZoneType::Graveyard);
     assert_ne!(game.object_lki(clone), plain.object_lki(clone));
@@ -8064,15 +8121,15 @@ fn departed_copy_with_exception_keeps_its_face_predicates_and_hash() {
     };
     assert!(game.lki_matches_predicate(lki, &mana_value(3, 3), Asker::Source(clone)));
     assert!(!game.lki_matches_predicate(lki, &mana_value(4, 4), Asker::Source(clone)));
-    let lesson = CardPredicate {
-        subtypes_any: vec!["Lesson".into()],
+    let wizard = CardPredicate {
+        subtypes_any: vec!["Wizard".into()],
         ..CardPredicate::default()
     };
-    assert!(game.lki_matches_predicate(lki, &lesson, Asker::Rules));
-    assert!(!plain.recorded_object_matches_predicate(clone, &lesson, Asker::Rules));
+    assert!(game.lki_matches_predicate(lki, &wizard, Asker::Rules));
+    assert!(!plain.recorded_object_matches_predicate(clone, &wizard, Asker::Rules));
     assert_eq!(
         game.source_face(clone, face).unwrap().subtypes,
-        ["Ogre", "Lesson"]
+        ["Ogre", "Wizard"]
     );
     assert_eq!(plain.source_face(clone, face).unwrap().subtypes, ["Ogre"]);
 }
@@ -8158,7 +8215,7 @@ fn simultaneous_departure_keeps_copiable_values_before_source_leaves() {
         vec![Effect::BecomeCopy {
             what: ObjectSelector::Selected,
             of: ObjectSelector::This,
-            exceptions: vec![CopyException::AddSubtypes(vec!["Lesson".into()])],
+            exceptions: vec![CopyException::AddSubtypes(vec!["Wizard".into()])],
             retain_ability: false,
             duration: Some(EffectDuration::WhileSourceOnBattlefield),
         }],
@@ -8167,7 +8224,7 @@ fn simultaneous_departure_keeps_copiable_values_before_source_leaves() {
     frame.selected = vec![ally];
     frame.completion = FrameCompletion::Continue;
     game.run_frame(frame);
-    assert_eq!(game.copiable_printed(ally).subtypes, ["Ogre", "Lesson"]);
+    assert_eq!(game.copiable_printed(ally).subtypes, ["Ogre", "Wizard"]);
 
     let batch = game.event_batch(
         EventBinding::Destroyed,
@@ -8176,13 +8233,13 @@ fn simultaneous_departure_keeps_copiable_values_before_source_leaves() {
     game.complete_immediate_batch(batch);
     assert!(game.state.effects.copy_on(ally).is_none());
     let lki = game.object_lki(ally).unwrap();
-    assert_eq!(lki.battlefield.subtypes, ["Ogre", "Lesson"]);
+    assert_eq!(lki.battlefield.subtypes, ["Ogre", "Wizard"]);
     assert_eq!(
         game.copiable_values_or_lki(ally)
             .unwrap()
             .definition
             .subtypes,
-        ["Ogre", "Lesson"]
+        ["Ogre", "Wizard"]
     );
 }
 
@@ -8593,29 +8650,15 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                 for card in casts {
                     // CR 601.2a: the announced spell is already on the stack.
                     let card = fixture_card(&game, player, card);
-                    let object = game.push_spell_to_stack(
-                        card,
-                        player,
-                        Vec::new(),
-                        Vec::new(),
-                        Default::default(),
-                    );
+                    let (object, cast) =
+                        game.announce_spell_on_stack(player, card, Default::default());
                     let payment = crate::flow::payment::Payment {
                         stage: Default::default(),
-                        operation: crate::flow::payment::Operation::Spell(
-                            crate::flow::payment::AnnouncedSpell {
-                                object,
-                                cast: Default::default(),
-                                chosen_modes: Vec::new(),
-                                targets: Vec::new(),
-                                target_req_indices: Vec::new(),
-                                target_divisions: Vec::new(),
-                            },
-                        ),
+                        operation: crate::flow::payment::Operation::Spell { object, cast },
                         owed: Vec::new(),
                         receipt: Default::default(),
                     };
-                    game.commit_spell_payment(player, payment);
+                    game.commit_spell_payment(player, payment).unwrap();
                     game.collect_waiting_triggers();
                 }
             }

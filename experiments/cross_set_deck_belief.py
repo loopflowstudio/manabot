@@ -1,8 +1,8 @@
 """Offline E0 deck completion on nested reveals from held-out Limited pools.
 
-Each union arm fits the other sets' training decks, excluding source validation.
-Halfway scores use development pools. Final scores use a fresh held-out split,
-with the same physical reveals and sampled orders across arms and seeds.
+Each union arm fits the other sets' training decks. Capped development panels
+select checkpoints before scoring the full target held-out split, with paired
+reveals and sampled orders across arms and seeds.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from pydantic import Field
 import torch
 
 from manabot.backends.torch.deck_hypothesis import (
+    MEMBER_DROPOUT,
     DrawLossSplit,
     OpponentDeckHypothesizer,
     OrderedDeckScores,
@@ -62,9 +63,7 @@ from manabot.belief.deck_gameplay import GameTrajectory
 from manabot.belief.deck_hypothesis import (
     ArchetypeSettings,
     DeckBeliefTraining,
-    DeckHypothesisBuffer,
     MemberFormat,
-    member_card_masks,
     member_format,
 )
 from manabot.belief.deck_mixture import MixtureDeckBelief, fit_archetype_mixture
@@ -92,13 +91,16 @@ CORPUS_PATHS = {
 SETS = tuple(CORPUS_PATHS)
 REVEAL_COUNTS = (0, 4, 8, 12, 16, 20, 28)
 SEEDS = (0, 1, 2, 3)
-ROTATION_ARMS = ("format", "b1", "b2")
+ROTATION_ARMS = ("format", "color-bridge", "b1-slot", "b2-slot", "target-native")
 READOUTS = {
     "color": ArchetypeSettings(color=True),
+    "color-bridge": ArchetypeSettings(color=True, bridge="color"),
     "b1": ArchetypeSettings(prototypes=16),
+    "b1-slot": ArchetypeSettings(prototypes=16, bridge="slot"),
     "b2": ArchetypeSettings(color=True, prototypes=8),
-    "aux-only": ArchetypeSettings(),
+    "b2-slot": ArchetypeSettings(color=True, prototypes=8, bridge="slot"),
 }
+READOUTS["b2-slot-md50"] = READOUTS["b2-slot"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,14 +125,13 @@ class Config(StrictModel):
     device: str = "cuda"
     threads: int = Field(default=1, gt=0)
     workers: Literal[1] = 1
+    seeds: tuple[int, ...] = Field(default=(0,), min_length=1)
+    steps: int = Field(default_factory=lambda data: 20 if data["smoke"] else 3000, gt=0)
 
     @property
-    def seeds(self) -> tuple[int, ...]:
-        return (0,) if self.smoke else SEEDS
-
-    @property
-    def steps(self) -> int:
-        return 20 if self.smoke else 4000
+    def milestones(self) -> tuple[int, ...]:
+        interval = 10 if self.smoke else 1000
+        return (*range(interval, self.steps, interval), self.steps)
 
     @property
     def perms(self) -> int:
@@ -214,14 +215,12 @@ def fold_splits(
     fit, dev = {}, {}
     for name, population in populations.items():
         ids = [row.pool_id for row in population.train]
-        if name != target:
-            reserved = validation_ids(ids)
-        elif target == "tla":
+        if name == target == "tla":
             reserved = salted_pool_ids(
                 ids, 6 if smoke else 900, salt="e0-tla-train-dev-v1"
             )
         else:
-            reserved = frozenset()
+            reserved = validation_ids(ids)
         fit[name] = tuple(
             row for row in population.train if row.pool_id not in reserved
         )
@@ -230,6 +229,24 @@ def fold_splits(
                 row for row in population.train if row.pool_id in reserved
             )
     return fit, dev
+
+
+def development_examples(
+    dev: Mapping[str, tuple[DeckExample, ...]], target: str
+) -> dict[str, tuple[DeckExample, ...]]:
+    panels = {}
+    for name, examples in dev.items():
+        selected = salted_pool_ids(
+            (row.pool_id for row in examples),
+            300 if name == target == "tla" else 200,
+            salt="e0-checkpoint-selection",
+        )
+        panels[name] = tuple(
+            row
+            for row in sorted(examples, key=lambda row: row.pool_id)
+            if row.pool_id in selected
+        )
+    return panels
 
 
 def source_profile(
@@ -291,6 +308,7 @@ def prepare_fit(
     device: str,
     smoke: bool,
     members: Sequence[MemberFormat] = (),
+    member_dropout: float = MEMBER_DROPOUT,
     archetypes: ArchetypeSettings | None = None,
     source_mean: np.ndarray,
     unseen_member: int | None = None,
@@ -311,13 +329,12 @@ def prepare_fit(
         fmt=cards.format,
         device=device,
         members=members,
+        member_dropout=member_dropout,
         archetypes=archetypes,
     )
     head = trainer.model.archetype_head
     if head is not None and head.macro_mean is not None:
         head.macro_mean.copy_(torch.from_numpy(source_mean[MACRO_START:]))
-    if not members and len(train) > 1:
-        trainer.buffer = DeckHypothesisBuffer(n_decks, member_names=tuple(train))
     names = tuple(member.name for member in members) if members else tuple(train)
     for member, name in enumerate(names):
         examples = train[name]
@@ -343,28 +360,16 @@ def score_model(
     *,
     perms: int,
     member_index: int | None = None,
-    disable_archetype_feedback: bool = False,
 ) -> OrderedDeckScores:
-    columns = member_columns(model.keys, member)
-    losses = []
-    for row in rows.values():
-        known = bind_counts(row.known, columns, model.num_cards)
-        residual = bind_counts(row.residual, columns, model.num_cards)
-        capacities = bind_counts(
-            completion_capacities(member, row.known, row.remaining),
-            columns,
-            model.num_cards,
-        )
-        scores = model.ordered_deck_scores(
-            known,
-            residual,
-            capacities,
+    losses = [
+        model.ordered_deck_scores(
+            *bound_reveals(model, member, row),
             perms=perms,
             seed=0,
             member=member_index,
-            disable_archetype_feedback=disable_archetype_feedback,
         )
-        losses.append(scores)
+        for row in rows.values()
+    ]
     return OrderedDeckScores(
         np.stack([row.rb_nll for row in losses]),
         np.stack([row.iwae_nll for row in losses]),
@@ -376,6 +381,21 @@ def score_model(
         DrawLossSplit(
             np.stack([row.first_draw.basic for row in losses]),
             np.stack([row.first_draw.nonbasic for row in losses]),
+        ),
+    )
+
+
+def bound_reveals(
+    model: OpponentDeckHypothesizer, member: FormatCards, row: RevealRows
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    columns = member_columns(model.keys, member)
+    return (
+        bind_counts(row.known, columns, model.num_cards),
+        bind_counts(row.residual, columns, model.num_cards),
+        bind_counts(
+            completion_capacities(member, row.known, row.remaining),
+            columns,
+            model.num_cards,
         ),
     )
 
@@ -451,7 +471,8 @@ def archetype_diagnostics(
     report: list[ReportRow] = []
     for k in rows[target]:
         labels: dict[str, ArchetypeLabels] = {}
-        for i, (name, reveals) in enumerate(rows.items()):
+        for i, name in enumerate(populations):
+            reveals = rows[name]
             row = reveals[k]
             labels[name] = infer_archetype(
                 model,
@@ -541,12 +562,7 @@ type ArmScores = dict[str, dict[int, OrderedDeckScores]]
 
 
 def arm_names(target: str) -> tuple[str, ...]:
-    union_arms = (
-        ("flat", "format", *READOUTS, "b1-residual", "b2-residual")
-        if target == "tla"
-        else ROTATION_ARMS
-    )
-    return (*union_arms, "target-native")
+    return ("format", *READOUTS, "target-native") if target == "tla" else ROTATION_ARMS
 
 
 def readout(
@@ -634,7 +650,6 @@ def contrasts(
     rows: Mapping[int, RevealRows],
     scores: ArmScores,
     cards: FormatCards,
-    exact: Mapping[str, np.ndarray],
 ) -> list[ReportRow]:
     remaining = np.stack([r.remaining for r in rows.values()])
     nonbasic = np.stack([r.remaining - r.basic_draws for r in rows.values()])
@@ -642,36 +657,30 @@ def contrasts(
     seeds = tuple(scores["format"])
     report: list[ReportRow] = []
 
-    def compare(arm: str, baseline: str, *, at_zero: bool = False) -> None:
-        select = 0 if at_zero else slice(None)
-        draw_counts = remaining[select].ravel()
-        pool_ids = rows[0].pool_ids if at_zero else ids
-        differences = []
-        for seed in seeds:
-            better = scores[arm][seed].iwae_nll[select].ravel()
-            reference = (
-                exact[baseline]
-                if baseline in exact
-                else scores[baseline][seed].iwae_nll
-            )[select].ravel()
-            differences.append(better - reference)
+    def compare(arm: str, baseline: str) -> None:
+        if arm not in scores or baseline not in scores:
+            return
+        differences = [
+            (scores[arm][seed].iwae_nll - scores[baseline][seed].iwae_nll).ravel()
+            for seed in seeds
+        ]
         by_seed = [(seed, diff) for seed, diff in zip(seeds, differences, strict=True)]
         for seed, diff in (*by_seed, ("mean", np.mean(differences, axis=0))):
-            delta = paired_bootstrap_delta(diff, draw_counts, pool_ids)
+            delta = paired_bootstrap_delta(diff, remaining.ravel(), ids)
             low, high = delta.ci95
             report.append(
                 {
                     "arm": arm,
                     "baseline": baseline,
                     "seed": seed,
-                    "reveal": 0 if at_zero else "pooled",
+                    "reveal": "pooled",
                     "delta": delta.nats_per_draw,
                     "pool_ci_low": low,
                     "pool_ci_high": high,
                 }
             )
             selection = seeds if seed == "mean" else (seed,)
-            if not at_zero and baseline == "format" and "target-native" in scores:
+            if baseline == "format" and "target-native" in scores:
                 # Negative means better. The ratio is undefined if format is
                 # already as good as or better than the target-trained model.
                 gap = (
@@ -690,7 +699,7 @@ def contrasts(
                     report[-1]["native_gap_closed"] = (
                         float(-delta.nats_per_draw / gap) if gap > 0 else None
                     )
-            if not at_zero and baseline in scores and nonbasic.sum():
+            if nonbasic.sum():
                 nonbasic_diff = np.mean(
                     [
                         scores[arm][s].iwae_draws.nonbasic
@@ -710,17 +719,20 @@ def contrasts(
                     nonbasic_pool_ci_high=nonbasic_delta.ci95[1],
                 )
 
-    if "flat" in scores and "Uniform" in exact:
-        compare("flat", "Uniform", at_zero=True)
-        compare("format", "flat", at_zero=True)
     for arm in scores:
-        if arm not in ("flat", "format") and not arm.endswith("-feedback-off"):
+        if arm != "format":
             compare(arm, "format")
-    for arm in ("b1", "b2"):
-        if (baseline := f"{arm}-feedback-off") in scores:
-            compare(arm, baseline)
-    compare("b2", "b1")
-    if "color" in scores:
+    for arm, baseline in (
+        ("b2", "b1"),
+        ("color-bridge", "color"),
+        ("b1-slot", "b1"),
+        ("b2-slot", "b2"),
+        ("b2-slot", "b1-slot"),
+        ("b2-slot", "color-bridge"),
+        ("b2-slot-md50", "b2-slot"),
+    ):
+        compare(arm, baseline)
+    if "color" in scores and "b2" in scores:
         labels = guilds(rows[0], cards)
         for guild in np.unique(labels):
             use = labels == guild
@@ -753,154 +765,257 @@ def contrasts(
     return report
 
 
-def publish_phase(
+def publish_held_out(
     target: str,
-    phase: str,
-    rows: Mapping[str, dict[int, RevealRows]],
-    populations: Mapping[str, Population],
-    scores: Mapping[str, ArmScores],
+    reveals: dict[int, RevealRows],
+    cards: FormatCards,
+    scores: ArmScores,
     exact: Mapping[str, np.ndarray],
     tracker: TrainingRun | None,
     progress: int,
 ) -> None:
     summary: list[ReportRow] = []
-    paired: list[ReportRow] = []
-    for name, reveals in rows.items():
-        remaining = np.stack([r.remaining for r in reveals.values()])
-        if not scores[name]:
-            continue
-        print(f"\n{target.upper()} {phase} · {name.upper()} IWAE nats/draw")
-        print(
-            f"{'Arm':<17}"
-            + "".join(f"{f'K={k}':>8}" for k in reveals)
-            + f"{'Pooled':>9} {'Basic':>9} {'Nonbasic':>9} {'Order KL':>9} {'CE basic':>9} {'CE other':>9}"
-        )
-        learned = {}
-        display = dict(exact) if name == target else {}
-        for arm, seeds in scores[name].items():
-            per_seed = [readout(score, reveals) for score in seeds.values()]
-            for seed, entries in zip(seeds, per_seed, strict=True):
-                summary.extend(
-                    {
-                        "target": target,
-                        "phase": phase,
-                        "set": name,
-                        "arm": arm,
-                        "seed": seed,
-                        **entry,
-                    }
-                    for entry in entries
-                )
-            learned[arm] = per_seed
-            display[arm] = np.mean([s.iwae_nll for s in seeds.values()], axis=0)
-        for arm, loss in display.items():
-            per_k = loss.sum(axis=1) / remaining.sum(axis=1)
-            line = (
-                f"{arm:<17}"
-                + "".join(f"{x:8.3f}" for x in per_k)
-                + f"{loss.sum() / remaining.sum():9.3f}"
-            )
-            if arm in learned:
-                for key in (
-                    "basic_nats_per_basic",
-                    "nonbasic_nats_per_nonbasic",
-                    "order_kl_nats_per_draw",
-                    "first_draw_basic_ce",
-                    "first_draw_nonbasic_ce",
-                ):
-                    values = [
-                        seed[-1][key]
-                        for seed in learned[arm]
-                        if seed[-1][key] is not None
-                    ]
-                    line += f"{np.mean(values):10.3f}" if values else f"{'—':>10}"
-            else:
-                summary.extend(
-                    {
-                        "target": target,
-                        "phase": phase,
-                        "set": name,
-                        "arm": arm,
-                        "reveal": k,
-                        "ordered_nats_per_draw": float(value),
-                    }
-                    for k, value in zip(reveals, per_k, strict=True)
-                )
-            print(line)
-        if name == target and tracker is not None and phase == "held-out":
-            tracker.log(
+    remaining = np.stack([r.remaining for r in reveals.values()])
+    print(f"\n{target.upper()} held-out IWAE nats/draw")
+    print(
+        f"{'Arm':<17}"
+        + "".join(f"{f'K={k}':>8}" for k in reveals)
+        + f"{'Pooled':>9} {'Basic':>9} {'Nonbasic':>9} {'Order KL':>9} {'CE basic':>9} {'CE other':>9}"
+    )
+    learned = {}
+    display = dict(exact)
+    for arm, seeds in scores.items():
+        per_seed = [readout(score, reveals) for score in seeds.values()]
+        for seed, entries in zip(seeds, per_seed, strict=True):
+            summary.extend(
                 {
-                    f"eval/held_out_nats/{target}/{arm}": float(
-                        np.mean([s.iwae_nll.sum() for s in seeds.values()])
-                        / remaining.sum()
-                    )
-                    for arm, seeds in scores[name].items()
-                },
-                fit_steps=progress,
+                    "target": target,
+                    "phase": "held-out",
+                    "set": target,
+                    "arm": arm,
+                    "seed": seed,
+                    **entry,
+                }
+                for entry in entries
             )
-        deltas = contrasts(
-            reveals,
-            scores[name],
-            populations[name].cards,
-            exact if name == target else {},
+        learned[arm] = per_seed
+        display[arm] = np.mean([s.iwae_nll for s in seeds.values()], axis=0)
+    for arm, loss in display.items():
+        per_k = loss.sum(axis=1) / remaining.sum(axis=1)
+        line = (
+            f"{arm:<17}"
+            + "".join(f"{x:8.3f}" for x in per_k)
+            + f"{loss.sum() / remaining.sum():9.3f}"
         )
-        paired.extend(
-            {"target": target, "phase": phase, "set": name, **delta} for delta in deltas
-        )
-        if name == target:
-            for delta in deltas:
-                if "guild" in delta:
-                    print(
-                        f"{delta['guild']} B2 − color seed {delta['seed']}: {delta['delta']:+.3f} (n={delta['pools']})"
-                    )
-                else:
-                    print(
-                        f"{delta['arm']} − {delta['baseline']} K={delta['reveal']} seed {delta['seed']}: "
-                        f"{delta['delta']:+.3f} [{delta['pool_ci_low']:+.3f}, {delta['pool_ci_high']:+.3f}]"
-                    )
+        if arm in learned:
+            for key in (
+                "basic_nats_per_basic",
+                "nonbasic_nats_per_nonbasic",
+                "order_kl_nats_per_draw",
+                "first_draw_basic_ce",
+                "first_draw_nonbasic_ce",
+            ):
+                values = [
+                    seed[-1][key] for seed in learned[arm] if seed[-1][key] is not None
+                ]
+                line += f"{np.mean(values):10.3f}" if values else f"{'—':>10}"
+        else:
+            summary.extend(
+                {
+                    "target": target,
+                    "phase": "held-out",
+                    "set": target,
+                    "arm": arm,
+                    "reveal": k,
+                    "ordered_nats_per_draw": float(value),
+                }
+                for k, value in zip(reveals, per_k, strict=True)
+            )
+        print(line)
+    deltas = contrasts(reveals, scores, cards)
+    for delta in deltas:
+        if "guild" in delta:
+            print(
+                f"{delta['guild']} B2 − color seed {delta['seed']}: {delta['delta']:+.3f} (n={delta['pools']})"
+            )
+        else:
+            print(
+                f"{delta['arm']} − {delta['baseline']} K={delta['reveal']} seed {delta['seed']}: "
+                f"{delta['delta']:+.3f} [{delta['pool_ci_low']:+.3f}, {delta['pool_ci_high']:+.3f}]"
+            )
     if tracker is not None:
-        tracker.log_table("eval/score_rows", summary, fit_steps=progress)
-        tracker.log_table("eval/paired_deltas", paired, fit_steps=progress)
-
-
-def score_fold(
-    model: OpponentDeckHypothesizer,
-    rows: Mapping[str, dict[int, RevealRows]],
-    populations: Mapping[str, Population],
-    config: Config,
-    *,
-    target: str,
-    arm: str,
-    seed: int,
-    scores: dict[str, ArmScores],
-    out: Path | None,
-    feedback_off: bool = False,
-) -> None:
-    native = arm == "target-native"
-    label = f"{arm}-feedback-off" if feedback_off else arm
-    for i, (name, population) in enumerate(populations.items()):
-        if name not in rows or (native or feedback_off) and name != target:
-            continue
-        score = score_model(
-            model,
-            rows[name],
-            population.cards,
-            perms=config.perms,
-            member_index=None if native or arm == "flat" else i,
-            disable_archetype_feedback=feedback_off,
+        tracker.log(
+            {
+                f"eval/held_out_nats/{target}/{arm}": float(
+                    display[arm].sum() / remaining.sum()
+                )
+                for arm in scores
+            },
+            fit_steps=progress,
         )
-        scores[name].setdefault(label, {})[seed] = score
-        if out is not None:
-            record_scores(
-                out / name / label / f"seed-{seed}.npz",
-                rows[name],
-                score,
-            )
+        tracker.log_table("eval/score_rows", summary, fit_steps=progress)
+        tracker.log_table(
+            "eval/paired_deltas",
+            [
+                {"target": target, "phase": "held-out", "set": target, **delta}
+                for delta in deltas
+            ],
+            fit_steps=progress,
+        )
 
 
 def check_stop(tracker: TrainingRun | None) -> None:
     if tracker is not None and tracker.should_stop:
         raise Stopped()
+
+
+def fit_checkpoints(
+    config: Config,
+    trainer: DeckHypothesisTrainer,
+    paths: Mapping[int, Path],
+    *,
+    arm: str,
+    seed: int,
+    target: str,
+    tracker: TrainingRun | None,
+    progress: int,
+) -> int:
+    supervised = arm in READOUTS
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        trainer.optimizer, T_max=config.steps, eta_min=1e-4
+    )
+    for step, path in paths.items():
+        metrics: dict[str, float] = {}
+        n_steps = step - trainer.steps
+        while trainer.steps < step:
+            check_stop(tracker)
+            count = min(200, step - trainer.steps)
+            chunk = train_steps(
+                trainer,
+                steps=count,
+                balance_members=arm != "target-native",
+                scheduler=scheduler,
+                stats_weight=STATS_WEIGHT if supervised else 0.0,
+                balance_weight=BALANCE_WEIGHT if supervised else 0.0,
+            )
+            for name, value in chunk.items():
+                metrics[name] = metrics.get(name, 0.0) + value * count / n_steps
+            progress += count
+        # Replay restores optimizer and scheduler state, not checkpoint bytes.
+        # Etude records files in the run output by reference.
+        if path.is_file():
+            continue
+        save_deck_hypothesizer(
+            trainer.model,
+            path,
+            seen_games=trainer.buffer.num_games,
+            seed=seed,
+            fit_metrics=metrics,
+        )
+        if tracker is not None:
+            tracker.log(
+                {
+                    **metrics,
+                    "fit/target": target,
+                    "fit/arm": arm,
+                    "fit/seed": seed,
+                    "fit/model_steps": step,
+                },
+                fit_steps=progress,
+            )
+            tracker.checkpoint(
+                path,
+                {"fit_steps": progress},
+                role=f"{target}-{arm}-s{seed}",
+                tags=(f"step-{step}",),
+            )
+    return progress
+
+
+def select_checkpoint(
+    paths: Mapping[int, Path],
+    model_cards: FormatCards,
+    dev_rows: Mapping[str, dict[int, RevealRows]],
+    populations: Mapping[str, Population],
+    *,
+    arm: str,
+    seed: int,
+    target: str,
+    config: Config,
+    out: Path,
+    tracker: TrainingRun | None,
+) -> tuple[int, list[ReportRow]]:
+    native = arm == "target-native"
+    dev_perms = 2 if config.smoke else 4
+    nats: dict[int, float] = {}
+    readings: list[ReportRow] = []
+    # TLA selects on target dev. Rotating union arms never see any target
+    # dev; their native reference selects on its own in-domain dev.
+    select_target = native or target == "tla"
+    for step, checkpoint in paths.items():
+        check_stop(tracker)
+        model = None
+        selected_loss = selected_draws = 0.0
+        for i, (name, population) in enumerate(populations.items()):
+            if native and name != target or not select_target and name == target:
+                continue
+            rows = dev_rows[name]
+            path = out / f"step-{step}" / name / arm / f"seed-{seed}.npz"
+            remaining = np.stack([row.remaining for row in rows.values()])
+            if path.is_file():
+                with np.load(path, allow_pickle=False) as saved:
+                    losses = saved["iwae"]
+            else:
+                check_stop(tracker)
+                if model is None:
+                    model = load_deck_hypothesizer(
+                        checkpoint, model_cards.format, device=config.device
+                    )
+                losses = np.stack(
+                    [
+                        model.order_bound_losses(
+                            *bound_reveals(model, population.cards, row),
+                            perms=dev_perms,
+                            seed=0,
+                            member=None if native else i,
+                        )[1]
+                        for row in rows.values()
+                    ]
+                )
+                with atomic_output(path) as output:
+                    np.savez_compressed(
+                        output,
+                        iwae=losses,
+                        remaining=remaining,
+                        reveals=np.array(tuple(rows)),
+                        pool_ids=np.array(rows[0].pool_ids),
+                    )
+            draws = int(remaining.sum())
+            nll = float(losses.sum())
+            readings.append(
+                {
+                    "target": target,
+                    "arm": arm,
+                    "seed": seed,
+                    "step": step,
+                    "set": name,
+                    "dev_iwae_nats_per_draw": nll / draws,
+                    "pools": len(rows[0].pool_ids),
+                }
+            )
+            if (name == target) == select_target:
+                selected_loss += nll
+                selected_draws += draws
+        nats[step] = selected_loss / selected_draws
+    selected = min(nats, key=lambda step: (nats[step], step))
+    for row in readings:
+        row["selected_step"] = selected
+    print(
+        f"{target} {arm} seed {seed} selected step {selected}: "
+        f"{nats[selected]:.4f} dev IWAE nats/draw",
+        flush=True,
+    )
+    return selected, readings
 
 
 def run_fold(
@@ -915,147 +1030,107 @@ def run_fold(
     members = tuple(
         member_format(name, p.cards.format) for name, p in populations.items()
     )
-    masks = member_card_masks(union.keys, members)
     target_index = tuple(populations).index(target)
     fit, dev = fold_splits(populations, target, smoke=config.smoke)
     train = {name: examples if name != target else () for name, examples in fit.items()}
     mean = source_profile(populations, train)
     dev_rows = {
         name: reveal_rows(examples, populations[name].cards)
-        for name, examples in dev.items()
+        for name, examples in development_examples(dev, target).items()
     }
-    dev_scores: dict[str, ArmScores] = {name: {} for name in dev_rows}
     native = populations[target]
-    final_paths: dict[tuple[str, int], Path] = {}
+    selected_paths: dict[tuple[str, int], Path] = {}
+    selection: list[ReportRow] = []
     for seed in config.seeds:
         for arm in arm_names(target):
             check_stop(tracker)
-            print(
-                f"Fitting {target} {arm} (seed {seed}, {config.steps} steps)",
-                flush=True,
-            )
             is_native = arm == "target-native"
-            conditioned = not is_native and arm != "flat"
-            pooled = masks if arm == "flat" else None
-            trainer = prepare_fit(
-                native.cards if is_native else union,
-                {target: fit[target]} if is_native else train,
-                seed=seed,
-                device=config.device,
-                smoke=config.smoke,
-                members=members if conditioned else (),
-                archetypes=READOUTS.get(arm.removesuffix("-residual")),
-                source_mean=mean,
-                unseen_member=target_index if conditioned else None,
-            )
-            supervised = arm in READOUTS
-            scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
-                trainer.optimizer, T_max=config.steps, eta_min=1e-4
-            )
-            for step in (config.steps // 2, config.steps):
-                metrics: dict[str, float] = {}
-                n_steps = step - trainer.steps
-                while trainer.steps < step:
-                    check_stop(tracker)
-                    count = min(200, step - trainer.steps)
-                    chunk = train_steps(
-                        trainer,
-                        steps=count,
-                        balance_members=not is_native,
-                        member_masks=pooled,
-                        scheduler=scheduler,
-                        stats_weight=STATS_WEIGHT if supervised else 0.0,
-                        balance_weight=BALANCE_WEIGHT if supervised else 0.0,
-                    )
-                    for name, value in chunk.items():
-                        metrics[name] = metrics.get(name, 0.0) + value * count / n_steps
-                    progress += count
-                path = (
-                    out / "models" / arm / f"seed-{seed}" / f"step-{step}.safetensors"
+            cards = native.cards if is_native else union
+            paths = {
+                step: out / "models" / arm / f"seed-{seed}" / f"step-{step}.safetensors"
+                for step in config.milestones
+            }
+            if paths[config.steps].is_file():
+                print(f"Reusing {target} {arm} seed {seed} checkpoints", flush=True)
+                progress += config.steps
+            else:
+                print(
+                    f"Fitting {target} {arm} (seed {seed}, {config.steps} steps)",
+                    flush=True,
                 )
-                save_deck_hypothesizer(
-                    trainer.model,
-                    path,
-                    seen_games=trainer.buffer.num_games,
+                trainer = prepare_fit(
+                    cards,
+                    {target: fit[target]} if is_native else train,
                     seed=seed,
-                    fit_metrics=metrics,
+                    device=config.device,
+                    smoke=config.smoke,
+                    members=() if is_native else members,
+                    member_dropout=0.5 if arm == "b2-slot-md50" else MEMBER_DROPOUT,
+                    archetypes=READOUTS.get(arm),
+                    source_mean=mean,
+                    unseen_member=None if is_native else target_index,
                 )
-                if tracker is not None:
-                    tracker.log(
-                        {
-                            **metrics,
-                            "fit/target": target,
-                            "fit/arm": arm,
-                            "fit/seed": seed,
-                            "fit/model_steps": step,
-                        },
-                        fit_steps=progress,
-                    )
-                    tracker.checkpoint(
-                        path,
-                        {"fit_steps": progress},
-                        role=f"{target}-{arm}-s{seed}",
-                        tags=(f"step-{step}",),
-                    )
-                if step == config.steps:
-                    final_paths[arm, seed] = path
-                else:
-                    check_stop(tracker)
-                    score_fold(
-                        trainer.model,
-                        dev_rows,
-                        populations,
-                        config,
-                        target=target,
-                        arm=arm,
-                        seed=seed,
-                        scores=dev_scores,
-                        out=out / "dev" if tracker is not None else None,
-                    )
-            del trainer, scheduler
-    publish_phase(
-        target,
-        f"step-{config.steps // 2} dev",
-        dev_rows,
-        populations,
-        dev_scores,
-        {},
-        tracker,
-        progress,
-    )
+                progress = fit_checkpoints(
+                    config,
+                    trainer,
+                    paths,
+                    arm=arm,
+                    seed=seed,
+                    target=target,
+                    tracker=tracker,
+                    progress=progress,
+                )
+                del trainer
+            selected, readings = select_checkpoint(
+                paths,
+                cards,
+                dev_rows,
+                populations,
+                arm=arm,
+                seed=seed,
+                target=target,
+                config=config,
+                out=out / "dev",
+                tracker=tracker,
+            )
+            selected_paths[arm, seed] = paths[selected]
+            selection.extend(readings)
+    if tracker is not None:
+        tracker.log_table("eval/checkpoint_selection", selection, fit_steps=progress)
 
     check_stop(tracker)
-    rows = {name: reveal_rows(p.held_out(), p.cards) for name, p in populations.items()}
-    scores: dict[str, ArmScores] = {name: {} for name in rows}
+    held_out = reveal_rows(native.held_out(), native.cards)
+    scores: ArmScores = {}
+    # Source dev panels suffice for revealed-only transfer diagnostics. They
+    # do not enter the final likelihood calculation on the target.
+    diagnostic_rows = {**dev_rows, target: held_out}
     truth = {
         name: summarize(deck_stats(populations[name].cards), reveals[0].residual)
-        for name, reveals in rows.items()
+        for name, reveals in diagnostic_rows.items()
     }
     counts = {shape.prototypes for shape in READOUTS.values() if shape.prototypes}
     kmeans_nmi = {count: profile_kmeans_nmi(truth, count) for count in counts}
     diagnostics: list[ReportRow] = []
-    for (arm, seed), path in final_paths.items():
+    for (arm, seed), path in selected_paths.items():
         check_stop(tracker)
-        cards = native.cards if arm == "target-native" else union
+        is_native = arm == "target-native"
+        cards = native.cards if is_native else union
         model = load_deck_hypothesizer(path, cards.format, device=config.device)
-        ablate = target == "tla" and arm in ("b1", "b2")
-        for feedback_off in (False, True) if ablate else (False,):
-            score_fold(
-                model,
-                rows,
-                populations,
-                config,
-                target=target,
-                arm=arm,
-                seed=seed,
-                scores=scores,
-                out=out / "held-out" if tracker is not None else None,
-                feedback_off=feedback_off,
-            )
+        score = score_model(
+            model,
+            held_out,
+            native.cards,
+            perms=config.perms,
+            member_index=None if is_native else target_index,
+        )
+        scores.setdefault(arm, {})[seed] = score
+        record_scores(
+            out / "held-out" / target / arm / f"seed-{seed}.npz", held_out, score
+        )
         if arm in READOUTS:
             results = archetype_diagnostics(
                 model,
-                rows,
+                diagnostic_rows,
                 populations,
                 source_mean=mean,
                 target=target,
@@ -1083,15 +1158,11 @@ def run_fold(
             ),
         }
         exact = {
-            arm: exact_scores(belief, rows[target])
-            for arm, belief in references.items()
+            arm: exact_scores(belief, held_out) for arm, belief in references.items()
         }
-        if tracker is not None:
-            with atomic_output(out / "held-out" / target / "exact.npz") as output:
-                np.savez_compressed(output, **exact)
-    publish_phase(
-        target, "held-out", rows, populations, scores, exact, tracker, progress
-    )
+        with atomic_output(out / "held-out" / target / "exact.npz") as output:
+            np.savez_compressed(output, **exact)
+    publish_held_out(target, held_out, native.cards, scores, exact, tracker, progress)
     if tracker is not None:
         tracker.log_table("eval/archetype_diagnostics", diagnostics, fit_steps=progress)
     return progress
@@ -1129,17 +1200,12 @@ def training_jobs(revision: str | None = None) -> list[TrainingJob[Config]]:
         for name, path in CORPUS_PATHS.items()
         for entry in (manifest.files[path],)
     )
-    configs = (
-        ("e0-tla", Config(targets=("tla",)), 2.0),
-        ("e0-rotate", Config(targets=("fdn", "vow", "fra")), 2.5),
-    )
     return [
         TrainingJob(
-            name=name,
+            name=f"e0-{target}-s{seed}",
             train=train,
-            config=config,
-            smoke=Config(targets=config.targets[:1], smoke=True, device="cpu"),
-            # Four optimizer seeds inside one allocation, not four paid rentals.
+            config=Config(targets=(target,), seeds=(seed,)),
+            smoke=Config(targets=(target,), seeds=(seed,), smoke=True, device="cpu"),
             seeds=(0,),
             repo=str(ROOT),
             revision=revision,
@@ -1150,11 +1216,12 @@ def training_jobs(revision: str | None = None) -> list[TrainingJob[Config]]:
                 Variable(name=key, value="1")
                 for key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
             ),
-            max_hours=hours,
-            max_usd=Decimal("1.50"),
-            max_attempts=1,
+            max_hours=2.5 if target == "tla" else 1.5,
+            max_usd=Decimal("0.75"),
+            max_attempts=3,
         )
-        for name, config, hours in configs
+        for target in ("tla", "fdn", "vow", "fra")
+        for seed in (SEEDS if target == "tla" else SEEDS[:2])
     ]
 
 
@@ -1185,6 +1252,7 @@ def report() -> Report:
                     "deck_belief/stats_loss",
                     "deck_belief/color_loss",
                     "deck_belief/macro_loss",
+                    "deck_belief/slot_loss",
                     "deck_belief/balance_loss",
                     "deck_belief/proto_entropy",
                 ),
@@ -1200,14 +1268,20 @@ def main() -> None:
     )
     parser.add_argument("--target", choices=SETS, default="tla")
     parser.add_argument("--device", default="cuda")
+    parser.add_argument(
+        "--out", type=Path, help="keep results and reuse completed fits"
+    )
     args = parser.parse_args()
     config = Config(
         targets=(args.target,),
         smoke=args.smoke,
         device="cpu" if args.smoke else args.device,
     )
-    with TemporaryDirectory(prefix="e0-deck-belief-") as out:
-        execute(config, Path(out))
+    if args.out is not None:
+        execute(config, args.out)
+    else:
+        with TemporaryDirectory(prefix="e0-deck-belief-") as out:
+            execute(config, Path(out))
 
 
 if __name__ == "__main__":
