@@ -262,13 +262,7 @@ impl Game {
         let result = accept(self);
         if result.is_err() {
             self.abort_announcement(kind);
-        } else if matches!(
-            kind,
-            Announcement::Spell
-                | Announcement::Ability
-                | Announcement::Land
-                | Announcement::Foretell
-        ) {
+        } else {
             // CR 104.4b: a successful priority action breaks a pass loop.
             self.state.priority_mut().clear_loop_watch();
         }

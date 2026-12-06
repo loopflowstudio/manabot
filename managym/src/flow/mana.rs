@@ -4982,17 +4982,28 @@ impl Game {
         player: PlayerId,
         permanent: PermanentId,
     ) -> Result<(), AgentError> {
-        let Some(start) = self.produce_fixed_tap(player, permanent) else {
-            return Ok(());
-        };
+        let start = self.produce_fixed_tap(player, permanent);
+        self.finish_mana_production(player, start)
+    }
+
+    /// An enclosing payment owns its completion. Only mana produced at
+    /// standalone priority finishes a priority action here.
+    pub(super) fn finish_mana_production(
+        &mut self,
+        player: PlayerId,
+        start: Option<usize>,
+    ) -> Result<(), AgentError> {
         if self.state.suspended_decision.is_some() {
             return self.advance_mana_upfront();
         }
-        self.commit_produced_mana(player, start);
+        if let Some(start) = start {
+            self.commit_produced_mana(player, start);
+        }
         match self.paying() {
-            Some((_, _, CostComponent::Mana { .. })) => {
-                let payment = self.pending_payment(player)?.clone();
-                return self.advance_payment(player, payment);
+            Some((payer, payment, CostComponent::Mana { .. }))
+                if payer == player && start.is_some() =>
+            {
+                return self.advance_payment(player, payment.clone());
             }
             None => self.state.priority_mut().on_non_pass_action(),
             _ => {}
