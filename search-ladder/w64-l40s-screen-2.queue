@@ -1,0 +1,3 @@
+search_ladder: state from r2://manabot/jobs/search_ladder: 0 training runs, 17 eval runs; ~$1.80 of $20.00 committed
+etude: launch 742b5fddf6df for search_ladder/evals-a45552fe88b4, search_ladder/evals-f358bc1d1d5a, search_ladder/evals-223c8af180a6, search_ladder/evals-e0ae2e79c102, search_ladder/evals-979344fa6b72, search_ladder/evals-6cf4ad46e545: LauncherError: etude: launch 742b5fddf6df reservation expired; prepare it again
+server.py:467 _submit <- server.py:449 _prepare_sources <- server.py:441 _request; inspect etude logs --run search_ladder/evals-a45552fe88b4
