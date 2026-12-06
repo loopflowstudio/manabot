@@ -1,5 +1,6 @@
 """Native representation proofs: visibility, complete choices and safe execution."""
 
+import ast
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -1096,43 +1097,43 @@ def test_a_transformed_cecil_token_copy_is_named_by_its_shown_face() -> None:
         ("Ember Island Production",), ("Island",) * 5 + ("Cecil, Dark Knight",)
     )
     owner = env.current_agent_index()
+    env.scenario_clear_hand(1 - owner)
     env.scenario_set_life(owner, 12)
     env.scenario_refresh()
-    for pattern in (r"Cast .*Ember Island", "mode 1", r"Target P\d+ \(Cecil"):
-        decision = capture_text_decision(env)
-        action = next(a for a in decision.actions if re.search(pattern, a.description))
-        submit_response(env, decision, action.reference)
-    original = re.search(r"Target (P\d+)", action.description)
-    assert original is not None
+    for wording in ("Cast", "mode 1", "(Cecil, Dark Knight)"):
+        _choose(env, wording)
+
     # Next turn the token (not the original) attacks; its 4 damage drops the
     # controller to 8, at most half of 20, so the token transforms.
+    # The text glossary already lists both faces before it transforms.
+    obs = env.observation_for_player(env.current_agent_index())
     for _ in range(120):
-        decision = capture_text_decision(env)
-        if "Cecil, Redeemed Paladin" in decision.text:
+        tokens = {
+            permanent.id: permanent
+            for permanent in obs.agent_permanents + obs.opponent_permanents
+            if permanent.is_token
+        }
+        if any(token.back_face_up for token in tokens.values()):
             break
-        preferred = (
-            rf"Attack with (?!{original[1]}\b)P\d+",
-            "Do not attack",
-            "Pass priority",
-        )
-        action = next(
-            (
-                a
-                for pattern in preferred
-                for a in decision.actions
-                if re.search(pattern, a.description)
-            ),
-            decision.actions[0],
-        )
-        submit_response(env, decision, action.reference)
+        [index] = [
+            i
+            for i, action in enumerate(obs.action_space.actions)
+            if action.action_type == managym.ActionEnum.PRIORITY_PASS_PRIORITY
+            or (
+                action.action_type == managym.ActionEnum.DECLARE_ATTACKER
+                and action.declared == (action.focus[0] in tokens)
+            )
+        ]
+        obs, *_ = env.step(index)
     else:
         pytest.fail("the token copy never transformed")
 
-    token = next(
-        line
-        for line in decision.text.splitlines()
-        if "(Cecil, Redeemed Paladin) [D" in line
+    decision = capture_text_decision(env)
+    match = re.search(
+        r"^P\d+ \(Cecil, Redeemed Paladin\) \[D\d+\]:.*$", decision.text, re.M
     )
+    assert match is not None, decision.text
+    token = match[0]
     assert "power/toughness 4/4" in token and "transformed 1" in token
     assert "token yes" in token
     assert "expired object" not in decision.text
@@ -1429,12 +1430,36 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "combat_damage_to_players": "seats dealt combat damage by the source this turn",
         "damaged_permanents": "dealt damage to each named permanent this turn",
         "crewed_vehicles": "crewed each named Vehicle this turn",
+        "chosen_permanents": "chose each named permanent",
         "used_abilities": "used-up abilities",
         "dealt_damage_this_turn": "dealt damage this turn",
         "dealt_combat_damage": "has dealt combat damage since entering",
         "transforms": "transformed N times",
         "colors": "colors",
         "keyword_counter_timestamps": "keyword counter timestamps",
+    },
+    managym.CastPermission: {
+        "player_id": "permitted player alias",
+        "cost": "cast for <mana>",
+        "this_turn": "this turn only",
+        "through_next_turn": "until the end of their next turn",
+        "own_turn_only": "during their own turn only",
+        "after_turn": "only after turn N",
+        "source_permanent_id": "while they control / permission follows controller of <source>",
+        "flash": "as though it had flash",
+        "any_mana": "spending mana of any type",
+        "waterbend": "generic may be paid by waterbending",
+        "foretold": "foretold, face down",
+        "follows_source_controller": "permission follows the controller of <source>",
+        "flashback": "with flashback, exiling the spell when it leaves the stack",
+        "on_adventure": "permanent spell only",
+        "prepared": "prepared copy, kept while linked to its source",
+        "face_down": "face down in exile",
+        "play_lands": "as a land play",
+        "pay_life": "paying life equal to mana value instead of the mana cost",
+        "put_lore_counter_on_source": "they put a lore counter on its source this turn",
+        "until_your_next_end_step": "until their next end step",
+        "condition": "if <condition>",
     },
     managym.Card: {
         "characteristics": "name, P/T, types, keywords, cost, ward, kicker and Rules",
@@ -1552,6 +1577,19 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "expiry": "expires at end of",
         "program": "the same class stated by rider, restriction and expiry",
     },
+    managym.RestrictedMana: {
+        "spells": "only for <subtypes> spells",
+        "abilities": "abilities of <subtypes> sources",
+        "except_nonartifact_spells": "for anything but nonartifact spells",
+        "mana": "amounts by color",
+    },
+    managym.SideboardCard: {
+        "candidate_id": "the outside-game candidate alias O<n>",
+        "owner_id": "owner",
+        "registry_key": "[definition]",
+        "name": "name in O<n> (<name>)",
+        "text_box": "Rules",
+    },
     managym.ContinuousEffect: {
         "description": "the effect phrase of a rules payload",
         "program": "the same payload's tokens, stated by its description",
@@ -1597,6 +1635,60 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "last_turn_player_id": "Previous turn's active player",
     },
 }
+
+
+_OBSERVATION_TYPE_EXCLUSIONS: dict[type, str] = {
+    managym.Action: "rendered in the decision offers list rather than board state",
+    managym.ActionSpace: "rendered as the decision prompt and offers list",
+    managym.CardTypes: "type flags summarized inside ObservationCharacteristics",
+    managym.ClauseTarget: "rendered as continuation frame target clauses",
+    managym.ContinuationFrame: "rendered through continuation obligations and stages",
+    managym.EventData: "recent history events rendered as log lines",
+    managym.Keywords: "keyword flags summarized inside ObservationCharacteristics",
+    managym.ManaCost: "formatted as mana symbols inside card and permission lines",
+    managym.ManaOutput: "rendered inside continuation mana choices",
+    managym.Observation: "top-level container whose sections are checked via its child types",
+    managym.StackTarget: "superseded in LLM text by exact ContinuationFrame.targets clauses",
+    managym.VisibleReference: "rendered as object/player aliases inside continuation clauses",
+}
+
+
+def test_every_observed_field_type_is_listed() -> None:
+    stub = Path(__file__).resolve().parents[2] / "managym" / "__init__.pyi"
+    tree = ast.parse(stub.read_text(encoding="utf-8"))
+    classes = {node.name: node for node in tree.body if isinstance(node, ast.ClassDef)}
+
+    def referenced(name: str) -> set[str]:
+        node = classes.get(name)
+        if node is None:
+            return set()
+        out: set[str] = set()
+        for stmt in node.body:
+            if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+                for child in ast.walk(stmt.annotation):
+                    if isinstance(child, ast.Name) and child.id in classes:
+                        out.add(child.id)
+        return out
+
+    reachable: set[str] = set()
+    queue = ["Observation"]
+    while queue:
+        current = queue.pop(0)
+        if current in reachable:
+            continue
+        reachable.add(current)
+        queue.extend(sorted(referenced(current) - reachable))
+
+    observed_types = {
+        getattr(managym, name)
+        for name in reachable
+        if any(
+            isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name)
+            for stmt in classes[name].body
+        )
+    }
+    assert set(_TEXT_FIELDS).isdisjoint(_OBSERVATION_TYPE_EXCLUSIONS)
+    assert observed_types == set(_TEXT_FIELDS) | set(_OBSERVATION_TYPE_EXCLUSIONS)
 
 
 @pytest.mark.parametrize("kind", list(_TEXT_FIELDS), ids=lambda kind: kind.__name__)
@@ -4061,3 +4153,35 @@ def test_angel_replaces_a_one_life_gain_and_updates_its_power_at_25() -> None:
             return
         _choose(env, "Pass priority")
     pytest.fail("Angel of Vitality did not replace the gain from 24 life")
+
+
+def test_zenos_chosen_permanents_and_brynhildr_lore_grant_reach_llm_text() -> None:
+    zenos_env = priority_root(
+        ("Zenos yae Galvus",),
+        ("Swamp",) * 5,
+        opponent=("Gray Ogre", "Hill Giant"),
+    )
+    _choose(zenos_env, "Zenos yae Galvus")
+    for _ in range(8):
+        decision = capture_text_decision(zenos_env)
+        if any("Hill Giant" in a.description for a in decision.actions):
+            _choose(zenos_env, "Hill Giant")
+        elif re.search(r"chose [A-Z]\d+", decision.text):
+            break
+        else:
+            _choose(zenos_env, "Pass priority")
+    else:
+        pytest.fail("Zenos's chosen permanent did not reach LLM text")
+
+    saga_env = priority_root(
+        ("Summon: Brynhildr",),
+        ("Mountain",) * 2,
+    )
+    _choose(saga_env, "Summon: Brynhildr")
+    for _ in range(8):
+        decision = capture_text_decision(saga_env)
+        if "they put a lore counter on its source this turn" in decision.text:
+            break
+        _choose(saga_env, "Pass priority")
+    else:
+        pytest.fail("Brynhildr's put_lore_counter_on_source did not reach LLM text")

@@ -290,3 +290,13 @@ fn prime_speaker_zegana_counts_greatest_other_power_then_draws_by_its_own() {
         s.assert_zone_size(0, ZoneType::Hand, before + draw);
     }
 }
+
+// Release notes: fdn/gates #2 (CR 305.6)
+#[test]
+fn gruul_guildgate_is_not_a_basic_land_type() {
+    crate::support::play::tapped_dual_land_pays_either_color("Gruul Guildgate", "RG", |s, land| {
+        let view = s.game().characteristics(land);
+        assert_eq!(view.subtypes, ["Gate"]);
+        assert!(!managym::state::subtype::is_basic_land_type("Gate"));
+    });
+}

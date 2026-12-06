@@ -18,8 +18,8 @@ use crate::support::{
     },
     play::{
         self, activate, activate_card, activate_named, attack_with, attack_with_group, bolt, cast,
-        cast_card, castable, choose, choose_mode, pass_until, resolve_top, select_card, settle,
-        spend_colorless, target_opponent,
+        cast_card, cast_profiles, castable, choose, choose_mode, pass_until, resolve_top,
+        select_card, settle, spend_colorless, target_opponent,
     },
 };
 use managym::state::ability::TriggerProgram;
@@ -127,6 +127,7 @@ fn child_of_the_pack_makes_wolves_and_savage_packmate_pumps_them() {
 
 /// A daybound card entering at night enters transformed, so Infested
 /// Werewolf's own enter trigger makes two Insects.
+// Release notes: vow/transforming-dfc #7 (CR 712.10)
 #[test]
 fn infestation_expert_enters_transformed_at_night_and_makes_two_insects() {
     for (night, insects) in [(false, 1), (true, 2)] {
@@ -1192,6 +1193,10 @@ fn ulvenwald_oddity_becomes_a_behemoth_leading_the_pack() {
 /// turn whose active player casts no spells makes it night at the next untap
 /// step and every daybound permanent turns over at once; a night turn with
 /// two spells makes it day again.
+// Release notes: vow/daybound-nightbound #1 (CR 502.2)
+// Release notes: vow/daybound-nightbound #2 (CR 732.2a)
+// Release notes: vow/daybound-nightbound #3 (CR 732.2b)
+// Release notes: vow/daybound-nightbound #10 (CR 732.1)
 #[test]
 fn day_and_night_alternate_with_the_active_players_casts() {
     let mut s = five_color_setup(&[
@@ -1200,6 +1205,8 @@ fn day_and_night_alternate_with_the_active_players_casts() {
         "Hookhand Mariner",
         "Gray Ogre",
     ]);
+    let land = s.force_permanent_on_battlefield(0, "Mountain");
+    s.game_mut().state.permanents[land].as_mut().unwrap().tap();
     assert_eq!(day_night(&s), None);
     cast(&mut s, "Fearful Villager");
     settle(&mut s);
@@ -1212,8 +1219,27 @@ fn day_and_night_alternate_with_the_active_players_casts() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert_eq!(day_night(&s), Some(DayNight::Day));
     // Player 1 cast none: night as player 0's turn begins.
+    s.game_mut().drain_events();
     s.advance_to_active_step(0, StepKind::Upkeep);
     assert_eq!(day_night(&s), Some(DayNight::Night));
+    let events = s.game_mut().drain_events();
+    let night = events
+        .iter()
+        .position(|event| {
+            matches!(
+                event,
+                GameEvent::DayNightChanged {
+                    to: DayNight::Night,
+                    ..
+                }
+            )
+        })
+        .unwrap();
+    let untap = events
+        .iter()
+        .position(|event| matches!(event, GameEvent::PermanentUntapped { permanent } if *permanent == land))
+        .unwrap();
+    assert!(night < untap);
     let names = |s: &Scenario| [villager, prisoner, mariner].map(|id| name(s, id));
     assert_eq!(
         names(&s),
@@ -1241,6 +1267,7 @@ fn day_and_night_alternate_with_the_active_players_casts() {
 
 /// Daybound and nightbound permanents transform only as day and night
 /// change (CR 702.145).
+// Release notes: vow/daybound-nightbound #9 (CR 702.145b)
 #[test]
 fn a_daybound_permanent_transforms_no_other_way() {
     let mut s = five_color_setup(&["Fearful Villager"]);
@@ -1269,11 +1296,16 @@ fn a_werewolf_without_daybound_turns_over_when_it_regains_it() {
 
 /// A card entering transformed has not transformed (CR 712.11a): its count
 /// stays zero, so "transforms" abilities and CR 701.27f do not see it.
+// Release notes: vow/daybound-nightbound #7 (CR 702.145b)
+// Release notes: vow/transforming-dfc #2 (CR 712.6b)
 #[test]
 fn entering_transformed_at_night_is_not_a_transform() {
     let mut s = five_color_setup(&["Fearful Villager"]);
     s.game_mut().scenario_set_day_night(DayNight::Night);
-    cast(&mut s, "Fearful Villager");
+    cast_paid(&mut s, "Fearful Villager");
+    let spell = top_spell(&s);
+    assert_eq!(s.game().state[spell.object].name, "Fearful Villager");
+    assert!(!s.game().state[spell.object].is_transformed());
     settle(&mut s);
     let werewolf = only(&s, 0, "Fearsome Werewolf");
     assert_eq!(
@@ -1383,8 +1415,57 @@ fn a_werewolf_phasing_in_is_reconciled_before_the_day_night_check() {
     assert_eq!(s.game().state.stack_objects.len(), 1, "Howler trigger");
 }
 
+// Release notes: vow/daybound-nightbound #12 (CR 702.145g)
+#[test]
+fn daybound_takes_precedence_when_both_faces_phase_in_to_neither() {
+    let mut s = five_color_setup(&["Fearful Villager", "Gray Ogre"]);
+    let daybound = s.force_permanent_on_battlefield(1, "Fearful Villager");
+    let day = s.game().affected_permanent(daybound).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [day],
+        Modification::PhasedOut,
+        EffectDuration::UntilYourNextTurn,
+    );
+    let nightbound = s.force_permanent_on_battlefield(1, "Fearful Villager");
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    assert_eq!(name(&s, daybound), "Fearful Villager");
+    assert_eq!(name(&s, nightbound), "Fearsome Werewolf");
+    let night = s.game().affected_permanent(nightbound).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [night],
+        Modification::PhasedOut,
+        EffectDuration::UntilYourNextTurn,
+    );
+    // Seed the unusual pre-untap state with neither face on the live board.
+    s.game_mut().state.turn.day_night = None;
+    // Keep the subsequent untap-step spell-count check from changing it back.
+    cast_paid(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert_eq!(day_night(&s), None);
+    s.game_mut().drain_events();
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(day_night(&s), Some(DayNight::Day));
+    assert_eq!(name(&s, daybound), "Fearful Villager");
+    assert_eq!(name(&s, nightbound), "Fearful Villager");
+    let designations: Vec<_> = s
+        .game_mut()
+        .drain_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            GameEvent::DayNightChanged { from, to } => Some((from, to)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(designations, [(None, DayNight::Day)]);
+}
+
 /// A token copy of a daybound permanent is no double-faced card, so at
 /// night it enters front face up and then transforms (CR 702.145).
+// Release notes: vow/transforming-dfc #8 (CR 701.27a)
 #[test]
 fn a_token_copy_made_at_night_enters_front_face_up_then_transforms() {
     let mut s = five_color_setup(&["Fearful Villager", "Electroduplicate"]);
@@ -1800,6 +1881,8 @@ fn werewolves_turn_over_through_a_day_night_day_cycle() {
 /// Into the Night makes it night as it resolves, turning a werewolf over
 /// before its discard is chosen; discarding two draws three, and the
 /// discards transform Ragged Recluse at the end step.
+// Release notes: vow/daybound-nightbound #6 (CR 702.145c)
+// Release notes: vow/daybound-nightbound #11 (CR 732.1)
 #[test]
 fn into_the_night_turns_the_pack_and_its_discards_transform_ragged_recluse() {
     let mut s = five_color_setup(&[
@@ -1962,6 +2045,9 @@ fn tokens_named(s: &Scenario, player: usize, name: &str) -> usize {
 /// CR 702.110b: the exploiter's "when this exploits" and a watcher's
 /// "whenever a creature you control exploits a nontoken creature" both
 /// trigger on one exploit; a token sacrifice satisfies only the former.
+// Release notes: vow/exploit #1 (CR 702.110b)
+// Release notes: vow/exploit #2 (CR 608.2d)
+// Release notes: vow/exploit #5 (CR 702.110a)
 #[test]
 fn exploit_triggers_the_exploiter_and_a_nontoken_watcher() {
     let mut s = five_color_setup(&[
@@ -1973,10 +2059,14 @@ fn exploit_triggers_the_exploiter_and_a_nontoken_watcher() {
     ]);
     s.force_permanent_on_battlefield(0, "Skull Skaab");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spare = s.force_permanent_on_battlefield(0, "Stitched Assistant");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     let giant_card = s.game().permanent_object(giant).unwrap();
 
     cast_paid(&mut s, "Diver Skaab");
+    resolve_top(&mut s);
+    assert_eq!(stack_len(&s), 1, "exploit is on the stack, no choice yet");
+    assert!(s.game().state.permanents[ogre].is_some());
     exploit(&mut s, ogre);
     for _ in 0..10 {
         match s.action_space().kind {
@@ -1987,6 +2077,10 @@ fn exploit_triggers_the_exploiter_and_a_nontoken_watcher() {
     }
     settle(&mut s);
     assert!(s.game().state.permanents[ogre].is_none());
+    assert!(
+        s.game().state.permanents[spare].is_some(),
+        "only one sacrifice"
+    );
     assert_eq!(zone_of(&s, now(&s, giant_card)), Some(ZoneType::Library));
     assert_eq!(
         tokens_named(&s, 0, "Zombie Token"),
@@ -2016,6 +2110,7 @@ fn exploit_triggers_the_exploiter_and_a_nontoken_watcher() {
 /// Exploit rulings: an exploiter that left the battlefield before its exploit
 /// ability resolves still lets its controller sacrifice, but it exploits
 /// nothing, so neither it nor a watcher triggers.
+// Release notes: vow/exploit #4 (CR 603.2)
 #[test]
 fn an_exploiter_gone_before_resolution_exploits_nothing() {
     let mut s = five_color_setup(&[
@@ -2049,6 +2144,7 @@ fn an_exploiter_gone_before_resolution_exploits_nothing() {
 }
 
 /// A creature can exploit itself; its payoff looks back to it (CR 603.10a).
+// Release notes: vow/exploit #3 (CR 702.110a)
 #[test]
 fn fell_stinger_exploits_itself() {
     let mut s = five_color_setup(&["Fell Stinger"]);
@@ -2197,6 +2293,7 @@ fn stack_len(s: &Scenario) -> usize {
 /// power does not train; a greater co-attacker removed in response does not
 /// stop the counter. CR 702.149c: the creature trains only when the counter
 /// lands, so Savior of Ollenbock's payoff waits for it.
+// Release notes: vow/training #2 (CR 702.149a)
 #[test]
 fn training_compares_power_at_declaration_and_trains_when_the_counter_lands() {
     // Equal power: no training trigger.
@@ -2250,6 +2347,7 @@ fn apprentice_sharpshooter_trains_beside_a_bigger_attacker() {
     assert_eq!(counters(&s, sharpshooter), 1);
 }
 
+// Release notes: vow/training #1 (CR 702.149a)
 #[test]
 fn training_uses_layered_power_and_only_declared_attackers() {
     let mut s = five_color_setup(&[
@@ -2262,6 +2360,19 @@ fn training_uses_layered_power_and_only_declared_attackers() {
     let savior = s.force_permanent_on_battlefield(0, "Savior of Ollenbock");
     set_counters(&mut s, initiate, CounterKind::PlusOnePlusOne, 1);
     attack(&mut s, &[initiate, trainee]);
+    assert_eq!(
+        stack_len(&s),
+        1,
+        "only Trainee attacked with a stronger creature"
+    );
+    until_end_of_turn(
+        &mut s,
+        trainee,
+        Modification::ModifyPt {
+            power: 2,
+            toughness: 0,
+        },
+    );
     settle(&mut s);
     assert_eq!(
         counters(&s, trainee),
@@ -2271,7 +2382,7 @@ fn training_uses_layered_power_and_only_declared_attackers() {
     assert_eq!(
         counters(&s, initiate),
         1,
-        "the strongest attacker did not train"
+        "a co-attacker getting stronger after declaration did not train the Initiate"
     );
     assert_eq!(counters(&s, savior), 0, "Savior stayed home");
 }
@@ -2819,6 +2930,7 @@ fn blood_token_discards_then_draws_and_needs_a_card_in_hand() {
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
 }
 
+// Release notes: vow/blood #2 (CR 118.10)
 #[test]
 fn falkenrath_forebear_returns_by_sacrificing_two_distinct_blood_tokens() {
     let mut s = five_color_setup(&["Falkenrath Forebear"]);
@@ -3195,6 +3307,7 @@ fn olivia_returns_a_creature_tapped_and_attacking_that_leaves_with_the_last_lege
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
 }
 
+// Release notes: vow/daybound-nightbound #8 (CR 702.145b)
 #[test]
 fn olivia_returns_a_daybound_creature_transformed_and_attacking_at_night() {
     let mut s = five_color_setup(&["Olivia, Crimson Bride", "Infestation Expert"]);
@@ -4457,6 +4570,57 @@ fn syphon_essence_counters_a_creature_spell_but_not_an_instant() {
     s.assert_life(1, 17);
 }
 
+// Release notes: vow/blood #4 (CR 608.2b)
+#[test]
+fn grisly_ritual_makes_blood_only_if_the_spell_resolves() {
+    let mut s = five_color_setup(&["Grisly Ritual", "Gray Ogre", "Sol Ring"]);
+    let ritual = force_new_card_in_hand(&mut s, 0, "Grisly Ritual");
+    assert!(!castable(&mut s, ritual), "no required target");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+
+    let mut all_illegal = s.clone();
+    cast_card(&mut all_illegal, ritual);
+    assert!(all_illegal.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut all_illegal);
+    move_card(&mut all_illegal, ogre_card, ZoneType::Hand);
+    settle(&mut all_illegal);
+    assert_eq!(blood_count(&all_illegal, 0), 0);
+
+    // VOW has no Blood-making spell with two required targets. Add a second
+    // clause so this cast can exercise partial resolution with the same effect.
+    let effects = &mut s.game_mut().state[ritual].spell_effects;
+    effects[0] = Effect::TargetClause {
+        requirement: TargetRequirement::one(TargetSpec::permanent(
+            CardPredicate::creature_or_planeswalker(),
+        )),
+        effects: vec![Effect::destroy(ObjectSelector::ClauseTarget(0))],
+    };
+    effects.push(Effect::TargetClause {
+        requirement: TargetRequirement::one(TargetSpec::permanent(CardPredicate::card_type(
+            CardType::Artifact,
+        ))),
+        effects: vec![Effect::tap(ObjectSelector::ClauseTarget(1))],
+    });
+    assert!(
+        !castable(&mut s, ritual),
+        "both required targets must exist"
+    );
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast_card(&mut s, ritual);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    move_card(&mut s, ogre_card, ZoneType::Hand);
+    settle(&mut s);
+    assert!(inspect::tapped(&s, ring));
+    assert_eq!(
+        blood_count(&s, 0),
+        2,
+        "one legal target lets the spell resolve"
+    );
+}
+
 fn resolve_top_and_settle(s: &mut Scenario) {
     play::resolve_top(s);
     settle(s);
@@ -5176,6 +5340,96 @@ fn bloodsworn_squire_transforms_once_its_discard_makes_four_creature_cards() {
     );
 }
 
+// Release notes: vow/transforming-dfc #1 (CR 712.6d)
+// Release notes: vow/transforming-dfc #5 (CR 204.2)
+// Release notes: vow/transforming-dfc #10 (CR 712.15)
+// Release notes: vow/transforming-dfc #11 (CR 701.27c)
+#[test]
+fn bloodsworn_squire_keeps_attachments_counters_damage_and_targets_through_transform() {
+    let mut s = five_color_setup(&[
+        "Bloodsworn Squire",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Bramble Armor",
+        "Nature's Embrace",
+    ]);
+    let squire = s.force_permanent_on_battlefield(0, "Bloodsworn Squire");
+    let object = card_of(&s, squire);
+    let front = s.game().characteristics(squire);
+    assert!(front.has_subtype("Soldier") && !front.has_subtype("Knight"));
+
+    cast_paid(&mut s, "Bramble Armor");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(squire)));
+    settle(&mut s);
+    cast(&mut s, "Nature's Embrace");
+    assert!(s.choose_target(Target::Permanent(squire)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let armor = only(&s, 0, "Bramble Armor");
+    let embrace = only(&s, 0, "Nature's Embrace");
+    plus_one(&mut s, squire, 1);
+    bolt(&mut s, squire);
+
+    for _ in 0..3 {
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    }
+    let discard = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(squire)));
+    activate(&mut s, squire, 0);
+    select_card(&mut s, discard);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+
+    let back = s.game().characteristics(squire);
+    assert_eq!(back.name, "Bloodsworn Knight");
+    assert!(back.has_subtype("Knight") && !back.has_subtype("Soldier"));
+    assert!(back.colors.contains(&Color::Black));
+    assert!(current_object(&s, object).mana_cost.is_none());
+    assert!(back.keywords.has(Keyword::Indestructible));
+    assert_eq!((back.power, back.toughness), (9, 8));
+    assert_eq!(card_of(&s, squire), object);
+    for attachment in [armor, embrace] {
+        assert_eq!(permanent(&s, attachment).attached_object(), Some(object));
+    }
+    assert_eq!(counters(&s, squire), 1);
+    assert_eq!(permanent(&s, squire).damage, 3);
+    settle(&mut s);
+    assert_eq!(
+        permanent(&s, squire).damage,
+        6,
+        "Bolt still targets the same creature"
+    );
+}
+
+// Release notes: vow/transforming-dfc #9 (CR 701.27d)
+#[test]
+fn a_single_faced_copy_of_bloodsworn_squire_cannot_transform() {
+    let mut s = five_color_setup(&["Clone", "Bloodsworn Squire", "Gray Ogre"]);
+    let squire = s.force_permanent_on_battlefield(0, "Bloodsworn Squire");
+    let clone = cast_paid(&mut s, "Clone");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(squire)));
+    settle(&mut s);
+    let copy = permanent_of(&s, clone).unwrap();
+    assert_eq!(name(&s, copy), "Bloodsworn Squire");
+    for _ in 0..3 {
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    }
+    let discard = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    activate(&mut s, copy, 0);
+    select_card(&mut s, discard);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(
+        keywords(&s, copy).has(Keyword::Indestructible),
+        "copied ability resolved"
+    );
+    assert_eq!(name(&s, copy), "Bloodsworn Squire");
+    assert!(!current_object(&s, clone).is_transformed());
+}
+
 /// Player 0's next beginning of combat with Henrika's trigger waiting on a
 /// mode.
 fn henrika_combat(s: &mut Scenario) {
@@ -5497,11 +5751,24 @@ fn disturb_onto(s: &mut Scenario, card: &str, host: PermanentId) -> ObjectId {
 /// graveyard for the disturb cost, as an Aura with the front face's mana
 /// value. Only disturb casts that face, and only from the graveyard; a
 /// "spells only from hand" prohibition stops it.
+// Release notes: vow/disturb #1 (CR 702.146a)
+// Release notes: vow/disturb #2 (CR 702.146a)
+// Release notes: vow/disturb #3 (CR 712.6b)
+// Release notes: vow/disturb #5 (CR 702.146b)
+// Release notes: vow/transforming-dfc #4 (CR 202.3b)
+// Release notes: vow/transforming-dfc #6 (CR 712.8a)
 #[test]
 fn drogskol_infantry_disturbs_its_back_face_from_the_graveyard_only() {
     let mut s = five_color_setup(&["Drogskol Infantry", "Gray Ogre", "Drannith Magistrate"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let card = move_from_library(&mut s, 0, "Drogskol Infantry", ZoneType::Hand);
+    let has_disturb = |object: &managym::state::game_object::Object| {
+        object
+            .statics
+            .iter()
+            .any(|ability| matches!(ability, StaticAbility::Disturb(_)))
+    };
+    assert!(has_disturb(current_object(&s, card)));
     refresh(&mut s);
     assert_eq!(casts(&s, card), [(SpellProfile::Front, None)]);
 
@@ -5534,6 +5801,8 @@ fn drogskol_infantry_disturbs_its_back_face_from_the_graveyard_only() {
     let stacked = &s.game().state[spell.object];
     assert_eq!(stacked.name, "Drogskol Armaments");
     assert!(stacked.has_subtype("Aura"));
+    assert!(!stacked.types.is_creature());
+    assert!(!has_disturb(stacked));
     assert_eq!(stacked.mana_value_with_x(0), 2);
 
     settle(&mut s);
@@ -5573,6 +5842,7 @@ fn void_winnower_allows_odd_disturb_and_prohibits_even_disturb() {
 
 /// The back face's own replacement exiles it when it would go to a
 /// graveyard from the stack or the battlefield (CR 702.146b), front face up.
+// Release notes: vow/disturb #7 (CR 614.1a)
 #[test]
 fn disturbed_auras_are_exiled_when_countered_or_left_unattached() {
     let mut s = five_color_setup(&["Drogskol Infantry", "Gray Ogre", "Cancel"]);
@@ -5587,9 +5857,14 @@ fn disturbed_auras_are_exiled_when_countered_or_left_unattached() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     assert_eq!(current_object(&s, card).name, "Drogskol Infantry");
 
-    // A second copy resolves; its host leaves, and the unattached Aura is
-    // exiled by the state-based action instead of going to the graveyard.
     let card = disturb_onto(&mut s, "Drogskol Infantry", ogre);
+    let mut illegal = s.clone();
+    let host = card_of(&illegal, ogre);
+    move_card(&mut illegal, host, ZoneType::Graveyard);
+    settle(&mut illegal);
+    assert_eq!(zone_of(&illegal, card), Some(ZoneType::Exile));
+
+    // If the host leaves after resolution, the Aura also goes to exile.
     settle(&mut s);
     assert!(permanent_of(&s, card).is_some());
     let host = card_of(&s, ogre);
@@ -5601,6 +5876,7 @@ fn disturbed_auras_are_exiled_when_countered_or_left_unattached() {
 
 /// Leaving for a zone other than a graveyard is not replaced: a bounced
 /// disturbed Aura returns to hand as the front face, castable only as such.
+// Release notes: vow/transforming-dfc #3 (CR 712.6a)
 #[test]
 fn a_bounced_disturbed_aura_returns_to_hand_front_face_up() {
     let mut s = five_color_setup(&["Lantern Bearer", "Gray Ogre"]);
@@ -7954,12 +8230,18 @@ fn unhallowed_phalanx_enters_tapped() {
 
 /// Wedding Security may sacrifice a Blood token as it attacks to grow and
 /// draw; a non-Blood token doesn't qualify.
+// Release notes: vow/blood #1 (CR 111.10g)
+// Release notes: vow/blood #3 (CR 603.2c)
 #[test]
 fn wedding_security_sacrifices_blood_to_grow_and_draw() {
     for blood in [false, true] {
-        let mut s = five_color_setup(&["Wedding Security", "Voldaren Epicure"]);
+        let mut s = five_color_setup(&["Wedding Security", "Voldaren Epicure", "Gluttonous Guest"]);
         let security = s.force_permanent_on_battlefield(0, "Wedding Security");
         clear_summoning_sickness(&mut s, security);
+        s.force_permanent_on_battlefield(0, "Gluttonous Guest");
+        s.game_mut()
+            .create_token("token.clue", PlayerId(0))
+            .unwrap();
         let epicure = s.force_permanent_on_battlefield(0, "Voldaren Epicure");
         if blood {
             // Voldaren Epicure's entry makes the Blood token.
@@ -7967,6 +8249,13 @@ fn wedding_security_sacrifices_blood_to_grow_and_draw() {
             move_card(&mut s, card, ZoneType::Hand);
             cast_paid(&mut s, "Voldaren Epicure");
             settle(&mut s);
+            let token = only(&s, 0, "Blood Token");
+            until_end_of_turn(
+                &mut s,
+                token,
+                Modification::AddSubtypes(vec!["Food".into()]),
+            );
+            assert!(s.game().characteristics(token).has_subtype("Food"));
         }
         let held = hand(&s, 0).len();
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -7975,6 +8264,8 @@ fn wedding_security_sacrifices_blood_to_grow_and_draw() {
         assert_eq!(counters(&s, security), i32::from(blood));
         assert_eq!(hand(&s, 0).len(), held + usize::from(blood));
         assert!(s.battlefield_permanents_named(0, "Blood Token").is_empty());
+        assert_eq!(tokens_named(&s, 0, "Clue Token"), 1);
+        s.assert_life(0, 20 + i32::from(blood));
     }
 }
 
@@ -8282,24 +8573,6 @@ fn trainee_counters_move_on_death_and_trigger_laid_to_rest() {
 // Cleave (CR 702.148)
 // ---------------------------------------------------------------------------
 
-/// The profiles player 0 is offered for casting `object`.
-fn cast_profiles(s: &mut Scenario, object: ObjectId) -> Vec<SpellProfile> {
-    s.game_mut().scenario_refresh_priority().unwrap();
-    let object = now(s, object);
-    s.action_space()
-        .actions
-        .iter()
-        .filter_map(|action| match action {
-            Action::CastSpell {
-                object: offered,
-                profile,
-                ..
-            } if *offered == object => Some(*profile),
-            _ => None,
-        })
-        .collect()
-}
-
 /// Exile `name` from the top of player 0's library with Reckless Impulse,
 /// which lets player 0 play it through their next turn.
 fn impulse_exile(s: &mut Scenario, name: &str) -> ObjectId {
@@ -8331,6 +8604,7 @@ fn lantern_flare_counts_your_creatures_when_not_cleaved() {
 /// Cleaved Lantern Flare announces X from its cleave cost before targets
 /// (CR 601.2b), keeps mana value 2 on the stack (CR 118.9c, 202.3e), and
 /// can be cleaved wherever it is cast from: here, Reckless Impulse's exile.
+// Release notes: vow/cleave #2 (CR 118.9c)
 #[test]
 fn lantern_flare_cleave_announces_x_keeps_mana_value_and_casts_from_exile() {
     let mut s = five_color_setup(&["Lantern Flare", "Reckless Impulse", "Serra Angel"]);
@@ -8393,15 +8667,36 @@ fn wash_away_counters_a_hand_cast_spell_only_when_cleaved() {
     assert_eq!(zone_of(&s, exiled), Some(ZoneType::Graveyard));
 }
 
-/// A free cast pays no alternative cost, so it can't be cleaved (CR 118.9a).
+/// A free cast is an alternative cost. Paying for cleave is a separate route.
+// Release notes: vow/cleave #4 (CR 118.9a)
 #[test]
 fn a_free_cast_is_never_cleaved() {
+    use managym::flow::cast_permission::PlayRoute;
+
     let mut s = five_color_unfunded_setup(&["Inspired Idea", "Omniscience"]);
-    s.force_permanent_on_battlefield(0, "Omniscience");
+    let omni = s.force_permanent_on_battlefield(0, "Omniscience");
+    let omni = card_of(&s, omni);
     let idea = force_new_card_in_hand(&mut s, 0, "Inspired Idea");
-    assert_eq!(cast_profiles(&mut s, idea), [SpellProfile::Front]);
+    s.set_player_mana_pool(0, "4UU");
+    assert!(cast_profiles(&mut s, idea).contains(&SpellProfile::Cleaved));
+    let free: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::CastSpell {
+                object,
+                profile,
+                route: Some(PlayRoute::Static { source, .. }),
+                ..
+            } if *object == idea && *source == omni => Some(*profile),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(free, [SpellProfile::Front]);
 }
 
+// Release notes: vow/cleave #3 (CR 118.9a)
 #[test]
 fn cleave_is_available_with_normal_cost_and_exile_on_departure() {
     use managym::{
@@ -8468,6 +8763,7 @@ fn hullbreaker_horror_returns_only_a_spell_you_dont_control() {
 /// against one opponent's Gray Ogre, only the cleaved spell is castable,
 /// and a creature meeting the bracketed words makes the ordinary one
 /// castable too.
+// Release notes: vow/cleave #1 (CR 702.148a)
 #[test]
 fn cleave_removes_each_bracketed_targeting_restriction() {
     for (card, mana, cleave_mana, fitting) in [
@@ -10916,6 +11212,15 @@ fn vow_slow_lands_enter_untapped_with_two_other_lands_and_pay_either_color() {
     }
 }
 
+// Release notes: vow/dual-land-cycle #1 (CR 614.12)
+#[test]
+fn slow_lands_do_not_count_their_simultaneous_entrants() {
+    crate::support::cards::slow_lands_ignore_simultaneous_entrants([
+        "Deathcap Glade",
+        "Stormcarved Coast",
+    ]);
+}
+
 // Cross-card interactions of the commons cohort.
 
 /// Mulch's milled creature cards make one Insect from Crawling Infestation
@@ -11035,6 +11340,7 @@ fn cartographers_survey_lands_let_the_next_slow_land_enter_untapped() {
     }
 }
 
+// Release notes: vow/disturb #4 (CR 118.9d)
 #[test]
 fn disturb_cost_is_modified_before_payment() {
     use managym::state::{
@@ -11213,6 +11519,7 @@ fn disturb_cost_predicates_read_the_back_face_and_front_mana_value() {
     assert_eq!(current_object(&s, card).name, "Sinner's Judgment");
 }
 
+// Release notes: vow/disturb #6 (CR 707.10g)
 #[test]
 fn copy_of_disturbed_aura_is_a_double_faced_token() {
     use managym::state::game_object::ObjectKind;
@@ -11258,5 +11565,10 @@ fn copy_of_disturbed_aura_is_a_double_faced_token() {
         .find(|aura| s.game().state[aura.object].kind() == ObjectKind::Token)
         .expect("the copy resolves as a token");
     assert_eq!(token.attached_object(), Some(card_of(&s, host)));
-    assert!(s.game().state[token.object].is_transformed());
+    let token = &s.game().state[token.object];
+    let faces = token.form_faces().expect("the token keeps both faces");
+    assert_eq!(faces.front.1.name, "Drogskol Infantry");
+    assert_eq!(faces.back.1.name, "Drogskol Armaments");
+    assert!(token.is_transformed());
+    assert_eq!(token.mana_value_with_x(0), 2);
 }

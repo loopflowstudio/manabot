@@ -434,6 +434,10 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             Seen::Via("its shared-effect row (modification id); OrderReplacement focuses the damage source"),
         ),
         Modification::CantBeCountered => ("Modification::CantBeCountered", Seen::Via("its shared-effect row on the spell")),
+        Modification::EntersWithCounters { .. } => (
+            "Modification::EntersWithCounters",
+            Seen::Via("its shared-effect row on the spell, with the counter program and amount"),
+        ),
         Modification::NextCreatureCastFlash => (
             "Modification::NextCreatureCastFlash",
             Seen::Via("its shared-effect row"),
@@ -449,6 +453,10 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
         Modification::CantCast(_) => (
             "Modification::CantCast",
             Seen::Via("its shared-effect row with the prohibited spells as its program"),
+        ),
+        Modification::PreventDamageTo(_) => (
+            "Modification::PreventDamageTo",
+            Seen::Via("its shared-effect row with the protected permanents as its program"),
         ),
         Modification::ProtectionFromEverything => (
             "Modification::ProtectionFromEverything",
@@ -549,6 +557,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::LifeTotalCantChange),
         (true, Modification::CantCast(Box::default())),
         (true, Modification::ProtectionFromEverything),
+        (true, Modification::PreventDamageTo(Box::default())),
         permanent(Modification::PhasedOut),
         permanent(Modification::Control),
         permanent(Modification::ModeChosen { mode: 1 }),
@@ -558,6 +567,10 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::MultiplyTokens(2)),
         (true, Modification::DamageCantBePrevented),
         permanent(Modification::PreventDamageDealtBy),
+        permanent(Modification::EntersWithCounters {
+            kind: CounterKind::PlusOnePlusOne,
+            count: 1.into(),
+        }),
     ]
 }
 
@@ -738,7 +751,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 14] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 55] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 56] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -752,6 +765,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 55] {
         ability_triggers_this_turn: _,
         attacks_this_turn: _,
         crewed_this_turn: _,
+        lore_counters_put_this_turn: _,
         damage_pairs: _,
         combat_hit_sources: _,
         ability_resolutions_this_turn: _,
@@ -957,6 +971,10 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 55] {
             "damage_pairs", Seen::Via("damage source and recipient relation"),
         ),
         (
+            "lore_counters_put_this_turn",
+            Seen::Via("the put_lore_counter_on_source term of each play grant it links"),
+        ),
+        (
             "crewed_this_turn",
             Seen::Via("crewer and crewed Vehicle relation"),
         ),
@@ -1095,12 +1113,13 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::Fight { .. } => "Effect::Fight",
         Effect::RemoveCounters { .. } => "Effect::RemoveCounters",
         Effect::Remember { .. } => "Effect::Remember",
+        Effect::RecordSourceChoice { .. } => "Effect::RecordSourceChoice",
         Effect::MayLookAtWhileExiled { .. } => "Effect::MayLookAtWhileExiled",
     }
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 108;
+const EFFECT_VARIANTS: usize = 109;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1124,6 +1143,7 @@ fn effect_witnesses() -> Vec<Effect> {
             count: 1.into(),
             of: ObjectSelector::Target(TargetSpec::creature()),
             exceptions: vec![CopyException::Nonlegendary],
+            tapped: false,
             tapped_and_attacking: false,
         },
         Effect::BecomeCopy {
@@ -1360,6 +1380,9 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Remember {
             what: ObjectSelector::chosen(CardPredicate::creature()),
         },
+        Effect::RecordSourceChoice {
+            what: ObjectSelector::Selected,
+        },
         Effect::OpponentsCastOnlyFromHand,
         Effect::ExileLinked {
             chooser: LinkedChooser::TargetPlayer,
@@ -1562,6 +1585,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Expend(_) => "TriggerCondition::Expend",
         TriggerCondition::YouCycleThis => "TriggerCondition::YouCycleThis",
         TriggerCondition::YouCastThis => "TriggerCondition::YouCastThis",
+        TriggerCondition::ChosenPlayerLoses => "TriggerCondition::ChosenPlayerLoses",
         TriggerCondition::NoCounters { .. } => "TriggerCondition::NoCounters",
         TriggerCondition::State(_) => "TriggerCondition::State",
         TriggerCondition::SpellTargetsOnlyThis { .. } => "TriggerCondition::SpellTargetsOnlyThis",
@@ -1845,6 +1869,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::Chapter { chapter: 2 },
         TriggerCondition::YouCastThis,
+        TriggerCondition::ChosenPlayerLoses,
         TriggerCondition::Expend(4),
         TriggerCondition::NoCounters {
             kind: CounterKind::Ice,
@@ -1873,6 +1898,7 @@ fn ability_token(ability: &Ability) -> &'static str {
 fn condition_token(condition: &Condition) -> &'static str {
     match condition {
         Condition::YourTurn => "Condition::YourTurn",
+        Condition::PutLoreCounterOnSourceThisTurn => "Condition::PutLoreCounterOnSourceThisTurn",
         Condition::HasEnduringStory => "Condition::HasEnduringStory",
         Condition::DayNight(_) => "Condition::DayNight",
         Condition::DuringCombat => "Condition::DuringCombat",
@@ -1967,6 +1993,7 @@ fn condition_witnesses() -> Vec<Condition> {
             turn: managym::state::ability::HistoryTurn::LastTurn,
         },
         Condition::SourceDealtCombatDamage,
+        Condition::PutLoreCounterOnSourceThisTurn,
         Condition::DealtCombatDamageBy {
             who: Actor::Opponent,
             source: CardPredicate::creature(),
@@ -3372,6 +3399,25 @@ fn sorcery_timing_reaches_the_activated_ability_tokens() {
 }
 
 #[test]
+fn an_uncopiable_ability_reaches_the_activated_ability_tokens() {
+    let definition = ObjectDefinition::face(PrintedCharacteristics {
+        name: "Gray Ogre".into(),
+        activated_abilities: vec![ActivatedAbilityDefinition {
+            cant_be_copied: true,
+            effects: vec![Effect::Surveil { count: 1 }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let tokens = tokens_of(&definition);
+    let at = tokens
+        .iter()
+        .position(|token| *token == (TokenKind::Field, name_value("cant_be_copied")))
+        .expect("cant_be_copied token");
+    assert_eq!(tokens[at + 1], (TokenKind::Boolean, 1));
+}
+
+#[test]
 fn each_permanent_status_moves_its_named_column() {
     let (base_game, ogre) = ogre_game();
     let (_, base) = observe(&base_game, 0);
@@ -4242,6 +4288,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         face_down => [FactOccurrence(FactKind::EffectProgram)],
         play_lands => [FactOccurrence(FactKind::EffectProgram)],
         pay_life => [FactOccurrence(FactKind::EffectProgram)],
+        put_lore_counter_on_source => [FactOccurrence(FactKind::EffectProgram)],
         until_your_next_end_step => [FactOccurrence(FactKind::EffectProgram)],
         condition => [FactOccurrence(FactKind::EffectProgram)],
         foretold => [column(Card, card::PERMISSION_FORETOLD)],
@@ -4370,6 +4417,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         combat_damage_to_players => [column(Permanent, permanent::COMBAT_DAMAGE_TO_ME), column(Permanent, permanent::COMBAT_DAMAGE_TO_OPPONENT)],
         damaged_permanents => [Rows("Damage source and recipient relation")],
         crewed_vehicles => [Rows("Crewer and crewed Vehicle relation")],
+        chosen_permanents => [Rows("Chooser and chosen permanent relation")],
         ability_resolutions => [Fact(FactKind::AbilityResolution)],
         used_abilities => [Fact(FactKind::UsedAbility)],
         effects => [Rows("shared-effect rows, ContinuousEffectData below")],
@@ -7485,6 +7533,7 @@ fn every_static_and_cost_variant_covers_the_cost_modification_parts() {
             &["CastOrigin::OutsideHand", "ManaAmount::Generic"],
         ),
         ("Training Grounds", &["CostSubject::Activated"]),
+        ("Firion, Wild Rose Warrior", &["CostSubject::ThisActivated"]),
         ("Dwarven Mauler", &["CostTarget::This"]),
         ("Warrior's Blades", &["CostTarget::Matching"]),
         ("Thalia, the Survivor", &["CostChange::Increase"]),

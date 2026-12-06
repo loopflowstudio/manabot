@@ -385,6 +385,9 @@ pub struct LegacyCastPermissionView {
     /// Casting a spell with it pays life equal to the spell's mana value rather than its mana cost.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pay_life: bool,
+    /// This turn the permitted player put a lore counter on the permanent that granted it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub put_lore_counter_on_source: bool,
     /// Ends as the permitted player's next end step begins.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub until_your_next_end_step: bool,
@@ -591,6 +594,9 @@ pub struct LegacyPermanentView {
     pub damaged_permanents: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub crewed_vehicles: Vec<u32>,
+    /// The permanents this one chose, for its linked abilities.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chosen_permanents: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ability_resolutions: Vec<(u32, u32)>,
     /// It was dealt damage this turn.

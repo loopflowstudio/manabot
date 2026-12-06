@@ -285,6 +285,7 @@ fn printed_creature_raging_redcap() {
     crate::printed_creature_combat("Raging Redcap", 1, 2, &[Keyword::DoubleStrike]);
 }
 
+// Release notes: fdn/food #3 (CR 608.2b)
 #[test]
 fn foundations_5e_bake_into_a_pie() {
     use crate::support::game::five_color_setup;
@@ -298,6 +299,13 @@ fn foundations_5e_bake_into_a_pie() {
     cast(&mut s, "Bake into a Pie");
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::spend_colorless(&mut s);
+    let mut lost_target = s.clone();
+    crate::support::game::move_card(&mut lost_target, card, ZoneType::Hand);
+    settle(&mut lost_target);
+    assert!(lost_target
+        .battlefield_permanents_named(0, "Food Token")
+        .is_empty());
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);

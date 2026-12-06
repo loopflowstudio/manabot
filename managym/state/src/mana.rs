@@ -424,6 +424,9 @@ impl ManaRestriction {
         };
         for purpose in self.predicates() {
             let part = match purpose {
+                SpendPredicate::Spell(predicate) if *predicate == CardPredicate::noncreature() => {
+                    "noncreature spells".into()
+                }
                 SpendPredicate::Spell(predicate) if predicate.sole_subtype().is_none() => {
                     format!("{} spells", subject(predicate))
                 }
@@ -900,6 +903,27 @@ impl ManaCost {
 
         out.update_mana_value();
         out
+    }
+
+    /// The symbols of any of `colors` in this cost, a hybrid symbol counted
+    /// once (CR 700.5).
+    pub fn symbols_of(&self, colors: &Colors) -> u32 {
+        let single: u32 = colors
+            .iter()
+            .filter(|&&color| Color::COLORS.contains(&color))
+            .map(|&color| u32::from(self.cost[color as usize]))
+            .sum();
+        let hybrid = self
+            .hybrid
+            .iter()
+            .filter(|pair| pair.iter().any(|color| colors.contains(color)))
+            .count();
+        let monocolored = self
+            .monocolored_hybrid()
+            .iter()
+            .filter(|color| colors.contains(color))
+            .count();
+        single + (hybrid + monocolored) as u32
     }
 
     /// Component-wise sum of two costs (base + kicker).

@@ -60,6 +60,7 @@ fn sublime_epiphany() -> CardDefinition {
                 count: 1.into(),
                 of: ObjectSelector::Target(TargetSpec::creature_you_control()),
                 exceptions: vec![],
+                tapped: false,
                 tapped_and_attacking: false,
             },
         ),
