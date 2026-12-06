@@ -327,34 +327,70 @@ admission joins `oracle_id -> key` through `managym/cards/src/oracle_ids.tsv`,
 so incremental card-batch PRs never churn `<set>.json` when newly authored cards
 are admitted via `refresh_printings.py`.
 
-Generate or rebuild collation files from the pinned MTGJSON v5 snapshot (cached
-under gitignored `.cache/mtgjson/<version>/` via `curl`, with SHA-256 hashes
-recorded in each file's `source` block):
+Generate or rebuild collation files from the pinned MTGJSON v5 snapshot (fetched
+via `curl` into gitignored `.cache/mtgjson/<MTGJSON_VERSION>/`, with
+`meta.version`, `meta.date`, and per-file SHA-256 hashes recorded in each file's
+`source` block):
 
 ```sh
 uv run python scripts/cards/refresh_collation.py --set fdn --set tla --set fin
 ```
 
 ```text
-fdn: 286/286 admitted (paper: play, arena: play-arena)
-tla: 347/347 admitted (paper: play, arena: play-arena)
-fin: 163/363 admitted, 200 missing (paper: play, arena: play-arena)
+fdn: 286/286 cards admitted
+tla: 347/347 cards admitted
+fin: 163/363 cards admitted
 ```
 
-Validate Arena pack distributions against 17Lands unopened-pack data and print a
-Markdown comparison table (commons, uncommons, rares, mythics, mythic rate,
-multi-rare rate, basics, lands, bonus-sheet rate, and five-color-commons share):
+Because MTGJSON's v5 API URL is unversioned, `refresh_collation.py` checks each
+downloaded payload's `meta.version` against `MTGJSON_VERSION` and fails if a
+newer snapshot is live. Bump `MTGJSON_VERSION` deliberately before regenerating;
+sets omitted from `--set` keep the version their recorded hashes came from.
+
+Whenever 17Lands or publisher evidence disagrees with MTGJSON, record a named
+`(set, "paper" | "arena", sheet)` entry in `OVERRIDES` in
+`scripts/cards/refresh_collation.py` citing the measured evidence:
+
+```python
+OVERRIDES = {
+    ("tla", "arena", "common"): {"balance_colors": True},
+    ("tla", "arena", "wildcard"): {
+        "rarity_weights": {"common": 42, "uncommon": 750, "rare_or_mythic": 208},
+    },
+}
+```
+
+Unknown override keys and entries matching no sheet fail the generator. Only two
+keys are accepted:
+
+- `balance_colors: bool` — written onto the sheet in `<set>.json` so the native
+  sampler covers every color on the sheet when the draw has room while keeping
+  each colorless card at its unconditioned sheet rate.
+- `rarity_weights: {"common": int, "uncommon": int, "rare_or_mythic": int}` —
+  generator-time rescale applied to MTGJSON printing weights by each printing's
+  own rarity bucket before printings collapse to Oracle IDs, preserving
+  within-bucket relative weights and reducing weights by GCD without changing
+  `<set>.json`'s schema (a printing whose rarity is in no bucket raises).
+
+Validate Arena pack distributions against the frozen 10,000-pack 17Lands
+unopened-pack fixture and print a Markdown comparison table (`common`,
+`uncommon`, `rare`, `mythic`, `rare_or_mythic`, `mythic_rate`, `basic`, `land`,
+`bonus`, and `five_color_commons`):
 
 ```sh
-uv run python scripts/cards/validate_collation.py --table
+uv run python scripts/cards/validate_collation.py --table --set tla --set fra
 ```
 
-Pass `--refresh` to fetch or update `.cache/17lands/` and rebuild the frozen
-aggregate fixture `tests/fixtures/collation/17lands_p1p1_sample.json` (which
-stores per-metric histograms and per-card appearance counts, never raw packs).
-Whenever 17Lands disagrees with MTGJSON beyond tolerance (for example, five-color
-common balance on Arena Play Boosters), record the change as a named entry in
-`OVERRIDES` in `scripts/cards/refresh_collation.py` citing the measured metric.
+`--packs` defaults to `100000` (matching `OPENED_PACKS` in
+`tests/training/test_pack_collation.py`) so z-scores reflect the collation model
+against the fixture rather than opened-pack sampling noise. Because the frozen
+fixture is a 10,000-pack draw, a true model scores roughly N(0, 1) per column
+against it and an occasional column can sit between `|z| = 2` and `3` from
+fixture variance alone; verify against a larger 17Lands slice before adding an
+override, and never tune weights or seeds to the fixture. Pass `--refresh` to
+fetch or update `.cache/17lands/` and rebuild
+`tests/fixtures/collation/17lands_p1p1_sample.json` (histograms and per-card
+appearance counts only, never raw packs).
 
 Run the offline collation guards (no network required) from the repository root
 after rebuilding the native extension:
