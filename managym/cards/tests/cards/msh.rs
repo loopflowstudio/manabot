@@ -339,7 +339,12 @@ fn a_modal_card_outside_stack_and_battlefield_has_only_front_characteristics() {
     use managym::state::zone::ZoneType;
     let mut s = five_color_unfunded_setup(&["Monica Rambeau"]);
     let mut card = move_from_library(&mut s, 0, "Monica Rambeau", ZoneType::Hand);
-    for zone in [ZoneType::Hand, ZoneType::Graveyard, ZoneType::Exile, ZoneType::Library] {
+    for zone in [
+        ZoneType::Hand,
+        ZoneType::Graveyard,
+        ZoneType::Exile,
+        ZoneType::Library,
+    ] {
         if zone != ZoneType::Hand {
             card = move_card(&mut s, card, zone);
         }
@@ -646,11 +651,33 @@ fn teamwork_does_not_offer_a_tap_that_strands_the_remaining_power() {
     assert!(!offers_tap(&s, second));
 }
 
+/// `names` plus enough Llanowar Elves to put sixteen on the battlefield
+/// (the stock setup holds four copies of each name).
+fn sixteen_elves_table(names: &[&str]) -> Table {
+    use managym::flow::turn::StepKind;
+    let mut deck: std::collections::BTreeMap<String, usize> =
+        ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+            .into_iter()
+            .map(|name| (name.into(), 16))
+            .collect();
+    for name in names {
+        deck.insert((*name).into(), 4);
+    }
+    deck.insert("Llanowar Elves".into(), 16);
+    let mut s = Table::new(deck.clone(), deck, 161);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut()
+        .scenario_clear_hand(managym::state::game_object::PlayerId(0));
+    s.game_mut()
+        .scenario_clear_hand(managym::state::game_object::PlayerId(1));
+    s
+}
+
 /// Sixteen identical mana creatures collapse into one kind: the offer is
 /// found without enumerating subsets or cloning the game per subset.
 #[test]
 fn sixteen_identical_mana_creatures_check_quickly() {
-    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+    let mut s = sixteen_elves_table(&["Go Nuts!", "Runeclaw Bear"]);
     for _ in 0..16 {
         let e = s.force_permanent_on_battlefield(0, "Llanowar Elves");
         crate::support::game::clear_summoning_sickness(&mut s, e);
@@ -658,6 +685,48 @@ fn sixteen_identical_mana_creatures_check_quickly() {
     s.force_permanent_on_battlefield(1, "Runeclaw Bear");
     let started = std::time::Instant::now();
     hand_card(&mut s, "Go Nuts!", "");
+    assert!(offers_teamwork(&s));
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+}
+
+/// An earthbent Forest is a creature that taps for {G}: teamwork can tap the
+/// Hill Giant and the animated Forest's power, or leave the Forest to pay {G}.
+#[test]
+fn an_earthbent_forest_pays_go_nuts_while_hill_giant_covers_teamwork() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Hill Giant", "Runeclaw Bear"]);
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    crate::support::game::animate(&mut s, forest);
+    crate::support::game::set_counters(&mut s, forest, CounterKind::PlusOnePlusOne, 4);
+    crate::support::game::clear_summoning_sickness(&mut s, forest);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    hand_card(&mut s, "Go Nuts!", "");
+    assert!(
+        offers_teamwork(&s),
+        "Hill Giant taps for 3; the earthbent Forest still pays {{G}}"
+    );
+}
+
+/// Sixteen Elves pay Earth's Mightiest Heroes' {4}{G}{G} and offer teamwork
+/// without subset enumeration; five Elves cannot pay it and it is not castable.
+#[test]
+fn sixteen_elves_cast_earths_mightiest_heroes_quickly_and_five_cannot() {
+    let mut s = sixteen_elves_table(&["Earth's Mightiest Heroes"]);
+    for _ in 0..5 {
+        let e = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        crate::support::game::clear_summoning_sickness(&mut s, e);
+    }
+    let card = force_new_card_in_hand(&mut s, 0, "Earth's Mightiest Heroes");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, card), "five {{G}} cannot pay {{4}}{{G}}{{G}}");
+    for _ in 0..10 {
+        let e = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        crate::support::game::clear_summoning_sickness(&mut s, e);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let started = std::time::Instant::now();
+    cast_card(&mut s, card);
     assert!(offers_teamwork(&s));
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
 }
@@ -1389,12 +1458,8 @@ fn loki_laufeyson_copy_keeps_teamwork_and_both_modes() {
         play::activate,
     };
     use managym::state::stack_object::StackObject;
-    let mut s = five_color_unfunded_setup(&[
-        "Loki Laufeyson",
-        "Widow's Bite",
-        "Hill Giant",
-        "Gray Ogre",
-    ]);
+    let mut s =
+        five_color_unfunded_setup(&["Loki Laufeyson", "Widow's Bite", "Hill Giant", "Gray Ogre"]);
     let loki = enter_battlefield(&mut s, "Loki Laufeyson");
     clear_summoning_sickness(&mut s, loki);
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
@@ -1932,7 +1997,11 @@ fn simple_power_ups_put_their_counters_and_keywords() {
         s.game_mut().scenario_refresh_priority().unwrap();
         activate(&mut s, id, 0);
         settle(&mut s);
-        assert_eq!(counter_count(&s, id, CounterKind::PlusOnePlusOne), counters, "{name}");
+        assert_eq!(
+            counter_count(&s, id, CounterKind::PlusOnePlusOne),
+            counters,
+            "{name}"
+        );
     }
     let mut s = five_color_unfunded_setup(&["Hercules, Prince of Power"]);
     let hercules = enter_battlefield(&mut s, "Hercules, Prince of Power");
@@ -1962,7 +2031,11 @@ fn human_torch_pings_per_draw_with_another_hero() {
     s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, alone, 0);
     settle(&mut s);
-    assert_eq!(s.game().state.players[1].life, 20, "no other Hero, no damage");
+    assert_eq!(
+        s.game().state.players[1].life,
+        20,
+        "no other Hero, no damage"
+    );
 
     enter_battlefield(&mut s, "Brave Brawler");
     let drawer = enter_battlefield(&mut s, "Bold Biochemist");
@@ -1970,7 +2043,11 @@ fn human_torch_pings_per_draw_with_another_hero() {
     s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, drawer, 0);
     settle(&mut s);
-    assert_eq!(s.game().state.players[1].life, 18, "one ping per drawn card");
+    assert_eq!(
+        s.game().state.players[1].life,
+        18,
+        "one ping per drawn card"
+    );
 }
 
 /// Viv Vision draws on attacking only at power four or more; Stature is
@@ -2001,7 +2078,11 @@ fn viv_vision_draws_at_power_four_and_stature_evades_at_power_one() {
         s.force_permanent_on_battlefield(1, "Gray Ogre");
         set_counters(&mut s, stature, CounterKind::PlusOnePlusOne, counters);
         let asked = blocks_against(&mut s, stature);
-        assert_eq!(asked.iter().any(|(_, offered)| !offered.is_empty()), blockable, "{counters} counters");
+        assert_eq!(
+            asked.iter().any(|(_, offered)| !offered.is_empty()),
+            blockable,
+            "{counters} counters"
+        );
     }
 }
 
@@ -2043,7 +2124,10 @@ fn ninja_legionnaire_and_jade_defender_power_ups_resolve() {
     }
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), hand_before + 1);
-    assert_eq!(counter_count(&s, legionnaire, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(
+        counter_count(&s, legionnaire, CounterKind::PlusOnePlusOne),
+        2
+    );
 
     let mut s = five_color_unfunded_setup(&["She-Hulk, Jade Defender", "Glider Staff"]);
     let she_hulk = enter_battlefield(&mut s, "She-Hulk, Jade Defender");
@@ -2080,7 +2164,13 @@ fn abomination_power_up_fizzles_on_an_illegal_target_and_stays_spent() {
     );
     move_card(&mut s, ogre_object, ZoneType::Hand);
     settle(&mut s);
-    assert_eq!(s.game().state.permanents[abomination].as_ref().unwrap().damage, 0);
+    assert_eq!(
+        s.game().state.permanents[abomination]
+            .as_ref()
+            .unwrap()
+            .damage,
+        0
+    );
     s.set_player_mana_pool(0, "RRGG5");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!has_action(
@@ -2119,7 +2209,10 @@ fn tapping_an_attacker_for_teamwork_keeps_it_attacking() {
     clear_summoning_sickness(&mut s, angel);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, angel);
-    assert!(!tapped(&s, angel), "vigilance: still untapped when declared");
+    assert!(
+        !tapped(&s, angel),
+        "vigilance: still untapped when declared"
+    );
     hand_card(&mut s, "Team Tactics", "1R");
     // The Angel is the only creature: skip_trivial picks it as target and tap.
     cast_with_teamwork(&mut s, &[], &[]);
