@@ -679,9 +679,7 @@ def test_bridge_scores_only_legal_nonbasics_and_round_trips(
         scored = nonbasic & (pips.sum(dim=-1) > 0)[None, :]
         unscored = nonbasic & ~scored
         assert unscored.any()  # Sol Ring or Wind-Scarred Crag legal in row 0
-        torch.testing.assert_close(
-            logits[unscored], baseline[unscored], atol=0, rtol=0
-        )
+        torch.testing.assert_close(logits[unscored], baseline[unscored], atol=0, rtol=0)
     expected_bonus = 0.5 * (raw[scored] - raw[scored].mean())
     torch.testing.assert_close(logits[scored] - baseline[scored], expected_bonus)
     assert torch.count_nonzero(expected_bonus) > 0
