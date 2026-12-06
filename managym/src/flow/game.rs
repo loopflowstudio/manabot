@@ -399,6 +399,9 @@ pub struct CastChoices {
     /// The selected additional-cost branch, if the spell offered a choice.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub additional_cost: Option<usize>,
+    /// The bullet chosen for a tiered spell, whose price it adds (CR 702.183).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tiered_mode: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hybrid: Option<HybridAnnouncement>,
     /// Cast without paying its mana cost (CR 118.9): a resolving effect's

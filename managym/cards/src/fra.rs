@@ -2880,6 +2880,7 @@ fn craftwork_crusher() -> CardDefinition {
                 up_to: Some(2.into()),
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
             }))],
             text_box: text_box.into(),
             ..Default::default()
@@ -5615,6 +5616,7 @@ fn yuriko_hope_from_the_shadows() -> CardDefinition {
                 up_to: None,
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
             }))],
             ..Default::default()
         },
@@ -7208,6 +7210,7 @@ fn fateshaper_aspirant() -> CardDefinition {
                 up_to: Some(1.into()),
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
             }))],
             text_box: text_box.into(),
             ..Default::default()
@@ -7484,6 +7487,7 @@ fn divining_duelist() -> CardDefinition {
                 up_to: Some(1.into()),
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
             }))],
             text_box: text_box.into(),
             ..Default::default()
@@ -8649,6 +8653,7 @@ fn archive_arbiter() -> CardDefinition {
                 up_to: None,
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
             }))],
             text_box: text_box.into(),
             ..Default::default()

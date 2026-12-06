@@ -2657,6 +2657,10 @@ pub struct Modes {
     /// What a kicked cast (teamwork) does to the choice of bullets.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub when_kicked: Option<WhenKicked>,
+    /// Tiered (CR 702.183): the additional mana cost of each bullet, aligned
+    /// with `modes`; empty for an ordinary modal spell.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub costs: Vec<ManaCost>,
 }
 
 /// How a kicked cast changes which bullets a spell chooses.

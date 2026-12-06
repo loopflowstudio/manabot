@@ -5980,6 +5980,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
                     up_to: Some(1.into()),
                     unchosen: false,
                     when_kicked: None,
+                    costs: Vec::new(),
                     modes: [1, 2]
                         .map(|count| {
                             vec![Effect::TargetClause {
@@ -14774,4 +14775,137 @@ fn zidane_triggers_when_opponent_steals_zidane_and_other_permanents() {
         2,
         "Zidane triggered for itself and for Gray Ogre"
     );
+}
+
+fn offered_modes(s: &Scenario) -> Vec<usize> {
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect()
+}
+
+/// CR 702.183: the chosen tier's cost is added to the spell's own mana cost,
+/// and a tier the caster cannot afford is not offered.
+#[test]
+fn thunder_magic_offers_only_the_tiers_the_caster_can_afford() {
+    for (pool, tiers, damage, left) in [
+        ("R", vec![0], 2, 0),
+        ("RRRR", vec![0, 1], 4, 0),
+        ("RRRRRRRR", vec![0, 1, 2], 8, 0),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Thunder Magic", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        s.set_player_mana_pool(0, pool);
+        let before = s.game().state.permanents[wurm].as_ref().unwrap().damage;
+        assert_eq!(before, 0);
+        cast(&mut s, "Thunder Magic");
+        assert_eq!(offered_modes(&s), tiers, "pool {pool}");
+        choose_mode(&mut s, *tiers.last().unwrap());
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let wurm_damage = s.game().state.permanents[wurm]
+            .as_ref()
+            .map_or(0, |p| p.damage);
+        // Craw Wurm is 6/4: 2 damage marks, 4 or more kills it.
+        if damage >= 4 {
+            assert!(s.game().state.permanents[wurm].is_none(), "{pool}");
+        } else {
+            assert_eq!(wurm_damage, damage, "{pool}");
+        }
+        let _ = left;
+    }
+}
+
+/// Mana value never includes the tier (CR 202.3) and only the affordable
+/// tier makes the spell castable at all.
+#[test]
+fn tiered_spell_is_castable_with_only_its_printed_cost() {
+    let mut s = five_color_unfunded_setup(&["Fire Magic", "Craw Wurm"]);
+    s.set_player_mana_pool(0, "R");
+    let spell = cast(&mut s, "Fire Magic");
+    assert_eq!(offered_modes(&s), vec![0]);
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    assert_eq!(
+        s.game().state[spell]
+            .mana_value_cost()
+            .map(|c| c.mana_value),
+        Some(1)
+    );
+}
+
+#[test]
+fn fire_magic_deals_the_chosen_tier_to_each_creature() {
+    let mut s = five_color_setup(&["Fire Magic", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast(&mut s, "Fire Magic");
+    assert_eq!(offered_modes(&s), vec![0, 1, 2]);
+    choose_mode(&mut s, 1);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(s.game().state.permanents[wurm].as_ref().unwrap().damage, 2);
+}
+
+#[test]
+fn tifas_limit_break_doubles_and_triples_from_the_current_values() {
+    for (mode, expected) in [(0, 4), (1, 4), (2, 6)] {
+        let mut s = five_color_setup(&["Tifa's Limit Break", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Tifa's Limit Break");
+        choose_mode(&mut s, mode);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let c = s.game().characteristics(ogre);
+        assert_eq!((c.power, c.toughness), (expected, expected), "mode {mode}");
+    }
+}
+
+#[test]
+fn vincents_limit_break_sets_base_power_and_returns_the_creature() {
+    let mut s = five_color_setup(&["Vincent's Limit Break", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast(&mut s, "Vincent's Limit Break");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let c = s.game().characteristics(wurm);
+    assert_eq!((c.power, c.toughness), (7, 2));
+}
+
+#[test]
+fn restoration_magic_cura_shields_a_permanent_and_gains_three() {
+    let mut s = five_color_setup(&["Restoration Magic", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let life = s.game().state.players[0].life;
+    cast(&mut s, "Restoration Magic");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    assert_eq!(s.game().state.players[0].life, life + 3);
+}
+
+#[test]
+fn ice_magic_bounces_or_shuffles_the_target_creature() {
+    let mut s = five_color_setup(&["Ice Magic", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Ice Magic");
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(hand(&s, 1).len(), 1);
 }

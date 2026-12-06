@@ -171,6 +171,7 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
         up_to,
         unchosen,
         when_kicked,
+        costs,
     } = rule;
     if let (Some(WhenKicked::Instead), [unkicked, kicked]) = (when_kicked, modes.as_slice()) {
         return format!(
@@ -202,7 +203,15 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
         },
         modes
             .iter()
-            .map(|mode| effects_description_in(triggering, mode))
+            .enumerate()
+            .map(|(index, mode)| match costs.get(index) {
+                Some(cost) => format!(
+                    "{} — {}",
+                    cost_description(cost),
+                    effects_description_in(triggering, mode)
+                ),
+                None => effects_description_in(triggering, mode),
+            })
             .collect::<Vec<_>>()
             .join("; or ")
     )

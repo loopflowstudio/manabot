@@ -679,6 +679,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             kicked: true,
             x: 1,
             additional_cost: Some(0),
+            tiered_mode: Some(0),
             hybrid: Some(hybrid),
             free: true,
             resolving: true,

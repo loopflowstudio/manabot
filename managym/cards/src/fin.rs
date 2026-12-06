@@ -1,9 +1,9 @@
 //! Final Fantasy.
 use managym_state::ability::AbilityTarget;
 use managym_state::ability::{
-    Aggregate, CastFrom, CastManaValue, CastWindow, CompareOp, DamageKind, DamageRecipientFilter,
-    EntryCounters, HistoryTurn, Modes, ObjectProperty, PlayerQuantity, TargetsTogether,
-    TriggerProgram, TurnCount,
+    Aggregate, ArithmeticOp, CastFrom, CastManaValue, CastWindow, CompareOp, DamageKind,
+    DamageRecipientFilter, EntryCounters, HistoryTurn, Modes, ObjectProperty, PlayerQuantity,
+    TargetsTogether, TriggerProgram, TurnCount,
 };
 use managym_state::card::{AdditionalTriggerEvent, AdditionalTriggers};
 use managym_state::cost_modification::{ActivatedKind, CostModification, CostSubject, CostTarget};
@@ -221,6 +221,12 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         sandworm(),
         suplex(),
         clash_of_the_eikons(),
+        restoration_magic(),
+        ice_magic(),
+        vincents_limit_break(),
+        fire_magic(),
+        thunder_magic(),
+        tifas_limit_break(),
         coliseum_behemoth(),
         commune_with_beavers(),
         prishes_wanderings(),
@@ -3430,6 +3436,7 @@ fn qutrub_forayer() -> CardDefinition {
                 up_to: Some(1.into()),
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
             }))],
             text_box: text_box.into(),
             ..Default::default()
@@ -3841,6 +3848,7 @@ fn gaius_van_baelsar() -> CardDefinition {
                 up_to: Some(1.into()),
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
             }))],
             text_box: text_box.into(),
             ..Default::default()
@@ -4262,6 +4270,7 @@ fn clash_of_the_eikons() -> CardDefinition {
                 up_to: Some(3.into()),
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
             })],
             text_box: text_box.into(),
             ..Default::default()
@@ -4296,6 +4305,7 @@ fn coliseum_behemoth() -> CardDefinition {
                 up_to: Some(1.into()),
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
             }))],
             text_box: text_box.into(),
             ..Default::default()
@@ -4812,6 +4822,206 @@ fn sephiroth_fabled_soldier() -> CardDefinition {
             ..creature
         })),
     }
+}
+
+/// A Tiered spell (CR 702.183): each bullet's additional cost in `costs`.
+fn tiered(costs: [&str; 3], modes: [Vec<Effect>; 3]) -> Effect {
+    Effect::Modal(Modes {
+        modes: modes.into(),
+        costs: costs.map(ManaCost::parse).into(),
+        ..Default::default()
+    })
+}
+
+fn restoration_magic() -> CardDefinition {
+    let text_box = "Tiered (Choose one additional cost.)\n\u{2022} Cure \u{2014} {0} \u{2014} Target permanent gains hexproof and indestructible until end of turn.\n\u{2022} Cura \u{2014} {1} \u{2014} Target permanent gains hexproof and indestructible until end of turn. You gain 3 life.\n\u{2022} Curaga \u{2014} {3}{W} \u{2014} Permanents you control gain hexproof and indestructible until end of turn. You gain 6 life.";
+    let target = || ObjectSelector::Target(TargetSpec::permanent(CardPredicate::permanent()));
+    let shield =
+        Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof, Keyword::Indestructible]));
+    typed_card(
+        "fin.restoration_magic",
+        "494e68e9-ecba-4482-82bc-207ad59144c1",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Restoration Magic".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            spell_effects: vec![tiered(
+                ["{0}", "{1}", "{3}{W}"],
+                [
+                    vec![Effect::until_end_of_turn(target(), shield.clone())],
+                    vec![
+                        Effect::until_end_of_turn(target(), shield.clone()),
+                        Effect::gain_life(3),
+                    ],
+                    vec![
+                        Effect::until_end_of_turn(
+                            ObjectSelector::each_you_control(CardPredicate::permanent()),
+                            shield,
+                        ),
+                        Effect::gain_life(6),
+                    ],
+                ],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn ice_magic() -> CardDefinition {
+    let text_box = "Tiered (Choose one additional cost.)\n\u{2022} Blizzard \u{2014} {0} \u{2014} Return target creature to its owner's hand.\n\u{2022} Blizzara \u{2014} {2} \u{2014} Target creature's owner puts it on their choice of the top or bottom of their library.\n\u{2022} Blizzaga \u{2014} {5}{U} \u{2014} Target creature's owner shuffles it into their library.";
+    let creature = || TargetSpec::creature();
+    typed_card(
+        "fin.ice_magic",
+        "9dabd626-7ec3-4913-babb-d5d3fd5e32d5",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Ice Magic".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            spell_effects: vec![tiered(
+                ["{0}", "{2}", "{5}{U}"],
+                [
+                    vec![Effect::move_to(
+                        ObjectSelector::Target(creature()),
+                        ZoneType::Hand,
+                    )],
+                    vec![Effect::OwnerPutsIntoLibrary {
+                        if_top: Vec::new(),
+                        target: creature(),
+                        top: true,
+                    }],
+                    vec![Effect::move_to(
+                        ObjectSelector::Target(creature()),
+                        ZoneType::Library,
+                    )],
+                ],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn vincents_limit_break() -> CardDefinition {
+    let text_box = "Tiered (Choose one additional cost.)\nUntil end of turn, target creature you control gains \"When this creature dies, return it to the battlefield tapped under its owner's control\" and has the chosen base power and toughness.\n\u{2022} Galian Beast \u{2014} {0} \u{2014} 3/2.\n\u{2022} Death Gigas \u{2014} {1} \u{2014} 5/2.\n\u{2022} Hellmasker \u{2014} {3} \u{2014} 7/2.";
+    let target = || ObjectSelector::Target(TargetSpec::creature_you_control());
+    let mode = |power: i32| {
+        vec![
+            Effect::until_end_of_turn(
+                target(),
+                Modification::SetBasePt {
+                    power: Some(power.into()),
+                    toughness: Some(2.into()),
+                },
+            ),
+            Effect::until_end_of_turn(
+                target(),
+                Modification::GrantTriggered(Box::new(Ability::Triggered {
+                    condition: TriggerCondition::dies(TriggerSubject::This),
+                    intervening_if: None,
+                    program: vec![Effect::return_to_owner(ObjectSelector::This, true, None)].into(),
+                })),
+            ),
+        ]
+    };
+    typed_card(
+        "fin.vincents_limit_break",
+        "0502c426-5271-4989-8598-5bc159afe79c",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Vincent's Limit Break".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            spell_effects: vec![tiered(["{0}", "{1}", "{3}"], [mode(3), mode(5), mode(7)])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn fire_magic() -> CardDefinition {
+    let text_box = "Tiered (Choose one additional cost.)\n\u{2022} Fire \u{2014} {0} \u{2014} Fire Magic deals 1 damage to each creature.\n\u{2022} Fira \u{2014} {2} \u{2014} Fire Magic deals 2 damage to each creature.\n\u{2022} Firaga \u{2014} {5} \u{2014} Fire Magic deals 3 damage to each creature.";
+    let each = |amount| {
+        vec![Effect::deal_damage(
+            amount,
+            ObjectSelector::each(ObjectClause::creature()),
+        )]
+    };
+    typed_card(
+        "fin.fire_magic",
+        "415ff6a5-61ef-4b37-ae08-e44476300d4a",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Fire Magic".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            spell_effects: vec![tiered(["{0}", "{2}", "{5}"], [each(1), each(2), each(3)])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn thunder_magic() -> CardDefinition {
+    let text_box = "Tiered (Choose one additional cost.)\n\u{2022} Thunder \u{2014} {0} \u{2014} Thunder Magic deals 2 damage to target creature.\n\u{2022} Thundara \u{2014} {3} \u{2014} Thunder Magic deals 4 damage to target creature.\n\u{2022} Thundaga \u{2014} {5}{R} \u{2014} Thunder Magic deals 8 damage to target creature.";
+    let hit = |amount| {
+        vec![Effect::deal_damage(
+            amount,
+            ObjectSelector::Target(TargetSpec::creature()),
+        )]
+    };
+    typed_card(
+        "fin.thunder_magic",
+        "9f2b202c-91da-40ec-8324-6b6be7cb3bc8",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Thunder Magic".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            spell_effects: vec![tiered(["{0}", "{3}", "{5}{R}"], [hit(2), hit(4), hit(8)])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn tifas_limit_break() -> CardDefinition {
+    let text_box = "Tiered (Choose one additional cost.)\n\u{2022} Somersault \u{2014} {0} \u{2014} Target creature gets +2/+2 until end of turn.\n\u{2022} Meteor Strikes \u{2014} {2} \u{2014} Double target creature's power and toughness until end of turn.\n\u{2022} Final Heaven \u{2014} {6}{G} \u{2014} Triple target creature's power and toughness until end of turn.";
+    let target = || ObjectSelector::Target(TargetSpec::creature());
+    // Each read is of the creature's current value (CR 701.10).
+    let scaled = |factor: i32, property| EffectValue::Arithmetic {
+        op: ArithmeticOp::Mul,
+        left: Box::new(EffectValue::Fixed(factor)),
+        right: Box::new(target().property(property, Aggregate::Sum)),
+    };
+    let multiply = |extra: i32| {
+        vec![Effect::until_end_of_turn(
+            target(),
+            Modification::ModifyPt {
+                power: scaled(extra, ObjectProperty::Power),
+                toughness: scaled(extra, ObjectProperty::Toughness),
+            },
+        )]
+    };
+    typed_card(
+        "fin.tifas_limit_break",
+        "24d6eab7-22bd-494f-8cbe-204446f24be9",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Tifa's Limit Break".into(),
+            mana_cost: Some(ManaCost::parse("{G}")),
+            spell_effects: vec![tiered(
+                ["{0}", "{2}", "{6}{G}"],
+                [
+                    vec![Effect::until_end_of_turn(
+                        target(),
+                        Modification::pump(2, 2),
+                    )],
+                    multiply(1),
+                    multiply(2),
+                ],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
 }
 
 fn zenos_yae_galvus() -> CardDefinition {

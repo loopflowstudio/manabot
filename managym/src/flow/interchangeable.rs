@@ -630,6 +630,7 @@ impl<'a> ReferenceCensus<'a> {
             kicked: _,
             x: _,
             additional_cost: _,
+            tiered_mode: _,
             hybrid: _,
             free: _,
             resolving: _,

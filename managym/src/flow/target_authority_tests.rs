@@ -693,6 +693,7 @@ fn modal_trigger_excludes_impossible_mode_and_drops_impossible_announcement_in_a
             up_to: None,
             unchosen: false,
             when_kicked: None,
+            costs: Vec::new(),
         }),
         0,
     );
@@ -1866,6 +1867,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         up_to: None,
         unchosen: false,
         when_kicked: None,
+        costs: Vec::new(),
     });
     game.state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),

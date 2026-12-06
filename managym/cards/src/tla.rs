@@ -994,6 +994,7 @@ fn appa_loyal_sky_bison() -> CardDefinition {
             up_to: None,
             unchosen: false,
             when_kicked: None,
+            costs: Vec::new(),
             modes: vec![
                 vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature_you_control()),
@@ -1355,6 +1356,7 @@ fn azula_always_lies() -> CardDefinition {
                 up_to: Some(2.into()),
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
                 modes: vec![
                     vec![Effect::TargetClause {
                         requirement: TargetRequirement::one(TargetSpec::creature()),
@@ -2022,6 +2024,7 @@ fn bumi_king_of_three_trials() -> CardDefinition {
                     up_to: Some(lessons_in_your_graveyard()),
                     unchosen: false,
                     when_kicked: None,
+                    costs: Vec::new(),
                     modes: vec![
                         vec![Effect::put_counters(
                             ObjectSelector::This,
@@ -6670,6 +6673,7 @@ fn momo_playful_pet() -> CardDefinition {
                     up_to: None,
                     unchosen: false,
                     when_kicked: None,
+                    costs: Vec::new(),
                     modes: vec![
                         vec![Effect::create_tokens("token.food", 1)],
                         vec![Effect::put_counters(
@@ -11385,6 +11389,7 @@ fn zuko_conflicted() -> CardDefinition {
                     up_to: None,
                     unchosen: true,
                     when_kicked: None,
+                    costs: Vec::new(),
                     modes: vec![
                         mode(vec![Effect::draw_cards(EffectValue::Fixed(1))]),
                         mode(vec![Effect::put_counters(

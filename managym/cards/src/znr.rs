@@ -67,6 +67,7 @@ fn felidar_retreat() -> CardDefinition {
                     up_to: None,
                     unchosen: false,
                     when_kicked: None,
+                    costs: Vec::new(),
                     modes: vec![
                         vec![Effect::create_tokens("token.cat_beast_2_2_w", 1)],
                         vec![

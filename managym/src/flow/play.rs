@@ -878,6 +878,13 @@ impl Game {
                 cost = cost.plus(kicker);
             }
         }
+        if let Some(tier) = cast.tiered_mode.and_then(|mode| {
+            card_ref
+                .spell_modes()
+                .and_then(|rule| rule.costs.get(usize::from(mode)))
+        }) {
+            cost = cost.plus(tier);
+        }
         Some(cost)
     }
 
@@ -1100,6 +1107,23 @@ impl Game {
             .then(|| self.spell_cost_reads_cast_move(player, object));
         if moves == Some(Some(true)) {
             return announced();
+        }
+        if cast.tiered_mode.is_none() {
+            if let Some(rule) = cast.spell(&self.state[object]).spell_modes() {
+                if !rule.costs.is_empty() {
+                    // CR 702.183: the cast is possible when some bullet has
+                    // targets and a payable total.
+                    return (0..rule.modes.len()).find_map(|mode| {
+                        let tiered = CastChoices {
+                            tiered_mode: Some(mode as u8),
+                            ..cast
+                        };
+                        (targets.is_some() || self.mode_has_targets(player, object, cast, mode))
+                            .then(|| self.payable_spell_cost(player, object, tiered, targets))
+                            .flatten()
+                    });
+                }
+            }
         }
         let cost = self.payable_spell_cost_where_it_is(player, object, cast, targets);
         debug_assert!(
@@ -1731,9 +1755,16 @@ impl Game {
             return ModeSelection::Complete;
         };
         let mode_legal = |mode| {
-            let requirements = spell.target_requirements_for_modes(&[mode]);
-            (0..requirements.len())
-                .all(|index| self.clause_has_targets(player, object, cast, &requirements, index))
+            self.mode_has_targets(player, object, cast, mode)
+                && (rule.costs.is_empty()
+                    || self.can_pay_cast(
+                        player,
+                        object,
+                        CastChoices {
+                            tiered_mode: Some(mode as u8),
+                            ..cast
+                        },
+                    ))
         };
         match rule.fixed_for(cast.kicked) {
             Some(fixed) if chosen.is_empty() => {
@@ -1745,6 +1776,20 @@ impl Game {
             }
             _ => self.mode_selection(player, rule, chosen, mode_legal),
         }
+    }
+
+    fn mode_has_targets(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        mode: usize,
+    ) -> bool {
+        let requirements = cast
+            .spell(&self.state[object])
+            .target_requirements_for_modes(&[mode]);
+        (0..requirements.len())
+            .all(|index| self.clause_has_targets(player, object, cast, &requirements, index))
     }
 
     /// The bullets a kicked or unkicked cast fixes without a choice.
@@ -1991,6 +2036,14 @@ impl Game {
         };
         if let Action::ChooseMode { mode, .. } = action {
             chosen_modes.push(*mode);
+            let tiered = cast
+                .spell(&self.state[object])
+                .spell_modes()
+                .is_some_and(|rule| !rule.costs.is_empty());
+            let cast = CastChoices {
+                tiered_mode: tiered.then_some(*mode as u8),
+                ..cast
+            };
             self.advance_spell_modes(player, object, cast, chosen_modes)
         } else {
             self.advance_target_selection(SpellTargeting::new(player, object, cast, chosen_modes))
