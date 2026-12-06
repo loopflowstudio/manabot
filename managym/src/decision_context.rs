@@ -635,6 +635,7 @@ impl Game {
                 Some(CastOption::AlternativeMana(cost)) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(cost)),
                 Some(CastOption::Bargain) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
                 Some(CastOption::Gift(gift)) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
+                Some(CastOption::Teamwork(power)) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
                 Some(CastOption::Kicker) | None => "Choose whether to pay the kicker cost.".into(),
             },
             _ => String::new(),

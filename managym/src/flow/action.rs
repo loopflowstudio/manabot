@@ -366,6 +366,9 @@ impl Game {
                             "Pay {} more to cast as though it had flash",
                             cost_description(cost)
                         )),
+                        CastOption::Teamwork(power) => Some(format!(
+                            "Teamwork {power}: tap creatures with total power {power} or more"
+                        )),
                         CastOption::Kicker => None,
                     }
                 }

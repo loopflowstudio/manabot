@@ -368,7 +368,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld);
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
-        Forage, Saddle, Station, GraveyardExile,
+        Forage, Saddle, Station, GraveyardExile, Teamwork,
     );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, EventCause; Effect, Cost, TurnAction);
@@ -807,6 +807,7 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
                 "Saddle",
                 "Station",
                 "GraveyardExile",
+                "Teamwork",
             ][..],
         ),
         ("ManaExpiry", &["Step", "EndOfCombat", "EndOfTurn"][..]),
