@@ -14542,6 +14542,41 @@ fn buzzard_wasp_colony_sacrifices_for_a_card_and_inherits_counters() {
     assert_eq!(counters_of(&s, colony, CounterKind::Stun), 2);
 }
 
+/// Two Colonies each put every kind of counter the dying creature had onto
+/// themselves (copied, not moved), including -1/-1 counters.
+#[test]
+fn buzzard_wasp_colonies_each_copy_every_counter_kind_including_minus_counters() {
+    let mut s = five_color_setup(&["Buzzard-Wasp Colony", "Gray Ogre", "Lightning Strike"]);
+    let first = s.force_permanent_on_battlefield(0, "Buzzard-Wasp Colony");
+    let second = s.force_permanent_on_battlefield(0, "Buzzard-Wasp Colony");
+    assert_ne!(first, second);
+    let marked = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, marked, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, marked, CounterKind::Stun, 2);
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(marked)));
+    settle(&mut s);
+    for colony in [first, second] {
+        assert_eq!(counters_of(&s, colony, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, colony, CounterKind::Stun), 2);
+    }
+
+    let cursed = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, cursed, CounterKind::MinusOneMinusOne, 1);
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(cursed)));
+    settle(&mut s);
+    for colony in [first, second] {
+        // The copied -1/-1 counter cancels the Colony's +1/+1 counter (CR 704.5q).
+        assert_eq!(
+            counters_of(&s, colony, CounterKind::PlusOnePlusOne),
+            0,
+            "-1/-1 counters are copied too"
+        );
+        assert_eq!(counters_of(&s, colony, CounterKind::MinusOneMinusOne), 0);
+    }
+}
+
 /// The active player keeps power 4 or less, then the other; everything
 /// else is sacrificed.
 #[test]
