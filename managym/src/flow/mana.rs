@@ -3771,6 +3771,144 @@ impl Game {
         PaymentScan { game: self }
     }
 
+    /// CR 702.194a: check the mana left by each completing teamwork tap set.
+    /// Independent mana sources can reserve these taps in the same model;
+    /// ordered or suspended payments read the board with the taps applied.
+    pub(super) fn retain_payable_teamwork_taps(
+        &self,
+        player: PlayerId,
+        cost: &ManaCost,
+        owed: i64,
+        selected: &[ObjectId],
+        candidates: &mut Vec<(PermanentId, i64)>,
+    ) {
+        if candidates.is_empty() {
+            return;
+        }
+        let _scan = self.payment_scan();
+        let model = self.payment_model(player, None);
+        let pool = self.pooled_mana(player);
+        let independent = model.coupled.is_none() && self.state.suspended_decision.is_none();
+        let mut taps: Vec<_> = selected
+            .iter()
+            .filter_map(|object| self.state.permanent_of(*object))
+            .collect();
+        let mut can_finish = |&(id, power): &(PermanentId, i64)| {
+            taps.push(id);
+            let payable = self.any_teamwork_taps(player, owed - power, &taps, &mut |taps| {
+                let on_board = || {
+                    self.with_teamwork_tapped(taps)
+                        .can_pay_mana_cost(player, cost)
+                };
+                if !independent {
+                    return on_board();
+                }
+                let mut remaining = model.clone();
+                for &tap in taps {
+                    remaining.reserve(SourceReservation::tap(tap));
+                }
+                let payable = self.automatic_payability(&remaining, &pool, player, cost).1;
+                debug_assert_eq!(
+                    payable,
+                    on_board(),
+                    "teamwork tap reservation differs from board"
+                );
+                payable
+            });
+            taps.pop();
+            payable
+        };
+        if candidates.len() == 1 {
+            candidates.retain(can_finish);
+            return;
+        }
+        // With no prior source reservations, equal power and mana profiles
+        // leave the same supply, even across different printed creatures.
+        let reps = if independent
+            && Arc::ptr_eq(&model.sources, &self.shared_payment_sources(player))
+        {
+            let mut classes = SourceClassCache::new(&model, &[], &[]);
+            let mut sources = model.sources.iter().enumerate();
+            Some(
+                candidates
+                    .iter()
+                    .enumerate()
+                    .map(|(position, &(id, power))| {
+                        let (index, _) = sources
+                            .find(|(_, source)| source.permanent == id)
+                            .expect("battlefield candidates follow payment source order");
+                        let rep =
+                            classes.get_matching(index, power, ManaSource::same_payment_profile);
+                        if rep.is_none() {
+                            classes.insert(index, power, position);
+                        }
+                        rep
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        } else {
+            self.interchangeable_permanent_reps(candidates.iter().map(|&(id, _)| Some(id)))
+        };
+        if let Some(reps) = reps {
+            let mut answers = Vec::with_capacity(candidates.len());
+            candidates.retain(|candidate| {
+                let payable = match reps[answers.len()] {
+                    Some(rep) => {
+                        debug_assert_eq!(answers[rep], can_finish(candidate));
+                        answers[rep]
+                    }
+                    None => can_finish(candidate),
+                };
+                answers.push(payable);
+                payable
+            });
+        } else {
+            candidates.retain(can_finish);
+        }
+    }
+
+    /// Splits creatures a teamwork payment may tap into those whose tap makes
+    /// mana (grouped by power and payment profile, so a ready and a
+    /// summoning-sick copy of one card stay apart) and those that tap free.
+    pub(super) fn split_teamwork_taps(
+        &self,
+        player: PlayerId,
+        tapped: &[PermanentId],
+    ) -> (Vec<(i64, Vec<PermanentId>)>, Vec<(PermanentId, i64)>) {
+        let sources = self.shared_payment_sources(player);
+        let mut kinds: Vec<(i64, Vec<PermanentId>)> = Vec::new();
+        let mut leaders: Vec<&ManaSource> = Vec::new();
+        let mut plain = Vec::new();
+        let mut sources = sources.iter();
+        // Both lists follow battlefield order. Consume each source at most once.
+        for (id, power) in self
+            .untapped_creature_powers(player, None)
+            .filter(|(id, power)| *power > 0 && !tapped.contains(id))
+        {
+            let source = sources.find(|source| source.permanent == id);
+            let Some(source) = source.filter(|source| {
+                source.untapped
+                    && (source.fixed.is_some()
+                        || source.abilities.iter().any(|ability| ability.tap_source))
+            }) else {
+                plain.push((id, power));
+                continue;
+            };
+            match kinds
+                .iter_mut()
+                .zip(&leaders)
+                .find(|((p, _), leader)| *p == power && leader.same_payment_profile(source))
+            {
+                Some(((_, ids), _)) => ids.push(id),
+                None => {
+                    kinds.push((power, vec![id]));
+                    leaders.push(source);
+                }
+            }
+        }
+        (kinds, plain)
+    }
+
     /// `player`'s unreserved sources, reused inside a `PaymentScan`.
     fn shared_payment_sources(&self, player: PlayerId) -> Arc<Vec<ManaSource>> {
         if let Some(scanned) = &self.payment_sources.borrow().sources[player.0] {
@@ -3841,7 +3979,7 @@ impl Game {
     /// Every permanent `player` controls as a mana source, before any
     /// reservation: a function of the game alone.
     fn payment_sources(&self, player: PlayerId) -> Vec<ManaSource> {
-        let reuse_exhaust = self.exhaust_reuse_available(player);
+        let limits = self.activation_limits(player);
         let triggers = self.mana_triggers();
         let board = self.layer_board();
         self.iter_battlefield_permanents(player)
@@ -3872,7 +4010,7 @@ impl Game {
                         let tap_source = ability.taps_source();
                         if (tap_source && !can_tap)
                             || self.check_activation_terms(player, ability).is_err()
-                            || source.activation_used(index, ability, reuse_exhaust)
+                            || source.activation_used(index, ability, limits)
                             || !source.can_pay_counters(ability, 0)
                         {
                             return None;
@@ -3921,7 +4059,8 @@ impl Game {
                             facts: ActivationFacts {
                                 funded_tap_cost: ability.tap_cost().is_some()
                                     && ability.mana_cost.mana_value > 0,
-                                exhaust_closes_reuse: ability.restrictions.exhaust && reuse_exhaust,
+                                exhaust_closes_reuse: ability.restrictions.exhaust
+                                    && limits.reuse_exhaust,
                                 counters: remove_counters.is_some()
                                     || ability.add_counters().is_some(),
                                 life: life_cost > 0 || !suffix.is_empty(),
@@ -6069,7 +6208,7 @@ impl Game {
         let tap_payers = self
             .upfront_tap_payers(player, permanent, &activation)
             .expect("a payable activation has eligible tap payers");
-        self.commit_cost_taps(tap_payers);
+        self.commit_cost_taps(tap_payers, None);
         // Tapping the source for mana (CR 106.12) records what the source
         // was, so a sacrifice cost leaves its last known information; the
         // triggered mana abilities it triggers are read from the board once
@@ -6879,7 +7018,7 @@ impl Game {
                     || permanent.activation_used(
                         ability_index,
                         ability,
-                        ability.restrictions.exhaust && self.exhaust_reuse_available(player),
+                        self.activation_limits(player),
                     )
                     || self.check_activation_terms(player, ability).is_err()
                     || (ability.taps_source() && !can_tap)

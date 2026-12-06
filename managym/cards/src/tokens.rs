@@ -12,7 +12,7 @@ use managym_state::{
     card::{
         default_token_name, ActivatedAbilityDefinition, BlockRestriction, CardType, CardTypes,
         Keyword, Keywords, ManaAbility, PrintedCharacteristics, Restriction, StaticAbility,
-        StaticScope, TokenDefinition,
+        StaticRestriction, StaticScope, TokenDefinition,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -58,6 +58,10 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         scion_of_the_deep(),
         soldier(),
         soldier_haste(),
+        alien_1_1_r_haste(),
+        hero_3_2_w_vigilance(),
+        robot_villain_2_2(),
+        the_tiger_god(),
         white_soldier(),
         spirit(),
         treasure(),
@@ -87,6 +91,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         beast_4_4_g(),
         beast_4_4_g_trample(),
         leviathan_8_8_u_hexproof(),
+        leviathan_6_5_u_hexproof(),
         villain(),
         zeppelin(),
         zombie(),
@@ -674,6 +679,24 @@ fn rabbit() -> TokenDefinition {
 }
 
 /// Frontline Heroism's Soldier has haste in its own characteristics.
+fn alien_1_1_r_haste() -> TokenDefinition {
+    let text_box = "Haste\nThis token attacks each combat if able.";
+    let base = face([CardType::Creature], &["Alien"], text_box);
+    TokenDefinition {
+        key: "token.alien_1_1_r_haste",
+        scryfall_id: Some("eca87cbb-5958-4775-93ce-b1d4c7ef3a99"),
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Haste]),
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                unless: None,
+                kind: Restriction::AttacksEachCombat,
+            })],
+            ..creature(base, 1, 1, [Color::Red])
+        },
+    }
+}
+
 fn soldier_haste() -> TokenDefinition {
     let base = face([CardType::Creature], &["Soldier"], "Haste");
     TokenDefinition {
@@ -1168,6 +1191,22 @@ fn beast_4_4_g_trample() -> TokenDefinition {
     )
 }
 
+fn leviathan_6_5_u_hexproof() -> TokenDefinition {
+    token(
+        "token.leviathan_6_5_u_hexproof",
+        "71211c95-8698-4570-abf7-3579988a329e",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Hexproof]),
+            ..creature(
+                face([CardType::Creature], &["Leviathan"], "Hexproof"),
+                6,
+                5,
+                [Color::Blue],
+            )
+        },
+    )
+}
+
 fn leviathan_8_8_u_hexproof() -> TokenDefinition {
     token(
         "token.leviathan_8_8_u_hexproof",
@@ -1640,5 +1679,59 @@ fn stone_boulder() -> TokenDefinition {
             keywords: Keywords::of(&[Keyword::Defender]),
             ..creature(base, 3, 1, [])
         },
+    )
+}
+
+fn hero_3_2_w_vigilance() -> TokenDefinition {
+    token(
+        "token.hero_3_2_w_vigilance",
+        "e4a64831-eec5-4fc9-8904-19523af3ca42",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            ..creature(
+                face([CardType::Creature], &["Hero"], "Vigilance"),
+                3,
+                2,
+                [Color::White],
+            )
+        },
+    )
+}
+
+fn the_tiger_god() -> TokenDefinition {
+    let base = named_face(
+        "The Tiger God",
+        [CardType::Creature],
+        &["Cat", "God"],
+        "The Tiger God can't be blocked by more than one creature.",
+    );
+    token(
+        "token.the_tiger_god",
+        "4d1ca2ed-c987-4f92-ad7b-991d7a64d145",
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBeBlockedByMoreThanOne,
+            )],
+            ..creature(base, 4, 4, [Color::Green])
+        },
+    )
+}
+
+fn robot_villain_2_2() -> TokenDefinition {
+    token(
+        "token.robot_villain_2_2",
+        "8eb1de03-fc45-45bd-bd1f-5b164104426e",
+        creature(
+            face(
+                [CardType::Artifact, CardType::Creature],
+                &["Robot", "Villain"],
+                "",
+            ),
+            2,
+            2,
+            [],
+        ),
     )
 }

@@ -1551,6 +1551,7 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         Toward::Alternative => " instead of paying mana",
         Toward::Convoke => " to convoke",
         Toward::Improvise => " to improvise",
+        Toward::Teamwork => " to teamwork",
         Toward::Delve => " to delve",
         Toward::Bargain => " to bargain",
         Toward::Forage => " to forage",

@@ -193,7 +193,7 @@ pub fn werewolf_upkeeps() -> [(Ability, &'static str); 2] {
             op,
             count,
         )),
-        program: vec![Effect::TransformSource].into(),
+        program: vec![Effect::transform_this()].into(),
     };
     [
         (

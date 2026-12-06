@@ -719,7 +719,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 54] = [
+pub const MODIFICATION_NAMES: [&str; 55] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -774,6 +774,7 @@ pub const MODIFICATION_NAMES: [&str; 54] = [
     "Prepared",
     "EntersWithCounters",
     "PreventDamageTo",
+    "CantActivatePowerUp",
 ];
 
 impl ContinuousEffectData {
@@ -918,6 +919,7 @@ impl ContinuousEffectData {
             Modification::NextCreatureCastFlash => "NextCreatureCastFlash",
             Modification::SkipsCombatPhasesNextTurn => "SkipsCombatPhasesNextTurn",
             Modification::LifeTotalCantChange => "LifeTotalCantChange",
+            Modification::CantActivatePowerUp => "CantActivatePowerUp",
             Modification::Hexproof => "Hexproof",
             Modification::ProtectionFromEverything => "ProtectionFromEverything",
             Modification::PhasedOut => "PhasedOut",
@@ -2097,7 +2099,13 @@ impl Observation {
                 .activated_abilities
                 .iter()
                 .enumerate()
-                .filter(|(index, ability)| permanent.activation_used(*index, ability, false))
+                .filter(|(index, ability)| {
+                    permanent.activation_used(
+                        *index,
+                        ability,
+                        game.activation_limits(permanent.controller),
+                    )
+                })
                 .map(|(index, _)| index)
                 .collect(),
             effects: ContinuousEffectData::list(game, game.affected_permanent(perm_id)),

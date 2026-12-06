@@ -451,6 +451,10 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::LifeTotalCantChange",
             Seen::Via("its shared-effect row; the action tensor omits life payments"),
         ),
+        Modification::CantActivatePowerUp => (
+            "Modification::CantActivatePowerUp",
+            Seen::Via("its shared-effect row"),
+        ),
         Modification::CantCast(_) => (
             "Modification::CantCast",
             Seen::Via("its shared-effect row with the prohibited spells as its program"),
@@ -556,6 +560,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::CantBeCountered),
         (true, Modification::SkipsCombatPhasesNextTurn),
         (true, Modification::LifeTotalCantChange),
+        (true, Modification::CantActivatePowerUp),
         (true, Modification::CantCast(Box::default())),
         (true, Modification::ProtectionFromEverything),
         (true, Modification::PreventDamageTo(Box::default())),
@@ -585,6 +590,7 @@ fn duration_code(duration: EffectDuration) -> f32 {
         EffectDuration::UntilSourceCastFromExile => 5.0,
         EffectDuration::ControllersNextUntapStep => 6.0,
         EffectDuration::WhileSourceOnBattlefield => 7.0,
+        EffectDuration::UntilEndOfYourNextTurn => 8.0,
     }
 }
 
@@ -990,7 +996,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::CreateTokenCopy { .. } => "Effect::CreateTokenCopy",
         Effect::ExileMeldPair { .. } => "Effect::ExileMeldPair",
         Effect::MeldExiled { .. } => "Effect::MeldExiled",
-        Effect::TransformSource => "Effect::TransformSource",
+        Effect::Transform { .. } => "Effect::Transform",
         Effect::SetDayNight(_) => "Effect::SetDayNight",
         Effect::ControlPlayer { .. } => "Effect::ControlPlayer",
         Effect::TakeExtraTurn { .. } => "Effect::TakeExtraTurn",
@@ -1478,7 +1484,7 @@ fn effect_witnesses() -> Vec<Effect> {
             ],
             result: "Ragnarok, Divine Deliverance".into(),
         },
-        Effect::TransformSource,
+        Effect::transform_this(),
         Effect::SetDayNight(DayNight::Night),
         Effect::ControlPlayer {
             what: ObjectSelector::Target(TargetSpec::opponent()),
@@ -1802,7 +1808,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             ),
             attacker: None,
         },
-        TriggerCondition::BecomesTapped { subject: this() },
+        TriggerCondition::BecomesTapped {
+            subject: this(),
+            toward: None,
+        },
         TriggerCondition::BecomesUntapped {
             subject: TriggerSubject::Attached,
         },
@@ -2312,6 +2321,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "dft",
             "cr_702_177b_refueler_cannot_reuse_loots_mana_during_exhaust_payment",
         ),
+        StaticAbility::ExtraPowerUpActivation => witnessed(
+            "StaticAbility::ExtraPowerUpActivation",
+            Seen::Actions("a second power-up activation is offered per Wonder Man"),
+            "Wonder Man, Hollywood Hero",
+            "msh",
+            "wonder_man_allows_one_more_power_up_activation_per_copy",
+        ),
         StaticAbility::CombatRule { .. } => witnessed(
             "StaticAbility::CombatRule",
             Seen::Actions("the defender is offered as an attacker while it holds"),
@@ -2416,6 +2432,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "Ironheart, Clever Champion",
             "msh",
             "ironheart_improvises_with_artifacts_and_grants_it_to_noncreature_spells",
+        ),
+        AdditionalCost::Teamwork(_) => witnessed(
+            "AdditionalCost::Teamwork",
+            Seen::Actions("the cast offers teamwork when its tap is payable beside the mana and every kicked mode and target is legal; each tap is an action and a receipt reference"),
+            "Go Nuts!",
+            "msh",
+            "go_nuts_with_teamwork_chooses_both_and_maria_hill_trips_on_the_tap",
         ),
         AdditionalCost::Delve => witnessed(
             "AdditionalCost::Delve",
@@ -2522,6 +2545,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
                 even_mana_value: true,
                 ..Default::default()
             },
+            condition: None,
         },
         StaticAbility::SpendAnyManaToCast(creature()),
         StaticAbility::AttachedHas(ActivatedAbilityDefinition::default()),
@@ -2566,6 +2590,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             )),
         }),
         StaticAbility::ReuseExhaustOnceEachTurn,
+        StaticAbility::ExtraPowerUpActivation,
         StaticAbility::CombatRule {
             scope: StaticScope::This,
             rule: managym::state::card::CombatRule::AttacksDespiteDefender,
@@ -2627,6 +2652,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
         AdditionalCost::Replicate(ManaCost::parse("{R}")),
         AdditionalCost::Convoke,
         AdditionalCost::Improvise,
+        AdditionalCost::Teamwork(3),
         AdditionalCost::Delve,
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Life(5),

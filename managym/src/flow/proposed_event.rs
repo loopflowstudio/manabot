@@ -1247,6 +1247,7 @@ impl Game {
             return None;
         }
         let mut sacrifice = None;
+        let mut shielded_destroy = false;
         if let ProposedEvent::Destroy { target } | ProposedEvent::Sacrifice { target } = &event {
             let id = self.lookup_current_permanent(*target).ok()?;
             let permanent = self.state.permanents[id].as_ref()?;
@@ -1258,6 +1259,11 @@ impl Game {
             {
                 return None;
             }
+            // CR 122.1c: a shield counter is removed instead of the permanent
+            // being destroyed.
+            let shielded = matches!(event, ProposedEvent::Destroy { .. })
+                && permanent.counter_count(CounterKind::Shield) > 0;
+            shielded_destroy = shielded;
             if matches!(event, ProposedEvent::Sacrifice { .. }) {
                 sacrifice = Some((permanent.object, permanent.controller));
             }
@@ -1268,6 +1274,17 @@ impl Game {
                 entry: ZoneEntry::default(),
             };
         }
+        let shield_removal = match &event {
+            ProposedEvent::ZoneMove { object_id, .. } if shielded_destroy => {
+                Some(PreventedCounterRemoval {
+                    source: *object_id,
+                    kind: CounterKind::Shield,
+                    amount: 1,
+                    then: Vec::new(),
+                })
+            }
+            _ => None,
+        };
         // A resolved "twice that many of those tokens are created instead"
         // on the creating player (CR 614.1a). Multiplying commutes with every
         // token replacement, so the order the affected player would choose
@@ -1291,8 +1308,8 @@ impl Game {
             copy_counters: None,
             second_card_first: None,
             entry_payment: None,
-            prevented: false,
-            counter_removal: None,
+            prevented: shield_removal.is_some(),
+            counter_removal: shield_removal,
             instead: None,
             reflexive: None,
         })
@@ -1651,12 +1668,17 @@ impl Game {
                 ProposedEvent::Damage {
                     target: ProposedDamageTarget::Object(object),
                     ..
+                }
+                | ProposedEvent::ZoneMove {
+                    object_id: object, ..
                 },
             ) = (&pending.counter_removal, event)
             {
                 let removed = self.remove_counters_up_to(*object, removal.kind, removal.amount);
                 let controller = self.source_controller(*object);
-                if let (true, Some(controller)) = (removed > 0, controller) {
+                if let (true, false, Some(controller)) =
+                    (removed > 0, removal.then.is_empty(), controller)
+                {
                     match removed_this_way.iter_mut().find(|(seen, ..)| {
                         seen.source == removal.source && seen.then == removal.then
                     }) {
@@ -2912,7 +2934,10 @@ impl Game {
             .any(|candidate| candidate.effect.prevents_damage())
             && !self.damage_can_be_prevented()
         {
-            candidates.retain(|candidate| !candidate.effect.prevents_damage());
+            // A shield counter still comes off; the damage is dealt anyway.
+            candidates.retain(|candidate| {
+                !candidate.effect.prevents_damage() || candidate.effect.removes_shield_counter()
+            });
         }
         candidates
     }
@@ -3033,6 +3058,24 @@ impl Game {
                     )
                 }),
         );
+        if self.state.permanents[id]
+            .as_ref()
+            .is_some_and(|permanent| permanent.counter_count(CounterKind::Shield) > 0)
+        {
+            out.push(ReplacementCandidate::rule(
+                object,
+                0,
+                ReplacementEffect::ModifyDamage {
+                    source: DamageSource::any(Actor::AnyPlayer),
+                    recipient: DamageRecipient::this(),
+                    combat: None,
+                    transform: DamageTransform::PreventAndRemoveCounters {
+                        kind: CounterKind::Shield,
+                        then: Vec::new(),
+                    },
+                },
+            ));
+        }
         // A resolved shield on the damaged permanent ("prevent all
         // combat damage that would be dealt to it this turn") is an
         // effect record, not one of its abilities, so losing all
@@ -3398,10 +3441,19 @@ impl Game {
                 }
                 DamageTransform::Add(_) => {}
                 DamageTransform::PreventAndRemoveCounters { kind, then } => {
+                    let unpreventable = !self.damage_can_be_prevented();
                     pending.counter_removal = Some(PreventedCounterRemoval {
                         source: candidate.identity.source,
                         kind: *kind,
-                        amount: std::mem::take(amount),
+                        // A shield counter (CR 122.1c) takes one counter
+                        // however much damage it prevents; when the damage
+                        // can't be prevented it is dealt and the counter
+                        // still comes off (CR 615.12).
+                        amount: match kind {
+                            CounterKind::Shield if unpreventable => 1,
+                            CounterKind::Shield => std::mem::take(amount).min(1),
+                            _ => std::mem::take(amount),
+                        },
                         then: then.clone(),
                     });
                 }

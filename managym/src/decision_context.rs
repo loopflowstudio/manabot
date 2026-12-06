@@ -692,6 +692,7 @@ impl Game {
                 Some(CastOption::AlternativeMana(cost)) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(cost)),
                 Some(CastOption::Bargain) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
                 Some(CastOption::Gift(gift)) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
+                Some(CastOption::Teamwork(power)) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
                 Some(CastOption::Kicker) | None => "Choose whether to pay the kicker cost.".into(),
             },
             _ => String::new(),
@@ -752,6 +753,8 @@ impl Game {
                     unreachable!("paid as the payment completes, after its mana"),
                 CostComponent::TapPower { toward: Toward::Saddle, .. } =>
                     ("additional_cost", "Choose creatures to saddle. When their total power is enough, you can finish or choose more. They tap together when you finish."),
+                CostComponent::TapPower { toward: Toward::Teamwork, .. } =>
+                    ("additional_cost", "Choose creatures to tap for teamwork. When their total power is enough, you can finish or choose more. They tap together when you finish."),
                 CostComponent::TapPower { .. } =>
                     ("additional_cost", "Choose creatures to crew. When their total power is enough, you can finish or choose more. They tap together when you finish."),
             },
