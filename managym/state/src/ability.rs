@@ -628,6 +628,10 @@ pub enum TriggerCondition {
         /// this creature").
         #[serde(skip_serializing_if = "SpellTargetFilter::is_any")]
         targets: SpellTargetFilter,
+        /// Whose card the spell is, relative to the trigger's controller
+        /// ("a spell you don't own").
+        #[serde(skip_serializing_if = "Actor::is_any")]
+        owner: Actor,
     },
     /// "Whenever [who] draws a card"; with `nth`, only that player's Nth
     /// draw this turn (see `PlayerTurnHistory::cards_drawn`). The drawer is
@@ -978,6 +982,7 @@ impl TriggerCondition {
             predicate,
             nth: None,
             targets: SpellTargetFilter::Any,
+            owner: Actor::AnyPlayer,
         }
     }
 

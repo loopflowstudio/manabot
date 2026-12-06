@@ -1465,6 +1465,7 @@ fn plan_for_all_outcomes() -> CardDefinition {
                 }]),
                 Ability::Triggered {
                     condition: TriggerCondition::Casts {
+                        owner: Default::default(),
                         who: Actor::You,
                         predicate: CardPredicate::noncreature(),
                         nth: Some(1),
@@ -6292,6 +6293,7 @@ fn danitha_sword_of_hope() -> CardDefinition {
                     condition: Box::new(TriggerCondition::AnyOf(vec![
                         TriggerCondition::casts(Actor::You, CardPredicate::subtype("Equipment")),
                         TriggerCondition::Casts {
+                            owner: Default::default(),
                             who: Actor::You,
                             predicate: CardPredicate::default(),
                             nth: None,
@@ -6333,6 +6335,7 @@ fn danitha_spear_of_agony() -> CardDefinition {
             text_box: text_box.into(),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
+                    owner: Default::default(),
                     who: Actor::You,
                     predicate: CardPredicate::default(),
                     nth: None,

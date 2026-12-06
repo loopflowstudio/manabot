@@ -524,6 +524,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 additional_costs: vec![PaymentCost::Life(1)],
                 spending: Some(ManaSpending::AnyType),
                 leave_stack: LeaveStack::Exile,
+                enters_with: Some(CounterKind::Finality),
             }),
         },
         Milled,

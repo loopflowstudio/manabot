@@ -141,6 +141,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         lightning_security_sergeant(),
         reno_and_rude(),
         the_lunar_whale(),
+        noctis_prince_of_lucis(),
+        vaan_street_thief(),
         zidane_tantalus_thief(),
         unexpected_request(),
         magitek_scythe(),
@@ -8537,6 +8539,99 @@ fn the_lunar_whale() -> CardDefinition {
             ],
             activated_abilities: vec![crew_vehicle(1)],
             text_box: "Flying\nYou may look at the top card of your library any time.\nAs long as The Lunar Whale attacked this turn, you may play the top card of your library.\nCrew 1".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn noctis_prince_of_lucis() -> CardDefinition {
+    typed_card(
+        "fin.noctis_prince_of_lucis",
+        "1881a66b-956d-4bab-b578-5b2d3407c972",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Noctis, Prince of Lucis".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}{U}{B}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Human", "Noble"]),
+            power: Some(4),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                PlayScope::Zone {
+                    zone: ZoneType::Graveyard,
+                    owner: Actor::You,
+                },
+                PlayTerms {
+                    predicate: CardPredicate::card_type(CardType::Artifact),
+                    additional_costs: vec![PaymentCost::Life(3)],
+                    enters_with: Some(CounterKind::Finality),
+                    ..PlayTerms::default()
+                },
+            )))],
+            text_box: "Lifelink\nYou may cast artifact spells from your graveyard by paying 3 life in addition to paying their other costs. If you cast a spell this way, that artifact enters with a finality counter on it.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn vaan_street_thief() -> CardDefinition {
+    let thieves = || CardPredicate {
+        subtypes_any: vec!["Scout".into(), "Pirate".into(), "Rogue".into()],
+        ..Default::default()
+    };
+    typed_card(
+        "fin.vaan_street_thief",
+        "50e1ec29-9de3-4f1b-b818-057e030d475b",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Vaan, Street Thief".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Human", "Scout"]),
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::DealsCombatDamage {
+                        subject: TriggerSubject::you_control(thieves()),
+                        to: Some(Actor::AnyPlayer),
+                        per: Per::Batch,
+                    },
+                    intervening_if: None,
+                    program: vec![
+                        Effect::ForPlayer {
+                            player: PlayerSelector::TriggeringPlayer,
+                            effects: vec![Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into())))],
+                        },
+                        Effect::Remember {
+                            what: ObjectSelector::Moved,
+                        },
+                        Effect::MayCast(CastWindow {
+                            if_none_cast: vec![Effect::create_tokens("token.treasure", 1)],
+                            ..CastWindow::new(CastFrom::Exiled(ObjectSelector::Remembered))
+                        }),
+                    ]
+                    .into(),
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::Casts {
+                        who: Actor::You,
+                        predicate: CardPredicate::default(),
+                        nth: None,
+                        targets: managym_state::ability::SpellTargetFilter::Any,
+                        owner: Actor::Opponent,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::PutCounters {
+                        on: ObjectSelector::each_you_control(thieves()),
+                        kind: CounterKind::PlusOnePlusOne,
+                        amount: 1.into(),
+                    }]
+                    .into(),
+                },
+            ],
+            text_box: "Whenever one or more Scouts, Pirates, and/or Rogues you control deal combat damage to a player, exile the top card of that player's library. You may cast it. If you don't, create a Treasure token.\nWhenever you cast a spell you don't own, put a +1/+1 counter on each Scout, Pirate, and Rogue you control.".into(),
             ..Default::default()
         },
     )

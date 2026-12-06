@@ -186,6 +186,7 @@ fn gnarlback_rhino() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Trample]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
+                    owner: Default::default(),
                     who: Actor::You,
                     predicate: CardPredicate::default(),
                     nth: None,

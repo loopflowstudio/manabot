@@ -3406,6 +3406,7 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         })
         .into();
     let condition = TriggerCondition::Casts {
+        owner: Default::default(),
         who: Actor::AnyPlayer,
         predicate: CardPredicate::namesake(),
         nth: Some(2),

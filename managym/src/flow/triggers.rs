@@ -1641,6 +1641,30 @@ impl Game {
                     }
                 }
             }
+            // "One or more [subject] deal combat damage to a player": once
+            // for each player they hit, with the damage they dealt in total.
+            (
+                TriggerCondition::DealsCombatDamage {
+                    subject,
+                    to: Some(to),
+                    per: Per::Batch,
+                },
+                GameEvent::CombatDamageToPlayers { hits },
+            ) => {
+                let mut batches: Vec<CombatPlayerHit> = Vec::new();
+                for hit in hits {
+                    if !self.hit_matches(hit, subject, *to, source_object, source_controller) {
+                        continue;
+                    }
+                    match batches.iter_mut().find(|b| b.recipient == hit.recipient) {
+                        Some(batch) => batch.amount += hit.amount,
+                        None => batches.push(*hit),
+                    }
+                }
+                for batch in batches {
+                    emit(condition, TriggerMember::CombatHit(batch));
+                }
+            }
             (
                 TriggerCondition::DealsCombatDamage {
                     subject,
@@ -3203,6 +3227,7 @@ impl Game {
                     predicate,
                     nth,
                     targets: filter,
+                    owner,
                 },
                 GameEvent::SpellCast {
                     object_id: object,
@@ -3217,6 +3242,7 @@ impl Game {
                     set,
                 });
                 who.includes(source_controller, caster)
+                    && owner.includes(source_controller, self.state[*object].owner)
                     && self.object_matches_predicate(
                         *object,
                         predicate,

@@ -459,12 +459,18 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             with_indefinite_article(&predicate_description(source, "permanent"))
         ),
         TriggerCondition::Casts {
+            owner,
             who,
             predicate,
             nth,
             targets,
         } => {
             let spell = predicate_description(predicate, "spell");
+            let spell = match owner {
+                Actor::AnyPlayer => spell,
+                Actor::You => format!("{spell} you own"),
+                Actor::Opponent => format!("{spell} you don't own"),
+            };
             let spell = match targets {
                 SpellTargetFilter::Any => spell,
                 SpellTargetFilter::Matches { quantifier, player, permanent } => {
@@ -2851,6 +2857,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                     PlayCost::PayLifeManaValue => format!("{spending}. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost"),
                     _ => spending.into(),
                 };
+                let spending = if terms.enters_with.is_some() {
+                    format!("{spending}. A permanent cast this way enters with a finality counter on it")
+                } else {
+                    spending
+                };
                 match (!terms.predicate.is_default()).then_some(&terms.predicate) {
                     Some(spells) => format!(
                         "You may cast {} from among {} {window}{condition}{spending}",
@@ -3823,6 +3834,7 @@ mod tests {
             ),
             (
                 TriggerCondition::Casts {
+                    owner: Default::default(),
                     targets: SpellTargetFilter::Any,
                     who: Actor::Opponent,
                     predicate: CardPredicate::creature(),
@@ -4101,6 +4113,7 @@ mod tests {
             name: "Probe".into(),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
+                    owner: Default::default(),
                     who: Actor::You,
                     predicate: CardPredicate::default(),
                     nth: None,

@@ -5508,6 +5508,7 @@ fn the_queen_of_dale() -> CardDefinition {
             supertypes: vec!["Legendary".into()],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
+                    owner: Default::default(),
                     who: Actor::Opponent,
                     predicate: CardPredicate::noncreature(),
                     nth: Some(1),

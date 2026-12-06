@@ -1578,6 +1578,7 @@ fn ascendant_packleader() -> CardDefinition {
             }],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
+                    owner: Default::default(),
                     who: Actor::You,
                     predicate: mana_value_four(CardPredicate::default()),
                     nth: None,
@@ -1650,6 +1651,7 @@ fn howling_moon() -> CardDefinition {
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::Casts {
+                        owner: Default::default(),
                         who: Actor::Opponent,
                         predicate: CardPredicate::default(),
                         nth: Some(2),

@@ -15283,3 +15283,55 @@ fn lunar_whale_plays_the_top_card_only_after_the_whale_attacked() {
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert!(can_play_land_from(&mut s, top), "the Whale attacked");
 }
+
+#[test]
+fn noctis_casts_artifacts_from_the_graveyard_for_three_life_and_they_enter_with_finality() {
+    let mut s = five_color_setup(&["Noctis, Prince of Lucis", "Elixir", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Noctis, Prince of Lucis");
+    let elixir = plant_in_graveyard(&mut s, 0, "Elixir");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let life = s.life(0);
+    assert!(castable(&mut s, elixir));
+    assert!(!castable(&mut s, ogre), "artifact spells only");
+    cast_card(&mut s, elixir);
+    spend_colorless(&mut s);
+    assert_eq!(s.life(0), life - 3);
+    settle(&mut s);
+    let elixir = permanent_of(&s, now(&s, elixir)).expect("Elixir resolved");
+    assert_eq!(counters_of(&s, elixir, CounterKind::Finality), 1);
+
+    // A copy of the spell was not cast this way, and an ordinary cast from
+    // hand carries no counter.
+    let mut s = five_color_setup(&["Elixir"]);
+    let hand = enter_and_settle(&mut s, "Elixir");
+    let hand = permanent_of(&s, hand).expect("Elixir resolved");
+    assert_eq!(counters_of(&s, hand, CounterKind::Finality), 0);
+}
+
+#[test]
+fn vaan_casts_the_exiled_card_or_makes_a_treasure_and_grows_when_casting_what_he_does_not_own() {
+    // A land cannot be cast: Treasure.
+    let mut s = five_color_setup(&["Vaan, Street Thief"]);
+    crate::support::game::pin_library_top(&mut s, 1, &["Forest"]);
+    let vaan = ready(&mut s, 0, "Vaan, Street Thief");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, vaan);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+
+    // Casting the opponent's card grows every Scout, Pirate and Rogue, and
+    // creates no Treasure.
+    let mut s = five_color_setup(&["Vaan, Street Thief", "Elixir"]);
+    crate::support::game::pin_library_top(&mut s, 1, &["Elixir"]);
+    let vaan = ready(&mut s, 0, "Vaan, Street Thief");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, vaan);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    s.set_player_mana_pool(0, "RRRRR");
+    resolve_top(&mut s);
+    command(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, vaan, CounterKind::PlusOnePlusOne), 1);
+    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+}

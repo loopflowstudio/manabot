@@ -1706,12 +1706,14 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             condition: enters(),
         },
         TriggerCondition::Casts {
+            owner: Default::default(),
             who: Actor::Opponent,
             predicate: CardPredicate::creature(),
             nth: Some(2),
             targets: SpellTargetFilter::Any,
         },
         TriggerCondition::Casts {
+            owner: Default::default(),
             who: Actor::You,
             predicate: CardPredicate::default(),
             nth: None,
@@ -2988,6 +2990,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         expected.push(format!("Per::{per:?}"));
     }
     conditions.push(TriggerCondition::Casts {
+        owner: Default::default(),
         who: Actor::You,
         predicate: CardPredicate::default(),
         nth: None,

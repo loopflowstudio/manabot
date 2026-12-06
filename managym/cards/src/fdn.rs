@@ -4084,6 +4084,7 @@ fn kykar_zephyr_awakener() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
+                    owner: Default::default(),
                     who: Actor::You,
                     predicate: CardPredicate::noncreature(),
                     nth: None,

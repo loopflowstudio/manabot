@@ -70,6 +70,7 @@ pub(crate) struct CastPrice {
     pub spending: Option<ManaSpending>,
     pub waterbend: bool,
     pub leave_stack: LeaveStack,
+    pub enters_with: Option<CounterKind>,
 }
 
 /// Equal prefixes price alike even when different pip choices produced them.
@@ -299,6 +300,7 @@ impl Game {
             spending: permission.and_then(|p| p.terms.spending),
             waterbend: permission.is_some_and(|p| p.terms.cost == PlayCost::WaterbendManaValue),
             leave_stack: cast.leave_stack,
+            enters_with: permission.and_then(|p| p.terms.enters_with),
         }
     }
 
@@ -2216,6 +2218,16 @@ impl Game {
         }
         if self.state.effects.awaits_spell(player) {
             self.state.effects.bind_next_spell(player, object);
+        }
+        if let Some(kind) = self
+            .cast_play_permission(object, cast)
+            .and_then(|permission| permission.terms.enters_with)
+        {
+            self.push_object_effect(
+                object,
+                player,
+                Modification::EntersWithCounters { kind, count: 1 },
+            );
         }
         // CR 601.2i — the spell, on the stack since 601.2a, becomes cast.
         let spell = self.announced_spell_mut(object)?;
