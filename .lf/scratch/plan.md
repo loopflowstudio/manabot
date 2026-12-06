@@ -71,8 +71,8 @@ The stacked MTG-737 study establishes the rotary Transformer with `card_frames=F
 
 - **Development host memory**: keep local work to focused tests and a 2-stream, 16-row, 1-transition CPU smoke (measured peak RSS 8.23 GiB at u1 and 3.99 GiB on the u2 resume). No multi-worker local eval sweeps after the MacBook load incident. Full 256-stream training runs on rented Colab G4 Blackwell, which is also the first choice for scoring. If heavy CPU scoring is needed after training, use mini or one worker.
 - **Remote GPU memory & lease**: Colab G4 Blackwell (`colab-g4-s8-1fbbb017ce74`, 95 GiB VRAM, lease until `2026-12-06 13:43 UTC`). Projected total VRAM across all 6 Scene arms (~3–11 GiB each) + `v11-w384l8-control` (~7.3 GiB) + 1 existing G4 slot (~7.3 GiB) is ~44–57 GiB / 95 GiB (planning estimate). To fit a full 15h window on the named lease, startup and training must begin in time. Queue submission does not start the training clock.
-- **Rental procedure**: use the installed Etude 0.5.3 launcher with the project dependencies (e.g. `uv run --extra artifacts --extra evaluation --with etude-sdk==0.5.3 etude` for these commands). First run `limit set tla_scene_allocation --max-usd 20`, then `launch experiments/tla_scene_allocation.py --rent colab-g4-s8 --source r2://manabot/jobs/tla_scene_allocation --quote --training-hours <hours>`. The selected Etude server requires the explicit, experiment-scoped source. Use the same source and hours with `queue` only when the named machine can take the whole cohort. The stored limit uses the experiment label across training, evaluation, and later launches. Inspect `limits` for current commitments.
-- **Cost and placement.** After USD 3.81 committed for the original cohort, reserve USD 0.50 for the Blackwell probe, USD 11.55 for seven replacement jobs (USD 1.65 each), and at least USD 4 for scoring. Start with a 10 h quote. At admission cap the training window by the lease after reserving 0.5 h for startup and 3.5 h for the 1,792-deal primary panel unless measured scoring throughput supports a shorter reserve. If the quote prices a slot above USD 1.65, shorten `max_hours`. Keep u800 as the update ceiling and preserve trained capped milestones for equal-time selection. Record actual quote, caps, placement, and deadlines in the report. Quote later scoring stages separately.
+- **Rental procedure**: use Etude 0.5.3 with the project dependencies (e.g. `uv run --extra artifacts --extra evaluation --with etude-sdk==0.5.3 etude`). Confirm `limits` still shows the stored USD 20 ceiling for `tla_scene_allocation`. Use `launch experiments/tla_scene_allocation.py --rent rp-pro6000-s8 --source r2://manabot/jobs/tla_scene_allocation --quote --training-hours <hours>`. The selected Etude server requires the explicit experiment-scoped source. Use the same source and hours when submitting. Confirm the same host and actual deadlines for all seven runs.
+- **Replacement budget and placement.** Use the approved `rp-pro6000-s8` shared template, superseding the original G4 placement. After USD 3.81 committed for the original cohort, reserve USD 0.50 for the Blackwell probe, USD 11.55 for seven replacement jobs (USD 1.65 each), and at least USD 4 for scoring. First run the fixed-weight probe in a ready shared Blackwell slot. If it passes, start with a 3.9 h RunPod quote, including startup in the cost rather than holding the machine for later scoring. If the quote prices a slot above USD 1.65, shorten `max_hours`. Keep u800 as the update ceiling and preserve trained capped milestones for equal-time selection. Record actual quote, caps, placement and deadlines in the report. Quote later scoring stages separately.
 - The shared template can serve two G4s. Verify the machine ID and actual co-tenancy before treating results as same-host timing. Queue placement is a scheduler decision. Preserve the original exact-machine constraint and surface any split with the affected timings; do not move other runs. Compare warm windows at matched occupancy where available and distinguish wall time from collection + learning seconds.
 - **Security**: internal model/experiment code only; no auth, secrets, outbound services, or untrusted input changes (`lf security-review` not required).
 
@@ -83,7 +83,7 @@ The stacked MTG-737 study establishes the rotary Transformer with `card_frames=F
 
 ## Status
 
-The model and experiment declaration slices are built, and the local smoke resumed to u2. After the named G4 filled and an initial submission expired during source preparation, Etude admitted all seven jobs at 11.8 h each from `d753675b26cf` (USD 11.83 quoted, USD 15.96 initially committed). Placement split the w160l8 pair onto `1fbbb017ce74` and the other five onto `5424c0e0f69b`. The CUDA gate then stopped w160l8-p6, w256l8-p4 and w384l8-p6-m4 in setup. Each exceeded the critic tolerance at the same retained row only after regrouping. Four arms passed and are training; the first storage read found only u0, and there are no strength results. The seven-arm endpoint and both planned within-width depth contrasts require replanning. See the [launch and parity evidence](../../experiments/reports/tla_scene_allocation.md#cuda-bf16-setup-results).
+The model and experiment declaration slices are built, and the local smoke resumed to u2. Etude admitted the original seven jobs from `d753675b26cf` at 11.8 h each (USD 11.83 quoted, USD 15.96 initially committed). The w160l8 pair ran on `1fbbb017ce74` and the other five on `5424c0e0f69b`. The CUDA gate stopped w160l8-p6, w256l8-p4 and w384l8-p6-m4 in setup. Each exceeded the critic tolerance at the same retained row only after regrouping. The other four passed setup but were lost in the launcher outage. The original cohort has no comparable strength results. See the [launch and parity evidence](../../experiments/reports/tla_scene_allocation.md#cuda-bf16-setup-results).
 
 The CPU critic reduction is repaired and the scoring roster is explicit.
 The Blackwell probe could not be quoted because the Etude launcher was
@@ -97,12 +97,11 @@ has been checked locally on the paid source and native engine, but launcher SSH
 timed out and no remote scoring ran. See the
 [availability and runtime receipts](../../experiments/reports/tla_scene_allocation.md#paid-scorer-verification-and-checkpoint-availability).
 
-The recovery pass retired the partial setup and pinned only the seven fresh
-run addresses. Neither the probe nor the replacement has been admitted. Both
-dry quotes proposed a new rental at an unobserved CU rate. A provider listing
-showed rentable capacity, but the launcher showed startup or unavailable
-machines, not an existing ready shared slot. See the
-[replacement receipts](../../experiments/reports/tla_scene_allocation.md#replacement-after-the-launcher-outage).
+Only the seven fresh run addresses are pinned for scoring. The replacement
+target is now `rp-pro6000-s8`. It has rentable capacity but no existing host.
+The Etude placement calculator rejected the solo probe under its USD 0.50 cap.
+There is no Blackwell parity receipt or replacement admission. See the
+[replacement receipts](../../experiments/reports/tla_scene_allocation.md#runpod-blackwell-placement).
 
 ## Review targets
 
@@ -125,22 +124,6 @@ Built review at `f97a86a0af`, against the MTG-737 stack parent `31333ef7a9`. The
 4. **Done — CPU critic and cohort selection** (`162c1b95c7`, `3238f5e6f3`): reproduced the scalar GEMM mismatch, passed the original CPU gate, made partial scoring and retry pins explicit, and selected the four paid learners. Blackwell parity is deferred (SSH timeout before a quote). `uv run --no-sync python scripts/verify_plan.py run --base 3b5d5550cb9a441e9504983be1cf4ab4587c4e74` passed 255 tests in 248.161 s, including the setup gates. The independent CPU parity and multiplicity selection passed 18 tests in 97.65 s, and the scoring and package boundary selection passed 55 tests in 52.15 s. The public API check, probe declaration check and Ruff passed.
 5. **Done — paid scorer declaration and local runtime check** (`743269d643`): pinned the four runs to the paid source, verified the source, card and heuristic digests and both 64-deal schedules on an isolated native rebuild, and confirmed the launch declares no new learners. `uv run --no-sync python scripts/verify_plan.py run --base 7eba7e01bdd739f1e5691118fa1a76798ed9cd55` passed 243 tests in 29.918 s, including CPU setup parity. Package boundaries passed 51 tests in 27.94 s. The public API and Ruff checks passed. The paid Blackwell and actual scoring-worker receipts remain unverified.
 
-6. **Replacement after the outage (`5f12b0574e`, base `ade7e2e4c4`).** Etude confirmed the
-   four original survivors closed `machine_lost` at u79/u88/u87/u108. No Scene
-   delivered a positive milestone. Replace the partial readout with the full
-   repaired-source cohort on `colab-g4-s8`, with distinct `-critic-fix`
-   addresses and four attempts per arm. Keep the seven-arm training, parity
-   probe, prior cost and scoring reserve within the stored USD 20 limit. Run
-   fixed-weight parity on an existing shared Blackwell slot before any new
-   rental, then quote the full cohort for the measured lease and current cap.
-   Score the exact seven new addresses only. The original run and scorer
-   receipts remain evidence, not candidates for the new readout.
+6. **Done — replacement declaration** (`5f12b0574e`, checks in `c6df51f063`): the original Scene runs delivered no positive raw milestones. Pin seven fresh `-critic-fix` addresses with four attempts per arm. All 8 allocation and 51 package-boundary tests passed in bounded invocations, as did the public API, Etude declaration and Ruff checks. The full verifier receipt remains deferred to CI.
 
-   All 8 allocation tests and all 51 package-boundary tests passed across
-   bounded invocations (19 passes in 295.52 s before the combined command was
-   stopped, 39 more in 131.30 s, and one in 4.80 s after adding the Academy
-   extra dependencies). The public API, Etude declaration, and Ruff checks
-   passed. `uv run --no-sync python scripts/verify_plan.py run --base ade7e2e4c4`
-   stopped before checks because the checkout environment lacks Maturin and
-   pytest. The verifier's native-build receipt is deferred to CI. No CUDA
-   result or new launch receipt exists.
+7. **RunPod preflight** (base `c6df51f063`): RunPod offered USD 2.69/hour with no existing `rp-pro6000-s8` host. Etude's dry placement calculation rejects the USD 0.50 solo probe and fits all seven arms at 3.9 h for USD 11.16, including startup. A shared Blackwell probe slot is still needed. Run the `blackwell-parity` job from `experiments/tla_scene_allocation.py` on the frozen source there before submitting training. No CUDA parity or strength evidence yet. `git diff --check` passed. `uv run --no-sync python scripts/verify_plan.py run --base c6df51f063` stopped in 1.00 s because the checkout lacks Maturin and pytest. The native rebuild attempted for the launcher declaration was stopped once the placement blocker was established. The report-only diff's integration checks remain deferred to CI.

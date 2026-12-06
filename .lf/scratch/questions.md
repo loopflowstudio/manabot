@@ -35,3 +35,8 @@
     as fresh learners. Budget USD 1.65 per arm across four attempts, USD 0.50
     for the shared-slot parity probe, and USD 4.00 for scoring. Start with a
     10-hour training quote and shorten if the live placement costs more per slot.
+
+19. **RunPod replacement window.** Use 3.9 hours as the first cohort quote on
+    `rp-pro6000-s8`. Do not treat provider availability as an existing shared
+    slot. Keep the USD 0.50 probe cap and USD 4 scoring reserve. No `mini-r2`
+    scoring is selected. If it is needed, split it one checkpoint per `EvalJob`.

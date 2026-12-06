@@ -30,10 +30,10 @@ allocations.
 All arms use the standing LARGE learning schedule (4,000 updates, 10,000
 reference steps), 256 rollout streams, and raw checkpoints every 100 updates
 through u800. The original submission capped training at USD 2.28 per arm.
-The replacement on shared `colab-g4-s8` caps it at USD 1.65 per arm (USD 11.55
-total) across up to four attempts. The training window is set when quoting and
-queueing, after reserving 30 minutes for startup and 3.5 hours for the primary
-scoring panel. Record actual placement and co-tenancy before comparing timings.
+The replacement caps training at USD 1.65 per arm (USD 11.55 total) across up
+to four attempts. Set the training window from the quote for one shared
+Blackwell host, including startup and leaving at least USD 4 for scoring.
+Record actual placement and co-tenancy before comparing timings.
 
 The primary screen uses the latest trained checkpoint at or below the
 shortest available active training time. It pairs every arm against native-v4,
@@ -227,12 +227,27 @@ neither proved placement on an existing host or a price within the cap.
 Provider availability showed one of two leases in use and another rentable,
 which did not indicate a ready worker. No probe or replacement was submitted.
 
-When a shared G4 is ready, quote the probe against the same frozen revision
-as the replacement cohort. The probe still has to pass all seven fixed-weight
-gates before the full training quote and submission.
+### RunPod Blackwell placement
+
+On December 6 at 05:17 UTC, after the second Colab G4 assignment failed with
+HTTP 503, the approved `rp-pro6000-s8` template offered an RTX PRO 6000 Blackwell
+at USD 2.69/hour. The provider reported 0 of 1 machines in use. Eight slots on
+a new host did not mean an existing shared slot was free. At that rate, a solo
+15-minute probe plus Etude's 15-minute RunPod startup reserve costs USD 1.345,
+above the USD 0.50 probe cap. Etude 0.5.3's placement calculator rejected that
+configuration and priced seven co-located 3.9-hour training slots at USD 11.16
+including startup. The latter is a dry calculation from the provider offer,
+not an admission. The one ready Colab G4 was full. The study still has no
+post-repair CUDA parity result or replacement training admission.
+
+Quote the probe on an existing shared Blackwell slot against the same frozen
+revision as the replacement. All seven fixed-weight gates must pass before
+submitting the training cohort to `rp-pro6000-s8`. Keep the result and the
+cohort placement separate. If scoring later uses `mini-r2`, keep one checkpoint
+per evaluation job.
 
 ```sh
-uv run --extra artifacts --extra evaluation --with etude-sdk==0.5.3 etude launch \
+PYTHONPATH="$PWD" uv run --extra artifacts --extra evaluation --with etude-sdk==0.5.3 etude launch \
   experiments/tla_scene_allocation.py --quote --parity-probe --job blackwell-parity \
-  --rent colab-g4-s8 --source r2://manabot/jobs/tla_scene_allocation
+  --rent rp-pro6000-s8 --source r2://manabot/jobs/tla_scene_allocation
 ```
