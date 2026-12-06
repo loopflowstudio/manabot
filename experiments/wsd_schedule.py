@@ -19,6 +19,7 @@ directly against `compressed-1000@u1000`.
 """
 
 from decimal import Decimal
+import os
 from pathlib import Path
 from typing import Literal
 
@@ -346,10 +347,17 @@ def eval_jobs(
         return []
     heuristic = trophy_heuristic(HEURISTIC)
     control_cps = policies.get(CONTROL, {})
+    eval_slice = os.environ.get("WSD_EVAL_SLICE", "all")
     jobs: list[EvalJob] = []
     for arm, arm_cps in policies.items():
         is_cooldown = arm in COOLDOWN_PARENTS
+        if eval_slice == "cooldown" and not is_cooldown:
+            continue
+        if eval_slice in {"u400", "u800", "u1000"} and is_cooldown:
+            continue
         for update, cp in arm_cps.items():
+            if eval_slice in {"u400", "u800", "u1000"} and f"u{update}" != eval_slice:
+                continue
             for pop in joint.POPULATIONS:
                 corpus: Input = joint.corpus_input(pop)
                 env = joint._environment(pop)
