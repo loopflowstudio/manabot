@@ -4,18 +4,18 @@ use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::{
     ability::{
         effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, Effect,
-        EffectValue, EntryCounters, Modes, ObjectProperty, ObjectSelector, TargetRelation,
-        TargetRequirement, TriggerCondition, TriggerProgram, TurnStep, ValueNeeds,
+        EffectValue, EntryCounters, Modes, ObjectClause, ObjectProperty, ObjectSelector,
+        TargetRelation, TargetRequirement, TriggerCondition, TriggerProgram, TurnStep, ValueNeeds,
     },
     card::{
-        ActivatedAbilityDefinition, CardType, DamageTransform, PrintedCharacteristics,
-        ReplacementEffect, StaticAbility, StaticScope, StaticTypeGrant,
+        ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope,
+        PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope, StaticTypeGrant,
     },
     effect::{CopyException, Modification},
     permanent::CounterKind,
     predicate::CardPredicate,
     subtype::subtype_category,
-    zone::ZoneType,
+    zone::{ZoneSet, ZoneType},
 };
 use managym_cards::{catalog, emblem_catalog, managym_card_sets, token_catalog};
 use serde_json::Value;
@@ -414,6 +414,97 @@ fn authored_definitions() -> impl Iterator<Item = &'static PrintedCharacteristic
         .flat_map(|card| std::iter::once(&card.printed).chain(card.back_face.as_deref()))
         .chain(token_catalog().iter().map(|token| &token.printed))
         .chain(emblem_catalog().iter().map(|emblem| &emblem.printed))
+}
+
+fn unsupported_object_clause_zones(definition: &PrintedCharacteristics) -> Vec<String> {
+    fn visit(value: &Value, path: &str, invalid: &mut Vec<String>) {
+        match value {
+            Value::Object(fields) => {
+                for (key, child) in fields {
+                    let path = format!("{path}/{key}");
+                    let slot = match key.as_str() {
+                        "Chosen" | "Each" => child.get("clause").map(|clause| ("clause", clause)),
+                        "EntersAsCopy" => {
+                            child.pointer("/on/This").map(|clause| ("on/This", clause))
+                        }
+                        _ => None,
+                    };
+                    if let Some((slot, clause)) = slot {
+                        let clause: ObjectClause = serde_json::from_value(clause.clone())
+                            .expect("object clauses round trip");
+                        let supported = if key == "Each" {
+                            clause.only_batch_zones()
+                        } else {
+                            clause.only_battlefield()
+                        };
+                        if !supported {
+                            invalid.push(format!("{path}/{slot}"));
+                        }
+                    }
+                    visit(child, &path, invalid);
+                }
+            }
+            Value::Array(items) => {
+                for (index, child) in items.iter().enumerate() {
+                    visit(child, &format!("{path}/{index}"), invalid);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut invalid = Vec::new();
+    visit(&serde_json::to_value(definition).unwrap(), "", &mut invalid);
+    invalid
+}
+
+#[test]
+fn authored_object_clauses_use_supported_zones() {
+    let check = |definition: &PrintedCharacteristics| {
+        let invalid = unsupported_object_clause_zones(definition);
+        assert!(invalid.is_empty(), "{}: {invalid:?}", definition.name);
+    };
+    authored_definitions().for_each(check);
+    for meld in (managym_card_sets().meld_results)() {
+        check(&meld.printed);
+    }
+}
+
+#[test]
+fn object_clause_zone_audit_checks_alternatives_and_entry_copies() {
+    let clause = |zone| {
+        ObjectClause::any_of(vec![
+            ObjectClause::creature(),
+            ObjectClause::new(ZoneSet::single(zone), CardPredicate::creature()),
+        ])
+    };
+    for zone in ZoneType::ALL {
+        let definition = PrintedCharacteristics {
+            spell_effects: vec![
+                Effect::tap(ObjectSelector::chosen_matching(clause(zone))),
+                Effect::tap(ObjectSelector::each(clause(zone))),
+            ],
+            replacement_effects: vec![ReplacementEffect::EntersAsCopy {
+                on: EntryCopyScope::This(clause(zone)),
+                exceptions: vec![],
+                additional_counters: None,
+            }],
+            ..Default::default()
+        };
+        let paths = unsupported_object_clause_zones(&definition);
+        let contains = |suffix| paths.iter().any(|path| path.ends_with(suffix));
+        let off_battlefield = zone != ZoneType::Battlefield;
+        let outside_batch = !matches!(
+            zone,
+            ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Exile
+        );
+        assert_eq!(contains("/Chosen/clause"), off_battlefield, "{zone:?}");
+        assert_eq!(contains("/Each/clause"), outside_batch, "{zone:?}");
+        assert_eq!(
+            contains("/EntersAsCopy/on/This"),
+            off_battlefield,
+            "{zone:?}"
+        );
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

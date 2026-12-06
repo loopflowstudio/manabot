@@ -7079,6 +7079,38 @@ fn target_clause_fields_reach_the_learning_vocabulary() {
     }
 }
 
+#[test]
+fn object_clause_tokens_match_across_targets_choices_batches_and_copies() {
+    use managym::state::card::EntryCopyScope;
+
+    let pack = default_content_pack();
+    let clause = ObjectClause::any_of(vec![
+        ObjectClause::creature_opponent_controls(),
+        ObjectClause::permanent_you_control(CardPredicate::card_type(CardType::Artifact)),
+    ]);
+    let expected = rules_tokens_unchecked(&clause, pack).unwrap();
+    assert_eq!(
+        expected.first(),
+        Some(&(TokenKind::Structure as u16, name_value("ObjectClause")))
+    );
+    let selectors = [
+        ObjectSelector::Target(clause.clone().into()),
+        ObjectSelector::chosen_matching(clause.clone()),
+        ObjectSelector::each(clause.clone()),
+    ];
+    let copy = EntryCopyScope::This(clause);
+    for tokens in selectors
+        .iter()
+        .map(|selector| rules_tokens_unchecked(selector, pack).unwrap())
+        .chain([rules_tokens_unchecked(&copy, pack).unwrap()])
+    {
+        assert!(tokens
+            .windows(expected.len())
+            .any(|inner| inner == expected));
+        assert!(missing_program_tokens(&tokens).is_empty());
+    }
+}
+
 /// A random pick (Getaway Barrel, Curse-Marred Demon) and a random bottom
 /// order are rules the policy reads, distinct from a chosen pick and order.
 #[test]
