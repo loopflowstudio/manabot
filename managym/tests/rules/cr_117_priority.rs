@@ -73,7 +73,7 @@ fn cr_117_3b_active_player_gets_priority_after_opponent_copies_a_spell() {
 }
 
 #[test]
-#[ignore = "dc25f7: payment completion gives priority to the active player instead of the caster"]
+#[ignore = "8d3663: payment completion gives priority to the active player instead of the caster"]
 fn cr_117_3c_nonactive_player_keeps_priority_after_casting() {
     use crate::support::{inspect::top_spell, play::cast_card};
     use managym::state::{player::ManaPayment, target::Target};

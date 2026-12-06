@@ -80,7 +80,7 @@ def test_reprints_join_to_earliest_wotc_ruling_and_share_classification(
     assert not check("abc", dump=True)
     output = capsys.readouterr()
     assert json.loads(output.out) == {**other, "comment": "It's a spell."}
-    assert "1 tested (1 ignored)" in output.err
+    assert "0 tested, 1 ignored" in output.err
     assert "missing rulings: 1" in output.err
     assert "missing zero-ruling cards: 0" in output.err
 

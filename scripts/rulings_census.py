@@ -198,9 +198,10 @@ def check(
         f"{len(with_rulings)} with {len(expected)} rulings, {len(expected_none)} with none)",
         file=report,
     )
+    ignored_count = sum(test in ignored for test in tested_rows)
     print(
-        f"ledger rows: {statuses['tested']} tested "
-        f"({sum(test in ignored for test in tested_rows)} ignored), "
+        f"ledger rows: {statuses['tested'] - ignored_count} tested, "
+        f"{ignored_count} ignored, "
         f"{statuses['needs']} needs, {statuses['out-of-scope']} out-of-scope",
         file=report,
     )
