@@ -1393,7 +1393,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   instead. `TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false)`
   matches a creature an opponent controls. The subject uses the same
   `Whose` restriction as `ObjectClause`, static and entry scopes, and
-  graveyard replacements.
+  graveyard and connive replacements.
   Object events include
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
   `Blocks { subject, attacker }`, `BecomesBlocked { subject, by }`,
@@ -1683,11 +1683,12 @@ Only `target` checks hexproof, shroud, and protection from targeting. Choosing
 a creature, affecting each creature, or choosing a copy model can include an
 opponent's hexproof creature. Only targeting can trigger ward.
 
-`Whose` defaults to any owner and controller. It reads “you” as the source's
-controller for targets, the acting frame's controller for choices and batches,
-and the entering permanent's controller for copy models. A single branch can
-admit several zones. Use flat alternatives when the restrictions differ, as
-when a graveyard card has an owner but no controller (CR 109.4).
+Programs omit `whose` when any owner and controller match. `Whose` reads
+“you” as the source's controller for targets and replacement effects, the
+acting frame's controller for choices and batches, and the entering
+permanent's controller for copy models. A single branch can admit several
+zones. Use flat alternatives when the restrictions differ, as when a
+graveyard card has an owner but no controller (CR 109.4).
 
 ```rust
 let controlled_or_graveyard = ObjectClause::any_of(vec![
@@ -1930,7 +1931,16 @@ normally and spell copies still cease to exist rather than being exiled
   restricts controller, a card in a zone without a controller (such as a hand
   or library) falls back to its owner (CR 108.4a).
 
-[Necrodominance](../managym/cards/src/mh3.rs) · [Dryad Militant](../managym/cards/src/prtr.rs)
+Use `ReplacementEffect::ExileIfWouldDie` for “would die, exile it instead”
+(CR 700.4). While the source is on the battlefield, `whose` checks the dying
+permanent's owner and controller. Head of the Hunt uses
+`CardPredicate::creature()` to include opposing creature tokens. Its `then`
+creates a reflexive trigger only when the creature reaches exile (CR 603.12).
+The Darkness Crystal excludes tokens with `CardPredicate::nontoken()`, links
+the exiled card to itself (CR 607.2a), and grants life during the move
+(CR 614.6).
+
+[Necrodominance](../managym/cards/src/mh3.rs) · [Dryad Militant](../managym/cards/src/prtr.rs) · [The Darkness Crystal](../managym/cards/src/fin.rs) · [Head of the Hunt](../managym/cards/src/hob.rs)
 
 ### Play permissions
 
@@ -3423,6 +3433,12 @@ a remaining permanent chooses which one connives next. If it has left the
 battlefield, use its last controller and never put its counter on a new
 appearance. Draw replacements and discard choices finish before the next
 permanent connives. No one receives priority in between.
+
+`ReplacementEffect::ConniveInstead` checks the conniver's owner, its current
+or last controller, and the card predicate. Its effects run under the
+replacement source's controller with the conniver remembered. Leader,
+Super-Genius makes you draw before your creature connives. The same replacement
+can apply only once to that event (CR 614.5). [Leader, Super-Genius](../managym/cards/src/msh.rs)
 
 At a damage or counter replacement choice, Scene points the prompt at the
 recipient. It shows the proposed amount and the source the chooser can see.
