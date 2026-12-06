@@ -486,9 +486,10 @@ enumerate a whole vocabulary.
 Rebuild and atomically install the native extension for the current catalog
 ([extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)).
 When cards, meld results, or printed tokens were added, refresh printing
-metadata (`reprints.tsv`, `boosters.tsv`, and `oracle_ids.tsv`) and the
-printing-ID-keyed Scryfall snapshot (`managym/tests/fixtures/scryfall_cards.json`)
-before running the catalog, Scryfall, and rulings checks:
+metadata (`reprints.tsv`, `boosters.tsv` for uncollated sets, and
+`oracle_ids.tsv`) and the printing-ID-keyed Scryfall snapshot
+(`managym/tests/fixtures/scryfall_cards.json`) before running the catalog,
+Scryfall, and rulings checks:
 
 ```bash
 uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>
@@ -520,14 +521,21 @@ fixed or filed. [Release-note mechanic rulings ledger](../managym/README.md#rele
 
 **Limited collation closure.** A Limited set is closed only when its checked-in
 collation file (`managym/cards/src/collation/<set>.json`) is generated with
-`scripts/cards/refresh_collation.py`, `uv run python scripts/cards/coverage.py report --set <set> --close <set>`
+`scripts/cards/refresh_collation.py` and registered in `SOURCES` in
+`managym/cards/src/collation.rs` (remove any temporary `SHEETS` entries for
+`<set>` from `scripts/cards/limited_sheets.py` and delete any split sheet TSVs,
+then run `scripts/cards/coverage.py refresh --bulk <default-cards.jsonl.gz>`
+and `scripts/cards/refresh_printings.py <default-cards.jsonl.gz>` so
+`<set>-boosters.tsv` is derived from the collation and `<set>` is omitted from
+`boosters.tsv`), `uv run python scripts/cards/coverage.py report --set <set> --close <set>`
 exits 0 with zero `missing_collation`, `collation_missing_cards`, and
 `collation_target_mismatch` (add `<set>` to `CLOSED_LIMITED_SETS` in
 `scripts/cards/coverage.py` and `CLOSED_COLLATIONS` in
 `managym/cards/tests/cards/scryfall.rs` on the closing PR; in-progress sets
 report collation status as informational only), and
-`uv run python scripts/cards/validate_collation.py --table` passes against
-17Lands unopened-pack data (paste the comparison table in the closing PR).
+`uv run python scripts/cards/validate_collation.py --table` (which discovers
+sets from `managym/cards/src/collation/*.json`) passes against 17Lands
+unopened-pack data (paste the comparison table in the closing PR).
 [Booster collation](../managym/cards/tests/cards/README.md#booster-collation)
 
 Then run the Python checks from the repository root:
