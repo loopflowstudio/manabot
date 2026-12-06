@@ -7692,6 +7692,20 @@ fn hades_plays_graveyard_cards_on_your_turn_and_exiles_what_would_be_buried() {
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
 }
 
+/// Hades only redirects cards its controller owns (CR 614.6).
+#[test]
+fn hades_leaves_an_opponents_graveyard_cards_alone() {
+    let mut s = five_color_setup(&["Emet-Selch, Unsundered", "Gray Ogre", "Lightning Bolt"]);
+    let emet = s.force_permanent_on_battlefield(0, "Emet-Selch, Unsundered");
+    transform(&mut s, emet);
+    let theirs = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    move_and_settle(&mut s, theirs, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+    let mine = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    move_and_settle(&mut s, mine, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Exile));
+}
+
 #[test]
 fn kuja_makes_a_tapped_wizard_each_end_step_and_transforms_with_four_wizards() {
     let mut s = five_color_setup(&["Kuja, Genome Sorcerer"]);
@@ -7890,6 +7904,25 @@ fn rinoa_brings_angelo_and_pumps_another_creature_by_the_creature_count() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     resolve_everything(&mut s);
     // Rinoa, Angelo and the Ogre: +3/+3.
+    assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
+}
+
+/// The count is fixed as the ability resolves (CR 608.2h): a creature
+/// arriving afterwards does not grow the pump.
+#[test]
+fn rinoa_pump_does_not_grow_with_creatures_that_arrive_later() {
+    let mut s = five_color_setup(&["Rinoa Heartilly", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let rinoa = enter_and_settle(&mut s, "Rinoa Heartilly");
+    resolve_everything(&mut s);
+    let rinoa = s.game().state.permanent_of(rinoa).unwrap();
+    clear_summoning_sickness(&mut s, rinoa);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, rinoa);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
+    enter_and_settle(&mut s, "Gray Ogre");
     assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
 }
 
