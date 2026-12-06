@@ -6655,3 +6655,381 @@ fn fat_chocobo_makes_a_bird_then_gives_trample() {
     assert!(keywords(&s, ogre).has(Keyword::Trample));
     assert!(keywords(&s, saga).has(Keyword::Trample));
 }
+
+#[test]
+fn summon_bahamut_destroys_draws_then_burns_for_the_other_permanents_mana_value() {
+    let mut s = five_color_setup(&[
+        "Summon: Bahamut",
+        "Gray Ogre",
+        "Hill Giant",
+        "Forest",
+        "Lightning Bolt",
+    ]);
+    let saga = s.force_permanent_on_battlefield(0, "Summon: Bahamut");
+    let card = card_of(&s, saga);
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    reach_chapter(&mut s, saga, 1);
+    let mut probe = s.clone();
+    assert!(
+        !probe.choose_target(Target::Permanent(land)),
+        "nonland only"
+    );
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[theirs].is_none());
+
+    let before = hand(&s, 0).len();
+    reach_chapter(&mut s, saga, 3);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+
+    reach_chapter(&mut s, saga, 4);
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.life(1),
+        20 - (3 + 4),
+        "Ogre and Giant; the Saga itself is excluded"
+    );
+    assert!(permanent_of(&s, card).is_none(), "sacrificed after IV");
+}
+
+#[test]
+fn dion_gives_knights_flying_on_your_turn_and_awakens_into_bahamut() {
+    let mut s = five_color_setup(&[
+        "Dion, Bahamut's Dominant",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let bahamut = awaken(&mut s, "Dion, Bahamut's Dominant", "WWWWWW");
+    assert_eq!(name_of(&s, bahamut), "Bahamut, Warden of Light");
+    settle(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+    assert_eq!(
+        counters_of(&s, bahamut, CounterKind::PlusOnePlusOne),
+        0,
+        "other creatures only"
+    );
+
+    let card = card_of(&s, bahamut);
+    add_last_lore(&mut s, bahamut);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[victim].is_none());
+    let back = permanent_of(&s, card).expect("returned front face up");
+    assert_eq!(name_of(&s, back), "Dion, Bahamut's Dominant");
+}
+
+#[test]
+fn dion_enters_with_a_knight_token() {
+    let mut s = five_color_setup(&["Dion, Bahamut's Dominant", "Lightning Bolt"]);
+    let dion = force_new_card_in_hand(&mut s, 0, "Dion, Bahamut's Dominant");
+    s.set_player_mana_pool(0, "WWWW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, dion);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let tokens = battlefield_tokens(&s, 0);
+    assert_eq!(tokens.len(), 1);
+    assert!(
+        keywords(&s, tokens[0]).has(Keyword::Flying),
+        "a Knight on your turn"
+    );
+    let dion = permanent_of(&s, dion).expect("entered");
+    assert!(keywords(&s, dion).has(Keyword::Flying));
+}
+
+#[test]
+fn jill_bounces_a_nonland_permanent_and_cold_snap_taps_their_lands() {
+    let mut s = five_color_setup(&[
+        "Jill, Shiva's Dominant",
+        "Gray Ogre",
+        "Forest",
+        "Lightning Bolt",
+    ]);
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    let jill = force_new_card_in_hand(&mut s, 0, "Jill, Shiva's Dominant");
+    s.set_player_mana_pool(0, "UUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, jill);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let mut probe = s.clone();
+    assert!(
+        !probe.choose_target(Target::Permanent(land)),
+        "nonland only"
+    );
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[theirs].is_none(),
+        "returned to hand"
+    );
+}
+
+#[test]
+fn jill_awakens_into_shiva_whose_last_chapter_taps_their_lands_and_returns_her() {
+    let mut s = five_color_setup(&[
+        "Jill, Shiva's Dominant",
+        "Gray Ogre",
+        "Forest",
+        "Lightning Bolt",
+    ]);
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let shiva = awaken(&mut s, "Jill, Shiva's Dominant", "UUUUU");
+    let card = card_of(&s, shiva);
+    assert_eq!(name_of(&s, shiva), "Shiva, Warden of Ice");
+    assert!(
+        s.choose_target(Target::Permanent(ogre)),
+        "Mesmerize on entering"
+    );
+    resolve_top(&mut s);
+    add_last_lore(&mut s, shiva);
+    resolve_everything(&mut s);
+    assert!(permanent(&s, land).tapped);
+    let back = permanent_of(&s, card).expect("returned front face up");
+    assert_eq!(name_of(&s, back), "Jill, Shiva's Dominant");
+}
+
+#[test]
+fn summon_leviathan_bounces_the_rest_then_draws_when_sea_creatures_attack() {
+    let mut s = five_color_setup(&["Summon: Leviathan", "Gray Ogre", "Lightning Bolt"]);
+    let saga = s.force_permanent_on_battlefield(0, "Summon: Leviathan");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    reach_chapter(&mut s, saga, 1);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert!(s.game().state.permanents[theirs].is_none());
+    assert!(
+        permanent_of(&s, card_of(&s, saga)).is_some(),
+        "Leviathans stay"
+    );
+
+    reach_chapter(&mut s, saga, 2);
+    resolve_everything(&mut s);
+    clear_summoning_sickness(&mut s, saga);
+    let before = hand(&s, 0).len();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[saga]);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+#[test]
+fn jecht_may_transform_after_combat_damage_into_braskas_final_aeon() {
+    let mut s = five_color_setup(&["Jecht, Reluctant Guardian", "Gray Ogre", "Lightning Bolt"]);
+    let jecht = s.force_permanent_on_battlefield(0, "Jecht, Reluctant Guardian");
+    clear_summoning_sickness(&mut s, jecht);
+    let card = card_of(&s, jecht);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[jecht]);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let aeon = permanent_of(&s, card).expect("returned transformed");
+    assert_eq!(name_of(&s, aeon), "Braska's Final Aeon");
+
+    let ogres = [0, 1, 2].map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"));
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let mine = hand(&s, 0).len();
+    reach_chapter(&mut s, aeon, 1);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 1).len(), 0, "they discarded");
+    assert_eq!(hand(&s, 0).len(), mine + 1);
+
+    reach_chapter(&mut s, aeon, 3);
+    resolve_everything(&mut s);
+    let left = ogres
+        .iter()
+        .filter(|o| s.game().state.permanents[**o].is_some())
+        .count();
+    assert_eq!(left, 1, "two of three sacrificed");
+}
+
+#[test]
+fn primal_odin_destroys_grants_a_lasting_lose_game_trigger_then_drains_both() {
+    let mut s = five_color_setup(&["Summon: Primal Odin", "Gray Ogre", "Lightning Bolt"]);
+    let saga = s.force_permanent_on_battlefield(0, "Summon: Primal Odin");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    reach_chapter(&mut s, saga, 1);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[theirs].is_none());
+
+    reach_chapter(&mut s, saga, 2);
+    resolve_everything(&mut s);
+    clear_summoning_sickness(&mut s, saga);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[saga]);
+    resolve_everything(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::GameOver);
+    assert!(s.game().is_game_over(), "that player loses the game");
+    assert_eq!(s.life(1), 20 - 5);
+}
+
+#[test]
+fn primal_odin_hall_of_sorrow_draws_two_and_costs_each_player_two_life() {
+    let mut s = five_color_setup(&["Summon: Primal Odin", "Lightning Bolt"]);
+    let saga = s.force_permanent_on_battlefield(0, "Summon: Primal Odin");
+    let before = hand(&s, 0).len();
+    reach_chapter(&mut s, saga, 3);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+    assert_eq!((s.life(0), s.life(1)), (18, 18));
+}
+
+#[test]
+fn gf_cerberus_copies_your_next_instant_once_in_double_and_twice_in_triple() {
+    for (chapter, copies) in [(2, 1), (3, 2)] {
+        let mut s = five_color_setup(&["Summon: G.F. Cerberus", "Lightning Bolt"]);
+        let saga = s.force_permanent_on_battlefield(0, "Summon: G.F. Cerberus");
+        reach_chapter(&mut s, saga, chapter);
+        resolve_everything(&mut s);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        // Each copy takes its own targets: the first keeps the Bolt's, any later
+        // one comes back to you.
+        for index in 0..copies {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+            if index == 0 {
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            } else {
+                assert!(s.choose_target(Target::Player(PlayerId(0))));
+            }
+        }
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.life(1),
+            20 - 3 * (1 + (copies > 0) as i32),
+            "chapter {chapter}"
+        );
+        assert_eq!(
+            s.life(0),
+            20 - 3 * (copies as i32 - 1).max(0),
+            "chapter {chapter}"
+        );
+    }
+}
+
+#[test]
+fn summon_titan_mills_returns_lands_tapped_and_pumps_by_lands() {
+    let mut s = five_color_setup(&["Summon: Titan", "Gray Ogre", "Forest", "Lightning Bolt"]);
+    let saga = s.force_permanent_on_battlefield(0, "Summon: Titan");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let land = plant_in_graveyard(&mut s, 0, "Forest");
+    let before = library(&s, 0);
+    reach_chapter(&mut s, saga, 1);
+    resolve_everything(&mut s);
+    assert!(library(&s, 0).len() <= before.len() - 5);
+
+    reach_chapter(&mut s, saga, 2);
+    resolve_everything(&mut s);
+    let back = permanent_of(&s, land).expect("returned");
+    assert!(permanent(&s, back).tapped);
+
+    reach_chapter(&mut s, saga, 3);
+    let mut probe = s.clone();
+    assert!(!probe.choose_target(Target::Permanent(saga)), "another");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    assert_eq!(
+        s.game().characteristics(ogre).power,
+        2 + 5,
+        "the setup's four lands and the returned Forest"
+    );
+}
+
+#[test]
+fn terra_mills_five_and_keeps_up_to_one_milled_enchantment() {
+    let mut s = five_color_setup(&[
+        "Terra, Magical Adept",
+        "Summon: Shiva",
+        "Forest",
+        "Lightning Bolt",
+    ]);
+    let terra = force_new_card_in_hand(&mut s, 0, "Terra, Magical Adept");
+    let top = pin_top(
+        &mut s,
+        &["Forest", "Forest", "Summon: Shiva", "Forest", "Forest"],
+    );
+    s.set_player_mana_pool(0, "RRG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, terra);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, top[2]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[2])), Some(ZoneType::Hand));
+    for forest in [0, 1, 3, 4] {
+        assert_eq!(zone_of(&s, now(&s, top[forest])), Some(ZoneType::Graveyard));
+    }
+}
+
+#[test]
+fn esper_terra_copies_a_saga_with_chosen_lore_then_sacrifices_it_at_your_end_step() {
+    let mut s = five_color_setup(&[
+        "Terra, Magical Adept",
+        "Summon: Knights of Round",
+        "Lightning Bolt",
+    ]);
+    let original = s.force_permanent_on_battlefield(0, "Summon: Knights of Round");
+    let terra = awaken(&mut s, "Terra, Magical Adept", "RRGGGG");
+    assert_eq!(name_of(&s, terra), "Esper Terra");
+    let mut probe = s.clone();
+    assert!(
+        !probe.choose_target(Target::Permanent(terra)),
+        "nonlegendary only"
+    );
+    assert!(s.choose_target(Target::Permanent(original)));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    crate::support::play::choose_entry_value(&mut s, "2");
+    resolve_everything(&mut s);
+    let tokens = battlefield_tokens(&s, 0);
+    let copy = tokens
+        .iter()
+        .copied()
+        .find(|t| name_of(&s, *t) == "Summon: Knights of Round")
+        .expect("token copy of the Saga");
+    assert!(keywords(&s, copy).has(Keyword::Haste));
+    assert_eq!(
+        counters_of(&s, copy, CounterKind::Lore),
+        3,
+        "one on entering, two chosen"
+    );
+    assert_eq!(
+        tokens.len(),
+        1 + 9,
+        "chapters I, II and III each made three Knights"
+    );
+    assert!(
+        s.game().state.permanents[original].is_some(),
+        "the original is untouched"
+    );
+
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[copy].is_none(),
+        "sacrificed at your end step"
+    );
+}

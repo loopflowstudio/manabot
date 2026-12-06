@@ -591,6 +591,7 @@ impl EffectFrame {
             ability_face: self.ability_face,
             acquired: self.acquired,
             draw_applied: self.draw_applied.clone(),
+            created: self.created.clone(),
             ..Self::new(self.controller, effects)
         }
     }
