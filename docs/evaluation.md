@@ -855,7 +855,7 @@ the cached roots:
 
 ```sh
 # 1. Capture one root per completed held-out game and run split-half rollouts
-uv run --extra mlx python scripts/run_value_lens.py capture \
+uv run --extra mlx --extra artifacts python scripts/run_value_lens.py capture \
   --checkpoint "$PARENT_CKPT" \
   --population tla-fdn --backend mlx --precision bf16 \
   --games 64 --roots 64 --pilot 16 --half 16 --streams 32 \
@@ -868,7 +868,7 @@ uv run --extra mlx python scripts/run_value_lens.py score \
   --backend mlx --precision bf16
 ```
 
-Example summary output for a 64-root pack:
+Selected columns from an illustrative 64-root summary:
 
 ```text
 | slice | n | gap_rmse_pp | bias_pp | corr | miss20_pct | sign_flip_pct |
@@ -895,7 +895,10 @@ How the estimator works:
 
 - **Stratified independent roots:** `capture_stratified_roots` plays held-out
   games through `play_policy_games` and keeps one root per completed game,
-  targeting progress deciles `0..9` round-robin. Each cached `ValueLensRoot`
+  targeting progress deciles `0..9` round-robin using decisions as the
+  progress clock. If a short game skips the target decile, the lens takes
+  the nearest available decision and reports its actual decile.
+  Each cached `ValueLensRoot`
   stores its native replay (`GameSnapshot.to_replay_json()`), acting seat,
   normalized game progress, full turn `(turn + 1) // 2`, and board/hand slice
   features.
@@ -917,7 +920,9 @@ How the estimator works:
   (`0..9`), and conditional slices (hellbent opponent, behind-board +
   ahead-hand).
 - **Re-scoring and `--self-rollouts`:** `save_root_pack` and `load_root_pack`
-  persist the roots and parent rollout outcomes. `score_critic_on_roots`
+  persist the roots and parent rollout outcomes in `root-pack.json`, a
+  private artifact containing the inputs needed to replay both seats.
+  `score_critic_on_roots`
   restores each root with `GameSnapshot.from_replay_json` and evaluates the
   candidate through its own observation space. Without `--self-rollouts`,
   `score` measures how closely the candidate's critic agrees with the
@@ -928,9 +933,12 @@ How the estimator works:
 
 **Limits and error handling.** On closed decklists, `shuffle_libraries` leaves
 the opponent's hidden hand fixed, so part of the measured `gap_mse` floor is
-hidden-hand uncertainty the critic cannot observe. A rollout that hits
+hidden-hand uncertainty the critic cannot observe. Terminal draws count as
+half a win. A rollout that hits
 `ObservationCapacity`, truncation, or a step limit records `NaN` and is
-excluded via `nanmean`. Empty slices report `n=0` with `NaN` metrics, and
+excluded from its half's mean. If all draws in a scoring half fail, that
+root does not enter the estimates. Failures that depend on game outcomes
+can bias the read. Empty slices report `n=0` with `NaN` metrics, and
 `corr` requires `n >= 3` with nonzero variance. `manabot.eval.value_lens` is
 backend-agnostic and Torch-free (`tests/test_package_boundaries.py` enforces
 it); backend selection lives in `scripts/run_value_lens.py`.
