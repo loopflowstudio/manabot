@@ -1703,6 +1703,32 @@ fn the_incredible_hulk_enrage_grows_and_extra_combats_only_when_attacking() {
     assert_eq!(s.game().state.turn.additional_combats.len(), 1);
 }
 
+/// A dying attacking Hulk still earns the extra combat: enrage reads his last
+/// known state as an attacker.
+#[test]
+fn the_incredible_hulk_dying_while_attacking_still_grants_the_extra_combat() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{permanent, zone_of},
+        play::{attack_with, bolt},
+    };
+    use managym::state::zone::ZoneType;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Bruce Banner", "Lightning Bolt"]);
+    let hulk = hulk(&mut s);
+    let object = card_of(&s, hulk);
+    clear_summoning_sickness(&mut s, hulk);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, hulk);
+    let lethal = s.game().characteristics(hulk).toughness - 1;
+    s.game_mut().state.permanents[hulk].as_mut().unwrap().damage = lethal;
+    bolt(&mut s, hulk);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    let _ = permanent;
+}
+
 /// Tony Stark digs four deep for an artifact and buries the rest.
 #[test]
 fn tony_stark_takes_an_artifact_from_the_top_four() {
@@ -1734,6 +1760,19 @@ fn tony_stark_takes_an_artifact_from_the_top_four() {
     }
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    // The reveal is public: it is in the event log and the viewer ledger now
+    // knows Sol Ring is in Tony's controller's hand.
+    let ring = s.game().state.players[0]
+        .known_hand
+        .iter()
+        .find(|(_, n)| **n == 1)
+        .map(|(definition, _)| *definition)
+        .expect("Sol Ring is known to be in Tony's hand");
+    assert!(s.game().state.events.iter().any(|e| matches!(
+        e,
+        managym::flow::event::GameEvent::CardRevealed { owner: PlayerId(0), definition }
+            if *definition == ring
+    )));
 }
 
 /// Evil's Thrall (CR 611.2a): without a Villain of greater mana value the
