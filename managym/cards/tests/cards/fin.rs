@@ -13486,7 +13486,14 @@ fn gilgamesh_orders_job_select_with_its_reflexive_attach() {
     let mut s = five_color_setup(&["Gilgamesh, Master-at-Arms", "Monk's Fist"]);
     let top = pin_top(
         &mut s,
-        &["Monk's Fist", "Forest", "Plains", "Island", "Swamp", "Mountain"],
+        &[
+            "Monk's Fist",
+            "Forest",
+            "Plains",
+            "Island",
+            "Swamp",
+            "Mountain",
+        ],
     );
     cast(&mut s, "Gilgamesh, Master-at-Arms");
     spend_colorless(&mut s);
@@ -13737,7 +13744,11 @@ fn rod_and_rapier_noncreature_triggers_resolve_before_and_without_countered_spel
         (3, 1),
         "Red Mage's Rapier trigger still gave +2/+0"
     );
-    assert_eq!(hand(&s, 0).len(), hand_before, "Divination was countered and drew nothing");
+    assert_eq!(
+        hand(&s, 0).len(),
+        hand_before,
+        "Divination was countered and drew nothing"
+    );
 }
 
 /// Casting a spell without paying its mana cost from Buster Sword forces X=0,
@@ -13901,7 +13912,8 @@ fn excalibur_ii_counts_each_lifelink_creature_once_and_each_single_gain_once() {
     s.declare_block();
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert!(
-        s.battlefield_permanents_named(0, "Healer's Hawk").is_empty(),
+        s.battlefield_permanents_named(0, "Healer's Hawk")
+            .is_empty(),
         "Hawk died to SBA before Excalibur II's charge trigger resolved"
     );
     assert_eq!(counters_of(&s, sword, CounterKind::Charge), 1);
@@ -13956,7 +13968,8 @@ fn item_shopkeep_rechecks_equipped_on_resolution_and_keeps_menace_after() {
 /// player order doubling with prevention (and yields to full prevention), and
 /// doubles each part of a trample assignment after division.
 #[test]
-fn lightning_stagger_keeps_original_source_respects_prevention_and_doubles_after_trample_assignment() {
+fn lightning_stagger_keeps_original_source_respects_prevention_and_doubles_after_trample_assignment(
+) {
     // Part 1: Original source keeps its lifelink (doubled damage gains doubled life).
     let mut s = five_color_setup(&["Lightning, Army of One", "Healer's Hawk"]);
     let lightning = s.force_permanent_on_battlefield(0, "Lightning, Army of One");
@@ -13982,7 +13995,10 @@ fn lightning_stagger_keeps_original_source_respects_prevention_and_doubles_after
     clear_summoning_sickness(&mut s, lightning);
     let defender = s.force_permanent_on_battlefield(1, "Daunting Defender");
     set_counters(&mut s, defender, CounterKind::PlusOnePlusOne, 5);
-    s.game_mut().state.permanents[defender].as_mut().unwrap().tapped = true;
+    s.game_mut().state.permanents[defender]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, lightning);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
@@ -14014,9 +14030,10 @@ fn lightning_stagger_keeps_original_source_respects_prevention_and_doubles_after
     attack_with_group(&mut s, &[lightning, trex]);
     s.advance_to_active_step(0, StepKind::DeclareBlockers);
     // Block T-Rexaur with Gray Ogre (leave Lightning unblocked so first-strike staggers first).
-    command(&mut s, |a| {
-        matches!(a, Action::DeclareBlocker { blocker: b, attacker: Some(a), .. } if *b == blocker && *a == trex)
-    });
+    command(
+        &mut s,
+        |a| matches!(a, Action::DeclareBlocker { blocker: b, attacker: Some(a), .. } if *b == blocker && *a == trex),
+    );
     crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
     let labels = mode_labels(&s);
     assert!(labels[0].ends_with("assigns 2 to Gray Ogre, 4 to defending player"));
@@ -14043,7 +14060,11 @@ fn ninjas_blades_treats_x_as_zero_in_discarded_mana_value() {
     s.pass_priority();
     select_card(&mut s, comet);
     settle(&mut s);
-    assert_eq!(s.life(1), after_combat - 2, "Choco-Comet ({{X}}{{R}}{{R}}) has MV 2");
+    assert_eq!(
+        s.life(1),
+        after_combat - 2,
+        "Choco-Comet ({{X}}{{R}}{{R}}) has MV 2"
+    );
 }
 
 /// Quina applies when an opponent's ability causes you to create a token, and
@@ -14075,7 +14096,11 @@ fn quina_applies_to_opponent_effect_and_frog_omits_original_token_abilities() {
     settle(&mut s);
     let frogs = s.battlefield_permanents_named(0, "Frog Token");
     assert_eq!(frogs.len(), 1);
-    assert!(s.game().characteristics(frogs[0]).triggered_abilities.is_empty());
+    assert!(s
+        .game()
+        .characteristics(frogs[0])
+        .triggered_abilities
+        .is_empty());
     // And The Fire Crystal's delayed sacrifice applies to both copy and Frog.
     let mut s = five_color_setup(&["Quina, Qu Gourmet", "The Fire Crystal", "Gray Ogre"]);
     s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
@@ -14097,7 +14122,8 @@ fn quina_applies_to_opponent_effect_and_frog_omits_original_token_abilities() {
 /// Stolen Uniform still steals the Equipment when the target creature becomes
 /// illegal, and its delayed unattach triggers on a mid-turn control loss too.
 #[test]
-fn stolen_uniform_still_steals_equipment_when_creature_target_is_illegal_and_triggers_on_midturn_theft() {
+fn stolen_uniform_still_steals_equipment_when_creature_target_is_illegal_and_triggers_on_midturn_theft(
+) {
     // Part 1: Illegal creature target -> still steal Equipment, do not attach.
     let mut s = five_color_setup(&["Stolen Uniform", "Gray Ogre", "Buster Sword"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -14187,12 +14213,45 @@ fn the_darkness_crystal_exiles_on_simultaneous_wipe_and_suppresses_dies_triggers
 #[test]
 fn fin_crystals_reduce_only_generic_matching_color_after_kicker_and_flashback() {
     let cases = [
-        ("The Darkness Crystal", "Resentful Revelation", "B", "1B", 2, "Divination", "1U"),
-        ("The Earth Crystal", "Gysahl Greens", "G", "1G", 2, "Divination", "1U"),
-        ("The Water Crystal", "Divination", "U", "1U", 3, "Gysahl Greens", "G"),
-        ("The Wind Crystal", "White Mage's Staff", "W", "1W", 2, "Divination", "1U"),
+        (
+            "The Darkness Crystal",
+            "Resentful Revelation",
+            "B",
+            "1B",
+            2,
+            "Divination",
+            "1U",
+        ),
+        (
+            "The Earth Crystal",
+            "Gysahl Greens",
+            "G",
+            "1G",
+            2,
+            "Divination",
+            "1U",
+        ),
+        (
+            "The Water Crystal",
+            "Divination",
+            "U",
+            "1U",
+            3,
+            "Gysahl Greens",
+            "G",
+        ),
+        (
+            "The Wind Crystal",
+            "White Mage's Staff",
+            "W",
+            "1W",
+            2,
+            "Divination",
+            "1U",
+        ),
     ];
-    for (crystal, spell_name, pip_only, discounted_pool, expected_mv, off_color, off_pool) in cases {
+    for (crystal, spell_name, pip_only, discounted_pool, expected_mv, off_color, off_pool) in cases
+    {
         let mut s = five_color_unfunded_setup(&[crystal, spell_name, off_color]);
         s.force_permanent_on_battlefield(0, crystal);
         let spell = force_new_card_in_hand(&mut s, 0, spell_name);
@@ -14328,7 +14387,12 @@ fn the_masamune_doubles_self_dies_leaves_artifact_land_creature_and_stacks_addit
     assert_eq!(s.battlefield_permanents_named(0, "Zack Fair").len(), 1);
 
     // Part 2: Sacrifice trigger does NOT trigger twice (Zodiark, Umbral God).
-    let mut s = five_color_setup(&["The Masamune", "Zodiark, Umbral God", "Phantom Train", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "The Masamune",
+        "Zodiark, Umbral God",
+        "Phantom Train",
+        "Gray Ogre",
+    ]);
     let zodiark = s.force_permanent_on_battlefield(0, "Zodiark, Umbral God");
     let masamune = s.force_permanent_on_battlefield(0, "The Masamune");
     attach_masamune(&mut s, masamune, zodiark);
@@ -14458,7 +14522,11 @@ fn the_masamune_doubles_self_dies_leaves_artifact_land_creature_and_stacks_addit
     s.set_player_mana_pool(0, "R");
     s.game_mut().scenario_refresh_priority().unwrap();
     bolt(&mut s, land);
-    assert_eq!(s.life(1), 18, "animated land dying triggered Sephiroth twice");
+    assert_eq!(
+        s.life(1),
+        18,
+        "animated land dying triggered Sephiroth twice"
+    );
 }
 
 /// The Wandering Minstrel locks X on resolution, rechecks 5 Towns on Ballad
@@ -14505,7 +14573,10 @@ fn the_wandering_minstrel_locks_x_rechecks_ballad_and_ignores_simultaneous_tappe
         "The Wandering Minstrel",
         "Baron, Airship Kingdom",
     ]);
-    let top = pin_top(&mut s, &["The Wandering Minstrel", "Baron, Airship Kingdom"]);
+    let top = pin_top(
+        &mut s,
+        &["The Wandering Minstrel", "Baron, Airship Kingdom"],
+    );
     s.set_player_mana_pool(0, "2GGG");
     cast(&mut s, "Genesis Wave");
     choose_mode(&mut s, 2);
@@ -14685,7 +14756,10 @@ fn zidane_triggers_when_opponent_steals_zidane_and_other_permanents() {
         player: PlayerSelector::You,
         what: ObjectSelector::each(ObjectClause {
             whose: Whose::controlled_by(managym::state::ability::Actor::Opponent),
-            ..ObjectClause::new(ZoneSet::of(&[ZoneType::Battlefield]), CardPredicate::creature())
+            ..ObjectClause::new(
+                ZoneSet::of(&[ZoneType::Battlefield]),
+                CardPredicate::creature(),
+            )
         }),
         duration: EffectDuration::EndOfTurn,
     }];

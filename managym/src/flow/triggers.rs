@@ -1268,12 +1268,8 @@ impl Game {
                 ),
                 _ => leaf.is_battlefield_departure(),
             };
-            let mut fired = self.firing_triggers(
-                event,
-                before_move,
-                looks_back,
-                &mut training_attackers,
-            );
+            let mut fired =
+                self.firing_triggers(event, before_move, looks_back, &mut training_attackers);
             fired.extend(self.firing_triggers(
                 event,
                 sources,
