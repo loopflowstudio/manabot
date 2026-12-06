@@ -7,12 +7,12 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
-        CardType, CardTypes, EntryChoiceKind, EntryScope, Keyword, Keywords,
+        CardType, CardTypes, EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility,
         PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
     },
     cost_modification::{CostModification, CostSubject},
     effect::{EffectDuration, Modification},
-    mana::{Mana, ManaCost},
+    mana::{Mana, ManaCost, ManaRestriction},
     payment::{How, Toward},
     permanent::CounterKind,
     predicate::{CardPredicate, SourceRelation},
@@ -30,6 +30,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         madame_masque(),
         kang_temporal_tyrant(),
         tricksters_stratagem(),
+        modok(),
+        baron_strucker(),
+        villainous_hideout(),
+        swordsman_sharp_scoundrel(),
     ]
     .into_iter()
     .chain(hero_mdfcs())
@@ -1939,6 +1943,162 @@ fn tricksters_stratagem() -> CardDefinition {
                 ),
             ],
             text_box: "The owner of target creature an opponent controls puts it into their library second from the top or on the bottom. Then up to one target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn modok() -> CardDefinition {
+    let text_box = format!("Flying, lifelink\nMental Organism — Pay 3 life: M.O.D.O.K. connives. Activate only during your turn. {CONNIVE_THIS}\nDesigned Only for Killing — Creatures your opponents control get -1/-1.");
+    CardDefinition {
+        key: "msh.m_o_d_o_k",
+        scryfall_id: "38e87542-50f7-4812-9338-84e4b9b7bb44",
+        printed: PrintedCharacteristics {
+            name: "M.O.D.O.K.".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}{B}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Villain".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Lifelink]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::opponents_control(CardPredicate::creature()),
+                None,
+                vec![Modification::pump(-1, -1)],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Life(3)],
+                restrictions: ActivationRestrictions {
+                    own_turn_only: true,
+                    ..Default::default()
+                },
+                effects: Effect::connive(ObjectSelector::This),
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn baron_strucker() -> CardDefinition {
+    CardDefinition {
+        key: "msh.baron_strucker_hydra_overlord",
+        scryfall_id: "eaf2251a-ffaf-4055-9474-7e3d08d89609",
+        printed: PrintedCharacteristics {
+            name: "Baron Strucker, HYDRA Overlord".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Villain".into()],
+            power: Some(2),
+            toughness: Some(2),
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate::subtype("Villain")),
+                1,
+            )
+            .into()],
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate::subtype("Villain")),
+                vec![Effect::MayOnceEachTurn {
+                    effects: Effect::connive(ObjectSelector::Triggering),
+                }],
+            )],
+            text_box: "Villain spells you cast cost {1} less to cast.\nWhenever another Villain you control enters, you may have it connive. Do this only once each turn. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn villainous_hideout() -> CardDefinition {
+    let villain = || CardPredicate::subtype("Villain");
+    CardDefinition {
+        key: "msh.villainous_hideout",
+        scryfall_id: "822b0249-e1df-453d-8b60-75a5196ed818",
+        printed: PrintedCharacteristics {
+            name: "Villainous Hideout".into(),
+            types: CardTypes::new([CardType::Land]),
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::parse("1"),
+            }],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::one_mana_of_any_color(Some(ManaRestriction::only(
+                        ["Villain"],
+                        ["Villain"],
+                    )))],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{3}"),
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    restrictions: ActivationRestrictions::sorcery(),
+                    effects: vec![on_target(
+                        TargetSpec::permanent_you_control(villain()),
+                        Effect::connive(ObjectSelector::Target(
+                            TargetSpec::permanent_you_control(villain()),
+                        )),
+                    )],
+                    ..Default::default()
+                },
+            ],
+            text_box: "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a Villain spell or to activate an ability of a Villain source.\n{3}, {T}: Target Villain you control connives. Activate only as a sorcery. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn swordsman_sharp_scoundrel() -> CardDefinition {
+    let equipment = || TargetSpec::permanent_you_control(CardPredicate::subtype("Equipment"));
+    let equipped = CardPredicate {
+        equipped: true,
+        ..CardPredicate::creature()
+    };
+    CardDefinition {
+        key: "msh.swordsman_sharp_scoundrel",
+        scryfall_id: "6572aafe-18ed-4182-92e9-25f003f5fe3d",
+        printed: PrintedCharacteristics {
+            name: "Swordsman, Sharp Scoundrel".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Hero".into(), "Villain".into()],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![
+                Ability::when_enters(
+                    TriggerSubject::another_you_control(CardPredicate::subtype("Villain")),
+                    vec![
+                        Effect::TargetClause {
+                            requirement: TargetRequirement::up_to(1, equipment()),
+                            effects: Vec::new(),
+                        },
+                        on_target(
+                            TargetSpec::creature_you_control(),
+                            vec![Effect::Attach {
+                                attachment: ObjectSelector::ClauseTarget(0),
+                                what: ObjectSelector::ClauseTarget(1),
+                                optional: false,
+                            }],
+                        ),
+                    ],
+                ),
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(
+                        TriggerSubject::you_control(equipped),
+                        Per::Object,
+                    ),
+                    intervening_if: None,
+                    program: Effect::connive(ObjectSelector::Triggering).into(),
+                },
+            ],
+            text_box: "Whenever another Villain you control enters, attach up to one target Equipment you control to target creature you control.\nWhenever an equipped creature you control attacks, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)".into(),
             ..Default::default()
         },
         ..Default::default()

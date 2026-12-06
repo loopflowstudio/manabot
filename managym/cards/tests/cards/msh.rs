@@ -2856,3 +2856,142 @@ fn tricksters_stratagem_tucks_then_connives() {
     assert!(!library(&s, 1).is_empty());
     assert_eq!(counters_of(&s, mine, CounterKind::PlusOnePlusOne), 1);
 }
+
+/// M.O.D.O.K. shrinks opposing creatures, and its connive costs 3 life and
+/// only works on its controller's turn.
+#[test]
+fn modok_shrinks_opponents_and_connives_for_life_on_your_turn() {
+    use crate::support::{game::pin_top, inspect::counters_of, play::activate};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["M.O.D.O.K.", "Gray Ogre", "Mountain"]);
+    let modok = s.force_permanent_on_battlefield(0, "M.O.D.O.K.");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_eq!(s.game().characteristics(theirs).power, 1);
+    assert_eq!(s.game().characteristics(mine).power, 2);
+    pin_top(&mut s, &["Gray Ogre"]);
+    activate(&mut s, modok, 0);
+    settle(&mut s);
+    s.assert_life(0, 17);
+    assert_eq!(counters_of(&s, modok, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Baron Strucker makes Villain spells cost {1} less, and the first Villain
+/// to enter each turn may connive.
+#[test]
+fn baron_strucker_discounts_villains_and_connives_one_each_turn() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{counters_of, permanent_of},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&[
+        "Baron Strucker, HYDRA Overlord",
+        "Red Room Recruit",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Baron Strucker, HYDRA Overlord");
+    let recruit = force_new_card_in_hand(&mut s, 0, "Red Room Recruit");
+    // {1}{B} costs {B} with the Baron out.
+    s.set_player_mana_pool(0, "B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, recruit));
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, ogre));
+    let mut s = five_color_unfunded_setup(&[
+        "Baron Strucker, HYDRA Overlord",
+        "Red Room Recruit",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Baron Strucker, HYDRA Overlord");
+    pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
+    let recruit = crate::support::inspect::library_card(&s, 0, "Red Room Recruit");
+    crate::support::game::move_card(&mut s, recruit, managym::state::zone::ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    // The Recruit's own connive and then the Baron's optional one.
+    settle_accepting(&mut s, &[]);
+    let id = permanent_of(&s, recruit).expect("recruit on the battlefield");
+    assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 2);
+}
+
+/// Villainous Hideout's {3},{T} connives a Villain you control at sorcery
+/// speed.
+#[test]
+fn villainous_hideout_connives_a_villain() {
+    use crate::support::{game::pin_top, inspect::counters_of, play::activate};
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&["Villainous Hideout", "Red Room Recruit", "Gray Ogre"]);
+    let hideout = s.force_permanent_on_battlefield(0, "Villainous Hideout");
+    let recruit = s.force_permanent_on_battlefield(0, "Red Room Recruit");
+    pin_top(&mut s, &["Gray Ogre"]);
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, hideout, 1);
+    s.choose_target(Target::Permanent(recruit));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, recruit, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Swordsman attaches Equipment when another Villain enters, and an equipped
+/// attacker connives.
+#[test]
+fn swordsman_attaches_equipment_and_equipped_attackers_connive() {
+    use crate::support::{game::pin_top, inspect::counters_of, play::attack_with};
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&[
+        "Swordsman, Sharp Scoundrel",
+        "Red Room Recruit",
+        "Colossus Hammer",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Swordsman, Sharp Scoundrel");
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
+    let recruit = crate::support::inspect::library_card(&s, 0, "Red Room Recruit");
+    crate::support::game::move_card(&mut s, recruit, managym::state::zone::ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle_accepting(
+        &mut s,
+        &[Target::Permanent(hammer), Target::Permanent(ogre)],
+    );
+    assert!(crate::support::inspect::permanent(&s, hammer)
+        .attached_to
+        .is_some());
+    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle_accepting(&mut s, &[]);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Resolve everything, ordering triggers first-offered, answering "may"
+/// questions yes and picking the first listed target that is offered.
+fn settle_accepting(s: &mut Table, targets: &[managym::state::game_object::Target]) {
+    use managym::agent::action::{ActionSpaceKind, ActionType};
+    // Entry triggers wait for the first priority pass.
+    if s.action_space().kind == ActionSpaceKind::Priority {
+        s.pass_priority();
+    }
+    for _ in 0..60 {
+        match s.action_space().kind {
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::PayOrNot => {
+                assert!(s.take_action_by_type(ActionType::PayCost));
+            }
+            ActionSpaceKind::ChooseTarget => {
+                assert!(targets.iter().any(|t| s.choose_target(t.clone())));
+            }
+            _ if s.game().state.stack_objects.is_empty()
+                && s.game().state.suspended_decision.is_none() =>
+            {
+                return;
+            }
+            ActionSpaceKind::Discard => s.step_action(0),
+            _ => s.pass_priority(),
+        }
+    }
+    panic!("did not settle");
+}
