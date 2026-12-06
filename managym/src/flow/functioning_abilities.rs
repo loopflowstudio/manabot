@@ -205,6 +205,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::SpellTargetsOnlyThis { .. }
         | TriggerCondition::EntersTheBattlefield { .. }
         | TriggerCondition::Transforms { .. }
+        | TriggerCondition::ControlChanged { .. }
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. }
         | TriggerCondition::Attacks { .. }

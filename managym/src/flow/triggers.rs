@@ -269,6 +269,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
                 transforms
             }
         }
+        TriggerCondition::ControlChanged { .. } => EventKinds::of(EventKind::ControlChanged),
         TriggerCondition::YouCycleThis => EventKinds::of(EventKind::CardCycled),
         TriggerCondition::Attacks { .. } => EventKinds::of(EventKind::AttackersDeclared),
         TriggerCondition::Crews { .. } => EventKinds::of(EventKind::Crews),
@@ -1569,6 +1570,32 @@ impl Game {
         }
     }
 
+    /// Whether a `Remembered` subject's event is about one of the objects the
+    /// delayed trigger captured; any other condition is unrestricted.
+    fn concerns_remembered(
+        condition: &TriggerCondition,
+        event: &GameEvent,
+        remembered: &[ObjectBinding],
+    ) -> bool {
+        match (condition, event) {
+            (
+                TriggerCondition::ControlChanged {
+                    subject: TriggerSubject::Remembered,
+                    ..
+                },
+                GameEvent::ControlChanged { object, .. },
+            ) => remembered.iter().any(|binding| binding.object == *object),
+            (
+                TriggerCondition::ControlChanged {
+                    subject: TriggerSubject::Remembered,
+                    ..
+                },
+                _,
+            ) => false,
+            _ => true,
+        }
+    }
+
     fn member_remembered(
         &self,
         member: &TriggerMember,
@@ -1630,6 +1657,9 @@ impl Game {
             GameEvent::PermanentTargeted { by, .. } => Some(*by),
             GameEvent::Crews { vehicle, .. } if reads_triggering => {
                 Some(Target::Permanent(*vehicle))
+            }
+            GameEvent::ControlChanged { permanent, .. } if reads_triggering => {
+                Some(Target::Permanent(*permanent))
             }
             GameEvent::PermanentTransformed { permanent } if reads_triggering => {
                 Some(Target::Permanent(*permanent))
@@ -1908,6 +1938,9 @@ impl Game {
                     ));
                 }
                 (DelayedTriggerEvent::Whenever(condition), _) => {
+                    if !Self::concerns_remembered(condition, event, &trigger.remembered) {
+                        continue;
+                    }
                     let source_object = trigger.source_object();
                     let Some((leaf, _once)) = self.match_trigger_wrappers(
                         condition,
@@ -2771,6 +2804,24 @@ impl Game {
             ) => {
                 *caster == source_controller && spend_before < threshold && threshold <= spend_after
             }
+            (
+                TriggerCondition::ControlChanged { subject, from, to },
+                GameEvent::ControlChanged {
+                    permanent,
+                    from: was,
+                    to: now,
+                    ..
+                },
+            ) => {
+                from.includes(source_controller, *was)
+                    && to.includes(source_controller, *now)
+                    && self.subject_matches_permanent(
+                        subject,
+                        source_object,
+                        source_controller,
+                        *permanent,
+                    )
+            }
             (TriggerCondition::Crews { subject }, GameEvent::Crews { creature, .. }) => {
                 self.subject_matches_permanent(subject, source_object, source_controller, *creature)
             }
@@ -3380,6 +3431,9 @@ impl Game {
                         },
                     )
             }
+            // Only a control-change watcher uses it; no battlefield departure
+            // is ever about a remembered object here.
+            TriggerSubject::Remembered => false,
             // The Aura is still attached to the departed object as the
             // event is matched (CR 603.10a).
             TriggerSubject::Attached => self
@@ -3454,6 +3508,7 @@ impl Game {
                     }
             }
             TriggerSubject::Attached
+            | TriggerSubject::Remembered
             | TriggerSubject::ChosenBySource
             | TriggerSubject::CreatureDamagedByThis
             | TriggerSubject::CrewedByThis { .. } => self
@@ -3533,6 +3588,8 @@ impl Game {
                     )
             }
             TriggerSubject::This => permanent.object == source_object,
+            // The delayed watcher already admitted only its captured objects.
+            TriggerSubject::Remembered => true,
             TriggerSubject::ChosenBySource => self
                 .chosen_objects(source_object)
                 .contains(&permanent.object),

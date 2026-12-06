@@ -941,7 +941,8 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_permanent(*creature);
                 self.mark_permanent(*vehicle);
             }
-            GameEvent::PermanentTransformed { permanent } => self.mark_permanent(*permanent),
+            GameEvent::PermanentTransformed { permanent }
+            | GameEvent::ControlChanged { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::BlocksAssigned(assignments) => {
                 for assignment in assignments {
                     self.mark_permanent(assignment.attacker);

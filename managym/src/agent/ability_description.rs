@@ -297,6 +297,19 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             subject,
             per: Per::Batch,
         } => format!("Whenever {} die", one_or_more(subject, "permanents", attached)),
+        TriggerCondition::ControlChanged { subject, from, to } => {
+            let subject = subject_description(subject, attached);
+            let side = |actor: &Actor| match actor {
+                Actor::You => "you",
+                Actor::Opponent => "an opponent",
+                Actor::AnyPlayer => "a player",
+            };
+            format!(
+                "Whenever {} loses control of {subject} to {}",
+                side(from),
+                side(to)
+            )
+        }
         TriggerCondition::Crews { subject } => {
             format!("Whenever {} crews a Vehicle", subject_description(subject, attached))
         }
@@ -659,6 +672,7 @@ fn subject_phrase(
             predicate_description(predicate, objects)
         ),
         TriggerSubject::Attached => attached.into(),
+        TriggerSubject::Remembered => "that permanent".into(),
         TriggerSubject::ChosenBySource => "the chosen creature".into(),
         TriggerSubject::Matching {
             whose,

@@ -472,6 +472,15 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         or_enters: bool,
     },
+    /// A permanent's control passes from one player to another (CR 108.4).
+    /// `from` and `to` are relative to the ability's controller; the subject
+    /// is matched as the permanent now is, so "a permanent you control" is
+    /// written `from: You` over an unrestricted subject.
+    ControlChanged {
+        subject: TriggerSubject,
+        from: Actor,
+        to: Actor,
+    },
     /// "When [subject] dies." — battlefield to graveyard (CR 700.4): once
     /// for each matching permanent (`Object`), or once for one or more
     /// matching permanents that die simultaneously (`Batch`), each matched
@@ -1457,6 +1466,10 @@ pub enum TriggerSubject {
     /// source tapped to pay a crew cost this turn (CR 702.122a, d). A new
     /// appearance of either has no crew history (CR 400.7).
     CrewedByThis { predicate: Box<CardPredicate> },
+    /// An object a delayed trigger captured when it was created. The
+    /// watcher admits only events about those exact objects, so a printed
+    /// trigger never uses it.
+    Remembered,
     /// "the chosen creature": a permanent this source's linked choosing
     /// ability recorded on it (CR 607.2).
     ChosenBySource,
@@ -5762,6 +5775,7 @@ impl TriggerCondition {
             | Self::SpellTargetsOnlyThis { .. }
             | Self::EntersTheBattlefield { .. }
             | Self::Transforms { .. }
+            | Self::ControlChanged { .. }
             | Self::Dies { .. }
             | Self::LeavesTheBattlefield { .. }
             | Self::Attacks { .. }
