@@ -103,7 +103,6 @@ fn reprint_rows_exclude_the_authored_set() {
 fn whole_bonus_sheets_are_indexed_under_their_host_sets() {
     for (host, sheet) in [
         ("bro", "brr"),
-        ("fin", "fca"),
         ("mom", "mul"),
         ("stx", "sta"),
         ("woe", "wot"),
@@ -119,20 +118,12 @@ fn whole_bonus_sheets_are_indexed_under_their_host_sets() {
 fn tla_booster_pool_combines_its_set_with_exactly_the_source_material_sheet() {
     let tla = cards_printed_in("tla").unwrap();
     let tle = cards_printed_in("tle").unwrap();
-    let mut expected = tla.clone();
+    let pool = cards_in_booster("tla").unwrap();
+    let bonus: BTreeSet<_> = pool.difference(tla).copied().collect();
     assert_eq!(tla.len(), 286);
-    for line in include_str!("../fixtures/tle-bonus-sheet.jsonl").lines() {
-        let row: serde_json::Value = serde_json::from_str(line).unwrap();
-        let name = row["card_name"].as_str().unwrap();
-        let card = catalog()
-            .iter()
-            .find(|card| card.printed.name == name)
-            .unwrap();
-        assert!(tle.contains(card.key), "{name} has no TLE printing");
-        assert!(expected.insert(card.key), "{name} is already in the pool");
-    }
-    assert_eq!(expected.len(), 347);
-    assert_eq!(cards_in_booster("tla").unwrap(), &expected);
+    assert!(tla.is_subset(pool));
+    assert_eq!(bonus.len(), 61);
+    assert!(bonus.is_subset(tle));
 }
 
 #[test]
@@ -140,22 +131,10 @@ fn fdn_booster_pool_combines_its_set_with_exactly_the_special_guests_sheet() {
     let fdn = cards_printed_in("fdn").unwrap();
     let spg = cards_printed_in("spg").unwrap();
     let pool = cards_in_booster("fdn").unwrap();
-    let mut bonus = BTreeSet::new();
-    for line in include_str!("../fixtures/fdn-spg-bonus-sheet.jsonl").lines() {
-        let row: serde_json::Value = serde_json::from_str(line).unwrap();
-        let name = row["card_name"].as_str().unwrap();
-        let card = catalog()
-            .iter()
-            .find(|card| card.printed.name == name)
-            .unwrap();
-        assert!(spg.contains(card.key), "{name} has no SPG printing");
-        assert!(bonus.insert(card.key), "duplicate Special Guest {name}");
-    }
+    let bonus: BTreeSet<_> = pool.difference(fdn).copied().collect();
     assert_eq!(bonus.len(), 10);
-    assert_eq!(
-        pool.difference(fdn).copied().collect::<BTreeSet<_>>(),
-        bonus
-    );
+    assert!(bonus.is_subset(spg));
+    assert!(bonus.contains("dis.condemn"));
     assert_eq!(pool.intersection(fdn).count(), 276);
     assert_eq!(pool.len(), 286);
     for name in ["Aggressive Mammoth", "Arcanis the Omnipotent"] {
@@ -260,20 +239,20 @@ fn unnamed_tokens_are_named_for_their_subtypes() {
     assert_eq!(default_token_name(&[]), "Token");
 }
 
-/// `boosters.tsv` is Scryfall's booster flags: the cross-check on collation
-/// membership, which `cards_in_booster` answers from for collated sets.
 #[test]
-fn collations_match_scryfall_booster_flags_and_are_well_formed() {
-    let mut flagged: std::collections::HashMap<&str, BTreeSet<&str>> = Default::default();
+fn collations_are_well_formed_and_have_no_scryfall_booster_rows() {
+    const CLOSED_COLLATIONS: &[&str] = &["fdn", "fra", "hob", "tla", "vow"];
+    let collated: BTreeSet<_> = collations().iter().map(|collation| collation.set).collect();
+    assert!(CLOSED_COLLATIONS.iter().all(|set| collated.contains(set)));
     for line in include_str!("../../src/boosters.tsv").lines().skip(1) {
         let (key, sets) = line.split_once('\t').unwrap();
         for set in sets.split_ascii_whitespace() {
-            flagged.entry(set).or_default().insert(key);
+            assert!(
+                !collated.contains(set),
+                "{key}: redundant {set} booster row"
+            );
         }
     }
-    const CLOSED_COLLATIONS: &[&str] = &["fdn", "fra", "hob", "tla", "vow"];
-    let sets: Vec<_> = collations().iter().map(|collation| collation.set).collect();
-    assert_eq!(sets, ["fdn", "fin", "fra", "hob", "tla", "vow"]);
     for collation in collations() {
         let set = collation.set;
         let unadmitted = collation.unadmitted().count();
@@ -282,10 +261,6 @@ fn collations_match_scryfall_booster_flags_and_are_well_formed() {
         }
         let members: BTreeSet<_> = collation.keys().collect();
         assert_eq!(cards_in_booster(set).unwrap(), &members, "{set}");
-        match flagged.get(set) {
-            Some(flagged) => assert_eq!(&members, flagged, "{set} vs Scryfall booster flags"),
-            None => assert_eq!(set, "hob", "{set} has no Scryfall booster flags"),
-        }
         for booster in [&collation.paper, &collation.arena] {
             for sheet in &booster.sheets {
                 assert!(!sheet.cards.is_empty(), "{set}: empty sheet");

@@ -6,7 +6,22 @@ import json
 
 import pytest
 
-from scripts.cards import refresh_collation
+from scripts.cards import limited_sheets, refresh_collation, validate_collation
+
+
+def test_validator_discovers_sets_from_collation_files(tmp_path):
+    (tmp_path / "new.json").touch()
+    assert limited_sheets.collated_sets(tmp_path) == ["new"]
+    assert validate_collation.SETS == limited_sheets.collated_sets()
+
+
+def test_overrides_reject_unknown_set_before_reading_sources(monkeypatch):
+    monkeypatch.setattr(
+        refresh_collation, "OVERRIDES", {("new", "arena", "wildcard"): {}}
+    )
+    monkeypatch.setattr("sys.argv", ["refresh_collation.py"])
+    with pytest.raises(SystemExit, match="OVERRIDES entries match no set.*new"):
+        refresh_collation.main()
 
 
 def test_cache_only_accepts_the_pinned_snapshot(tmp_path, monkeypatch):

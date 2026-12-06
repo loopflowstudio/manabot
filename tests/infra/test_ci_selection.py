@@ -77,7 +77,7 @@ def selected(
             {"python_unit", "academy_integration", "protocol_v1"},
         ),
         (".lf/wave/coverage/targets.tsv", {"python_unit"}),
-        (".lf/wave/coverage/targets/fra-spg.tsv", {"python_unit"}),
+        (".lf/wave/coverage/targets/sos-spg.tsv", {"python_unit"}),
         (".lf/wave/coverage/review.jsonl", {"python_unit"}),
         (".lf/wave/coverage/research/standard-2026-11/sets/fdn.jsonl", set()),
         ("tests/semantic/fixtures/elemental/decks.json", {"academy_integration"}),
