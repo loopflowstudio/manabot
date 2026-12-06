@@ -5465,3 +5465,31 @@ fn red_hulk_enrage_fires_only_when_he_survives_the_damage() {
         }
     }
 }
+
+/// Mjölnir's entry trigger deals 4 damage to up to one target creature.
+#[test]
+fn mjolnir_entry_deals_four_damage_to_a_creature() {
+    use crate::support::{game::five_color_setup, play::enter_until_target};
+    let mut s = five_color_setup(&["Mjölnir, Hammer of Thor", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, "Mjölnir, Hammer of Thor");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// Discarding Mjölnir from hand for {2}{R} deals 2 damage to each creature.
+#[test]
+fn mjolnir_hand_ability_damages_each_creature() {
+    use crate::support::play::activate_card;
+    let mut s = five_color_unfunded_setup(&["Mjölnir, Hammer of Thor", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = force_new_card_in_hand(&mut s, 0, "Mjölnir, Hammer of Thor");
+    s.set_player_mana_pool(0, "RRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, card, 1);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.game().state.permanents[giant].is_some());
+}
