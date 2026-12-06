@@ -2104,7 +2104,16 @@ fn coupled_tile_and_kyoshi_count_creatures_before_sacrifice() {
 }
 
 #[test]
-fn published_help_taps_match_restored_payment_and_follow_rule_changes() {
+fn waterbend_help_taps_match_restored_payment() {
+    check_published_help_taps(true);
+}
+
+#[test]
+fn staged_help_taps_match_restored_payment() {
+    check_published_help_taps(false);
+}
+
+fn check_published_help_taps(waterbend: bool) {
     use crate::agent::observation::Observation;
     use crate::flow::game::{ActivationSource, PendingChoice};
     use crate::flow::payment::Operation;
@@ -2126,17 +2135,29 @@ fn published_help_taps_match_restored_payment_and_follow_rule_changes() {
     game.state[object].color_override = Some([Color::White, Color::Red].into_iter().collect());
     game.state[object].types.types.insert(CardType::Artifact);
     let spell = only_card_in_main(game, PAYER, "Gray Ogre");
-    game.state[spell].mana_cost = Some(ManaCost::parse("WR"));
-    game.state[spell].additional_costs = vec![
-        AdditionalCost::Convoke,
-        AdditionalCost::Improvise,
-        AdditionalCost::Pay(PaymentCost::Waterbend { generic: 1, x: 0 }),
-    ];
+    game.state[spell].mana_cost = Some(ManaCost::parse(if waterbend { "WR" } else { "1WR" }));
+    game.state[spell].additional_costs = vec![AdditionalCost::Convoke, AdditionalCost::Improvise];
+    if waterbend {
+        game.state[spell]
+            .additional_costs
+            .push(AdditionalCost::Pay(PaymentCost::Waterbend {
+                generic: 1,
+                x: 0,
+            }));
+    }
     game.state
         .mana_pool_mut(PAYER)
         .add(&Mana::parse("CWR"), None);
     game.scenario_refresh_priority().unwrap();
-    game.step(cast_offer(game, spell).unwrap()).unwrap();
+    let cast = cast_offer(game, spell).unwrap();
+    let decision = game.published_decision.take().unwrap();
+    game.execute_published_choice(&decision.space, cast)
+        .unwrap();
+    // An evicted tap table must stay cold when the staged actions are
+    // verified. Waterbend builds its actions for the first time at publication.
+    game.state.help_taps.take();
+    game.finish_published_choice(decision.space.player, cast)
+        .unwrap();
 
     let tap = Action::WaterbendTap {
         player: PAYER,
@@ -2144,12 +2165,16 @@ fn published_help_taps_match_restored_payment_and_follow_rule_changes() {
     };
     assert_eq!(
         game.action_description(&tap).as_deref(),
-        Some("Tap Gray Ogre to pay {W} or {R} or {1} (convoke) or {1} (improvise) or {1} (waterbend)")
+        Some(if waterbend {
+            "Tap Gray Ogre to pay {W} or {R} or {1} (convoke) or {1} (improvise) or {1} (waterbend)"
+        } else {
+            "Tap Gray Ogre to pay {W} or {R} or {1} (convoke) or {1} (improvise)"
+        })
     );
     let mut restored = env.snapshot().unwrap().restore(Default::default()).unwrap();
     let cold = restored.fixture_game_mut();
     let live = env.fixture_game_mut();
-    assert!(live.state.help_taps.get().is_some());
+    assert_eq!(live.state.help_taps.get().is_some(), waterbend);
     assert!(cold.state.help_taps.get().is_none());
     let viewers = |game: &Game| {
         [PAYER, PlayerId(1)].map(|viewer| Observation::for_player(game, viewer).to_json())

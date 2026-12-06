@@ -530,6 +530,8 @@ pub(super) struct OfferedHelpTaps {
     alternatives: Vec<(PermanentId, Vec<TapPayment>)>,
 }
 
+pub(super) type RetainedHelpTaps = std::sync::OnceLock<std::sync::Arc<OfferedHelpTaps>>;
+
 /// Where a payment stands between CR 601.2g and 601.2h. Discards,
 /// sacrifices and graveyard exiles are chosen as their components come up,
 /// but the cards move only once mana abilities are done: together, as the
@@ -1818,8 +1820,11 @@ impl Game {
             return self.finish_mana_payment(player);
         }
         if !chooses {
-            let actions =
-                self.compute_announced_mana_actions(player, self.pending_payment(player)?);
+            let actions = self.compute_announced_mana_actions(
+                player,
+                self.pending_payment(player)?,
+                Some(&self.state.help_taps),
+            );
             if matches!(actions.as_slice(), [Action::PayCost { .. }]) {
                 return self.finish_mana_payment(player);
             }
@@ -2764,7 +2769,11 @@ impl Game {
 
     /// The taps and exiles that may pay part of the pending mana cost by
     /// convoke, improvise, waterbend or delve, each leaving the rest payable.
-    pub(crate) fn help_actions(&self, player: PlayerId, independent_sources: bool) -> Vec<Action> {
+    pub(super) fn help_actions(
+        &self,
+        player: PlayerId,
+        retained: Option<&RetainedHelpTaps>,
+    ) -> Vec<Action> {
         let Some((payer, payment, CostComponent::Mana { help, .. })) = self.paying() else {
             return Vec::new();
         };
@@ -2779,11 +2788,10 @@ impl Game {
             .collect();
         // Coupled models execute rules transitions on a fork. Independent models
         // can retain the same alternatives as the playout advances its RNG.
-        if independent_sources
-            && !alternatives.is_empty()
-            && self.state.suspended_decision.is_none()
+        if let Some(table) =
+            retained.filter(|_| !alternatives.is_empty() && self.state.suspended_decision.is_none())
         {
-            self.state.help_taps.get_or_init(|| {
+            table.get_or_init(|| {
                 alternatives.sort_unstable_by_key(|(id, _)| *id);
                 std::sync::Arc::new(OfferedHelpTaps {
                     player,

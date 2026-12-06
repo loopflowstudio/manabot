@@ -733,7 +733,7 @@ pub struct TrackedState {
     revisions: Revisions,
     // Exact forks may share this immutable answer. Keep it with the state
     // it describes so replacing the whole state replaces the answer too.
-    pub(super) help_taps: std::sync::OnceLock<Arc<super::payment::OfferedHelpTaps>>,
+    pub(super) help_taps: super::payment::RetainedHelpTaps,
     #[cfg(debug_assertions)]
     writes: std::num::NonZeroU32,
 }
