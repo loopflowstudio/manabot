@@ -332,3 +332,8 @@ Deferred to CI: GameEvent::Connived decision, check_scryfall.py, judge_qa_census
 ## Pass 21 result
 - Done: Pym Particles test now witnesses vigilance and the fizzle (target moved to graveyard, no draw); commit follows ea5d1a528b/d1b1ac1cb5 chain.
 - Remaining target 4: Leader/Connive edge tests, Harnessed/∞ edges, Crowd of True Believers, Super Intelligence, Arc Reactor Improvise payment (see woe.rs:275 for the WaterbendTap/Toward::Improvise pattern), dmu.take_up_the_shield lifelink/fizzle. Then target 5.
+
+## Pass 22 result
+- Done: Crowd (legal after other attacker leaves), Super Intelligence (creature gone -> no draw), Mind Stone re-harness (one ∞ trigger), Take Up the Shield fizzle. msh:: 140 and dmu:: 13 pass; cargo fmt clean; judge_qa_census check: 0 missing, 0 stale.
+- Not done: Leader opponent/LKI variants, Arc Reactor Improvise payment, LoseAllAbilities-vs-∞, Take Up lifelink combat heal (existing test checks the keyword).
+- Deferred to CI: clippy -D warnings fails only on 5 pre-existing lints in state/src/{ability,card}.rs (large_enum_variant, should_implement_trait `not`) from clippy 0.1.98, none on lines this branch adds; extension rebuild, check_scryfall.py, fixture/conformance refresh.
