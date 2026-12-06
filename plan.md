@@ -1,0 +1,326 @@
+# MTG-714 — FIN 4: Equipment, Attachments and Replacements
+
+Task: `MTG-714` (parent `MTG-708`: Final Fantasy closure).
+Cohort: all 51 unbuilt FIN cards in `attachments` (35) and `replacements` (16).
+Target files: `managym/cards/src/fin.rs`, `managym/cards/src/tokens.rs`, `managym/cards/tests/cards/fin.rs`.
+Mechanic closure in `managym/tests/fixtures/mechanic_rulings.jsonl`: **`job-select`** (4 rulings: `702.182a`, `301.5c`, `702.6a`, `301.5c` multi-token).
+
+## Engine Audit (51 Cards)
+
+Audited every card's exact Oracle text against `managym/state/src/` and `managym/src/flow/`.
+
+- **Waiting on another Task's authority: None.** `MTG-722` (started concurrently) refactors `StaticScope`, `EntryScope`, `EntryCopyScope`, and `SpendPredicate`; FIN 4 adds **zero** variants to those enums.
+- **Ledger (`review.jsonl`) audit:** All 51 rows match their Oracle text and cohort obligations. No rows require pre-implementation reclassification; remove all 51 rows once admitted and tested.
+- **New tokens in `managym/cards/src/tokens.rs`:** `token.frog` (1/1 green Frog; reuse first paper Frog token printing) and `token.all_colors_elemental` (2/2 WUBRG Elemental; `tfin`). `token.hero` and `token.treasure` already exist.
+- **Unifications in this Task:**
+  1. Unify `ReplacementEffect::ModifyLifeGain` to `{ who, multiplier, additional }` (default `multiplier = 1`, skipped on serde when 1) matching `ModifyCounters` and `ModifyMill`.
+  2. Unify `Game::activations_prohibited` and `block_requirements` to read **both** continuous `Modification` records and `StaticRestriction` (`Restriction::CantActivateAbilities`, `Restriction::MustBeBlocked`), matching `cant_be_blocked` and `doesnt_untap`.
+  3. Unify player-protection checks (`ProtectionFromEverything` and `ProtectionFromOpponents`) behind one authority `Game::player_protected_from(player, source_controller)` across damage, targeting, Aura cast/entry, and SBA.
+  4. Unify `Effect::Attach`'s `attachment.is_this()` and `!attachment.is_this()` branches so both clear and populate `frame.moved` when `attach_permanent_to` changes hosts (CR 701.3b).
+  5. Unify `ProposedEvent::CreateTokens` around a multi-spec batch `SmallVec<[(TokenSource, i32); 1]>` so `MultiplyTokens`, `ReplaceTokenCreation`, and `AddTokens` compose uniformly under CR 616.1.
+
+### Card Classification
+
+- **Composing on existing engine primitives (33 cards — after `job_select` uses `SelectCards` over `CreatedThisWay`):**
+  - *Vehicles & Creatures (6):* Magitek Armor, Adventurer's Airship, Phantom Train, Tonberry, Item Shopkeep, Diamond Weapon.
+  - *Sorceries, Auras & Crystals (3):* Evil Reawakened, Sleep Magic, The Earth Crystal.
+  - *Non-Job Equipment & Equipment-synergy Creatures (8):* Lion Heart, Coral Sword, Ultima Weapon, Aettir and Priwen, Excalibur II, Buster Sword, Cloud, Planet's Champion, Beatrix, Loyal General (Cloud's `CostSubject::equip()` + `CostTarget::This` is already supported across `cost_modification.rs`, `targeting.rs`, `action.rs`, and `mana/preview.rs`).
+  - *Job Select Equipment (16):* Monk's Fist, Warrior's Sword, Bard's Bow, Dragoon's Lance, Paladin's Arms, Machinist's Arsenal, Samurai's Katana, White Mage's Staff, Sage's Nouliths, Thief's Knife, Black Mage's Rod, Red Mage's Rapier, Dark Knight's Greatsword, Astrologian's Planisphere, Ninja's Blades, Summoner's Grimoire.
+- **Needing shared engine mechanisms (18 cards):**
+  1. Quina, Qu Gourmet (multi-spec token replacement; also interacts with all 16 Job Select Equipment)
+  2. Ancient Adamantoise (damage redirection replacement + persistent marked damage across cleanup)
+  3. Lightning, Army of One (player-scoped duration-bounded damage doubling + `ObjectSelector::TriggeringPlayer`)
+  4. Stolen Uniform (control-change trigger + `Effect::Unattach` + `Condition::AttachedTo`)
+  5. Zidane, Tantalus Thief (control-change trigger)
+  6. Unexpected Request (`Effect::Unattach` + `Effect::Attach` `frame.moved`)
+  7. Magitek Scythe (`Effect::Attach` `frame.moved` when `attachment.is_this()`)
+  8. Zack Fair (departed-host `ObjectLki.attachments` + `ObjectSelector::AttachedTo` LKI fallback)
+  9. The Masamune (event-scoped & emblem-covering `TriggersAdditionalTime` + static `Restriction::MustBeBlocked`)
+  10. Stuck in Summoner's Sanctum (static `Restriction::CantActivateAbilities` including mana abilities)
+  11. The Darkness Crystal (linked exile + simultaneous life gain in `ExileIfWouldDie` + `Target::ExiledCard`)
+  12. The Water Crystal (`ProposedEvent::Mill` + `ReplacementEffect::ModifyMill`)
+  13. The Wind Crystal (`ReplacementEffect::ModifyLifeGain.multiplier`)
+  14. The Wandering Minstrel (`StaticAbility::EntersUntapped` / `ReplacementEffect::EntersUntapped`)
+  15. Starting Town (`PlayerQuantity::TurnsTaken` backed by `TurnState::own_turn_round`)
+  16. Absolute Virtue (`Modification::ProtectionFromOpponents` via `StaticAbility::ControllerHas`)
+  17. Ultima, Origin of Oblivion (`CounterKind::Blight`, `EffectDuration::WhileAffectedHasCounter`, `Modification::LoseLandTypes`, `TriggeredManaAbility.produced`)
+  18. Edgar, King of Figaro (`PlayerTurnHistory.flipped_coin`, `StaticAbility::FirstCoinFlipWins`)
+
+*(Total: 33 + 18 = 51 cards.)*
+
+---
+
+## Shared Mechanisms
+
+### 1. Multi-Spec Token Creation Replacement & Job Select Attachment Choice
+- **Cards unlocked:** Quina, Qu Gourmet + all 16 Job Select Equipment under token replacements.
+- **Engine precedents & tests:**
+  - *Phase:* `crates/engine/src/game/replacement.rs` (`create_token_applier_emits_additional_token_spec_batch` L34076, `multiple_pure_token_doublers_commute_no_prompt` L34474, `token_doubler_and_creature_substitution_commute_no_prompt` L34580). Emits an additional token spec into the same logical batch so multipliers and substitutions compose in CR 616.1 order.
+  - *Forge:* `forge-gui/res/cardsfolder/q/quina_qu_gourmet.txt` (`R:Event$ CreateToken` -> `DB$ ReplaceToken | Type$ AddToken | Amount$ 1 | TokenScript$ g_1_1_frog`).
+  - *XMage:* `Mage.Sets/src/mage/cards/q/QuinaQuGourmet.java` (`CreateTokenEvent.getTokens()` map mutated in `replaceEvent`), `Mage/src/main/java/mage/abilities/keyword/JobSelectAbility.java`, `Mage.Tests/src/test/java/org/mage/test/cards/replacement/ChatterfangSquirrelGeneralTest.java` (`testChatterfang`, `testChatterfangOpponent`, `testChatterfangPlusAcademyManufactor`).
+- **CR rule:** CR 614.1a, 614.5 (once per event), 614.6 (modified event retains tapped/attacking/delayed-trigger bindings), 616.1 (affected player orders replacements), 702.182a & 301.5c (Job select attaches to one chosen token if replacement creates multiple).
+- **Single owner:** `ProposedEvent::CreateTokens` in `managym/src/flow/proposed_event.rs`; `ReplacementEffect::AddTokens { token: String, count: i32 }` in `managym/state/src/card.rs`.
+- **Managym choice:** Change `ProposedEvent::CreateTokens` from one `(definition, count)` to `specs: SmallVec<[(TokenSource, i32); 1]>` (inline for the 99% single-token case, zero extra heap alloc on clones). `MultiplyTokens` multiplies every positive count in `specs`; `ReplaceTokenCreation` replaces matching entries; `AddTokens` appends `(Registered { key, base_pt: None }, count)` when total count > 0. All tokens in `specs` materialize in one simultaneous batch sharing `tapped`/`tapped_and_attacking` and populating `frame.created`. Job select composes as `CreateToken("token.hero", 1)` + `SelectCards(from: CanEquip { equipment: This, hosts: CreatedThisWay }, min: 1, max: 1, effects: [Attach(Selected)])` — auto-resolves with zero decision for 1 Hero, and offers complete choice when Quina adds a Frog or Doubling Season makes 2 Heroes.
+- **Rust test scenarios:**
+  1. Quina + 1-token creation -> 1 original + 1 Frog; Quina + 4-token creation -> 4 originals + 1 Frog (not 4 Frogs); 0-token creation -> 0 Frogs; opponent creating tokens -> 0 Frogs (`testChatterfangOpponent`).
+  2. Quina + Doubling Season / Anointed Procession -> player chooses replacement order: `(1 Hero * 2) + 1 Frog = 2 Heroes + 1 Frog` vs `(1 Hero + 1 Frog) * 2 = 2 Heroes + 2 Frogs` (CR 616.1).
+  3. Quina + Job select -> Hero + Frog created; controller chooses whether Equipment attaches to Hero or Frog (and Hero enters as 1/1 before attach: `job-select` n=1..4).
+  4. Quina + tapped/delayed-sacrifice token creator (The Fire Crystal / Ancient Adamantoise) -> extra Frog enters tapped / is sacrificed at end step (CR 614.6).
+  5. No infinite loop: Quina does not re-trigger on its own Frog (CR 614.5).
+
+### 2. Damage Redirection, Persistent Marked Damage, and Duration-Bounded Damage Doubling
+- **Cards unlocked:** Ancient Adamantoise, Lightning, Army of One.
+- **Engine precedents & tests:**
+  - *Phase:* `crates/engine/src/game/replacement.rs` (`durable_redirect_route_for_filter` L3411, `redirect_damage_event` L3502, `restriction_does_not_block_durable_redirect_shields` L29219, `damage_double_chaining_two_doublers` L32251, `prevention_shield_and_damage_doubler_prompt_for_order` L24599). Explicitly verifies CR 615.12 ("damage can't be prevented") does **not** suppress CR 614.9 redirection!
+  - *Forge:* `forge-gui/res/cardsfolder/a/ancient_adamantoise.txt` (`S:Mode$ NoCleanupDamage`, `R:Event$ DamageDone | ValidTarget$ You,Permanent.Other+YouCtrl | ReplaceWith$ DmgMe`), `forge-gui/res/cardsfolder/l/lightning_army_of_one.txt` (`DB$ Effect | ReplacementEffects$ Stagger | Duration$ UntilYourNextTurn`), `forge-gui/res/puzzle/PS_FIN4.pzl` (Adamantoise carrying persistent marked damage across turns).
+  - *XMage:* `AncientAdamantoise.java` + `AncientAdamantoiseTest.java::testDamageStays`, `PalisadeGiantTest.java::testRedirectDamage` (two redirectors -> affected player chooses order, only 3 damage dealt total), `LightningArmyOfOne.java`, `DamageEffectsTest.java::testDamageIsDoubledWithLifelink`.
+- **CR rule:** CR 614.9 (damage redirection is a replacement, not prevention), CR 615.12 ("damage can't be prevented" leaves redirection intact), CR 616.1 (re-evaluate replacements on redirected target; player orders redirect + doubling + prevention), CR 514.2 (cleanup damage removal skipped while `KeepMarkedDamage` functions), CR 611.2a/b (Stagger persists after Lightning leaves, expires at controller's next turn).
+- **Single owner:** `DamageTransform::RedirectToSource` & `StaticAbility::KeepMarkedDamage` in `managym/state/src/card.rs`; `Modification::DoubleDamageReceived` in `managym/state/src/effect.rs`; `ObjectSelector::TriggeringPlayer` in `managym/state/src/ability.rs`; evaluated in `managym/src/flow/proposed_event.rs` (`damage_replacement_candidates` / `apply_replacement`) and `managym/src/flow/damage.rs` (`clear_damage`).
+- **Managym choice:**
+  - `DamageTransform::RedirectToSource` returns `prevents() == false` (survives `DamageCantBePrevented`) and rewrites `ProposedEvent::Damage.target = ProposedDamageTarget::Object(candidate.identity.source)` only while source is still a live permanent on the battlefield (CR 614.9). Because `proposed_event.rs` re-evaluates candidates after each replacement, redirected damage picks up prevention/doubling/deathtouch/lifelink on Adamantoise and never fires combat-damage-to-player triggers.
+  - `StaticAbility::KeepMarkedDamage` checked via `has_functioning_static` in `Game::clear_damage()` — if Adamantoise loses all abilities before cleanup, its marked damage clears normally.
+  - `Modification::DoubleDamageReceived` on `Affected::Player(damaged_player)` with `controller = frame.controller` and `duration = EffectDuration::UntilYourNextTurn` (using `ObjectSelector::TriggeringPlayer` in `resolve_affected` so `frame.controller` stays Lightning's controller!). Checked in `damage_replacement_candidates` for damage to that player **or any permanent that player controls at damage time**. Stacks multiplicatively when applied twice (e.g., double strike -> 4x).
+  - *Observability:* `Modification::DoubleDamageReceived` projects via existing player-effect fact rows + LLM text; `KeepMarkedDamage` & `RedirectToSource` serialize through catalog tokens & `record_vocabulary.rs`. Zero pinned-pilot impact.
+- **Rust test scenarios:**
+  1. Adamantoise redirects both player damage and other-permanent damage (combat & noncombat) to itself; trample excess to player also redirects to Adamantoise; combat-damage-to-player triggers do not fire when redirected.
+  2. Adamantoise redirection STILL applies while "damage can't be prevented" is active (Phase `restriction_does_not_block_durable_redirect_shields`).
+  3. Two Adamantoises (clone) on same side: affected player chooses order, total damage dealt once (XMage `PalisadeGiantTest::testRedirectDamage`).
+  4. Deathtouch damage redirected from player to Adamantoise destroys Adamantoise on SBA; death trigger exiles Adamantoise and creates 10 tapped Treasures (and creates 10 tapped Treasures even if Adamantoise was exiled/removed from graveyard first).
+  5. Marked damage persists on Adamantoise across cleanup (`AncientAdamantoiseTest::testDamageStays`), and IS cleared at cleanup if Adamantoise lost all abilities (Dress Down / Honest Work).
+  6. Lightning first-strike combat damage triggers Stagger before regular combat damage -> regular combat damage in same combat is doubled; lifelink gains doubled life (`DamageEffectsTest`); permanent entering after Stagger is doubled; stays active after Lightning dies; expires at Lightning controller's next turn (not opponent's); two Stagger hits quadruple damage; Adamantoise + Stagger offers CR 616.1 order choice.
+
+### 3. Control-Change Events/Triggers, `Effect::Unattach`, and `Effect::Attach` Movement Binding
+- **Cards unlocked:** Zidane, Tantalus Thief, Stolen Uniform, Unexpected Request, Magitek Scythe.
+- **Engine precedents & tests:**
+  - *Phase:* `crates/engine/src/game/triggers.rs` (`trigger_cause_can_match_control_change` L18579, `cause_predicate_agrees_with_the_runtime_matcher_on_control_changes` L27775).
+  - *Forge:* `forge-gui/res/cardsfolder/s/stolen_uniform.txt` (`DelayedTrigger | Mode$ ChangesController | ValidOriginalController$ You | IsPresent$ Card.IsTriggerRemembered+AttachedTo Creature.YouCtrl | Execute$ TrigUnattach`), `z/zidane_tantalus_thief.txt`, `u/unexpected_request.txt`, `m/magitek_scythe.txt` (`RememberAttached$ True`).
+  - *XMage:* `StolenUniform.java` (note L680 comment warning that `Duration.EndOfTurn` cleanup expiry must fire `LOST_CONTROL` **before** the this-turn delayed trigger expires!), `ZidaneTantalusThief.java`.
+- **CR rule:** CR 514.2 & 514.3a (cleanup expiry of EOT control change triggers abilities and grants cleanup priority + additional cleanup step), CR 603.4 (intervening-if checked at trigger AND resolution), CR 701.3b (attaching an attachment to what it's already attached to does nothing — "If you do" is false), CR 701.3d (unattach sets `attached_to = None`).
+- **Single owner:** `Game::commit_control_change` in `managym/src/flow/zones.rs` (already the single authority for ALL control changes, called inside `end_turn_effects()` BEFORE `delayed_triggers` expire!). Emits `GameEvent::ControlChanged { object, permanent, from, to }`. New `TriggerCondition::ControlChanged { subject: TriggerSubject, from: Actor, to: Actor }` (and `TriggerSubject::Remembered` so `DelayedEvent::Whenever(ControlChanged { subject: Remembered, from: You, to: AnyPlayer })` reuses the shared trigger matcher!), `Effect::Unattach { what: ObjectSelector }`, and `Condition::AttachedTo { attachment: Box<ObjectSelector>, host: Box<ObjectSelector> }` (or `host_controlled_by` + `CardPredicate`).
+- **Managym choice:**
+  - `GameEvent::ControlChanged` is emitted from `commit_control_change` after `permanent.controller = controller` (not look-back: if an opponent steals Zidane himself, Zidane's controller is now the opponent, so "from you" is false and Zidane does not self-trigger!).
+  - `end_turn_effects()` already runs `refresh_control_with` before `end_turn_modifiers()` clears `DelayedExpiry::ThisTurn`, so Stolen Uniform's cleanup control loss fires its delayed trigger and opens a CR 514.3a cleanup priority round automatically! Verify `DelayedFrequency::Once` with a false intervening-if does NOT consume the watcher if it never triggered (CR 603.4 / 603.7b).
+  - Unify `Effect::Attach`: when `attachment.is_this()`, clear `frame.moved` and push `source` only when `attach_permanent_to` returns `true` (CR 701.3b).
+  - `Effect::Unattach { what }` clears `permanent.attached_to = None` on each selected battlefield permanent (invalidating layers).
+- **Rust test scenarios:**
+  1. Stolen Uniform steals opponent's Equipment, attaches to your creature; at cleanup when EOT control expires, delayed trigger fires in cleanup (CR 514.3a) and unattaches Equipment from your creature.
+  2. Stolen Uniform steals Equipment, then before cleanup you move it to opponent's creature (or unattach it) -> at cleanup intervening-if is false, does not trigger; if Equipment is still on your creature at trigger time but moved to opponent's creature in response -> intervening-if fails on resolution, stays attached!
+  3. Zidane steals opponent's creature until EOT -> at cleanup opponent regains control from you -> Zidane triggers in cleanup and creates a Treasure token! Opponent stealing Zidane himself does NOT trigger Zidane; opponent stealing another permanent of yours DOES trigger Zidane.
+  4. Unexpected Request: choosing to attach an Equipment creates delayed end-step unattach trigger (even if moved to another creature before end step, unattaches it); declining attachment creates no trigger; choosing an Equipment already attached to that creature (CR 701.3b) sets no `Moved` and creates no trigger.
+  5. Magitek Scythe: accepting ETB attach grants first strike + must-be-blocked until EOT; declining grants neither; already-attached before ETB resolves grants neither (CR 701.3b).
+
+### 4. Departed-Host Attached-Equipment LKI
+- **Cards unlocked:** Zack Fair.
+- **Engine precedents & tests:**
+  - *Phase:* No direct FIN card precedent; uses standard LKI snapshot (`ObjectLki`).
+  - *Forge:* `forge-gui/res/cardsfolder/z/zack_fair.txt` (`DB$ Attach | Choices$ Equipment.Attached`).
+  - *XMage:* `ZackFair.java` (`source.getSourcePermanentOrLKI(game).getAttachments()` filtered to live permanents with subtype Equipment) + `ZackFairTest.java` (`test_NoEquip`, `test_OtherCountersToo`, `test_OneEquip`, `test_TwoEquip`).
+- **CR rule:** CR 608.2h (last known information of sacrificed source), CR 301.5c/d (attach only live Equipment incarnations that can legally attach to target; opponent-controlled Equipment attached to Zack can still be attached to target creature you control).
+- **Single owner:** `ObjectLki` in `managym/state/src/game_object.rs` (captured once in `Game::snapshot_permanent_lki` in `zones.rs`) + `ObjectSelector::AttachedTo` in `managym/src/flow/resolution.rs`.
+- **Managym choice:** Add `#[serde(skip_serializing_if = "<[_]>::is_empty", serialize_with = "exact")] pub attachments: Box<[ObjectId]>` to `ObjectLki` (populated from `self.attachments(id)` right before departure; empty `Box<[]>` allocates zero bytes on the heap for unattached permanents!). In `ObjectSelector::AttachedTo(of)`, if `of` resolves to a departed object (`state.permanent_of(host)` is `None`), read `object_lki(host).attachments` and return only exact `ObjectId`s that are still live permanents (`self.state.permanent_of(att).is_some()`). Zack Fair's ability composes cleanly with `PutCountersFrom(This, ClauseTarget(0))` + `SelectCards(from: CanEquip { equipment: AttachedTo(This), hosts: ClauseTarget(0) }, min: 1, max: 1, effects: [Attach(Selected, ClauseTarget(0))])`.
+- **Rust test scenarios:**
+  1. `test_NoEquip`: Zack with +1/+1 counter and no Equipment -> target gets indestructible + +1/+1 counter.
+  2. `test_OtherCountersToo`: Zack with +1/+1 and keyword/charge counters -> all counter kinds transfer.
+  3. `test_OneEquip`: Zack with 1 Equipment -> auto-attaches to target creature.
+  4. `test_TwoEquip`: Zack with 2 distinct Equipment -> player chooses which 1 attaches; other stays unattached (`ZackFairTest::test_TwoEquip`).
+  5. Equipment attached to Zack that was destroyed/flickered before resolution (gone or new incarnation) is ineligible; opponent-controlled Equipment that was attached to Zack IS eligible and attaches while opponent keeps control.
+
+### 5. Replacement Extensions: Mill, Life-Gain Multiplier, Linked Death-Exile + Exile Targeting, Enters Untapped, and Controller Turn Count
+- **Cards unlocked:** The Water Crystal, The Wind Crystal, The Darkness Crystal, The Wandering Minstrel, Starting Town.
+- **Engine precedents & tests:**
+  - *Phase:* `replacement.rs`: `mill_matcher`/`mill_applier` (L7885), `opponent_mill_replacement_does_not_apply_to_controller` (L28426), `gain_life_replacement_doubles_via_multiply_expr` (L25245), `gain_life_replacement_offset_via_plus_expr` (L25291), `unless_quantity_turn_count_untapped_within_threshold` (L33253), `unless_your_turn_untapped_on_controllers_turn` (L33216).
+  - *Forge:* `the_water_crystal.txt` (`R:Event$ Mill | ReplaceCount$Number/Plus.4`), `the_wind_crystal.txt` (`ReplaceCount$LifeGained/Twice`), `the_darkness_crystal.txt` (linked exile + life gain replacement + exile target), `the_wandering_minstrel.txt` (`R:Event$ Moved | ValidCard$ Land.YouCtrl | ReplaceWith$ ETBUntapped`), `starting_town.txt` (`HasPropertyActive` + `Count$YourTurns <= 3`).
+  - *XMage:* `TheWaterCrystal.java`, `TheWindCrystal.java`, `TheDarknessCrystal.java` (`TargetCardInExile` + `TheDarknessCrystalPredicate`), `TheWanderingMinstrel.java` (`EnterUntappedAllEffect`), `StartingTown.java` (`isActivePlayer && getTurns() <= 3`), `ArchelosLagoonMysticTest.java`, `WouldDieExileInsteadTest.java`.
+- **CR rule:** CR 701.13a–c (mill event & replacement before graveyard zone-moves), CR 614.1a/616.1 (affected player orders additive + multiplicative life gain, enters-tapped + enters-untapped, and competing death-exile replacements), CR 607.2a (linked abilities on exact permanent incarnation), CR 406.3 (face-down exiled cards have no characteristics), CR 101.4/500 (player's Nth turn of the game, including extra turns, false on opponent's turn).
+- **Single owner:**
+  - Mill: `ProposedEvent::Mill { player, count }` + `ReplacementEffect::ModifyMill { who, multiplier, additional }` in `proposed_event.rs` & `card.rs`.
+  - Life gain: `ReplacementEffect::ModifyLifeGain { who, multiplier, additional }` (default `multiplier = 1`).
+  - Linked death exile + simultaneous life gain + exile targeting: `ReplacementEffect::ExileIfWouldDie` gains `#[serde(default, skip_serializing_if = "Not::not")] linked: bool` and `#[serde(default, skip_serializing_if = "is_zero")] gain_life: i32` (executed as part of the replacement commit, NOT a reflexive trigger; life gain goes through `ProposedEvent::LifeChange` so Wind Crystal doubles it!); `Target::ExiledCard(ObjectId)` in `game_object.rs` + `TargetSpec.exiled_with_source: bool` (with `ZoneSet::single(ZoneType::Exile)`).
+  - Enters untapped: `ReplacementEffect::EntersUntapped` + `StaticAbility::EntersUntapped { under: EntersUnder /* or Actor */, predicate: CardPredicate }` setting `entry.tapped = false` in `apply_replacement` (so CR 616.1 lets the entering controller order `EntersTapped` vs `EntersUntapped`!).
+  - Turn ordinal: `PlayerQuantity::TurnsTaken` reading existing `TurnState::own_turn_round(player.0) as i32`.
+- **Managym choice:**
+  - `Effect::MillCards` proposes `ProposedEvent::Mill { player, count }` per milling player (only `count > 0` matches `ModifyMill`), resolves replacements to final `count`, then runs `mill_objects` on `library_top_objects(player, final_count)` so graveyard replacements (Rest in Peace) still apply to the resulting cards and `CardsThisWay` captures them. `MillUntil` is not a "mill" keyword action (CR 701.13a) and stays unchanged.
+  - `Target::ExiledCard(ObjectId)` skips face-down exiled cards (viewer privacy + CR 406.3), checks `state.zones.zone_of(obj) == Some(ZoneType::Exile)` on presence/legality, and respects `exiled_with_source` via `state.exiled_with(source)`.
+  - `Starting Town` composes `ReplacementEffect::EntersTappedUnless(EntryUnless::Condition(AllOf([YourTurn, Compare(Player(You, TurnsTaken), Le, 3)])))`.
+- **Rust test scenarios:**
+  1. Water Crystal: opponent mills 2 -> mills 6; opponent mills 0 -> mills 0; controller mills 2 -> mills 2 (Phase `opponent_mill_replacement_does_not_apply_to_controller`); two Water Crystals -> +8; library with 2 cards milling 1 -> mills all 2 without immediate loss; activation mills hand size (+4 with Crystal active!).
+  2. Wind Crystal: life gain 3 -> 6; combined with +1 life gain replacement -> player chooses `(3+1)*2 = 8` vs `3*2+1 = 7`; suppressed when "players can't gain life" is active.
+  3. Darkness Crystal: opponent nontoken creature dying -> exiled face up linked to Crystal AND controller gains 2 life immediately (no stack, doubled by Wind Crystal); opponent token dying -> not replaced; own creature dying -> not replaced; competing death replacement (Rest in Peace) -> opponent (affected controller) chooses order; if Darkness Crystal flickers, previously exiled cards are no longer linked (CR 607.2a); activation reanimates chosen linked creature tapped under your control with 2 additional +1/+1 counters (doubled by Earth Crystal!).
+  4. Wandering Minstrel: Starting Town on turn 4 or tapped land enters untapped under Minstrel (CR 616.1 choice offered against tapped entry, choosing untapped last leaves it untapped); opponent's tapped land unaffected; Town threshold (5+ Towns) creates 2/2 all-color Elemental; activation pumps other creatures by Town count.
+  5. Starting Town: enters untapped on controller's turns 1, 2, 3 (including an extra turn taken as turn 3); enters tapped on turn 4 and when put onto battlefield during an opponent's turn; colorless tap costs 0 life, any-color tap costs 1 life.
+
+### 6. Event-Scoped & Emblem-Covering Trigger Doubling + Static `MustBeBlocked` / `CantActivateAbilities`
+- **Cards unlocked:** The Masamune, Stuck in Summoner's Sanctum.
+- **Engine precedents & tests:**
+  - *Phase:* `crates/engine/src/game/triggers.rs` (`doubler_applies` L18480, `latched_doubler_scope` L18374, `legacy_none_delayed_firing_is_not_doubled` L27834, `every_printed_doubler_scope_is_judged_on_the_latched_path` L27652).
+  - *Forge:* `forge-gui/res/cardsfolder/t/the_masamune.txt` (`AddStaticAbility$ Masarmonicon` with `Mode$ Panharmonicon | ValidCard$ Card.Self,Emblem.YouOwn | ValidZone$ Battlefield,Command | ValidCause$ Creature | Origin$ Battlefield | Destination$ Graveyard`), `s/stuck_in_summoners_sanctum.txt` (`S:Mode$ CantBeActivated`).
+  - *XMage:* `TheMasamune.java` + `TheMasamuneTest.java::test_OneOrMoreCreaturesDie_TriggersAdditionalTime`, `TeysaKarlovTest.java` (`testTriggers`, `test_OneOrMoreCreaturesDie_TriggersAdditionalTime`, `test_DiesAtSameTimeAsOtherCreatures_TriggersAdditionalTime`).
+- **CR rule:** CR 603.2d (additional trigger occurrences scoped to cause & source, including command-zone emblems, excluding delayed triggers), CR 603.10a (look-back when equipped creature dies simultaneously with another creature), CR 613.1f (granted static in Layer 6 can be lost by later ability-loss), CR 602.5 / 605.3 (prohibiting all activated abilities blocks mana abilities too), CR 509.1c (static must-be-blocked requirement).
+- **Single owner:** `AdditionalTriggers` & `Restriction` in `managym/state/src/card.rs`; `triggers.rs` (`additional_trigger_times`, `snapshot_lookback_sources`); `effects.rs` (`activations_prohibited`); `block_requirements.rs` (`block_requirements`).
+- **Managym choice:**
+  - Extend `AdditionalTriggers` with `#[serde(default, skip_serializing_if = "Option::is_none")] pub on: Option<AdditionalTriggerEvent>` (with `AdditionalTriggerEvent::CreatureDies`) and `#[serde(default, skip_serializing_if = "Not::not")] pub include_own_emblems: bool`. Keep existing serde shortcut when both are default so pinned pilots stay untouched!
+  - On `TriggerSourceSnapshot`, store `additional_triggers: Option<AdditionalTriggerCounts>` (`{ any: usize, on_creature_dies: usize }`, Copy, zero heap alloc) populated for both `TriggerLocation::Battlefield` and `TriggerLocation::Command` in `snapshot_lookback_sources`, and match `is_creature_dying_event(event)` (both `CardMoved(Battlefield->Graveyard)` of a creature LKI and `DeathBatch` containing a creature LKI — covers both `Dies` and `LeavesTheBattlefield` caused by a creature dying, never `PermanentSacrificed` or delayed triggers).
+  - Add `Restriction::CantActivateAbilities` (wired into `Game::activations_prohibited` AND `mana/profile.rs` so the mana solver sees mana-rock lockout!) and `Restriction::MustBeBlocked` (wired into `block_requirements.rs` alongside `Modification::MustBeBlocked`).
+- **Rust test scenarios:**
+  1. Masamune equipped to a creature with a dies trigger (or Sephiroth): another creature dies -> triggers twice; non-death trigger (e.g., attack trigger on same creature) triggers only once!
+  2. Masamune + "Whenever one or more creatures die" batch trigger when 2 creatures die simultaneously -> triggers twice, not thrice (`TheMasamuneTest::test_OneOrMoreCreaturesDie_TriggersAdditionalTime`).
+  3. Masamune + Sephiroth emblem (`emblem.sephiroth`): a creature dies -> emblem triggers twice (opponent loses 2, you gain 2); equipped creature itself dies in a board wipe alongside another creature -> BOTH creature's dies trigger AND emblem's dies trigger fire twice via look-back (`TeysaKarlovTest::test_DiesAtSameTimeAsOtherCreatures_TriggersAdditionalTime`).
+  4. Masamune attacking bearer has first strike and must be blocked by at least one able blocker; when not attacking (blocking), does not have first strike.
+  5. Stuck in Summoner's Sanctum: flash timing; enchants artifact OR creature; taps on entry; prevents untap; prohibits BOTH nonmana activated abilities AND mana abilities (e.g., mana dork / Sol Ring / Starting Town if animated / Treasure)!
+
+### 7. Player Protection from Opponents
+- **Cards unlocked:** Absolute Virtue.
+- **Engine precedents & tests:**
+  - *Phase:* `crates/engine/src/game/replacement.rs` (`ProtectionPlayerScope`, `apply_protection_replacement` L5007).
+  - *Forge:* `forge-gui/res/cardsfolder/a/absolute_virtue.txt` (`AddKeyword$ Protection:Player.Opponent:each of your opponents`).
+  - *XMage:* `AbsoluteVirtue.java` (`ProtectionFromEachOpponentAbility`), `TrueNameNemesis.java`.
+- **CR rule:** CR 702.16k (protection from a player prevents damage from, prevents targeting by, and prevents enchanting by anything controlled by that player — or owned by that player if it has no controller; does not stop untargeted life loss or your own spells/abilities; damage prevention still yields to CR 615.12 "damage can't be prevented").
+- **Single owner:** `Modification::ProtectionFromOpponents` in `managym/state/src/effect.rs` + unified `Game::player_protected_from(player, source_controller: Option<PlayerId>)` in `managym/src/flow/effects.rs`, called by `damage.rs`, `resolution.rs` (targeting), `sba.rs` (unattaching opponent Curses), and `proposed_event.rs` (Aura entry onto player).
+- **Managym choice:** Keep `Modification::ProtectionFromEverything` unchanged for pinned pilots, add `Modification::ProtectionFromOpponents`, route `Absolute Virtue` through existing `StaticAbility::ControllerHas`, and unify every player-protection consumer through `player_protected_from`.
+- **Rust test scenarios:**
+  1. Opponent's Lightning Bolt / targeted ability cannot target Absolute Virtue's controller; controller's own Lightning Bolt CAN still target themselves.
+  2. Opponent's combat damage and untargeted damage ("deals 2 damage to each player") to controller is prevented; controller's own damage to self is NOT prevented; "damage can't be prevented" lets opponent's untargeted/combat damage through (CR 615.12).
+  3. Opponent's Curse Aura cannot target/enchant controller, and an already-attached opponent Curse falls off to graveyard on SBA when Absolute Virtue enters; controller's own Aura on self stays attached.
+  4. Untargeted life loss ("each opponent loses 2 life") still reduces controller's life.
+
+### 8. Counter-Bound Continuous Duration, Land-Type Stripping, and Mana-Type-Filtered Triggered Mana Abilities
+- **Cards unlocked:** Ultima, Origin of Oblivion.
+- **Engine precedents & tests:**
+  - *Phase:* No direct Ultima card precedent; uses standard Layer 4 land-type stripping and mana-trigger filtering.
+  - *Forge:* `forge-gui/res/cardsfolder/u/ultima_origin_of_oblivion.txt` (`DB$ Effect | ForgetCounter$ BLIGHT | RemoveLandTypes$ True | RemoveAllAbilities$ True | AddAbility$ ColorlessMana`; `T:Mode$ TapsForMana | ValidCard$ Land | Activator$ You | Produced$ C`).
+  - *XMage:* `UltimaOriginOfOblivion.java` (`UltimaOriginOfOblivionEffect` discards permanently once `!containsKey(BLIGHT)`, removes basic + nonbasic land types in Layer 4, removes abilities + adds `{T}: Add {C}` in Layer 6; `UltimaOriginOfOblivionTriggeredManaAbility` checks `mEvent.getMana().getColorless() > 0`).
+- **CR rule:** CR 611.2a–b (continuous effect from resolving trigger outlives Ultima and permanently ends once the land has no blight counters), CR 305.7 & 205.3i (loses all land types — basic AND nonbasic like Town/Cave/Desert — while keeping Land card type and non-land subtypes like Creature/Forest-dryad subtypes), CR 106.12a ("taps a land for `{C}`" triggers once per resolution that produced >=1 `{C}`, regardless of how many `{C}` it produced).
+- **Single owner:** `CounterKind::Blight` in `permanent.rs`, `EffectDuration::WhileAffectedHasCounter(CounterKind)` & `Modification::LoseLandTypes` in `effect.rs` (`layers.rs` Layer 4 + `effects.rs` counter-removal expiry), and `TriggeredManaAbility.produced: Option<Color>` in `card.rs` (`flow/mana.rs` planner + production!).
+- **Managym choice:**
+  - `EffectDuration::WhileAffectedHasCounter(kind)` is checked immediately upon creation (if placing the counter was prevented, effect ends immediately!) and reaped in `effects.rs` whenever a counter of `kind` is removed leaving 0 on the affected object (permanent expiry per CR 611.2b, matching XMage `discard()` and Forge `ForgetCounter`).
+  - `Modification::LoseLandTypes` removes every subtype with `subtype_category(s) == Some(SubtypeCategory::Land)` in Layer 4; Ultima's attack trigger creates three same-timestamp records (`LoseLandTypes`, `LoseAllAbilities`, `GrantActivated({T}: Add {C})`) with `EffectDuration::WhileAffectedHasCounter(CounterKind::Blight)`.
+  - `TriggeredManaAbility` adds `#[serde(default, skip_serializing_if = "Option::is_none")] pub produced: Option<Color>`. Both `production_bonuses` (runtime) AND `tap_bonuses` / mana planner in `flow/mana.rs` check `produced.is_none_or(|color| output.color_amount(color) > 0)` so dual-mode lands (Starting Town!) add extra `{C}` ONLY on their `{C}` mode, never on their colored mode.
+- **Rust test scenarios:**
+  1. Ultima attacks -> puts blight counter on a Forest / Town / utility land -> land loses all land types (no longer Forest/Town) and all printed abilities, gains `{T}: Add {C}`.
+  2. Ultima leaves the battlefield -> blighted land stays blighted (CR 611.2a); removing the blight counter immediately restores land types & printed abilities (and putting another blight counter later without a new Ultima trigger does NOT re-enable the ended effect, CR 611.2b).
+  3. Tapping a blighted land or Starting Town's `{C}` mode with Ultima produces `{C}{C}` (and mana solver plans with `{C}{C}` available); tapping a Forest for `{G}` or Starting Town's `{W}` mode produces NO extra `{C}`; tapping a `{C}{C}` land triggers once (+1 `{C}`, total `{C}{C}{C}`).
+
+### 9. Coin-Flip Replacement
+- **Cards unlocked:** Edgar, King of Figaro.
+- **Engine precedents & tests:**
+  - *Phase:* `crates/engine/src/game/replacement.rs` (`coin_flip_matcher`/`coin_flip_applier` L5852).
+  - *Forge:* `forge-gui/res/cardsfolder/e/edgar_king_of_figaro.txt` (`S:Mode$ FlipCoinMod | CheckSVar$ Count$YouFlipThisTurn | SVarCompare$ EQ0 | Result$ True`).
+  - *XMage:* `EdgarKingOfFigaro.java` (`EdgarKingOfFigaroWatcher` tracks `COIN_FLIPPED` per turn even before Edgar enters!) + `EdgarKingOfFigaroTest.java` (`testTraprunnerThenSwindler`, `testSwindlerThenTraprunner`, `testTwoHeadedGiant`).
+- **CR rule:** CR 705.1–2, CR 614.1a (replacement effect forces heads/win on first coin-flip batch of the turn; counts flips that occurred earlier in the turn before Edgar entered).
+- **Single owner:** `PlayerTurnHistory.flipped_coin: bool` in `managym/src/flow/turn.rs` (append-only column in v11/Scene/text/schema/pyi); `StaticAbility::FirstCoinFlipWins` in `card.rs`; enforced in `Game::flip_coin` (and multi-coin helper `flip_coins`) in `resolution.rs`.
+- **Managym choice:** `Game::flip_coin` checks `!self.state.turn.history[player.0].flipped_coin && self.has_functioning_static(Some(player), |_, a| matches!(a, StaticAbility::FirstCoinFlipWins))` -> deterministically returns `true` (without advancing RNG) and sets `flipped_coin = true` on every flip. Always marks `flipped_coin = true` even when Edgar isn't on the battlefield yet, so playing Edgar after an earlier flip that turn does not grant a free win!
+- **Rust test scenarios:**
+  1. Edgar on board: first flip of the turn deterministically wins (across multiple seeds); second flip of the same turn uses normal RNG; next turn's first flip deterministically wins again (`EdgarKingOfFigaroTest`).
+  2. Flipping a coin BEFORE casting Edgar in the same turn consumes the turn's first flip -> next flip after Edgar enters is normal RNG.
+  3. Edgar loses all abilities -> first flip of turn uses normal RNG.
+  4. Edgar ETB draws cards equal to artifacts controlled (including 0 when none).
+
+### Non-Trivial External Scenarios for Composing Cards (33 Cards)
+- **Aettir and Priwen** (`XMage AettirAndPriwenTest`): base P/T updates live in Layer 7b as controller's life total drops from 20 -> 17 -> 14 and persists across turns; Layer 7c pumps/counters apply on top of base P/T.
+- **Buster Sword**: combat damage `D` draws first, then offers hand spells with `MV <= D` free (`X = 0` for X-spells, CR 107.3b); declining leaves spell in hand; Buster Sword unattached/destroyed before trigger resolves still uses captured `TriggeringAmount`.
+- **Cloud, Planet's Champion**: Equip `{2}` is offered and costs `{0}` when targeting Cloud (even with 0 mana available!), still costs `{2}` when targeting another creature; own-turn-only double strike & indestructible drop on opponent's turn or when unequipped; Dark Knight's Greatsword (`Equip—Pay 3 life`) still pays 3 life when targeting Cloud.
+- **Beatrix, Loyal General**: targeting one creature you control, then sequentially choosing 0, 1, or many Equipment to attach; already-attached Equipment preserves timestamp (CR 701.3b); declines cleanly without attaching.
+- **Summoner's Grimoire**: Job select Hero + granted attack trigger putting non-enchantment creature onto battlefield untapped/non-attacking vs enchantment creature onto battlefield tapped and attacking (with defender choice); declining leaves card in hand.
+- **Ninja's Blades**: granted combat-damage-to-player trigger draws, discards, and makes the *damaged* player (`TriggeringPlayer`) lose life equal to discarded card's mana value (including LKI if discard is exiled by Rest in Peace, and 0 if hand was empty).
+- **Astrologian's Planisphere**: granted `AnyOf(casts noncreature, 3rd draw)` trigger tracks draw ordinal per player and puts +1/+1 counter on the *equipped creature* (not Planisphere).
+- **The Earth Crystal**: `effects_only: false` doubles +1/+1 counters from both effects and costs; activated ability announces 2-counter distribution among 1 target (2 -> doubled to 4) or 2 targets (1 each -> doubled to 2 each) per CR 601.2d.
+- **Magitek Armor & Adventurer's Airship**: full crew contribution choices, including excess crew (tapping creatures beyond minimum power).
+- **Paladin's Arms / Dragoon's Lance / Machinist's Arsenal / White Mage's Staff / Sage's Nouliths / Thief's Knife / Black Mage's Rod / Red Mage's Rapier / Samurai's Katana / Dark Knight's Greatsword**: verify granted subtypes, ward, triggered abilities, and Layer-7c bonuses unbind immediately when Equipment moves or falls off; Dark Knight's Greatsword once-each-turn equip limit is per-object.
+
+---
+
+## Implementation Slices (Riskiest Primitive First)
+
+### Slice 1 — Multi-Spec Token Replacement & Job Select + Composing Job Select Equipment (17 cards)
+- **Primitives & unifications:**
+  - `ProposedEvent::CreateTokens` unified to `SmallVec<[(TokenSource, i32); 1]>` in `managym/src/flow/proposed_event.rs`.
+  - `ReplacementEffect::AddTokens { token: String, count: i32 }` in `managym/state/src/card.rs`, `functioning_abilities.rs`, `proposed_event.rs`, `record_vocabulary.rs`, `observability.rs`.
+  - Add `token.frog` in `managym/cards/src/tokens.rs`.
+  - Shared `job_select()` helper in `managym/cards/src/fin.rs` using `CreateToken("token.hero", 1)` + `SelectCards(CanEquip { equipment: This, hosts: CreatedThisWay }, min: 1, max: 1, [Attach(Selected)])`.
+  - Mark all 4 `job-select` rulings `tested` in `managym/tests/fixtures/mechanic_rulings.jsonl`.
+- **Cards (17):** Quina, Qu Gourmet + all 16 Job Select Equipment (Monk's Fist, Warrior's Sword, Bard's Bow, Dragoon's Lance, Paladin's Arms, Machinist's Arsenal, Samurai's Katana, White Mage's Staff, Sage's Nouliths, Thief's Knife, Black Mage's Rod, Red Mage's Rapier, Dark Knight's Greatsword, Astrologian's Planisphere, Ninja's Blades, Summoner's Grimoire).
+- **Test roots & filters:**
+  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test fin --test catalog --test observability`
+  - `CARGO_BUILD_JOBS=2 cargo test --test rules_tests mechanic_rulings`
+
+### Slice 2 — Damage Redirection, Persistent Marked Damage, and Duration-Bounded Damage Doubling (2 cards)
+- **Primitives:**
+  - `DamageTransform::RedirectToSource`, `StaticAbility::KeepMarkedDamage` in `card.rs`; wired in `proposed_event.rs`, `damage.rs`, `functioning_abilities.rs`.
+  - `Modification::DoubleDamageReceived` in `effect.rs` + `ObjectSelector::TriggeringPlayer` in `ability.rs`; wired in `resolution.rs`, `proposed_event.rs`, `effects.rs`, `agent/`, `scene/`, `text_observation.py`.
+- **Cards (2):** Ancient Adamantoise, Lightning, Army of One.
+- **Test roots & filters:**
+  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test fin --test observability`
+  - `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib damage`
+
+### Slice 3 — Control-Change Triggers, `Effect::Unattach`, `Effect::Attach` Unification, and Departed-Host LKI (5 cards)
+- **Primitives & unifications:**
+  - `GameEvent::ControlChanged { object, permanent, from, to }` from `commit_control_change` in `zones.rs`; `TriggerCondition::ControlChanged` & `TriggerSubject::Remembered` in `ability.rs` / `triggers.rs`.
+  - `Effect::Unattach { what }` + `Condition::AttachedTo { attachment, host }` in `ability.rs` / `resolution.rs`.
+  - Unify `Effect::Attach` `attachment.is_this()` to set `frame.moved` when `attach_permanent_to` succeeds.
+  - `ObjectLki.attachments: Box<[ObjectId]>` in `game_object.rs` / `zones.rs` + `ObjectSelector::AttachedTo` LKI fallback in `resolution.rs`.
+- **Cards (5):** Stolen Uniform, Zidane, Tantalus Thief, Unexpected Request, Magitek Scythe, Zack Fair.
+- **Test roots & filters:**
+  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test fin --test observability`
+  - `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib triggers`
+
+### Slice 4 — Replacement Suite: Mill, Life-Gain Multiplier, Linked Death-Exile + Exile Targeting, Enters Untapped, Turn Ordinal (5 cards)
+- **Primitives & unifications:**
+  - `ProposedEvent::Mill` + `ReplacementEffect::ModifyMill { who, multiplier, additional }` in `proposed_event.rs` / `resolution.rs` / `card.rs`.
+  - Unify `ReplacementEffect::ModifyLifeGain` with `multiplier: i32` (default 1).
+  - Extend `ReplacementEffect::ExileIfWouldDie` with `linked: bool` + `gain_life: i32`; add `Target::ExiledCard(ObjectId)` in `game_object.rs` + `TargetSpec.exiled_with_source: bool` across `targeting.rs`, `resolution.rs`, `interchangeable.rs`, `continuation.rs`, `presentation_lines.rs`.
+  - Add `ReplacementEffect::EntersUntapped` + `StaticAbility::EntersUntapped` in `card.rs` / `proposed_event.rs`; add `token.all_colors_elemental` in `tokens.rs`.
+  - Add `PlayerQuantity::TurnsTaken` in `ability.rs` / `resolution.rs` reading `TurnState::own_turn_round`.
+- **Cards (5):** The Water Crystal, The Wind Crystal, The Darkness Crystal, The Wandering Minstrel, Starting Town.
+- **Test roots & filters:**
+  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test fin --test observability`
+  - `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib proposed_event`
+
+### Slice 5 — Event-Scoped & Emblem Trigger Doubling, Unified Restrictions, Player Protection, Counter-Bound Land Blight, and Coin-Flip Replacement (5 cards)
+- **Primitives & unifications:**
+  - `AdditionalTriggers` gains `on: Option<AdditionalTriggerEvent>` (`CreatureDies`) and `include_own_emblems: bool`; `TriggerSourceSnapshot` carries `AdditionalTriggerCounts` across battlefield and command-zone look-back snapshots.
+  - Unify `activations_prohibited` and `block_requirements` to read `Restriction::CantActivateAbilities` (also in `mana/profile.rs`) and `Restriction::MustBeBlocked`.
+  - Unify player protection behind `Game::player_protected_from` adding `Modification::ProtectionFromOpponents`.
+  - Add `CounterKind::Blight`, `EffectDuration::WhileAffectedHasCounter(CounterKind)`, `Modification::LoseLandTypes`, and `TriggeredManaAbility.produced: Option<Color>` (in both runtime `production_bonuses` and mana planner `tap_bonuses`).
+  - Add `PlayerTurnHistory.flipped_coin: bool` + `StaticAbility::FirstCoinFlipWins` (append-only v11/Scene/text/schema/pyi).
+- **Cards (5):** The Masamune, Stuck in Summoner's Sanctum, Absolute Virtue, Ultima, Origin of Oblivion, Edgar, King of Figaro.
+- **Test roots & filters:**
+  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test fin --test observability`
+  - `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib layers`
+
+### Slice 6 — Remaining Composing Cards, Fixtures, Printings & Card-Batch Handoff Checks (17 cards)
+- **Cards (17):** Magitek Armor, Adventurer's Airship, Phantom Train, Tonberry, Item Shopkeep, Evil Reawakened, Diamond Weapon, The Earth Crystal, Lion Heart, Coral Sword, Ultima Weapon, Sleep Magic, Aettir and Priwen, Excalibur II, Buster Sword, Cloud, Planet's Champion, Beatrix, Loyal General.
+- **Catalog, fixtures & receipts:**
+  - Append Scryfall entries for all 51 cards to `managym/tests/fixtures/scryfall_cards.json` (text append, never JSON re-dump).
+  - Update `managym/cards/src/reprints.tsv` / `boosters.tsv` if needed, remove all 51 planning rows from `.lf/wave/coverage/review.jsonl`.
+  - Rebuild & atomically install the Python native extension (`managym/AGENTS.md#rust-commands-and-bindings`).
+  - Refresh Academy fixtures (`uv run --extra dev python scripts/refresh_academy_fixtures.py`) and conformance receipts (`./scripts/record-conformance`), update `protocol/experience-v1.schema.json`, `managym/__init__.pyi`, `tests/public_api.json` (`scripts/public_api.py record` for additive `PlayerTurnHistory.flipped_coin`).
+- **Final Slice Handoff Checks (`docs/development.md#card-batch-handoff-checks`):**
+  - `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test conformance_tests)`
+  - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog scryfall::)`
+  - `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test rules_tests mechanic_rulings -- --nocapture)` (verify `fin / job-select`: `4 / 4 / 0 / 0 / 0`)
+  - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib state_edit)`
+  - `(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 -p managym-engine -p managym-cards --lib --test observability -E 'test(record_vocabulary) | test(effect_execution) | test(observability::every_effect_variant_reaches_the_learning_tokens)')`
+  - `uv run --no-project python scripts/card_tests.py`
+  - `uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q`
+  - `uv run --extra dev pytest tests/model/test_input_scales.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py tests/env/test_named_observation_layout.py tests/test_public_api_contract.py -q`
+  - `uv run python scripts/public_api.py check`
+  - `uv run python scripts/cards/coverage.py report --set fin` (confirm 0 missing in `attachments`/`replacements` and 0 `admitted_untested` for FIN 4)
+
+---
+
+## Stress Shapes (for `card-perf`)
+
+Add `managym/examples/bench_states/fin_equipment.rs` measuring sizes 4 / 8 / 16:
+
+| Shape | Cards | Step | Growth axis |
+|---|---|---|---|
+| `beatrix-equipment-attach` | Beatrix, Loyal General + `N` Equipment + `N` creatures | Beginning of Combat | Sequential `SelectCards` + `CanEquip` without exponential subset expansion |
+| `quina-doubled-tokens` | Quina, Qu Gourmet + Anointed Procession + `N` Job Select entries | Main (ETB resolution) | Replacement ordering + `SmallVec` multi-token batch + Job select attachment choice |
+| `masamune-emblem-deaths` | Equipped creature with The Masamune + `N` Sephiroth emblems + `N` dying creatures | Main (simultaneous wipe) | Look-back `AdditionalTriggerCounts` scan across battlefield + command-zone emblems |
+| `adamantoise-damage-redirect` | Ancient Adamantoise + `N` attackers + `N` friendly permanents | Combat Damage | Damage redirection replacement pipeline + re-evaluation per damage event |
+| `ultima-blight-lands` | Ultima, Origin of Oblivion + `N` Starting Towns & blighted lands | Main (mana planning) / Combat | `TriggeredManaAbility.produced` mana solver + `WhileAffectedHasCounter` layer evaluation |
+| `zack-fair-equipment-lki` | Zack Fair equipped with `N` Equipment + `N` friendly creatures | Main (activation resolution) | `ObjectLki.attachments` capture & `CanEquip` LKI selection |
+| `cloud-equip-discount` | Cloud, Planet's Champion + `N` Equipment + `N` other creatures | Main (priority offers) | Target-dependent Equip cost reduction (`CostTarget::This`) offer scan |
+| `magitek-crew-choices` | Magitek Armor + `N` varied-power creatures | Main (crew payment) | Sequential excess-crew payment choices without subset blowup |
+| `darkness-crystal-exile` | The Darkness Crystal + `N` exiled opponent creatures | Main (activation targeting) | `Target::ExiledCard` + `exiled_with_source` candidate scan |
+| `machinist-arsenal-artifacts` | Machinist's Arsenal equipped to Hero + `N` artifacts | Main / Combat | Dynamic Layer-7c P/T recomputation & layer cache invalidation |
