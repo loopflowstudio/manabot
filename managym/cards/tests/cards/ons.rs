@@ -192,3 +192,9 @@ fn gratuitous_violence_doubles_combat_damage_to_a_player() {
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.assert_life(1, 16);
 }
+
+/// Glory Seeker is a vanilla 2/2.
+#[test]
+fn glory_seeker_is_a_vanilla_two_two() {
+    crate::printed_creature_combat("Glory Seeker", 2, 2, &[]);
+}

@@ -353,3 +353,29 @@ fn demolition_field_destroys_nonbasic_and_lets_both_players_search_untapped_basi
     assert!(!tapped(&s, their_perm));
     assert!(!tapped(&s, our_perm));
 }
+
+/// Giant Cindermaw is a 4/3 trampler, and while it is on the battlefield no
+/// player gains life: a lifelinker's damage gains nothing, and gaining resumes
+/// once it leaves.
+#[test]
+fn giant_cindermaw_stops_life_gain_while_on_the_battlefield() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card},
+        play::{attack_with, enter_and_settle},
+    };
+    crate::printed_creature_combat("Giant Cindermaw", 4, 3, &[Keyword::Trample]);
+    for (maw_leaves, life) in [(false, 20), (true, 21)] {
+        let mut s = five_color_setup(&["Giant Cindermaw", "Healer's Hawk"]);
+        let maw = enter_and_settle(&mut s, "Giant Cindermaw");
+        let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+        clear_summoning_sickness(&mut s, hawk);
+        if maw_leaves {
+            move_card(&mut s, maw, ZoneType::Graveyard);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, hawk);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(1, 19);
+        s.assert_life(0, life);
+    }
+}

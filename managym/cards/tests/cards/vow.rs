@@ -14485,3 +14485,57 @@ fn copy_of_disturbed_aura_is_a_double_faced_token() {
     assert!(token.is_transformed());
     assert_eq!(token.mana_value_with_x(0), 2);
 }
+
+#[test]
+fn falkenrath_celebrants_creates_two_blood_tokens_and_has_menace() {
+    let mut s = five_color_setup(&["Falkenrath Celebrants"]);
+    play::enter_and_settle(&mut s, "Falkenrath Celebrants");
+    let celebrants = s.battlefield_permanents_named(0, "Falkenrath Celebrants")[0];
+    assert_eq!(s.battlefield_permanents_named(0, "Blood Token").len(), 2);
+    assert!(keywords(&s, celebrants).has(Keyword::Menace));
+}
+
+#[test]
+fn bloody_betrayal_steals_untaps_and_hastes_the_creature_and_makes_blood() {
+    let mut s = five_color_setup(&["Bloody Betrayal", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    s.set_player_mana_pool(0, "RRR");
+    let spell = force_new_card_in_hand(&mut s, 0, "Bloody Betrayal");
+    cast_card(&mut s, spell);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Blood Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), vec![ogre]);
+    assert!(!inspect::tapped(&s, ogre));
+    assert!(keywords(&s, ogre).has(Keyword::Haste));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre"), vec![ogre]);
+}
+
+#[test]
+fn undying_malice_returns_the_owners_card_tapped_with_a_counter_once() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, counters_of, permanent_of, tapped},
+        play::{cast, settle, stack_departures},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_setup(&["Undying Malice", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Undying Malice");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    settle(&mut s);
+    let returned = permanent_of(&s, card).unwrap();
+    assert!(tapped(&s, returned));
+    assert_eq!(counters_of(&s, returned, CounterKind::PlusOnePlusOne), 1);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+}

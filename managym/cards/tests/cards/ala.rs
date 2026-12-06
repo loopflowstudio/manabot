@@ -37,3 +37,19 @@ fn foundations_5d_death_baron() {
     assert_eq!(s.game().characteristics(zombie).pt(), (2, 2));
     assert!(!keywords(&s, zombie).has(Keyword::Deathtouch));
 }
+
+/// Dragon Fodder creates two 1/1 red Goblin creature tokens.
+#[test]
+fn dragon_fodder_creates_two_goblin_tokens() {
+    use crate::support::{game::five_color_setup, play::play_and_settle};
+    let mut s = five_color_setup(&["Dragon Fodder"]);
+    play_and_settle(&mut s, "Dragon Fodder");
+    crate::assert_creature_tokens(
+        &s,
+        "Goblin",
+        2,
+        (1, 1),
+        &[managym::state::mana::Color::Red],
+        &[],
+    );
+}
