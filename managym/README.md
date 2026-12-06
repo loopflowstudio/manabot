@@ -759,7 +759,8 @@ use half the cap.
   a trigger that needs a loyalty activation or a planeswalker death.
   Turn-dependent follow-ups pass on unrelated support spells so play
   reaches the next step or turn sooner. The selector can send a creature with
-  a wanted tap trigger into combat so attacking taps it.
+  a wanted tap trigger into combat so attacking taps it. Draw, scry, surveil,
+  and search triggers can stage a spell for the player who must perform the action.
 - **Graveyard.** The card can activate abilities, trigger from the graveyard
   (such as playing a land for graveyard landfall), or take a legal cast route
   such as Disturb or Flashback, including routes to a transformed back face.

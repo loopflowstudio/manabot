@@ -31,8 +31,9 @@ use crate::{
     state::{
         ability::{
             Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DayNight, Effect,
-            EffectValue, HistoryTurn, ObjectProperty, ObjectSelector, PaymentCost, PlayerQuantity,
-            PlayerSelector, TriggerCondition, TriggerProgram, TriggerSubject, TurnCount,
+            EffectValue, HistoryTurn, KeywordAction, ObjectProperty, ObjectSelector, PaymentCost,
+            PlayerQuantity, PlayerSelector, TriggerCondition, TriggerProgram, TriggerSubject,
+            TurnCount,
         },
         card::{
             AbilityRating, ActivationZone, CardDefId, CardType, EntryChoiceKind, InsetSpell,
@@ -229,15 +230,25 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         _ => unreachable!("coverage start origin"),
     }
     hand.extend(support(&SUPPORT_SPELLS));
+    let mut opponent_hand = support(
+        &[
+            OPPONENT_INTERACTION.as_slice(),
+            &["Savannah Lions", "Typhoid Rats"],
+        ]
+        .concat(),
+    );
     let mut post_counters = Vec::new();
     let mut planeswalkers = [None, None];
     if let Some((_, wanted)) = followup {
         for need in wanted.values().flat_map(|needs| *needs) {
-            let name = match need {
-                Need::Cast(prop) => prop.name(),
-                Need::CastChosenColor(who) if !who.is_opponent() => FRIENDLY_TARGET_SPELL,
+            let (who, name) = match need {
+                Need::Cast(prop) => (Actor::You, prop.name()),
+                Need::LibraryEvent { who, event } => (*who, event.spell()),
+                Need::CastChosenColor(who) if !who.is_opponent() => {
+                    (Actor::You, FRIENDLY_TARGET_SPELL)
+                }
                 Need::LandEntry(predicate) if **predicate == CardPredicate::subtype("Gate") => {
-                    GATE_LAND
+                    (Actor::You, GATE_LAND)
                 }
                 Need::Planeswalker { who, use_walker } => {
                     let seat = usize::from(who.is_opponent());
@@ -261,8 +272,10 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
                 }
                 _ => continue,
             };
-            if !hand.contains(&name) {
-                hand.extend(support(&[name]));
+            for (seat, hand) in [&mut hand, &mut opponent_hand].into_iter().enumerate() {
+                if who.includes(PlayerId(0), PlayerId(seat)) && !hand.contains(&name) {
+                    hand.extend(support(&[name]));
+                }
             }
         }
     }
@@ -407,13 +420,7 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         &mut edits,
         1,
         "opponent",
-        &support(
-            &[
-                OPPONENT_INTERACTION.as_slice(),
-                &["Savannah Lions", "Typhoid Rats"],
-            ]
-            .concat(),
-        ),
+        &opponent_hand,
         &support(&opponent_board),
         &support(&["Savannah Lions", "Divination", "Unsummon"]),
     );
@@ -523,7 +530,6 @@ fn fodder_event(condition: &TriggerCondition) -> bool {
             | TriggerCondition::LeavesTheBattlefield { .. }
             | TriggerCondition::Sacrificed { .. }
             | TriggerCondition::GainsLife { .. }
-            | TriggerCondition::Draws { .. }
             | TriggerCondition::Discards { .. }
             | TriggerCondition::LosesLife { .. }
             | TriggerCondition::PutIntoGraveyard { .. }
@@ -620,6 +626,45 @@ impl CastProp {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum LibraryEvent {
+    Draw(Option<u32>),
+    Scry,
+    Surveil,
+    Search,
+}
+
+impl LibraryEvent {
+    fn for_keyword(action: &KeywordAction) -> Option<Self> {
+        match action {
+            KeywordAction::Scry => Some(Self::Scry),
+            KeywordAction::Surveil => Some(Self::Surveil),
+            KeywordAction::Search => Some(Self::Search),
+            _ => None,
+        }
+    }
+
+    fn spell(self) -> &'static str {
+        match self {
+            Self::Draw(_) => "Quick Study",
+            Self::Scry => "Opt",
+            Self::Surveil => "Consider",
+            Self::Search => LIFEGAIN_SPELL,
+        }
+    }
+
+    fn ready(self, game: &Game, caster: PlayerId) -> bool {
+        if let Self::Draw(Some(nth)) = self {
+            let drawn = game.state.turn.history[caster.0].cards_drawn;
+            // Quick Study draws two. Wait if this turn's milestone either
+            // needs another draw first or has already passed.
+            (1..=2).contains(&nth.saturating_sub(drawn))
+        } else {
+            true
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum WalkerUse {
     Activate(i32),
     Grant(i32),
@@ -635,6 +680,7 @@ enum Need {
     PrepareWith(CoverageKey),
     NonChangelingTarget,
     Cast(CastProp),
+    LibraryEvent { who: Actor, event: LibraryEvent },
     Raid,
     Combat,
     Train,
@@ -1011,6 +1057,16 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 Need::TappedBlockers,
             );
             match event {
+                TriggerCondition::Draws { who, nth } => needs.push(Need::LibraryEvent {
+                    who: *who,
+                    event: LibraryEvent::Draw(*nth),
+                }),
+                TriggerCondition::Performs { who, any_of } => {
+                    // Any one action in the trigger is enough.
+                    if let Some(event) = any_of.iter().find_map(LibraryEvent::for_keyword) {
+                        needs.push(Need::LibraryEvent { who: *who, event });
+                    }
+                }
                 TriggerCondition::ActivatesLoyaltyAbility {
                     who,
                     min_counters_removed,
@@ -1471,6 +1527,29 @@ fn choose(
             wants_friendly_target && on_board.is_some(),
         ),
     ];
+    let library_cast_rank = |caster, object: ObjectId| {
+        followup?;
+        wanted
+            .iter()
+            .filter(|(key, _)| unresolved(key))
+            .flat_map(|(key, needs)| needs.iter().map(move |need| (key, need)))
+            .filter_map(|(key, need)| match *need {
+                Need::LibraryEvent { who, event }
+                    if who.includes(PlayerId(0), caster)
+                        && game.state[object].name == event.spell() =>
+                {
+                    let source_ready = on_board
+                        .is_some_and(|(_, object)| game.state[object].definition_id == key.0);
+                    Some(if source_ready && event.ready(game, caster) {
+                        5
+                    } else {
+                        -1
+                    })
+                }
+                _ => None,
+            })
+            .max()
+    };
     let score = |action: &Action| {
         if (waiting_for_stack || waiting_for_night) && matches!(action, Action::PassPriority { .. })
         {
@@ -1516,6 +1595,11 @@ fn choose(
             && game.coverage_offer_matches(action, granted_mana)
         {
             return 8;
+        }
+        if let Action::CastSpell { player, object, .. } = *action {
+            if let Some(rank) = library_cast_rank(player, object) {
+                return rank;
+            }
         }
         match *action {
             Action::ChooseMode { mode, .. } if spending_loyalty => {
@@ -2288,6 +2372,23 @@ mod tests {
             ("Drake Hatcher", false, Triggered, 1, Battlefield),
             ("Gran-Gran", false, Triggered, 0, Battlefield),
             ("Midnight Reaper", false, Triggered, 0, Battlefield),
+            ("Homunculus Horde", false, Triggered, 0, Battlefield),
+            ("Mischievous Mystic", false, Triggered, 0, Battlefield),
+            (
+                "The Unagi of Kyoshi Island",
+                false,
+                Triggered,
+                0,
+                Battlefield,
+            ),
+            (
+                "Proft, Consulting Detective",
+                false,
+                Triggered,
+                0,
+                Battlefield,
+            ),
+            ("Wan Shi Tong, Librarian", false, Triggered, 1, Battlefield),
             ("Koma, World-Eater", false, Static, 1, Hand),
             ("Gorehorn Raider", false, Triggered, 0, Hand),
             ("Edgar's Awakening", false, Triggered, 0, Hand),
