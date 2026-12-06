@@ -3967,3 +3967,30 @@ fn repartee_triggers_only_when_spell_targets_a_creature() {
     s.assert_life(1, 20 - 3 - 1);
     let _ = keywords(&s, demo);
 }
+
+#[test]
+fn scolding_administrator_death_puts_its_counters_on_a_chosen_creature() {
+    use crate::support::{game::move_from_library, inspect::counters_of, play::spend_colorless};
+    use managym::state::permanent::CounterKind;
+
+    let mut s =
+        response_priority_setup(&["Scolding Administrator", "Hero's Downfall", "Gray Ogre"]);
+    let adm = s.force_permanent_on_battlefield(0, "Scolding Administrator");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[adm]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::PlusOnePlusOne, 2);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    let downfall = move_from_library(&mut s, 1, "Hero's Downfall", ZoneType::Hand);
+    cast_card(&mut s, downfall);
+    assert!(s.choose_target(Target::Permanent(adm)));
+    spend_colorless(&mut s);
+    // Resolve Downfall; the death trigger then asks for its up-to-one target.
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+}
