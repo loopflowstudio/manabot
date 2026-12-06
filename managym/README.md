@@ -381,11 +381,12 @@ in one event batch. `ForEachTarget` instead runs a separate child program per
 slot, retaining its position across choices. Leaves from the Vine's simultaneous
 counter placement uses the former.
 A clause with `TargetRequirement.division` assigns its total among the chosen
-targets before moving to the next clause or paying costs, and reads each legal
-slot's share through `EffectValue::TargetDivision`. The stack retains the
-shares in target order. Biogenic Upgrade keeps its printed spell-level
-`division` and reads each slot's `EffectValue::TargetShare`. It places the
-announced counters in one batch, then reads the new counts for doubling.
+targets before moving to the next clause or paying costs (auto-assigning when
+only one legal split remains), and reads each legal slot's share through
+`EffectValue::TargetDivision`. The stack retains the shares in target order.
+Biogenic Upgrade uses that same clause division for its three +1/+1 counters:
+it places the announced shares in one batch, then reads the new counts for
+doubling.
 Graveyard targets
 carry an exact `ObjectId`, so continuations cannot follow a physical card into
 the object it later becomes. Mutate permanents at their event authority;
@@ -476,10 +477,11 @@ engine or rules tests when `state/` or `src/` changes. CI runs the full suite.
 
 New registered real cards also need their Scryfall shell and Oracle text in
 `tests/fixtures/scryfall_cards.json`. The CI suite `conformance_tests`
-checks every registration against that snapshot. For an accepted rules-world
-change, record a new versioned conformance corpus and update the CI/test root
-without rewriting earlier receipts. The
-[conformance fixture index](../conformance/README.md) lists the current corpus.
+checks every registration against that snapshot. For an accepted rules or
+catalog change, inspect any drifted cases first, then re-record the canonical
+conformance receipts in place with `./scripts/record-conformance` (git history
+retains prior receipts; never add suffixed copies or new `-vN` directories).
+See the [conformance fixture index](../conformance/README.md).
 
 For an edit limited to `src/python/bindings.rs`, type-check the top crate from
 `managym/` before rebuilding the extension (set `PYO3_PYTHON=../.venv/bin/python`

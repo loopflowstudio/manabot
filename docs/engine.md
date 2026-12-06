@@ -1525,7 +1525,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     selected players. `EffectValue::TurnHistory` aggregates a `TurnCount`
     (such as cards drawn, life gained, or creatures that died) over the
     selected players in the current or preceding turn. Resolution-frame reads
-    (`X`, `TargetShare`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
+    (`X`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
     `LifeLostThisWay`, `CardsDrawnThisWay`, `StationAmount`, `ManaSpentToCast`,
     `ColorsSpentToCast`, `SpellsCastBeforeTriggering(predicate)`) remain flat
     variants. Morbid checks whether `TurnCount::CreaturesDied` summed over
@@ -1761,13 +1761,17 @@ let clause = Effect::another_target(target, |spec| {
 });
 ```
 
-Use `TargetRequirement.division` to announce a divided amount (CR 601.2d,
-602.2b). Assign at least one to each chosen target before advancing to the
-next clause or paying costs. Copies retain the allocations in slot order.
+Set `TargetRequirement.division` to the amount a player divides among the
+clause's targets (CR 601.2d, 602.2b). Each target receives at least one.
+The engine assigns any forced shares before advancing to the next clause or
+payment. Copies keep the amounts in slot order through retargeting.
 At resolution, `EffectValue::TargetDivision` reads each legal recipient's
-allocation. An illegal target loses its share. Biogenic Upgrade uses the
-spell-level `division` and `TargetShare` for its first instruction, then
-reads each creature's current counter count for doubling.
+share. An illegal target loses its share.
+
+Biogenic Upgrade divides three counters. With two targets, the player assigns
+one or two to the first and the second gets the remainder. With one or three
+targets, the split is forced. After placing the counters, the spell doubles
+the +1/+1 counters on each legal target.
 [Biogenic Upgrade definition](../managym/cards/src/rna.rs)
 
 | Object selector | Legal announced slots it reads |

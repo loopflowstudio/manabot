@@ -769,7 +769,10 @@ class VectorEnv:
         distinct: bool = True,
         *,
         group_sizes: Sequence[int] | None = None,
+        group_weights: Sequence[float] | None = None,
+        same_group_prob: float = 0.0,
     ) -> None: ...
+    def set_group_weights(self, weights: Sequence[float]) -> None: ...
     def current_player_configs(self) -> list[GameSetup]:
         """Current games with resolved open/closed disclosure, never mixed."""
     def current_matchup_indices(self) -> list[tuple[int, int]]: ...

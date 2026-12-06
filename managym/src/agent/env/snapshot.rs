@@ -529,11 +529,25 @@ mod tests {
         let Some(PendingChoice::Pay { payment, .. }) = &mut altered.pending_choice else {
             unreachable!();
         };
-        let Operation::Activation { ability, .. } = &mut payment.operation else {
+        let Operation::Activation {
+            ability,
+            ability_index,
+            ..
+        } = &mut payment.operation
+        else {
             unreachable!();
         };
-        let grantor = ability.granted_by.unwrap().grantor;
-        assert!(ability.acquired.take().is_some());
+        let grant = ability.acquired.take().expect("announced attached grant");
+        let grantor = grant.attachment.unwrap().grantor;
+        let source = game.permanent_object(target).unwrap();
+        assert!(game.activation_catalog_program(
+            source,
+            game.state[source].definition_id,
+            None,
+            *ability_index,
+            Some(grant),
+            &ability.effects,
+        ));
         assert_ne!(altered.state_digest(), snapshot.state_digest());
         let raw = snapshot.to_replay_json().unwrap();
         let rebuilt = GameSnapshot::from_replay_json(&raw).unwrap();
@@ -560,7 +574,7 @@ mod tests {
                 panic!("the paid ability must reach the stack");
             };
             assert_eq!(ability.targets, [Target::Permanent(target)]);
-            assert_eq!(ability.granted_by.unwrap().grantor, grantor);
+            assert_eq!(ability.acquired, Some(grant));
         }
         assert_eq!(
             restored.state_digest().unwrap(),

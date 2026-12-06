@@ -77,7 +77,7 @@ impl Damage {
     fn add(&mut self, amount: &EffectValue, repeat: i32) {
         match amount {
             EffectValue::Fixed(n) => self.fixed += n * repeat,
-            EffectValue::X | EffectValue::TargetShare => self.x += repeat,
+            EffectValue::X | EffectValue::TargetDivision => self.x += repeat,
             EffectValue::Arithmetic {
                 op: ArithmeticOp::Add,
                 left,

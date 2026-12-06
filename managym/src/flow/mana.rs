@@ -3908,7 +3908,8 @@ impl Game {
         }
         if ability.has_grantor_cost() {
             model.reserve(SourceReservation::owed(
-                self.state.permanent_of(ability.granted_by?.grantor)?,
+                self.state
+                    .permanent_of(ability.acquired?.attachment?.grantor)?,
                 ability.taps_grantor(),
                 ability.exiles_grantor(),
             ));

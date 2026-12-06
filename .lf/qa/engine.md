@@ -18,9 +18,10 @@
 - When `MATCH_STATE_HASH_VERSION` or name-ordered definition IDs change:
   1. Rebuild the native extension.
   2. Run `uv run --extra dev python scripts/refresh_academy_fixtures.py`.
-  3. Verify `conformance/` replay and semantic kernel checks (`cargo test --manifest-path managym/Cargo.toml --test conformance_tests --test semantic_conformance_tests`).
-- Use the [semantic conformance runbook](semantic-conformance.md) for release rules and wire surfaces. Check pending-ability focus, recorded target provenance, and Command replay in directed fixtures before refreshing receipts.
-- Always verify recorded `Command` sequences reach the expected decisions before refreshing digests.
+  3. Inspect any drifted case first, then run `./scripts/record-conformance` to re-record the three canonical receipts in place (never add suffixed copies or new `-vN` directories).
+  4. Verify with `cargo test --manifest-path managym/Cargo.toml --test conformance_tests --test semantic_conformance_tests`, `uv run --extra dev python scripts/generate_authored_match_receipt.py --check`, and `uv run --extra dev python -m conformance.authored_match_parity verify`.
+- Use the [semantic conformance runbook](semantic-conformance.md) for release rules and wire surfaces. Check pending-ability focus, recorded target provenance, and Command replay in directed fixtures before re-recording receipts.
+- Always verify recorded `Command` sequences reach the expected decisions before re-recording digests.
 
 ## Performance and base-vs-HEAD parity
 
@@ -30,6 +31,7 @@
 ## Card capture
 
 - Run `uv run python -m pytest tests/env/test_card_capture.py` on the rebuilt extension. The fixtures cover tokens that have not yet entered a zone and cards entering from the original sideboard.
+- For library shuffles and reordering, add `--lib -E 'test(renewing_a_revealed_library_card)'` to the debug command above. A revealed card that gets a new incarnation must record a Library-to-Library move so `CapturedCards` can validate the history.
 - For replay changes, stop a `ScalarCapture` record at an interrupted decision and compare `walk(record, capture_cards=True).cards()` with `captured_cards(env)` at the same decision.
 
 ## Viewer event redaction

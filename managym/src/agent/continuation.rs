@@ -536,11 +536,11 @@ impl Game {
         grant: Option<crate::state::card::AbilityGrant>,
         effects: &[crate::state::ability::Effect],
     ) -> bool {
-        let definition = if let Some(grant) = grant {
+        let definition = if let Some(attachment) = grant.and_then(|grant| grant.attachment) {
             self.state
-                .object(grant.grantor)
+                .object(attachment.grantor)
                 .ok()
-                .and_then(|source| source.attached_grants().nth(grant.index))
+                .and_then(|source| source.attached_grants().nth(attachment.index))
         } else {
             self.source_face(object, face).and_then(|source| {
                 source.activated_abilities.get(index).or_else(|| {
@@ -1108,22 +1108,6 @@ impl Game {
                         frame.targets = self.clause_targets(chosen, clauses, divisions, viewer);
                     }
                 }
-            }
-            PendingChoice::DivideAmongTargets { spell, .. } => {
-                frame.source = self.object_reference(spell.object, viewer);
-                frame.kicked = spell.cast.kicked;
-                frame.spell_profile = spell_profile_code(spell.cast.profile);
-                frame.x = i32::from(spell.cast.x);
-                frame.spell_modes(
-                    spell.cast.spell(&self.state[spell.object]),
-                    &spell.chosen_modes,
-                );
-                frame.targets = self.clause_targets(
-                    &spell.targets,
-                    &spell.target_req_indices,
-                    &spell.target_divisions,
-                    viewer,
-                );
             }
             PendingChoice::SpellMode {
                 object,

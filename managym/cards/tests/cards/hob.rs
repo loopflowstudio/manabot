@@ -6507,7 +6507,7 @@ fn thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links() {
             .characteristics(thranduil)
             .activated_abilities
             .iter()
-            .map(|ability| ability.acquired.expect("acquired set"))
+            .map(|ability| ability.acquired.expect("acquired set").key)
             .collect::<Vec<_>>()
     };
 
