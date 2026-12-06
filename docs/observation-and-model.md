@@ -824,7 +824,7 @@ They can be gathered with live rows using the same layout.
 | `agent_permanents`, `opponent_permanents` | 256 × 63 (`permanents_per_player`) | Permanents with their characteristics |
 | `stack` | 32 × 48 (`stack_objects`) | Spells and abilities, top first |
 | `player_turn_state`, `card_turn_state` | 2 × 19, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
-| `relations` | 256 × 52 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
+| `relations` | 256 × 53 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
 | `facts` | 2048 × 12 (`facts`) | One row per object and detail of an open vocabulary |
 | `effects`, `effect_details`, `effect_members` | 128 × 18 (`effects`), 4096 × 3 (`effect_details`), 2048 × 2 (`effect_members`) | Each active effect once, with its payload tokens and affected objects |
 | `known_library` | 2 × 20 × 2 | Exact library facts: definition + 1, position from top + 1 |
@@ -1176,8 +1176,12 @@ qualifier. Class rows state amounts first; Academy uses the aggregate combat
 expiry only when no class rows are recorded.
 
 Spending offers select one color and class at a time. The native obligation
-frame (decision code 31) carries the remaining cost; its execution program
+frame (decision code 31) carries the unspent cost; its execution program
 joins each offer's mode to the exact unit and retains the partial receipt.
+The appended relation column `mana_remaining` counts pips still unfunded after
+matching the payer's eligible floating mana to the cost. It leaves the existing
+unspent-cost columns intact. Text and Academy show the same balance in pips
+beside the pool. This assignment is a read, not a receipt or a spending choice.
 Every offer preserves all saved payments, including nested mana-ability fees.
 Equivalent units and permutations of a single forced payment need no choice.
 Submitting a spending Command commits that unit; replay, forks and stale

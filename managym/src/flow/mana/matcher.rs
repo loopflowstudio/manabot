@@ -41,6 +41,56 @@ fn pooled_units(pool: &Mana) -> impl Iterator<Item = (usize, Option<&ManaRestric
         })
 }
 
+/// Match only floating mana to a single concrete cost. A colored pip can
+/// take its own color first without reducing the best hybrid match. Generic
+/// pips can use any eligible units that remain after matching the hybrids.
+pub(super) fn unfunded(cost: &ManaCost, pool: &Mana) -> ManaCost {
+    let mut available = [0_u32; 6];
+    for (color, restriction, count) in pooled_units(pool) {
+        if restriction.is_none_or(|r| r.allows(&cost.purpose)) {
+            available[color] += u32::from(count);
+        }
+    }
+    let mut remaining = cost.clone();
+    for (owed, amount) in remaining.cost.iter_mut().zip(&mut available) {
+        let paid = (*owed).min((*amount).min(u32::from(u8::MAX)) as u8);
+        *owed -= paid;
+        *amount -= u32::from(paid);
+    }
+    let mut surplus = available.iter().sum::<u32>();
+    if surplus != 0 && !cost.hybrid.is_empty() {
+        let demand = Demand {
+            outputs: None,
+            pips: cost
+                .hybrid
+                .iter()
+                .map(|&pair| Pip {
+                    purpose: &cost.purpose,
+                    colors: ManaTypeSet::hybrid(pair),
+                    help: Taps::None,
+                    fee: false,
+                    count: 1,
+                })
+                .collect(),
+            total: cost.hybrid.len() as u32,
+            life_payable: true,
+        };
+        let mut flow = Flow::new(&demand, 0);
+        for (color, amount) in available.into_iter().enumerate() {
+            flow.supply(&demand, amount, false, |pip| pip.colors.contains(color));
+        }
+        surplus -= demand.total - flow.unpaid(demand.total);
+        // Flow::new inserts the edge to the sink for each pip in order.
+        remaining.hybrid = cost
+            .hybrid
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &pair)| (flow.edges[2 * i].spare != 0).then_some(pair))
+            .collect();
+    }
+    remaining.reduced_generic(surplus.min(u32::from(remaining.generic())) as u8)
+}
+
 #[derive(Debug, Default, PartialEq, Eq, Hash)]
 struct TapSupply {
     ordinary: ManaTypeSet,

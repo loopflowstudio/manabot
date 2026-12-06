@@ -3412,8 +3412,11 @@ are chosen. With five Mountains and no modifiers these are {4}{R} and {R}.
 The announced spell and the spell on the stack both show whether it was
 kicked, so the responding player can distinguish four damage from two.
 
-While paying for an announced spell or ability, Scene shows the mana still
-owed. A direct payment tap points to the permanent and shows the payment
+While producing mana for an announced spell, an ability fee, or a resolving
+cost, Scene shows the pips not covered by eligible floating mana. The player
+node still shows the whole pool. At a spend choice, Scene keeps the full
+unspent cost and labels how much more mana it needs separately. The balance
+never spends mana or removes offers. A direct payment tap points to the permanent and shows the payment
 method and the pip it can pay. If several pips
 are eligible for the same tap, as with a white creature convoking a spell
 that owes both {W} and {1}, Scene shows each possibility. The next prompt

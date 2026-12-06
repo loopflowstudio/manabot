@@ -3136,6 +3136,75 @@ def test_manual_mana_sources_reach_text_commands_and_policy_input() -> None:
     assert env.state_digest() == before
 
 
+@pytest.mark.parametrize("restricted", [False, True])
+def test_payment_progress_reaches_text_tensor_and_scene_without_spending(
+    restricted: bool,
+) -> None:
+    from manabot.semantic.learning import TOKEN_KINDS
+    from managym._managym import _scene
+    from tests.fixtures.scene_nodes import ask_terms, word
+
+    env = priority_root(
+        ("Lightning Strike",),
+        ("White Lotus Hideout", "Mountain", "Forest"),
+        mana_floats="all",
+    )
+
+    def play(label: str) -> None:
+        (offer,) = [
+            offer
+            for offer in describe_actions(env.decision_observation())
+            if offer["description"] == label
+        ]
+        env.step(offer["index"])
+
+    if restricted:
+        play("Tap White Lotus Hideout for any color (Lesson or Shrine spells only)")
+        play("Add {U} (Lesson or Shrine spells only)")
+    play("Cast Lightning Strike")
+    play("Target Villain")
+    payer = env.current_agent_index()
+
+    def check(remaining: str, floating: str, amount: int) -> None:
+        digest = env.state_digest()
+        decision = capture_text_decision(env)
+        assert f"{remaining} left · {floating} floating" in decision.text
+        context = decision_surface_view(env, payer)["decision_context"]
+        assert context["mana_cost"] == "{1}{R}"
+        assert context["mana_progress"] == {
+            "remaining": remaining,
+            "floating": floating,
+        }
+        assert not context.get("paid")
+        other = decision_surface_view(env, 1 - payer)["decision_context"]
+        assert not other or "mana_progress" not in other
+        obs = env.decision_observation()
+        rows = observation_arrays(ObservationSpace(), obs)["relations"]
+        kind = column("relations", "frame_kind")
+        header = column("relations", "kind")
+        (announcement,) = rows[(rows[:, kind] == 4) & (rows[:, header] == 1)]
+        assert announcement[column("relations", "mana_remaining")] == amount
+        assert announcement[column("relations", "mana_red")] == 1
+        retained = managym.Observation.from_json(
+            obs.toJSON(), continuation_json=obs.continuation_json()
+        )
+        retained_rows = observation_arrays(ObservationSpace(), retained)["relations"]
+        np.testing.assert_array_equal(
+            rows[:, column("relations", "mana_remaining")],
+            retained_rows[:, column("relations", "mana_remaining")],
+        )
+        terms = ask_terms(_scene(env))
+        assert terms[terms.index(word("field", "mana_value")) + 1] == (
+            TOKEN_KINDS["integer"],
+            amount,
+        )
+        assert env.state_digest() == digest
+
+    check("{1}{R}", "{U}" if restricted else "{0}", 2)
+    play("Tap Mountain for {R}")
+    check("{1}", "{U}{R}" if restricted else "{R}", 1)
+
+
 def test_drake_hatcher_text_and_decision_context_show_pending_damage() -> None:
     env = priority_root((), ("Drake Hatcher",))
     for _ in range(32):

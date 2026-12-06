@@ -33,7 +33,6 @@ from manabot.env.observation import (
     PERMANENT_DIM,
     PLAYER_NO_MAXIMUM_HAND_SIZE_INDEX,
     RELATION_THIS_TURN_INDEX,
-    RELATION_VALID_INDEX,
     RELATION_X_INDEX,
     ObservationConfig,
     ObservationSpace,
@@ -539,7 +538,8 @@ def test_merchant_food_tap_count_is_the_payment_frame_mode() -> None:
             obs = env.observation_for_player(owner)
             if (
                 sum(
-                    perm.characteristics.name == "Food Token" for perm in obs.agent_permanents
+                    perm.characteristics.name == "Food Token"
+                    for perm in obs.agent_permanents
                 )
                 == food_count
                 and not obs.stack_objects
@@ -576,9 +576,12 @@ def test_merchant_food_tap_count_is_the_payment_frame_mode() -> None:
         obs = env.observation_for_player(actor)
         assert obs.continuation[-1].mode == remaining
         relations = observation_arrays(space, obs)["relations"]
-        valid = relations[relations[:, RELATION_VALID_INDEX] == 1]
-        frame = valid[valid[:, 3] == obs.continuation[-1].kind]
-        assert frame[:, 7].tolist() == [remaining + 1]
+        header = column("relations", "kind")
+        frame = column("relations", "frame")
+        (row,) = relations[
+            (relations[:, header] == 1) & (relations[:, frame] == len(obs.continuation))
+        ]
+        assert row[column("relations", "mode")] == remaining + 1
         decision = capture_text_decision(env)
         assert f"{remaining} tap selections still required" in decision.text
         assert all(
@@ -634,15 +637,22 @@ def test_one_creature_tapped_for_mana_or_to_convoke_renders_both_taps() -> None:
     )
 
     root = env.state_digest()
-    for index, committed in (
-        (0, "Committed to this cost: {G} from Llanowar Elves."),
-        (4, "Committed to this cost: tapped Llanowar Elves to convoke."),
-    ):
+    for index in (0, 4):
         fork = env.clone_env()
         forked = capture_text_decision(fork)
         submit_response(fork, forked, forked.actions[index].reference)
         after = capture_text_decision(fork)
-        assert committed in after.text.splitlines()
+        if index == 0:
+            assert (
+                "Mana to produce: {2}{W} left · {G} floating."
+                in after.text.splitlines()
+            )
+            assert "Committed to this cost:" not in after.text
+        else:
+            assert (
+                "Committed to this cost: tapped Llanowar Elves to convoke."
+                in after.text.splitlines()
+            )
         assert not any("Llanowar Elves" in a.description for a in after.actions)
     assert env.state_digest() == root
 

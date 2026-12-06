@@ -1945,12 +1945,11 @@ or phase, as any floating mana does. There is no undo.
 - **Manual payments.** During cast, activation and resolution payments,
   extra fixed-source taps follow the ordinary payment choices. A tap must
   leave reserved resources available and the committed cost payable. During a
-  cast or activation payment, mana from a source joins the pool while any
-  triggered mana bonuses resolve. Once production is complete, uncontested
-  units from that production pay toward the cost and the receipt names each
-  unit's source. Previously floated mana stays pooled for spending, and any
-  choice between colors or mana classes (such as riders or restrictions)
-  remains available. For example, with Heartbeat of Spring, {U}{R} from a land
+  cast or activation payment, mana stays in the pool through production.
+  The payment prompt shows what eligible floating mana can cover without
+  spending it. The receipt names the units and their sources only when the
+  cost is paid. Choices between colors or mana classes (such as riders or
+  restrictions) remain available. For example, with Heartbeat of Spring, {U}{R} from a land
   and a bonus {U} can pay {1}{U} by spending two blue and floating red. Surplus
   stays in the pool for the priority that follows. A cost whose mana is {0}
   from the start never opens its mana step.

@@ -1536,6 +1536,10 @@ class ClauseTarget:
     clause: int
     division: int
 
+class UnfundedMana:
+    cost: list[int]
+    hybrid: list[list[int]]
+
 class ContinuationFrame:
     effect_execution: list[tuple[int, int]]
     effect_execution_references: list[VisibleReference]
@@ -1564,6 +1568,7 @@ class ContinuationFrame:
     sacrifice: VisibleReference | None
     cost: list[int] | None
     hybrid: list[list[int]]
+    mana_remaining: UnfundedMana | None
     lesson: bool
     waterbend: bool
     can_decline: bool

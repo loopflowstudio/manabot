@@ -1,4 +1,27 @@
 use super::*;
+
+#[test]
+fn floating_progress_matches_colored_hybrid_and_generic_pips() {
+    let owe = |cost, pool| unfunded(&ManaCost::parse(cost), &Mana::parse(pool));
+    assert_eq!(owe("1R", "R"), ManaCost::parse("1"));
+    assert_eq!(owe("1RC", "RR"), ManaCost::parse("C"));
+    // U can pay either hybrid, R only one. Matching must find the
+    // reassignment regardless of the order in which the symbols occur.
+    for cost in ["1{U/R}{U/G}", "1{U/G}{U/R}"] {
+        assert_eq!(owe(cost, "UR"), ManaCost::parse("1"));
+    }
+    let mut pool = Mana::parse("R");
+    pool.add(&Mana::of_class(
+        ManaRestriction::only(["Lesson"], []).into(),
+        [0, 1, 0, 0, 0, 0],
+    ));
+    let before = pool.clone();
+    assert_eq!(
+        unfunded(&ManaCost::parse("1R"), &pool),
+        ManaCost::parse("1")
+    );
+    assert_eq!(pool, before);
+}
 use crate::flow::mana::tests::{life_budget, source, tapping_ability};
 
 fn cost(text: &str) -> Obligation {

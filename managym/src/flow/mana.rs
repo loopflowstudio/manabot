@@ -6481,6 +6481,12 @@ impl Game {
         self.state.players[player.0].mana_pool.mana().clone()
     }
 
+    /// Observation only. Neither this assignment nor its residual commits a
+    /// spend or determines which legal payment choices to offer.
+    pub(crate) fn unfunded_mana(&self, player: PlayerId, cost: &ManaCost) -> ManaCost {
+        matcher::unfunded(cost, self.state.players[player.0].mana_pool.mana())
+    }
+
     /// `object` as the producer of mana it is adding to a pool.
     pub(crate) fn mana_origin(&self, object: ObjectId) -> ManaOrigin {
         ManaOrigin {

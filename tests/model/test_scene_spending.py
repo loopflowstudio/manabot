@@ -188,7 +188,8 @@ def test_scene_mana_activation_fee_can_pay_or_float_before_spending() -> None:
     assert ask_text(fee)[0] == word("variant", "CostComponent::Mana")
     assert columns(fee, 0)["payer"] == 1
     balance = ask_terms(fee)
-    assert (TOKEN_KINDS["integer"], 1) in balance
+    mana_value = word("field", "mana_value")
+    assert balance[balance.index(mana_value) + 1] == (TOKEN_KINDS["integer"], 0)
     assert fee.nodes[subject].programs[0] == announced.text
     (source,) = [
         e.target for e in fee.edges if e.source == subject and relation(e, "Source")
@@ -224,7 +225,9 @@ def test_scene_mana_activation_fee_can_pay_or_float_before_spending() -> None:
     spend = observe(floated)
     assert ask_text(spend)[0] == word("variant", "CostComponent::Mana")
     assert spend.nodes[about(spend)].programs[0] == announced.text
-    assert ask_terms(spend) == ask_terms(fee)
+    spend_terms = ask_terms(spend)
+    assert spend_terms[spend_terms.index(mana_value) + 1] == (TOKEN_KINDS["integer"], 1)
+    assert spend_terms[-2:] == [word("field", "remaining"), (TOKEN_KINDS["integer"], 0)]
     logits, _ = model(model.prepare(spend))
     assert logits.shape == (2,) and logits.unique().numel() == 2
     spend_labels = choices(floated)
