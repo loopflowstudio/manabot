@@ -17,12 +17,8 @@ from managym.academy.server import DecisionContext, GameSession
 from managym.experience import InteractionOffer
 
 ROOT = Path(__file__).parents[1]
-DEFAULT_RECEIPT_PATH = (
-    ROOT / "conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0.json"
-)
 AUTHORITY_RECEIPT_PATH = (
-    ROOT
-    / "conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-fin-2-structured-choices-trigger-identity.json"
+    ROOT / "conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0.json"
 )
 FIXED_TIME = "2026-11-24T00:00:00+00:00"
 MATCH_SEED = 0
@@ -451,18 +447,24 @@ def generate_authored_match_receipt() -> dict[str, Any]:
     }
 
 
-def write_or_check_authored_match_receipt(
-    path: Path = AUTHORITY_RECEIPT_PATH,
-    *,
-    check: bool,
-) -> None:
-    generated = _json_bytes(generate_authored_match_receipt())
-    if check:
-        if not path.exists() or path.read_bytes() != generated:
-            raise RuntimeError(
-                "authored match receipt is stale; regenerate with "
-                "`uv run --extra dev python scripts/generate_authored_match_receipt.py`"
-            )
+def atomic_write_receipt(path: Path, data: bytes) -> None:
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_bytes(data)
+    temporary.replace(path)
+
+
+def write_or_check_authored_match_receipt(*, check: bool) -> None:
+    path = AUTHORITY_RECEIPT_PATH
+    if not check:
+        atomic_write_receipt(path, _json_bytes(generate_authored_match_receipt()))
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(generated)
+    try:
+        checked = path.read_bytes()
+    except FileNotFoundError as error:
+        raise RuntimeError(
+            f"authored match receipt is missing at {path}; run `./scripts/record-conformance`"
+        ) from error
+    if checked != _json_bytes(generate_authored_match_receipt()):
+        raise RuntimeError(
+            "authored match receipt is stale; inspect the drift and run `./scripts/record-conformance`"
+        )

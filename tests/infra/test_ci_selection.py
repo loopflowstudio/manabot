@@ -134,6 +134,7 @@ def selected(
         ("managym/perf/baseline.json", {"engine_budget"}),
         ("managym/examples/export_experience_protocol.rs", JOBS),
         ("scripts/engine_budget.py", {"python_unit", "engine_budget"}),
+        ("scripts/build_managym_extension.py", {"rust", "python_unit"}),
         ("scripts/card_tests.py", {"rust", "python_unit"}),
         ("scripts/verify_plan.py", {"rust", "python_unit"}),
         ("scripts/bench_card_rebuild.py", {"python_unit"}),

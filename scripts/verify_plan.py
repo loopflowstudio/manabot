@@ -13,21 +13,21 @@ import os
 from pathlib import Path
 import re
 import shlex
-from shutil import copyfileobj, which
+from shutil import which
 import stat
 import subprocess
 import sys
-import sysconfig
 from tempfile import TemporaryDirectory
 import time
 import tomllib
 from typing import Literal
 from xml.etree import ElementTree
-from zipfile import BadZipFile, ZipFile
 
 if __package__:
     from . import card_tests
+    from .build_managym_extension import install_extension_from_wheel
 else:
+    from build_managym_extension import install_extension_from_wheel
     import card_tests
 
 
@@ -608,31 +608,12 @@ def checkout_changes(root: Path, head: str) -> str:
 
 
 def build_extension(root: Path, command: Command, env: dict[str, str]) -> Command:
-    package = Path("managym")
-    extension = package / f"_managym{sysconfig.get_config_var('EXT_SUFFIX')}"
-    # Stage the wheel and its extension on the checkout filesystem so the
-    # final rename preserves any existing process's memory-mapped extension.
     with TemporaryDirectory(
         dir=root / ".cache", prefix="verify-plan-extension-"
     ) as tmp:
         command = command.with_args("--out", tmp)
         run_command(root, command, env)
-        wheels = list(Path(tmp).glob("*.whl"))
-        if len(wheels) != 1:
-            raise ValueError(
-                "The dev build must produce one wheel for this interpreter."
-            )
-        staged = Path(tmp) / extension.name
-        try:
-            with (
-                ZipFile(wheels[0]) as wheel,
-                wheel.open(extension.as_posix()) as source,
-            ):
-                with staged.open("wb") as target:
-                    copyfileobj(source, target)
-        except (BadZipFile, KeyError) as error:
-            raise ValueError(f"Cannot read {extension} from the dev wheel.") from error
-        staged.replace(root / extension)
+        install_extension_from_wheel(root, Path(tmp))
     return command
 
 

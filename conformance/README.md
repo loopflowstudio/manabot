@@ -8,8 +8,8 @@ directories.
 ## Re-recording after an intended change
 
 Inspect any failure first (replay drifted semantic cases or confirm the rules
-or catalog change explains the diff). Once the change is intended, rebuild the
-extension and re-record all three receipts in dependency order with one command:
+or catalog change explains the diff). Once the change is intended, re-record
+all three receipts in dependency order with one command:
 
 ```bash
 ./scripts/record-conformance
