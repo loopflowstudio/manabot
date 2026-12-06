@@ -986,7 +986,9 @@ impl Game {
 
     pub(crate) fn target_mana_value(&self, target: Target) -> u32 {
         match target {
-            Target::GraveyardCard(object) => u32::from(self.object_mana_value(object)),
+            Target::GraveyardCard(object) | Target::ExiledCard(object) => {
+                u32::from(self.object_mana_value(object))
+            }
             Target::Permanent(id) => self.state.permanents[id]
                 .as_ref()
                 .map_or(0, |p| u32::from(self.object_mana_value(p.object))),

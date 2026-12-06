@@ -878,7 +878,9 @@ impl Game {
                     _ => None,
                 }
             }
-            Target::GraveyardCard(object) => self.card_property(object, property),
+            Target::GraveyardCard(object) | Target::ExiledCard(object) => {
+                self.card_property(object, property)
+            }
             _ => None,
         }
     }
@@ -4911,7 +4913,9 @@ impl Game {
                 },
                 |object| vec![object],
             ),
-            Some(Target::GraveyardCard(object)) => self.state.live(object).into_iter().collect(),
+            Some(Target::GraveyardCard(object) | Target::ExiledCard(object)) => {
+                self.state.live(object).into_iter().collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -5354,9 +5358,7 @@ impl Game {
                     Target::Permanent(_)
                     | Target::StackSpell(_)
                     | Target::GraveyardCard(_)
-                    | Target::ExiledCard(_) => {
-                        self.target_mana_value(target)
-                    }
+                    | Target::ExiledCard(_) => self.target_mana_value(target),
                     Target::Player(_) | Target::StackAbility(_) => return false,
                 };
                 let limit = mana_value_limit.get_or_insert_with(|| {

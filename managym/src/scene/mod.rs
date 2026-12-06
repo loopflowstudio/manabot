@@ -815,7 +815,7 @@ impl Projection<'_> {
         if let Some(&node) = self.targets.get(&target) {
             return node;
         }
-        if let Target::GraveyardCard(object) = target {
+        if let Target::GraveyardCard(object) | Target::ExiledCard(object) = target {
             if let Some(&node) = self.cards.get(&object) {
                 return node;
             }
@@ -830,9 +830,9 @@ impl Projection<'_> {
                     .departed_permanent_lki(id)
                     .map(Self::departed_frame)
             }
-            Target::StackSpell(object) | Target::GraveyardCard(object) => {
-                Some(self.reference_frame(object, reference))
-            }
+            Target::StackSpell(object)
+            | Target::GraveyardCard(object)
+            | Target::ExiledCard(object) => Some(self.reference_frame(object, reference)),
             _ => None,
         };
         let node = self.node(

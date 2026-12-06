@@ -1619,6 +1619,10 @@ fn target_description(spec: &TargetSpec) -> String {
             };
             choices.push(format!("{card}{zone}"));
         }
+        if spec.exiled_with_source && branch.branch_admits_zone(ZoneType::Exile) {
+            let card = predicate_description(&branch.predicate, "card");
+            choices.push(format!("{card} exiled with this permanent"));
+        }
     }
     format!("target {}", choices.join(" or "))
 }

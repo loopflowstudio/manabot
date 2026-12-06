@@ -9725,6 +9725,46 @@ fn the_darkness_crystal_targets_one_of_several_exiled_creatures() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
 }
 
+/// The announced exiled creature is the activation's only target: if it
+/// leaves exile before resolution the ability fizzles (CR 608.2b), and the
+/// offers and stack entry describe the exiled card rather than a blank target.
+#[test]
+fn the_darkness_crystal_fizzles_when_its_target_leaves_exile() {
+    use managym::state::game_object::Target;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["The Darkness Crystal", "Gray Ogre", "Day of Judgment"]);
+    let crystal = s.force_permanent_on_battlefield(0, "The Darkness Crystal");
+    clear_summoning_sickness(&mut s, crystal);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre = card_of(&s, ogre);
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+
+    s.set_player_mana_pool(0, "4BB");
+    activate(&mut s, crystal, 0);
+    let subjects = s
+        .game()
+        .decision_offer_subjects(managym::state::game_object::PlayerId(0));
+    assert!(
+        !subjects.is_empty()
+            && subjects
+                .iter()
+                .all(|offer| offer.iter().any(|subject| subject.role == "target"
+                    && subject.object.label.contains("Gray Ogre"))),
+        "{subjects:?}"
+    );
+    let pick = Target::ExiledCard(crate::support::inspect::now(&s, ogre));
+    assert!(s.choose_target(pick));
+    settle(&mut s);
+    crate::support::game::move_card(&mut s, ogre, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert!(permanent_of(&s, ogre).is_none());
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
 /// An opposing token dying is not exiled or paid for: the replacement is for
 /// nontoken creatures only.
 #[test]

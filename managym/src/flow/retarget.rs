@@ -134,12 +134,10 @@ impl Game {
                             controller,
                             Some(self.linked_to_printed(source.object())),
                         )
-                            .filter(|&target| {
-                                target != *current
-                                    && Some(target) != live
-                                    && fits(target, requirement)
-                            })
-                            .collect()
+                        .filter(|&target| {
+                            target != *current && Some(target) != live && fits(target, requirement)
+                        })
+                        .collect()
                     })
             })
             .collect();
