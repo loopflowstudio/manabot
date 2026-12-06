@@ -9938,6 +9938,29 @@ fn masamune_doubles_a_dies_trigger_of_the_equipped_creature() {
     assert_eq!(s.life(1), 17);
 }
 
+/// The Masamune gives first strike and must-be-blocked only while the
+/// equipped creature is attacking.
+#[test]
+fn masamune_grants_first_strike_and_must_be_blocked_only_while_attacking() {
+    let mut s = five_color_setup(&["The Masamune", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let masamune = s.force_permanent_on_battlefield(0, "The Masamune");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    attach_masamune(&mut s, masamune, ogre);
+    assert!(!s.game().characteristics(ogre).keywords.has(Keyword::FirstStrike));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.declare_attack();
+    settle(&mut s);
+    assert!(s.game().characteristics(ogre).keywords.has(Keyword::FirstStrike));
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    assert!(
+        matches!(s.action_space().actions.as_slice(), [managym::agent::action::Action::DeclareBlocker {
+            blocker, attacker: Some(attacker), ..
+        }] if *blocker == giant && *attacker == ogre)
+    );
+}
+
 /// The Masamune also doubles the emblem its bearer's controller owns.
 #[test]
 fn masamune_doubles_the_controllers_emblem_when_a_creature_dies() {
