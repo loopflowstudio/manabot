@@ -157,6 +157,8 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
             "compressed-1000": 1,
             "stable-10k": 1,
             "stable-10k-tau05": 1,
+            "cooldown-from-10k": 1,
+            "cooldown-from-10k-tau05": 1,
         },
     ),
     (

@@ -29,7 +29,8 @@ from etude.eval.records import (
     Seating,
     checkpoint_player,
 )
-from etude.jobs import EvalJob, ExperimentState, TrainingJob
+from etude.jobs import EvalJob, ExperimentState, TrainingJob, checkpoint_inputs_for
+from etude.records import ArtifactRef
 from etude.report import Curve, Matches, Report, Score
 from etude.spec import Input, Variable
 from etude.train.tracking import track
@@ -50,6 +51,7 @@ from manabot.training.state.game_errors import GameErrorPolicy
 
 SEED = 68101
 STAGE1_UPDATES = 1_000
+COOLDOWN_UPDATES = 200
 CHECKPOINT_EVERY = 200
 EVAL_UPDATES = frozenset({400, 800, 1_000})
 CONTROL = "compressed-1000"
@@ -58,6 +60,39 @@ HEURISTIC = "native-v4"
 PRECISION = "bf16"
 EVAL_EXTRAS = ("artifacts", "evaluation", "mlx")
 EVAL_SETUP = machine_setup(" --extra artifacts --extra evaluation --extra mlx")
+
+COOLDOWN_PARENTS: dict[str, tuple[str, CheckpointRecord]] = {
+    "cooldown-from-10k": (
+        "stable-10k",
+        CheckpointRecord(
+            experiment="wsd_schedule",
+            run=f"stable-10k@{SEED}",
+            ordinal=4,
+            at={"updates": 800},
+            file="out/policies/00000800-learner.safetensors",
+            artifact=ArtifactRef(
+                uri=f"r2://manabot/jobs/wsd_schedule/stable-10k@{SEED}/out/policies/00000800-learner.safetensors",
+                sha256="32394774717f4296af19f68b77ccd00681c1afd42fbe7dc08cfa46bc330732e0",
+                size_bytes=432_624_370,
+            ),
+        ),
+    ),
+    "cooldown-from-10k-tau05": (
+        "stable-10k-tau05",
+        CheckpointRecord(
+            experiment="wsd_schedule",
+            run=f"stable-10k-tau05@{SEED}",
+            ordinal=4,
+            at={"updates": 800},
+            file="out/policies/00000800-learner.safetensors",
+            artifact=ArtifactRef(
+                uri=f"r2://manabot/jobs/wsd_schedule/stable-10k-tau05@{SEED}/out/policies/00000800-learner.safetensors",
+                sha256="859c460bf3543edee978be61950d7d6f6c7be2bacdec4b43740a35819bba7b0c",
+                size_bytes=432_624_386,
+            ),
+        ),
+    ),
+}
 
 
 def _base_learning(
@@ -214,16 +249,89 @@ def training_jobs(
                 max_attempts=6,
             )
         )
+    cool_lrn = cooldown_learning(COOLDOWN_UPDATES, target_tau=0.0063)
+    for name, (_, parent) in COOLDOWN_PARENTS.items():
+        cfg = Config(
+            updates=COOLDOWN_UPDATES,
+            checkpoint_every=100,
+            learning=cool_lrn,
+            use_pretrained=True,
+        )
+        jobs.append(
+            TrainingJob(
+                name=name,
+                train=train,
+                config=cfg,
+                smoke=tla_trophy.smoke_config(
+                    Config, learning=cool_lrn, use_pretrained=False
+                ),
+                seeds=(SEED,),
+                inputs=(*inputs, *checkpoint_inputs_for(parent, "pretrained")),
+                environment=tuple(
+                    Variable(name=key, value=str(cfg.threads))
+                    for key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
+                ),
+                repo=str(joint.ROOT),
+                revision=revision,
+                setup=machine_setup(" --extra artifacts"),
+                extras=("artifacts",),
+                max_hours=5,
+                max_usd=Decimal("3.00"),
+                max_attempts=4,
+            )
+        )
     return jobs
+
+
+def _h2h_eval_job(
+    *,
+    name: str,
+    pop: str,
+    cp: CheckpointRecord,
+    opponent: CheckpointRecord,
+    corpus: Input,
+) -> EvalJob:
+    return EvalJob(
+        play_batch=joint.play_batch,
+        checkpoints=(cp,),
+        tournament=Benchmark(
+            name=name,
+            environment=joint._environment(pop),
+            seatings=tuple(
+                Seating(
+                    name=f"{pop}-h2h-deal-{index + 1}",
+                    players=(
+                        CheckpointSlot(),
+                        checkpoint_player(opponent.ref),
+                    ),
+                    config=joint.held_out_deal(pop, index, PRECISION),
+                    games=1,
+                    seeds="one",
+                    tags=(f"{pop}-h2h",),
+                )
+                for index in DEALS
+            ),
+        ),
+        inputs=(corpus,),
+        setup=EVAL_SETUP,
+        extras=EVAL_EXTRAS,
+        max_hours=4,
+        max_attempts=2,
+    )
 
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     policies: dict[str, dict[int, CheckpointRecord]] = {}
     for run in state.runs:
+        targets = (
+            frozenset({COOLDOWN_UPDATES})
+            if run.launch in COOLDOWN_PARENTS
+            else EVAL_UPDATES
+        )
         arm_cps = {
             int(cp.at["updates"]): cp
             for cp in run.checkpoints
-            if cp.role == "policy" and int(cp.at.get("updates", -1)) in EVAL_UPDATES
+            if cp.role == "policy" and int(cp.at.get("updates", -1)) in targets
         }
         if arm_cps:
             policies[run.launch] = arm_cps
@@ -233,6 +341,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     control_cps = policies.get(CONTROL, {})
     jobs: list[EvalJob] = []
     for arm, arm_cps in policies.items():
+        is_cooldown = arm in COOLDOWN_PARENTS
         for update, cp in arm_cps.items():
             for pop in joint.POPULATIONS:
                 corpus: Input = joint.corpus_input(pop)
@@ -263,39 +372,42 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                         max_attempts=2,
                     )
                 )
-                ctrl_cp = control_cps.get(update)
-                if ctrl_cp is not None and arm != CONTROL:
-                    jobs.append(
-                        EvalJob(
-                            play_batch=joint.play_batch,
-                            checkpoints=(cp,),
-                            tournament=Benchmark(
-                                name=f"wsd-{pop}-{arm}-u{update}-vs-compressed",
-                                environment=env,
-                                seatings=tuple(
-                                    Seating(
-                                        name=f"{pop}-h2h-deal-{index + 1}",
-                                        players=(
-                                            CheckpointSlot(),
-                                            checkpoint_player(ctrl_cp.ref),
-                                        ),
-                                        config=joint.held_out_deal(
-                                            pop, index, PRECISION
-                                        ),
-                                        games=1,
-                                        seeds="one",
-                                        tags=(f"{pop}-h2h",),
-                                    )
-                                    for index in DEALS
-                                ),
-                            ),
-                            inputs=(corpus,),
-                            setup=EVAL_SETUP,
-                            extras=EVAL_EXTRAS,
-                            max_hours=4,
-                            max_attempts=2,
+                if is_cooldown:
+                    ctrl_u1000 = control_cps.get(STAGE1_UPDATES)
+                    if ctrl_u1000 is not None:
+                        jobs.append(
+                            _h2h_eval_job(
+                                name=f"wsd-{pop}-{arm}-u{update}-vs-compressed-u1000",
+                                pop=pop,
+                                cp=cp,
+                                opponent=ctrl_u1000,
+                                corpus=corpus,
+                            )
                         )
-                    )
+                    parent_arm = COOLDOWN_PARENTS[arm][0]
+                    parent_u1000 = policies.get(parent_arm, {}).get(STAGE1_UPDATES)
+                    if parent_u1000 is not None:
+                        jobs.append(
+                            _h2h_eval_job(
+                                name=f"wsd-{pop}-{arm}-u{update}-vs-trunk-u1000",
+                                pop=pop,
+                                cp=cp,
+                                opponent=parent_u1000,
+                                corpus=corpus,
+                            )
+                        )
+                else:
+                    ctrl_cp = control_cps.get(update)
+                    if ctrl_cp is not None and arm != CONTROL:
+                        jobs.append(
+                            _h2h_eval_job(
+                                name=f"wsd-{pop}-{arm}-u{update}-vs-compressed",
+                                pop=pop,
+                                cp=cp,
+                                opponent=ctrl_cp,
+                                corpus=corpus,
+                            )
+                        )
     return jobs
 
 
