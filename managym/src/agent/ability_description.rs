@@ -171,6 +171,13 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
         unchosen,
         when_kicked,
     } = rule;
+    if let (Some(WhenKicked::Instead), [unkicked, kicked]) = (when_kicked, modes.as_slice()) {
+        return format!(
+            "{}. If this spell was cast using teamwork, instead {}",
+            effects_description_in(triggering, unkicked),
+            effects_description_in(triggering, kicked)
+        );
+    }
     let kicked_rider = match when_kicked {
         Some(WhenKicked::ChooseAll) => {
             ". If this spell was cast using teamwork, choose all of them instead"
