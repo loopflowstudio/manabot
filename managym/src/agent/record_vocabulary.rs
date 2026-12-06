@@ -377,7 +377,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, DayNight; Day, Night);
     witnesses!(out, DamageKind; Any, Combat, Noncombat);
     witnesses!(out, KeywordAction;
-        Search, Scry, Surveil, Waterbend, Earthbend, Firebend, Airbend, Discard,
+        Search, Scry, Surveil, Connive, Waterbend, Earthbend, Firebend, Airbend, Discard,
         Proliferate,
     );
     witnesses!(out, Restriction;
@@ -744,6 +744,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &GameEvent::Scried { player });
     register_rules(out, &GameEvent::Proliferated { player });
     register_rules(out, &GameEvent::Surveilled { player });
+    register_rules(out, &GameEvent::Connived { player });
     register_rules(out, &GameEvent::LibrarySearched { player });
     register_rules(out, &ObjectSelector::NextSpellYouCast);
     register_rules(out, &TriggerCondition::YouCycleThis);

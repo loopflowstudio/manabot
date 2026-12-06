@@ -922,6 +922,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::Proliferated { .. }
             | GameEvent::CoinFlipped { .. }
             | GameEvent::Surveilled { .. }
+            | GameEvent::Connived { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::TurnStarted { .. }

@@ -1416,6 +1416,8 @@ pub enum KeywordAction {
     Search,
     Scry,
     Surveil,
+    /// A permanent connived (CR 701.50), even when no card was drawn or discarded.
+    Connive,
     Waterbend,
     Earthbend,
     Firebend,

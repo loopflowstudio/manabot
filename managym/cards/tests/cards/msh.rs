@@ -3089,6 +3089,7 @@ fn departed_conniver_still_draws_and_discards() {
     use managym::state::zone::ZoneType;
     let mut s = five_color_unfunded_setup(&["Red Room Recruit", "Gray Ogre"]);
     pin_top(&mut s, &["Gray Ogre"]);
+    let cursor = s.game().state.events.len();
     let recruit = move_from_library(&mut s, 0, "Red Room Recruit", ZoneType::Battlefield);
     s.advance_until(
         |s| s.game().state.stack_objects.len() == 1,
@@ -3097,6 +3098,11 @@ fn departed_conniver_still_draws_and_discards() {
     move_card(&mut s, recruit, ZoneType::Graveyard);
     settle_accepting(&mut s, &[]);
     assert!(hand(&s, 0).is_empty(), "drew a card and discarded it");
+    assert_eq!(
+        connived_since(&s, cursor),
+        1,
+        "a departed conniver connives"
+    );
     s.assert_zone_size(0, ZoneType::Graveyard, 2);
 }
 
@@ -3181,27 +3187,40 @@ fn connive_resolves_without_priority_between_draw_discard_and_counter() {
     assert_eq!(hand(&s, 0).len(), 1);
 }
 
-/// Drawing from an empty library leaves nothing to discard, so no counter.
+/// A draw replaced by Eruth leaves an empty hand, so nothing is discarded and
+/// there is no counter, yet the creature still connived (CR 701.50a, 701.50f).
 #[test]
 fn connive_with_nothing_to_discard_adds_no_counter() {
     use crate::support::{
-        game::{move_card, move_from_library},
-        inspect::{counters_of, permanent_of},
+        game::move_from_library,
+        inspect::{counters_of, hand, permanent_of},
     };
     use managym::state::{permanent::CounterKind, zone::ZoneType};
-    let mut s = five_color_unfunded_setup(&["Red Room Recruit"]);
+    let mut s = five_color_unfunded_setup(&["Red Room Recruit", "Eruth, Tormented Prophet"]);
+    s.force_permanent_on_battlefield(0, "Eruth, Tormented Prophet");
+    let cursor = s.game().state.events.len();
     let recruit = move_from_library(&mut s, 0, "Red Room Recruit", ZoneType::Battlefield);
-    let library = crate::support::inspect::library(&s, 0);
-    for card in library {
-        move_card(&mut s, card, ZoneType::Exile);
-    }
     s.advance_until(
         |s| s.game().state.stack_objects.len() == 1,
         "expected the connive trigger".into(),
     );
-    s.pass_priority();
+    settle_accepting(&mut s, &[]);
     let id = permanent_of(&s, recruit).expect("recruit on the battlefield");
+    assert!(hand(&s, 0).is_empty(), "the draw was replaced");
     assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(connived_since(&s, cursor), 1);
+}
+
+/// How many connives completed after the event cursor.
+fn connived_since(s: &Table, cursor: usize) -> usize {
+    use managym::flow::event::GameEvent;
+    s.game()
+        .state
+        .events
+        .iter()
+        .skip(cursor)
+        .filter(|event| matches!(event, GameEvent::Connived { .. }))
+        .count()
 }
 
 /// Resolve everything, ordering triggers first-offered, answering "may"

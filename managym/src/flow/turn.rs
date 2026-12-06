@@ -277,6 +277,8 @@ impl PlayerTurnHistory {
             KeywordAction::Search => self.searched_library,
             KeywordAction::Scry => self.scried,
             KeywordAction::Surveil => self.surveilled,
+            // Turn history has no connive column; no card asks whether you connived.
+            KeywordAction::Connive => false,
             KeywordAction::Proliferate => self.proliferated,
             KeywordAction::Discard => self.cards_discarded > 0,
             KeywordAction::Waterbend => self.bent & Bending::Water as u8 != 0,

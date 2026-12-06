@@ -2452,6 +2452,13 @@ impl Game {
                 // A replacement's instructions run instead (CR 614.6);
                 // otherwise the creature's controller draws, discards, and
                 // adds the counter (CR 701.50a).
+                let ProposedEvent::Connive {
+                    controller: conniving_player,
+                    ..
+                } = pending.event
+                else {
+                    return;
+                };
                 let child = match (pending.instead, pending.event) {
                     (Some(instead), _) => *instead,
                     (
@@ -2461,19 +2468,34 @@ impl Game {
                             controller,
                         },
                     ) => {
-                        let mut child = frame
-                            .child_scope(Effect::connive_instructions(ObjectSelector::Remembered));
+                        let mut child = frame.child_scope(Vec::new());
                         child.controller = controller;
                         child.remembered = vec![ObjectBinding {
                             object: conniver,
                             selection: None,
                             known_to: [false; 2],
                         }];
+                        child.queue =
+                            Effect::connive_instructions(ObjectSelector::Remembered).into();
                         child
                     }
                     _ => return,
                 };
-                frame.enter_child(child);
+                // The creature's instructions run first; its completion then
+                // announces the connive even when nothing was drawn or
+                // discarded (CR 701.50f).
+                let mut inner = child;
+                let mut announce = frame.child_scope(Vec::new());
+                let event = GameEvent::Connived {
+                    player: conniving_player,
+                };
+                let parent = std::mem::replace(frame, inner.child_scope(Vec::new()));
+                announce.completion = FrameCompletion::Frame(Box::new(parent));
+                inner.completion = FrameCompletion::Event {
+                    event,
+                    frame: Box::new(announce),
+                };
+                *frame = inner;
             }
             EventBinding::ExileLinked {
                 grantee,

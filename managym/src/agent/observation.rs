@@ -2647,6 +2647,7 @@ impl Observation {
             | GameEvent::Proliferated { .. }
             | GameEvent::CoinFlipped { .. }
             | GameEvent::Surveilled { .. }
+            | GameEvent::Connived { .. }
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::BlocksAssigned(_)
             | GameEvent::CardCycled { .. }

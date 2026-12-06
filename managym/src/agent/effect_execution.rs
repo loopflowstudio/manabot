@@ -802,6 +802,7 @@ impl<'a> Projection<'a> {
                     GameEvent::Scried { player }
                     | GameEvent::Proliferated { player }
                     | GameEvent::Surveilled { player }
+                    | GameEvent::Connived { player }
                     | GameEvent::LibrarySearched { player } => {
                         self.field("event", event);
                         self.note(|| {
