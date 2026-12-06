@@ -24,7 +24,11 @@ use managym::{
         observation_layout::stack,
         observation_rows::InputRows,
     },
-    flow::{decision::Decision, event::GameEvent, turn::StepKind},
+    flow::{
+        decision::Decision,
+        event::{DamageTarget, GameEvent},
+        turn::StepKind,
+    },
     state::{
         ability::{CopyTargets, Effect, ObjectSelector, TargetRequirement, TargetSpec},
         card::{Keyword, Keywords},
@@ -6817,6 +6821,30 @@ fn clive_counts_the_mana_symbols_a_token_copy_copies() {
     );
 }
 
+/// An Aura you control counts toward your devotion while it enchants an
+/// opponent's permanent (CR 700.5: permanents you control).
+#[test]
+fn clive_counts_an_aura_on_an_opponents_creature() {
+    let mut s = five_color_setup(&["Clive, Ifrit's Dominant", "Splinter Twin", "Gray Ogre"]);
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let twin = force_new_card_in_hand(&mut s, 0, "Splinter Twin");
+    s.set_player_mana_pool(0, "2RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, twin);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let aura = permanent_of(&s, twin).expect("the Aura resolved");
+    assert_eq!(permanent(&s, aura).controller, PlayerId(0));
+    assert!(attached_to(&s, aura, theirs));
+    cast_clive(&mut s, true);
+    assert_eq!(
+        hand(&s, 0).len(),
+        4,
+        "Clive 2, Splinter Twin 2; the opposing Ogre adds none"
+    );
+}
+
 /// A phased-out permanent adds no devotion (CR 702.26b).
 #[test]
 fn clive_counts_no_devotion_from_a_phased_out_permanent() {
@@ -7855,6 +7883,25 @@ fn summon_bahamut_mega_flare_counts_a_transformed_permanents_front_face_value() 
     );
 }
 
+/// X in a permanent's mana cost is 0 on the battlefield (CR 202.3e), so a
+/// Wildwood Scourge cast for X=4 adds 1 to Mega Flare, not 5.
+#[test]
+fn summon_bahamut_mega_flare_counts_x_in_a_permanents_cost_as_zero() {
+    let mut s = five_color_setup(&["Summon: Bahamut", "Wildwood Scourge", "Lightning Bolt"]);
+    let saga = s.force_permanent_on_battlefield(0, "Summon: Bahamut");
+    let card = cast(&mut s, "Wildwood Scourge");
+    choose_mode(&mut s, 4);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).x, 4);
+    settle(&mut s);
+    let scourge = permanent_of(&s, card).unwrap();
+    assert_eq!(counters_of(&s, scourge, CounterKind::PlusOnePlusOne), 4);
+    assert_eq!(mana_value_seen(&s, scourge), 1);
+    reach_chapter(&mut s, saga, 4);
+    resolve_everything(&mut s);
+    assert_eq!(s.life(1), 20 - 1, "{{X}}{{G}} counts as 1 with X = 0");
+}
+
 #[test]
 fn summon_bahamut_mega_flare_still_burns_when_the_saga_is_destroyed_in_response() {
     let mut s = five_color_setup(&["Summon: Bahamut", "Gray Ogre", "Lightning Bolt"]);
@@ -7901,6 +7948,26 @@ fn dion_gives_knights_flying_on_your_turn_and_awakens_into_bahamut() {
     assert!(s.game().state.permanents[victim].is_none());
     let back = permanent_of(&s, card).expect("returned front face up");
     assert_eq!(name_of(&s, back), "Dion, Bahamut's Dominant");
+}
+
+/// Dion's own flying is not tied to being a Knight, while other creatures
+/// need the type (rulings of 2025-06-06).
+#[test]
+fn dion_keeps_flying_on_your_turn_after_losing_the_knight_type() {
+    let mut s = five_color_setup(&["Dion, Bahamut's Dominant", "Cecil, Dark Knight"]);
+    let dion = s.force_permanent_on_battlefield(0, "Dion, Bahamut's Dominant");
+    let cecil = s.force_permanent_on_battlefield(0, "Cecil, Dark Knight");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(keywords(&s, cecil).has(Keyword::Flying), "a Knight flies");
+    for creature in [dion, cecil] {
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            creature,
+            Modification::SetCreatureTypes(vec!["Human".into(), "Noble".into()]),
+        );
+    }
+    assert!(keywords(&s, dion).has(Keyword::Flying), "Dion's own flying");
+    assert!(!keywords(&s, cecil).has(Keyword::Flying));
 }
 
 #[test]
@@ -9074,6 +9141,34 @@ fn hades_leaves_an_opponents_graveyard_cards_alone() {
     assert_eq!(zone_of(&s, mine), Some(ZoneType::Exile));
 }
 
+/// A card Hades sends to exile was still discarded: the discard trigger
+/// fires even though the card never rests in the graveyard.
+#[test]
+fn a_discard_under_hades_still_triggers_discard_abilities() {
+    let mut s = five_color_setup(&[
+        "Emet-Selch, Unsundered",
+        "Tinybones, Pocket Nuisance",
+        "Gray Ogre",
+    ]);
+    let emet = s.force_permanent_on_battlefield(1, "Emet-Selch, Unsundered");
+    transform(&mut s, emet);
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::Main);
+    let bones = force_new_card_in_hand(&mut s, 0, "Tinybones, Pocket Nuisance");
+    s.set_player_mana_pool(0, "2B");
+    cast_card(&mut s, bones);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let life = s.life(1);
+    resolve_everything(&mut s);
+    assert_eq!(
+        zone_of(&s, ogre),
+        Some(ZoneType::Exile),
+        "Hades redirected it"
+    );
+    assert_eq!(s.life(1), life - 1, "Tinybones still saw the discard");
+}
+
 #[test]
 fn hades_exiles_lethal_damage_spell_but_not_the_spell_that_destroys_it() {
     for destroy in [false, true] {
@@ -9156,6 +9251,51 @@ fn trance_kuja_doubles_wizard_damage_to_players() {
     resolve_everything(&mut s);
     // Bolt is not a Wizard; only the token's ping is doubled (1 -> 2).
     assert_eq!(s.life(1), life - 3 - 2);
+}
+
+/// Doubled damage is still dealt by its original source: the Wizard token's
+/// ping is 2 from the token, and Bolt's 3 stays Bolt's (CR 614.6).
+#[test]
+fn trance_kuja_doubled_damage_keeps_its_original_source() {
+    let mut s = five_color_setup(&["Kuja, Genome Sorcerer", "Lightning Bolt"]);
+    let kuja = s.force_permanent_on_battlefield(0, "Kuja, Genome Sorcerer");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let token = battlefield_tokens(&s, 0)[0];
+    let token_object = permanent(&s, token).object;
+    transform(&mut s, kuja);
+    let seen = s.game().state.events.len();
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    resolve_everything(&mut s);
+    let hits: Vec<_> = s
+        .game()
+        .state
+        .events
+        .iter()
+        .skip(seen)
+        .filter_map(|event| match event {
+            GameEvent::DamageDealt {
+                source,
+                target: DamageTarget::Player(PlayerId(1)),
+                amount,
+                ..
+            } => Some((*source, *amount)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(hits.len(), 2, "{hits:?}");
+    let token_hit = hits
+        .iter()
+        .find(|(source, _)| *source == Some(token_object));
+    assert_eq!(token_hit.map(|(_, amount)| *amount), Some(2));
+    let bolt_hit = hits
+        .iter()
+        .find(|(source, _)| *source != Some(token_object));
+    assert_eq!(bolt_hit.map(|(_, amount)| *amount), Some(3));
 }
 
 #[test]
@@ -9333,6 +9473,73 @@ fn trance_kuja_doubles_combat_damage_to_a_blocking_permanent() {
     assert!(
         s.game().state.permanents[wall].is_none(),
         "4 doubled to 8 destroys the 0/8 wall"
+    );
+}
+
+/// The damaged permanent's controller orders prevention against Trance
+/// Kuja's doubling (CR 616.1): Daunting Defender's "prevent 1" first leaves
+/// (4 - 1) x 2 = 6, doubling first leaves 4 x 2 - 1 = 7.
+#[test]
+fn trance_kuja_doubling_and_prevention_are_ordered_by_the_damaged_permanents_controller() {
+    let mut s = five_color_setup(&["Kuja, Genome Sorcerer", "Daunting Defender"]);
+    let kuja = s.force_permanent_on_battlefield(0, "Kuja, Genome Sorcerer");
+    let defender = s.force_permanent_on_battlefield(1, "Daunting Defender");
+    set_counters(&mut s, defender, CounterKind::PlusOnePlusOne, 5);
+    transform(&mut s, kuja);
+    clear_summoning_sickness(&mut s, kuja);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, kuja);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    for _ in 0..6 {
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            break;
+        }
+        s.pass_priority();
+    }
+    let labels = mode_labels(&s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)), "the defender");
+    let double = labels.iter().position(|l| l.contains("Double")).unwrap();
+    let prevent = labels.iter().position(|l| l.contains("Prevent 1")).unwrap();
+    for (first, damage) in [(double, 7), (prevent, 6)] {
+        let mut game = s.clone();
+        game.step_action(first);
+        for _ in 0..2 {
+            if game.action_space().kind == ActionSpaceKind::Modal {
+                game.step_action(0);
+            }
+        }
+        assert_eq!(permanent(&game, defender).damage, damage);
+    }
+}
+
+/// Combat damage is assigned among blockers and the player before Trance
+/// Kuja doubles each part: 7 trampling power over a 3-toughness blocker is
+/// 3 to the blocker and 4 to the player, then 6 and 8 (CR 510.1, 614.1).
+#[test]
+fn trance_kuja_doubles_each_part_of_a_trampling_assignment() {
+    let mut s = five_color_setup(&["Kuja, Genome Sorcerer", "Overrun", "Hill Giant"]);
+    let kuja = s.force_permanent_on_battlefield(0, "Kuja, Genome Sorcerer");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    transform(&mut s, kuja);
+    clear_summoning_sickness(&mut s, kuja);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2GGG");
+    cast(&mut s, "Overrun");
+    resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, kuja);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+    let labels = mode_labels(&s);
+    assert_eq!(labels.len(), 5, "splits are offered at the printed 7 power");
+    assert!(labels[0].ends_with("assigns 3 to Hill Giant, 4 to defending player"));
+    s.step_action(0);
+    assert_eq!(s.life(1), 20 - 8, "the player's 4 is doubled");
+    assert!(
+        s.battlefield_permanents_named(1, "Hill Giant").is_empty(),
+        "the blocker's 3 is doubled too"
     );
 }
 
