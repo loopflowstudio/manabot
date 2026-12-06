@@ -1584,6 +1584,9 @@
           "prepared": {
             "kind": "attribute"
           },
+          "put_lore_counter_on_source": {
+            "kind": "attribute"
+          },
           "source_permanent_id": {
             "kind": "attribute"
           },
@@ -3209,6 +3212,9 @@
             "kind": "attribute"
           },
           "chosen": {
+            "kind": "attribute"
+          },
+          "chosen_permanents": {
             "kind": "attribute"
           },
           "colors": {

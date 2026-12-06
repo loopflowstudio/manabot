@@ -265,6 +265,7 @@ fn splinter_twin() -> CardDefinition {
                         exceptions: vec![CopyException::AddKeywords(Keywords::of(&[
                             Keyword::Haste,
                         ]))],
+                        tapped: false,
                         tapped_and_attacking: false,
                     },
                     Effect::CreateDelayedTrigger {

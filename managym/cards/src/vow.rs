@@ -2785,6 +2785,7 @@ fn runo_stromkirk() -> CardDefinition {
         count: count.into(),
         of: ObjectSelector::Target(attacking.clone()),
         exceptions: Vec::new(),
+        tapped: false,
         tapped_and_attacking: true,
     };
     CardDefinition {
@@ -5492,6 +5493,7 @@ fn mirrorhall_mimic() -> CardDefinition {
                     count: EffectValue::Fixed(1),
                     of: ObjectSelector::Attached,
                     exceptions: vec![CopyException::AddSubtypes(vec!["Spirit".into()])],
+                    tapped: false,
                     tapped_and_attacking: false,
                 }].into(),
             }],
@@ -7856,6 +7858,7 @@ fn dollhouse_of_horrors() -> CardDefinition {
                                 }],
                             ))),
                         ],
+                        tapped: false,
                         tapped_and_attacking: false,
                     },
                     Effect::until_end_of_turn(

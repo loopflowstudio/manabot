@@ -630,6 +630,7 @@ fn chandra_flameshaper() -> CardDefinition {
                                 program: vec![Effect::sacrifice_this()].into(),
                             })),
                         ],
+                        tapped: false,
                         tapped_and_attacking: false,
                     }],
                 ),
@@ -3921,6 +3922,7 @@ fn electroduplicate() -> CardDefinition {
                         program: vec![Effect::sacrifice_this()].into(),
                     })),
                 ],
+                tapped: false,
                 tapped_and_attacking: false,
             }],
             text_box: text_box.into(),
@@ -5056,6 +5058,7 @@ fn abyssal_harvester() -> CardDefinition {
                         count: 1.into(),
                         of: ObjectSelector::Target(target),
                         exceptions: vec![CopyException::AddSubtypes(vec!["Nightmare".into()])],
+                        tapped: false,
                         tapped_and_attacking: false,
                     },
                     Effect::exile(ObjectSelector::Each {

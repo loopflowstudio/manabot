@@ -91,8 +91,10 @@ impl BoardArithmeticProfile {
                 profile.writes_non_pt = true;
             }
             CostModification(modifier) => {
-                let CostSubject::Activated { source, equip } = &modifier.subject else {
-                    return None;
+                let (source, equip) = match &modifier.subject {
+                    CostSubject::Activated { source, equip } => (Some(source), *equip),
+                    CostSubject::ThisActivated { equip } => (None, *equip),
+                    CostSubject::This | CostSubject::Spells { .. } => return None,
                 };
                 if matches!(modifier.change, CostChange::Loyalty(_)) {
                     return None;
@@ -100,7 +102,9 @@ impl BoardArithmeticProfile {
                 // An equip ability is never a mana ability, so no payment
                 // step reads its price or the state that gates it.
                 if !equip {
-                    reads.predicate(source);
+                    if let Some(source) = source {
+                        reads.predicate(source);
+                    }
                     reads.cost_modification(modifier);
                 }
                 profile.writes_non_pt = true;
@@ -175,7 +179,8 @@ impl BoardArithmeticProfile {
             DamageCantBePrevented
             | ProtectionFromEverything
             | PreventCombatDamage
-            | PreventDamageDealtBy => {
+            | PreventDamageDealtBy
+            | PreventDamageTo(_) => {
                 self.damage_replacements = true;
             }
             ExileIfWouldDie | ExileIfWouldLeave => self.counter_or_zone_replacements = true,
@@ -220,6 +225,7 @@ impl BoardArithmeticProfile {
             | CantBeCountered
             | SkipsCombatPhasesNextTurn
             | Hexproof
+            | EntersWithCounters { .. }
             | ModeChosen { .. }
             | MultiplyTokens(_) => {}
         }
@@ -267,6 +273,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::EntersTappedUnless(_)
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed
+            | ReplacementEffect::AsTransforms(_)
             | ReplacementEffect::MultiplyTokens { .. }
             | ReplacementEffect::ReplaceTokenCreation { .. }
             | ReplacementEffect::EntersAsCopy { .. } => {}
