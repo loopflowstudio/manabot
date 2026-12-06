@@ -1,0 +1,5 @@
+[
+{"card":"fin.exdeath_void_warlock","ruling_hash":"bc5dc6f339a7","test":"fin_intervening_if_triggers_recheck_their_condition_on_resolution","summary":"Six permanent cards are checked at trigger and again on resolution; one leaving in response stops the transform."},
+{"card":"fin.serah_farron","ruling_hash":"f25d1c9477cf","test":"fin_intervening_if_triggers_recheck_their_condition_on_resolution","summary":"Two other legends are checked at trigger and again on resolution; one leaving in response stops the transform."},
+{"card":"fin.sidequest_raise_a_chocobo","ruling_hash":"035fbda9ce31","test":"fin_intervening_if_triggers_recheck_their_condition_on_resolution","summary":"Four Birds are checked at trigger and again on resolution; one leaving in response stops the transform."}
+]

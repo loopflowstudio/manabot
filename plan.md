@@ -157,3 +157,6 @@ Added tests `an_illegal_target_cancels_the_whole_fin_spell_or_ability`, `light_o
 
 ### Pass 3b: Clive rows — done
 12 Clive rows (4 tested via existing clive_* tests; 7 `needs: clives-hideaway`; 1 `needs: red-aura-or-siege`). Census fin 64 → 52. add_rows.py now supports `status: needs` with `needs: [slugs]`. Remaining 52: checks-at-trigger-and-resolution (Emet-Selch, Exdeath, Fang/Vanille, Serah, Sidequest x3), reflexive (Eden, Prishe, Gilgamesh x2), Kuja x3, Summon sagas, Ultima x2, Esper Origins x5, singles.
+
+### Pass 3c: trigger+resolution recheck — partial
+Test `fin_intervening_if_triggers_recheck_their_condition_on_resolution` + 3 rows (Exdeath, Serah, Raise a Chocobo). Remaining of this group: Emet-Selch (14 cards), Fang/Vanille, Sidequest Card Collection (8 cards), Hunt the Mark. Then reflexive, Kuja, sagas, Ultima, Esper Origins, singles.
