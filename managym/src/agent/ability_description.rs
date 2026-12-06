@@ -327,6 +327,19 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             subject,
             per: Per::Batch,
         } => format!("Whenever {} die", one_or_more(subject, "permanents", attached)),
+        TriggerCondition::ControlChanged { subject, from, to } => {
+            let subject = subject_description(subject, attached);
+            let side = |actor: &Actor| match actor {
+                Actor::You => "you",
+                Actor::Opponent => "an opponent",
+                Actor::AnyPlayer => "a player",
+            };
+            format!(
+                "Whenever {} loses control of {subject} to {}",
+                side(from),
+                side(to)
+            )
+        }
         TriggerCondition::Crews { subject } => {
             format!("Whenever {} crews a Vehicle", subject_description(subject, attached))
         }
@@ -700,6 +713,7 @@ fn subject_phrase(
             predicate_description(predicate, objects)
         ),
         TriggerSubject::Attached => attached.into(),
+        TriggerSubject::Remembered => "that permanent".into(),
         TriggerSubject::ChosenBySource => "the chosen creature".into(),
         TriggerSubject::Matching {
             whose,
@@ -1165,6 +1179,15 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::CardsThisWayMatch(predicate) => format!(
             "the cards found this way include a {}",
             predicate_description(predicate, "card")
+        ),
+        Condition::AttachedTo {
+            attachment,
+            predicate,
+            ..
+        } => format!(
+            "{} is attached to {}",
+            selector_description(triggering, attachment),
+            with_indefinite_article(&predicate_description(predicate, "permanent"))
         ),
         Condition::ObjectsShareColor { of } => format!(
             "at least two of {} share a color",
@@ -1657,6 +1680,10 @@ fn target_description(spec: &TargetSpec) -> String {
             };
             choices.push(format!("{card}{zone}"));
         }
+        if spec.exiled_with_source && branch.branch_admits_zone(ZoneType::Exile) {
+            let card = predicate_description(&branch.predicate, "card");
+            choices.push(format!("{card} exiled with this permanent"));
+        }
     }
     format!("target {}", choices.join(" or "))
 }
@@ -1737,6 +1764,7 @@ fn describe_selector(
             target_description(target)
         ),
         ObjectSelector::Triggering => format!("that {}", triggering.noun),
+        ObjectSelector::TriggeringPlayer => "that player".into(),
         ObjectSelector::Attached => "the permanent this is attached to".into(),
         ObjectSelector::AttachedTo(of) => format!(
             "the permanents attached to {}",
@@ -2284,6 +2312,7 @@ fn player_value_description(
         PlayerQuantity::LifeTotal => format!("{} life total", possessive()),
         PlayerQuantity::StartingLife => format!("{} starting life total", possessive()),
         PlayerQuantity::CardsInHand => format!("the number of cards in {} hand", possessive()),
+        PlayerQuantity::TurnsTaken => format!("the number of turns {player} has taken"),
         PlayerQuantity::CreaturesAttackedThisTurn if *who == PlayerSelector::You => {
             "the number of creatures you attacked with this turn".into()
         }
@@ -2725,6 +2754,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Unprepare { what } => format!("Unprepare {}", selector_description(triggering, what)),
         Harness { what } => format!("Harness {}", selector_description(triggering, what)),
         Tap { what } => format!("Tap {}", selector_description(triggering, what)),
+        Unattach { what } => format!("Unattach {}", selector_description(triggering, what)),
         Untap { what } => format!("Untap {}", selector_description(triggering, what)),
         RemoveAllCounters { from, kind: None } => format!("Remove all counters from {}", selector_description(triggering, from)),
         RemoveAllCounters { from, kind: Some(kind) } => format!("Remove all {} counters from {}", counter_description(*kind), selector_description(triggering, from)),
@@ -2947,7 +2977,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
         },
         WhenYouDo { program, .. } => format!("When you do: {}", trigger_program_description_in(triggering, program)),
-        CreateDelayedTrigger { event, frequency, expiry, remember, x, program } => format!(
+        CreateDelayedTrigger { event, frequency, expiry, remember, x, program, intervening_if } => format!(
             "{}{}{}{}{} ({}), {}",
             remember.as_ref().map_or_else(String::new, |what| format!("Remember {}. ", selector_description(triggering, what))),
             x.as_ref().map_or_else(String::new, |x| format!("X is {}. ", value_description(triggering, x))),
@@ -2968,7 +2998,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 DelayedExpiry::Never => "",
             },
             match frequency { DelayedFrequency::Once => "once", DelayedFrequency::EachMatch => "each time" },
-            trigger_program_description_in(triggering, program)
+            match intervening_if {
+                Some(condition) => format!("if {}: {}", condition_text_in(triggering, condition), trigger_program_description_in(triggering, program)),
+                None => trigger_program_description_in(triggering, program),
+            }
         ),
         ForPlayer { player, effects } => format!(
             "{} does this: {}",
@@ -3193,6 +3226,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::WhileSourceOnBattlefield => {
             " for as long as this remains on the battlefield"
         }
+        EffectDuration::WhileAffectedHasCounter(_) => " for as long as it has such a counter",
     }
 }
 
@@ -3288,6 +3322,7 @@ fn continuous_description_in(
             "{subject} becomes {} in addition to its other types{until}",
             subtypes.join(" ")
         ),
+        Modification::LoseLandTypes => format!("{subject} loses all land types{until}"),
         Modification::BecomeCreature => {
             format!("{subject} becomes a creature in addition to its other types{until}")
         }
@@ -3349,6 +3384,17 @@ fn continuous_description_in(
             kind.name(),
             base(&Some(count.clone()))
         ),
+        Modification::DoubleDamageReceived => format!(
+            "Damage that would be dealt to {} or a permanent {} would be doubled{until}",
+            match affected {
+                ObjectSelector::You => "you",
+                _ => "that player",
+            },
+            match affected {
+                ObjectSelector::You => "you control",
+                _ => "they control",
+            },
+        ),
         Modification::PreventDamageTo(permanents) => {
             let whose = match affected {
                 ObjectSelector::You => "you control",
@@ -3408,6 +3454,9 @@ fn continuous_description_in(
         Modification::Hexproof => format!("{subject} has hexproof{until}"),
         Modification::ProtectionFromEverything => {
             format!("{subject}: protection from everything{until}")
+        }
+        Modification::ProtectionFromOpponents => {
+            format!("{subject}: protection from each opponent{until}")
         }
         Modification::PhasedOut => format!("{subject} phase out{until}"),
         Modification::Control => {

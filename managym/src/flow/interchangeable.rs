@@ -193,7 +193,9 @@ impl<'a> ReferenceCensus<'a> {
         match target {
             Target::Player(_) | Target::StackAbility(_) => {}
             Target::Permanent(id) => self.mark_permanent(id),
-            Target::StackSpell(object) | Target::GraveyardCard(object) => {
+            Target::StackSpell(object)
+            | Target::GraveyardCard(object)
+            | Target::ExiledCard(object) => {
                 self.mark_object(object);
             }
         }
@@ -665,6 +667,7 @@ impl<'a> ReferenceCensus<'a> {
             permanent,
             battlefield: _,
             attached_to,
+            attachments,
             meld_partner,
             abilities_lost: _,
             dealt_damage_this_turn: _,
@@ -680,6 +683,12 @@ impl<'a> ReferenceCensus<'a> {
         } = lki;
         self.mark_permanent(*permanent);
         self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
+        for attachment in attachments
+            .iter()
+            .flat_map(|attachments| attachments.iter())
+        {
+            self.mark_object(*attachment);
+        }
         self.mark_opt_object(*meld_partner);
         self.mark_object(*object);
     }
@@ -943,7 +952,8 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_permanent(*creature);
                 self.mark_permanent(*vehicle);
             }
-            GameEvent::PermanentTransformed { permanent } => self.mark_permanent(*permanent),
+            GameEvent::PermanentTransformed { permanent }
+            | GameEvent::ControlChanged { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::BlocksAssigned(assignments) => {
                 for assignment in assignments {
                     self.mark_permanent(assignment.attacker);
@@ -1512,6 +1522,7 @@ impl<'a> ReferenceCensus<'a> {
                     definition: _,
                     controller: _,
                     count: _,
+                    added: _,
                     entry,
                 } => self.walk_zone_entry(entry),
                 ProposedEvent::ZoneMove {
@@ -3079,7 +3090,10 @@ impl Game {
                 Target::GraveyardCard(object) => self
                     .zone_card_bucket(object, Some(ZoneType::Graveyard))
                     .map(|bucket| (SubjectBucket::Card(bucket), object)),
-                Target::Player(_) | Target::StackSpell(_) | Target::StackAbility(_) => None,
+                Target::Player(_)
+                | Target::StackSpell(_)
+                | Target::StackAbility(_)
+                | Target::ExiledCard(_) => None,
             })
             .collect();
         let Some(rep_of) = self.find_interchangeable_reps(buckets.len(), |i| {

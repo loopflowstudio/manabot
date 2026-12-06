@@ -659,6 +659,7 @@ impl Game {
                 }),
                 controller,
                 count: 1,
+                added: None,
                 entry,
             }],
         );
@@ -1741,12 +1742,19 @@ impl Game {
         }
         let permanent = self.state.permanents[permanent_id].as_mut().unwrap();
         permanent.control_differs_from_entry = controller != permanent.entry_controller();
+        let from = permanent.controller;
         permanent.controller = controller;
         permanent.summoning_sick = true;
         self.state
             .place_object(object_id, controller, ZoneType::Battlefield);
         self.remove_permanent_from_combat(permanent_id);
         self.presentation_control_changed(object_id, controller, returned, rule);
+        self.emit(GameEvent::ControlChanged {
+            object: object_id,
+            permanent: permanent_id,
+            from,
+            to: controller,
+        });
         if let Some(object) = self.permanent_object(permanent_id) {
             self.end_effects_for_control_change(object, controller);
         }

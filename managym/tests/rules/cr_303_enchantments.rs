@@ -65,7 +65,7 @@ fn cr_303_4i_an_aura_enters_only_if_it_can_enchant_the_specified_host() {
         let Effect::Move { attach_to, .. } = &mut entry else {
             unreachable!()
         };
-        *attach_to = Some(AttachHost::Permanent(ObjectSelector::This));
+        *attach_to = Some(AttachHost::Permanent(Box::new(ObjectSelector::This)));
         let hunt = move_to_hand(&mut s, "Helpful Hunter");
         s.game_mut().state[hunt].abilities = vec![Ability::enters(vec![Effect::select_cards(
             ObjectSelector::Zone(zone),
