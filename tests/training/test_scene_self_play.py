@@ -33,8 +33,9 @@ from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
 from manabot.infra.config import ModelConfig, RewardConfig
 from manabot.infra.profiler import Profiler
+from manabot.recipes import tla_trophy
 from manabot.recipes.builders import gray_ogre_self_play
-from manabot.recipes.tla_trophy_pools import corpus_path
+from manabot.recipes.tla_trophy_pools import POOLS, corpus_input, corpus_path
 from manabot.scene import rows as scene_rows
 from manabot.scene.config import SceneConfig
 from manabot.scene.input import PreparedScene, ProgramRanges, ProgramTable
@@ -50,6 +51,7 @@ from manabot.training.state.game_errors import (
     append_attempt,
     open_ledger,
 )
+from manabot.training.state.run_record import resolved_settings
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.targets import compute_batch_targets
 from manabot.verify.text_observation import priority_root
@@ -58,6 +60,7 @@ from managym._managym import _Scene, _scene
 from managym.recording import GameRecord
 from tests.fixtures.scene_nodes import reordered_opt_rows
 from tests.fixtures.training_records import recording
+from tests.training.test_tla_trophy_recipe import fixture_pools
 from tests.training.test_two_seat_learning import _agent, _collector
 
 WORD = "(1, 1234567)"
@@ -79,7 +82,11 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
     with pytest.raises(ValidationError, match="Scene has no fork reader"):
         SelfPlay.model_validate(values | {"checkpoint_learner": True})
     settings = SelfPlay.model_validate(values)
-    assert settings.model_dump()["checkpoint_learner"] is False
+    dumped = settings.model_dump()
+    assert dumped["checkpoint_learner"] is False
+    assert dumped["model"] is None
+    recorded = resolved_settings(settings)
+    assert "model" not in recorded and recorded["scene"] is not None
 
     out = tmp_path / "out"
     monkeypatch.setenv("ETUDE_OUT", str(out))
@@ -377,6 +384,7 @@ def check_printing_gradients(
         )
 
 
+@pytest.mark.experiment_data(POOLS)
 @pytest.mark.parametrize(
     "device",
     (
@@ -392,7 +400,6 @@ def check_printing_gradients(
 @pytest.mark.parametrize("encoder", ("gru", "transformer"))
 def test_scene_printing_layout_cost(device: str, encoder: str) -> None:
     from manabot.eval.tla_trophy_deals import held_out_deal, held_out_pairing
-    from manabot.recipes.tla_trophy_pools import corpus_input
 
     pairing = held_out_pairing(held_out_deal(0), corpus_path(), corpus_input().sha256)
     left, right = pairing.matchup.lists
@@ -716,7 +723,10 @@ def test_tla_scene_scale_bench_declarations() -> None:
     assert score is not None and score.table == "plays"
 
 
-def test_tla_scene_scale_pace_uses_endpoint_recipe() -> None:
+def test_tla_scene_scale_pace_uses_endpoint_recipe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(tla_trophy, "playable", fixture_pools)
     pace = tla_scene_scale.training_jobs(stage="encoder-pace")
     endpoints = tla_scene_scale.training_jobs()
     for probe, endpoint in zip(pace, endpoints, strict=True):

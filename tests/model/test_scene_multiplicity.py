@@ -176,7 +176,6 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients(
         policy.vocabulary,
         tensor,
         encoder=policy.config.encoder,
-        prepare_cards=True,
     )
     scores = policy.forward_many([stacked, separate])
     assert scores[0][0].dtype == torch.float64

@@ -242,8 +242,12 @@ def resolved_settings(settings: SelfPlay) -> dict[str, object]:
     # Input references replace only populated sources. In particular, never
     # serialize a multi-megabyte sampled roster into the attempt.
     sources = {"match", "deck_source", "pretrained", "teacher"}
-    referenced = {name for name in sources if getattr(settings, name) is not None}
-    values = settings.model_dump(mode="json", exclude={"world"} | referenced)
+    excluded = {"world"} | {
+        name for name in sources if getattr(settings, name) is not None
+    }
+    if settings.scene is not None:
+        excluded.add("model")
+    values = settings.model_dump(mode="json", exclude=excluded)
     values["run_settings"] = explicit_fields(settings.run_settings)
     if settings.game_errors is not None:
         values["game_errors"] = explicit_fields(settings.game_errors)

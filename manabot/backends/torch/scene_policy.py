@@ -306,7 +306,8 @@ class ScenePolicy(nn.Module):
         return pooled
 
     def encode_program_tokens(self, table: ProgramTable[Tensor]) -> Tensor:
-        tokens = self.words(table.words) + self.number(table.numbers.unsqueeze(-1))
+        numbers = table.numbers.to(self.number.weight.dtype)
+        tokens = self.words(table.words) + self.number(numbers.unsqueeze(-1))
         states = tokens
         if self.gru is not None:
             if table.gru_gather is not None:

@@ -213,7 +213,6 @@ class SelfPlay(BaseModel):
     scene: SceneConfig | None = None
     model: ModelConfig | None = Field(
         default_factory=lambda data: ModelConfig() if data["scene"] is None else None,
-        exclude_if=lambda value: value is None,
     )
     learning: Learning | DampedPolicyLearning
     behavior: Behavior = "current-self"
