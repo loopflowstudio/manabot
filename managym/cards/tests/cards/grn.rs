@@ -441,3 +441,34 @@ fn healers_hawk_connects_in_the_air_and_gains_life() {
     use managym::state::card::Keyword;
     crate::printed_creature_combat("Healer's Hawk", 1, 1, &[Keyword::Flying, Keyword::Lifelink]);
 }
+
+#[test]
+fn thousand_year_storm_counts_countered_casts_and_copies_a_targetless_spell() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::{hand, top_spell, zone_of},
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Thousand-Year Storm", "Divination", "Counterspell"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    let first = cast(&mut s, "Divination");
+    let first_stack = top_spell(&s).object;
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(first_stack)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Graveyard));
+    s.force_permanent_on_battlefield(0, "Thousand-Year Storm");
+    let second = cast(&mut s, "Divination");
+    let before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Stack));
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 4);
+}

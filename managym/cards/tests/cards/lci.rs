@@ -150,3 +150,8 @@ fn self_reflection_copies_your_creature_and_flashback_exiles_it() {
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 3);
     assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Exile));
 }
+
+#[test]
+fn self_reflection_copies_values_and_replays_entry() {
+    crate::support::cards::check_creature_token_copy("Self-Reflection", false);
+}

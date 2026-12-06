@@ -947,3 +947,105 @@ fn boggart_brute_needs_two_blockers() {
         }
     }
 }
+
+#[test]
+fn pyromancers_goggles_copies_each_spent_unit_and_keeps_x_after_departures() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{permanent, top_spell, zone_of},
+        play::{cast, choose_mode, resolve_top, tap_for_mana},
+    };
+    use managym::{
+        agent::action::ActionType,
+        state::{game_object::Target, player::ManaPayment},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Pyromancer's Goggles",
+        "Emerald Charm",
+        "Rolling Thunder",
+        "Counterspell",
+        "Disenchant",
+        "Hill Giant",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3G");
+    let goggles = s.force_permanent_on_battlefield(0, "Pyromancer's Goggles");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.allow_priority_floats();
+    tap_for_mana(&mut s, goggles);
+    cast(&mut s, "Emerald Charm");
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Permanent(goggles)));
+    resolve_top(&mut s);
+    tap_for_mana(&mut s, goggles);
+
+    let thunder = cast(&mut s, "Rolling Thunder");
+    let player = Target::Player(PlayerId(1));
+    let creature = Target::Permanent(giant);
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(player));
+    assert!(s.choose_target(creature));
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    choose_mode(&mut s, 2);
+    // Skip the trigger-order decision, preserving the response window above both triggers.
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 3);
+    let original = top_spell(&s).object;
+    for counter in [false, true] {
+        let mut branch = s.clone();
+        // The artifact can leave before either copy trigger resolves.
+        branch.set_player_mana_pool(0, "1W");
+        cast(&mut branch, "Disenchant");
+        assert!(branch.choose_target(Target::Permanent(goggles)));
+        resolve_top(&mut branch);
+        assert!(branch.game().state.permanents[goggles].is_none());
+        if counter {
+            branch.set_player_mana_pool(0, "UU");
+            cast(&mut branch, "Counterspell");
+            assert!(branch.choose_target(Target::StackSpell(original)));
+            resolve_top(&mut branch);
+            assert_eq!(zone_of(&branch, thunder), Some(ZoneType::Graveyard));
+        }
+        for i in 1..=2 {
+            resolve_top(&mut branch);
+            // Keep one slot and change the other. Its assigned share stays fixed.
+            assert!(branch.choose_target(Target::Player(PlayerId(0))));
+            assert!(branch.take_action_by_type(ActionType::DeclineChoice));
+            assert_eq!(top_spell(&branch).x, 3);
+            assert_eq!(top_spell(&branch).target_divisions, [2, 1]);
+            resolve_top(&mut branch);
+            assert_eq!(branch.life(0), 20 - 2 * i);
+            assert_eq!(permanent(&branch, giant).damage, i);
+            assert_eq!(branch.life(1), 20);
+        }
+        settle(&mut branch);
+        assert_eq!(branch.life(1), if counter { 20 } else { 18 });
+    }
+}
+
+#[test]
+fn pyromancers_goggles_copies_a_targetless_spell() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, resolve_top, tap_for_mana},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Pyromancer's Goggles", "Brass's Bounty"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "6");
+    let goggles = s.force_permanent_on_battlefield(0, "Pyromancer's Goggles");
+    s.force_permanent_on_battlefield(0, "Island");
+    s.allow_priority_floats();
+    tap_for_mana(&mut s, goggles);
+    cast(&mut s, "Brass's Bounty");
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+}

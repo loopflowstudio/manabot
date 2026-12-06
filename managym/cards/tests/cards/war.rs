@@ -243,13 +243,15 @@ fn liliana_dreadhorde_general_loyalty_abilities() {
 #[test]
 fn foundations_stack_copy_bolt_bend_changes_one_target_at_its_actual_cost() {
     use crate::support::{
-        inspect::{now, offered_targets},
+        inspect::{now, offered_targets, zone_of},
         play::{cast, resolve_top, settle},
     };
+    use managym::agent::action::Action;
     use managym::state::{
         game_object::{PlayerId, Target},
         player::ManaPayment,
         stack_object::StackObject,
+        zone::ZoneType,
     };
     for ferocious in [false, true] {
         let mut s = five_color_setup(&[
@@ -258,11 +260,10 @@ fn foundations_stack_copy_bolt_bend_changes_one_target_at_its_actual_cost() {
             "Lightning Bolt",
             "Gray Ogre",
             "Shivan Dragon",
+            "Unsummon",
         ]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
-        if ferocious {
-            s.force_permanent_on_battlefield(0, "Shivan Dragon");
-        }
+        let dragon = ferocious.then(|| s.force_permanent_on_battlefield(0, "Shivan Dragon"));
         let ours = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
         let bite = cast(&mut s, "Bite Down");
@@ -271,12 +272,28 @@ fn foundations_stack_copy_bolt_bend_changes_one_target_at_its_actual_cost() {
         let bolt = cast(&mut s, "Lightning Bolt");
         assert!(s.choose_target(Target::Player(PlayerId(0))));
         cast(&mut s, "Bolt Bend");
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert!(s
+            .action_space()
+            .actions
+            .iter()
+            .all(|a| !matches!(a, Action::PassPriority { .. })));
         assert!(!offered_targets(&s).contains(&Target::StackSpell(now(&s, bite))));
         assert!(s.choose_target(Target::StackSpell(now(&s, bolt))));
         let Some(StackObject::Spell(bend)) = s.game().state.stack_objects.last() else {
             panic!("expected Bolt Bend")
         };
         assert_eq!(bend.spent.total(), if ferocious { 1 } else { 4 });
+        assert_eq!(bend.targets, [Target::StackSpell(now(&s, bolt))]);
+        if let Some(dragon) = dragon {
+            let bounce = cast(&mut s, "Unsummon");
+            assert!(s.choose_target(Target::Permanent(dragon)));
+            resolve_top(&mut s);
+            assert_eq!(zone_of(&s, bounce), Some(ZoneType::Graveyard));
+            assert!(s.game().state.permanents[dragon].is_none());
+            // A resolved response doesn't reopen payment or change what was paid.
+            assert_eq!(crate::support::inspect::top_spell(&s).spent.total(), 1);
+        }
         resolve_top(&mut s);
         assert!(!offered_targets(&s).contains(&Target::Player(PlayerId(0))));
         assert!(s.choose_target(Target::Player(PlayerId(1))));
@@ -384,4 +401,54 @@ fn paradise_druid_has_hexproof_until_it_taps_for_any_color() {
         assert!(!tapped(&branch, druid));
         assert!(keywords(&branch, druid).has(Keyword::Hexproof));
     }
+}
+
+#[test]
+fn bolt_bend_counts_target_slots_and_keeps_a_target_with_no_replacement() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, now, offered_targets, top_spell, zone_of},
+        play::{cast, choose_mode, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+
+    for repeated in [false, true] {
+        let mut s = five_color_setup(&[
+            "Azula Always Lies",
+            "Gray Ogre",
+            "Hill Giant",
+            "Bolt Bend",
+            "Lightning Bolt",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let second = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let azula = cast(&mut s, "Azula Always Lies");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(first)));
+        assert!(s.choose_target(Target::Permanent(if repeated { first } else { second })));
+        if !repeated {
+            let card = card_of(&s, first);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        let bolt = cast(&mut s, "Lightning Bolt");
+        crate::support::play::target_opponent(&mut s);
+        cast(&mut s, "Bolt Bend");
+        assert!(offered_targets(&s).contains(&Target::StackSpell(now(&s, bolt))));
+        assert!(!offered_targets(&s).contains(&Target::StackSpell(now(&s, azula))));
+    }
+
+    let mut s = five_color_setup(&["Gray Ogre", "Essence Scatter", "Bolt Bend"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let creature = cast(&mut s, "Gray Ogre");
+    let creature_spell = Target::StackSpell(top_spell(&s).object);
+    let scatter = cast(&mut s, "Essence Scatter");
+    assert!(s.choose_target(creature_spell));
+    cast(&mut s, "Bolt Bend");
+    assert!(s.choose_target(Target::StackSpell(now(&s, scatter))));
+    resolve_top(&mut s);
+    assert_eq!(top_spell(&s).targets, [creature_spell]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, creature), Some(ZoneType::Graveyard));
 }

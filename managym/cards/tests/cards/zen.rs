@@ -889,3 +889,8 @@ fn rite_of_replication_pending_copy_names_cadet_in_either_order() {
         }
     }
 }
+
+#[test]
+fn rite_of_replication_copies_values_and_replays_entry() {
+    crate::support::cards::check_creature_token_copy("Rite of Replication", false);
+}

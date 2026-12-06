@@ -8688,6 +8688,13 @@ fn chandra_flameshaper_loyalty_abilities() {
         .insert(3, fourth_def);
     s.set_player_mana_pool(0, "0");
     activate(&mut s, chandra, 0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(
+        crate::support::inspect::top_activation(&s).source_object(),
+        card_of(&s, chandra)
+    );
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
     assert_eq!(
@@ -10257,4 +10264,41 @@ fn kaitos_ninja_hits_a_player_and_adds_loyalty() {
     s.advance_to_step(StepKind::End);
     assert_eq!(s.life(1), life - 2);
     assert_eq!(counters_of(&s, kaito, CounterKind::Loyalty), 3);
+}
+
+#[test]
+fn electroduplicate_copies_values_and_replays_entry_with_its_exceptions() {
+    crate::support::cards::check_creature_token_copy("Electroduplicate", true);
+}
+
+#[test]
+fn chandra_flameshaper_copies_values_and_replays_entry_with_its_exceptions() {
+    crate::support::cards::check_creature_token_copy("Chandra, Flameshaper", true);
+
+    use crate::support::play::activate;
+    use managym::state::game_object::Target;
+    let name = "Cultivator's Caravan";
+    let mut s = five_color_setup(&["Chandra, Flameshaper", name, "Shivan Dragon"]);
+    let chandra = crate::support::game::enter_battlefield(&mut s, "Chandra, Flameshaper");
+    let caravan = s.force_permanent_on_battlefield(0, name);
+    s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    activate(&mut s, caravan, 1);
+    settle(&mut s);
+    assert!(s.game().characteristics(caravan).types.is_creature());
+
+    activate(&mut s, chandra, 1);
+    assert!(s.choose_target(Target::Permanent(caravan)));
+    settle(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, name)
+        .into_iter()
+        .find(|id| *id != caravan)
+        .unwrap();
+    let values = s.game().characteristics(copy);
+    assert!(values.has_subtype("Vehicle"));
+    assert!(!values.types.is_creature(), "crew is not a copiable value");
+    assert!(values.keywords.has(Keyword::Haste));
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, name), [caravan]);
 }

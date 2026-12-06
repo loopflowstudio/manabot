@@ -1444,3 +1444,178 @@ pub fn assert_linked_exile_departure(name: &str, may_decline: bool, life_gain: i
     move_card(&mut s, source, ZoneType::Hand);
     assert_eq!(s.game().state.zones.zone_of(later), Some(ZoneType::Exile));
 }
+
+/// CR 707.2, 707.5, 707.9. A creature-copy effect uses copiable values
+/// and runs the copy's own entry abilities, not the donor's old decisions.
+pub fn check_creature_token_copy(source: &str, haste: bool) {
+    use crate::{
+        game::{five_color_setup, set_counters, until_end_of_turn},
+        inspect::{
+            card_of, counters_of, hand, observed, permanent, permanent_of, tapped, top_spell,
+        },
+        play::{
+            activate, cast, cast_clone_as, choose, choose_entry_value, choose_mode, resolve_top,
+            settle,
+        },
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{
+            card::{CardType, Keyword},
+            effect::Modification,
+            game_object::{AttachmentTarget, ObjectKind, PlayerId, Target},
+            mana::Color,
+            permanent::CounterKind,
+            player::ManaPayment,
+            stack_object::StackObject,
+        },
+    };
+
+    let setup = |cards: &[&str]| {
+        let mut names = vec![source];
+        names.extend_from_slice(cards);
+        let mut s = five_color_setup(&names);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s
+    };
+    let resolve_copy = |s: &mut Scenario, donor| {
+        if source == "Chandra, Flameshaper" {
+            let chandra = s.force_permanent_on_battlefield(0, source);
+            activate(s, chandra, 1);
+        } else {
+            s.set_player_mana_pool(0, "9UUR");
+            cast(s, source);
+            if source == "Rite of Replication" {
+                choose(s, |action| matches!(action, Action::Decline { .. }));
+            }
+        }
+        assert!(s.choose_target(Target::Permanent(donor)));
+        resolve_top(s);
+    };
+    let copy_of = |s: &Scenario, name, donor| {
+        let ids = s.battlefield_permanents_named(0, name);
+        let id = ids
+            .into_iter()
+            .find(|id| *id != donor)
+            .expect("created copy");
+        assert_eq!(s.game().state[card_of(s, id)].kind(), ObjectKind::Token);
+        assert_eq!(
+            s.game().characteristics(id).keywords.has(Keyword::Haste),
+            haste
+        );
+        id
+    };
+
+    let mut s = setup(&[
+        "Wildwood Scourge",
+        "Anthem of Champions",
+        "Pacifism",
+        "Trusty Boomerang",
+    ]);
+    s.force_permanent_on_battlefield(0, "Anthem of Champions");
+    s.set_player_mana_pool(0, "4G");
+    let scourge = cast(&mut s, "Wildwood Scourge");
+    choose_mode(&mut s, 4);
+    assert_eq!(top_spell(&s).x, 4);
+    settle(&mut s);
+    let donor = permanent_of(&s, scourge).unwrap();
+    assert_eq!(counters_of(&s, donor, CounterKind::PlusOnePlusOne), 4);
+    let attachments = ["Pacifism", "Trusty Boomerang"].map(|name| {
+        let id = s.force_permanent_on_battlefield(0, name);
+        let donor = card_of(&s, donor);
+        s.game_mut().state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(donor));
+        id
+    });
+    s.game_mut().state.permanents[donor]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    set_counters(&mut s, donor, CounterKind::Charge, 3);
+    until_end_of_turn(&mut s, donor, Modification::AddTypes(vec![CardType::Land]));
+    until_end_of_turn(&mut s, donor, Modification::SetColors([Color::Blue].into()));
+    until_end_of_turn(&mut s, donor, Modification::pump(5, 5));
+    assert!(s.game().characteristics(donor).types.is_land());
+    assert_eq!(s.game().characteristics(donor).pt(), (10, 10));
+
+    resolve_copy(&mut s, donor);
+    let copy = copy_of(&s, "Wildwood Scourge", donor);
+    let values = s.game().characteristics(copy);
+    assert!(!values.types.is_land());
+    assert_eq!(values.colors, [Color::Green].into());
+    assert_eq!(
+        values.pt(),
+        (1, 1),
+        "only Anthem contributes to the copy's P/T"
+    );
+    assert_eq!(observed(&s, copy).mana_value(), 1, "permanent's X is zero");
+    assert!(!tapped(&s, copy));
+    for kind in [CounterKind::PlusOnePlusOne, CounterKind::Charge] {
+        assert_eq!(counters_of(&s, copy, kind), 0);
+    }
+    for attachment in attachments {
+        assert_eq!(
+            permanent(&s, attachment).attached_to,
+            Some(AttachmentTarget::Permanent(card_of(&s, donor)))
+        );
+    }
+
+    let mut s = setup(&["Adaptive Automaton"]);
+    let original = cast(&mut s, "Adaptive Automaton");
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Elf");
+    settle(&mut s);
+    let donor = permanent_of(&s, original).unwrap();
+    resolve_copy(&mut s, donor);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Adaptive Automaton"),
+        [donor]
+    );
+    choose_entry_value(&mut s, "Goblin");
+    let copy = copy_of(&s, "Adaptive Automaton", donor);
+    assert!(s.game().characteristics(donor).has_subtype("Elf"));
+    assert!(s.game().characteristics(copy).has_subtype("Goblin"));
+    assert!(!s.game().characteristics(copy).has_subtype("Elf"));
+
+    let mut s = setup(&["Clone", "Wall of Omens"]);
+    let wall = s.force_permanent_on_battlefield(1, "Wall of Omens");
+    let clone = cast_clone_as(&mut s, wall);
+    let donor = permanent_of(&s, clone).unwrap();
+    resolve_copy(&mut s, donor);
+    let copy = copy_of(&s, "Wall of Omens", donor);
+    assert_eq!(s.game().characteristics(copy).pt(), (0, 4));
+    assert!(matches!(
+        s.game().state.stack_objects.last(),
+        Some(StackObject::TriggeredAbility(trigger)) if trigger.source_object() == card_of(&s, copy)
+    ));
+    let before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+
+    let mut s = setup(&[]);
+    let donor = s
+        .game_mut()
+        .create_token("token.cadet", PlayerId(0))
+        .unwrap();
+    let original = s.game().characteristics(donor);
+    let original_values = (
+        original.pt(),
+        original.colors.clone(),
+        original.subtypes.clone(),
+    );
+    set_counters(&mut s, donor, CounterKind::PlusOnePlusOne, 1);
+    resolve_copy(&mut s, donor);
+    let copy = copy_of(&s, "Cadet", donor);
+    let values = s.game().characteristics(copy);
+    assert_eq!(
+        (values.pt(), values.colors.clone(), values.subtypes.clone()),
+        original_values
+    );
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.game().state.permanents[copy].is_none(), haste);
+    assert!(s.game().state.permanents[donor].is_some());
+}
