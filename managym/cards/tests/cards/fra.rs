@@ -6354,62 +6354,272 @@ fn fblthp_domain_unions_basic_land_types_and_search_uses_announced_x() {
 }
 
 #[test]
-fn draconic_visitor_replaces_treasures_in_either_order_with_doubling_season() {
+fn draconic_visitor_replaces_characteristics_but_keeps_creation_instructions() {
     use crate::support::{
-        game::{enter_battlefield, five_color_setup},
-        play::{choose_mode, resolve_top, settle},
+        game::{move_card, response_priority_setup},
+        inspect::{card_of, tapped, zone_of},
+        play::{activate, cast, choose_mode, pass_until, settle},
     };
-    use managym::agent::action::ActionSpaceKind;
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{card::Keyword, mana::Color, zone::ZoneType},
+    };
 
+    let mut s = response_priority_setup(&[
+        "Draconic Visitor",
+        "Doubling Season",
+        "Long-Bodied Grey Dog",
+        "Mimic Vat",
+        "Solemn Simulacrum",
+    ]);
+    s.force_permanent_on_battlefield(0, "Draconic Visitor");
+    let season = s.force_permanent_on_battlefield(0, "Doubling Season");
     for first in [0, 1] {
-        let mut s = five_color_setup(&["Draconic Visitor", "Doubling Season", "Rapacious Dragon"]);
-        enter_battlefield(&mut s, "Doubling Season");
-        enter_battlefield(&mut s, "Draconic Visitor");
-        enter_battlefield(&mut s, "Rapacious Dragon");
-        if !s.game().state.pending_triggers.is_empty() {
-            s.pass_priority();
-        }
-        resolve_top(&mut s);
-        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
-        assert_eq!(s.action_space().actions.len(), 2);
-        choose_mode(&mut s, first);
-        settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Dragon Token").len(), 4);
-        assert!(s
+        let mut branch = s.clone();
+        branch.set_player_mana_pool(0, "3");
+        cast(&mut branch, "Long-Bodied Grey Dog");
+        pass_until(&mut branch, ActionSpaceKind::Modal);
+        assert_eq!(branch.action_space().actions.len(), 2);
+        choose_mode(&mut branch, first);
+        settle(&mut branch);
+        assert!(branch
             .battlefield_permanents_named(0, "Treasure Token")
             .is_empty());
+        let dragons = branch.battlefield_permanents_named(0, "Dragon Token");
+        assert_eq!(dragons.len(), 2);
+        for dragon in dragons {
+            let view = branch.game().characteristics(dragon);
+            assert_eq!(view.pt(), (5, 5));
+            assert_eq!(view.colors, [Color::Red].into_iter().collect());
+            assert!(view.types.is_creature() && !view.types.is_artifact());
+            assert!(view.has_subtype("Dragon") && !view.has_subtype("Treasure"));
+            assert!(view.keywords.has(Keyword::Flying));
+            assert!(view.activated_abilities.is_empty());
+            assert!(tapped(&branch, dragon));
+        }
     }
+
+    let season_card = card_of(&s, season);
+    move_card(&mut s, season_card, ZoneType::Graveyard);
+    let vat = s.force_permanent_on_battlefield(0, "Mimic Vat");
+    let simulacrum = s.force_permanent_on_battlefield(1, "Solemn Simulacrum");
+    let simulacrum_card = card_of(&s, simulacrum);
+    move_card(&mut s, simulacrum_card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, simulacrum_card), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, vat, 0);
+    settle(&mut s);
+    let [dragon] = s.battlefield_permanents_named(0, "Dragon Token")[..] else {
+        panic!("Mimic Vat makes a Dragon instead of a Simulacrum copy");
+    };
+    assert!(s
+        .game()
+        .characteristics(dragon)
+        .keywords
+        .has(Keyword::Haste));
+    assert!(s
+        .battlefield_permanents_named(0, "Solemn Simulacrum")
+        .is_empty());
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Dragon Token").is_empty());
+}
+
+#[test]
+fn draconic_visitor_checks_token_types_before_battlefield_layers() {
+    use crate::support::{
+        game::{layer_fixture, response_priority_setup},
+        play::{cast, settle},
+    };
+    use managym::state::{
+        card::{CardType, CardTypes, PrintedCharacteristics, StaticAbility, StaticScope},
+        effect::Modification,
+    };
+
+    let mut s = response_priority_setup(&["Draconic Visitor", "Dragon Fodder", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Draconic Visitor");
+    layer_fixture(
+        &mut s,
+        "Gray Ogre",
+        PrintedCharacteristics {
+            name: "Artifact type witness".into(),
+            types: CardTypes::new([CardType::Artifact]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::All(CardPredicate::default()),
+                None,
+                vec![Modification::AddTypes(vec![CardType::Artifact])],
+            )],
+            ..Default::default()
+        },
+    );
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Dragon Fodder");
+    settle(&mut s);
+    let goblins = s.battlefield_permanents_named(0, "Goblin Token");
+    assert_eq!(goblins.len(), 2);
+    assert!(goblins
+        .into_iter()
+        .all(|goblin| s.game().characteristics(goblin).types.is_artifact()));
+    assert!(s.battlefield_permanents_named(0, "Dragon Token").is_empty());
 }
 
 #[test]
 fn karn_suppresses_simultaneous_creature_entry_triggers() {
     use crate::support::{
-        game::{five_color_setup, move_to_hand, plant_in_graveyard},
-        inspect::counters_of,
-        play::{cast_card, pay_rest, settle},
+        game::{plant_in_graveyard, response_priority_setup},
+        inspect::{counters_of, library, tapped},
+        play::{cast, settle},
     };
     use managym::state::permanent::CounterKind;
-    let mut s = five_color_setup(&[
+    let mut s = response_priority_setup(&[
         "Karn, Argent Defender",
         "Dark Matter Manipulator",
         "Mossborn Hydra",
+        "Elixir",
+        "Impact Tremors",
         "Return to the Light Realms",
     ]);
-    for name in [
-        "Karn, Argent Defender",
-        "Dark Matter Manipulator",
-        "Mossborn Hydra",
-    ] {
+    s.force_permanent_on_battlefield(0, "Impact Tremors");
+    for name in ["Dark Matter Manipulator", "Mossborn Hydra", "Elixir"] {
         plant_in_graveyard(&mut s, 0, name);
     }
-    let spell = move_to_hand(&mut s, "Return to the Light Realms");
-    cast_card(&mut s, spell);
-    pay_rest(&mut s);
-    let library = crate::support::inspect::library(&s, 0).len();
-    settle(&mut s);
-    let hydra = s.battlefield_permanents_named(0, "Mossborn Hydra")[0];
-    assert_eq!(counters_of(&s, hydra, CounterKind::PlusOnePlusOne), 1);
-    assert_eq!(crate::support::inspect::library(&s, 0).len(), library);
+    for with_karn in [false, true] {
+        let mut branch = s.clone();
+        if with_karn {
+            plant_in_graveyard(&mut branch, 0, "Karn, Argent Defender");
+        }
+        branch.set_player_mana_pool(0, "7WW");
+        cast(&mut branch, "Return to the Light Realms");
+        let before_library = library(&branch, 0).len();
+        let before_life = branch.life(1);
+        settle(&mut branch);
+        assert_eq!(
+            branch
+                .battlefield_permanents_named(0, "Karn, Argent Defender")
+                .len(),
+            usize::from(with_karn)
+        );
+        let hydra = branch.battlefield_permanents_named(0, "Mossborn Hydra")[0];
+        let elixir = branch.battlefield_permanents_named(0, "Elixir")[0];
+        assert_eq!(counters_of(&branch, hydra, CounterKind::PlusOnePlusOne), 1);
+        assert!(tapped(&branch, elixir));
+        assert_eq!(
+            library(&branch, 0).len(),
+            before_library - if with_karn { 0 } else { 3 }
+        );
+        assert_eq!(branch.life(1), before_life - if with_karn { 0 } else { 2 });
+    }
+}
+
+#[test]
+fn karn_suppresses_landfall_only_for_artifact_or_creature_lands() {
+    use crate::support::{
+        game::response_priority_setup, inspect::permanent_of, play::enter_and_settle,
+    };
+
+    let mut s = response_priority_setup(&[
+        "Karn, Argent Defender",
+        "Tireless Tracker",
+        "Dryad Arbor",
+        "Toph, the First Metalbender",
+        "Elixir",
+    ]);
+    for name in ["Tireless Tracker", "Toph, the First Metalbender"] {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    for with_karn in [false, true] {
+        let mut branch = s.clone();
+        if with_karn {
+            branch.force_permanent_on_battlefield(0, "Karn, Argent Defender");
+        }
+        for (i, name) in ["Dryad Arbor", "Elixir", "Forest"].into_iter().enumerate() {
+            let object = enter_and_settle(&mut branch, name);
+            let view = branch
+                .game()
+                .characteristics(permanent_of(&branch, object).unwrap());
+            assert!(view.types.is_land());
+            assert_eq!(view.types.is_artifact(), name == "Elixir");
+            assert_eq!(view.types.is_creature(), name == "Dryad Arbor");
+            assert_eq!(
+                branch.battlefield_permanents_named(0, "Clue Token").len(),
+                if with_karn {
+                    usize::from(name == "Forest")
+                } else {
+                    i + 1
+                },
+                "{name}, Karn present: {with_karn}"
+            );
+        }
+    }
+}
+
+#[test]
+fn karn_checks_enchantment_entry_after_continuous_animation() {
+    use crate::support::{
+        game::{layer_fixture, response_priority_setup},
+        inspect::{card_of, permanent_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{
+        card::{CardType, CardTypes, PrintedCharacteristics, StaticAbility, StaticScope},
+        effect::Modification,
+        zone::ZoneType,
+    };
+
+    let mut s = response_priority_setup(&["Karn, Argent Defender", "Memory Trap", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Karn, Argent Defender");
+    let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let target_card = card_of(&s, target);
+    for animated in [false, true] {
+        let mut branch = s.clone();
+        if animated {
+            // Model the relevant part of Opalescence without adding the card.
+            layer_fixture(
+                &mut branch,
+                "Gray Ogre",
+                PrintedCharacteristics {
+                    name: "Enchantment animation witness".into(),
+                    types: CardTypes::new([CardType::Enchantment]),
+                    statics: vec![StaticAbility::continuous(
+                        StaticScope::Other(
+                            CardPredicate::card_type(CardType::Enchantment)
+                                .and_not(CardPredicate::subtype("Aura")),
+                        ),
+                        None,
+                        vec![
+                            Modification::BecomeCreature,
+                            Modification::SetBasePt {
+                                power: Some(3.into()),
+                                toughness: Some(3.into()),
+                            },
+                        ],
+                    )],
+                    ..Default::default()
+                },
+            );
+        }
+        branch.set_player_mana_pool(0, "2W");
+        let trap = cast(&mut branch, "Memory Trap");
+        settle(&mut branch);
+        let view = branch
+            .game()
+            .characteristics(permanent_of(&branch, trap).unwrap());
+        assert!(view.types.is_enchantment());
+        assert_eq!(view.types.is_creature(), animated);
+        assert_eq!(
+            zone_of(&branch, target_card),
+            Some(if animated {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Exile
+            })
+        );
+    }
 }
 
 #[test]
@@ -11731,10 +11941,11 @@ fn no_admittance_chooses_an_existing_copied_jace_not_a_card() {
 fn aerid_konstraris_heartwood_produces_red_or_green_not_both() {
     use crate::support::{
         game::response_priority_setup,
-        inspect::card_of,
+        inspect::{card_of, tapped},
         play::{activate, choose_mode, settle},
     };
     use managym::state::{
+        card::CardType,
         game_object::ObjectKind,
         mana::{Color, Mana},
     };
@@ -11747,7 +11958,9 @@ fn aerid_konstraris_heartwood_produces_red_or_green_not_both() {
         panic!("Aerid creates one Heartwood");
     };
     let view = s.game().characteristics(wood);
-    assert!(view.types.is_artifact() && view.has_subtype("Heartwood"));
+    assert_eq!(view.types.types, [CardType::Artifact].into());
+    assert_eq!(view.subtypes, ["Heartwood"]);
+    assert_eq!(view.activated_abilities.len(), 1);
     assert_eq!(s.game().state[card_of(&s, wood)].kind(), ObjectKind::Token);
     assert_eq!(
         view.colors,
@@ -11760,6 +11973,7 @@ fn aerid_konstraris_heartwood_produces_red_or_green_not_both() {
         activate(&mut branch, wood, 0);
         choose_mode(&mut branch, mode);
         settle(&mut branch);
+        assert!(tapped(&branch, wood));
         produced.push(branch.game().state.players[0].mana_pool.mana().mana);
     }
     assert!(produced.contains(&Mana::parse("R").mana));

@@ -771,28 +771,6 @@ fn shared_effects_bind_exact_sources_before_and_after_a_zone_change() {
         .has(Keyword::Flying));
 }
 
-/// Install an isolated rules witness without registering historical cards in
-/// the playable world. Its permanent and exact object identity stay real.
-fn layer_fixture(
-    s: &mut Scenario,
-    name: &str,
-    definition: managym::state::card::PrintedCharacteristics,
-) -> PermanentId {
-    use managym::state::game_object::Object;
-    let id = s.force_permanent_on_battlefield(0, name);
-    let object_id = card_of(s, id);
-    let old = &s.game().state[object_id];
-    let object = Object::from_definition(
-        old.id,
-        old.owner,
-        old.definition_id,
-        Arc::new(definition),
-        old.kind(),
-    );
-    s.game_mut().state[object_id] = object;
-    id
-}
-
 fn continuous(
     scope: managym::state::card::StaticScope,
     modifications: Vec<Modification<managym::state::ability::EffectValue>>,
