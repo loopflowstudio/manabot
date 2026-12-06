@@ -592,6 +592,12 @@ pub enum DamageTransform {
         kind: CounterKind,
         then: Vec<Effect>,
     },
+    /// "If a source would deal damage to a permanent, heal it first": the
+    /// permanent's previously marked damage is removed as the batch commits,
+    /// before that batch's own damage is marked (heal is not prevention,
+    /// so it still applies when damage can't be prevented). Applies only to
+    /// damage that is actually dealt (more than zero).
+    HealPriorDamage,
 }
 
 impl DamageTransform {
@@ -604,7 +610,7 @@ impl DamageTransform {
     pub fn prevents(&self) -> bool {
         match self {
             Self::Prevent(_) | Self::PreventAll | Self::PreventAndRemoveCounters { .. } => true,
-            Self::Double | Self::Add(_) => false,
+            Self::Double | Self::Add(_) | Self::HealPriorDamage => false,
         }
     }
 }
@@ -775,6 +781,9 @@ pub struct DamageSource {
     pub predicate: Option<CardPredicate>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub this: bool,
+    /// Damage dealt by the permanent the replacement's source is attached to.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attached: bool,
 }
 
 impl DamageSource {
@@ -783,6 +792,7 @@ impl DamageSource {
             by,
             predicate: None,
             this: false,
+            attached: false,
         }
     }
 
@@ -791,6 +801,7 @@ impl DamageSource {
             by,
             predicate: Some(predicate),
             this: false,
+            attached: false,
         }
     }
 
@@ -799,6 +810,17 @@ impl DamageSource {
             by: super::ability::Actor::AnyPlayer,
             predicate: None,
             this: true,
+            attached: false,
+        }
+    }
+
+    /// "Damage dealt by equipped creature" (the host of the replacement's source).
+    pub fn attached() -> Self {
+        Self {
+            by: super::ability::Actor::AnyPlayer,
+            predicate: None,
+            this: false,
+            attached: true,
         }
     }
 }
@@ -1247,6 +1269,21 @@ impl ActivatedAbilityDefinition {
             effects: vec![Effect::attach(ObjectSelector::Target(
                 TargetSpec::creature_you_control(),
             ))],
+            ..Default::default()
+        }
+    }
+
+    /// Equip {cost}: the equip target must also match `predicate` (CR 702.6a).
+    pub fn equip_matching(mana_cost: ManaCost, predicate: CardPredicate) -> Self {
+        let target = TargetSpec::permanent_you_control(CardPredicate {
+            card_type: Some(CardType::Creature),
+            ..predicate
+        });
+        Self {
+            equip: true,
+            restrictions: ActivationRestrictions::sorcery(),
+            mana_cost,
+            effects: vec![Effect::attach(ObjectSelector::Target(target))],
             ..Default::default()
         }
     }

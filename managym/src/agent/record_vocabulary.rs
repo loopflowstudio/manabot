@@ -469,6 +469,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Prevent(1),
         PreventAll,
         PreventAndRemoveCounters { kind: counter, then: vec![] },
+        HealPriorDamage,
     );
     witnesses!(out, PlayDuration;
         ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, WhileControllingSource,

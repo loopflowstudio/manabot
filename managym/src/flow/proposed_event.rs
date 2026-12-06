@@ -746,6 +746,7 @@ impl ReplacementCandidate {
                 DamageTransform::PreventAll => "Prevent all damage".into(),
                 DamageTransform::Prevent(amount) => format!("Prevent {amount} damage"),
                 DamageTransform::Double => "Double the damage".into(),
+                DamageTransform::HealPriorDamage => "Heal the permanent first".into(),
                 DamageTransform::Add(_) => "Increase the damage".into(),
                 DamageTransform::PreventAndRemoveCounters { kind, .. } => {
                     format!("Prevent the damage and remove {} counters", kind.name())
@@ -808,6 +809,10 @@ pub(crate) struct PendingEvent {
     /// counters it removes and its "this way" trigger, committed with the batch.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) counter_removal: Option<PreventedCounterRemoval>,
+    /// A `HealPriorDamage` replacement applied to damage that is dealt: the
+    /// target's previously marked damage clears as the batch commits.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) heal_prior: bool,
     /// The instructions a draw replacement runs in place of this draw
     /// (CR 614.1a), as the replacement's source controller. Draws among them
     /// carry this event's applied replacements (CR 614.5).
@@ -1355,6 +1360,7 @@ impl Game {
             entry_payment: None,
             prevented: shield_removal.is_some(),
             counter_removal: shield_removal,
+            heal_prior: false,
             instead: None,
             reflexive: None,
         })
@@ -1714,6 +1720,24 @@ impl Game {
         // Departure LKI and look-back sources still see both kinds of counters.
         if matches!(batch.binding, EventBinding::Deaths) {
             self.annihilate_opposing_counters();
+        }
+        // Heal removes damage marked before this batch, so simultaneous damage
+        // from several sources at once still accumulates (CR 120.3).
+        for pending in batch.events.iter().filter(|pending| pending.heal_prior) {
+            if let ProposedEvent::Damage {
+                target: ProposedDamageTarget::Object(object),
+                amount,
+                ..
+            } = pending.event
+            {
+                if amount > 0 && !pending.prevented {
+                    if let Some(id) = self.state.permanent_of(object) {
+                        if let Some(permanent) = self.state.permanents[id].as_mut() {
+                            permanent.clear_damage();
+                        }
+                    }
+                }
+            }
         }
         for (pending, departing_lki) in batch.events.iter().zip(departing) {
             let event = &pending.event;
@@ -3423,6 +3447,14 @@ impl Game {
         if filter.this {
             return damage_source == Some(replacement_source);
         }
+        if filter.attached {
+            let host = self
+                .state
+                .permanent_of(replacement_source)
+                .and_then(|id| self.attached_permanent(id))
+                .and_then(|id| self.permanent_object(id));
+            return damage_source.is_some() && damage_source == host;
+        }
         (filter.by == Actor::AnyPlayer
             || source_controller.is_some_and(|p| filter.by.includes(controller, p)))
             && filter.predicate.as_ref().is_none_or(|predicate| {
@@ -3556,6 +3588,7 @@ impl Game {
                     *amount = amount.saturating_add(added);
                 }
                 DamageTransform::Add(_) => {}
+                DamageTransform::HealPriorDamage => pending.heal_prior = *amount > 0,
                 DamageTransform::PreventAndRemoveCounters { kind, then } => {
                     let unpreventable = !self.damage_can_be_prevented();
                     pending.counter_removal = Some(PreventedCounterRemoval {
