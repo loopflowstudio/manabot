@@ -326,12 +326,17 @@ def test_card_bank_reuses_inference_states_and_refreshes_after_weight_changes() 
 
     with (
         closing(model.scene_inference()) as inference,
-        patch.object(model, "encode_printing", wraps=model.encode_printing) as encode,
+        patch.object(model, "encode_printings", wraps=model.encode_printings) as encode,
+        patch.object(
+            model, "encode_program_tokens", wraps=model.encode_program_tokens
+        ) as encode_tokens,
     ):
         cold = inference.evaluate_rows(rows)
-        assert tuple(call.args[0] for call in encode.call_args_list) == (
-            inputs.programs.card_definitions
-        )
+        assert len(inputs.programs.card_definitions) > 1
+        assert len(encode.call_args_list) == 1
+        assert encode.call_args_list[0].args[0] == inputs.programs.card_definitions
+        # One call for runtime programs, one batched call for all printed cards.
+        assert encode_tokens.call_count == 2
         encode.reset_mock()
         torch.testing.assert_close(inference.evaluate_rows(rows), cold)
         encode.assert_not_called()

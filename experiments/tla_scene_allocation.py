@@ -126,7 +126,7 @@ def training_jobs(
         )
         jobs.append(
             TrainingJob(
-                name=f"{arm}-u{SCREEN_UPDATES}",
+                name=f"{arm}-batched-u{SCREEN_UPDATES}",
                 train=train,
                 config=config,
                 smoke=smoke,

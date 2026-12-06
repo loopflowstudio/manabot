@@ -66,6 +66,7 @@ def assert_grouping_parity(
     atol: float,
     precision: Precision,
     regroup: tuple[int, ...] = (),
+    cache_split: bool = False,
 ) -> None:
     """Compare corresponding legal offers and scalar values in learner row order."""
     collector_logs = torch.from_numpy(sampled.log_probabilities)
@@ -83,8 +84,9 @@ def assert_grouping_parity(
         flush=True,
     )
     torch.testing.assert_close(collector_logs, learner_logs, atol=atol, rtol=0)
-    # BF16 changes rounding when the retained rows use a different GEMM shape.
-    value_atol = 1e-2 if regroup and precision == "bf16" else atol
+    # BF16 changes rounding when retained rows or incremental card-cache misses
+    # run a different GEMM batch shape than the learner's full minibatch.
+    value_atol = 1e-2 if (regroup or cache_split) and precision == "bf16" else atol
     torch.testing.assert_close(
         collector_values, learner_values, atol=value_atol, rtol=0
     )
@@ -171,15 +173,17 @@ def assert_scene_parity(
         with (
             session.scope(model) as collection,
             patch.object(
-                model, "encode_printing", wraps=model.encode_printing
+                model, "encode_printings", wraps=model.encode_printings
             ) as encode,
         ):
             collection.sample(warm, Profiler())
-            (warm_printing,) = [call.args[0] for call in encode.call_args_list]
+            assert len(encode.call_args_list) == 1
+            (warm_printing,) = encode.call_args_list[0].args[0]
             encode.reset_mock()
             sampled = collection.sample(rows, Profiler())
             collected["partial"] = sampled
-            missing = [call.args[0] for call in encode.call_args_list]
+            assert len(encode.call_args_list) == 1
+            missing = encode.call_args_list[0].args[0]
             assert missing and warm_printing not in missing
             encode.reset_mock()
             collected["warm"] = collection.sample(rows, Profiler())
@@ -207,6 +211,7 @@ def assert_scene_parity(
                 label=f"{label} cache={cache} full",
                 atol=atol,
                 precision=precision,
+                cache_split=cache != "cold",
             )
         if regrouped is not None:
             with learner.forward_precision():

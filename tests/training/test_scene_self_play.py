@@ -481,13 +481,16 @@ def check_printing_gradients(
             for label, (actual, target) in comparisons.items()
         },
     )
+    bf16 = torch.is_autocast_enabled(result.device.type)
+    vector_atol = 5e-3 if bf16 else 2e-6
+    grad_atol = 5e-3 if bf16 else 2e-6
     for label, (actual, target) in comparisons.items():
         torch.testing.assert_close(
             actual,
             target,
             msg=lambda message: f"{label}: {message}",
-            atol=2e-6 if label.endswith("gradients") else 0,
-            rtol=1e-4 if label.endswith("gradients") else 0,
+            atol=grad_atol if label.endswith("gradients") else vector_atol,
+            rtol=1e-2 if bf16 else 1e-4,
         )
 
 
@@ -540,7 +543,7 @@ def test_scene_printing_layout_cost(device: str, encoder: str) -> None:
 
         modes = {
             "grouped": grouped,
-            "per_printing": partial(model.encode_printings, definitions),
+            "encode_printings": partial(model.encode_printings, definitions),
         }
         samples: dict[str, list[float]] = {name: [] for name in modes}
         with torch.autocast(device, dtype=torch.bfloat16, enabled=device == "cuda"):
