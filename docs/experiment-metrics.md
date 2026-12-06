@@ -250,8 +250,8 @@ test.
 The report totals these only where both are present, names the record count, and
 separately counts explicit skips and records without a loss. Missing retention is
 unavailable, never zero. Optimizer exposures can differ from selected rows because
-recipes can reuse rows or select actor and critic samples differently. On
-damped-policy updates, `source_selection/<source>/eligible`,
+recipes can reuse rows or select actor and critic samples differently.
+`source_selection/<source>/eligible`,
 `source_selection/<source>/retained`, and `source_selection/<source>/critic_rows`
 track each source's (`fresh` or `snapshot`) eligible rows, actor-retained rows,
 and rows reaching critic loss (which diverge when `filter_scope="actor"` or
@@ -486,18 +486,24 @@ for update, row in list(updates.items())[:2]:
 2 0.1588 0.2364 0.0289
 ```
 
-Each update logs `fresh_critic_brier/overall` and ten progress deciles,
+Each qualifying update logs `fresh_critic_brier/overall` and the populated
+progress deciles,
 `fresh_critic_brier/decile_0` (`0–10%`) through `fresh_critic_brier/decile_9`
 (`90–100%`):
 
 - **Units:** collection-time critic values mapped to win-probability units
   $\hat{p} = \operatorname{clip}((V + 1)/2, 0, 1)$, scored as
   $(\hat{p} - y)^2$ against the trajectory's true terminal outcome
-  $y = (r + 1)/2 \in \{0, 0.5, 1\}$ (a 50/50 prediction has Brier `0.25`).
+  $y = (r + 1)/2 \in \{0, 0.5, 1\}$. A 50/50 prediction has Brier
+  `0.25` on a win or loss and `0` on a draw. Other terminal reward
+  values are not outcome labels and are excluded.
 - **Scope:** completed fresh trajectories only (`episode_source == 0` when
   present). Snapshot continuations and censored/bootstrapped tails from
-  exact-quota batch cuts are excluded. When a batch contains no completed fresh
-  trajectories, the `fresh_critic_brier/*` keys stay absent rather than zero.
+  exact-quota batch cuts are excluded. Progress runs from the first decision
+  collected in a same-seat trajectory to its terminal decision. A terminal
+  segment in an exact-quota batch can start partway through a game. A
+  one-decision trajectory contributes to decile 0. When no fresh trajectory
+  qualifies, all `fresh_critic_brier/*` keys stay absent rather than zero.
 - **Game weighting:** each completed fresh trajectory contributes equal weight
   to `overall` and to every progress decile it populates, so long games do not
   drown out short ones. Experiment reports may summarize early, mid, and late

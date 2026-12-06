@@ -477,7 +477,7 @@ supervision from fresh self-play:
   value targets with this lambda before grouped-root replacement runs, while
   fresh trajectories keep `value_lambda`. For example, `snapshot_value_lambda=1.0`
   puts full terminal outcomes on restarted trajectories without changing fresh
-  bootstrapping.
+  bootstrapping. A restart cut before terminal still uses its frozen bootstrap.
 - `snapshot_critic_scope` (`"filtered"` default, or `"all"`): under
   `filter_scope="actor_critic"`, `"all"` sends every positive-weight snapshot
   row to critic loss regardless of advantage magnitude while leaving actor

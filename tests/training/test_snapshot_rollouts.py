@@ -913,7 +913,11 @@ def test_mixed_sources_filter_eligible_rows_independently(
     for source, threshold in (("fresh", 3), ("snapshot", 30)):
         n = len(expected) // 2
         assert result["source_selection"][source] == dict(
-            eligible=5, retained=n, retention_rate=n / 5, threshold=threshold
+            eligible=5,
+            retained=n,
+            critic_rows=n,
+            retention_rate=n / 5,
+            threshold=threshold,
         )
 
 
@@ -1149,7 +1153,9 @@ def test_zero_weight_discovery_preserves_live_adam_and_ema(rule: str) -> None:
     assert (
         result["skipped"] == "zero sample weight" and result["optimizer_exposures"] == 0
     )
-    assert result["source_selection"]["snapshot"] == dict(eligible=0, retained=0)
+    assert result["source_selection"]["snapshot"] == dict(
+        eligible=0, retained=0, critic_rows=0
+    )
     torch.testing.assert_close(
         learner.optimizer.state_dict(), adam_before, rtol=0, atol=0
     )

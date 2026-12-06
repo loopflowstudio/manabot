@@ -39,7 +39,7 @@ from manabot.training.rollout.collection import (
 )
 from manabot.training.update_metrics import metric_row
 from manabot.training.updates.damped_policy import update_damped_iteration
-from manabot.training.updates.selection import select_sources
+from manabot.training.updates.selection import select_sources, source_diagnostics
 from manabot.training.updates.targets import compute_batch_targets
 import managym
 from managym import SlotLoad
@@ -701,10 +701,20 @@ def test_action_type_stratification_keeps_passes_within_each_source(
         action_types=action_types,
     )
     assert kept.tolist() == [0, 2, 4, 7]
-    assert [source.diagnostics() for source in summaries] == [
-        {"eligible": 4, "retained": 2, "retention_rate": 0.5},
-        {"eligible": 3, "retained": 2, "retention_rate": 2 / 3},
-    ]
+    assert source_diagnostics(summaries, sources, kept) == {
+        "fresh": {
+            "eligible": 4,
+            "retained": 2,
+            "critic_rows": 2,
+            "retention_rate": 0.5,
+        },
+        "snapshot": {
+            "eligible": 3,
+            "retained": 2,
+            "critic_rows": 2,
+            "retention_rate": 2 / 3,
+        },
+    }
 
 
 @pytest.mark.parametrize(

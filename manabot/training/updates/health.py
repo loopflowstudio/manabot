@@ -267,7 +267,7 @@ def batch_health(
     advantages: NDArray[np.floating],
     selected: NDArray[np.bool_],
     *,
-    actor_only: bool,
+    critic_rows: int,
 ) -> NumericalHealth:
     """Measurements over every collected row; `advantages` and `selected` are
     host rows of any one shape."""
@@ -283,7 +283,7 @@ def batch_health(
         forced_rows=int((action_data.legal_counts == 1).sum()),
         zero_advantage_rows=int((advantages == 0).sum()),
         actor_rows=int(selected.sum()),
-        critic_rows=selected.size if actor_only else int(selected.sum()),
+        critic_rows=critic_rows,
         empty_actor_batch=int(not selected.any()),
         optimizer_steps=0,
         skipped_steps=0,

@@ -50,7 +50,9 @@ from manabot.training.updates.objective import check_damped_inputs, minibatch_ob
 from manabot.training.updates.selection import (
     UpdateDiagnostics,
     cast_timing_diagnostics,
+    fresh_critic_brier,
     selection_diagnostics,
+    source_diagnostics,
     value_scale,
 )
 from manabot.training.updates.targets import BatchTargets, compute_batch_targets
@@ -189,6 +191,13 @@ def update_damped_iteration(
         advantage_abs_mean = float(targets.advantages.abs().mean())
     # Which rows the actor trains on, [T,E] on the host.
     actor_rows = targets.selected
+    if learning.filter_scope == "actor":
+        trained = targets.positive_weight
+    elif learning.snapshot_critic_scope == "all" and batch.episode_source is not None:
+        trained = actor_rows | (targets.positive_weight & (batch.episode_source == 1))
+    else:
+        trained = actor_rows
+    training_rows = np.flatnonzero(trained)
     rate, tau = learning.rates(iteration, learner_transitions=learner_transitions)
     teacher_policy_weight = 0.0
     teacher_value_weight = 0.0
@@ -204,9 +213,9 @@ def update_damped_iteration(
         "value_kind": learner.agent.config.value_kind,
         "rows": batch.actions.size,
         "retained": int(actor_rows.sum()),
-        "source_selection": {
-            s.source: s.diagnostics() for s in targets.source_selection
-        },
+        "source_selection": source_diagnostics(
+            targets.source_selection, batch.episode_source, training_rows
+        ),
         "optimizer_exposures": 0,
         "actor_exposures": 0,
         "critic_exposures": 0,
@@ -234,6 +243,11 @@ def update_damped_iteration(
             1.0, learner_transitions / learning.decision_schedule.transitions
         )
     with track("Selection and health diagnostics"):
+        brier = fresh_critic_brier(
+            batch.values, batch.rewards, targets.boundaries, batch.episode_source
+        )
+        if brier is not None:
+            diagnostics["fresh_critic_brier"] = brier
         advantage_rows = to_numpy(targets.advantages)
         if diagnostics["retained"]:
             diagnostics["actor_advantage_abs_mean"] = learning.advantage_scale * float(
@@ -243,7 +257,7 @@ def update_damped_iteration(
             batch.action_data,
             advantage_rows,
             actor_rows,
-            actor_only=learning.filter_scope == "actor",
+            critic_rows=len(training_rows),
         )
         diagnostics["numerical"] = health
         observer = OptimizerHealth(health, iteration, learner.profiler)
@@ -282,10 +296,7 @@ def update_damped_iteration(
     advantages = targets.advantages.flatten(0, 1)
     value_targets = targets.value_targets.flatten(0, 1)
     actor_rows = actor_rows.reshape(-1)
-    actor_critic = learning.filter_scope == "actor_critic"
-    trained = actor_rows if actor_critic else targets.positive_weight.ravel()
-    health["critic_rows"] = int(trained.sum())
-    if not trained.any():
+    if not training_rows.size:
         diagnostics["skipped"] = targets.empty_filter_reason
         if diagnostics["skipped"] == "empty advantage filter":
             learner.set_learning_rate(rate)
@@ -295,11 +306,9 @@ def update_damped_iteration(
             else learning.epochs * ((len(actor_rows) + width - 1) // width)
         )
         return diagnostics
-    # Rows each minibatch trains: the actor's under actor_critic scope, else all.
     used_learner_weights = bootstrap_agent is None or bootstrap_agent is learner.agent
     batch_actions_host = batch.actions.reshape(-1)
     mask = from_numpy(actor_rows, device)
-    training_rows = np.flatnonzero(trained)
     normalized = batch_weights(
         batch, training_rows, actor_rows, learning.root_actor_weight
     )
@@ -308,7 +317,9 @@ def update_damped_iteration(
         if teacher_active and teacher is not None
         else None
     )
-    actor_teacher_only = teacher_value_weight == 0.0 and not actor_critic
+    actor_teacher_only = (
+        teacher_value_weight == 0.0 and training_rows.size > diagnostics["retained"]
+    )
     teacher_targets: dict[int, tuple[Tensor | None, Tensor | None]] | None = (
         {} if teacher_admitted is not None and learning.epochs > 1 else None
     )
@@ -367,7 +378,7 @@ def update_damped_iteration(
                         )
                         actor_selected = actor_rows[rows_host]
                         actor_mask = mask[indexes]
-                        # Actor and critic have different denominators under actor-only filtering.
+                        # Normalize each head over its own logical minibatch rows.
                         policy_weight = int(actor_selected.sum()) / max(1, actor_count)
                         value_weight = len(rows_host) / len(logical_rows)
                         teacher_logs: Tensor | None = None
