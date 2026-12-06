@@ -739,6 +739,61 @@ jq 'select(.set=="vow" and .mechanic=="cleave")' managym/tests/fixtures/mechanic
 jq 'select(.needs | index("job-select")?)' managym/tests/fixtures/{cr_examples,external_scenarios,mechanic_rulings}.jsonl
 ```
 
+### Judge rules Q&A ledger
+
+The ledger covers English Cranial Insertion columns from January 2021 through
+the July 2025 hiatus. Verify each interaction against current Oracle text and
+the Comprehensive Rules effective November 6, 2026.
+[Judge Q&A ledger](tests/fixtures/judge_qa.jsonl) ·
+[Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt) ·
+[Cranial Insertion](https://www.cranial-insertion.com/)
+
+The census uses card links in the prompt and quiz choices. All linked nonbasic
+cards must be catalogued, and at least one must belong to a closed set in
+`SETS` (`fdn`, `tla`, `fra`, `hob`). Selected `QUIZ_COLUMNS` waive the
+closed-set requirement and can include cardless questions. The two
+`FOUNDATIONS_COLUMNS` (4314 and 4318) qualify in full. Record any unbuilt
+card or mechanic the interaction requires, including cards named without links.
+
+Each row has a unique question permalink (`url`), publication `date`,
+one-line `summary`, and current CR subrule (`rule`). Sort by numeric rule,
+then URL. An out-of-scope question governed solely by tournament policy can
+omit the rule and sorts first. Coverage uses the same statuses as the
+[CR example ledger](#comprehensive-rules-example-ledger).
+
+- `tested` names a Rust witness as `rules::<module>::<test>` or
+  `cards::<set>::<test>`. Fix divergences or tag a reproducing witness with
+  `#[ignore = "<bug task ID>: <reason>"]`.
+- `needs` lists missing mechanics or cards as lowercase kebab-case slugs.
+  The report counts these questions as blocked.
+- `out-of-scope` gives the `reason`, such as multiplayer or tournament policy.
+
+Record CR numbers printed in the answer under `cites`. Use `disagreement`
+for an answer that was wrong when published, or `superseded` to name a later
+rules or Oracle change. Both apply alongside the coverage status. For example,
+the Bear Cub witness tests damage assignment under CR 510.1c, and its
+`superseded` note records when Foundations removed blocker ordering.
+[Bear Cub question](https://www.cranial-insertion.com/article/4302#q5)
+
+From the repository root, run the offline guard to check the ledger and its
+test references. To audit archive completeness, fetch once into
+`.cache/judge_qa/`. The fetcher reuses cached files and spaces requests by
+1.5 seconds by default. After changing scope, use `mine` to list candidates
+and `check` to identify missing rows, stale rows, and newly catalogued cards.
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(judge_qa_ledger)' --test-threads 2
+uv run --no-project python scripts/judge_qa_census.py fetch
+uv run --no-project python scripts/judge_qa_census.py mine
+uv run --no-project python scripts/judge_qa_census.py check
+```
+
+The census found 50 qualifying questions across 236 columns (4,307 questions).
+45 are tested, 3 are blocked, and 2 are out of scope. One tested answer is
+superseded. There are no disagreements, ignored divergences, or missing or
+stale rows.
+
 ### Ability coverage fuzzing
 
 `semantic_conformance coverage` sweeps catalog cards in bounded seeded play,

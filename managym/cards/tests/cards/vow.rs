@@ -9761,6 +9761,40 @@ fn chandra_ultimate_casts_red_spells_and_emblem_deals_mana_spent() {
     s.assert_life(1, 20 - 3 - 1);
 }
 
+#[test]
+fn chandra_emblem_is_colorless_not_red_or_a_planeswalker() {
+    use managym::state::{card::SourceQuality, mana::Color, player::ManaPayment};
+
+    let mut s = five_color_setup(&["Chandra, Dressed to Kill", "Boltwave", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let chandra = s.force_permanent_on_battlefield(0, "Chandra, Dressed to Kill");
+    set_counters(&mut s, chandra, CounterKind::Loyalty, 7);
+    let targets: Vec<_> = [
+        (SourceQuality::Color(Color::Colorless), false),
+        (SourceQuality::Color(Color::Red), true),
+        (SourceQuality::CardType(CardType::Planeswalker), true),
+        (SourceQuality::Everything, false),
+    ]
+    .into_iter()
+    .map(|(quality, legal)| {
+        let creature = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, creature);
+        s.game_mut().state[card]
+            .statics
+            .push(StaticAbility::Protection(quality));
+        (Target::Permanent(creature), quality, legal)
+    })
+    .collect();
+    activate(&mut s, chandra, 2);
+    settle(&mut s);
+    cast(&mut s, "Boltwave");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let offered = inspect::offered_targets_with_aliases(&s);
+    for (target, quality, legal) in targets {
+        assert_eq!(offered.contains(&target), legal, "{quality:?}");
+    }
+}
+
 /// Foreboding Statue's omen counter is part of its mana ability, so paying
 /// with it puts the counter on at once (CR 605.3b). With three, its
 /// controller's end step untaps and transforms it.
