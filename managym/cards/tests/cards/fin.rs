@@ -10588,3 +10588,30 @@ fn two_adamantoises_still_shield_the_controller() {
         3
     );
 }
+
+/// Immune prevents the combat damage a blocker deals to Diamond Weapon while
+/// Weapon still deals its own.
+#[test]
+fn diamond_weapon_takes_no_combat_damage() {
+    let mut s = five_color_setup(&["Diamond Weapon", "Craw Wurm"]);
+    let weapon = s.force_permanent_on_battlefield(0, "Diamond Weapon");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    clear_summoning_sickness(&mut s, weapon);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, weapon);
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            break;
+        }
+        s.pass_priority();
+    }
+    s.declare_block();
+    for _ in 0..10 {
+        if s.game().state.permanents[wurm].is_none() {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert!(s.game().state.permanents[wurm].is_none());
+    assert_eq!(damage_marked(&s, weapon), 0);
+}
