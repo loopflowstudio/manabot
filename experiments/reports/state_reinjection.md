@@ -101,6 +101,9 @@ Review the GPU launch quote against the paid cap and use the owned
   `max_attempts=3` (fits G4 #1's remaining lease window and resumes cleanly on
   renewal), and split `eval_jobs` to one checkpoint per `EvalJob` for `mini-r2`
   memory headroom.
+- **2026-12-06:** `parent-u400@78801` reached `u332` cleanly (`exit 75` at the
+  deadline, `~5.45 CU / ~$0.55`, 3/3 attempts used); raised `max_attempts=6` to
+  resume the same run ID in place for the final 68 updates to `u400`.
 
 ## Local handoff smoke
 

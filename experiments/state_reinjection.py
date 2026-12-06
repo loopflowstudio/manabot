@@ -232,7 +232,7 @@ def training_jobs(
                 extras=("artifacts",),
                 max_hours=5 if is_parent else 4,
                 max_usd=Decimal("1.50") if is_parent else Decimal("1.25"),
-                max_attempts=3,
+                max_attempts=6,
             )
         )
     return jobs
