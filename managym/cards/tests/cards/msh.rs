@@ -3090,6 +3090,63 @@ fn departed_conniver_still_draws_and_discards() {
     s.assert_zone_size(0, ZoneType::Graveyard, 2);
 }
 
+/// With a card to choose, the connive's discard is the only decision: the
+/// counter follows it with no priority window between (CR 701.50a).
+#[test]
+fn connive_resolves_without_priority_between_draw_discard_and_counter() {
+    use crate::support::{
+        game::{move_from_library, pin_top},
+        inspect::{counters_of, hand, permanent_of},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Red Room Recruit", "Gray Ogre", "Hill Giant"]);
+    pin_top(&mut s, &["Gray Ogre"]);
+    move_from_library(&mut s, 0, "Hill Giant", ZoneType::Hand);
+    let recruit = move_from_library(&mut s, 0, "Red Room Recruit", ZoneType::Battlefield);
+    s.advance_until(
+        |s| s.game().state.stack_objects.len() == 1,
+        "expected the connive trigger".into(),
+    );
+    // Passing until the trigger resolves; the discard must be the next decision.
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    assert_eq!(hand(&s, 0).len(), 2, "drew before discarding");
+    s.step_action(0);
+    let id = permanent_of(&s, recruit).expect("recruit on the battlefield");
+    assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 1);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(hand(&s, 0).len(), 1);
+}
+
+/// Drawing from an empty library leaves nothing to discard, so no counter.
+#[test]
+fn connive_with_nothing_to_discard_adds_no_counter() {
+    use crate::support::{
+        game::{move_card, move_from_library},
+        inspect::{counters_of, permanent_of},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Red Room Recruit"]);
+    let recruit = move_from_library(&mut s, 0, "Red Room Recruit", ZoneType::Battlefield);
+    let library = crate::support::inspect::library(&s, 0);
+    for card in library {
+        move_card(&mut s, card, ZoneType::Exile);
+    }
+    s.advance_until(
+        |s| s.game().state.stack_objects.len() == 1,
+        "expected the connive trigger".into(),
+    );
+    s.pass_priority();
+    let id = permanent_of(&s, recruit).expect("recruit on the battlefield");
+    assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 0);
+}
+
 /// Resolve everything, ordering triggers first-offered, answering "may"
 /// questions yes and picking the first listed target that is offered.
 fn settle_accepting(s: &mut Table, targets: &[managym::state::game_object::Target]) {
