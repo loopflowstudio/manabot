@@ -1261,6 +1261,7 @@ def test_active_training_configs_serialize_without_exclude_if() -> None:
         "MatchRow",
         "MonitorProtocol",
         "MonitorResult",
+        "OpponentDeckHypothesizerMetadata",
         "PlayerRegistration",
         "RunSettings",
         "SelfPlay",
