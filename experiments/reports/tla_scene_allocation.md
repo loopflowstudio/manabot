@@ -373,6 +373,41 @@ arm, including w384l8-p2-m4. The worker's independent rental timer was
 active. The launcher's background heartbeat was stale during this check,
 so the worker logs in R2 are the source for these startup receipts.
 
+The setup logs separate the collection–learner critic error from the distance
+between the BF16 learner and a float32 learner. Each number below is a maximum
+absolute error in units of 0.001. Scene rows include the checks before and
+after one fused Adam step. The v11 setup checks fixed weights only.
+
+| Arm | Collection–learner full | Collection–learner regrouped | BF16–float32 full | BF16–float32 regrouped |
+| --- | ---: | ---: | ---: | ---: |
+| w160l8-p2 | <0.001 | 0.901 | 3.402 | 2.501 |
+| w160l8-p6 | <0.001 | 0.366 | 2.119 | 2.120 |
+| w160l12-p4 | 0.252 | 0.544 | 2.210 | 1.972 |
+| w256l8-p4 | <0.001 | 0.141 | 0.450 | 0.504 |
+| w384l8-p2-m4 | <0.001 | 0.776 | 2.159 | 2.935 |
+| w384l8-p6-m4 | <0.001 | 2.012 | 3.085 | 1.556 |
+| v11 | 0 | 1.953 | 0.474 | 2.295 |
+
+The largest legal log-probability error was 0.000041. The deepest w384
+program encoder would have narrowly failed the old 0.002 regrouped critic
+bound, while its full-batch parity stayed below 0.000001. These checks
+qualify the setup and do not measure playing strength.
+
+At 17:55–17:57 UTC all seven runs were still on attempt one. R2 had delivered
+one raw u0 checkpoint per arm and no positive milestones. The rental was
+still available and the launcher reported USD 41.50 committed. No scoring was
+quoted or launched on the opening checkpoints.
+
+The L40S scorer was prepared at `6459d04397fe`, directly on the paid training
+revision. The rebuilt engine reported card digest
+`006da5ed651060e23b192f620da0c6d09e9d6d61cb9bca47c5ea38f36edfc556`,
+matching the R2 checkpoint bindings. The real w160l8-p2 and v11 u0 raw
+checkpoints matched their recorded digests (`895c3fad2f0c…` and
+`376633cbf796…`) and reopened through the CPU policy loader. All 64 TLA
+and 64 FDN pairing definitions resolved on that build, and both policy
+families passed admission on the first deal of each arena. This preflight
+played no games and does not make u0 eligible for any readout.
+
 The six earlier `-critic-fix` learners that passed setup all delivered raw
 u100 policies from `efec347c4326`. Only v11 also delivered u200. These are
 eligible for a separate u100-vs-native-v4 readout, not for the u800 roster.
