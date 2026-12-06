@@ -259,7 +259,8 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
                 } => (Actor::You, *name),
                 Need::CrewWithSource { vehicle: name, .. }
                 | Need::ExileGraveyard { prop: name }
-                | Need::StagePermanent(name) => {
+                | Need::StagePermanent(name)
+                | Need::SacrificeHost(name) => {
                     if !battlefield.contains(name) {
                         battlefield.extend(support(&[name]));
                     }
@@ -791,6 +792,8 @@ enum Need {
     },
     Raid,
     Combat,
+    AttackWithHost,
+    SacrificeHost(&'static str),
     AnimateVehicle,
     SaddleSource,
     CrewWithSource {
@@ -955,6 +958,35 @@ fn crew_with_source(front: CardDefId, attack: Option<&CardPredicate>) -> Option<
     .then_some(Need::CrewWithSource {
         vehicle,
         attack: attack.is_some(),
+    })
+}
+
+fn sacrifices_this(effect: &Effect) -> bool {
+    match effect {
+        Effect::Sacrifice {
+            who: PlayerSelector::You,
+            what: ObjectSelector::This,
+            ..
+        } => true,
+        Effect::If {
+            then, otherwise, ..
+        } => then.iter().chain(otherwise).any(sacrifices_this),
+        _ => false,
+    }
+}
+
+fn host_attack_sacrifices_source(printed: &PrintedCharacteristics) -> bool {
+    printed.abilities.iter().any(|ability| {
+        let Ability::Triggered {
+            condition, program, ..
+        } = ability;
+        matches!(
+            condition.leaf(),
+            TriggerCondition::Attacks {
+                subject: TriggerSubject::Attached,
+                ..
+            }
+        ) && program.all_effects().any(sacrifices_this)
     })
 }
 
@@ -1130,6 +1162,26 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             let discards = discard_this(event);
             let defends = defending_event(event);
             let opposing_target = targeted_by(event, Actor::Opponent);
+            let is_aura = printed.has_subtype("Aura");
+            let host_dies = is_aura
+                && matches!(
+                    event,
+                    TriggerCondition::Dies {
+                        subject: TriggerSubject::Attached,
+                        ..
+                    }
+                );
+            let host_attacks = is_aura
+                && match event {
+                    TriggerCondition::Attacks {
+                        subject: TriggerSubject::Attached,
+                        ..
+                    } => true,
+                    TriggerCondition::Sacrificed {
+                        subject: TriggerSubject::This,
+                    } => host_attack_sacrifices_source(printed),
+                    _ => false,
+                };
             let walker_dies = matches!(event, TriggerCondition::Dies {
                 subject: TriggerSubject::Matching { whose, predicate, .. },
                 ..
@@ -1166,6 +1218,8 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             require(discards, Need::Cast(CastProp::DiscardSource));
             require(defends, Need::Defend);
             require(combat_trigger(event), Need::Combat);
+            require(host_attacks, Need::AttackWithHost);
+            require(host_dies, Need::SacrificeHost(SACRIFICE_OUTLET));
             require(
                 matches!(
                     event,
@@ -1188,6 +1242,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             );
             require(
                 !walker_dies
+                    && !host_dies
                     && matches!(
                         event,
                         TriggerCondition::Dies { .. }
@@ -1197,20 +1252,24 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 Need::ExposeSource,
             );
             require(
-                matches!(
-                    event,
-                    TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                        ..
-                    } | TriggerCondition::Sacrificed {
-                        subject: TriggerSubject::This
-                    } | TriggerCondition::LeavesTheBattlefield {
-                        subject: TriggerSubject::This
-                    }
-                ),
+                !host_attacks
+                    && matches!(
+                        event,
+                        TriggerCondition::Dies {
+                            subject: TriggerSubject::This,
+                            ..
+                        } | TriggerCondition::Sacrificed {
+                            subject: TriggerSubject::This
+                        } | TriggerCondition::LeavesTheBattlefield {
+                            subject: TriggerSubject::This
+                        }
+                    ),
                 Need::SacrificeSource,
             );
-            require(!walker_dies && fodder_event(event), Need::Fodder);
+            require(
+                !walker_dies && !host_dies && !host_attacks && fodder_event(event),
+                Need::Fodder,
+            );
             require(
                 matches!(
                     event,
@@ -1596,7 +1655,15 @@ fn choose(
         followup == Some(ZoneType::Hand) && player && needs(Need::Cast(CastProp::DiscardSource));
     let wants_friendly_target =
         followup.is_some() && player && needs(Need::Cast(CastProp::TargetSource));
-    let combat = combat_decision && needs(Need::Combat);
+    let attack_with_host = followup.is_some() && needs(Need::AttackWithHost);
+    let host_outlet = followup.and_then(|_| {
+        active_needs().find_map(|need| match *need {
+            Need::SacrificeHost(outlet) => Some(outlet),
+            _ => None,
+        })
+    });
+    let exercise_host = attack_with_host || host_outlet.is_some();
+    let combat = combat_decision && (attack_with_host || needs(Need::Combat));
     let defending = followup.is_some() && combat_decision && needs(Need::Defend);
     let training = combat && needs(Need::Train);
     let choose_target = space.kind == ActionSpaceKind::ChooseTarget;
@@ -1710,6 +1777,31 @@ fn choose(
             .attached_to?
             .object()
             .and_then(|object| game.state.permanent_of(object))
+    });
+    let targeting_host = player
+        && choose_target
+        && exercise_host
+        && matches!(&game.pending_choice, Some(PendingChoice::ChooseTargets { targeting, .. })
+            if is_card(targeting.object)
+                && targeting.cast.spell(&game.state[targeting.object]).has_subtype("Aura"));
+    let can_sacrifice_host = host_outlet.is_some()
+        && host.is_some_and(|host| {
+            game.state.permanents[host]
+                .as_ref()
+                .is_some_and(|row| row.controller == PlayerId(0))
+        });
+    let sacrifice_outlet = |permanent| {
+        game.permanent_object(permanent)
+            .is_some_and(|object| Some(game.state[object].name.as_str()) == host_outlet)
+    };
+    let host_to_pay = host.filter(|_| {
+        host_outlet.is_some()
+            && player
+            && game.paying().is_some_and(|(_, payment, component)| {
+                matches!((&payment.operation, component), (Operation::Activation {
+            source: ActivationSource::Permanent(outlet), ..
+        }, CostComponent::Sacrifice(..)) if sacrifice_outlet(*outlet))
+            })
     });
     let combat_source = host.or(on_board.map(|(permanent, _)| permanent));
     let animate_vehicle = followup.is_some()
@@ -1960,6 +2052,9 @@ fn choose(
         } = *action
         {
             if player && followup.is_some() && game.state.stack_objects.is_empty() {
+                if can_sacrifice_host && sacrifice_outlet(permanent) {
+                    return 7;
+                }
                 if game
                     .permanent_object(permanent)
                     .is_some_and(|object| wants_exiler(&game.state[object].name))
@@ -2085,6 +2180,7 @@ fn choose(
             {
                 if !wants_mana
                     && !advance_turn
+                    && !exercise_host
                     && (on_board.is_some() || followup == Some(ZoneType::Graveyard))
                 {
                     3
@@ -2109,7 +2205,7 @@ fn choose(
             }
             Action::CastSpell { .. }
                 if !player
-                    && (followup == Some(ZoneType::Battlefield) || wants_mana)
+                    && (followup == Some(ZoneType::Battlefield) || wants_mana || exercise_host)
                     && protect_source
                     && !wants_opposing_cast =>
             {
@@ -2178,6 +2274,11 @@ fn choose(
                     .controller;
                 if damage_planeswalker && game.state[object].name == PLANESWALKER {
                     5
+                } else if targeting_host
+                    && controller == player
+                    && game.characteristics(permanent).is_creature()
+                {
+                    4 + i32::from(attack_with_host && game.characteristics(permanent).power > 2)
                 } else if controller == player && sacrifices_target(game, object) {
                     -2
                 } else if player == PlayerId(0)
@@ -2218,6 +2319,12 @@ fn choose(
                 6
             }
             Action::SelectCard { object, .. } if sacrifice_source && is_card(object) => 5,
+            Action::SelectCard { object, .. }
+                if host_to_pay
+                    .is_some_and(|host| game.state.permanent_of(object) == Some(host)) =>
+            {
+                6
+            }
             Action::SelectCard { object, .. } if exploiting && !is_card(object) => 3,
             Action::Decline { .. } if exploiting => -1,
             Action::PayCost { .. } => 2,
@@ -2246,12 +2353,22 @@ fn choose(
                         return 3;
                     }
                 }
-                0
+                if attack_with_host {
+                    -1
+                } else {
+                    0
+                }
             }
             Action::DeclareBlocker {
                 attacker: Some(attacker),
                 ..
             } if !player && (raid || (combat && attacking_source == Some(attacker))) => -1,
+            Action::DeclareAttacker {
+                attack: Some(_), ..
+            }
+            | Action::DeclareBlocker {
+                attacker: Some(_), ..
+            } if attack_with_host => -1,
             Action::DeclareAttacker {
                 attack: Some(_), ..
             }
@@ -2265,6 +2382,7 @@ fn choose(
             }
             Action::PassPriority { player }
                 if followup == Some(ZoneType::Battlefield)
+                    || exercise_host
                     || !game.mana_float_mode(player).is_off() =>
             {
                 1
@@ -3033,6 +3151,10 @@ mod tests {
     #[test]
     fn coverage_followups_reach_staged_programs() {
         let cards = [
+            ("tla.avatar_destiny", AbilityKind::Triggered, 0),
+            ("m12.angelic_destiny", AbilityKind::Triggered, 0),
+            ("ths.ordeal_of_nylea", AbilityKind::Triggered, 1),
+            ("vow.dorothea_vengeful_victim", AbilityKind::Static, 0),
             ("tla.fire_lord_zuko", AbilityKind::Triggered, 1),
             ("tla.fire_lord_zuko", AbilityKind::Triggered, 2),
             ("fin.fang_fearless_lcie", AbilityKind::Triggered, 0),

@@ -779,7 +779,9 @@ use half the cap.
 - **Hand.** Extra opposing mana and cheap spells create opportunities for
   counterspells, Ward and `as it enters` choices. Prerequisites such as raid
   or opponent life loss before a creature enters are staged from the
-  unresolved abilities' needs.
+  unresolved abilities' needs. An Aura that watches its host die can enchant
+  a friendly creature and sacrifice it. If the Aura sacrifices itself as a
+  result of the host attacking, the selector keeps attacking with that host.
 - **Omen and Adventure.** The card starts in hand and the selector saves it
   for the inset spell. The regular hand game can still cast the front face.
 
