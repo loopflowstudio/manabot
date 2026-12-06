@@ -1,7 +1,7 @@
 //! Marvel Super Heroes.
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, Effect, EffectValue, Except,
+        Ability, AbilityTarget, Actor, Aggregate, AttackSize, CopyTargets, CompareOp, Condition, Effect, EffectValue, Except,
         LibraryEnd, Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per,
         PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
         WhenKicked, Whose,
@@ -10,7 +10,9 @@ use managym_state::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
         EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-        ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
+        ReplacementEffect, Restriction, SacrificeCost, StaticAbility, StaticContinuous,
+        StaticRestriction, StaticKeywordGrant,
+        StaticScope,
     },
     cost_modification::{CostModification, CostSubject},
     effect::{EffectDuration, Modification},
@@ -72,6 +74,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         hawkeye_young_avenger(),
         red_hulk(),
         shang_chi_master_of_kung_fu(),
+        frozen_in_ice(),
+        spider_woman_secret_agent(),
+        ronin_shadow_stalker(),
+        echo_perceptive_prodigy(),
+        scientist_supreme_of_aim(),
         captain_americas_shield(),
         falcons_wing_harness(),
         luke_cage_power_man(),
@@ -3735,6 +3742,201 @@ fn shang_chi_master_of_kung_fu() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: "You may activate abilities of creatures you control as though those creatures had haste.\n{T}: Add two mana of any one color. Spend this mana only to activate abilities of creature sources.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn frozen_in_ice() -> CardDefinition {
+    CardDefinition {
+        key: "msh.frozen_in_ice",
+        scryfall_id: "a990260b-39b7-4799-930a-bf9ac208d9ed",
+        printed: PrintedCharacteristics {
+            name: "Frozen in Ice".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![Effect::tap(ObjectSelector::Attached)].into(),
+            }],
+            statics: vec![
+                StaticAbility::Restriction(StaticRestriction {
+                    scope: StaticScope::Attached,
+                    kind: Restriction::CantBecomeUntapped,
+                    unless: None,
+                }),
+                StaticAbility::Continuous(StaticContinuous {
+                    scope: StaticScope::Attached,
+                    condition: None,
+                    characteristic_defining: false,
+                    modifications: vec![Modification::LoseAllAbilities],
+                }),
+            ],
+            text_box: "Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature loses all abilities and can't become untapped.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn spider_woman_secret_agent() -> CardDefinition {
+    legendary_creature(
+        "msh.spider_woman_secret_agent",
+        "a0325cb5-4c43-418a-8f1b-cf5bf29e74d7",
+        "Spider-Woman, Secret Agent",
+        "{3}{W/U}",
+        &["Spider", "Human", "Spy", "Hero"],
+        (1, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::creature_opponent_controls()),
+                    effects: vec![
+                        Effect::tap(ObjectSelector::Target(TargetSpec::creature_opponent_controls())),
+                        Effect::ApplyContinuous {
+                            affected: ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
+                            modification: Modification::CantBecomeUntapped,
+                            duration: EffectDuration::WhileYouControlSource,
+                        },
+                    ],
+                }]
+                .into(),
+            }],
+            text_box: "Flash\nWhen Spider-Woman enters, tap target creature an opponent controls. That creature can't become untapped for as long as you control Spider-Woman.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn ronin_shadow_stalker() -> CardDefinition {
+    let equipment = CardPredicate::subtype("Equipment");
+    legendary_creature(
+        "msh.ronin_shadow_stalker",
+        "f74b9794-946e-4ddc-93b2-5a321fc51fd0",
+        "Ronin, Shadow Stalker",
+        "{2}{B}",
+        &["Human", "Rogue", "Hero"],
+        (3, 3),
+        PrintedCharacteristics {
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::Life(2)],
+                    restrictions: ActivationRestrictions::once_each_turn(),
+                    effects: vec![Effect::AddOneColorManaValue {
+                        amount: 2.into(),
+                        chosen_color: false,
+                        creature_purposes: vec![],
+                        restriction: Some(ManaRestriction::only_predicates(
+                            [SpendPredicate::Spell(equipment.clone()), SpendPredicate::equip()]
+                                .into(),
+                        )),
+                    }],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::Sacrifice(SacrificeCost {
+                            count: 1,
+                            predicate: equipment,
+                            another: false,
+                            attached_to_source: true,
+                        }),
+                    ],
+                    restrictions: ActivationRestrictions::sorcery(),
+                    effects: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::creature()),
+                        effects: vec![Effect::until_end_of_turn(
+                            ObjectSelector::Target(TargetSpec::creature()),
+                            Modification::pump(-4, -4),
+                        )],
+                    }],
+                    ..Default::default()
+                },
+            ],
+            text_box: "Pay 2 life: Add two mana of any one color. Spend this mana only to cast Equipment spells or activate equip abilities. Activate only once each turn.\n{T}, Sacrifice an Equipment attached to Ronin: Target creature gets -4/-4 until end of turn. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+/// "Copy target activated or triggered ability you control from a `source` source."
+fn copy_ability_you_control(source: CardPredicate) -> Effect {
+    let spec = TargetSpec {
+        abilities: Some(AbilityTarget {
+            controller: Actor::You,
+            kind: None,
+            source: Some(Box::new(source)),
+        }),
+        ..TargetSpec::default()
+    };
+    Effect::TargetClause {
+        requirement: TargetRequirement::one(spec.clone()),
+        effects: vec![Effect::CopySpell {
+            what: ObjectSelector::Target(spec),
+            exceptions: vec![],
+            targets: CopyTargets::MayChooseNew,
+        }],
+    }
+}
+
+fn echo_perceptive_prodigy() -> CardDefinition {
+    legendary_creature(
+        "msh.echo_perceptive_prodigy",
+        "cd9b9be6-0143-467c-8a2a-937ecafe0473",
+        "Echo, Perceptive Prodigy",
+        "{2}{U}",
+        &["Human", "Hero"],
+        (1, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                mana_cost: ManaCost::parse("{1}"),
+                effects: vec![copy_ability_you_control(CardPredicate::creature())],
+                ..Default::default()
+            }],
+            text_box: "Vigilance\n{1}, {T}: Copy target activated or triggered ability you control from a creature source. You may choose new targets for the copy. (Mana abilities can't be targeted.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn scientist_supreme_of_aim() -> CardDefinition {
+    legendary_creature(
+        "msh.scientist_supreme_of_aim",
+        "0473a990-88c4-4921-a492-377d9171318a",
+        "Scientist Supreme of A.I.M.",
+        "{U}{B}",
+        &["Human", "Scientist", "Villain"],
+        (2, 2),
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Life(2)],
+                restrictions: ActivationRestrictions {
+                    own_turn_only: true,
+                    once_each_turn: true,
+                    ..Default::default()
+                },
+                effects: vec![copy_ability_you_control(CardPredicate::card_type(
+                    CardType::Artifact,
+                ))],
+                ..Default::default()
+            }],
+            text_box: "Pay 2 life: Copy target activated or triggered ability you control from an artifact source. You may choose new targets for the copy. Activate only during your turn and only once each turn. (Mana abilities can't be targeted.)".into(),
             ..Default::default()
         },
     )

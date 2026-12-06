@@ -5230,3 +5230,181 @@ fn shang_chi_lets_summoning_sick_creatures_activate_tap_abilities_but_not_attack
         Action::DeclareAttacker { permanent, .. } if *permanent == elves || *permanent == shang
     )));
 }
+
+/// Frozen in Ice taps its creature and it can't become untapped: the untap
+/// step leaves the stun counter in place (CR 101.2, CR 122.1d).
+#[test]
+fn frozen_in_ice_taps_the_creature_and_blocks_untapping_without_spending_stun() {
+    use crate::support::{
+        game::set_counters,
+        inspect::counters_of,
+        play::{cast, spend_colorless},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&["Frozen in Ice", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Frozen in Ice");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    set_counters(&mut s, ogre, CounterKind::Stun, 1);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(tapped(&s, ogre));
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+}
+
+/// Spider-Woman's lock lasts only while her controller controls her.
+#[test]
+fn spider_woman_locks_the_creature_until_she_leaves() {
+    use crate::support::{
+        game::set_counters,
+        inspect::counters_of,
+        play::{enter_until_target, move_and_settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Spider-Woman, Secret Agent", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, "Spider-Woman, Secret Agent");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    let spider = s.battlefield_permanents_named(0, "Spider-Woman, Secret Agent")[0];
+
+    let mut locked = s.clone();
+    set_counters(&mut locked, ogre, CounterKind::Stun, 1);
+    locked.advance_to_active_step(1, StepKind::Main);
+    assert!(tapped(&locked, ogre));
+    assert_eq!(counters_of(&locked, ogre, CounterKind::Stun), 1);
+
+    let card = card_of(&s, spider);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!tapped(&s, ogre));
+}
+
+/// Ronin sacrifices only an Equipment attached to him, and his mana pays only
+/// for Equipment spells and equip abilities.
+#[test]
+fn ronin_sacrifices_only_his_own_equipment_and_shrinks_the_target() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate, equip_hammer, offers_ability},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Ronin, Shadow Stalker", "Colossus Hammer", "Gray Ogre"]);
+    let ronin = s.force_permanent_on_battlefield(0, "Ronin, Shadow Stalker");
+    clear_summoning_sickness(&mut s, ronin);
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!offers_ability(&mut s, ronin, 1));
+    equip_hammer(&mut s, hammer, ronin);
+    assert!(offers_ability(&mut s, ronin, 1));
+    activate(&mut s, ronin, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Colossus Hammer").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+#[test]
+fn ronin_ignores_equipment_attached_to_another_creature() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{equip_hammer, offers_ability},
+    };
+    let mut s = five_color_unfunded_setup(&["Ronin, Shadow Stalker", "Colossus Hammer", "Gray Ogre"]);
+    let ronin = s.force_permanent_on_battlefield(0, "Ronin, Shadow Stalker");
+    clear_summoning_sickness(&mut s, ronin);
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    equip_hammer(&mut s, hammer, ogre);
+    assert!(!offers_ability(&mut s, ronin, 1));
+}
+
+fn ability_targets(s: &Table) -> Vec<Target> {
+    crate::support::inspect::offered_targets(s)
+        .into_iter()
+        .filter(|target| matches!(target, Target::StackAbility(_)))
+        .collect()
+}
+
+/// Echo copies an ability from a creature source (Arcanis draws three twice)
+/// and is offered no ability from a noncreature artifact (Colossus Hammer).
+#[test]
+fn echo_copies_only_abilities_from_creature_sources() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::hand,
+        play::{activate, spend_colorless},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Echo, Perceptive Prodigy",
+        "Arcanis the Omnipotent",
+        "Colossus Hammer",
+        "Gray Ogre",
+    ]);
+    let echo = s.force_permanent_on_battlefield(0, "Echo, Perceptive Prodigy");
+    let arcanis = s.force_permanent_on_battlefield(0, "Arcanis the Omnipotent");
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for id in [echo, arcanis] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    let before = hand(&s, 0).len();
+
+    s.set_player_mana_pool(0, "9");
+    activate(&mut s, hammer, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    activate(&mut s, arcanis, 0);
+    activate(&mut s, echo, 0);
+    let offered = ability_targets(&s);
+    assert_eq!(offered.len(), 1, "only Arcanis's ability: {offered:?}");
+    assert!(s.choose_target(offered[0]));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 6);
+}
+
+/// Scientist Supreme copies an artifact's ability for 2 life, once each turn.
+#[test]
+fn scientist_supreme_copies_only_artifact_abilities_once_each_turn() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate, offers_ability, spend_colorless},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Scientist Supreme of A.I.M.",
+        "Arcanis the Omnipotent",
+        "Colossus Hammer",
+        "Gray Ogre",
+    ]);
+    let scientist = s.force_permanent_on_battlefield(0, "Scientist Supreme of A.I.M.");
+    let arcanis = s.force_permanent_on_battlefield(0, "Arcanis the Omnipotent");
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, arcanis);
+
+    s.set_player_mana_pool(0, "8");
+    activate(&mut s, arcanis, 0);
+    assert!(
+        !offers_ability(&mut s, scientist, 0),
+        "Arcanis is not an artifact source"
+    );
+    settle(&mut s);
+
+    activate(&mut s, hammer, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    assert!(offers_ability(&mut s, scientist, 0));
+    activate(&mut s, scientist, 0);
+    let offered = ability_targets(&s);
+    assert_eq!(offered.len(), 1);
+    assert!(s.choose_target(offered[0]));
+    assert_eq!(s.life(0), 18);
+    settle(&mut s);
+    assert!(!offers_ability(&mut s, scientist, 0));
+}
