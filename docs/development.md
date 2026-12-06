@@ -478,17 +478,28 @@ engine and a warm launch cannot expose serialized startup.
 ### Card-batch handoff checks
 
 Run these checks on the final card slice. Together they cover registered cards
-against the Scryfall fixture, printings and set tables, native state edits,
-decision and field labels in LLM text, and policy input readings. Add new checks
-here when they enumerate a whole vocabulary.
+against the Scryfall fixture, printings and set tables, release-note mechanic
+rulings, native state edits, decision and field labels in LLM text, and policy
+input readings. Add new checks here when they enumerate a whole vocabulary.
 
 Run the Rust commands in `managym/` so Cargo picks up the workspace configuration.
 
 ```bash
 (cd managym && cargo test --test conformance_tests)
 (cd managym && cargo test -p managym-cards --test catalog scryfall::)
+(cd managym && cargo test --test rules_tests mechanic_rulings -- --nocapture)
 (cd managym && cargo test -p managym-engine --lib state_edit)
 ```
+
+**Mechanic closure.** A mechanic (and so a set) is closed only when every
+ruling in its Wizards release-notes section is `tested` or `out-of-scope` in
+`managym/tests/fixtures/mechanic_rulings.jsonl` (known rules bugs stay `tested`
+with `#[ignore = "MTG-<n>: …"]` and do not block playable cards). For a newly
+closing set, add its `(set, url, count)` row to `SETS` in
+`managym/tests/rules/mechanic_rulings_ledger.rs`. A PR that closes a mechanic
+or set pastes the guard's per-`(set, mechanic)` count table
+(`total / tested / ignored / needs / out-of-scope`) and lists any divergences
+fixed or filed. [Release-note mechanic rulings ledger](../managym/README.md#release-note-mechanic-rulings-ledger)
 
 Rebuild and atomically install the native extension to check the current
 catalog, then run the Python commands from the repository root.

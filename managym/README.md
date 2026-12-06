@@ -698,6 +698,107 @@ missing ledger rows: 0
 stale ledger rows: 0
 ```
 
+### Release-note mechanic rulings ledger
+
+The ledger accounts for every mechanic ruling and prose rules update in Wizards
+of the Coast's official release notes across covered sets. Every covered set
+keeps its own rows for returning mechanics so per-set counts match that set's
+release notes 1:1 and capture set-specific twists. `SETS` in
+`tests/rules/mechanic_rulings_ledger.rs` is the authoritative table of covered
+sets, source URLs, and ruling counts.
+[Mechanic rulings ledger](tests/fixtures/mechanic_rulings.jsonl) ·
+[Ledger guard](tests/rules/mechanic_rulings_ledger.rs) ·
+Release notes:
+[VOW](https://magic.wizards.com/en/news/feature/innistrad-crimson-vow-release-notes-2021-11-10) ·
+[FDN](https://magic.wizards.com/en/news/feature/foundations-release-notes) ·
+[TLA](https://magic.wizards.com/en/news/feature/avatar-the-last-airbender-release-notes) ·
+[FRA](https://magic.wizards.com/en/news/feature/reality-fracture-release-notes) ·
+[HOB](https://magic.wizards.com/en/news/feature/the-hobbit-release-notes) ·
+[FIN](https://magic.wizards.com/en/news/feature/final-fantasy-release-notes)
+
+Run the offline guard with `--no-capture` from the repository root to validate
+the ledger and print the per-`(set, mechanic)` sign-off rollup:
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(mechanic_rulings)' --no-capture --test-threads 2
+```
+
+```text
+set  mechanic                  total  tested  ignored  needs  out-of-scope
+fdn  damage-assignment-order       2       2        0      0             0
+...
+vow  cleave                        4       4        0      0             0
+vow  soulbond                      8       0        0      8             0
+vow  transforming-dfc             11      10        0      0             1
+    PASS [   0.03s] managym::rules_tests rules::mechanic_rulings_ledger::mechanic_rulings_ledger_is_valid
+     Summary [   0.03s] 1 test run: 1 passed, 0 skipped
+```
+
+In the rollup, `tested` counts active passing witnesses and `ignored` counts
+`tested` rows whose test carries `#[ignore = "MTG-<n>: …"]`, so the four status
+columns sum to `total`. Closing PRs paste this rollup (see
+[card-batch handoff checks](../docs/development.md#card-batch-handoff-checks));
+`jq` cannot report `ignored` counts because the attribute lives in Rust source.
+
+Each JSON line identifies one ruling by `(set, mechanic, n)` with `rule`
+(governing CR subrule), a one-line paraphrase `summary` (never vendored Wizards
+prose), and a flattened status (`tested`, `needs`, `out-of-scope`). Rows sort
+strictly by `(set, mechanic, n)` with consecutive 1-based `n` within each
+`(set, mechanic)`.
+
+```json
+{"set":"vow","mechanic":"cleave","n":1,"rule":"702.148a","status":"tested","test":"cards::vow::cleave_removes_each_bracketed_targeting_restriction","summary":"Casting a spell for its cleave cost removes the bracketed text while the spell is on the stack."}
+{"set":"fin","mechanic":"job-select","n":1,"rule":"702.182a","status":"needs","needs":["job-select"],"summary":"Job select triggers on entry to create a 1/1 colorless Hero token and attach the Equipment to it."}
+{"set":"vow","mechanic":"transforming-dfc","n":10,"rule":"903.4","status":"out-of-scope","reason":"commander","summary":"In Commander, a double-faced card's color identity combines mana symbols and color indicators from both faces."}
+```
+
+- **`tested`** — names `test` as `cards::<set>::<fn>` (`cards/tests/cards/<set>.rs`)
+  exercising real cards of that set, or `rules::<mod>::<fn>`
+  (`tests/rules/<mod>.rs`) for engine-general rules updates. The guard checks
+  that the module and `#[test]` are unconditional. Expected outcomes come
+  strictly from the release notes and Comprehensive Rules. Fix small general
+  bugs inline; for a larger divergence, leave a faithful reproducing test
+  marked `#[ignore = "MTG-<n>: <reason>"]` with a filed bug Task. Name tests
+  using the set file's convention (card-then-behavior, without ledger ordinals
+  or set prefixes) and add a line comment naming the witnessed rulings, such as
+  `// Release notes: vow/cleave #1 (CR 702.148a)`.
+- **`needs`** — carries a nonempty list of lowercase kebab-case slugs naming
+  missing mechanics/behaviors or an unbuilt card that will witness the ruling
+  (reusing slugs across the rules ledgers; never cohort placeholders).
+- **`out-of-scope`** — carries a nonempty `reason` for rulings outside modeled
+  two-player competitive rules (`commander`, `multiplayer`, `table procedure`,
+  `unmodeled casual variant`, `informational note`).
+
+When a returning mechanic shares the same ruling across sets (for example,
+Flashback, Landfall, or Food), write the scenario once as a card-parameterized
+helper in `managym/tests/support/cards.rs` (`managym-test-support`) and call it
+from a thin `#[test]` in each set file with a real card of that set. A ruling
+whose wording or outcome differs between sets gets its own test. Mechanic
+witnesses are also the shared tests that card-specific Oracle rulings can point
+at.
+
+The offline guard checks that the ledger's sets and per-set row counts match
+`SETS`, verifies `(set, mechanic, n)` order, consecutive ordinals, CR subrule
+numbers, one-line paraphrases, status fields, and referenced tests, and prints
+the per-`(set, mechanic)` rollup. To add a newly closing set, add its
+`(set, url, count)` entry to `SETS` in `tests/rules/mechanic_rulings_ledger.rs`
+and classify every mechanic ruling and prose rules update (excluding
+administrative sections such as Card Legality, Reminder Text, Templating
+Update, and Game Identifiers).
+
+For ad-hoc queries across one mechanic or across the rules ledgers:
+
+```bash
+# Inspect one mechanic's rows in a set.
+jq -r 'select(.set=="vow" and .mechanic=="cleave") | [.n, .rule, .status, (.test // .reason // (.needs | join(",")))] | @tsv' \
+  managym/tests/fixtures/mechanic_rulings.jsonl
+
+# Find every row blocked on one mechanic across the rules ledgers.
+jq -r 'select(.needs | index("soulbond")?) | if .set then "\(.set)/\(.mechanic) #\(.n) (CR \(.rule))" else .rule end' \
+  managym/tests/fixtures/{cr_examples,external_scenarios,mechanic_rulings}.jsonl
+```
+
 ### Ability coverage fuzzing
 
 `semantic_conformance coverage` sweeps catalog cards in bounded seeded play,
