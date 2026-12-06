@@ -53,6 +53,7 @@ from experiments import (
     fdn_vs_fdn_tla,
     four_set_curriculum,
     fra_vow_curriculum,
+    g4_champion_credit,
     g4_kickstart_scale,
     gpu_packing_bench,
     h100_throughput,
@@ -76,6 +77,7 @@ from experiments import (
     tla_trophies_floor,
     tla_trophies_kickstart,
     tla_turn_lambda,
+    wsd_schedule,
 )
 from experiments.elemental_grid import DECKS
 from experiments.elemental_long import heuristic_games, pair_design, rated_updates
@@ -116,6 +118,34 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         {"joint-4set": 2, "uniform-expanding": 2, "asymmetric-75-25": 2},
     ),
     (fra_vow_curriculum, (), {"fra-vow": 1, "curriculum-s1-fdn": 1}),
+    (
+        g4_champion_credit,
+        (),
+        dict.fromkeys(
+            (
+                "champion-u4000",
+                "fork-control-a",
+                "fork-control-b",
+                "fork-round-raw",
+                "fork-round-fixed",
+                "fork-round-000",
+                "fork-round-010",
+                "fork-segment-070",
+                "fork-strat",
+                "fork-v095",
+            ),
+            1,
+        ),
+    ),
+    (
+        wsd_schedule,
+        (),
+        {
+            "compressed-1000": 1,
+            "stable-10k": 1,
+            "stable-10k-tau05": 1,
+        },
+    ),
     (
         tla_fdn_epoch_bracket,
         (),
@@ -317,7 +347,9 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "fdn_vs_fdn_tla",
         "four_set_curriculum",
         "fra_vow_curriculum",
+        "g4_champion_credit",
         "g4_kickstart_scale",
+        "g4_value_lambda",
         "gpu_packing_bench",
         "h100_throughput",
         "jace_vs_manabot_search",
@@ -348,6 +380,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "tla_trophies_kickstart",
         "tla_trial_template",
         "tla_turn_lambda",
+        "wsd_schedule",
     }
     assert NOT_YET_RUNNABLE <= found
 
