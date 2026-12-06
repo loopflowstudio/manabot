@@ -683,10 +683,14 @@ fn restored_meld_orders(
 
 #[test]
 fn ragnarok_departure_waits_for_its_owner_before_creating_the_clue() {
+    use crate::support::play::pass_until;
+    use managym::{search_state::witness, state::target::Target};
+
     let mut s = form_ragnarok(&["Lost Days"]);
     let owner = PlayerId(0);
+    let caster = PlayerId(1);
     let (permanent, object, cards) = ragnarok_parts(&s);
-    let observed = Observation::for_player(s.game(), PlayerId(1));
+    let observed = Observation::for_player(s.game(), caster);
     let ragnarok = observed
         .opponent_permanents
         .iter()
@@ -695,39 +699,73 @@ fn ragnarok_departure_waits_for_its_owner_before_creating_the_clue() {
     assert_eq!(ragnarok.mana_value(), 7);
     let state = &s.game().state;
     assert!(cards.iter().all(|card| state.object_of(*card) == object));
-    // Leave a single unrelated library card after positioning Lost Days in hand.
-    let spell = move_to_hand(&mut s, "Lost Days");
-    let library_cards = library(&s, 0);
-    let unrelated = s.game().state.card_of(library_cards[0]).unwrap();
-    for &card in &library_cards[1..] {
-        s.game_mut().move_object(card, ZoneType::Exile);
-    }
-    bottom_with_lost_days(&mut s, spell, permanent);
-    assert_eq!(s.game().permanent_object(permanent), Some(object));
-    assert_eq!(library(&s, 0), vec![library_cards[0]]);
-    assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "4U");
+    let spell = force_new_card_in_hand(&mut s, 1, "Lost Days");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(permanent)));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
     assert_eq!(s.action_space().player, Some(owner));
-    for (first, mut env, cmd) in restored_meld_orders(&s) {
-        use managym::search_state::witness;
-        let fork = env.fixture_game_mut();
-        *s.game_mut() = fork.clone();
-        let before = witness(s.game());
-        fork.execute_semantic_command(&cmd).unwrap();
-        assert_eq!(witness(s.game()), before);
-        s.game_mut().execute_semantic_command(&cmd).unwrap();
-        assert_eq!(witness(s.game()), witness(fork));
-        let history = s.game().state.events.iter().cloned().collect::<Vec<_>>();
-        let ordered = library(&s, 0);
-        assert!(s.game_mut().execute_semantic_command(&cmd).is_err());
-        assert!(s.game().state.events.iter().eq(&history));
-        assert_eq!(library(&s, 0), ordered);
-        assert_eq!(witness(s.game()), witness(fork));
-        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
-        for expected in [unrelated, cards[first], cards[1 - first]] {
-            assert_eq!(s.game().state.card_of(library_top(&s, 0)), Some(expected));
-            s.game_mut().draw_cards(owner, 1);
+
+    let library_before = library(&s, 0);
+    for (mode, insert) in [(0, library_before.len() - 1), (1, 0)] {
+        let mut placement = s.clone();
+        choose_mode(&mut placement, mode);
+        assert_eq!(placement.game().permanent_object(permanent), Some(object));
+        assert_eq!(library(&placement, 0), library_before);
+        assert!(placement
+            .battlefield_permanents_named(1, "Clue Token")
+            .is_empty());
+        assert_eq!(placement.action_space().player, Some(owner));
+        assert!(placement
+            .game()
+            .semantic_observation(caster)
+            .unwrap()
+            .decision
+            .is_none());
+
+        for (first, mut env, cmd) in restored_meld_orders(&placement) {
+            let fork = env.fixture_game_mut();
+            let mut ordered = placement.clone();
+            let before = witness(ordered.game());
+            fork.execute_semantic_command(&cmd).unwrap();
+            assert_eq!(witness(ordered.game()), before);
+            ordered.game_mut().execute_semantic_command(&cmd).unwrap();
+            assert_eq!(witness(ordered.game()), witness(fork));
+            let history = ordered
+                .game()
+                .state
+                .events
+                .iter()
+                .cloned()
+                .collect::<Vec<_>>();
+            assert!(ordered.game_mut().execute_semantic_command(&cmd).is_err());
+            assert!(ordered.game().state.events.iter().eq(&history));
+            assert_eq!(witness(ordered.game()), witness(fork));
+            assert_eq!(
+                ordered.battlefield_permanents_named(1, "Clue Token").len(),
+                1
+            );
+            let state = &ordered.game().state;
+            let mut expected = library_before.clone();
+            expected.splice(
+                insert..insert,
+                [
+                    state.object_of(cards[1 - first]),
+                    state.object_of(cards[first]),
+                ],
+            );
+            assert_eq!(library(&ordered, 0), expected);
+            let view = Observation::for_player(ordered.game(), caster);
+            let position = expected.len() - insert - 2;
+            for offset in 0..2 {
+                assert!(!view
+                    .opponent
+                    .known_library
+                    .contains_key(&((position + offset) as u32)));
+            }
         }
-        assert!(library(&s, 0).is_empty());
     }
 }
 

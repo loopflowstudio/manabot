@@ -155,35 +155,76 @@ fn aangs_iceberg_exiling_a_creature_sends_its_aura_to_the_graveyard() {
     let _ = grasp;
 }
 
-/// An exiled Aura returns attached to a host its owner chooses, restricted by
-/// its enchant ability.
+/// A returning Aura doesn't target, but still needs a legal host.
 #[test]
 fn aangs_iceberg_exiled_aura_returns_attached_to_a_chosen_host() {
-    let mut s = five_color_unfunded_setup(&["Aang's Iceberg", "Watery Grasp", "Gray Ogre"]);
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let grasp = enchant(&mut s, "Watery Grasp", "U", ogre);
-    let grasp_card = card_of(&s, grasp);
-    s.set_player_mana_pool(0, "2W");
-    cast(&mut s, "Aang's Iceberg");
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(grasp)));
-    settle(&mut s);
-    assert_eq!(zone_of(&s, grasp_card), Some(ZoneType::Exile));
-    let iceberg = s.battlefield_permanents_named(0, "Aang's Iceberg")[0];
-    s.set_player_mana_pool(0, "6");
-    activate(&mut s, iceberg, 0);
-    if s.action_space().kind != ActionSpaceKind::Priority {
-        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    for keyword in [Some(Keyword::Hexproof), Some(Keyword::Shroud), None] {
+        let mut s = five_color_unfunded_setup(&[
+            "Aang's Iceberg",
+            "Watery Grasp",
+            "Gray Ogre",
+            "Hill Giant",
+            "Hero's Downfall",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let land = s.force_permanent_on_battlefield(1, "Plains");
+        let grasp = enchant(&mut s, "Watery Grasp", "U", ogre);
+        let grasp_card = card_of(&s, grasp);
+        s.set_player_mana_pool(0, "2W");
+        cast(&mut s, "Aang's Iceberg");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(grasp)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, grasp_card), Some(ZoneType::Exile));
+
+        let other = if let Some(keyword) = keyword {
+            until_end_of_turn(
+                &mut s,
+                ogre,
+                Modification::AddKeywords(Keywords::of(&[keyword])),
+            );
+            Some(s.force_permanent_on_battlefield(1, "Hill Giant"))
+        } else {
+            s.set_player_mana_pool(0, "1BB");
+            cast(&mut s, "Hero's Downfall");
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            settle(&mut s);
+            None
+        };
+
+        let iceberg = s.battlefield_permanents_named(0, "Aang's Iceberg")[0];
+        s.set_player_mana_pool(0, "6");
+        activate(&mut s, iceberg, 0);
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        spend_colorless(&mut s);
+
+        if let Some(other) = other {
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert_eq!(s.action_space().player, Some(PlayerId(0)));
+            let hosts = offered_targets(&s);
+            assert!(hosts.contains(&Target::Permanent(other)));
+            assert!(!hosts.contains(&Target::Permanent(land)));
+            assert!(
+                s.choose_target(Target::Permanent(ogre)),
+                "can choose a host with {keyword:?}"
+            );
+            settle(&mut s);
+            let back = permanent_of(&s, grasp_card).expect("Aura returns");
+            assert_eq!(
+                permanent(&s, back).attached_object(),
+                s.game().permanent_object(ogre)
+            );
+        } else {
+            settle(&mut s);
+            assert_eq!(
+                zone_of(&s, grasp_card),
+                Some(ZoneType::Exile),
+                "no legal host"
+            );
+        }
     }
-    spend_colorless(&mut s);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    settle(&mut s);
-    let back = permanent_of(&s, grasp_card).expect("Aura returns");
-    assert_eq!(
-        permanent(&s, back).attached_object(),
-        s.game().permanent_object(ogre)
-    );
 }
 
 /// Aang's Journey finds only a basic land, reveals it into hand and gains 2
@@ -1634,20 +1675,24 @@ fn elemental_teachings_finds_distinct_lands_and_the_opponent_bins_two() {
         assert!(s.game().state.permanents[id].as_ref().unwrap().tapped);
     }
 
-    // Stopping after one land: the opponent must choose it, so it is binned
-    // without a decision.
-    let mut s = five_color_setup(&["Elemental Teachings"]);
-    cast(&mut s, "Elemental Teachings");
-    spend_colorless(&mut s);
-    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    let first = offered_cards(&s)[0];
-    choose(
-        &mut s,
-        |a| matches!(a, Action::SelectCard { object, .. } if *object == first),
-    );
-    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-    settle(&mut s);
-    assert_eq!(zone_of(&s, first), Some(ZoneType::Graveyard));
+    // If only one or two lands are found, the opponent must bin all of them.
+    for count in [1, 2] {
+        let mut s = five_color_setup(&["Elemental Teachings"]);
+        cast(&mut s, "Elemental Teachings");
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let mut lands = Vec::new();
+        for _ in 0..count {
+            let land = offered_cards(&s)[0];
+            select_card(&mut s, land);
+            lands.push(land);
+        }
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert!(lands
+            .iter()
+            .all(|&land| zone_of(&s, land) == Some(ZoneType::Graveyard)));
+    }
 }
 
 /// Printed flashback (CR 702.34): the graveyard copy costs {8}{R}, may be cast
@@ -13051,7 +13096,12 @@ fn the_earth_king_makes_a_bear_and_ramps_once_per_large_attacker() {
 /// smaller attackers never did.
 #[test]
 fn the_earth_king_counts_attackers_when_the_ability_triggers() {
-    let mut s = five_color_setup(&["The Earth King", "Craw Wurm", "Gray Ogre", "Hero's Downfall"]);
+    let mut s = five_color_setup(&[
+        "The Earth King",
+        "Craw Wurm",
+        "Gray Ogre",
+        "Hero's Downfall",
+    ]);
     s.force_card_in_hand(1, "Hero's Downfall");
     play_and_settle(&mut s, "The Earth King");
     let king = permanent_named(&s, "The Earth King");
@@ -13731,7 +13781,24 @@ fn wan_shi_tong_grows_and_draws_when_an_opponent_searches() {
     let hand = s.zone_size(0, ZoneType::Hand);
     s.set_player_mana_pool(1, "2");
     activate_card(&mut s, theirs, 0);
-    settle(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert!(
+        s.game()
+            .state
+            .stack_objects
+            .iter()
+            .all(|object| !matches!(object, StackObject::TriggeredAbility(_))),
+        "Wan Shi Tong hasn't gone on the stack while the search is resolving"
+    );
+    assert_eq!(counters(&s, wan), 0);
+    let forest = offered_cards(&s)[0];
+    select_card(&mut s, forest);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Hand));
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+    resolve_top(&mut s);
     assert_eq!(counters(&s, wan), 1);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
@@ -13741,7 +13808,8 @@ fn wan_shi_tong_grows_and_draws_when_an_opponent_searches() {
 #[test]
 fn wan_shi_tong_ignores_searches_of_an_opponents_library() {
     for owner in [0, 1] {
-        let mut s = five_color_setup(&["The Rise of Sozin", "Wan Shi Tong, Librarian", "Gray Ogre"]);
+        let mut s =
+            five_color_setup(&["The Rise of Sozin", "Wan Shi Tong, Librarian", "Gray Ogre"]);
         enter_saga(&mut s, "The Rise of Sozin");
         let wan = s.force_permanent_on_battlefield(owner, "Wan Shi Tong, Librarian");
         next_main_phase(&mut s);
@@ -14880,6 +14948,7 @@ fn price_of_freedom_destroys_a_land_its_controller_may_replace_and_you_draw() {
     for search in [true, false] {
         let mut s = five_color_setup(&["Price of Freedom"]);
         let mountain = s.force_permanent_on_battlefield(1, "Mountain");
+        let library_before = library(&s, 1);
         let lands = s.battlefield_permanents_named(1, "Plains").len();
         let hand = s.zone_size(0, ZoneType::Hand);
         cast(&mut s, "Price of Freedom");
@@ -14905,6 +14974,8 @@ fn price_of_freedom_destroys_a_land_its_controller_may_replace_and_you_draw() {
         assert_eq!(plains.len(), lands + usize::from(search));
         if search {
             assert!(plains.iter().any(|id| tapped(&s, *id)));
+        } else {
+            assert_eq!(library(&s, 1), library_before, "declining doesn't shuffle");
         }
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "you draw");
     }
@@ -16446,17 +16517,21 @@ fn the_legend_of_roku_lets_its_exiled_cards_be_played_through_your_next_turn() {
     assert_eq!(s.battlefield_permanents_named(0, "Dragon Token").len(), 1);
 }
 
-/// Bender's Waterskin untaps in its controller's opponent's untap step too.
+/// A controller-untap lock doesn't affect the Waterskin's other untap step.
 #[test]
 fn benders_waterskin_untaps_during_the_other_players_untap_step() {
-    let mut s = five_color_setup(&["Bender's Waterskin"]);
-    s.allow_priority_floats();
-    let skin = s.force_permanent_on_battlefield(0, "Bender's Waterskin");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    activate(&mut s, skin, 0);
-    choose_mode(&mut s, 1);
+    let mut s =
+        five_color_unfunded_setup(&["Bender's Waterskin", "Puppet Crafting", "Starlight Snare"]);
+    let skin = s.force_permanent_on_battlefield(1, "Bender's Waterskin");
+    enchant(&mut s, "Puppet Crafting", "1G", skin);
+    enchant(&mut s, "Starlight Snare", "2U", skin);
     assert!(tapped(&s, skin));
     s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(
+        tapped(&s, skin),
+        "Starlight Snare stops the controller's untap"
+    );
+    s.advance_to_active_step(0, StepKind::Upkeep);
     assert!(!tapped(&s, skin), "untapped in the opponent's untap step");
 }
 
@@ -17938,22 +18013,23 @@ fn sozin_name(s: &mut Scenario, name: &str) {
 #[test]
 fn the_rise_of_sozin_search_chooses_zero_through_four_across_zones_privately() {
     for count in 0..=4 {
-        let mut s =
-            five_color_setup(&["The Rise of Sozin", "Gray Ogre", "Wind Drake", "Craw Wurm"]);
+        let mut s = five_color_setup(&["The Rise of Sozin", "Craw Wurm"]);
         enter_saga(&mut s, "The Rise of Sozin");
         next_main_phase(&mut s);
         target_opponent(&mut s);
         pass_until(&mut s, ActionSpaceKind::Modal);
-        let grave = plant_in_graveyard(&mut s, 1, "Gray Ogre");
-        let hand = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Hand);
+        let battlefield = s.force_permanent_on_battlefield(1, "Forest");
+        let field_card = card_of(&s, battlefield);
+        let grave = plant_in_graveyard(&mut s, 1, "Forest");
+        let hand = move_from_library(&mut s, 1, "Forest", ZoneType::Hand);
         let other = move_from_library(&mut s, 1, "Craw Wurm", ZoneType::Hand);
         let remaining: Vec<_> = library(&s, 1)
             .iter()
             .copied()
-            .filter(|c| s.game().state[*c].name == "Gray Ogre")
+            .filter(|c| s.game().state[*c].name == "Forest")
             .collect();
         let choices = [remaining[0], grave, hand, remaining[1]];
-        sozin_name(&mut s, "Gray Ogre");
+        sozin_name(&mut s, "Forest");
         s.game()
             .semantic_observation(PlayerId(0))
             .expect("search permission admits a viewer-safe semantic observation");
@@ -17972,8 +18048,10 @@ fn the_rise_of_sozin_search_chooses_zero_through_four_across_zones_privately() {
                 .any(|c| c.id == s.game().state[other].id.0 as i32),
             "searcher sees searched hand, even nonmatches"
         );
-        assert!(!offered_cards(&s).contains(&other));
-        assert_eq!(offered_cards(&s).len(), 4);
+        let offered = offered_cards(&s);
+        assert!(!offered.contains(&other));
+        assert!(!offered.contains(&field_card));
+        assert!(offered.len() > 4 && choices.iter().all(|card| offered.contains(card)));
         let mut fork = s.game().clone();
         fork.determinize(PlayerId(0), 19).unwrap();
         assert_eq!(
@@ -17999,11 +18077,18 @@ fn the_rise_of_sozin_search_chooses_zero_through_four_across_zones_privately() {
         }
         if count < 4 {
             choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        } else {
+            assert_eq!(
+                s.action_space().kind,
+                ActionSpaceKind::Priority,
+                "no fifth pick"
+            );
         }
         settle(&mut s);
         for (index, &object) in choices.iter().enumerate() {
             assert_eq!(zone_of(&s, object) == Some(ZoneType::Exile), index < count);
         }
+        assert_eq!(zone_of(&s, field_card), Some(ZoneType::Battlefield));
         let after = Observation::for_player(s.game(), PlayerId(0));
         assert_eq!(
             after
@@ -18034,6 +18119,32 @@ fn the_rise_of_sozin_may_name_a_back_face_with_no_matches() {
     assert!(offered_cards(&s).is_empty());
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     assert!(s.game().state.suspended_decision.is_none());
+}
+
+#[test]
+fn the_rise_of_sozin_can_name_a_card_never_seen_this_game() {
+    let mut s = Scenario::new(
+        deck(&[("The Rise of Sozin", 4), ("Swamp", 36)]),
+        deck(&[("Gray Ogre", 4), ("Mountain", 36)]),
+        161,
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    enter_saga(&mut s, "The Rise of Sozin");
+    next_main_phase(&mut s);
+    target_opponent(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    let hidden = library_card(&s, 1, "Gray Ogre");
+    let before = Observation::for_player(s.game(), PlayerId(0));
+    assert!(before
+        .opponent_cards
+        .iter()
+        .all(|card| card.name != "Gray Ogre"));
+    sozin_name(&mut s, "Gray Ogre");
+    assert!(offered_cards(&s).contains(&hidden));
+    select_card(&mut s, hidden);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, hidden), Some(ZoneType::Exile));
 }
 
 #[test]
