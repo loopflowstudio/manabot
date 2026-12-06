@@ -8719,3 +8719,34 @@ fn esper_maduin_retriggers_after_lore_is_removed_and_orders_skipped_chapters() {
     tops.sort_unstable();
     assert_eq!(tops, [1, 2]);
 }
+
+/// Job select (CR 702.182a): entering creates a 1/1 Hero and attaches the
+/// Equipment to it with no decision; the grant is layer-derived, and moving
+/// the Equipment away (CR 301.5c, 702.6a) leaves a plain 1/1 Hero.
+#[test]
+fn job_select_equipment_makes_and_equips_a_hero() {
+    for (name, pt, job, reach) in [
+        ("Monk's Fist", (2, 1), "Monk", false),
+        ("Warrior's Sword", (4, 3), "Warrior", false),
+        ("Bard's Bow", (3, 3), "Bard", true),
+    ] {
+        let mut s = five_color_setup(&[name, "Gray Ogre"]);
+        let equipment = enter_and_settle(&mut s, name);
+        let heroes = s.battlefield_permanents_named(0, "Hero Token");
+        assert_eq!(heroes.len(), 1, "{name}");
+        let hero = heroes[0];
+        let equipment = permanent(&s, permanent_of(&s, now(&s, equipment)).unwrap());
+        assert_eq!(
+            equipment.attached_to,
+            Some(managym::state::game_object::AttachmentTarget::Permanent(
+                card_of(&s, hero)
+            )),
+            "{name}"
+        );
+        let face = s.game().characteristics(hero);
+        assert_eq!(face.pt(), pt, "{name}");
+        assert!(face.creature_types.listed().iter().any(|t| t == job), "{name}");
+        assert!(face.creature_types.listed().iter().any(|t| t == "Hero"), "{name}");
+        assert_eq!(face.keywords.has(Keyword::Reach), reach, "{name}");
+    }
+}

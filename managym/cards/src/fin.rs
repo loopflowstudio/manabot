@@ -91,6 +91,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         vivi_ornitier(),
         yshtola_rhul(),
         genji_glove(),
+        monks_fist(),
+        warriors_sword(),
+        bards_bow(),
         balthier_and_fran(),
         cargo_ship(),
         freya_crescent(),
@@ -421,6 +424,109 @@ fn genji_glove() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+/// Job select (CR 702.182a): create a 1/1 Hero, then attach this to it. The
+/// attach is a choice over the tokens created this way, so a replacement that
+/// makes several Heroes still attaches to exactly one.
+fn job_select() -> Ability {
+    Ability::enters(vec![
+        Effect::create_tokens("token.hero", 1),
+        Effect::select_cards(
+            ObjectSelector::CreatedThisWay,
+            CardPredicate::creature(),
+            1,
+            1.into(),
+            vec![Effect::attach(ObjectSelector::Selected)],
+            vec![],
+        ),
+    ])
+}
+
+struct Job {
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &'static str,
+    cost: &'static str,
+    bonus: (i32, i32),
+    job: &'static str,
+    reach: bool,
+    equip: &'static str,
+    text_box: &'static str,
+}
+
+/// A Job select Equipment: the bonus plus "is a [job] in addition to its
+/// other types".
+fn job_equipment(job: Job) -> CardDefinition {
+    let mut modifications = vec![Modification::pump(job.bonus.0, job.bonus.1)];
+    if job.reach {
+        modifications.push(Modification::AddKeywords(Keywords::of(&[Keyword::Reach])));
+    }
+    modifications.push(Modification::AddSubtypes(vec![job.job.into()]));
+    CardDefinition {
+        key: job.key,
+        scryfall_id: job.scryfall_id,
+        printed: PrintedCharacteristics {
+            name: job.name.into(),
+            mana_cost: Some(ManaCost::parse(job.cost)),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: subtypes(&["Equipment"]),
+            abilities: vec![job_select()],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                modifications,
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse(
+                job.equip,
+            ))],
+            text_box: job.text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn monks_fist() -> CardDefinition {
+    job_equipment(Job {
+        key: "fin.monks_fist",
+        scryfall_id: "995033f0-873d-4e46-b0c9-98ec8ef270ff",
+        name: "Monk's Fist",
+        cost: "{2}",
+        bonus: (1, 0),
+        job: "Monk",
+        reach: false,
+        equip: "{2}",
+        text_box: "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+0 and is a Monk in addition to its other types.\nEquip {2}",
+    })
+}
+
+fn warriors_sword() -> CardDefinition {
+    job_equipment(Job {
+        key: "fin.warriors_sword",
+        scryfall_id: "cb98a7dd-542e-4448-b3bb-ff5d67a36535",
+        name: "Warrior's Sword",
+        cost: "{3}{R}",
+        bonus: (3, 2),
+        job: "Warrior",
+        reach: false,
+        equip: "{5}",
+        text_box: "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +3/+2 and is a Warrior in addition to its other types.\nEquip {5}",
+    })
+}
+
+fn bards_bow() -> CardDefinition {
+    job_equipment(Job {
+        key: "fin.bards_bow",
+        scryfall_id: "2ac03e90-1e16-453f-88e4-a0448db73403",
+        name: "Bard's Bow",
+        cost: "{2}{G}",
+        bonus: (2, 2),
+        job: "Bard",
+        reach: true,
+        equip: "{6}",
+        text_box: "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +2/+2, has reach, and is a Bard in addition to its other types.\nPerseus's Bow \u{2014} Equip {6}",
+    })
 }
 
 fn vivi_ornitier() -> CardDefinition {
