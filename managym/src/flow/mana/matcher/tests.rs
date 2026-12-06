@@ -15,13 +15,21 @@ fn exhaustive(
     costs: &[Obligation],
 ) -> bool {
     fn spend(pool: &Mana, costs: &[Obligation]) -> bool {
-        let Some((Obligation::Pay { cost, .. }, tail)) = costs.split_first() else {
-            assert!(costs.is_empty());
-            return true;
+        let cost = match costs.split_first() {
+            None => return true,
+            Some((Obligation::Pay { cost, .. }, tail)) if cost.mana_value == 0 => {
+                return spend(pool, tail);
+            }
+            Some((Obligation::Pay { cost, .. }, _)) => cost,
+            Some((Obligation::Output { choices, .. }, tail)) => {
+                return choices.iter().any(|output| {
+                    let mut pool = pool.clone();
+                    pool.add(output);
+                    spend(&pool, tail)
+                });
+            }
+            _ => unreachable!(),
         };
-        if cost.mana_value == 0 {
-            return spend(pool, tail);
-        }
         let mut rest = costs.to_vec();
         pool.spending_choices(cost).into_iter().any(|choice| {
             let mut pool = pool.clone();
@@ -54,7 +62,7 @@ fn exhaustive(
     let mut remaining = costs.to_vec();
     for (i, obligation) in costs.iter().enumerate() {
         let Obligation::Pay { cost, taps } = obligation else {
-            unreachable!()
+            continue;
         };
         for color in Color::COLORS
             .into_iter()
@@ -184,6 +192,89 @@ fn indexed_payment_does_not_split_a_bundle_or_dismiss_a_filter() {
         ),
         None
     );
+}
+
+#[test]
+fn indexed_dominance_requires_the_same_tap_color_and_spending_permission() {
+    let restricted = Mana::restricted_to(ManaRestriction::only([], ["Ally"]), [0, 1, 0, 0, 0, 0]);
+    let filter = |output| {
+        let mut tap = tapping_ability(vec![output]);
+        tap.cost = ManaCost::parse("1");
+        tap
+    };
+    let mut blue = source(0, Some("U"), vec![filter(restricted.clone())]);
+    let costs = [cost("R")];
+    let demand = Demand::new(life_budget(20), &costs).unwrap();
+    let spare = source(1, Some("U"), vec![]);
+    let payable = |blue: &ManaSource, excluded| {
+        SupplyIndex::all(&[blue.clone(), spare.clone()]).payable(
+            &Mana::default(),
+            &demand,
+            [excluded, None],
+            None,
+        )
+    };
+    // The free blue may pay anything that the paid, restricted blue could.
+    assert_eq!(payable(&blue, None), Some(false));
+    blue.fixed = Some(restricted);
+    // An equal restriction is sufficient too.
+    assert_eq!(payable(&blue, None), Some(false));
+    blue.abilities = vec![filter(Mana::parse("U"))];
+    // The only unrestricted blue on this permanent costs mana. Spares on
+    // other permanents can fund the fee, but cannot dominate this filter.
+    assert_eq!(payable(&blue, None), None);
+    assert_eq!(payable(&blue, Some(blue.permanent)), Some(false));
+    blue.abilities[0].tap_source = false;
+    assert_eq!(payable(&blue, Some(blue.permanent)), None);
+}
+
+#[test]
+fn indexed_pinned_filter_matches_exhaustive_fee_then_caller_spends() {
+    let restricted = Mana::restricted_to(ManaRestriction::only([], ["Ally"]), [0, 1, 0, 0, 0, 0]);
+    let red = Mana::parse("R");
+    let blue = Mana::parse("U");
+    let mut filter = tapping_ability(vec![red.clone(), blue.clone()]);
+    filter.cost = ManaCost {
+        purpose: SpendingContext::ability(["Ally"]),
+        ..ManaCost::parse("U")
+    };
+    // The pinned permanent's free blue can't fund its filter either.
+    let mut pinned = source(0, Some("U"), vec![filter.clone()]);
+    pinned.waterbend = true;
+    let mut island = source(1, None, vec![]);
+    island.fixed = Some(restricted.clone());
+    let mountain = source(2, Some("R"), vec![]);
+    let tap_only = source(3, None, vec![]);
+    let mut helper = tap_only.clone();
+    helper.waterbend = true;
+    let helped = Obligation::Pay {
+        cost: ManaCost::parse("1"),
+        taps: Taps::Any,
+    };
+    for fuel in [vec![], vec![island.clone()], vec![island, mountain]] {
+        for helper in [tap_only.clone(), helper.clone()] {
+            let board = [vec![pinned.clone(), helper], fuel.clone()].concat();
+            let index = SupplyIndex::all(&board);
+            for pool in [&Mana::default(), &blue, &restricted] {
+                for tail in [
+                    vec![],
+                    vec![cost("U")],
+                    vec![cost("RR")],
+                    vec![cost("R"), helped.clone()],
+                ] {
+                    let demand =
+                        Demand::with_fee(life_budget(20), Some(&filter.cost), &tail).unwrap();
+                    let mut concrete = filter.obligations();
+                    concrete.extend(tail.clone());
+                    assert_eq!(
+                        index.activation_payable(pool, &demand, pinned.permanent, &filter.outputs),
+                        Some(exhaustive(&board[1..], None, pool, &concrete)),
+                        "board {board:?}, pool {pool:?}, caller {tail:?}",
+                    );
+                }
+            }
+        }
+    }
 }
 
 #[test]

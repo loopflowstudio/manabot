@@ -49,7 +49,7 @@ struct TapSupply {
     convoke: ManaTypeSet,
     keyword: bool,
     waterbend: bool,
-    /// An omitted option can complete a payment the indexed subset cannot.
+    /// An omitted tap can complete a payment the indexed subset cannot.
     incomplete: bool,
 }
 
@@ -57,8 +57,8 @@ impl TapSupply {
     fn from_source<'a>(
         source: &ManaSource,
         keep_tap: bool,
-        abilities: impl Iterator<Item = &'a ManaActivation>,
-    ) -> Self {
+        abilities: impl Iterator<Item = &'a ManaActivation> + Clone,
+    ) -> (Self, bool) {
         let mut supply = Self::default();
         supply.untapped = keep_tap && source.untapped;
         if supply.untapped {
@@ -69,13 +69,20 @@ impl TapSupply {
                 supply.include_output(fixed);
             }
         }
-        for ability in abilities {
-            if ability.tap_source && (!keep_tap || !source.untapped) {
+        let mut non_tap = false;
+        let mut filters = false;
+        for ability in abilities.clone() {
+            if !ability.tap_source {
+                non_tap = true;
+            } else if !supply.untapped {
                 continue;
-            }
-            if single_unit_tap(ability) {
-                for output in ability.outputs.iter() {
-                    supply.include_output(output);
+            } else if fixed_fee_unit_tap(ability) {
+                if ability.cost.mana_value == 0 {
+                    for output in ability.outputs.iter() {
+                        supply.include_output(output);
+                    }
+                } else {
+                    filters = true;
                 }
             } else {
                 supply.incomplete = true;
@@ -83,7 +90,18 @@ impl TapSupply {
         }
         supply.restricted.sort_unstable();
         supply.restricted.dedup();
-        supply
+        if filters && !supply.incomplete {
+            // Taking the free alternative leaves the fee unspent and offers
+            // the same unit from the same tap, without a later output stage.
+            supply.incomplete = abilities.filter(|a| fixed_fee_unit_tap(a)).any(|a| {
+                a.outputs.iter().any(|output| {
+                    let unit = Unit::from_output(output).unwrap();
+                    !supply.ordinary.contains(unit.color)
+                        && supply.restricted.binary_search(&unit).is_err()
+                })
+            });
+        }
+        (supply, non_tap)
     }
 
     fn include_output(&mut self, output: &Mana) {
@@ -112,13 +130,23 @@ impl TapSupply {
     }
 }
 
-pub(super) fn single_unit_tap(ability: &ManaActivation) -> bool {
-    ability.is_free_tap()
+/// A tap whose only other cost is a fixed mana fee (possibly zero), and
+/// whose output is one unit. Only use this on independent projections.
+pub(super) fn fixed_fee_unit_tap(ability: &ManaActivation) -> bool {
+    ability.tap_source
+        && ability.chosen.is_none()
+        && !ability.limited
+        && !ability.sacrifice_source
+        && ability.life_cost == 0
+        && ability.life_delta == 0
         && ability.counter_cost.is_none()
         && !ability.facts.counters
         && !ability.facts.life
+        && !ability.facts.sacrifices
+        && !ability.facts.funded_tap_cost
         && !ability.facts.exhaust_closes_reuse
         && !ability.facts.unverified_suffix
+        && ability.cost.monocolored_hybrid.is_none()
         && !ability.outputs.is_empty()
         && ability.outputs.iter().all(|output| output.total() == 1)
 }
@@ -128,7 +156,7 @@ pub(super) fn single_unit_tap(ability: &ManaActivation) -> bool {
 #[derive(Debug)]
 pub(super) struct SupplyIndex {
     classes: Vec<(TapSupply, u32)>,
-    incomplete: bool,
+    incomplete_non_taps: bool,
     untapped: FastHashMap<PermanentId, usize>,
 }
 
@@ -153,7 +181,7 @@ impl SupplyIndex {
             Item = (
                 &'a ManaSource,
                 bool,
-                impl Iterator<Item = &'a ManaActivation>,
+                impl Iterator<Item = &'a ManaActivation> + Clone,
             ),
         >,
     ) -> Self {
@@ -161,8 +189,10 @@ impl SupplyIndex {
         crate::benchmark_payments::supply_index();
         let mut groups = FastHashMap::default();
         let mut untapped = FastHashMap::default();
+        let mut non_tap = false;
         for (source, keep_tap, abilities) in sources {
-            let supply = TapSupply::from_source(source, keep_tap, abilities);
+            let (supply, other) = TapSupply::from_source(source, keep_tap, abilities);
+            non_tap |= other;
             if supply == TapSupply::default() {
                 continue;
             }
@@ -177,20 +207,18 @@ impl SupplyIndex {
         let mut classes: Vec<_> = (0..groups.len())
             .map(|_| (TapSupply::default(), 0))
             .collect();
-        let mut incomplete = false;
         for (supply, (class, count)) in groups {
-            incomplete |= supply.incomplete;
             classes[class] = (supply, count);
         }
         Self {
             classes,
-            incomplete,
+            incomplete_non_taps: non_tap,
             untapped,
         }
     }
 
-    /// Reserved taps add no supply. Unsupported abilities might still be
-    /// usable, so incomplete classes stay incomplete after reservations.
+    /// Reserved taps add no supply, indexed or otherwise. Abilities that
+    /// do not consume their own tap might still be usable.
     pub(super) fn payable(
         &self,
         pool: &Mana,
@@ -228,14 +256,34 @@ impl SupplyIndex {
                 remaining_taps = u32::try_from(remaining).ok()?;
             }
         }
+        let [first, second] = excluded.map(|id| id.and_then(|id| self.untapped.get(&id).copied()));
         self.covers(
             pool,
             demand,
-            excluded.map(|id| id.and_then(|id| self.untapped.get(&id).copied())),
-            pinned,
+            [first, second, pinned],
             &eligible,
             remaining_taps,
+            None,
         )
+    }
+
+    pub(super) fn activation_payable(
+        &self,
+        pool: &Mana,
+        demand: &Demand<'_>,
+        permanent: PermanentId,
+        outputs: &[Mana],
+    ) -> Option<bool> {
+        let excluded = [self.untapped.get(&permanent).copied(), None, None];
+        let mut exact = true;
+        for output in outputs {
+            match self.covers(pool, demand, excluded, &[], 0, Some(output)) {
+                Some(true) => return Some(true),
+                Some(false) => {}
+                None => exact = false,
+            }
+        }
+        exact.then_some(false)
     }
 
     fn eligible_counts(
@@ -280,7 +328,14 @@ impl SupplyIndex {
                     return Some(false);
                 };
                 *by_class[class].get_or_insert_with(|| {
-                    self.covers(pool, demand, [None; 2], Some(class), &eligible, remaining)
+                    self.covers(
+                        pool,
+                        demand,
+                        [None, None, Some(class)],
+                        &eligible,
+                        remaining,
+                        None,
+                    )
                 })
             })
             .collect()
@@ -290,24 +345,40 @@ impl SupplyIndex {
         &self,
         pool: &Mana,
         demand: &Demand<'_>,
-        excluded: [Option<usize>; 2],
-        pinned: Option<usize>,
+        excluded: [Option<usize>; 3],
         eligible: &[u32],
         remaining_taps: u32,
+        late_output: Option<&Mana>,
     ) -> Option<bool> {
         if demand.total == 0 {
             return Some(demand.life_payable);
         }
-        let excluded = [excluded[0], excluded[1], pinned];
         let available =
             |class, count| count - excluded.iter().filter(|id| **id == Some(class)).count() as u32;
-        let incomplete = self.incomplete;
+        let incomplete = || {
+            self.incomplete_non_taps
+                || self
+                    .classes
+                    .iter()
+                    .enumerate()
+                    .any(|(class, (supply, count))| {
+                        supply.incomplete && available(class, *count) != 0
+                    })
+        };
+        let funds = |pip: &Pip<'_>| {
+            pooled_units(pool).chain(
+                late_output
+                    .filter(|_| !pip.fee)
+                    .into_iter()
+                    .flat_map(pooled_units),
+            )
+        };
         if !demand.life_payable {
-            return (!incomplete).then_some(false);
+            return (!incomplete()).then_some(false);
         }
         if let [pip] = demand.pips.as_slice() {
             if remaining_taps == 0 {
-                let available_pool = pooled_units(pool)
+                let available_pool = funds(pip)
                     .filter(|&(color, restriction, _)| pip.accepts(color, restriction))
                     .map(|(_, _, count)| u32::from(count))
                     .sum::<u32>();
@@ -320,7 +391,7 @@ impl SupplyIndex {
                         remaining = remaining.saturating_sub(available(class, *count));
                     }
                 }
-                return (remaining == 0 || !incomplete).then_some(remaining == 0);
+                return (remaining == 0 || !incomplete()).then_some(remaining == 0);
             }
         }
         let mut flow = Flow::new(demand, remaining_taps);
@@ -329,7 +400,7 @@ impl SupplyIndex {
             let eligible = if remaining_taps == 0 {
                 0
             } else {
-                eligible[index] - u32::from(pinned == Some(index))
+                eligible[index] - u32::from(excluded[2] == Some(index))
             };
             // Within one supply class, only the eligible members have an
             // edge to the counted cost. Both groups keep their mana edges.
@@ -341,8 +412,13 @@ impl SupplyIndex {
                 pip.accepts(color, restriction)
             });
         }
+        for (color, restriction, count) in late_output.into_iter().flat_map(pooled_units) {
+            flow.supply(demand, count.into(), false, |pip| {
+                !pip.fee && pip.accepts(color, restriction)
+            });
+        }
         let paid = flow.covers(demand.total.checked_add(remaining_taps)?);
-        (paid || !incomplete).then_some(paid)
+        (paid || !incomplete()).then_some(paid)
     }
 }
 
@@ -350,6 +426,7 @@ struct Pip<'a> {
     purpose: &'a SpendingContext,
     colors: ManaTypeSet,
     help: Taps,
+    fee: bool,
     count: u32,
 }
 
@@ -366,59 +443,73 @@ pub(super) struct Demand<'a> {
 }
 
 impl<'a> Demand<'a> {
-    pub(super) fn new(mut life: LifeBudget, obligations: &'a [Obligation]) -> Option<Self> {
+    pub(super) fn new(life: LifeBudget, obligations: &'a [Obligation]) -> Option<Self> {
+        Self::with_fee(life, None, obligations)
+    }
+
+    pub(super) fn with_fee(
+        mut life: LifeBudget,
+        fee: Option<&'a ManaCost>,
+        obligations: &'a [Obligation],
+    ) -> Option<Self> {
         let mut pips = Vec::new();
         let mut total = 0_u32;
         let mut life_payable = true;
+        let mut include = |cost: &'a ManaCost, taps, fee| {
+            if cost.monocolored_hybrid.is_some() {
+                return None;
+            }
+            let start = pips.len();
+            let mut push = |colors, help, count: u8| {
+                if count != 0 {
+                    pips.push(Pip {
+                        purpose: &cost.purpose,
+                        colors,
+                        help,
+                        fee,
+                        count: count.into(),
+                    });
+                }
+            };
+            for color in Color::MANA_TYPES {
+                push(
+                    ManaTypeSet::of(color),
+                    if taps == Taps::Convoke && color != Color::Colorless {
+                        Taps::Convoke
+                    } else {
+                        Taps::None
+                    },
+                    cost.cost[color as usize],
+                );
+            }
+            push(
+                ManaTypeSet::ANY,
+                if taps == Taps::Convoke {
+                    Taps::None
+                } else {
+                    taps
+                },
+                cost.generic(),
+            );
+            for &pair in &cost.hybrid {
+                push(ManaTypeSet::hybrid(pair), Taps::None, 1);
+            }
+            let amount = pips[start..].iter().map(|pip| pip.count).sum::<u32>();
+            total += amount;
+            // A concrete pool stores u8 counts per color and mana class.
+            // Below that cap any matching can be executed without losing
+            // one of its assigned units to saturation.
+            if amount != u32::from(cost.mana_value) || total > u32::from(u8::MAX) {
+                return None;
+            }
+            Some(())
+        };
+        if let Some(fee) = fee {
+            include(fee, Taps::None, true)?;
+        }
         for obligation in obligations {
             match obligation {
-                Obligation::Pay { cost, taps } => {
-                    if cost.monocolored_hybrid.is_some() {
-                        return None;
-                    }
-                    let start = pips.len();
-                    let mut push = |colors, help, count: u8| {
-                        if count != 0 {
-                            pips.push(Pip {
-                                purpose: &cost.purpose,
-                                colors,
-                                help,
-                                count: count.into(),
-                            });
-                        }
-                    };
-                    for color in Color::MANA_TYPES {
-                        push(
-                            ManaTypeSet::of(color),
-                            if *taps == Taps::Convoke && color != Color::Colorless {
-                                Taps::Convoke
-                            } else {
-                                Taps::None
-                            },
-                            cost.cost[color as usize],
-                        );
-                    }
-                    push(
-                        ManaTypeSet::ANY,
-                        if *taps == Taps::Convoke {
-                            Taps::None
-                        } else {
-                            *taps
-                        },
-                        cost.generic(),
-                    );
-                    for &pair in &cost.hybrid {
-                        push(ManaTypeSet::hybrid(pair), Taps::None, 1);
-                    }
-                    let amount = pips[start..].iter().map(|pip| pip.count).sum::<u32>();
-                    total += amount;
-                    // A concrete pool stores u8 counts per color and mana class.
-                    // Below that cap any matching can be executed without losing
-                    // one of its assigned units to saturation.
-                    if amount != u32::from(cost.mana_value) || total > u32::from(u8::MAX) {
-                        return None;
-                    }
-                }
+                Obligation::Pay { cost, taps } => include(cost, *taps, false)?,
                 Obligation::PayLife(amount) => match life.pay(*amount) {
                     Some(remaining) => life = remaining,
                     None => life_payable = false,
@@ -431,7 +522,10 @@ impl<'a> Demand<'a> {
         let mut unique: Vec<Pip<'a>> = Vec::new();
         for pip in pips {
             if let Some(prev) = unique.iter_mut().find(|prev| {
-                prev.colors == pip.colors && prev.help == pip.help && prev.purpose == pip.purpose
+                prev.colors == pip.colors
+                    && prev.help == pip.help
+                    && prev.purpose == pip.purpose
+                    && prev.fee == pip.fee
             }) {
                 prev.count += pip.count;
             } else {

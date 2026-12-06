@@ -2079,36 +2079,52 @@ impl PaymentModel<'_> {
         {
             return !ability.outputs.is_empty() && self.life.can_pay(ability.life_cost);
         }
-        if matcher::single_unit_tap(ability) {
-            let mut exact = true;
-            for output in ability.outputs.iter() {
-                let mut floated = pool.clone();
-                floated.add(output);
-                match self.indexed_payable(&floated, pending_obligations, Some(source.permanent)) {
-                    Some(true) => return true,
-                    Some(false) => {}
-                    None => exact = false,
+        let exact = |verify| {
+            let mut model = self.clone();
+            model.reserve_mana_activation(
+                source.permanent,
+                ability.tap_source,
+                ability.sacrifice_source,
+                ability.counter_cost.map(|cost| (cost.kind, cost.amount)),
+            );
+            if ability.limited {
+                Arc::make_mut(&mut model.sources)[source_index]
+                    .abilities
+                    .retain(|a| a.kind != ability.kind);
+            }
+            let mut obligations = ability.obligations();
+            obligations.extend_from_slice(pending_obligations);
+            if verify {
+                model
+                    .search(pool.clone(), obligations, SourcePolicy::All)
+                    .is_some()
+            } else {
+                model.payable(pool.clone(), obligations, SourcePolicy::All)
+            }
+        };
+        if matcher::fixed_fee_unit_tap(ability) {
+            let answer = Demand::with_fee(self.life, Some(&ability.cost), pending_obligations)
+                .and_then(|demand| {
+                    demand.without_taps(pool).or_else(|| {
+                        self.with_supply(|index| {
+                            index.activation_payable(
+                                pool,
+                                &demand,
+                                source.permanent,
+                                &ability.outputs,
+                            )
+                        })
+                    })
+                });
+            if let Some(answer) = answer {
+                #[cfg(debug_assertions)]
+                if self.sources.len() <= 8 {
+                    assert_eq!(answer, exact(true), "indexed activation differs from exact search for {ability:?}, {pending_obligations:?}");
                 }
-            }
-            if exact {
-                return false;
+                return answer;
             }
         }
-        let mut model = self.clone();
-        model.reserve_mana_activation(
-            source.permanent,
-            ability.tap_source,
-            ability.sacrifice_source,
-            ability.counter_cost.map(|cost| (cost.kind, cost.amount)),
-        );
-        if ability.limited {
-            Arc::make_mut(&mut model.sources)[source_index]
-                .abilities
-                .retain(|a| a.kind != ability.kind);
-        }
-        let mut obligations = ability.obligations();
-        obligations.extend_from_slice(pending_obligations);
-        model.payable(pool.clone(), obligations, SourcePolicy::All)
+        exact(false)
     }
 
     /// Gross usable output and net new units. Each tap can choose one mode.

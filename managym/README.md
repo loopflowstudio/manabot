@@ -1125,9 +1125,13 @@ class. The payment's other reservations can change the model, so only the
 unreserved sources and their index are shared across queries in a scan.
 
 The matcher can prove a payment with the sources it understands. It can reject
-a payment only if it accounted for every way to fund it. Otherwise the exact
-search handles paid filters, multi-unit outputs, counted costs and other
-unsupported shapes. A coupled payment still uses native transitions to prove
+a payment only if it accounted for every way to fund it. A filter adds no
+new way to fund an unpinned payment if the same permanent can tap for any of
+its single-unit outputs for free under the same or weaker spending restrictions.
+When checking a specific single-unit filter, its tap is already reserved and
+its output can fund the caller, not the filter's own fee. The two costs each
+keep their own spending restrictions. Unsupported shapes still use exact
+search. A coupled payment uses native transitions to prove
 that a sacrifice reaches the graveyard or another cost changes the board.
 Once those transitions are done, its feasibility check can use the matcher
 for the remaining independent sources.
