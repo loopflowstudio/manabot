@@ -1373,41 +1373,56 @@ Adam and the cumulative counts) and the `game-attempts/` ledgers. Moving files c
 it does not admit an old run under new source or alter its frozen world,
 protocol or cost limits.
 
-The private Torch Scene policy encodes each visible card from its printed
-program and rules characteristics. Its default 20-column object layout reads
-power and toughness on the battlefield. Set `card_frames=True` to read them
-across visible zones and supply mana value, counters, card types, legendary
-status, evergreen keywords and outside-game status on the same attention
-token. Both layouts include viewer-disclosed sideboard inventory.
+The private Torch Scene policy encodes programs longer than two tokens with
+a two-layer packed rotary Transformer by default. Set `encoder="gru"` for
+the contextual packed GRU. Programs of one or two tokens use the sum of their
+raw embeddings. Both encoders require positive `width` and `heads`, with
+`width` divisible by `heads`. Transformer head width must be even for rotary
+positions. CUDA BF16 training requires a head width divisible by eight.
+
+The default 20-column object layout
+reads power and toughness on the battlefield. Set `card_frames=True` to read
+them across visible zones and supply mana value, counters, card types,
+legendary status, evergreen keywords and outside-game status on the same
+attention token. Both layouts include viewer-disclosed sideboard inventory.
 [Scene columns and disclosure](../docs/engine.md#experimental-scene-graph)
 
 ```python
-from manabot.scene.config import SceneConfig
+from manabot.backends.torch.scene_policy import ScenePolicy
 
-scene = SceneConfig(width=64, heads=4, depth=2, card_frames=True)
+print(ScenePolicy().config)
+# SceneConfig(width=160, heads=5, depth=8, encoder='transformer', card_frames=False)
 ```
 
 Scene shares action capacity, overflow and seat mana settings with v11.
-Scalar and vector evaluation can mix v11 and Scene seats or seat two Scene
-checkpoints with different layouts. Paired evaluation chooses a common Torch
-device for each deal with a Scene seat and records it in the batch results. All-Scene game
-receipts record the shared decision settings.
+Paired evaluation can mix v11 and Scene seats or seat two Scene checkpoints
+with different layouts or program encoders. It chooses a common Torch device
+for each deal with a Scene seat and records it in the batch results.
+All-Scene game receipts record the shared decision settings.
 
 Scene training starts with fresh weights and resumes from its rolling save.
 The checkpoint records `policy_input: "scene"`, decision settings, architecture,
 learned word keys and ordered node columns. Older checkpoints identify their
-layout by the saved columns alone. The loader reports the writing revision
+layout by the saved columns alone. Transformer checkpoints additionally record
+`"program_encoder": "rope_qk_norm"` in the architecture receipt; earlier
+transformer checkpoints without that field are refused on load as
+`UnsupportedPolicy` naming their writing revision, while GRU checkpoints keep
+their existing receipt unchanged. The loader also reports the writing revision
 for unsupported layouts. Training saves also bind the printed-content digest.
 
-Collection and learning pack node projections and readouts by execution chunk
-and apply numeric readings once per live node kind on the host. Each game
-keeps its own attention sequence and legal action slots. Unreadable decisions
-retain their layout for replay.
+Collection and learning pack program encoding, node projections and readouts by
+execution chunk and apply numeric readings once per live node kind on the host.
+Each game keeps its own attention sequence and legal action slots. Unreadable
+decisions retain their layout for replay.
 [Game failure ledger](../docs/training.md#game-failures)
 
-The original w64l2 L4 run passed the collection-to-learner parity gate.
-CUDA BF16 on-policy critic parity remains open at w160l8 (MTG-744).
+The original w64l2 L4 run passed the collection-to-learner parity gate. On
+the L4, CUDA BF16 on-policy critic parity remains open at w160l8 (MTG-744).
 [Scene throughput report](../experiments/reports/tla_scene_throughput.md#december-4-l4-optimization)
+On an RTX PRO 6000 Blackwell at w160l8, all four encoder and card-frame arms
+passed the BF16 gate before and after fused Adam; the largest critic
+difference was 0.00185 against the 0.002 tolerance.
+[Blackwell gate](../experiments/reports/tla_scene_encoder_2x2.md#corrected-cohort)
 
 Reports read Etude runs. Saved regime run records have no reader here
 ([saved regimes](../docs/training.md#saved-regimes)).
