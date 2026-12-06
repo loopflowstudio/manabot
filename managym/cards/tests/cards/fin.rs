@@ -15987,6 +15987,42 @@ fn golbez_crystal_collector_surveil_and_four_eight_artifact_end_step() {
     assert_eq!(s.life(1), opp_life, "fizzled Golbez trigger causes 0 life loss");
 }
 
+/// Ruling d2e5abcdeafb (CR 603.4): Golbez's end-step ability rechecks "four or
+/// more artifacts" on resolution, so sacrificing one in response returns nothing.
+#[test]
+fn golbez_crystal_collector_intervening_if_rechecked_on_resolution() {
+    let mut s = five_color_setup(&["Golbez, Crystal Collector",
+        "Sol Ring",
+        "Magic Pot",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Golbez, Crystal Collector");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Sol Ring");
+    }
+    let pot = s.force_permanent_on_battlefield(0, "Magic Pot");
+    set_counters(&mut s, pot, CounterKind::MinusOneMinusOne, 2); // 1/4 -> 0/2: Bolt kills it
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::End);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    }
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt); // kill the 4th artifact in response
+    assert!(s.choose_target(Target::Permanent(pot)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s); // Magic Pot's death trigger makes a Treasure: back to 4 artifacts
+    let treasure = s.battlefield_permanents_named(0, "Treasure Token")[0];
+    s.game_mut().mana_floats[0] = ManaFloats::Usable;
+    activate(&mut s, treasure, 0); // sacrifice it: 3 artifacts again
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard), "3 artifacts at resolution");
+}
+
 /// Omega taps up to one nonland permanent per opponent, puts X stun counters
 /// and gains X life for nonbasic lands (ignoring basics) read at resolution,
 /// still gains life with 0 targets chosen, and fizzles on an illegal target.
