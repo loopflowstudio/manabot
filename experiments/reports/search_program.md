@@ -68,35 +68,43 @@ candidate-to-incumbent mean ratio in the direct duel.
 
 ### Shared Colab G4
 
-Both widths need a new raw-vs-raw timing baseline, one-worker, one-native-thread
-probe and complete screen. No G4 latencies or scores yet. L4 budgets are starting
-guesses, not G4 calibration evidence.
+Both one-deal probes completed on December 6 UTC, on scorer `f701db935c66`.
+Each readback verified all 24 legs across six matchups. The probes ran
+compiled with one evaluator worker and one native search thread. The w384l8
+flat-20 probe replayed all four legs against raw on seed 41104, where the L4
+member had failed. Torch hit its recompilation limit on a w384l8 input shape
+(MTG-759). These are new-placement replay checks, not a fix to the L4 run.
 
-On December 5, both one-deal G4 probe declarations passed offline Etude
-discovery. The w64 probe seats raw, flat-32 and tree-128 on deal 41092. The
-w384l8 probe seats raw, flat-20 and tree-128 on deal 41104, where L4 flat-20
-missed its deadline. Each probe declares six matches, one per candidate
-against each anchor.
+| Deployment / Etude launch | Elapsed | Raw vs raw mean / median / p95 (s) | Flat vs raw mean / median / p95 (s) | Tree-128 vs raw mean / median / p95 (s) | Peak RSS / CUDA reserved (GiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| w64 `evals-fbb46d19b6af`, deal 41092 | 354 s | 0.0319 / 0.0074 / 0.0109 | Flat-32: 0.1420 / 0.0076 / 0.1647 | 0.0892 / 0.0890 / 0.1250 | 2.03 / 0.38 |
+| w384l8 `evals-a407fb4a0444`, deal 41104 | 504 s | 0.1826 / 0.0068 / 0.0110 | Flat-20: 0.1317 / 0.0110 / 0.2720 | 0.1123 / 0.1124 / 0.1506 | 2.76 / 1.29 |
 
-On December 6 UTC, `mini-heart` recovered SSH and the Etude request endpoint.
-Before probe submission, the launcher showed approximately USD 2.57 committed
-against the USD 20 cap. Etude quoted both probe groups on the existing shared
-`colab-g4-s8-1fbbb017ce74` lease at USD 0.34 planned rental cost per group,
-with USD 2.40 per group in rental caps. These are quotes, not bills or
-allocations. Both groups were accepted into the `colab-g4-s8` queue on
-scorer `f701db935c66`, with one worker and one native search thread per group.
+The raw means exceed their p95s on both probes. A few slow decisions dominate
+the average, so neither raw mean is a reliable calibration intercept.
+Search matchups delivered 122–444 verified legs per observed job hour,
+depending on the opponent and budget. At those rates, a 64-leg matchup would
+take about 9–32 minutes on G4, before changing hardware, compile mode or
+budget. Neither probe estimates playing strength from more than one deal.
+With both complete and no pending ladder runs, Etude reported USD 1.42 of
+USD 20 committed. Each G4 group's listed usage was approximately USD 0.29.
 
-| Deployment | Etude launch | State at 00:37 UTC on December 6 |
-| --- | --- | --- |
-| w64 | `search_ladder/evals-fbb46d19b6af` | Queued, no allocation or replay |
-| w384l8 | `search_ladder/evals-a407fb4a0444` | Queued, no allocation or replay |
+### RunPod L40S, eager CUDA
 
-Etude showed approximately USD 7.37 committed against USD 20. Both probe
-runs showed USD 0.00 in usage, and neither supplied calibration data. The
-scheduler's last heartbeat was December 5 at 21:25 UTC. Its service exits
-because the controller database lacks the `run_identity` and
-`experiment_declarations` migrations. Resume from the existing queue after
-the scheduler recovers. Read the probe deliveries before sizing the screens.
+Fresh screens use only `rp-l40s-s6`. They keep one evaluator worker, one
+native search thread, and one OpenMP and MKL thread per shard. The eager run
+gets a fresh raw baseline. Neither compiled G4 nor L4 times can calibrate it.
+
+First ask whether flat and tree can reach the 0.50 s rung without a long
+tail on the w384l8 deployment. Start flat at 96 and tree at 256, using
+the L4 budgets and replay rates only to size the first pass. Screen both
+alongside raw over deals 192–207, each against both anchors. Expect mean
+decision times between 0.15 and 0.55 s for the two search arms. An observed
+mean outside that range calls for revising the budget or the sizing estimate,
+not a strength verdict. Quote six independent shards with two hours and
+USD 2.50 each. The first stage adds at most USD 15 to the USD 1.42 already
+committed. Reprice the w64 stage and confirmation once that commitment
+clears. Neither deployment has a frozen L40S budget.
 
 ## L4 run history
 

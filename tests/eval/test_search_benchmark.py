@@ -137,7 +137,7 @@ def test_discovery_runs_registered_chooser_in_etude_worker(
 
     with monkeypatch.context() as edit:
         edit.setattr(Path, "read_bytes", edit_chooser)
-        report = search_ladder.summarize(state.experiment, "held-chooser", store)
+        report = search_ladder.summarize(state.experiment, ("held-chooser",), store)
         assert "held-chooser" in report
     labeled = search_ladder.MeasuredComparison("custom", result, target=5)
     report = search_ladder.render_results("fixture", [labeled])
@@ -156,7 +156,7 @@ def test_discovery_runs_registered_chooser_in_etude_worker(
     ) as wrong:
         assert wrong.play(job.play, workers=1).played == 1
     wrong_report = search_ladder.summarize(
-        state.experiment, "held-chooser", store, retries=("wrong-scorer",)
+        state.experiment, ("held-chooser",), store, retries=("wrong-scorer",)
     )
     assert (
         "1/2 preliminary" in wrong_report and "41093: incomplete replay" in wrong_report
@@ -172,7 +172,7 @@ def test_discovery_runs_registered_chooser_in_etude_worker(
         assert retry.play(job.play, workers=1).played == 1
     replayed = search_ladder.summarize(
         state.experiment,
-        "held-chooser",
+        ("held-chooser",),
         store,
         retries=("wrong-scorer", "replayed-deal"),
     )
@@ -183,7 +183,7 @@ def test_discovery_runs_registered_chooser_in_etude_worker(
         in replayed
     )
     assert "1/2 preliminary" in search_ladder.summarize(
-        state.experiment, "held-chooser", store
+        state.experiment, ("held-chooser",), store
     )
 
     proposal = search.calibrate_budget(
@@ -337,7 +337,7 @@ def test_calibration_freezes_by_band_floor_and_repeated_budget() -> None:
 @pytest.mark.parametrize(
     ("deployment", "precision"), [("w64", "float32"), ("w384l8", "bf16")]
 )
-def test_colab_screen_declares_cuda_with_pinned_precision(
+def test_l40s_screen_declares_six_eager_cuda_shards(
     deployment: str, precision: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     stage = search_ladder.INITIAL.model_copy(update={"deployment": deployment})
@@ -348,24 +348,32 @@ def test_colab_screen_declares_cuda_with_pinned_precision(
     assert discovered is not None
     jobs = asked(discovered, ExperimentState(experiment=search_ladder.EXPERIMENT))
     assert len(jobs) == 2 * len(stage.comparisons)
+    assert len({job.environment for job in jobs}) == 6
     for job in jobs:
         assert job.workers == 1
+        assert job.max_hours == 2
+        assert str(job.max_usd) == "2.50"
         assert "mlx" not in job.extras
         assert {item.name: item.value for item in job.environment} == {
-            "MANABOT_EVAL_DEVICE": "cuda"
+            "MANABOT_EVAL_DEVICE": "cuda",
+            "MANABOT_TORCH_COMPILE": "0",
+            "OMP_NUM_THREADS": "1",
+            "MKL_NUM_THREADS": "1",
+            "MANABOT_SEARCH_SHARD": job.tournament.name,
         }
         assert job.tournament is not None
         assert len(job.tournament.seatings) == len(search.SCREEN)
         (match,) = job.tournament.seatings[0].matches()
         deal = search.SearchDeal.model_validate(match.config)
         assert deal.precision == precision
-        assert deal.search_execution == search_ladder.COLAB_G4
+        assert deal.search_execution == search_ladder.L40S
         assert job.tournament.environment.config["execution"] == {
             "device": "cuda",
             "precision": precision,
             "workers": 1,
-            "placement": "colab-g4-s8",
+            "placement": "rp-l40s-s6",
             "threads": 1,
+            "compiled": False,
         }
     for raw, heuristic in zip(jobs[::2], jobs[1::2], strict=True):
         raw_seatings = raw.tournament.seatings
@@ -397,6 +405,63 @@ def test_stage_cap_counts_both_anchors() -> None:
     )
     with pytest.raises(ValueError, match="USD 20 study cap"):
         search_ladder.jobs_for(stage)
+
+
+def test_summarize_pairs_anchors_from_separate_shards(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    from etude.eval.tournament import evaluating
+
+    stage = search_ladder.Stage(
+        deals=1,
+        search_execution=search.SearchExecution(placement="local", threads=1),
+        comparisons=(
+            search_ladder.Comparison(name="flat", candidate=search_ladder.FLAT),
+        ),
+    )
+    path = tmp_path / "stage.json"
+    path.write_text(stage.model_dump_json())
+    runs = ("raw-shard", "heuristic-shard")
+    for name, job, wins in zip(
+        runs, search_ladder.jobs_for(stage), (3, 2), strict=True
+    ):
+        with evaluating(
+            job.tournament, experiment="test", directory=tmp_path, run=name
+        ) as held:
+            held.store(
+                held.matches[0],
+                stored_result(
+                    0.49,
+                    wins=wins,
+                    inference={**INFERENCE, "device": "cuda"},
+                    execution={"placement": "local", "threads": 1},
+                ),
+            )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "search_ladder",
+            "summarize",
+            "--experiment",
+            "test",
+            "--input",
+            str(tmp_path),
+            "--stage",
+            str(path),
+            "--run",
+            runs[0],
+            "--run",
+            runs[1],
+        ],
+    )
+    search_ladder.main()
+    report = capsys.readouterr().out
+    assert (
+        "| flat | native-v4 | 1/1 | 75.0% [75.0%, 75.0%] | 50.0% [50.0%, 50.0%] |"
+        in report
+    )
+    assert "Not yet held" not in report
 
 
 def test_search_deal_replays_both_anchor_seatings(checkpoint: Path) -> None:
@@ -769,7 +834,7 @@ def test_named_retry_checks_worker_threads_and_etude_allocation(tmp_path: Path) 
         first, second = held.matches
         with pytest.raises(EtudeError, match="leg deadline"):
             held.fail(first, TimeoutError("leg deadline at revision 17"))
-        common = {"placement": "colab-g4-s8", "threads": 1, "attempt": "lease-a"}
+        common = {"placement": "rp-l40s-s6", "threads": 1, "attempt": "lease-a"}
         inference = {**INFERENCE, "device": "cuda"}
         held.store(second, stored_result(0.49, inference=inference, execution=common))
 
@@ -777,6 +842,7 @@ def test_named_retry_checks_worker_threads_and_etude_allocation(tmp_path: Path) 
         ("wrong-lease", "lease-l4", 1, inference),
         ("wrong-threads", "lease-b", 8, inference),
         ("missing-inference", "lease-b", 1, None),
+        ("compiled", "lease-b", 1, {**inference, "compiled": True}),
         ("good-retry", "lease-b", 1, inference),
     ):
         with evaluating(
@@ -797,21 +863,21 @@ def test_named_retry_checks_worker_threads_and_etude_allocation(tmp_path: Path) 
                 ),
             )
     leases = {
-        ("test/original", "lease-a"): "colab-g4-s8",
+        ("test/original", "lease-a"): "rp-l40s-s6",
         ("test/l4", "lease-l4"): "colab-l4-4x-s2",
-        ("test/g4", "lease-b"): "colab-g4-s8",
+        ("test/g4", "lease-b"): "rp-l40s-s6",
     }
     launches = {
         "held": "test/original",
         "wrong-lease": "test/l4",
         **dict.fromkeys(
-            ("wrong-threads", "missing-inference", "good-retry"), "test/g4"
+            ("wrong-threads", "missing-inference", "compiled", "good-retry"), "test/g4"
         ),
     }
     manifest = TournamentRun.model_validate_json(
         (tmp_path / "test" / "held" / "tournament.json").read_bytes()
     )
-    invalid = ("wrong-lease", "wrong-threads", "missing-inference")
+    invalid = ("wrong-lease", "wrong-threads", "missing-inference", "compiled")
     with statsdb("test", tmp_path) as db:
         rejected = search.search_results(
             manifest,
@@ -829,6 +895,7 @@ def test_named_retry_checks_worker_threads_and_etude_allocation(tmp_path: Path) 
                 "Etude allocation colab-l4-4x-s2",
                 "worker placement or native threads",
                 "missing or incompatible worker inference",
+                "worker compilation mode does not match",
             )
         )
         verified = search.search_results(
@@ -889,7 +956,7 @@ def test_historical_deal_retains_unverified_placement_and_suffix_skips(
     (deal,) = result.deals
     assert deal.score == 0.5 and deal.work.skips == 4
     assert result.timing_fingerprint is None
-    report = search_ladder.summarize("test", "legacy", tmp_path)
+    report = search_ladder.summarize("test", ("legacy",), tmp_path)
     assert "placement unverified (historical evidence)" in report
     assert "0.1048 / 0.1048 / 0.1048" in report
 
@@ -926,7 +993,7 @@ def test_retry_can_have_the_same_etude_member_name(
                         0.49,
                         inference={**INFERENCE, "device": "cuda"},
                         execution={
-                            "placement": "colab-g4-s8",
+                            "placement": "rp-l40s-s6",
                             "threads": 1,
                             "attempt": attempt,
                         },
@@ -944,15 +1011,17 @@ def test_retry_can_have_the_same_etude_member_name(
         search_ladder,
         "retained_allocations",
         lambda *_: {
-            ("test/original", "lease-a"): "colab-g4-s8",
-            ("test/retry", "lease-b"): "colab-g4-s8",
+            ("test/original", "lease-a"): "rp-l40s-s6",
+            ("test/retry", "lease-b"): "rp-l40s-s6",
         },
     )
-    original = search_ladder.summarize("test", "original", tmp_path)
+    original = search_ladder.summarize("test", ("original",), tmp_path)
     assert (
         "0/1 preliminary" in original and "choice deadline at revision 17" in original
     )
-    replayed = search_ladder.summarize("test", "original", tmp_path, retries=("retry",))
+    replayed = search_ladder.summarize(
+        "test", ("original",), tmp_path, retries=("retry",)
+    )
     assert "1/1 preliminary" in replayed and "0.4900 / 0.4900 / 0.4900" in replayed
     assert (
         "choice deadline at revision 17 (replayed in `retry/test/identical-member`)"

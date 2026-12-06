@@ -134,16 +134,17 @@ uv run python -m experiments.hand_belief demo --seed 7
 `experiments/search_ladder.py` runs the shared open-deck TLA search meta-benchmark
 ([`manabot.eval.search_benchmark`](../docs/evaluation.md#search-evaluation))
 across the `raw → ~0.1 s → ~0.5 s → ~2.0 s/decision` compute ladder for two
-pinned deployments (`w64` fp32 and `w384l8` bf16 on shared Colab G4 CUDA).
-Run the CPU smoke locally and quote a one-deal CUDA probe on Etude:
+pinned deployments (`w64` fp32 and `w384l8` bf16, both eager on RunPod L40S).
+Run the small CPU smoke locally or quote a CUDA stage on Etude.
 
 ```sh
 uv run --extra artifacts python -m experiments.search_ladder smoke --deals 1
-MANABOT_SEARCH_STAGE=probe.json \
+MANABOT_SEARCH_STAGE=screen.json \
   uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra artifacts --extra evaluation \
-    etude launch experiments/search_ladder.py --rent colab-g4-s8 --quote
+    etude launch experiments/search_ladder.py --rent rp-l40s-s6 \
+    --source r2://manabot/jobs/search_ladder --quote
 uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra evaluation python -m experiments.search_ladder summarize \
-  --run <held-probe> --stage probe.json --input r2://manabot/jobs/search_ladder
+  --run <first-shard> --run <second-shard> --stage screen.json --input r2://manabot/jobs/search_ladder
 ```
 
 - `smoke --deals 1` plays four replay-verified open-deck fixture legs per arm
@@ -154,12 +155,13 @@ uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra evaluation python -m experimen
   `208..271` (64 deals; reserve `272..435`). Budgets freeze before confirmation.
   Each candidate defaults to playing both raw and native-v4 on the same deals,
   including the raw baseline. Only raw-opponent timings calibrate budgets.
-- `MANABOT_SEARCH_STAGE` selects the stage JSON for Etude. Specify
-  `max_hours_per_job` and `max_usd_per_job` when quoting a paid provider, and
-  keep the stage's `search_execution.placement` equal to that Etude target. Use
+- `MANABOT_SEARCH_STAGE` selects the stage JSON for Etude. Each matchup uses
+  its own slot. Set `max_hours_per_job` and `max_usd_per_job` for the quoted
+  placement (the defaults are two hours and USD 2.50 per shard), and keep the
+  stage's `search_execution.placement` equal to that Etude target. Use
   `calibrate` to propose the next budget from an exact 16-deal screen. A probe
   uses `"deals": 1` and a distinct pass ID.
-- `summarize --run <held-launch>` reads the stored schedule, reports any missing or
+- `summarize` reads the stored schedule across the supplied `--run` IDs, reports missing or
   incomplete deals with their reasons, and shows both anchor win rates on deals
   that completed against both. It also renders the paired whole-deal
   bootstrap leaderboard tables (95% CIs, target compliance, and in-duel latency

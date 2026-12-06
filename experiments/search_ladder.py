@@ -26,6 +26,7 @@ from etude.eval.result import Result
 from etude.jobs import EvalJob, ExperimentState
 from etude.records import ArtifactRef
 from etude.run import RunListing
+from etude.spec import Variable
 from etude.storage import storage_from_uri
 from pydantic import Field
 
@@ -65,7 +66,7 @@ import managym
 
 EXPERIMENT = "search_ladder"
 STAGE_FILE = "MANABOT_SEARCH_STAGE"
-COLAB_G4 = SearchExecution(placement="colab-g4-s8", threads=1)
+L40S = SearchExecution(placement="rp-l40s-s6", threads=1)
 W64_DEPLOYMENT = SearchDeployment(
     "w64",
     CheckpointRef(
@@ -82,7 +83,7 @@ W64_DEPLOYMENT = SearchDeployment(
     ),
     "float32",
     "cuda",
-    search_execution=COLAB_G4,
+    search_execution=L40S,
 )
 W384_DEPLOYMENT = SearchDeployment(
     "w384l8",
@@ -100,7 +101,7 @@ W384_DEPLOYMENT = SearchDeployment(
     ),
     "bf16",
     "cuda",
-    search_execution=COLAB_G4,
+    search_execution=L40S,
 )
 DEPLOYMENTS = {
     deployment.name: deployment for deployment in (W64_DEPLOYMENT, W384_DEPLOYMENT)
@@ -125,12 +126,12 @@ class Stage(StrictModel):
     panel: Literal["screen", "confirm"] = "screen"
     pass_id: str = Field(default="initial", pattern=r"^[a-z0-9-]+$")
     workers: int = Field(default=1, gt=0)
-    search_execution: SearchExecution = COLAB_G4
+    search_execution: SearchExecution = L40S
     deals: int | None = Field(default=None, gt=0)
     positions: tuple[int, ...] | None = Field(default=None, min_length=1)
     comparisons: tuple[Comparison, ...] = Field(min_length=1)
-    max_hours_per_job: float = Field(default=1, gt=0, allow_inf_nan=False)
-    max_usd_per_job: Decimal | None = Field(default=None, gt=0)
+    max_hours_per_job: float = Field(default=2, gt=0, allow_inf_nan=False)
+    max_usd_per_job: Decimal | None = Field(default=Decimal("2.50"), gt=0)
 
 
 INITIAL = Stage(
@@ -179,7 +180,16 @@ def jobs_for(stage: Stage) -> list[EvalJob]:
         raise ValueError("stage exceeds the USD 20 study cap")
     environment = search_environment(extra_sources=(Path(__file__),))
     return [
-        job
+        # Etude groups equivalent worker environments into one machine job.
+        # Keep each matchup in its own slot without changing its match identity.
+        job.model_copy(
+            update={
+                "environment": (
+                    *job.environment,
+                    Variable(name="MANABOT_SEARCH_SHARD", value=job.tournament.name),
+                )
+            }
+        )
         for comparison in stage.comparisons
         for job in search_eval_jobs(
             deployment=deployment,
@@ -291,13 +301,17 @@ def retained_allocations(
 def held_comparisons(
     listing: RunListing,
     experiment: str,
-    run: str,
+    runs: Sequence[str],
     stage: Stage | None,
     retries: Sequence[str] = (),
 ) -> tuple[list[MeasuredComparison], list[str]]:
     from etude.eval.query import statsdb
 
-    originals = held_members(listing, experiment, run)
+    originals = list(
+        dict.fromkeys(
+            member for run in runs for member in held_members(listing, experiment, run)
+        )
+    )
     retry_members = list(
         dict.fromkeys(
             member
@@ -383,7 +397,7 @@ def held_comparisons(
     )
     if not any(record.pass_id.startswith(stage.pass_id + "-") for record in records):
         raise ValueError(
-            f"{experiment}/{run}: no tournaments held for stage {stage.pass_id}"
+            f"{experiment}: no tournaments held for stage {stage.pass_id} in {', '.join(runs)}"
         )
     return comparisons, missing
 
@@ -691,14 +705,16 @@ def render_results(
 
 def summarize(
     experiment: str,
-    run: str,
+    runs: Sequence[str],
     source: str | Path,
     stage: Stage | None = None,
     retries: Sequence[str] = (),
 ) -> str:
     listing = RunListing.read(storage_from_uri(source))
-    results, unheld = held_comparisons(listing, experiment, run, stage, retries)
-    return render_results(f"{experiment}/{run}", results, unheld)
+    results, unheld = held_comparisons(listing, experiment, runs, stage, retries)
+    return render_results(
+        ", ".join(f"{experiment}/{run}" for run in runs), results, unheld
+    )
 
 
 def calibrate(
@@ -718,7 +734,7 @@ def calibrate(
     listing = RunListing.read(storage_from_uri(source))
     expected = {(d.seed, (d.first, d.second)) for d in map(held_out_deal, SCREEN)}
     for run, stage in runs:
-        measurements, _ = held_comparisons(listing, experiment, run, stage, retries)
+        measurements, _ = held_comparisons(listing, experiment, (run,), stage, retries)
         for row in measurements:
             record = row.run
             if record.opponent != RAW:
@@ -913,7 +929,10 @@ def main() -> None:
     report.add_argument("--stage", type=Path)
     report.add_argument("--experiment", default=EXPERIMENT)
     report.add_argument(
-        "--run", required=True, help="Held Etude run or grouped launch ID"
+        "--run",
+        required=True,
+        action="append",
+        help="Held Etude run or grouped launch ID (repeat for shards of one stage)",
     )
     calibration = commands.add_parser("calibrate")
     calibration.add_argument(

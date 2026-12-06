@@ -644,6 +644,14 @@ def search_eval_jobs(
         "precision": deployment.precision,
         **deployment.search_execution.model_dump(mode="json"),
     }
+    variables = (Variable(name="MANABOT_EVAL_DEVICE", value=deployment.device),)
+    if deployment.device == "cuda":
+        execution["compiled"] = False
+        variables += (
+            Variable(name="MANABOT_TORCH_COMPILE", value="0"),
+            Variable(name="OMP_NUM_THREADS", value="1"),
+            Variable(name="MKL_NUM_THREADS", value="1"),
+        )
     environment = environment.model_copy(
         update={"config": {**environment.config, "execution": execution}}
     )
@@ -676,9 +684,7 @@ def search_eval_jobs(
                 ),
             ),
             inputs=(corpus_input(),),
-            environment=(
-                Variable(name="MANABOT_EVAL_DEVICE", value=deployment.device),
-            ),
+            environment=variables,
             setup=machine_setup("".join(f" --extra {extra}" for extra in extras)),
             extras=extras,
             max_hours=max_hours,
@@ -831,6 +837,8 @@ def timing_issue(
         )
     ):
         return "missing or incompatible worker inference execution"
+    if "compiled" in scheduled and inference["compiled"] != scheduled["compiled"]:
+        return "worker compilation mode does not match the held environment"
     attempt = search.get("attempt")
     if placement == "local" and attempt is None:
         return None

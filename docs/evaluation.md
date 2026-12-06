@@ -839,8 +839,9 @@ mirror_tree  4/4   4/4       0.488   0.574  0.0%   2.6         164.0      128 (i
 Etude reads the initial w64 screen by default. Set `MANABOT_SEARCH_STAGE`
 to a JSON file selecting `deployment`, `panel`, `pass_id`, `workers`, and
 `comparisons`. Set `search_execution` to the Etude on-demand or pool and
-native thread count, for example `{"placement": "colab-g4-s8", "threads": 1}`
-(the ladder default). Each comparison has a `name`, a `candidate` search arm,
+native thread count, for example `{"placement": "rp-l40s-s6", "threads": 1}`
+(the ladder default). CUDA search runs in eager mode with one OpenMP and MKL
+thread per evaluator worker. Each comparison has a `name`, a `candidate` search arm,
 and optional `target_seconds`. By default (`"opponent": "anchors"`), it
 schedules raw and native-v4 opponents on the same deals. An explicit
 `opponent` search arm seats one opponent for a direct duel or timing-only
@@ -848,21 +849,27 @@ probe. Use `"opponent": null` to seat only native-v4.
 Use `positions` for explicit deal indices, or `deals` to
 take a prefix of the panel. A one-deal probe uses its own `pass_id` and
 `"deals": 1`. Use `"panel": "confirm"` with explicit reserve indices to
-schedule a fresh promotion panel. Quote both jobs per default comparison
-when sizing a stage.
+schedule a fresh promotion panel. The ladder puts each matchup in a separate
+Etude slot so a stage of three default comparisons packs six shards. Quote the
+whole stage before submitting it.
 
-`summarize` reads the stored tournament and its deliveries. Give it an
-grouped launch ID to read both anchors, or an individual tournament run to
-inspect one matchup. Use `--experiment` for a chooser in another experiment.
+`summarize` reads stored tournaments and their deliveries. Repeat `--run` for
+the shards of a ladder stage to pair both anchors on shared complete deals.
+A grouped launch ID reads all of its tournaments, and an individual tournament
+run reads one matchup. Use `--experiment` for a chooser in another experiment.
 A stage file supplies display labels
 and calibration targets. It cannot replace the recorded match keys,
 checkpoint, or environment. The current checkout need not match the worker's
 scoring revision. For historical raw-only stages, omit `--stage` to read only
 what was held.
 
+For calibration across shards, supply the raw-vs-raw and candidate-vs-raw
+launch IDs with repeated `--run`. If you use `--stage` for labels, repeat it
+once per launch, even when they all came from the same file.
+
 ```bash
 uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
-  etude launch experiments/top2_flat.py --rent colab-g4-s8
+  etude launch experiments/top2_flat.py --rent rp-l40s-s6 --quote
 uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' python -m experiments.search_ladder summarize \
   --experiment top2_flat --input r2://manabot/jobs/top2_flat --run <held-run>
 uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' python -m experiments.search_ladder calibrate \

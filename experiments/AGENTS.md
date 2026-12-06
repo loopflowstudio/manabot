@@ -24,6 +24,10 @@ Read [experiment practice](../docs/experiments.md) and the [Etude declarations g
 - With the Etude 0.5.3 launcher, omit `--source` when the launch target
   specifies a single delivery bucket. The launcher then lists only the selected
   experiment. An explicit bucket source scans all experiments in that bucket.
+- Etude groups compatible evaluation declarations into one machine job even
+  when their time or cost caps differ. The search ladder marks the matchup in
+  its worker environment to give each shard its own slot. Read all resulting
+  launch IDs together when pairing the strength anchors.
 - Base training, learnability and performance trials on `experiments/tla_frontier.py`
   and its model sizes. TLA games are comparable to Elemental in size and length.
   When a recipe chooses a new architecture, call
