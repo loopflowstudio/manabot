@@ -117,6 +117,62 @@ fn cast_offer(game: &Game, spell: ObjectId) -> Option<usize> {
 }
 
 #[test]
+fn announced_counted_taps_cannot_spend_the_same_tap_as_mana() {
+    let mut game = payment_game(363, [("Forest", 37), ("Mountain", 1), ("Gray Ogre", 2)]);
+    game.keep_opening_hands();
+    let source = put(&mut game, "Forest");
+    let red = put(&mut game, "Mountain");
+    let first = put(&mut game, "Gray Ogre");
+    let source_object = game.permanent_object(source).unwrap();
+    game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::tap(
+            CardPredicate {
+                any_of: ["Mountain", "Gray Ogre"]
+                    .into_iter()
+                    .map(|name| CardPredicate {
+                        named: Some(name.into()),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            },
+            2,
+        )],
+        mana_cost: ManaCost::parse("R"),
+        effects: vec![Effect::gain_life(1)],
+        ..Default::default()
+    }];
+    game.mana_floats[PAYER.0] = ManaFloats::All;
+    only_card_in_main(&mut game, PAYER, "Forest");
+    game.scenario_refresh_priority().unwrap();
+    assert!(!offer(&game, &activate(source, 0)));
+
+    let second = put(&mut game, "Gray Ogre");
+    game.state
+        .change_counters(second, CounterKind::PlusOnePlusOne, 1);
+    game.scenario_refresh_priority().unwrap();
+    step_action(&mut game, activate(source, 0)).unwrap();
+    let select = |permanent| Action::SelectCard {
+        player: PAYER,
+        object: game.permanent_object(permanent).unwrap(),
+    };
+    let [red_as_cost, first_choice, second_choice] = [red, first, second].map(select);
+    assert!(!offer(&game, &red_as_cost));
+    assert!(offer(&game, &first_choice));
+    assert!(offer(&game, &second_choice));
+    step_action(&mut game, first_choice).unwrap();
+    assert!(!offer(&game, &red_as_cost));
+    step_action(&mut game, second_choice).unwrap();
+    assert!(!game.live_permanent(first).tapped);
+    assert!(!game.live_permanent(second).tapped);
+    step_action(&mut game, tap(red)).unwrap();
+    finish_payment(&mut game);
+    assert!(game.live_permanent(first).tapped);
+    assert!(game.live_permanent(second).tapped);
+    assert!(game.live_permanent(red).tapped);
+}
+
+#[test]
 fn coupled_payer_replacement_requires_the_completing_order() {
     let output = Effect::If {
         condition: Condition::at_least(

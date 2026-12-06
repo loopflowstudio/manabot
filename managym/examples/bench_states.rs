@@ -3209,6 +3209,7 @@ fn run(
             let counters = benchmark_layers::snapshot();
             work = json!({"plans":payment.plans,"calls":payment.calls,"states":payment.states,"max_plan_calls":payment.max_plan_calls,"cache_hits":payment.cache_hits,"cache_misses":payment.cache_misses,"witness_digest":payment.witness_digest,
                 "coupled_forks":payment.coupled_forks,"coupled_source_models":payment.coupled_source_models,
+                "supply_indexes":payment.supply_indexes,"reserved_source_copies":payment.reserved_source_copies,
                 "boards":counters.boards,"source_plans":counters.source_plans,"comparisons":counters.comparisons,"trigger_sources":counters.trigger_sources,"triggers_found":counters.triggers_found});
             if sample == 0 {
                 digest.update(

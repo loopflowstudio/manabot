@@ -28,6 +28,8 @@ pub struct Metrics {
     pub coupled_forks: u64,
     /// Payment source models rebuilt on those forks.
     pub coupled_source_models: u64,
+    pub supply_indexes: u64,
+    pub reserved_source_copies: u64,
 }
 
 thread_local! {
@@ -84,6 +86,14 @@ pub(crate) fn coupled_fork() {
 
 pub(crate) fn coupled_source_model() {
     METRICS.with(|m| m.borrow_mut().0.coupled_source_models += 1);
+}
+
+pub(crate) fn supply_index() {
+    METRICS.with(|m| m.borrow_mut().0.supply_indexes += 1);
+}
+
+pub(crate) fn reserved_source_copy() {
+    METRICS.with(|m| m.borrow_mut().0.reserved_source_copies += 1);
 }
 
 pub(crate) fn cache(hit: bool) {

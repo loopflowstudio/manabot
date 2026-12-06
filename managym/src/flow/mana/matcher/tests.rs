@@ -145,7 +145,7 @@ fn indexed_payment_matches_exhaustive_taps_and_spends() {
                     let demand = Demand::new(life_budget(20), costs).unwrap();
                     for excluded in [None, Some(PermanentId(1))] {
                         assert_eq!(
-                            index.payable(&pool, &demand, excluded),
+                            index.payable(&pool, &demand, [excluded, None], None),
                             Some(exhaustive(&board, excluded, &pool, costs)),
                             "board {mask:b}, reversed {reverse}, {pool:?}, {costs:?}, excluded {excluded:?}"
                         );
@@ -170,7 +170,8 @@ fn indexed_payment_does_not_split_a_bundle_or_dismiss_a_filter() {
         index.payable(
             &Mana::default(),
             &Demand::new(life_budget(20), &blue).unwrap(),
-            None
+            [None; 2],
+            None,
         ),
         Some(true)
     );
@@ -178,8 +179,40 @@ fn indexed_payment_does_not_split_a_bundle_or_dismiss_a_filter() {
         index.payable(
             &Mana::default(),
             &Demand::new(life_budget(20), &both).unwrap(),
-            None
+            [None; 2],
+            None,
         ),
         None
     );
+}
+
+#[test]
+fn indexed_counted_taps_split_a_supply_class_by_eligibility() {
+    let index = SupplyIndex::all(&[
+        source(0, Some("R"), vec![]),
+        source(1, Some("R"), vec![]),
+        source(2, None, vec![]),
+    ]);
+    let [dual_use, mana_only, tap_only] = [0, 1, 2].map(PermanentId);
+    let costs = [cost("R")];
+    let demand = Demand::new(life_budget(20), &costs).unwrap();
+    let payable = |selected, excluded, pool| {
+        index.payable(
+            &Mana::parse(pool),
+            &demand,
+            [excluded, None],
+            Some(CountedTaps {
+                candidates: &[dual_use, tap_only],
+                count: 2,
+                selected,
+            }),
+        )
+    };
+    assert_eq!(payable(None, None, ""), Some(true));
+    assert_eq!(payable(Some(dual_use), None, ""), Some(true));
+    assert_eq!(payable(Some(mana_only), None, ""), Some(false));
+    assert_eq!(payable(None, Some(mana_only), ""), Some(false));
+    assert_eq!(payable(None, Some(mana_only), "R"), Some(true));
+    assert_eq!(payable(Some(dual_use), Some(dual_use), "R"), Some(false));
+    assert_eq!(payable(None, Some(tap_only), "R"), Some(false));
 }

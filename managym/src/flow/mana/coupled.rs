@@ -1128,7 +1128,7 @@ impl CoupledSearch<'_, '_> {
                                 );
                                 (source, *fixed != PaymentCoupling::Mutator, abilities)
                             });
-                    SupplyIndex::projected(projected).payable(&pool, &demand, None)
+                    SupplyIndex::projected(projected).payable(&pool, &demand, [None; 2], None)
                 });
                 if let Some(payable) = payable {
                     #[cfg(debug_assertions)]

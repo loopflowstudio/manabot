@@ -43,6 +43,7 @@ fn pooled_units(pool: &Mana) -> impl Iterator<Item = (usize, Option<&ManaRestric
 
 #[derive(Debug, Default, PartialEq, Eq, Hash)]
 struct TapSupply {
+    untapped: bool,
     ordinary: ManaTypeSet,
     restricted: Vec<Unit>,
     convoke: ManaTypeSet,
@@ -59,7 +60,8 @@ impl TapSupply {
         abilities: impl Iterator<Item = &'a ManaActivation>,
     ) -> Self {
         let mut supply = Self::default();
-        if keep_tap && source.untapped {
+        supply.untapped = keep_tap && source.untapped;
+        if supply.untapped {
             supply.convoke = source.convoke_colors;
             supply.keyword = source.keyword;
             supply.waterbend = source.waterbend;
@@ -127,7 +129,14 @@ pub(super) fn single_unit_tap(ability: &ManaActivation) -> bool {
 pub(super) struct SupplyIndex {
     classes: Vec<(TapSupply, u32)>,
     incomplete: bool,
-    by_permanent: FastHashMap<PermanentId, usize>,
+    untapped: FastHashMap<PermanentId, usize>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct CountedTaps<'a> {
+    pub(super) candidates: &'a [PermanentId],
+    pub(super) count: usize,
+    pub(super) selected: Option<PermanentId>,
 }
 
 impl SupplyIndex {
@@ -148,17 +157,22 @@ impl SupplyIndex {
             ),
         >,
     ) -> Self {
+        #[cfg(feature = "benchmark")]
+        crate::benchmark_payments::supply_index();
         let mut groups = FastHashMap::default();
-        let mut by_permanent = FastHashMap::default();
+        let mut untapped = FastHashMap::default();
         for (source, keep_tap, abilities) in sources {
             let supply = TapSupply::from_source(source, keep_tap, abilities);
             if supply == TapSupply::default() {
                 continue;
             }
+            let can_tap = supply.untapped;
             let next = groups.len();
             let (class, count) = groups.entry(supply).or_insert((next, 0));
             *count += 1;
-            by_permanent.insert(source.permanent, *class);
+            if can_tap {
+                untapped.insert(source.permanent, *class);
+            }
         }
         let mut classes: Vec<_> = (0..groups.len())
             .map(|_| (TapSupply::default(), 0))
@@ -171,53 +185,163 @@ impl SupplyIndex {
         Self {
             classes,
             incomplete,
-            by_permanent,
+            untapped,
         }
     }
 
-    /// The pinned tap's output is already in the pool. Only its own tap is
-    /// removed: unsupported non-tap abilities might still be usable, so that
-    /// class stays incomplete even after excluding its last tap.
+    /// Reserved taps add no supply. Unsupported abilities might still be
+    /// usable, so incomplete classes stay incomplete after reservations.
     pub(super) fn payable(
         &self,
         pool: &Mana,
         demand: &Demand<'_>,
-        excluded: Option<PermanentId>,
+        mut excluded: [Option<PermanentId>; 2],
+        counted: Option<CountedTaps<'_>>,
+    ) -> Option<bool> {
+        if excluded[0] == excluded[1] {
+            excluded[1] = None;
+        }
+        let mut eligible = Vec::new();
+        let mut remaining_taps = 0;
+        let mut pinned = None;
+        if let Some(counted) = counted {
+            let mut remaining = counted.count;
+            if let Some(id) = counted.selected {
+                if remaining == 0
+                    || excluded.contains(&Some(id))
+                    || !counted.candidates.contains(&id)
+                {
+                    return Some(false);
+                }
+                let Some(&class) = self.untapped.get(&id) else {
+                    return Some(false);
+                };
+                remaining -= 1;
+                pinned = Some(class);
+            }
+            if remaining > 0 {
+                eligible = self.eligible_counts(counted.candidates, excluded);
+                let available = eligible.iter().map(|&count| count as usize).sum::<usize>();
+                if available < counted.count {
+                    return Some(false);
+                }
+                remaining_taps = u32::try_from(remaining).ok()?;
+            }
+        }
+        self.covers(
+            pool,
+            demand,
+            excluded.map(|id| id.and_then(|id| self.untapped.get(&id).copied())),
+            pinned,
+            &eligible,
+            remaining_taps,
+        )
+    }
+
+    fn eligible_counts(
+        &self,
+        candidates: &[PermanentId],
+        excluded: [Option<PermanentId>; 2],
+    ) -> Vec<u32> {
+        let mut eligible = vec![0; self.classes.len()];
+        for &id in candidates {
+            if !excluded.contains(&Some(id)) {
+                if let Some(&class) = self.untapped.get(&id) {
+                    eligible[class] += 1;
+                }
+            }
+        }
+        eligible
+    }
+
+    /// An eligible member of a class can stand in for any other member of
+    /// that class in the matcher. Unknown results still need exact search
+    /// for the actual member, not its class representative.
+    pub(super) fn counted_choices(
+        &self,
+        pool: &Mana,
+        demand: &Demand<'_>,
+        candidates: &[PermanentId],
+        count: usize,
+    ) -> Vec<Option<bool>> {
+        let eligible = self.eligible_counts(candidates, [None; 2]);
+        let available = eligible.iter().map(|&count| count as usize).sum::<usize>();
+        if count == 0 || available < count {
+            return vec![Some(false); candidates.len()];
+        }
+        let Ok(remaining) = u32::try_from(count - 1) else {
+            return vec![None; candidates.len()];
+        };
+        let mut by_class = vec![None; self.classes.len()];
+        candidates
+            .iter()
+            .map(|id| {
+                let Some(&class) = self.untapped.get(id) else {
+                    return Some(false);
+                };
+                *by_class[class].get_or_insert_with(|| {
+                    self.covers(pool, demand, [None; 2], Some(class), &eligible, remaining)
+                })
+            })
+            .collect()
+    }
+
+    fn covers(
+        &self,
+        pool: &Mana,
+        demand: &Demand<'_>,
+        excluded: [Option<usize>; 2],
+        pinned: Option<usize>,
+        eligible: &[u32],
+        remaining_taps: u32,
     ) -> Option<bool> {
         if demand.total == 0 {
             return Some(demand.life_payable);
         }
-        let exclude = excluded.and_then(|id| self.by_permanent.get(&id).copied());
+        let excluded = [excluded[0], excluded[1], pinned];
+        let available =
+            |class, count| count - excluded.iter().filter(|id| **id == Some(class)).count() as u32;
         let incomplete = self.incomplete;
         if !demand.life_payable {
             return (!incomplete).then_some(false);
         }
         if let [pip] = demand.pips.as_slice() {
-            let available_pool = pooled_units(pool)
-                .filter(|&(color, restriction, _)| pip.accepts(color, restriction))
-                .map(|(_, _, count)| u32::from(count))
-                .sum::<u32>();
-            let mut remaining = pip.count.saturating_sub(available_pool);
-            for (class, (supply, count)) in self.classes.iter().enumerate() {
-                if remaining == 0 {
-                    break;
+            if remaining_taps == 0 {
+                let available_pool = pooled_units(pool)
+                    .filter(|&(color, restriction, _)| pip.accepts(color, restriction))
+                    .map(|(_, _, count)| u32::from(count))
+                    .sum::<u32>();
+                let mut remaining = pip.count.saturating_sub(available_pool);
+                for (class, (supply, count)) in self.classes.iter().enumerate() {
+                    if remaining == 0 {
+                        break;
+                    }
+                    if supply.pays(pip) {
+                        remaining = remaining.saturating_sub(available(class, *count));
+                    }
                 }
-                if supply.pays(pip) {
-                    remaining =
-                        remaining.saturating_sub(*count - u32::from(exclude == Some(class)));
-                }
+                return (remaining == 0 || !incomplete).then_some(remaining == 0);
             }
-            return (remaining == 0 || !incomplete).then_some(remaining == 0);
         }
-        let mut flow = Flow::new(demand);
+        let mut flow = Flow::new(demand, remaining_taps);
         for (index, (supply, count)) in self.classes.iter().enumerate() {
-            let count = *count - u32::from(exclude == Some(index));
-            flow.supply(demand, count, |pip| supply.pays(pip));
+            let count = available(index, *count);
+            let eligible = if remaining_taps == 0 {
+                0
+            } else {
+                eligible[index] - u32::from(pinned == Some(index))
+            };
+            // Within one supply class, only the eligible members have an
+            // edge to the counted cost. Both groups keep their mana edges.
+            flow.supply(demand, eligible, true, |pip| supply.pays(pip));
+            flow.supply(demand, count - eligible, false, |pip| supply.pays(pip));
         }
         for (color, restriction, count) in pooled_units(pool) {
-            flow.supply(demand, count.into(), |pip| pip.accepts(color, restriction));
+            flow.supply(demand, count.into(), false, |pip| {
+                pip.accepts(color, restriction)
+            });
         }
-        let paid = flow.covers(demand);
+        let paid = flow.covers(demand.total.checked_add(remaining_taps)?);
         (paid || !incomplete).then_some(paid)
     }
 }
@@ -348,6 +472,7 @@ impl<'a> Demand<'a> {
 struct Flow {
     heads: Vec<usize>,
     edges: Vec<Edge>,
+    counted: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -362,13 +487,18 @@ impl Flow {
     const SOURCE: usize = 0;
     const SINK: usize = 1;
 
-    fn new(demand: &Demand<'_>) -> Self {
+    fn new(demand: &Demand<'_>, counted: u32) -> Self {
+        let counted_node = (counted != 0).then_some(2 + demand.pips.len());
         let mut flow = Self {
-            heads: vec![Self::END; 2 + demand.pips.len()],
+            heads: vec![Self::END; 2 + demand.pips.len() + usize::from(counted_node.is_some())],
             edges: Vec::new(),
+            counted: counted_node,
         };
         for (i, pip) in demand.pips.iter().enumerate() {
             flow.connect(i + 2, Self::SINK, pip.count);
+        }
+        if let Some(node) = counted_node {
+            flow.connect(node, Self::SINK, counted);
         }
         flow
     }
@@ -385,11 +515,22 @@ impl Flow {
         }
     }
 
-    fn supply(&mut self, demand: &Demand<'_>, count: u32, accepts: impl Fn(&Pip<'_>) -> bool) {
+    fn supply(
+        &mut self,
+        demand: &Demand<'_>,
+        count: u32,
+        counted: bool,
+        accepts: impl Fn(&Pip<'_>) -> bool,
+    ) {
         if count == 0 {
             return;
         }
         let node = self.heads.len();
+        if let Some(cost) = self.counted.filter(|_| counted) {
+            self.heads.push(Self::END);
+            self.connect(Self::SOURCE, node, count);
+            self.connect(node, cost, count);
+        }
         for (i, pip) in demand.pips.iter().enumerate() {
             if accepts(pip) {
                 if self.heads.len() == node {
@@ -401,8 +542,7 @@ impl Flow {
         }
     }
 
-    fn covers(mut self, demand: &Demand<'_>) -> bool {
-        let mut remaining = demand.total;
+    fn covers(mut self, mut remaining: u32) -> bool {
         let mut level = vec![usize::MAX; self.heads.len()];
         let mut queue = Vec::with_capacity(self.heads.len());
         let mut next = self.heads.clone();

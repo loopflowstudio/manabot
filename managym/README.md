@@ -1190,6 +1190,13 @@ large-board work limit or truncation of legal payments. The
 other engine layer on large duplicative and large diverse boards; run them when
 changing this search.
 
+Independent single-unit taps are grouped in a supply index for each action
+scan. The matcher answers affordability without building a witness. A
+permanent that can pay a counted tap and also produce mana gives the matcher
+only one tap to assign. While offering counted-tap choices, eligible members
+of the same class share a feasibility check. Unsupported or state-dependent
+payments still use the exact search when the matcher cannot prove an answer.
+
 Each Game caches at most 64 searched queries in FIFO order, retaining negative
 answers and complete first witnesses. Exact keys include ordered source
 identities and capabilities, tap resources, pool classes, payable life, ordered
