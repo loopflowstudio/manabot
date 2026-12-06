@@ -695,13 +695,9 @@ mod tests {
         let mut batch = game.event_batch(EventBinding::None, [to_graveyard(&game, card)]);
         assert_eq!(replacement_order(&mut game, &mut batch).0, owner);
 
-        let spell = game.push_spell_to_stack(
-            card,
-            controller,
-            Vec::new(),
-            Vec::new(),
-            CastChoices::default(),
-        );
+        let (spell, _) = game
+            .announce_spell_on_stack(controller, card, CastChoices::default())
+            .unwrap();
         let mut batch = game.event_batch(EventBinding::None, [to_graveyard(&game, spell)]);
         assert_eq!(replacement_order(&mut game, &mut batch).0, controller);
     }

@@ -842,13 +842,9 @@ mod tests {
         game.state
             .place_object(spell_card, PlayerId(0), ZoneType::Hand);
         assert!(!game.static_ability_functions(spell_card, &StaticAbility::CantBeCountered));
-        let spell_on_stack = game.push_spell_to_stack(
-            spell_card,
-            PlayerId(0),
-            Vec::new(),
-            Vec::new(),
-            CastChoices::default(),
-        );
+        let (spell_on_stack, _) = game
+            .announce_spell_on_stack(PlayerId(0), spell_card, CastChoices::default())
+            .unwrap();
         assert!(game.static_ability_functions(spell_on_stack, &StaticAbility::CantBeCountered));
         let mut batch = game.counter_spells([spell_on_stack], None, |_| false);
         let _ = game.advance_event_batch(&mut batch, None);

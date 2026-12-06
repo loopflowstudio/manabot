@@ -1019,13 +1019,30 @@ impl Game {
                 self.remove_cost_counter(object, kind, remaining)
             }
             CostComponent::Exile { .. } => {
-                self.move_object(object, ZoneType::Exile);
-                receipt.contribute(object, How::Exiled, Toward::Printed);
+                let Some(exiled) = self
+                    .latest_appearance(object)
+                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
+                else {
+                    return false;
+                };
+                let paid = exiled
+                    .departed
+                    .map_or(exiled.arrival.id(), |prior| prior.id());
+                receipt.contribute(paid, How::Exiled, Toward::Printed);
                 true
             }
             CostComponent::ExileFromGraveyard { remaining, .. } => {
-                let exiled = self.move_object(object, ZoneType::Exile);
-                receipt.contribute(exiled, How::Exiled, Toward::GraveyardExile);
+                let Some(exiled) = self
+                    .latest_appearance(object)
+                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
+                else {
+                    return false;
+                };
+                receipt.contribute(
+                    exiled.arrival.into_id(),
+                    How::Exiled,
+                    Toward::GraveyardExile,
+                );
                 *remaining -= 1;
                 *remaining == 0
             }
@@ -2082,11 +2099,19 @@ impl Game {
                         "not a card this alternative cost can exile".into(),
                     ));
                 }
-                self.pending_choice = None;
-                let exiled = self.move_object(object, ZoneType::Exile);
-                payment
-                    .receipt
-                    .contribute(exiled, How::Exiled, Toward::Alternative);
+                let pending = self.pending_choice.take();
+                let Some(exiled) = self
+                    .latest_appearance(object)
+                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
+                else {
+                    self.pending_choice = pending;
+                    return Err(AgentError("exile payment did not move the card".into()));
+                };
+                payment.receipt.contribute(
+                    exiled.arrival.into_id(),
+                    How::Exiled,
+                    Toward::Alternative,
+                );
                 payment.owed.remove(0);
             }
             CostComponent::Forage { exiled } => {
@@ -2289,8 +2314,17 @@ impl Game {
     }
 
     fn delve(&mut self, payment: &mut Payment, object: ObjectId) {
-        let exiled = self.move_object(object, ZoneType::Exile);
-        payment.help_paid(exiled, How::Exiled, Toward::Delve, Color::Generic);
+        if let Some(exiled) = self
+            .latest_appearance(object)
+            .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
+        {
+            payment.help_paid(
+                exiled.arrival.into_id(),
+                How::Exiled,
+                Toward::Delve,
+                Color::Generic,
+            );
+        }
     }
 
     /// End CR 601.2g: discard, sacrifice and exile what the payment chose,

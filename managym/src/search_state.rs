@@ -215,9 +215,10 @@ mod tests {
         let object = incarnation.state.zones.latest().next().expect("first card");
         let zone = incarnation.state.zones.zone_of(object).expect("in a zone");
         let owner = incarnation.state[object].owner;
-        incarnation
+        let appearance = incarnation.latest_appearance(object).unwrap();
+        let _ = incarnation
             .state
-            .mint_appearance(object, owner, zone, false);
+            .mint_appearance(appearance, owner, zone, false);
         assert_authority_change(&baseline, &incarnation, "incarnation");
 
         let permanent = PermanentId(
