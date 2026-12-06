@@ -196,3 +196,23 @@ fn elvish_archdruid_dying_drops_a_damaged_elf_below_lethal() {
     assert!(s.game().state.permanents[druid].is_none());
     assert!(s.game().state.permanents[elf].is_none());
 }
+
+/// Divination draws its controller two cards.
+#[test]
+fn divination_draws_two_cards() {
+    use crate::support::play::{cast, settle};
+    let mut s = five_color_setup(&["Divination"]);
+    cast(&mut s, "Divination");
+    let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        hand + 2
+    );
+}
+
+/// Runeclaw Bear is a vanilla 2/2.
+#[test]
+fn runeclaw_bear_is_a_vanilla_two_two() {
+    crate::printed_creature_combat("Runeclaw Bear", 2, 2, &[]);
+}

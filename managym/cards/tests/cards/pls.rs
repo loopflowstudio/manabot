@@ -103,3 +103,34 @@ fn cr_616_1g_doubling_season_doubles_voice_before_either_entry_choice() {
     protections.sort();
     assert_eq!(protections, [vec!["black"], vec!["green"], vec!["red"]]);
 }
+
+/// Thunderscape Familiar makes black and green spells cost {1} less and
+/// leaves red and white ones alone.
+#[test]
+fn thunderscape_familiar_discounts_only_black_and_green_spells() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::can_cast,
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Thunderscape Familiar",
+        "Bear Cub",
+        "Corrupt Court Official",
+        "Glory Seeker",
+    ]);
+    let cases: Vec<_> = [
+        ("Bear Cub", "G", true),
+        ("Corrupt Court Official", "B", true),
+        ("Glory Seeker", "W", false),
+        ("Thunderscape Familiar", "R", false),
+    ]
+    .iter()
+    .map(|(name, pool, cheaper)| (move_to_hand(&mut s, name), *pool, *cheaper))
+    .collect();
+    s.force_permanent_on_battlefield(0, "Thunderscape Familiar");
+    for (card, pool, cheaper) in &cases {
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, *card), *cheaper, "{pool}");
+    }
+}

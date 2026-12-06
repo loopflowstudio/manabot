@@ -5,8 +5,8 @@ use managym_state::ability::{
 };
 use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::card::{
-    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntersUnder, Keyword,
-    Keywords, PrintedCharacteristics, StaticAbility,
+    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
+    PrintedCharacteristics, ReplacementEffect,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Mana, ManaCost};
@@ -156,9 +156,8 @@ fn authority_of_the_consuls() -> CardDefinition {
             name: "Authority of the Consuls".into(),
             mana_cost: Some(ManaCost::parse("{W}")),
             types: CardTypes::new([CardType::Enchantment]),
-            statics: vec![StaticAbility::EntersTapped {
-                under: EntersUnder::Opponent,
-                predicate: CardPredicate::creature(),
+            replacement_effects: vec![ReplacementEffect::EntersTapped {
+                on: EntryScope::opponents_control(CardPredicate::creature()),
             }],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false),

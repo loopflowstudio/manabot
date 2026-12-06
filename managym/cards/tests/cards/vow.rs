@@ -1605,12 +1605,13 @@ fn entry_replacements_see_the_face_a_werewolf_enters_with_at_night() {
     let mut s = five_color_setup(&["Fearful Villager", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let ogre_card = card_of(&s, ogre);
-    s.game_mut().state[ogre_card]
-        .statics
-        .push(StaticAbility::EntersTapped {
-            under: managym::state::card::EntersUnder::Opponent,
-            predicate: CardPredicate::subtype("Human"),
-        });
+    s.game_mut().state[ogre_card].replacement_effects.push(
+        managym::state::card::ReplacementEffect::EntersTapped {
+            on: managym::state::card::EntryScope::opponents_control(CardPredicate::subtype(
+                "Human",
+            )),
+        },
+    );
     s.game_mut().scenario_set_day_night(DayNight::Night);
     cast(&mut s, "Fearful Villager");
     settle(&mut s);
@@ -7507,7 +7508,35 @@ fn radiant_grace_returns_as_restraints_on_the_opponent() {
         settle(&mut s);
         assert!(permanent(&s, permanent_of(&s, theirs).unwrap()).tapped);
         assert!(!permanent(&s, permanent_of(&s, mine).unwrap()).tapped);
+        // Only creatures: the enchanted player's land enters untapped.
+        let land = move_from_library(&mut s, 1, "Mountain", ZoneType::Battlefield);
+        settle(&mut s);
+        assert!(!permanent(&s, permanent_of(&s, land).unwrap()).tapped);
     }
+}
+
+/// Radiant Restraints' entry replacement is one of its own abilities: once the
+/// Aura loses them, the enchanted player's creatures enter untapped.
+#[test]
+fn radiant_restraints_stops_tapping_once_it_loses_its_abilities() {
+    let mut s = response_priority_setup(&["Radiant Grace", "Gray Ogre", "Hero's Downfall"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let grace = cast(&mut s, "Radiant Grace");
+    settle(&mut s);
+    cast(&mut s, "Hero's Downfall");
+    settle(&mut s);
+    let restraints = permanent_of(&s, grace).expect("Radiant Grace returns");
+    assert_eq!(current_object(&s, grace).name, "Radiant Restraints");
+    let _ = ogre;
+
+    let tapped = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Battlefield);
+    settle(&mut s);
+    assert!(permanent(&s, permanent_of(&s, tapped).unwrap()).tapped);
+
+    until_end_of_turn(&mut s, restraints, Modification::LoseAllAbilities);
+    let untapped = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Battlefield);
+    settle(&mut s);
+    assert!(!permanent(&s, permanent_of(&s, untapped).unwrap()).tapped);
 }
 
 /// CR 303.4f: an enchant-player Aura put onto the battlefield without a
@@ -14484,4 +14513,58 @@ fn copy_of_disturbed_aura_is_a_double_faced_token() {
     assert_eq!(faces.back.1.name, "Drogskol Armaments");
     assert!(token.is_transformed());
     assert_eq!(token.mana_value_with_x(0), 2);
+}
+
+#[test]
+fn falkenrath_celebrants_creates_two_blood_tokens_and_has_menace() {
+    let mut s = five_color_setup(&["Falkenrath Celebrants"]);
+    play::enter_and_settle(&mut s, "Falkenrath Celebrants");
+    let celebrants = s.battlefield_permanents_named(0, "Falkenrath Celebrants")[0];
+    assert_eq!(s.battlefield_permanents_named(0, "Blood Token").len(), 2);
+    assert!(keywords(&s, celebrants).has(Keyword::Menace));
+}
+
+#[test]
+fn bloody_betrayal_steals_untaps_and_hastes_the_creature_and_makes_blood() {
+    let mut s = five_color_setup(&["Bloody Betrayal", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    s.set_player_mana_pool(0, "RRR");
+    let spell = force_new_card_in_hand(&mut s, 0, "Bloody Betrayal");
+    cast_card(&mut s, spell);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Blood Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), vec![ogre]);
+    assert!(!inspect::tapped(&s, ogre));
+    assert!(keywords(&s, ogre).has(Keyword::Haste));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre"), vec![ogre]);
+}
+
+#[test]
+fn undying_malice_returns_the_owners_card_tapped_with_a_counter_once() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, counters_of, permanent_of, tapped},
+        play::{cast, settle, stack_departures},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_setup(&["Undying Malice", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Undying Malice");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    settle(&mut s);
+    let returned = permanent_of(&s, card).unwrap();
+    assert!(tapped(&s, returned));
+    assert_eq!(counters_of(&s, returned, CounterKind::PlusOnePlusOne), 1);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
 }

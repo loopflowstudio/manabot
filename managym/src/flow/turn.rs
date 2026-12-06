@@ -819,7 +819,10 @@ impl TurnState {
     pub fn advance_step(&mut self) {
         self.end_control_interval(self.current_step_kind());
         self.advance_step_position();
-        // This runs before the new interval's turn-based actions or triggers.
+    }
+
+    /// Begin pending intervals only after the game commits to taking this step.
+    pub(super) fn start_control_interval(&mut self) {
         let started = self.current_step_kind();
         for control in &mut self.player_controls {
             if control.player == self.active_player && !control.active {
@@ -832,7 +835,7 @@ impl TurnState {
         }
     }
 
-    fn reset_step(&mut self) {
+    pub(super) fn reset_step(&mut self) {
         self.cleanup_priority = false;
         self.active_drew_this_step = false;
         self.step_initialized = false;

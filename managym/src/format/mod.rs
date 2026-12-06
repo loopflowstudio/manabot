@@ -18,6 +18,7 @@ use crate::{
     },
 };
 
+pub mod collation;
 pub mod constructed;
 pub mod limited;
 

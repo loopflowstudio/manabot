@@ -627,3 +627,82 @@ fn embercleave_has_a_legend_rule_choice() {
     assert_eq!(zone_of(&s, second), Some(ZoneType::Graveyard));
     assert_eq!(s.battlefield_permanents_named(0, "Embercleave"), [original]);
 }
+
+/// Epic Downfall exiles a creature with mana value 3 or greater and cannot
+/// target one with mana value 2 or less.
+#[test]
+fn epic_downfall_exiles_only_creatures_with_mana_value_three_or_more() {
+    use managym::state::zone::ZoneType;
+    crate::check_targeted_removal("Epic Downfall", "Gray Ogre", "Bear Cub", ZoneType::Exile);
+}
+
+#[test]
+fn epic_downfall_uses_zero_for_x_on_the_battlefield() {
+    use crate::support::{game::move_from_library, inspect::card_of, play::spend_colorless};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&["Epic Downfall", "Wildwood Scourge", "Gray Ogre"]);
+    let scourge = move_from_library(&mut s, 1, "Wildwood Scourge", ZoneType::Hand);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let victim_card = card_of(&s, victim);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(1, "3G");
+    cast_card(&mut s, scourge);
+    choose_mode(&mut s, 3);
+    spend_colorless(&mut s);
+    assert_eq!(crate::support::inspect::top_spell(&s).x, 3);
+    settle(&mut s);
+    let hydra = permanent_of(&s, scourge).unwrap();
+    assert_eq!(counters_of(&s, hydra, CounterKind::PlusOnePlusOne), 3);
+
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "1B");
+    cast(&mut s, "Epic Downfall");
+    assert!(
+        !s.choose_target(Target::Permanent(hydra)),
+        "its mana value is 1"
+    );
+    assert!(
+        s.choose_target(Target::Permanent(victim)),
+        "its mana value is 3"
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, scourge), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, victim_card), Some(ZoneType::Exile));
+}
+
+/// Chop Down destroys a creature with power 4 or greater (not a smaller one)
+/// and exiles Giant Killer on an adventure, from where it can be cast; Giant
+/// Killer then taps a target creature for `{1}{W}`.
+#[test]
+fn giant_killer_chops_down_a_big_creature_then_is_cast_to_tap_another() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_from_library},
+        inspect::{card_of, now, permanent_named, tapped, zone_of},
+        play::{activate, cast_card, cast_profile, settle},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Giant Killer", "Craw Wurm", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "20WWWWW");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let wurm_card = card_of(&s, wurm);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let killer = move_from_library(&mut s, 0, "Giant Killer", ZoneType::Hand);
+    cast_profile(&mut s, killer, SpellProfile::Adventure);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, now(&s, killer)), Some(ZoneType::Exile));
+
+    let in_exile = now(&s, killer);
+    cast_card(&mut s, in_exile);
+    settle(&mut s);
+    let killer = permanent_named(&s, "Giant Killer");
+    clear_summoning_sickness(&mut s, killer);
+    activate(&mut s, killer, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    assert!(tapped(&s, killer));
+}

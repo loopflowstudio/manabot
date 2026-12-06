@@ -1104,6 +1104,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             condition => format!("not ({})", condition_text_in(triggering, condition)),
         },
         Condition::Kicked => "it was kicked".into(),
+        Condition::AllTargetsLegal => "all targets are still legal".into(),
         Condition::TargetMatches(predicate) => format!(
             "that target is a {}",
             predicate_description(predicate, "permanent")
@@ -1111,7 +1112,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::OwnsMeldPair { partner } => {
             format!("you own and control this and a creature named {partner}")
         }
-        Condition::TargetDealtDamageThisTurn => "that target was dealt damage this turn".into(),
         Condition::AttachedMatches(predicate) => format!(
             "the attached permanent is {}",
             predicate_description(predicate, "permanent")

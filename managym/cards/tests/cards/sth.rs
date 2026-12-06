@@ -133,3 +133,14 @@ fn mulch_keeps_the_lands_of_the_top_four() {
         }
     }
 }
+
+/// Youthful Knight is a 2/1 first striker.
+#[test]
+fn youthful_knight_attacks_with_first_strike() {
+    crate::printed_creature_combat(
+        "Youthful Knight",
+        2,
+        1,
+        &[managym::state::card::Keyword::FirstStrike],
+    );
+}

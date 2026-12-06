@@ -19,10 +19,10 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         BlockRestriction, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
-        DamageTransform, EntersUnder, EntryScope, Keyword, Keywords, ManaAbility,
-        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SetCharacteristics,
-        StaticAbility, StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
-        StaticTriggeredGrant, StaticTypeGrant, TriggeredManaAbility, TriggeredManaOutput,
+        DamageTransform, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+        ReplacementEffect, Restriction, SacrificeCost, SetCharacteristics, StaticAbility,
+        StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope, StaticTriggeredGrant,
+        StaticTypeGrant, TriggeredManaAbility, TriggeredManaOutput,
     },
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -946,7 +946,7 @@ fn airship_engine_room() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -1875,7 +1875,7 @@ fn boiling_rock_prison() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4260,7 +4260,7 @@ fn foggy_bottom_swamp() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -5365,6 +5365,26 @@ fn iroh_tea_master() -> CardDefinition {
     let text_box = "When Iroh enters, create a Food token.\nAt the beginning of combat on your turn, you may have target opponent gain control of target permanent you control. When you do, create a 1/1 white Ally creature token. Put a +1/+1 counter on that token for each permanent you own that your opponents control.";
     let yours = || TargetSpec::permanent_you_control(CardPredicate::default());
 
+    let create_ally = Effect::WhenYouDo {
+        x: None,
+        program: vec![
+            Effect::create_tokens("token.ally", 1),
+            Effect::put_counters(
+                ObjectSelector::CreatedThisWay,
+                CounterKind::PlusOnePlusOne,
+                ObjectSelector::each(ObjectClause {
+                    whose: Whose {
+                        controlled_by: Actor::Opponent,
+                        owned_by: Actor::You,
+                    },
+                    ..ObjectClause::permanent(CardPredicate::default())
+                })
+                .count(),
+            ),
+        ]
+        .into(),
+    };
+
     CardDefinition {
         key: "tla.iroh_tea_master",
         scryfall_id: "d1f5e10d-0a89-4129-9717-a921f20d3616",
@@ -5377,17 +5397,10 @@ fn iroh_tea_master() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             abilities: vec![
-                Ability::Triggered {
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
-                    intervening_if: None,
-                    program: vec![Effect::create_tokens("token.food", 1)].into(),
-                },
+                Ability::enters(vec![Effect::create_tokens("token.food", 1)]),
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                     intervening_if: None,
-                    // In a two-player game the target opponent is the opponent.
                     program: vec![
                         Effect::TargetClause {
                             requirement: TargetRequirement::one(TargetSpec::opponent()),
@@ -5395,37 +5408,21 @@ fn iroh_tea_master() -> CardDefinition {
                         },
                         Effect::TargetClause {
                             requirement: TargetRequirement::one(yours()),
-                            effects: vec![Effect::OptionalPayment {
-                                cost: PaymentCost::Mana(ManaCost::default()),
-                                if_paid: vec![
-                                    Effect::GainControl {
-                                        player: PlayerSelector::EachOpponent,
-                                        what: ObjectSelector::Target(yours()),
-                                        duration: EffectDuration::Indefinite,
-                                    },
-                                    Effect::WhenYouDo {
-                                        x: None,
-                                        program: vec![
-                                            Effect::create_tokens("token.ally", 1),
-                                            Effect::put_counters(
-                                                ObjectSelector::CreatedThisWay,
-                                                CounterKind::PlusOnePlusOne,
-                                                ObjectSelector::each(ObjectClause {
-                                                    whose: Whose {
-                                                        controlled_by: Actor::Opponent,
-                                                        owned_by: Actor::You,
-                                                    },
-                                                    ..ObjectClause::permanent(
-                                                        CardPredicate::default(),
-                                                    )
-                                                })
-                                                .count(),
-                                            ),
-                                        ]
-                                        .into(),
-                                    },
-                                ],
-                                if_declined: vec![],
+                            effects: vec![Effect::If {
+                                condition: Condition::AllTargetsLegal,
+                                then: vec![Effect::OptionalPayment {
+                                    cost: PaymentCost::Mana(ManaCost::default()),
+                                    if_paid: vec![
+                                        Effect::GainControl {
+                                            player: PlayerSelector::TargetClause(0),
+                                            what: ObjectSelector::Target(yours()),
+                                            duration: EffectDuration::Indefinite,
+                                        },
+                                        create_ally,
+                                    ],
+                                    if_declined: vec![],
+                                }],
+                                otherwise: vec![],
                             }],
                         },
                     ]
@@ -6059,7 +6056,7 @@ fn kyoshi_village() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -6455,7 +6452,7 @@ fn meditation_pools() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -6585,7 +6582,7 @@ fn misty_palms_oasis() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -6748,7 +6745,7 @@ fn north_pole_gates() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -6975,7 +6972,7 @@ fn omashu_city() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8323,7 +8320,7 @@ fn serpents_pass() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8409,7 +8406,10 @@ fn sold_out() -> CardDefinition {
             spell_effects: vec![
                 Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
                 Effect::If {
-                    condition: Condition::TargetDealtDamageThisTurn,
+                    condition: Condition::TargetMatches(CardPredicate {
+                        dealt_damage_this_turn: true,
+                        ..Default::default()
+                    }),
                     then: vec![Effect::create_tokens("token.clue", 1)],
                     otherwise: vec![],
                 },
@@ -8870,7 +8870,7 @@ fn sun_blessed_peak() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -9159,15 +9159,7 @@ fn the_earth_king() -> CardDefinition {
                     ),
                     program: vec![Effect::search_library(
                         CardPredicate::basic_land(),
-                        ObjectSelector::each_you_control(CardPredicate {
-                            attacking: true,
-                            ..CardPredicate {
-                                card_type: Some(CardType::Creature),
-                                min_power: Some(4),
-                                ..Default::default()
-                            }
-                        })
-                        .count(),
+                        EffectValue::TriggeringAmount,
                         vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     )]
                     .into(),
@@ -11107,7 +11099,7 @@ fn white_lotus_tile() -> CardDefinition {
                 }],
                 ..Default::default()
             }],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -11328,23 +11320,20 @@ fn zhao_the_moon_slayer() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Menace]),
-            statics: vec![
-                StaticAbility::EntersTapped {
-                    under: EntersUnder::AnyPlayer,
-                    predicate: nonbasic_land(),
-                },
-                StaticAbility::SetsLandType(StaticLandType {
-                    predicate: nonbasic_land(),
-                    subtype: "Mountain".into(),
-                    condition: Condition::at_least(
-                        ObjectSelector::This.property(
-                            ObjectProperty::Counters(CounterKind::Conqueror),
-                            Aggregate::Sum,
-                        ),
-                        1,
+            replacement_effects: vec![ReplacementEffect::EntersTapped {
+                on: EntryScope::all(nonbasic_land()),
+            }],
+            statics: vec![StaticAbility::SetsLandType(StaticLandType {
+                predicate: nonbasic_land(),
+                subtype: "Mountain".into(),
+                condition: Condition::at_least(
+                    ObjectSelector::This.property(
+                        ObjectProperty::Counters(CounterKind::Conqueror),
+                        Aggregate::Sum,
                     ),
-                }),
-            ],
+                    1,
+                ),
+            })],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{7}"),
                 effects: vec![Effect::put_counters(

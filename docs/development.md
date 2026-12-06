@@ -160,7 +160,7 @@ diff. The common Rust routes appear below.
 | --- | --- |
 | Card source or behavior test | Its module in the owning Cargo test binary |
 | Card test root, set registration or bucket manifest | The owning binary |
-| Printing data (`reprints.tsv`, `boosters.tsv`) | Catalog tests |
+| Printing and collation data (`reprints.tsv`, `boosters.tsv`, `collation/*.json`) | Catalog tests |
 | Rules, game state, shared card or token code, test support | All card targets, plus representative Rust or Python checks where CI selects them |
 | Observation rows, encoding, history, effects or vocabulary | Native observation and card observability tests, named-layout and capacity checks. Effect projection and vocabulary also select Python effect-token and admission tests. |
 | Vector or snapshot handling | Vector slot-load or replay-divergence tests and the corresponding Python checks |
@@ -485,13 +485,18 @@ enumerate a whole vocabulary.
 
 Rebuild and atomically install the native extension for the current catalog
 ([extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)).
-When cards were added, refresh printing metadata (`reprints.tsv`,
-`boosters.tsv`, and `oracle_ids.tsv`) before running the catalog and rulings
-checks:
+When cards, meld results, or printed tokens were added, refresh printing
+metadata (`reprints.tsv`, `boosters.tsv`, and `oracle_ids.tsv`) and the
+printing-ID-keyed Scryfall snapshot (`managym/tests/fixtures/scryfall_cards.json`)
+before running the catalog, Scryfall, and rulings checks:
 
 ```bash
 uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>
+uv run python scripts/refresh_card_fixture.py --bulk <default-cards.jsonl.gz>
 ```
+
+(Omit `--bulk` on `refresh_card_fixture.py` to fetch live via batched Scryfall
+`/cards/collection`.)
 
 Run the Rust commands in `managym/` so Cargo picks up the workspace configuration.
 
@@ -513,9 +518,22 @@ or set pastes the guard's per-`(set, mechanic)` count table
 (`total / tested / ignored / needs / out-of-scope`) and lists any divergences
 fixed or filed. [Release-note mechanic rulings ledger](../managym/README.md#release-note-mechanic-rulings-ledger)
 
+**Limited collation closure.** A Limited set is closed only when its checked-in
+collation file (`managym/cards/src/collation/<set>.json`) is generated with
+`scripts/cards/refresh_collation.py`, `uv run python scripts/cards/coverage.py report --set <set> --close <set>`
+exits 0 with zero `missing_collation`, `collation_missing_cards`, and
+`collation_target_mismatch` (add `<set>` to `CLOSED_LIMITED_SETS` in
+`scripts/cards/coverage.py` and `CLOSED_COLLATIONS` in
+`managym/cards/tests/cards/scryfall.rs` on the closing PR; in-progress sets
+report collation status as informational only), and
+`uv run python scripts/cards/validate_collation.py --table` passes against
+17Lands unopened-pack data (paste the comparison table in the closing PR).
+[Booster collation](../managym/cards/tests/cards/README.md#booster-collation)
+
 Then run the Python checks from the repository root:
 
 ```bash
+uv run --extra dev pytest tests/infra/test_check_scryfall.py -q
 uv run --no-project python scripts/rulings_census.py --set <set>
 uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
 uv run --extra dev pytest tests/model/test_input_scales.py -q
@@ -630,6 +648,8 @@ neither skipped nor succeeded.
 | Change | Selected jobs |
 |---|---|
 | Native engine, `content/`, `conformance/`, shared Python/Cargo dependencies, CI selector or `ci.yml` | All |
+| `managym/tests/fixtures/scryfall_cards.json` | Rust, Python unit, semantic conformance |
+| `managym/tests/fixtures/scryfall_exceptions.json` | Python unit |
 | `managym/tests/` | Rust, semantic conformance |
 | `managym/.config/nextest.toml` | Rust |
 | `managym/examples/bench_footprint.rs` | Rust |
@@ -647,7 +667,7 @@ neither skipped nor succeeded.
 | `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, other `scripts/`, `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
 | `manabot/infra/`, `tests/infra/test_external_consumer.py` | Python unit, integration |
 | `scripts/verify_plan.py`, `scripts/card_tests.py`, `scripts/build_managym_extension.py` | Rust, Python unit |
-| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/rulings_census.py` | Python unit |
+| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py` | Python unit |
 | `engine-budget.yml`, `managym/examples/curated/`, `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
 | `AGENTS.md`, `CLAUDE.md`, `*/AGENTS.md`, `*/CLAUDE.md`, `experiments/ledger.tsv`, `manabot/RESEARCH.md` | Python unit |
 | `website/`, `tests/infra/`, rules audit | Python unit |
