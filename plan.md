@@ -622,3 +622,11 @@ Evidence: `.lf/scratch/engine-measure-grantor/evidence/` vs post-sync; merge-onl
    - Unmodified merge base `667eb48aea` (`main`) vs new `HEAD` for uninstrumented `bench_steps`/`bench_search` (retired instructions, matching digests, CPU profiles).
    - Post-merge `c79619b9d7` vs new `HEAD` for `fin714_profile` (4/8/16 + N=16 `sample`), priority probes (0/5/8), and instrumented `cloud.states.jsonl` / `cloud.allocations.jsonl` with **full** (non-truncated) digest comparison.
    - Run debug tests (`fin`, `cr_602_activated_abilities`, FIN `bench_states` checkpoints).
+
+### Pass 4 — `c558fcaf57` empty-grantor fix + priority gate order: KEPT (mini-heart, `engine-measure-p4/compare.py`, before=`a78201a0cd`)
+
+- Fixed empty-grantor rejection (untargeted price decides); grantors deduped into one `Vec<(Target, bool)>`; `priority_activate_ability_actions` runs `activation_targets_available` after terms/counter/usage/non-mana gates. New FIN tests `cloud_discount_with_a_false_condition_prices_every_host_untargeted` (fails pre-fix) and `cloud_discount_does_not_fund_a_host_cloud_cannot_be`; Training Grounds/Kíli covered by `cr_601_2f_*`. Debug fin + cr_601/602 (360) and FIN stress checkpoint pass.
+- All score/offers/curated digests same; `cloud.states.jsonl` differs only in `work` witnesses (6 rows), allocations −5 to −32%.
+- Search instructions/reply: Cloud 17.57/39.68/123.58M → 15.45/32.36/93.12M (−12/−18/−25%); Mauler −12/−19/−26%; undiscounted/Yargle −6…−17%. Cloud excess over undiscounted at N=16: 20.75M → 6.73M (N=8 5.23 → 1.35M).
+- Costs: main-phase priority refresh ≈ +5% where Equip is unaffordable (3 reruns: Cloud N=16 pool 0 164k → 175k; Cloud N=8 pool 0 ~90k → ~95k; the single-run +56% was noise). Curated steps +0.05%, search +0.74% vs before. Branch vs main `418c75e8f6`: steps +1.8%, search +3.5% (whole FIN cohort; within budget drift).
+- Mini was contended (Etude eval); instruction deltas from 64-vs-512 differences show occasional outliers — rerun any single surprising cell.
