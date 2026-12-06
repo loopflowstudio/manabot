@@ -1216,3 +1216,71 @@ def test_fresh_iteration_trains_and_publishes_deck_belief(tmp_path: Path) -> Non
     checkpoint = read_deck_hypothesizer_metadata(out / "beliefs/00000001.safetensors")
     assert checkpoint.seen_games == result.metrics["deck_belief/games_ingested"] > 0
     assert checkpoint.fit_metrics["steps"] == 1.0
+
+
+def test_active_training_configs_serialize_without_exclude_if() -> None:
+    """Active model/training fields serialize explicitly; exclude_if stays on wire allowlist."""
+    import ast
+
+    from manabot.infra.config import ModelConfig, ObservationConfig
+    from manabot.training.learning import DampedPolicyLearning, Kickstart, Learning
+    from manabot.training.loops.self_play import SelfPlay
+
+    active_configs = (
+        ModelConfig,
+        ObservationConfig,
+        DampedPolicyLearning,
+        Learning,
+        Kickstart,
+        SelfPlay,
+    )
+    violations: list[str] = []
+    for cls in active_configs:
+        for name, field in cls.model_fields.items():
+            if cls is SelfPlay and name == "world":
+                continue
+            if field.exclude_if is not None:
+                violations.append(f"{cls.__name__}.{name}")
+    assert violations == [], f"Active training fields must not use exclude_if: {violations}"
+
+    allowed_exclude_if = {
+        "AuthoredMatchup",
+        "BaselineReport",
+        "Counts",
+        "Deal",
+        "DecisionInput",
+        "DeckMatchup",
+        "EvaluationKey",
+        "EvaluationResult",
+        "GameAttempt",
+        "GameErrorPolicy",
+        "GameErrorState",
+        "GameInputs",
+        "LocalSearchConfig",  # Historical receipt and registration fields.
+        "MatchConfig",
+        "MatchRow",
+        "MonitorProtocol",
+        "MonitorResult",
+        "PlayerRegistration",
+        "RunSettings",
+        "SelfPlay",
+        "SelfPlayRecipe",
+        "SnapshotRecipe",
+        "StreamRootState",
+        "TrainingCoordinates",
+        "UniformDecks",
+    }
+    unexpected: list[str] = []
+    repo_root = Path(__file__).resolve().parents[2]
+    for path in sorted((repo_root / "manabot").rglob("*.py")):
+        tree = ast.parse(path.read_text(), str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef):
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.keyword) and sub.arg == "exclude_if":
+                        if node.name not in allowed_exclude_if:
+                            unexpected.append(
+                                f"{path.relative_to(repo_root)}:{node.lineno}: {node.name}"
+                            )
+                        break
+    assert unexpected == [], f"Unexpected exclude_if outside wire/identity allowlist: {unexpected}"

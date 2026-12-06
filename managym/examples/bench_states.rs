@@ -153,6 +153,7 @@ const STATES: &[(&str, &str)] = &[
     ("float-origins", "diverse-mana with mana_floats = all; the floated checkpoint has every mana ability used at priority, so the pool holds one origin per unit and a clone copies each unit's class"),
     ("crew-saddle", "Cultivator's Caravan, Alacrian Jaguar and Lumen-Class Frigate with N creatures cycling eight names; crew, saddle and station tap choices, one offer per creature"),
     ("bargain-forage", "Archon's Glory + Feed the Cycle; N artifacts and tokens cycling five kinds and N graveyard cards; bargain's sacrifice and forage's exile are single picks among N, never subsets"),
+    ("bargain-delve-crowded", "Archon's Glory under Teval and an opposing Thalia; one Plains, N artifacts and tokens, and N graveyard cards available for delve"),
     ("militant-mill", "Dread Summons mills eight cards from each library with N Dryad Militants on the battlefield"),
     ("graveyard-routes", "Muldrotha and Zul Ashur over N graveyard cards cycling artifact, creature, Zombie and land kinds; the granted checkpoint overlaps Zul's exact-object grant with Muldrotha's type routes on one Zombie"),
     ("play-permissions", "Omniscience and Omnipresence overlap on hand casts, Vizier admits a creature from the top, and Iroh and Muldrotha admit N mixed graveyard cards including printed flashback"),
@@ -895,6 +896,18 @@ fn recipe(name: &str, size: usize) -> Recipe {
             );
             seat.hand
                 .extend(["Archon's Glory".into(), "Feed the Cycle".into()]);
+            seat.fill_graveyard(size);
+        }
+        "bargain-delve-crowded" => {
+            seats[1].add("Thalia, the Survivor", 1);
+            let seat = &mut seats[0];
+            seat.add("Teval, Arbiter of Virtue", 1);
+            seat.add("Plains", 1);
+            seat.cycle(
+                &["token.treasure", "Prophetic Prism", "Kyoshi Battle Fan"],
+                size,
+            );
+            seat.hand.push("Archon's Glory".into());
             seat.fill_graveyard(size);
         }
         "graveyard-routes" => {
@@ -2591,6 +2604,10 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         "bargain-forage" => &[
             ("bargain", &[("cast", 0), ("choice", 0), ("choice", 0)]),
             ("forage", &[("cast", 1), ("choice", 0)]),
+        ],
+        "bargain-delve-crowded" => &[
+            ("target", &[("cast", 0), ("choice", 0)]),
+            ("bargain", &[("cast", 0), ("choice", 0), ("choice", 0)]),
         ],
         _ => &[],
     };
