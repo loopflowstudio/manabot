@@ -40,6 +40,9 @@ fn prepared_insets_cast_from_exile() {
         ("Spellbook Seeker", "Careful Study"),
         ("Strife Scholar", "Awaken the Ages"),
         ("Studious First-Year", "Rampant Growth"),
+        ("Emeritus of Ideation", "Ancestral Recall"),
+        ("Emeritus of Woe", "Demonic Tutor"),
+        ("Lluwen, Exchange Student", "Pest Friend"),
     ]);
 }
 
@@ -1693,4 +1696,655 @@ fn wildgrowth_archaic_twobrid_converge_and_spell_bound_entry_counters() {
     settle(&mut countered);
     let perm = permanent_of(&countered, reentered).unwrap();
     assert_eq!(counters(&countered, perm), 0);
+}
+
+#[test]
+fn spiritcall_enthusiast_scrollboost_batch_etb_suppression_and_targets() {
+    use crate::support::{
+        inspect::offered_targets,
+        play::{activate, cast, resolve_top},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectSelector, PlayerSelector, TargetSpec},
+        card::{ActivatedAbilityDefinition, StaticAbility},
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&["Spiritcall Enthusiast", "Strife Scholar", "Gray Ogre"]);
+    let enthusiast = s.force_permanent_on_battlefield(0, "Spiritcall Enthusiast");
+    let helper = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let helper_obj = card_of(&s, helper);
+    // Ability 0: create two 1/1 tokens simultaneously.
+    s.game_mut().state[helper_obj]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::create_tokens("token.cat_1_1_w", 2)],
+            ..Default::default()
+        });
+    // Ability 1: create one creature token and one noncreature token simultaneously.
+    s.game_mut().state[helper_obj]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![
+                Effect::create_tokens("token.cat_1_1_w", 1),
+                Effect::create_tokens("token.food", 1),
+            ],
+            ..Default::default()
+        });
+    // Ability 2: create one creature token for the opponent.
+    s.game_mut().state[helper_obj]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::ForPlayer {
+                player: PlayerSelector::EachOpponent,
+                effects: vec![Effect::create_tokens("token.cat_1_1_w", 1)],
+            }],
+            ..Default::default()
+        });
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    // Non-token creature entering does not trigger.
+    let mut nontoken = s.clone();
+    cast(&mut nontoken, "Gray Ogre");
+    crate::support::play::pay_rest(&mut nontoken);
+    resolve_top(&mut nontoken);
+    assert!(nontoken.game().state.stack_objects.is_empty());
+    nontoken.assert_zone_size(0, ZoneType::Exile, 0);
+
+    // Opponent's token entering does not trigger.
+    let mut opp_token = s.clone();
+    activate(&mut opp_token, helper, 2);
+    resolve_top(&mut opp_token);
+    assert!(opp_token.game().state.stack_objects.is_empty());
+    opp_token.assert_zone_size(0, ZoneType::Exile, 0);
+
+    // Creating two tokens simultaneously triggers Spiritcall Enthusiast ONCE (CR 603.2c).
+    let mut batch = s.clone();
+    activate(&mut batch, helper, 0);
+    resolve_top(&mut batch);
+    assert_eq!(batch.game().state.stack_objects.len(), 1);
+    settle(&mut batch);
+    batch.assert_zone_size(0, ZoneType::Exile, 1);
+
+    // Scrollboost works with 1 target AND with 2 targets (+2/+2 until end of turn).
+    let copy = batch.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    assert_eq!(batch.game().state[copy].name, "Scrollboost");
+
+    let mut one_target = batch.clone();
+    cast_card(&mut one_target, copy);
+    assert!(one_target.choose_target(Target::Permanent(enthusiast)));
+    if !offered_targets(&one_target).is_empty() {
+        crate::support::play::choose(&mut one_target, |a| matches!(a, Action::Decline { .. }));
+    }
+    settle(&mut one_target);
+    assert_eq!(
+        (
+            one_target.game().characteristics(enthusiast).power,
+            one_target.game().characteristics(enthusiast).toughness
+        ),
+        (5, 5)
+    );
+    assert_eq!(one_target.game().characteristics(helper).power, 2);
+
+    let mut two_targets = batch.clone();
+    cast_card(&mut two_targets, copy);
+    assert!(two_targets.choose_target(Target::Permanent(enthusiast)));
+    assert!(two_targets.choose_target(Target::Permanent(helper)));
+    settle(&mut two_targets);
+    assert_eq!(two_targets.game().characteristics(enthusiast).power, 5);
+    assert_eq!(two_targets.game().characteristics(helper).power, 4);
+
+    // Two separate token creations trigger twice (second re-prepares after Scrollboost unprepares).
+    two_targets.assert_zone_size(0, ZoneType::Exile, 0);
+    activate(&mut two_targets, helper, 0);
+    settle(&mut two_targets);
+    two_targets.assert_zone_size(0, ZoneType::Exile, 1);
+
+    // SuppressEntersTriggers(creature) suppresses creature-only token batch...
+    let mut suppressed = s.clone();
+    suppressed.game_mut().state[helper_obj]
+        .statics
+        .push(StaticAbility::SuppressEntersTriggers(
+            CardPredicate::creature(),
+        ));
+    suppressed.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut suppressed, helper, 0);
+    resolve_top(&mut suppressed);
+    assert!(suppressed.game().state.stack_objects.is_empty());
+    suppressed.assert_zone_size(0, ZoneType::Exile, 0);
+
+    // ...but in a simultaneous creature + Food batch, the noncreature Food still fires the batch trigger!
+    activate(&mut suppressed, helper, 1);
+    resolve_top(&mut suppressed);
+    assert_eq!(suppressed.game().state.stack_objects.len(), 1);
+    settle(&mut suppressed);
+    suppressed.assert_zone_size(0, ZoneType::Exile, 1);
+
+    // A token copy of Spiritcall Enthusiast entering triggers itself.
+    let mut self_token = five_color_setup(&["Spiritcall Enthusiast"]);
+    let orig = self_token.force_permanent_on_battlefield(0, "Spiritcall Enthusiast");
+    let orig_obj = card_of(&self_token, orig);
+    self_token.game_mut().state[orig_obj]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::CreateTokenCopy {
+                of: ObjectSelector::Target(TargetSpec::creature()),
+                count: 1.into(),
+                tapped: false,
+                tapped_and_attacking: false,
+                exceptions: Vec::new(),
+            }],
+            ..Default::default()
+        });
+    self_token.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut self_token, orig, 0);
+    if !offered_targets(&self_token).is_empty() {
+        assert!(self_token.choose_target(Target::Permanent(orig)));
+    }
+    resolve_top(&mut self_token);
+    // Both original and the entering token copy trigger on the token entering.
+    assert_eq!(
+        self_token.action_space().kind,
+        managym::agent::action::ActionSpaceKind::OrderTriggers
+    );
+    assert_eq!(self_token.action_space().actions.len(), 2);
+    settle(&mut self_token);
+    let enthusiasts = self_token.battlefield_permanents_named(0, "Spiritcall Enthusiast");
+    assert_eq!(enthusiasts.len(), 2);
+    // Both creatures are now prepared -> 2 copies of Scrollboost in exile.
+    self_token.assert_zone_size(0, ZoneType::Exile, 2);
+}
+
+#[test]
+fn scheming_silvertongue_sign_in_blood_second_main_intervening_if() {
+    use crate::support::{
+        inspect::{hand, keywords},
+        play::activate,
+    };
+    use managym::state::{ability::Effect, card::ActivatedAbilityDefinition};
+
+    let mut s = five_color_setup(&["Scheming Silvertongue", "Gray Ogre"]);
+    let silvertongue = s.force_permanent_on_battlefield(0, "Scheming Silvertongue");
+    let st_obj = card_of(&s, silvertongue);
+    assert!(keywords(&s, silvertongue).has(Keyword::Flying));
+    assert!(keywords(&s, silvertongue).has(Keyword::Lifelink));
+    // Helper activation: gain 2 life.
+    s.game_mut().state[st_obj]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::gain_life(2)],
+            ..Default::default()
+        });
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    // No life gained before second main: does NOT trigger at second main, and gaining life
+    // *during* second main does not retroactively trigger (CR 603.4).
+    let mut no_gain = s.clone();
+    no_gain.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(no_gain.game().state.stack_objects.is_empty());
+    activate(&mut no_gain, silvertongue, 0);
+    settle(&mut no_gain);
+    no_gain.assert_life(0, 22);
+    no_gain.assert_zone_size(0, ZoneType::Exile, 0);
+
+    // Gaining 2 life in first main does not trigger in first main, then triggers at second main.
+    let mut gained = s.clone();
+    activate(&mut gained, silvertongue, 0);
+    settle(&mut gained);
+    gained.assert_life(0, 22);
+    gained.assert_zone_size(0, ZoneType::Exile, 0);
+    gained.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(gained.game().state.stack_objects.len(), 1);
+    settle(&mut gained);
+    gained.assert_zone_size(0, ZoneType::Exile, 1);
+
+    // Cast Sign in Blood ({B}{B}) targeting opponent: opponent draws 2 and loses 2 life.
+    gained.set_player_mana_pool(0, "BB");
+    gained.game_mut().scenario_refresh_priority().unwrap();
+    let copy = gained.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    assert_eq!(gained.game().state[copy].name, "Sign in Blood");
+    let opp_hand_before = hand(&gained, 1).len();
+    cast_card(&mut gained, copy);
+    assert!(gained.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut gained);
+    assert_eq!(hand(&gained, 1).len(), opp_hand_before + 2);
+    gained.assert_life(1, 18);
+    gained.assert_zone_size(0, ZoneType::Exile, 0);
+
+    // Does NOT trigger on opponent's second main phase even if you gained 2+ life on their turn.
+    let mut opp_turn = s.clone();
+    opp_turn.advance_to_active_step(1, StepKind::Main);
+    opp_turn.pass_priority();
+    activate(&mut opp_turn, silvertongue, 0);
+    settle(&mut opp_turn);
+    opp_turn.assert_life(0, 22);
+    opp_turn.advance_to_active_step(1, StepKind::PostcombatMain);
+    assert!(opp_turn.game().state.stack_objects.is_empty());
+    opp_turn.assert_zone_size(0, ZoneType::Exile, 0);
+}
+
+#[test]
+fn grave_researcher_reanimate_surveil_clone_x_and_lethal_etb_timing() {
+    use crate::support::{
+        game::{move_from_library, pin_top},
+        inspect::{offered_cards, permanent_of},
+        play::{resolve_top, select_card},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    // 1. Upkeep surveil 1 puts 3rd creature into graveyard -> becomes prepared; keeping on top stays unprepared.
+    let mut s = five_color_setup(&[
+        "Grave Researcher",
+        "Gray Ogre",
+        "Clone",
+        "Wildwood Scourge",
+        "Balamb T-Rexaur",
+    ]);
+    s.force_permanent_on_battlefield(0, "Grave Researcher");
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    move_from_library(&mut s, 0, "Wildwood Scourge", ZoneType::Graveyard);
+    pin_top(&mut s, &["Clone"]);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    resolve_top(&mut s);
+    let surveiled = offered_cards(&s)[0];
+
+    let mut kept_top = s.clone();
+    crate::support::play::choose(&mut kept_top, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut kept_top);
+    kept_top.assert_zone_size(0, ZoneType::Exile, 0);
+
+    select_card(&mut s, surveiled);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Graveyard, 3);
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+
+    // 2. Reanimate Wildwood Scourge ({X}{G}) from graveyard: X=0 in graveyard -> lose 1 life (CR 202.3e).
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "BBBB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let reanimate_copy = s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    assert_eq!(s.game().state[reanimate_copy].name, "Reanimate");
+
+    let mut reanimate_x = s.clone();
+    let scourge = reanimate_x
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(0))
+        .iter()
+        .copied()
+        .find(|&id| reanimate_x.game().state[id].name == "Wildwood Scourge")
+        .unwrap();
+    cast_card(&mut reanimate_x, reanimate_copy);
+    assert!(reanimate_x.choose_target(Target::GraveyardCard(scourge)));
+    settle(&mut reanimate_x);
+    // Scourge enters with 0 counters (dies to 0 toughness SBA), and you lost 1 life (MV of {X}{G} with X=0).
+    reanimate_x.assert_life(0, 19);
+
+    // 3. Reanimate Clone (MV 4) copying Balamb T-Rexaur (MV 6): lose 4 life (Clone's graveyard MV, NOT 6!).
+    let mut reanimate_clone = s.clone();
+    let trex = reanimate_clone.force_permanent_on_battlefield(1, "Balamb T-Rexaur");
+    let clone_gy = reanimate_clone
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(0))
+        .iter()
+        .copied()
+        .find(|&id| reanimate_clone.game().state[id].name == "Clone")
+        .unwrap();
+    cast_card(&mut reanimate_clone, reanimate_copy);
+    assert!(reanimate_clone.choose_target(Target::GraveyardCard(clone_gy)));
+    resolve_top(&mut reanimate_clone);
+    if reanimate_clone.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(reanimate_clone.choose_target(Target::Permanent(trex)));
+    }
+    // Clone entered as a copy of Balamb T-Rexaur (which has ETB gain 3 life)!
+    // Before the ETB trigger resolves, life loss from Reanimate has ALREADY happened: 20 - 4 = 16!
+    assert_eq!(reanimate_clone.game().state.stack_objects.len(), 1);
+    reanimate_clone.assert_life(0, 16);
+    settle(&mut reanimate_clone);
+    // Now Balamb T-Rexaur's copied ETB resolves -> 16 + 3 = 19!
+    reanimate_clone.assert_life(0, 19);
+    let copied_perm = permanent_of(&reanimate_clone, clone_gy).unwrap();
+    assert_eq!(
+        reanimate_clone.game().characteristics(copied_perm).name,
+        "Balamb T-Rexaur"
+    );
+
+    // 4. Reanimate opponent's Balamb T-Rexaur (MV 6) when at 6 life: life loss happens before ETB resolves,
+    //    so you drop to 0 and lose the game before gaining 3 life!
+    let mut lethal = s.clone();
+    let opp_trex = move_from_library(&mut lethal, 1, "Balamb T-Rexaur", ZoneType::Graveyard);
+    lethal.game_mut().state.players[0].life = 6;
+    cast_card(&mut lethal, reanimate_copy);
+    assert!(lethal.choose_target(Target::GraveyardCard(opp_trex)));
+    settle(&mut lethal);
+    lethal.assert_game_over();
+    lethal.assert_winner(1);
+}
+
+#[test]
+fn emeritus_of_ideation_ancestral_recall_exile_eight_and_already_prepared() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_from_library},
+        inspect::{hand, keywords, offered_cards},
+        play::{attack_with, resolve_top, select_card},
+    };
+
+    let mut s = five_color_setup(&["Emeritus of Ideation", "Gray Ogre", "Plains", "Island"]);
+    let card = move_from_library(&mut s, 0, "Emeritus of Ideation", ZoneType::Hand);
+    cast_card(&mut s, card);
+    settle(&mut s);
+    let emeritus = s.battlefield_permanents_named(0, "Emeritus of Ideation")[0];
+    clear_summoning_sickness(&mut s, emeritus);
+    assert!(keywords(&s, emeritus).has(Keyword::Flying));
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+
+    // Put 8 cards in P0's graveyard.
+    for _ in 0..4 {
+        move_from_library(&mut s, 0, "Plains", ZoneType::Graveyard);
+        move_from_library(&mut s, 0, "Island", ZoneType::Graveyard);
+    }
+    s.assert_zone_size(0, ZoneType::Graveyard, 8);
+
+    // Ruling: attacking while ALREADY prepared still lets you exile 8 cards from your graveyard,
+    // but does NOT create a second copy of Ancestral Recall in exile.
+    let mut already_prepared = s.clone();
+    already_prepared.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut already_prepared, emeritus);
+    assert_eq!(already_prepared.game().state.stack_objects.len(), 1);
+    resolve_top(&mut already_prepared);
+    for _ in 0..8 {
+        let pick = offered_cards(&already_prepared)[0];
+        select_card(&mut already_prepared, pick);
+    }
+    settle(&mut already_prepared);
+    already_prepared.assert_zone_size(0, ZoneType::Graveyard, 0);
+    // Exile holds the 8 exiled cards plus only ONE Ancestral Recall copy.
+    let spell_copies: Vec<_> = already_prepared
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))
+        .iter()
+        .copied()
+        .filter(|&id| already_prepared.game().state[id].name == "Ancestral Recall")
+        .collect();
+    assert_eq!(spell_copies.len(), 1);
+
+    // Cast Ancestral Recall targeting self -> draws 3 cards and unprepares Emeritus.
+    let hand_before = hand(&s, 0).len();
+    let copy = s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    assert_eq!(s.game().state[copy].name, "Ancestral Recall");
+    cast_card(&mut s, copy);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before + 3);
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+
+    // Attack while unprepared: declining leaves graveyard intact; paying exiles 8 and re-prepares.
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, emeritus);
+    resolve_top(&mut s);
+
+    let mut declined = s.clone();
+    crate::support::play::choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    declined.assert_zone_size(0, ZoneType::Graveyard, 8);
+    declined.assert_zone_size(0, ZoneType::Exile, 0);
+
+    for _ in 0..8 {
+        let pick = offered_cards(&s)[0];
+        select_card(&mut s, pick);
+    }
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Graveyard, 0);
+    let spell_copies: Vec<_> = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))
+        .iter()
+        .copied()
+        .filter(|&id| s.game().state[id].name == "Ancestral Recall")
+        .collect();
+    assert_eq!(spell_copies.len(), 1);
+}
+
+#[test]
+fn emeritus_of_woe_demonic_tutor_two_deaths_intervening_if() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::{hand, offered_cards},
+        play::{cast, resolve_top, select_card},
+    };
+
+    let mut s = five_color_setup(&["Emeritus of Woe", "Gray Ogre", "Lightning Bolt"]);
+    let card = move_from_library(&mut s, 0, "Emeritus of Woe", ZoneType::Hand);
+    cast_card(&mut s, card);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+
+    // Cast Demonic Tutor: search library for a card and put it into hand (unprepares Emeritus).
+    let copy = s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    assert_eq!(s.game().state[copy].name, "Demonic Tutor");
+    let hand_before = hand(&s, 0).len();
+    cast_card(&mut s, copy);
+    crate::support::play::pay_rest(&mut s);
+    resolve_top(&mut s);
+    let pick = offered_cards(&s)[0];
+    select_card(&mut s, pick);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+
+    // Only 1 creature dies before end step -> does NOT trigger (intervening-if).
+    let own_ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let opp_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(own_ogre)));
+    settle(&mut s);
+
+    let mut one_death = s.clone();
+    one_death.advance_to_active_step(0, StepKind::End);
+    assert!(one_death.game().state.stack_objects.is_empty());
+    one_death.assert_zone_size(0, ZoneType::Exile, 0);
+
+    // 2nd creature (opponent's!) dies before end step -> triggers and re-prepares!
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(opp_ogre)));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+}
+
+#[test]
+fn kirol_history_buff_pack_a_punch_batch_graveyard_leave() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::{counters, keywords},
+        play::{activate, resolve_top},
+    };
+    use managym::state::{
+        ability::{Actor, Effect, ObjectSelector},
+        card::ActivatedAbilityDefinition,
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&["Kirol, History Buff", "Gray Ogre", "Plains"]);
+    let kirol = s.force_permanent_on_battlefield(0, "Kirol, History Buff");
+    let kirol_obj = card_of(&s, kirol);
+    // Ability 0: exile all cards from your graveyard simultaneously.
+    s.game_mut().state[kirol_obj]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::exile(ObjectSelector::graveyard(
+                Actor::You,
+                CardPredicate::default(),
+            ))],
+            ..Default::default()
+        });
+    // Ability 1: exile all cards from opponent's graveyard.
+    s.game_mut().state[kirol_obj]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::exile(ObjectSelector::graveyard(
+                Actor::Opponent,
+                CardPredicate::default(),
+            ))],
+            ..Default::default()
+        });
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    // Opponent's graveyard departure does not trigger Kirol.
+    move_from_library(&mut s, 1, "Plains", ZoneType::Graveyard);
+    let mut opp_leave = s.clone();
+    activate(&mut opp_leave, kirol, 1);
+    resolve_top(&mut opp_leave);
+    assert!(opp_leave.game().state.stack_objects.is_empty());
+    opp_leave.assert_zone_size(0, ZoneType::Exile, 0);
+
+    // Two cards leaving YOUR graveyard simultaneously triggers Kirol ONCE (batch).
+    move_from_library(&mut s, 0, "Plains", ZoneType::Graveyard);
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    activate(&mut s, kirol, 0);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    let copy = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))
+        .iter()
+        .copied()
+        .find(|&id| s.game().state[id].name == "Pack a Punch")
+        .unwrap();
+
+    // Cast Pack a Punch targeting Kirol: mills 1, puts two +1/+1 counters, grants trample until EOT.
+    let gy_before = s.zone_size(0, ZoneType::Graveyard);
+    cast_card(&mut s, copy);
+    assert!(s.choose_target(Target::Permanent(kirol)));
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), gy_before + 1);
+    assert_eq!(counters(&s, kirol), 2);
+    assert!(keywords(&s, kirol).has(Keyword::Trample));
+}
+
+#[test]
+fn leech_collector_bloodletting_first_life_gain_each_turn() {
+    use crate::support::play::{activate, resolve_top};
+    use managym::state::{ability::Effect, card::ActivatedAbilityDefinition};
+
+    let mut s = five_color_setup(&["Leech Collector"]);
+    let leech = s.force_permanent_on_battlefield(0, "Leech Collector");
+    let leech_obj = card_of(&s, leech);
+    s.game_mut().state[leech_obj]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::gain_life(1)],
+            ..Default::default()
+        });
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    // First life gain this turn triggers Leech Collector and prepares it.
+    activate(&mut s, leech, 0);
+    settle(&mut s);
+    s.assert_life(0, 21);
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+
+    // Cast Bloodletting: opponent loses 2 life and Leech Collector becomes unprepared.
+    let copy = s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    assert_eq!(s.game().state[copy].name, "Bloodletting");
+    cast_card(&mut s, copy);
+    settle(&mut s);
+    s.assert_life(1, 18);
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+
+    // Second life gain on the SAME turn does NOT trigger Leech Collector.
+    activate(&mut s, leech, 0);
+    resolve_top(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+
+    // Next turn, gaining life triggers it again!
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, leech, 0);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+}
+
+#[test]
+fn lluwen_exchange_student_pest_friend_pest_token_and_sorcery_activation() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_from_library},
+        inspect::offered_cards,
+        play::{activate, attack_with, select_card},
+    };
+
+    let mut s = five_color_setup(&["Lluwen, Exchange Student", "Gray Ogre", "Plains"]);
+    let card = move_from_library(&mut s, 0, "Lluwen, Exchange Student", ZoneType::Hand);
+    cast_card(&mut s, card);
+    settle(&mut s);
+    let lluwen = s.battlefield_permanents_named(0, "Lluwen, Exchange Student")[0];
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+
+    // Cast Pest Friend -> creates 1/1 B/G Pest token with attack life-gain trigger.
+    let copy = s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    assert_eq!(s.game().state[copy].name, "Pest Friend");
+    cast_card(&mut s, copy);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+    let pest = s.battlefield_permanents_named(0, "Pest Token")[0];
+    assert_eq!(
+        (
+            s.game().characteristics(pest).power,
+            s.game().characteristics(pest).toughness
+        ),
+        (1, 1)
+    );
+    clear_summoning_sickness(&mut s, pest);
+
+    // Noncreature card in graveyard cannot pay Lluwen's activation.
+    move_from_library(&mut s, 0, "Plains", ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!s.action_space().actions.iter().any(
+        |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == lluwen)
+    ));
+
+    // Creature card in graveyard lets Lluwen activate as a sorcery, NOT during combat.
+    let gy_ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    let mut combat = s.clone();
+    combat.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut combat, pest);
+    // Pest attack trigger is on stack and it's combat: Lluwen cannot activate.
+    assert!(!combat.action_space().actions.iter().any(
+        |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == lluwen)
+    ));
+    settle(&mut combat);
+    // Pest attack trigger gained 1 life!
+    combat.assert_life(0, 21);
+
+    // In main phase with empty stack, Lluwen exiles Gray Ogre and becomes prepared again.
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, lluwen, 0);
+    if !offered_cards(&s).is_empty() {
+        select_card(&mut s, gy_ogre);
+    }
+    settle(&mut s);
+    let copies: Vec<_> = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))
+        .iter()
+        .copied()
+        .filter(|&id| s.game().state[id].name == "Pest Friend")
+        .collect();
+    assert_eq!(copies.len(), 1);
 }

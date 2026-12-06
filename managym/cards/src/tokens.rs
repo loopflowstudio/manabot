@@ -102,6 +102,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         lotus(),
         angel_3_3_u_flying(),
         fractal(),
+        black_green_pest_attack(),
         heartwood(),
         forest_tentacle(),
         blue_red_elemental(),
@@ -1550,6 +1551,30 @@ fn fractal() -> TokenDefinition {
             0,
             [Color::Green, Color::Blue],
         ),
+    )
+}
+
+fn black_green_pest_attack() -> TokenDefinition {
+    token(
+        "token.black_green_pest_attack",
+        "ba854032-6ad2-4654-990a-64006e7f92fd",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::gain_life(1)].into(),
+            }],
+            ..creature(
+                face(
+                    [CardType::Creature],
+                    &["Pest"],
+                    "Whenever this token attacks, you gain 1 life.",
+                ),
+                1,
+                1,
+                [Color::Black, Color::Green],
+            )
+        },
     )
 }
 

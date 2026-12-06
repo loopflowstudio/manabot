@@ -9,7 +9,7 @@ use managym_state::{
     ability::{
         Ability, Actor, Aggregate, Condition, Effect, EffectValue, LibraryEnd, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerSelector, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep,
+        TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -64,6 +64,14 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         together_as_one(),
         transcendent_archaic(),
         wildgrowth_archaic(),
+        emeritus_of_ideation(),
+        emeritus_of_woe(),
+        grave_researcher(),
+        kirol_history_buff(),
+        leech_collector(),
+        lluwen_exchange_student(),
+        scheming_silvertongue(),
+        spiritcall_enthusiast(),
     ]
 }
 
@@ -637,9 +645,7 @@ fn jadzi_steward_of_fate() -> CardDefinition {
             power: Some(2),
             toughness: Some(4),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: vec![
                     Effect::draw_cards(2.into()),
@@ -986,12 +992,10 @@ fn tam_observant_sequencer() -> CardDefinition {
             text_box: text.into(),
             supertypes: vec!["Legendary".into()],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(CardPredicate {
+                condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate {
                         card_type: Some(CardType::Land),
                         ..Default::default()
-                    }),
-                },
+                    })),
                 intervening_if: None,
                 program: vec![Effect::Prepare {
                     what: ObjectSelector::This,
@@ -1029,9 +1033,7 @@ fn biblioplex_tomekeeper() -> CardDefinition {
             toughness: Some(4),
             text_box: text.into(),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: TriggerProgram::Modes(Modes {
                     min: 0,
@@ -1067,7 +1069,7 @@ fn emeritus_of_truce() -> CardDefinition {
             toughness: Some(3),
             text_box: "When this creature enters, target player creates a 1/1 white and black Inkling creature token with flying. Then if an opponent controls more creatures than you, this creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)".into(),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This },
+                condition: TriggerCondition::enters(TriggerSubject::This),
                 intervening_if: None,
                 program: vec![
                     Effect::ForPlayer {
@@ -1517,6 +1519,404 @@ fn wildgrowth_archaic() -> CardDefinition {
                 }]
                 .into(),
             }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn emeritus_of_ideation() -> CardDefinition {
+    let text = "Flying, ward {2}\nThis creature enters prepared.\nWhenever this creature attacks, you may exile eight cards from your graveyard. If you do, this creature becomes prepared.";
+    let spell_text = "Target player draws three cards.";
+    CardDefinition {
+        key: "sos.emeritus_of_ideation",
+        scryfall_id: "ef371352-ec8f-4da4-9085-67195068fb79",
+        printed: PrintedCharacteristics {
+            name: "Emeritus of Ideation".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}{U}")),
+            subtypes: vec!["Human".into(), "Wizard".into()],
+            power: Some(5),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse(
+                "{2}",
+            )))],
+            text_box: text.into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::ExileFromGraveyard {
+                        predicate: CardPredicate::default(),
+                        count: 8,
+                    },
+                    if_paid: vec![Effect::Prepare {
+                        what: ObjectSelector::This,
+                    }],
+                    if_declined: vec![],
+                }]
+                .into(),
+            }],
+            ..enters_prepared(PrintedCharacteristics {
+                name: "Ancestral Recall".into(),
+                mana_cost: Some(ManaCost::parse("{U}")),
+                types: CardTypes::new([CardType::Instant]),
+                text_box: spell_text.into(),
+                spell_effects: vec![Effect::DrawCards {
+                    who: PlayerSelector::Target(Box::new(TargetSpec::player())),
+                    count: 3.into(),
+                }],
+                ..Default::default()
+            })
+        },
+        ..Default::default()
+    }
+}
+
+fn emeritus_of_woe() -> CardDefinition {
+    let text = "This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)\nAt the beginning of your end step, if two or more creatures died this turn, this creature becomes prepared.";
+    let spell_text = "Search your library for a card, put that card into your hand, then shuffle.";
+    CardDefinition {
+        key: "sos.emeritus_of_woe",
+        scryfall_id: "7eb9e83d-515d-4911-a06b-9982200277b2",
+        printed: PrintedCharacteristics {
+            name: "Emeritus of Woe".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}")),
+            subtypes: vec!["Vampire".into(), "Warlock".into()],
+            power: Some(5),
+            toughness: Some(4),
+            text_box: text.into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: Some(Condition::this_turn_at_least(
+                    PlayerSelector::EachPlayer,
+                    TurnCount::CreaturesDied,
+                    2,
+                )),
+                program: vec![Effect::Prepare {
+                    what: ObjectSelector::This,
+                }]
+                .into(),
+            }],
+            ..enters_prepared(PrintedCharacteristics {
+                name: "Demonic Tutor".into(),
+                mana_cost: Some(ManaCost::parse("{1}{B}")),
+                types: CardTypes::new([CardType::Sorcery]),
+                text_box: spell_text.into(),
+                spell_effects: vec![Effect::search_for_card(ZoneType::Hand)],
+                ..Default::default()
+            })
+        },
+        ..Default::default()
+    }
+}
+
+fn grave_researcher() -> CardDefinition {
+    let text = "At the beginning of your upkeep, surveil 1. Then if there are three or more creature cards in your graveyard, this creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)";
+    let spell_text = "Put target creature card from a graveyard onto the battlefield under your control. You lose life equal to that card's mana value.";
+    let reanimate_target = TargetSpec::graveyard_card(CardPredicate::creature());
+    CardDefinition {
+        key: "sos.grave_researcher",
+        scryfall_id: "8b1e10e8-ea14-4761-910b-4072e2a18456",
+        printed: PrintedCharacteristics {
+            name: "Grave Researcher".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Troll".into(), "Warlock".into()],
+            power: Some(3),
+            toughness: Some(3),
+            text_box: text.into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                program: vec![
+                    Effect::Surveil { count: 1 },
+                    Effect::If {
+                        condition: Condition::at_least(
+                            ObjectSelector::graveyard(Actor::You, CardPredicate::creature())
+                                .count(),
+                            3,
+                        ),
+                        then: vec![Effect::Prepare {
+                            what: ObjectSelector::This,
+                        }],
+                        otherwise: vec![],
+                    },
+                ]
+                .into(),
+            }],
+            inset: Some(InsetSpell::Prepared(
+                (PrintedCharacteristics {
+                    name: "Reanimate".into(),
+                    mana_cost: Some(ManaCost::parse("{B}")),
+                    types: CardTypes::new([CardType::Sorcery]),
+                    text_box: spell_text.into(),
+                    spell_effects: vec![
+                        Effect::put_onto_battlefield(
+                            ObjectSelector::Target(reanimate_target.clone()),
+                            false,
+                        ),
+                        Effect::LoseLife {
+                            player: PlayerSelector::You,
+                            amount: ObjectSelector::Target(reanimate_target)
+                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                        },
+                    ],
+                    ..Default::default()
+                })
+                .into(),
+            )),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn kirol_history_buff() -> CardDefinition {
+    let text = "Whenever one or more cards leave your graveyard, Kirol becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)";
+    let spell_text =
+        "Mill a card. Put two +1/+1 counters on target creature. It gains trample until end of turn.";
+    CardDefinition {
+        key: "sos.kirol_history_buff",
+        scryfall_id: "676ba521-66e4-42cf-a315-70d03cb7334e",
+        printed: PrintedCharacteristics {
+            name: "Kirol, History Buff".into(),
+            supertypes: vec!["Legendary".into()],
+            mana_cost: Some(ManaCost::parse("{R}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into(), "Cleric".into()],
+            power: Some(2),
+            toughness: Some(3),
+            text_box: text.into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::LeavesGraveyard {
+                    whose: Actor::You,
+                    predicate: CardPredicate::default(),
+                    per: Per::Batch,
+                },
+                intervening_if: None,
+                program: vec![Effect::Prepare {
+                    what: ObjectSelector::This,
+                }]
+                .into(),
+            }],
+            inset: Some(InsetSpell::Prepared(
+                (PrintedCharacteristics {
+                    name: "Pack a Punch".into(),
+                    mana_cost: Some(ManaCost::parse("{1}{R}{W}")),
+                    types: CardTypes::new([CardType::Sorcery]),
+                    text_box: spell_text.into(),
+                    spell_effects: vec![
+                        Effect::MillCards {
+                            count: 1.into(),
+                            target: None,
+                            player: None,
+                        },
+                        Effect::put_counters(
+                            ObjectSelector::Target(TargetSpec::creature()),
+                            CounterKind::PlusOnePlusOne,
+                            2,
+                        ),
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Target(TargetSpec::creature()),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+                        ),
+                    ],
+                    ..Default::default()
+                })
+                .into(),
+            )),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn leech_collector() -> CardDefinition {
+    let text = "Whenever you gain life for the first time each turn, this creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)";
+    let spell_text = "Each opponent loses 2 life.";
+    CardDefinition {
+        key: "sos.leech_collector",
+        scryfall_id: "c715fe4c-c0e7-4342-811f-b74687851097",
+        printed: PrintedCharacteristics {
+            name: "Leech Collector".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Warlock".into()],
+            power: Some(2),
+            toughness: Some(2),
+            text_box: text.into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::GainsLife {
+                    who: Actor::You,
+                    nth: Some(1),
+                },
+                intervening_if: None,
+                program: vec![Effect::Prepare {
+                    what: ObjectSelector::This,
+                }]
+                .into(),
+            }],
+            inset: Some(InsetSpell::Prepared(
+                (PrintedCharacteristics {
+                    name: "Bloodletting".into(),
+                    mana_cost: Some(ManaCost::parse("{B}")),
+                    types: CardTypes::new([CardType::Sorcery]),
+                    text_box: spell_text.into(),
+                    spell_effects: vec![Effect::LoseLife {
+                        player: PlayerSelector::EachOpponent,
+                        amount: 2.into(),
+                    }],
+                    ..Default::default()
+                })
+                .into(),
+            )),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn lluwen_exchange_student() -> CardDefinition {
+    let text = "Lluwen enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)\nExile a creature card from your graveyard: Lluwen becomes prepared. Activate only as a sorcery.";
+    let spell_text = "Create a 1/1 black and green Pest creature token with \"Whenever this token attacks, you gain 1 life.\"";
+    CardDefinition {
+        key: "sos.lluwen_exchange_student",
+        scryfall_id: "a0bcb638-c3c8-4973-9537-5c471f43f34f",
+        printed: PrintedCharacteristics {
+            name: "Lluwen, Exchange Student".into(),
+            supertypes: vec!["Legendary".into()],
+            mana_cost: Some(ManaCost::parse("{2}{B}{G}")),
+            subtypes: vec!["Elf".into(), "Druid".into()],
+            power: Some(3),
+            toughness: Some(4),
+            text_box: text.into(),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::ExileFromGraveyard {
+                    predicate: CardPredicate::creature(),
+                    count: 1,
+                }],
+                effects: vec![Effect::Prepare {
+                    what: ObjectSelector::This,
+                }],
+                restrictions: ActivationRestrictions {
+                    sorcery_timing: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            }],
+            ..enters_prepared(PrintedCharacteristics {
+                name: "Pest Friend".into(),
+                mana_cost: Some(ManaCost::parse("{B/G}")),
+                types: CardTypes::new([CardType::Sorcery]),
+                text_box: spell_text.into(),
+                spell_effects: vec![Effect::create_tokens("token.black_green_pest_attack", 1)],
+                ..Default::default()
+            })
+        },
+        ..Default::default()
+    }
+}
+
+fn scheming_silvertongue() -> CardDefinition {
+    let text = "Flying, lifelink\nAt the beginning of your second main phase, if you gained 2 or more life this turn, this creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)";
+    let spell_text = "Target player draws two cards and loses 2 life.";
+    let player = PlayerSelector::Target(Box::new(TargetSpec::player()));
+    CardDefinition {
+        key: "sos.scheming_silvertongue",
+        scryfall_id: "fe85a124-0d8b-4a29-8df1-65888a39147f",
+        printed: PrintedCharacteristics {
+            name: "Scheming Silvertongue".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into(), "Warlock".into()],
+            power: Some(1),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Lifelink]),
+            text_box: text.into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::SecondMain, Actor::You),
+                intervening_if: Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::LifeGained,
+                    2,
+                )),
+                program: vec![Effect::Prepare {
+                    what: ObjectSelector::This,
+                }]
+                .into(),
+            }],
+            inset: Some(InsetSpell::Prepared(
+                (PrintedCharacteristics {
+                    name: "Sign in Blood".into(),
+                    mana_cost: Some(ManaCost::parse("{B}{B}")),
+                    types: CardTypes::new([CardType::Sorcery]),
+                    text_box: spell_text.into(),
+                    spell_effects: vec![
+                        Effect::DrawCards {
+                            who: player.clone(),
+                            count: 2.into(),
+                        },
+                        Effect::LoseLife {
+                            player,
+                            amount: 2.into(),
+                        },
+                    ],
+                    ..Default::default()
+                })
+                .into(),
+            )),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn spiritcall_enthusiast() -> CardDefinition {
+    let text = "Whenever one or more tokens you control enter, this creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)";
+    let spell_text = "One or two target creatures each get +2/+2 until end of turn.";
+    CardDefinition {
+        key: "sos.spiritcall_enthusiast",
+        scryfall_id: "c0b85569-2cb3-4b64-b0fe-418195c4dab0",
+        printed: PrintedCharacteristics {
+            name: "Spiritcall Enthusiast".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Cat".into(), "Cleric".into()],
+            power: Some(3),
+            toughness: Some(3),
+            text_box: text.into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::you_control(CardPredicate::token()),
+                    per: Per::Batch,
+                },
+                intervening_if: None,
+                program: vec![Effect::Prepare {
+                    what: ObjectSelector::This,
+                }]
+                .into(),
+            }],
+            inset: Some(InsetSpell::Prepared(
+                (PrintedCharacteristics {
+                    name: "Scrollboost".into(),
+                    mana_cost: Some(ManaCost::parse("{1}{W}")),
+                    types: CardTypes::new([CardType::Sorcery]),
+                    text_box: spell_text.into(),
+                    spell_effects: vec![Effect::TargetClause {
+                        requirement: TargetRequirement {
+                            max: 2,
+                            ..TargetRequirement::one(TargetSpec::creature())
+                        },
+                        effects: vec![Effect::until_end_of_turn(
+                            ObjectSelector::Targets(TargetSpec::creature()),
+                            Modification::pump(2, 2),
+                        )],
+                    }],
+                    ..Default::default()
+                })
+                .into(),
+            )),
             ..Default::default()
         },
         ..Default::default()
