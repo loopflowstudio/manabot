@@ -770,7 +770,11 @@ def choose_top2_flat(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
     q = np.full_like(ctx.prior, np.nan)
     q[order] = result.pooled
     target = regularized_update(
-        restricted, q, np.full_like(ctx.prior, 1.0 / len(ctx.prior)), alpha=0.02, beta=1.0
+        restricted,
+        q,
+        np.full_like(ctx.prior, 1.0 / len(ctx.prior)),
+        alpha=0.02,
+        beta=arm.positive_float("beta", 0.02),
     )
     return SearchChoice(
         action=sample_search_target(target, seed=ctx.seed),
@@ -849,14 +853,16 @@ native thread count, for example `{"placement": "rp-l40s-s6", "threads": 1}`
 (the ladder default). CUDA search runs in eager mode with one OpenMP and MKL
 thread per evaluator worker. Each comparison has a `name`, a `candidate` search arm,
 and optional `target_seconds`. By default (`"opponent": "anchors"`), it
-schedules raw and native-v4 opponents on the same deals. An explicit
+schedules raw and native-v4 opponents on the same deals (skipping the redundant
+`raw vs raw` shard when the candidate is `raw`). An explicit
 `opponent` search arm seats one opponent for a direct duel or timing-only
 probe. Use `"opponent": null` to seat only native-v4.
 Use `positions` for explicit deal indices, or `deals` to
 take a prefix of the panel. A one-deal probe uses its own `pass_id` and
 `"deals": 1`. Use `"panel": "confirm"` with explicit reserve indices to
 schedule a fresh promotion panel. The ladder puts each matchup in a separate
-Etude slot so a stage of three default comparisons packs six shards. Quote the
+Etude slot so a stage of three default comparisons (`raw`, `flat_mirror`,
+`mirror_tree`) packs five shards. Quote the
 whole stage before submitting it.
 
 `summarize` reads stored tournaments and their deliveries. Repeat `--run` for
@@ -939,14 +945,18 @@ and the execution actually reported by the worker.
 - **Built-in choosers and strength anchors.** `BUILT_IN_CHOOSERS` provides
   `raw` (samples the base policy prior), `flat_mirror` (extracted incumbent
   from `flat_choice`: 1% root probability gate, skip choice, shared world
-  prefix, signed outcomes, and mirror update), and `mirror_tree`
+  prefix, signed outcomes, and mirror update defaulting to `beta = 0.02`,
+  overridable via `params={"beta": ...}`), and `mirror_tree`
   ([`manabot/sim/search/mirror_tree.py`](../manabot/sim/search/mirror_tree.py),
-  which expands every root sibling per world even past its nominal Command
-  budget). The standard ladder seats each candidate, including `raw`,
-  against both raw and native-v4. The anchor table reports win rates (draws
-  count as half a win) and 95% intervals on the intersection of complete
-  four-leg deals against the two opponents. Individual matchup rows retain
-  all their completed deals, including any without a counterpart.
+  defaulting to `beta = 0.02`, which expands every root sibling per world even
+  past its nominal Command budget). The standard ladder seats each search
+  candidate against both raw and native-v4, and seats `raw` against native-v4
+  without a redundant `raw vs raw` shard. The anchor table reports win rates
+  (draws count as half a win) and 95% intervals on the intersection of complete
+  four-leg deals against the two opponents, rendering `50.0% (identity)` under
+  `vs raw (95% CI)` for `raw` beside its `vs heuristic (95% CI)` score when no
+  `raw vs raw` run is present. Individual matchup rows retain all their
+  completed deals, including any without a counterpart.
 - **Clock and execution parity.** Per-decision latency starts before root
   preparation and ends when the chooser returns a legal action index; it
   includes skips, world generation, and synchronous leaf inference, while
@@ -973,13 +983,19 @@ and the execution actually reported by the worker.
 - **Deal panels and reuse.** All deals use `decklists="open"` explicitly with
   all four crossed legs, disjoint from the standing TLA control's scheduled
   indices `0..191`:
-  - **Screen:** `192..207` (16 deals, budget calibration).
+  - **Screen:** `192..207` (16 deals, budget calibration; MTG-739 used
+    `200..203` for a 4-deal screen).
   - **Confirm:** `208..271` (64 deals, frozen scoring panel; a 48-deal subset
-    is labeled preliminary).
-  - **Reserve:** `272..435` (fresh deals for later promotion panels).
+    is labeled preliminary; MTG-739 confirmed on `240..271`, leaving `208..239`
+    unexposed).
+  - **Reserve:** `380..435` (56 contiguous unexposed deals for later promotion
+    panels). MTG-794 exposed 84 deals across `280..291`, `300..331`, and
+    `340..379` on the same checkpoints and `native-v4`, leaving three 8-deal
+    unexposed gaps (`272..279`, `292..299`, `332..339`). `search_eval_jobs`
+    keeps `208..435` eligible on `panel="confirm"`.
   A later challenger designed after reading leaderboard outcomes may reuse
   `208..271` for comparison with published arms, and uses a fresh panel from
-  `272..435` for promotion.
+  `380..435` for promotion.
 - **Records, pairing, and uncertainty.** Decision latency rows, four terminal
   play receipts, and Command records live under one Etude match. `summarize`
   reads the held schedule and its own deliveries in the recorded environment,

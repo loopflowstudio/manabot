@@ -285,7 +285,9 @@ def test_filtering_and_ladder_keep_the_same_seeded_flat_choice(
     prior, _ = search.predict_root(resident.active, space.layout, obs)
     assert len(prior) == len(frame.offers)
     filtering = search_filtering.CONTROL.model_copy(update={"budget": 4, "depth": 2})
-    ladder = search.SearchArm(algorithm="flat_mirror", budget=4, params={"depth": 2})
+    ladder = search.SearchArm(
+        algorithm="flat_mirror", budget=4, params={"depth": 2, "beta": 1.0}
+    )
 
     def compare(weights: np.ndarray, seed: int) -> search.SearchChoice:
         ctx = search.decision_context(
@@ -318,8 +320,133 @@ def test_filtering_and_ladder_keep_the_same_seeded_flat_choice(
     assert compare(floor, 37) == search.SearchChoice(0, "floor-skip", skipped=True)
 
 
-FLAT = search_ladder.frozen_arm("w64", 0.1, "flat_mirror")
-TREE = search_ladder.frozen_arm("w64", 0.1, "mirror_tree")
+FLAT = search.SearchArm(algorithm="flat_mirror", budget=32)
+TREE = search.SearchArm(algorithm="mirror_tree", budget=128)
+
+
+def test_builtin_choosers_default_to_beta_002_and_frozen_carries_params(
+    checkpoint: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from experiments.eval_throughput import checkpoint_ref
+
+    arm = search.SearchArm(algorithm="flat_mirror", params={"beta": 1})
+    assert arm.positive_float("beta", 0.02) == 1.0
+    assert (
+        search.SearchArm(algorithm="flat_mirror").positive_float("beta", 0.02) == 0.02
+    )
+    for invalid in (True, False, 0, -0.5, float("nan"), float("inf"), "0.02"):
+        bad = search.SearchArm(algorithm="flat_mirror", params={"beta": invalid})
+        with pytest.raises(ValueError, match="positive finite number"):
+            bad.positive_float("beta", 0.02)
+
+    assert search_ladder.FROZEN
+    for frozen in search_ladder.FROZEN.values():
+        assert not frozen.screen.startswith("estimate-")
+        assert frozen.observed_seconds > 0
+    assert search_ladder.frozen_arm("w384l8", 0.5, "flat_mirror") == search.SearchArm(
+        algorithm="flat_mirror", budget=96, params={"beta": 1.0}
+    )
+    assert search_ladder.frozen_arm("w384l8", 0.5, "mirror_tree") == search.SearchArm(
+        algorithm="mirror_tree", budget=256, params={"beta": 1.0}
+    )
+
+    resident = resident_policies("cpu").forward(
+        checkpoint_ref(checkpoint, "beta-test"), "float32"
+    )
+    space = require_search_space(resident.inputs.space)
+    env = managym.Env(seed=11)
+    obs, _ = env.reset(EngineMatch().to_rust())
+    frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
+    prior, _ = search.predict_root(resident.active, space.layout, obs)
+    uniform = np.full_like(prior, 1 / len(prior))
+    ctx = search.decision_context(
+        env, frame, resident.active, space.layout, uniform, 37, perf_counter() + 10
+    )
+
+    seen_flat: list[float] = []
+    real_flat = search.flat_mirror
+
+    def spy_flat(*args: object, **kwargs: object) -> search.SearchChoice:
+        seen_flat.append(float(kwargs["beta"]))
+        return real_flat(*args, **kwargs)
+
+    seen_tree: list[float] = []
+    real_tree = search.mirror_tree
+
+    def spy_tree(*args: object, **kwargs: object):
+        seen_tree.append(float(kwargs["beta"]))
+        return real_tree(*args, **kwargs)
+
+    monkeypatch.setattr(search, "flat_mirror", spy_flat)
+    monkeypatch.setattr(search, "mirror_tree", spy_tree)
+
+    search.flat_mirror_choice(
+        ctx, search.SearchArm(algorithm="flat_mirror", budget=2, params={"depth": 1})
+    )
+    search.flat_mirror_choice(
+        ctx,
+        search.SearchArm(
+            algorithm="flat_mirror", budget=2, params={"depth": 1, "beta": 0.25}
+        ),
+    )
+    search.mirror_tree_choice(
+        ctx,
+        search.SearchArm(
+            algorithm="mirror_tree", budget=2, params={"depth": 1, "worlds": 1}
+        ),
+    )
+    search.mirror_tree_choice(
+        ctx,
+        search.SearchArm(
+            algorithm="mirror_tree",
+            budget=2,
+            params={"depth": 1, "worlds": 1, "beta": 1.0},
+        ),
+    )
+    assert seen_flat == [0.02, 0.25]
+    assert seen_tree == [0.02, 1.0]
+
+
+def test_ladder_environment_excludes_search_ladder_but_external_chooser_hashes_itself(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ladder_path = Path(search_ladder.__file__).resolve()
+    external_path = Path(search_benchmark_experiment.__file__).resolve()
+    base = search.search_environment()
+    jobs = search_ladder.jobs_for(search_ladder.INITIAL)
+    assert all(job.tournament.environment.files == base.files for job in jobs)
+
+    dummy = tmp_path / "dummy.pt"
+    dummy.write_bytes(b"fixture")
+    monkeypatch.setenv("MANABOT_TEST_SEARCH_CHECKPOINT", str(dummy))
+    external_before = search_benchmark_experiment.eval_jobs(
+        ExperimentState(experiment="search-fixture")
+    )[0].tournament.environment.identity
+
+    real_read_bytes = Path.read_bytes
+
+    def mutate(target: Path):
+        def fake_read_bytes(path: Path) -> bytes:
+            data = real_read_bytes(path)
+            return data + b"\n# edit\n" if path.resolve() == target else data
+
+        return fake_read_bytes
+
+    with monkeypatch.context() as edit:
+        edit.setattr(Path, "read_bytes", mutate(ladder_path))
+        after_ladder = search_ladder.jobs_for(search_ladder.INITIAL)
+    assert [j.tournament.environment.identity for j in after_ladder] == [
+        j.tournament.environment.identity for j in jobs
+    ]
+
+    with monkeypatch.context() as edit:
+        edit.setattr(Path, "read_bytes", mutate(external_path))
+        external_after = search_benchmark_experiment.eval_jobs(
+            ExperimentState(experiment="search-fixture")
+        )[0].tournament.environment.identity
+    assert external_after != external_before
 
 
 def test_calibration_freezes_by_band_floor_and_repeated_budget() -> None:
@@ -341,7 +468,7 @@ def test_calibration_freezes_by_band_floor_and_repeated_budget() -> None:
 @pytest.mark.parametrize(
     ("deployment", "precision"), [("w64", "float32"), ("w384l8", "bf16")]
 )
-def test_l40s_screen_declares_six_eager_cuda_shards(
+def test_l40s_screen_declares_five_eager_cuda_shards(
     deployment: str, precision: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     stage = search_ladder.INITIAL.model_copy(update={"deployment": deployment})
@@ -351,8 +478,9 @@ def test_l40s_screen_declares_six_eager_cuda_shards(
     discovered = read_experiment(Path(search_ladder.__file__)).eval
     assert discovered is not None
     jobs = asked(discovered, ExperimentState(experiment=search_ladder.EXPERIMENT))
-    assert len(jobs) == 2 * len(stage.comparisons)
-    assert len({job.environment for job in jobs}) == 6
+    assert len(jobs) == 5
+    assert len({job.environment for job in jobs}) == 5
+    assert not any(job.tournament.name.endswith("-raw-vs-raw") for job in jobs)
     for job in jobs:
         assert job.workers == 1
         assert job.max_hours == 2
@@ -379,7 +507,14 @@ def test_l40s_screen_declares_six_eager_cuda_shards(
             "threads": 1,
             "compiled": False,
         }
-    for raw, heuristic in zip(jobs[::2], jobs[1::2], strict=True):
+    raw_vs_heuristic = jobs[0]
+    assert raw_vs_heuristic.tournament.name.endswith("-raw-vs-heuristic")
+    for seating in raw_vs_heuristic.tournament.seatings:
+        assert isinstance(seating.players[0], CheckpointPlayer)
+        assert search.SearchArm.model_validate(seating.players[0].config) == search.RAW
+        assert isinstance(seating.players[1], Code)
+        assert seating.players[1].config["version"] == "native-v4"
+    for raw, heuristic in zip(jobs[1::2], jobs[2::2], strict=True):
         raw_seatings = raw.tournament.seatings
         heuristic_seatings = heuristic.tournament.seatings
         assert [s.config for s in raw_seatings] == [
@@ -404,11 +539,33 @@ def test_external_chooser_matchups_get_distinct_slots() -> None:
         arms=(search.RAW, custom),
         panel="screen",
     )
-    assert len(jobs) == 4
-    assert len({job.environment for job in jobs}) == 4
+    assert len(jobs) == 3
+    assert len({job.environment for job in jobs}) == 3
+    assert not any(job.tournament.name.endswith("-raw-vs-raw") for job in jobs)
     for job in jobs:
         shard = {item.name: item.value for item in job.environment}
         assert shard["MANABOT_SEARCH_SHARD"] == job.tournament.name
+
+    three_arm = search.search_eval_jobs(
+        deployment=search_ladder.W64_DEPLOYMENT,
+        environment=Environment(name="test", files="0" * 64),
+        play=search_benchmark_experiment.play,
+        arms=(search.RAW, FLAT, TREE),
+        panel="screen",
+    )
+    assert len(three_arm) == 5
+    assert not any(job.tournament.name.endswith("-raw-vs-raw") for job in three_arm)
+
+    explicit_raw = search.search_eval_jobs(
+        deployment=search_ladder.W64_DEPLOYMENT,
+        environment=Environment(name="test", files="0" * 64),
+        play=search_benchmark_experiment.play,
+        arms=(search.RAW,),
+        panel="screen",
+        opponents=(search.RAW,),
+    )
+    assert len(explicit_raw) == 1
+    assert explicit_raw[0].tournament.name.endswith("-raw-vs-raw")
 
 
 def test_stage_cap_counts_both_anchors() -> None:
@@ -696,22 +853,21 @@ def test_calibrate_cli_reads_raw_and_custom_members_with_one_pass_id(
 
     custom = search.SearchArm(algorithm="top2_flat", budget=32)
     root = tmp_path / "test" / "group"
-    for job, seconds in zip(
-        search.search_eval_jobs(
-            deployment=replace(
-                search_ladder.W64_DEPLOYMENT,
-                device="cpu",
-                search_execution=search.SearchExecution(placement="local", threads=1),
-            ),
-            environment=Environment(name="test", files="0" * 64),
-            play=search_benchmark_experiment.play,
-            arms=(search.RAW, custom),
-            panel="screen",
-            pass_id="initial-top2",
-        ),
-        (0.02, 0.03, 0.49, 0.55),
-        strict=True,
-    ):
+    deployment = replace(
+        search_ladder.W64_DEPLOYMENT,
+        device="cpu",
+        search_execution=search.SearchExecution(placement="local", threads=1),
+    )
+    jobs = search.search_eval_jobs(
+        deployment=deployment,
+        environment=Environment(name="test", files="0" * 64),
+        play=search_benchmark_experiment.play,
+        arms=(search.RAW, custom),
+        panel="screen",
+        pass_id="initial-top2",
+    )
+    assert len(jobs) == 3
+    for job, seconds in zip(jobs, (0.03, 0.49, 0.55), strict=True):
         with evaluating(
             job.tournament, experiment="test", directory=root, run=job.tournament.name
         ) as run:
@@ -730,7 +886,7 @@ def test_calibrate_cli_reads_raw_and_custom_members_with_one_pass_id(
                     ),
                 )
     members = sorted(path.name for path in (root / "test").iterdir() if path.is_dir())
-    raw = next(member for member in members if member.endswith("-raw-vs-raw"))
+    assert not any(member.endswith("-raw-vs-raw") for member in members)
     (root / "run.json").write_text(
         RunRecord(
             id="test/group",
@@ -759,7 +915,7 @@ def test_calibrate_cli_reads_raw_and_custom_members_with_one_pass_id(
     )
     search_ladder.main()
     result = json.loads(capsys.readouterr().out)
-    # The raw opponent's seat in the candidate match, not raw vs raw, sets the intercept.
+    # The raw opponent's seat in the candidate match calibrates without raw vs raw.
     assert result["raw_seconds"] == pytest.approx(0.021)
     assert result["closest_budget"] == 32
     assert result["closest_mean_seconds"] == pytest.approx(0.49)
@@ -791,17 +947,89 @@ def test_calibrate_cli_reads_raw_and_custom_members_with_one_pass_id(
         )
         search_ladder.main()
         report = capsys.readouterr().out
-    assert "top2_flat vs raw (top2)" in report and "raw vs raw" in report
+    assert "top2_flat vs raw (top2)" in report and "raw vs native-v4" in report
+    assert "raw vs raw" not in report
     assert "top2_flat vs native-v4 (top2 / heuristic)" in report
+    assert (
+        "| w64-screen-initial-top2-raw-vs-heuristic | native-v4 | 16/16 | 50.0% (identity) | 25.0% [25.0%, 25.0%] |"
+        in report
+    )
     assert (
         "| top2 | native-v4 | 15/16 | 75.0% [75.0%, 75.0%] | 25.0% [25.0%, 25.0%] |"
         in report
     )
     assert "Not yet held" not in report
-    # Without a raw-vs-raw screen the in-match raw seat still calibrates.
-    shutil.rmtree(root / "test" / raw)
-    search_ladder.main()
-    assert json.loads(capsys.readouterr().out)["raw_seconds"] == pytest.approx(0.021)
+
+    # Adding a historical raw-vs-raw shard preserves paired rendering instead of duplicating identity.
+    (historical_raw_job,) = search.search_eval_jobs(
+        deployment=deployment,
+        environment=Environment(name="test", files="0" * 64),
+        play=search_benchmark_experiment.play,
+        arms=(search.RAW,),
+        panel="screen",
+        opponents=(search.RAW,),
+        pass_id="initial-top2",
+    )
+    with evaluating(
+        historical_raw_job.tournament,
+        experiment="test",
+        directory=root,
+        run=historical_raw_job.tournament.name,
+    ) as run:
+        for match in run.matches:
+            run.store(
+                match,
+                stored_result(
+                    0.02,
+                    execution={"placement": "local", "threads": 1},
+                    wins=2,
+                ),
+            )
+    members_with_raw = sorted(
+        path.name for path in (root / "test").iterdir() if path.is_dir()
+    )
+    (root / "run.json").write_text(
+        RunRecord(
+            id="test/group",
+            experiment="test",
+            kind="evaluation",
+            members=tuple(f"test/{member}" for member in members_with_raw),
+        ).model_dump_json()
+    )
+    historical_report = search_ladder.summarize("test", ("group",), tmp_path)
+    assert (
+        "| w64-screen-initial-top2-raw-vs-raw | native-v4 | 16/16 | 50.0% [50.0%, 50.0%] | 25.0% [25.0%, 25.0%] |"
+        in historical_report
+    )
+    assert "50.0% (identity)" not in historical_report
+    # And a stage-labeled raw comparison renders `raw` (without ` / heuristic`) as identity.
+    shutil.rmtree(root / "test" / historical_raw_job.tournament.name)
+    raw_only = search_ladder.Stage(
+        deals=1,
+        search_execution=search.SearchExecution(placement="local", threads=1),
+        comparisons=(search_ladder.Comparison(name="raw", candidate=search.RAW),),
+    )
+    (raw_job,) = search_ladder.jobs_for(raw_only)
+    with evaluating(
+        raw_job.tournament, experiment="test", directory=tmp_path, run="raw-heur-only"
+    ) as held:
+        held.store(
+            held.matches[0],
+            stored_result(
+                0.03,
+                wins=3,
+                inference={**INFERENCE, "device": "cuda"},
+                execution={"placement": "local", "threads": 1},
+            ),
+        )
+    labeled_raw_report = search_ladder.summarize(
+        "test", ("raw-heur-only",), tmp_path, stage=raw_only
+    )
+    assert (
+        "| raw | native-v4 | 1/1 | 50.0% (identity) | 75.0% [75.0%, 75.0%] |"
+        in labeled_raw_report
+    )
+    assert "Not yet held" not in labeled_raw_report
 
 
 @pytest.mark.parametrize("changed", ["placement", "threads"])
@@ -1062,16 +1290,22 @@ def test_retry_can_have_the_same_etude_member_name(
 
 
 def test_probe_and_reserve_have_explicit_deal_indices() -> None:
+    assert search.RESERVE == range(380, 436)
     stage = search_ladder.INITIAL.model_copy(update={"pass_id": "probe", "deals": 1})
     reserve = stage.model_copy(
         update={
             "panel": "confirm",
             "pass_id": "reserve",
             "deals": None,
-            "positions": (272, 435),
+            "positions": (380, 435),
         }
     )
-    for selected, positions in ((stage, (192,)), (reserve, (272, 435))):
+    gap = reserve.model_copy(update={"pass_id": "gap", "positions": (272, 279)})
+    for selected, positions in (
+        (stage, (192,)),
+        (reserve, (380, 435)),
+        (gap, (272, 279)),
+    ):
         for job in search_ladder.jobs_for(selected):
             assert job.tournament is not None
             deals = [

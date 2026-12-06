@@ -12,6 +12,7 @@ from functools import partial
 from hashlib import sha256
 from itertools import islice
 import json
+from math import isfinite
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -80,7 +81,7 @@ if TYPE_CHECKING:
 ARENA = "tla-search-benchmark"
 SCREEN = range(192, 208)
 CONFIRM = range(208, 272)
-RESERVE = range(272, 436)
+RESERVE = range(380, 436)
 CHOICE_SECONDS = 120
 HISTORICAL_TIMING = "placement unverified (historical evidence)"
 UNVERIFIED_ALLOCATION = "placement unverified (no matching Etude allocation)"
@@ -96,6 +97,15 @@ class SearchArm(StrictModel):
         if type(value) is not int or value < 1:
             raise ValueError(f"{name} must be a positive integer")
         return value
+
+    def positive_float(self, name: str, default: float) -> float:
+        value = self.params.get(name, default)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{name} must be a positive finite number")
+        number = float(value)
+        if not isfinite(number) or number <= 0:
+            raise ValueError(f"{name} must be a positive finite number")
+        return number
 
 
 @dataclass(frozen=True)
@@ -141,7 +151,7 @@ def raw_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
 
 
 def flat_mirror_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
-    """The floor-gated plain-interior incumbent from MTG-720 (2e0f7d828a)."""
+    """Floor-gated plain-interior flat mirror search (MTG-720) with MTG-794 beta=0.02 default."""
     return flat_mirror(
         ctx.prior,
         ctx.draw_worlds,
@@ -154,6 +164,7 @@ def flat_mirror_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
         seed=ctx.seed,
         threads=ctx.threads,
         action_overflow=ctx.action_overflow,
+        beta=arm.positive_float("beta", 0.02),
         check=ctx.check_deadline,
     )
 
@@ -184,6 +195,7 @@ def mirror_tree_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
         check=ctx.check_deadline,
         action_overflow=ctx.action_overflow,
         threads=ctx.threads,
+        beta=arm.positive_float("beta", 0.02),
     )
     return SearchChoice(
         sample_search_target(tree.policy, seed=ctx.seed),
@@ -611,7 +623,7 @@ def search_eval_jobs(
     max_hours: float = 1,
     max_usd: Decimal | None = None,
 ) -> list[EvalJob]:
-    """Seat each arm against both standard anchors unless opponents are specified."""
+    """Seat each arm against both standard anchors (skipping raw vs raw) unless opponents are specified."""
     default = SCREEN if panel == "screen" else CONFIRM
     eligible = SCREEN if panel == "screen" else range(CONFIRM.start, RESERVE.stop)
     positions = tuple(default if positions is None else positions)
@@ -629,6 +641,7 @@ def search_eval_jobs(
             config=arm.model_dump(mode="json"),
         )
 
+    using_anchors = tuple(opponents) == STANDARD_ANCHORS
     rivals = [
         (
             opponent,
@@ -703,6 +716,7 @@ def search_eval_jobs(
         )
         for arm in arms
         for opponent, rival in rivals
+        if not (using_anchors and arm == RAW and opponent == RAW)
     ]
 
 

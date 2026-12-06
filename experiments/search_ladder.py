@@ -27,7 +27,7 @@ from etude.jobs import EvalJob, ExperimentState
 from etude.records import ArtifactRef
 from etude.run import RunListing
 from etude.storage import storage_from_uri
-from pydantic import Field, field_validator
+from pydantic import Field, JsonValue, field_validator
 
 from manabot.eval.agents import resident_policies
 from manabot.eval.pairing import PairingSpec
@@ -108,44 +108,41 @@ DEPLOYMENTS = {
 
 
 class FrozenBudget(StrictModel):
-    """An integer budget frozen from a calibration screen, keyed in `FROZEN`."""
+    """An integer budget frozen from a measured calibration screen, keyed in `FROZEN`."""
 
     algorithm: str
     budget: int = Field(gt=0)
-    screen: str  # the Etude run (or "estimate") that measured it
+    screen: str
+    observed_seconds: float = Field(gt=0, allow_inf_nan=False)
+    params: dict[str, JsonValue] = Field(default_factory=dict)
 
 
-# (deployment, target seconds, algorithm) -> budget. Measured L40S screens record
-# their Etude run ID; unmeasured rungs hold L4 estimates until calibrated on L40S.
+# (deployment, target seconds, algorithm) -> budget from a measured Etude screen.
 FROZEN: dict[tuple[str, float, str], FrozenBudget] = {
-    ("w64", 0.1, "flat_mirror"): FrozenBudget(
-        algorithm="flat_mirror", budget=32, screen="estimate-l4"
-    ),
-    ("w64", 0.1, "mirror_tree"): FrozenBudget(
-        algorithm="mirror_tree", budget=128, screen="estimate-l4"
-    ),
-    ("w384l8", 0.1, "flat_mirror"): FrozenBudget(
-        algorithm="flat_mirror", budget=32, screen="estimate-l4"
-    ),
-    ("w384l8", 0.1, "mirror_tree"): FrozenBudget(
-        algorithm="mirror_tree", budget=128, screen="estimate-l4"
-    ),
     ("w384l8", 0.5, "flat_mirror"): FrozenBudget(
         algorithm="flat_mirror",
         budget=96,
         screen="search_ladder/evals-9158db38e629",
+        observed_seconds=0.3527,
+        params={"beta": 1.0},
     ),
     ("w384l8", 0.5, "mirror_tree"): FrozenBudget(
         algorithm="mirror_tree",
         budget=256,
         screen="search_ladder/evals-6be22bce9279",
+        observed_seconds=0.3747,
+        params={"beta": 1.0},
     ),
 }
 
 
 def frozen_arm(deployment: str, target: float, algorithm: str) -> SearchArm:
     frozen = FROZEN[(deployment, target, algorithm)]
-    return SearchArm(algorithm=frozen.algorithm, budget=frozen.budget)
+    return SearchArm(
+        algorithm=frozen.algorithm,
+        budget=frozen.budget,
+        params=dict(frozen.params),
+    )
 
 
 class Comparison(StrictModel):
@@ -156,7 +153,9 @@ class Comparison(StrictModel):
 
     @property
     def opponents(self) -> tuple[SearchArm | None, ...]:
-        return STANDARD_ANCHORS if self.opponent == "anchors" else (self.opponent,)
+        if self.opponent != "anchors":
+            return (self.opponent,)
+        return (None,) if self.candidate == RAW else STANDARD_ANCHORS
 
 
 class Stage(StrictModel):
@@ -182,8 +181,12 @@ class Stage(StrictModel):
 INITIAL = Stage(
     comparisons=(
         Comparison(name="raw", candidate=RAW),
-        Comparison(name="flat", candidate=frozen_arm("w64", 0.1, "flat_mirror")),
-        Comparison(name="tree", candidate=frozen_arm("w64", 0.1, "mirror_tree")),
+        Comparison(
+            name="flat", candidate=SearchArm(algorithm="flat_mirror", budget=32)
+        ),
+        Comparison(
+            name="tree", candidate=SearchArm(algorithm="mirror_tree", budget=128)
+        ),
     )
 )
 
@@ -223,7 +226,7 @@ def jobs_for(stage: Stage) -> list[EvalJob]:
         > 20
     ):
         raise ValueError("stage exceeds the USD 20 study cap")
-    environment = search_environment(extra_sources=(Path(__file__),))
+    environment = search_environment()
     return [
         job
         for comparison in stage.comparisons
@@ -569,6 +572,16 @@ def anchor_scores(raw: MeasuredComparison, heuristic: MeasuredComparison) -> str
     )
 
 
+def raw_identity_anchor(heuristic: MeasuredComparison) -> str:
+    deals = heuristic.run.deals
+    complete = [deal for deal in deals if deal.score is not None]
+    label = heuristic.label.removesuffix(" / heuristic")
+    return (
+        f"| {label} | {opponent_label(heuristic.run.opponent)} | "
+        f"{len(complete)}/{len(deals)} | 50.0% (identity) | {score_text(complete)} |"
+    )
+
+
 def render_results(
     title: str,
     comparisons: Sequence[MeasuredComparison],
@@ -675,26 +688,32 @@ def render_results(
     anchors = []
     paired = []
     for i, high in enumerate(comparisons):
+        if (
+            isinstance(high.run.opponent, Code)
+            and high.run.opponent.name == "heuristic"
+        ):
+            raw_match = next(
+                (
+                    other
+                    for other in comparisons
+                    if other.run.checkpoint == high.run.checkpoint
+                    and other.run.environment.identity == high.run.environment.identity
+                    and other.run.pass_id == high.run.pass_id
+                    and other.run.candidate == high.run.candidate
+                    and other.run.opponent == RAW
+                ),
+                None,
+            )
+            if raw_match is not None:
+                anchors.append(anchor_scores(raw_match, high))
+            elif high.run.candidate == RAW:
+                anchors.append(raw_identity_anchor(high))
         for low in comparisons[:i]:
             if (
                 high.run.checkpoint != low.run.checkpoint
                 or high.run.environment.identity != low.run.environment.identity
             ):
                 continue
-            if (
-                high.run.pass_id == low.run.pass_id
-                and high.run.candidate == low.run.candidate
-            ):
-                raw, heuristic = (
-                    (high, low) if high.run.opponent == RAW else (low, high)
-                )
-                opponent = heuristic.run.opponent
-                if (
-                    raw.run.opponent == RAW
-                    and isinstance(opponent, Code)
-                    and opponent.name == "heuristic"
-                ):
-                    anchors.append(anchor_scores(raw, heuristic))
             if (
                 high.run.opponent != low.run.opponent
                 or not high.run.timing_fingerprint

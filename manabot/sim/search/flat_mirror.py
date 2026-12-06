@@ -46,6 +46,7 @@ def flat_mirror(
     check: Callable[[], None],
     threads: int = 8,
     action_overflow: str = "error",
+    beta: float = 1.0,
 ) -> SearchChoice:
     restricted, actions = restrict_prior(prior, root_floor)
     if gate == "floor" and np.count_nonzero(prior >= 0.01) <= 1:
@@ -69,7 +70,7 @@ def flat_mirror(
     q = np.full_like(prior, np.nan)
     q[actions] = result.pooled
     target = regularized_update(
-        restricted, q, np.full_like(prior, 1 / len(prior)), alpha=0.02, beta=1
+        restricted, q, np.full_like(prior, 1 / len(prior)), alpha=0.02, beta=beta
     )
     return SearchChoice(
         sample_search_target(target, seed=seed),

@@ -29,7 +29,11 @@ dedicated `raw vs raw` shards.
   [MTG-794](search_beta_and_heuristic.md) (which beat `beta = 1.0` across all
   four fresh duels and lifted `w384l8` vs native-v4 by +12.5 pp over raw) for
   all subsequent ladder curves rather than spending further confirmation budget
-  on `beta = 1.0`.
+  on `beta = 1.0`. Both built-in harness choosers (`flat_mirror_choice` and
+  `mirror_tree_choice` in `manabot/eval/search_benchmark.py`) now default to
+  `beta = 0.02` (overridable via `SearchArm(params={"beta": ...})`), while
+  `manabot/sim/search/flat_mirror.py` keeps `beta = 1.0` default for MTG-720
+  parity.
 
 ## Deployments and method
 
@@ -48,12 +52,16 @@ training seed, update, and precision vary together.
   skips, world draws, and synchronous leaf inference; independent Command replay
   runs outside the clock.
 - **Panels and pairing.** Open-deck TLA trophy deals disjoint from the standing
-  control (`0..191`): **screen `192..207`** (16 deals, budget calibration),
-  **confirm `208..271`** (64 deals; 48-deal subset labeled preliminary), and
-  **reserve `272..435`** (fresh promotion deals). Every deal plays all four
-  crossed deck/seat legs; only complete four-leg blocks enter estimates.
-  Standard ladder candidates face both raw and native-v4 on the same deals,
-  reported on their shared complete deals with 2,000-resample paired whole-deal
+  control (`0..191`): **screen `192..207`** (16 deals, budget calibration;
+  MTG-739 used `200..203`), **confirm `208..271`** (64 deals; 48-deal subset
+  labeled preliminary; `240..271` exposed by MTG-739, `208..239` unexposed),
+  and **reserve `380..435`** (56 contiguous unexposed promotion deals;
+  `search_eval_jobs` keeps `208..435` eligible on `confirm`). Every deal plays
+  all four crossed deck/seat legs; only complete four-leg blocks enter
+  estimates. Standard ladder search candidates face both raw and native-v4 on
+  the same deals, while `raw` faces native-v4 without a redundant `raw vs raw`
+  shard (rendered as `50.0% (identity)` vs raw in the anchor table), reported
+  on their shared complete deals with 2,000-resample paired whole-deal
   bootstrap 95% CIs (seed 738).
 - **Calibration and duel matching.** Integer budgets calibrate on screen
   `192..207` via the affine `t_raw`-subtracted update (step clamped `[0.25, 4.0]`),
@@ -69,7 +77,8 @@ training seed, update, and precision vary together.
 Scorer revision `ec9e3f5738` (`l40s-eager-screen-2`), six packed shards on
 `rp-l40s-s6-b01375a3852c` (NVIDIA L40S, 12 vCPUs, 48 GB RAM), 16/16 complete
 deals (64 replay-verified legs) per shard, zero failed deals, zero retries, zero
-root or simulated offer truncations. All `beta = 1.0` default parameters.
+root or simulated offer truncations. All runs used `beta = 1.0` (historical
+pre-MTG-794 default; built-in harness choosers now default to `beta = 0.02`).
 
 ### Strength against both anchors (`w384l8`, screen `192..207`, preliminary)
 
@@ -115,11 +124,14 @@ All six shards verified as `torch cuda bf16 live_tokens/padded/bucketed, rp-l40s
   and `tree-256` (`0.3747 s`), `calibrate` proposes:
   - `flat_mirror`: **24** (0.10 s, 0.25× clamp), **141** (0.50 s), **384** (2.00 s, 4× clamp).
   - `mirror_tree`: **64** (0.10 s, 0.25× clamp), **351** (0.50 s), **1024** (2.00 s, 4× clamp).
-- **Frozen data (`FROZEN` in `experiments/search_ladder.py`).** Recorded the
-  closest measured L40S budgets for `("w384l8", 0.5, "flat_mirror") = 96`
-  (`search_ladder/evals-9158db38e629`) and
-  `("w384l8", 0.5, "mirror_tree") = 256` (`search_ladder/evals-6be22bce9279`).
-  `w64` entries remain L4 estimates pending a `beta = 0.02` screen.
+- **Frozen data (`FROZEN` in `experiments/search_ladder.py`).** `FROZEN` stores
+  only measured Etude runs (with `observed_seconds` and explicit `params`):
+  `("w384l8", 0.5, "flat_mirror") = 96` (`search_ladder/evals-9158db38e629`,
+  observed `0.3527 s`, `params={"beta": 1.0}`) and
+  `("w384l8", 0.5, "mirror_tree") = 256` (`search_ladder/evals-6be22bce9279`,
+  observed `0.3747 s`, `params={"beta": 1.0}`). Unmeasured `w64` starting seeds
+  (`32`, `128`) live in `INITIAL` rather than `FROZEN` pending a `beta = 0.02`
+  screen.
 
 ## Cost, scope, and limits
 
@@ -143,10 +155,16 @@ All six shards verified as `torch cuda bf16 live_tokens/padded/bucketed, rp-l40s
   3. *Preliminary screen power:* 16 deals (64 legs) give ~±6–12 pp 95% CIs and
      resolve large gaps (`flat-96` vs `raw` and vs `tree-256`), not fine effects
      or direct `flat` vs `tree` duels.
-  4. *Panel exposure:* [MTG-739](search_world_sampling.md) confirmed `w64` hand
-     strata on deals `240..271` (32 deals, 128 games). Deals `208..239` remain
-     unexposed; any promotion study informed by both reports should use reserve
-     deals `272..435`.
+  4. *Panel exposure:* [MTG-739](search_world_sampling.md) used deals
+     `200..203` (inside `SCREEN`) for its 4-deal `w64` screen and `240..271`
+     (32 deals, 128 games, inside `CONFIRM`) for confirmation.
+     [MTG-794](search_beta_and_heuristic.md) exposed 84 deals across `280..291`
+     (12-deal screen), `300..331` (32-deal confirmation), and `340..379`
+     (40-deal `native-v4` benchmark) on the same `w64` and `w384l8` checkpoints
+     and `native-v4`, leaving three 8-deal unexposed gaps (`272..279`,
+     `292..299`, `332..339`). Contiguous unexposed slices are `208..239` (32
+     deals inside `CONFIRM`) and `RESERVE = 380..435` (56 deals); any promotion
+     study informed by these reports should use reserve deals `380..435`.
   5. *Deployment coupling:* `w64` and `w384l8` differ in checkpoint, seed,
      update, and precision.
 
