@@ -3224,6 +3224,17 @@ impl Game {
                 }
                 None
             }
+            Effect::RecordSourceChoice { what } => {
+                let objects: Vec<_> = self
+                    .selected_permanents(what, frame)
+                    .into_iter()
+                    .map(|id| self.live_permanent(id).object)
+                    .collect();
+                if let Some(id) = self.source_permanent_id(frame) {
+                    self.record_chosen_objects(id, objects);
+                }
+                None
+            }
             Effect::ShuffleGraveyardIntoLibrary => {
                 let player = frame.controller;
                 let graveyard = self

@@ -721,6 +721,9 @@ pub enum TransformAction {
         #[serde(rename = "emblem_key")]
         emblem: String,
     },
+    /// "Choose an opponent": in a two-seat game, the other player. The
+    /// answer replaces whatever this permanent chose before.
+    ChooseOpponent,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]

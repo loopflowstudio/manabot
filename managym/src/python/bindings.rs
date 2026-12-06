@@ -1965,6 +1965,8 @@ impl PyPermanent {
             EntryChoice::CardName(s) => format!("card name {s}"),
             EntryChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
             EntryChoice::Number(number) => format!("number {number}"),
+            // Never projected here: see `chosen_permanents`.
+            EntryChoice::Objects(_) => "creatures".into(),
             EntryChoice::Parity(parity) => match parity {
                 crate::state::permanent::Parity::Odd => "odd".into(),
                 crate::state::permanent::Parity::Even => "even".into(),
@@ -2066,6 +2068,10 @@ impl PyPermanent {
     #[getter]
     fn crewed_vehicles(&self) -> Vec<i32> {
         self.data.crewed_vehicles.clone()
+    }
+    #[getter]
+    fn chosen_permanents(&self) -> Vec<i32> {
+        self.data.chosen_permanents.clone()
     }
     #[getter]
     fn ability_resolutions(&self) -> Vec<(usize, u32)> {

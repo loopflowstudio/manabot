@@ -1095,12 +1095,13 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::Fight { .. } => "Effect::Fight",
         Effect::RemoveCounters { .. } => "Effect::RemoveCounters",
         Effect::Remember { .. } => "Effect::Remember",
+        Effect::RecordSourceChoice { .. } => "Effect::RecordSourceChoice",
         Effect::MayLookAtWhileExiled { .. } => "Effect::MayLookAtWhileExiled",
     }
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 108;
+const EFFECT_VARIANTS: usize = 109;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1360,6 +1361,9 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Remember {
             what: ObjectSelector::chosen(CardPredicate::creature()),
         },
+        Effect::RecordSourceChoice {
+            what: ObjectSelector::Selected,
+        },
         Effect::OpponentsCastOnlyFromHand,
         Effect::ExileLinked {
             chooser: LinkedChooser::TargetPlayer,
@@ -1562,6 +1566,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Expend(_) => "TriggerCondition::Expend",
         TriggerCondition::YouCycleThis => "TriggerCondition::YouCycleThis",
         TriggerCondition::YouCastThis => "TriggerCondition::YouCastThis",
+        TriggerCondition::ChosenPlayerLoses => "TriggerCondition::ChosenPlayerLoses",
         TriggerCondition::NoCounters { .. } => "TriggerCondition::NoCounters",
         TriggerCondition::State(_) => "TriggerCondition::State",
         TriggerCondition::SpellTargetsOnlyThis { .. } => "TriggerCondition::SpellTargetsOnlyThis",
@@ -1845,6 +1850,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::Chapter { chapter: 2 },
         TriggerCondition::YouCastThis,
+        TriggerCondition::ChosenPlayerLoses,
         TriggerCondition::Expend(4),
         TriggerCondition::NoCounters {
             kind: CounterKind::Ice,
@@ -4370,6 +4376,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         combat_damage_to_players => [column(Permanent, permanent::COMBAT_DAMAGE_TO_ME), column(Permanent, permanent::COMBAT_DAMAGE_TO_OPPONENT)],
         damaged_permanents => [Rows("Damage source and recipient relation")],
         crewed_vehicles => [Rows("Crewer and crewed Vehicle relation")],
+        chosen_permanents => [Rows("Chooser and chosen permanent relation")],
         ability_resolutions => [Fact(FactKind::AbilityResolution)],
         used_abilities => [Fact(FactKind::UsedAbility)],
         effects => [Rows("shared-effect rows, ContinuousEffectData below")],

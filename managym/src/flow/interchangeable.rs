@@ -54,7 +54,7 @@ use crate::{
             AttachmentTarget, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
             Target,
         },
-        permanent::{Permanent, SpellEntry},
+        permanent::{EntryChoice, Permanent, SpellEntry},
         player::Player,
         stack_object::{
             ActivatedAbilityOnStack, SpellOnStack, StackObject, TriggeredAbilityOnStack,
@@ -317,13 +317,13 @@ impl<'a> ReferenceCensus<'a> {
             resolution_owed: _,
         } = priority;
 
-        // Battlefield permanents: only `attached_to` names another battlefield
-        // permanent. A settled permanent's `spell_entry.payment` is vouched as
+        // Battlefield permanents: `attached_to` and chosen objects name other
+        // battlefield permanents. A settled permanent's `spell_entry.payment` is vouched as
         // history.
         if self.has_perm_watch {
             for permanent in permanents.iter().flatten() {
                 let Permanent {
-                    chosen: _,
+                    chosen,
                     transforms: _,
                     manifested: _,
                     id: _,
@@ -347,6 +347,11 @@ impl<'a> ReferenceCensus<'a> {
                     loyalty_activated_this_turn: _,
                 } = permanent;
                 self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
+                if let Some(EntryChoice::Objects(objects)) = chosen.as_deref() {
+                    for &object in objects {
+                        self.mark_object(object);
+                    }
+                }
             }
             if self.all_named() {
                 return;

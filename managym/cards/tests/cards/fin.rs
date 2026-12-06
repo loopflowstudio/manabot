@@ -10,7 +10,8 @@ use crate::support::{
     },
     play::{
         activate, attack_with, attack_with_group, cast, cast_card, choose, choose_mode, command,
-        offers_ability, resolve_everything, resolve_top, settle, spend_colorless, target_opponent,
+        move_and_settle, offers_ability, resolve_everything, resolve_top, settle, spend_colorless,
+        target_opponent,
     },
 };
 use managym::flow::zones::TransformCause;
@@ -5098,4 +5099,151 @@ fn sephiroth_one_winged_angel_draws_for_each_sacrifice() {
     }
     assert_eq!(hand(&s, 0).len(), held + 2);
     assert_eq!(s.life(1), 18);
+}
+
+/// Cast Zenos and stop at the choice its entry ability asks.
+fn zenos_enters(s: &mut Scenario) -> PermanentId {
+    let card = cast(s, "Zenos yae Galvus");
+    spend_colorless(s);
+    resolve_top(s);
+    let zenos = permanent_of(s, now(s, card)).expect("Zenos entered");
+    resolve_top(s);
+    zenos
+}
+
+fn choose_creature(s: &mut Scenario, creature: PermanentId) {
+    let object = card_of(s, creature);
+    command(
+        s,
+        |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
+    );
+    settle(s);
+}
+
+fn chosen_permanents(s: &Scenario, source: PermanentId) -> Vec<i32> {
+    let seen = Observation::for_player(s.game(), PlayerId(1));
+    let id = permanent(s, source).id.0 as i32;
+    let row = seen
+        .opponent_permanents
+        .iter()
+        .find(|p| p.id == id)
+        .unwrap();
+    assert!(!matches!(
+        row.chosen,
+        Some(managym::state::permanent::EntryChoice::Objects(_))
+    ));
+    row.chosen_permanents.clone()
+}
+
+/// The choice is not a target, so a hexproof creature can be chosen; only it
+/// and Zenos keep their size, and its departure turns Zenos into Shinryu.
+#[test]
+fn zenos_spares_the_chosen_creature_and_transforms_when_it_leaves() {
+    let mut s = five_color_setup(&[
+        "Zenos yae Galvus",
+        "Gray Ogre",
+        "Hill Giant",
+        "The Terror of Serpent's Pass",
+        "Unsummon",
+    ]);
+    let serpent = s.force_permanent_on_battlefield(1, "The Terror of Serpent's Pass");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let (theirs_card, mine_card) = (card_of(&s, theirs), card_of(&s, mine));
+    let printed = s.game().characteristics(serpent).pt();
+
+    let zenos = zenos_enters(&mut s);
+    choose_creature(&mut s, serpent);
+    assert_eq!(s.game().characteristics(serpent).pt(), printed);
+    assert_eq!(s.game().characteristics(zenos).pt(), (4, 4));
+    assert_eq!(s.game().characteristics(giant).pt(), (1, 1));
+    assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Graveyard));
+    let public = permanent(&s, serpent).id.0 as i32;
+    assert_eq!(chosen_permanents(&s, zenos), vec![public]);
+    {
+        use managym::agent::observation_layout::relation;
+        let seen = Observation::for_player(s.game(), PlayerId(1));
+        let encoded = InputRows::read(&seen, &ObservationEncoderConfig::default()).unwrap();
+        let rows = encoded
+            .rows("relations")
+            .into_iter()
+            .filter(|row| row[relation::KIND] == 13.)
+            .count();
+        assert_eq!(rows, 1, "the opponent sees the chosen creature");
+    }
+
+    // Another creature leaving is not "the chosen creature".
+    move_and_settle_permanent(&mut s, giant);
+    assert_eq!(s.game().state[card_of(&s, zenos)].name, "Zenos yae Galvus");
+
+    move_and_settle_permanent(&mut s, serpent);
+    assert_eq!(
+        s.game().state[card_of(&s, zenos)].name,
+        "Shinryu, Transcendent Rival"
+    );
+    assert_eq!(
+        permanent(&s, zenos).chosen.as_deref(),
+        Some(&managym::state::permanent::EntryChoice::Opponent(PlayerId(
+            1
+        )))
+    );
+    assert!(chosen_permanents(&s, zenos).is_empty());
+}
+
+fn move_and_settle_permanent(s: &mut Scenario, id: PermanentId) {
+    let card = card_of(s, id);
+    move_and_settle(s, card, ZoneType::Hand);
+}
+
+/// With nothing to choose, every other creature still shrinks and no later
+/// departure transforms Zenos.
+#[test]
+fn zenos_without_an_opposing_creature_chooses_nothing() {
+    let mut s = five_color_setup(&["Zenos yae Galvus", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let zenos = zenos_enters(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(giant).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(zenos).pt(), (4, 4));
+    assert!(permanent(&s, zenos).chosen.is_none());
+    move_and_settle_permanent(&mut s, giant);
+    assert_eq!(s.game().state[card_of(&s, zenos)].name, "Zenos yae Galvus");
+}
+
+/// A Zenos without abilities has no linked trigger (CR 607.2), and a
+/// Sephiroth without them gets no emblem as it transforms.
+#[test]
+fn zenos_and_sephiroth_without_abilities_do_nothing_as_they_would_turn() {
+    let mut s = five_color_setup(&[
+        "Zenos yae Galvus",
+        "Hill Giant",
+        "Craw Wurm",
+        "Eaten by Piranhas",
+        "Sephiroth, Fabled SOLDIER",
+    ]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let zenos = zenos_enters(&mut s);
+    choose_creature(&mut s, wurm);
+    piranhas(&mut s, zenos);
+    move_and_settle_permanent(&mut s, wurm);
+    assert_eq!(permanent(&s, zenos).transforms, 0);
+
+    let sephiroth = s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    piranhas(&mut s, sephiroth);
+    s.game_mut()
+        .transform_permanent(sephiroth, TransformCause::Instruction);
+    assert_eq!(permanent(&s, sephiroth).transforms, 1);
+    assert_eq!(emblem_count(&s), 0);
+}
+
+fn piranhas(s: &mut Scenario, creature: PermanentId) {
+    s.set_player_mana_pool(0, "UU");
+    cast(s, "Eaten by Piranhas");
+    assert!(s.choose_target(Target::Permanent(creature)));
+    spend_colorless(s);
+    resolve_top(s);
+    settle(s);
 }

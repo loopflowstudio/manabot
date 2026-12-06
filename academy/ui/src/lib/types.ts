@@ -194,6 +194,8 @@ export interface PermanentState {
   damaged_permanents?: number[];
   /** The Vehicles it crewed this turn. */
   crewed_vehicles?: number[];
+  /** The permanents it chose, for its linked abilities. */
+  chosen_permanents?: number[];
   ability_resolutions?: [number, number][];
   /** It was dealt damage this turn. */
   dealt_damage_this_turn?: boolean;

@@ -256,6 +256,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::Expend(amount) => format!("Whenever you expend {amount}"),
         TriggerCondition::YouCastThis => "When you cast this spell".into(),
         TriggerCondition::YouCycleThis => "When you cycle this card".into(),
+        TriggerCondition::ChosenPlayerLoses => "When the chosen player loses the game".into(),
         TriggerCondition::NoCounters { kind } => {
             format!("When this has no {} counters on it", counter_description(*kind))
         }
@@ -658,6 +659,7 @@ fn subject_phrase(
             predicate_description(predicate, objects)
         ),
         TriggerSubject::Attached => attached.into(),
+        TriggerSubject::ChosenBySource => "the chosen creature".into(),
         TriggerSubject::Matching {
             whose,
             predicate,
@@ -2716,6 +2718,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
         }
         Remember { what } => format!("Choose {}", selector_description(triggering, what)),
+        RecordSourceChoice { what } => format!(
+            "Record {} as the chosen creature",
+            selector_description(triggering, what)
+        ),
         MayLookAtWhileExiled { what, condition } => format!(
             "You may look at {} for as long as it remains exiled{}",
             selector_description(triggering, what),

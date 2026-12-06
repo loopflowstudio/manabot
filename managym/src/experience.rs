@@ -591,6 +591,9 @@ pub struct LegacyPermanentView {
     pub damaged_permanents: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub crewed_vehicles: Vec<u32>,
+    /// The permanents this one chose, for its linked abilities.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chosen_permanents: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ability_resolutions: Vec<(u32, u32)>,
     /// It was dealt damage this turn.

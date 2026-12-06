@@ -440,6 +440,10 @@ pub enum TriggerCondition {
     /// "When you cast this spell" (CR 603.2): functions while the source is
     /// a spell on the stack, and its caster controls the trigger.
     YouCastThis,
+    /// "When the chosen player loses the game". In a two-seat game their
+    /// loss ends the game before this could be put on the stack (CR 104.2a,
+    /// 800.4a), so no event matches it.
+    ChosenPlayerLoses,
     /// "When you cycle this card" (CR 702.29c).
     YouCycleThis,
     /// Spend the threshold mana on spells during one turn.
@@ -1446,6 +1450,9 @@ pub enum TriggerSubject {
     /// source tapped to pay a crew cost this turn (CR 702.122a, d). A new
     /// appearance of either has no crew history (CR 400.7).
     CrewedByThis { predicate: Box<CardPredicate> },
+    /// "the chosen creature": a permanent this source's linked choosing
+    /// ability recorded on it (CR 607.2).
+    ChosenBySource,
     /// "a/another [predicate]" with the specified owner and controller.
     /// `another` excludes the source itself (CR 109.4).
     Matching {
@@ -3091,6 +3098,11 @@ pub enum Effect {
     Remember {
         what: ObjectSelector,
     },
+    /// Record the live objects `what` names as the source permanent's choice,
+    /// for its linked abilities (CR 607.2). A departed source records nothing.
+    RecordSourceChoice {
+        what: ObjectSelector,
+    },
     /// A player exiles a matching card; its controller may cast it as linked.
     ExileLinked {
         chooser: LinkedChooser,
@@ -4455,6 +4467,7 @@ impl Effect {
             | Effect::Discard { what: selector, .. }
             | Effect::Reveal { what: selector }
             | Effect::Remember { what: selector }
+            | Effect::RecordSourceChoice { what: selector }
             | Effect::MayLookAtWhileExiled { what: selector, .. }
             | Effect::RemoveCounters { from: selector, .. }
             | Effect::RemoveAllCounters { from: selector, .. } => f(selector),
@@ -4675,6 +4688,7 @@ impl Effect {
             | Effect::OpponentsCastOnlyFromHand
             | Effect::GrantPlay { .. }
             | Effect::Remember { .. }
+            | Effect::RecordSourceChoice { .. }
             | Effect::MayLookAtWhileExiled { .. }
             | Effect::MayCast(_)
             | Effect::CumulativeUpkeep { .. }
@@ -5715,6 +5729,7 @@ impl TriggerCondition {
             | Self::NoCounters { .. }
             | Self::State(_)
             | Self::YouCastThis
+            | Self::ChosenPlayerLoses
             | Self::YouCycleThis
             | Self::Expend(_)
             | Self::SpellTargetsOnlyThis { .. }

@@ -110,7 +110,8 @@ impl Projection<'_> {
                 return Ok(());
             }
             EntryChoice::Parity(parity) => (EntryChoiceKind::Parity, program(parity)?),
-            EntryChoice::Number(_) => return Ok(()),
+            // Neither is ever the answer to an entry question.
+            EntryChoice::Number(_) | EntryChoice::Objects(_) => return Ok(()),
         };
         let mut terms = program(&kind)?;
         terms.extend(value);

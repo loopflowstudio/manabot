@@ -31,6 +31,7 @@ use crate::{
             TransformingFaces,
         },
         permanent::CounterKind,
+        permanent::EntryChoice,
         permanent::{Permanent, SpellEntry},
         predicate::CardPredicate,
         stack_object::{CopiableSpell, SpellLki, SpellOnStack, StackObject},
@@ -1608,7 +1609,51 @@ impl Game {
                 TransformAction::CreateEmblem { emblem } => {
                     self.create_emblem(&emblem, controller);
                 }
+                TransformAction::ChooseOpponent => {
+                    let opponent = EntryChoice::Opponent(self.next_player(controller));
+                    if let Some(permanent) = self.state.permanents[id].as_mut() {
+                        permanent.chosen = Some(Arc::new(opponent));
+                    }
+                }
             }
+        }
+    }
+
+    /// Add `objects` to the creatures `id` chose. A permanent already holding
+    /// another kind of answer keeps it.
+    pub(crate) fn record_chosen_objects(&mut self, id: PermanentId, objects: Vec<ObjectId>) {
+        let Some(permanent) = self.state.permanents[id].as_ref() else {
+            return;
+        };
+        let mut chosen = match permanent.chosen.as_deref() {
+            None => Vec::new(),
+            Some(EntryChoice::Objects(chosen)) => chosen.clone(),
+            Some(_) => return,
+        };
+        let before = chosen.len();
+        for object in objects {
+            if !chosen.contains(&object) {
+                chosen.push(object);
+            }
+        }
+        if chosen.len() > before {
+            if let Some(permanent) = self.state.permanents[id].as_mut() {
+                permanent.chosen = Some(Arc::new(EntryChoice::Objects(chosen)));
+            }
+        }
+    }
+
+    /// The appearances the permanent `source` recorded as its chosen
+    /// creatures, while it remains on the battlefield.
+    pub(crate) fn chosen_objects(&self, source: ObjectId) -> &[ObjectId] {
+        match self
+            .state
+            .permanent_of(source)
+            .and_then(|id| self.state.permanents[id].as_ref())
+            .and_then(|permanent| permanent.chosen.as_deref())
+        {
+            Some(EntryChoice::Objects(chosen)) => chosen,
+            _ => &[],
         }
     }
 

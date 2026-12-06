@@ -341,7 +341,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CardName("Mountain".into()),
         Opponent(player),
         Number(1),
-        Parity(Parity::Odd),
+        Parity(Parity::Odd);
+        // Chosen objects are permanent relations, never an answer value.
+        omit Objects
+    );
+    witnesses!(out, TransformAction;
+        CreateEmblem { emblem: "emblem.sephiroth".into() },
+        ChooseOpponent,
     );
     witnesses!(out, EntryChoiceKind;
         Color,

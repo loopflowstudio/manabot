@@ -278,6 +278,14 @@ pub enum EntryChoice {
     Number(u32),
     /// "Choose odd or even" (CR 107.1b: zero is even).
     Parity(Parity),
+    /// "Choose a creature ...": the exact appearances a later linked ability
+    /// means by "the chosen creature" (CR 607.2). More than one only when the
+    /// choosing ability happened more than once (CR 607.3). Observations
+    /// carry these as permanent relations, never as this answer.
+    #[serde(skip_deserializing)]
+    Objects(
+        #[serde(serialize_with = "crate::game_object::exact")] Vec<crate::game_object::ObjectId>,
+    ),
 }
 
 /// Whether a number is odd or even (CR 107.1b).

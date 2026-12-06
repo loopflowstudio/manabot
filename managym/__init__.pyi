@@ -1362,6 +1362,7 @@ class Permanent:
     combat_damage_to_players: list[int]
     damaged_permanents: list[int]
     crewed_vehicles: list[int]
+    chosen_permanents: list[int]
     ability_resolutions: list[tuple[int, int]]
     used_abilities: list[int]
     entered_this_turn: bool

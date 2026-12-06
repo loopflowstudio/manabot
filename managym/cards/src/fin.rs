@@ -27,6 +27,7 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         sephiroth_fabled_soldier(),
+        zenos_yae_galvus(),
         the_fire_crystal(),
         relms_sketching(),
         cecil(),
@@ -3466,6 +3467,93 @@ fn sephiroth_fabled_soldier() -> CardDefinition {
                 ],
                 vec![],
             )])],
+            text_box: back_text.into(),
+            ..creature
+        })),
+    }
+}
+
+fn zenos_yae_galvus() -> CardDefinition {
+    let text_box = "My First Friend \u{2014} When Zenos yae Galvus enters, choose a creature an opponent controls. Until end of turn, creatures other than Zenos yae Galvus and the chosen creature get -2/-2.\nWhen the chosen creature leaves the battlefield, transform Zenos yae Galvus.";
+    let back_text = "Flying\nAs this creature transforms into Shinryu, choose an opponent.\nBurning Chains \u{2014} When the chosen player loses the game, you win the game.";
+    // Zenos and the chosen creature are remembered; everything else shrinks.
+    let shrink = || {
+        Effect::until_end_of_turn(
+            ObjectSelector::Each {
+                of: Scope::BATTLEFIELD,
+                predicate: CardPredicate::creature(),
+                except: Some(Except::Remembered),
+                max_mana_value: None,
+                exact_mana_value: None,
+            },
+            Modification::pump(-2, -2),
+        )
+    };
+    let creature = PrintedCharacteristics {
+        supertypes: vec!["Legendary".into()],
+        types: CardTypes::new([CardType::Creature]),
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "fin.zenos_yae_galvus",
+        scryfall_id: "b65ffce4-bb58-418a-9bad-81533a5f2ba2",
+        printed: PrintedCharacteristics {
+            name: "Zenos yae Galvus".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}{B}")),
+            subtypes: subtypes(&["Human", "Noble", "Warrior"]),
+            power: Some(4),
+            toughness: Some(4),
+            abilities: vec![
+                Ability::enters(vec![
+                    Effect::Remember {
+                        what: ObjectSelector::This,
+                    },
+                    Effect::select_cards(
+                        ObjectSelector::each(
+                            Scope::controlled_by(Actor::Opponent),
+                            CardPredicate::creature(),
+                        ),
+                        CardPredicate::default(),
+                        1,
+                        1.into(),
+                        vec![
+                            Effect::RecordSourceChoice {
+                                what: ObjectSelector::Selected,
+                            },
+                            Effect::Remember {
+                                what: ObjectSelector::Selected,
+                            },
+                            shrink(),
+                        ],
+                        vec![shrink()],
+                    ),
+                ]),
+                Ability::Triggered {
+                    condition: TriggerCondition::LeavesTheBattlefield {
+                        subject: TriggerSubject::ChosenBySource,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::TransformSource].into(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..creature.clone()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Shinryu, Transcendent Rival".into(),
+            subtypes: subtypes(&["Dragon"]),
+            power: Some(8),
+            toughness: Some(8),
+            color_override: Some(Colors::from_iter([Color::Black])),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            replacement_effects: vec![ReplacementEffect::AsTransforms(
+                TransformAction::ChooseOpponent,
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::ChosenPlayerLoses,
+                intervening_if: None,
+                program: vec![Effect::WinGame].into(),
+            }],
             text_box: back_text.into(),
             ..creature
         })),

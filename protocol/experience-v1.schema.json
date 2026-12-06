@@ -1500,6 +1500,15 @@
             "null"
           ]
         },
+        "chosen_permanents": {
+          "description": "The permanents this one chose, for its linked abilities.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
         "combat_damage_to_players": {
           "type": "array",
           "items": {
