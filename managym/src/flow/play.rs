@@ -1216,15 +1216,16 @@ impl Game {
             .filter(|_| cast.kicked)
             .map(i64::from);
         if let Some(power) = teamwork {
-            if !self.any_teamwork_board(player, power, &[], &mut |_| true) {
+            if !self.any_teamwork_taps(player, power, &[], &mut |_| true) {
                 return None;
             }
         }
         let payable = |announced| {
             let priced = self.price_spell_cost(player, object, cast, targets, announced);
             let paid = match teamwork {
-                Some(power) => self.any_teamwork_board(player, power, &[], &mut |board| {
-                    board.can_pay_priced_spell(player, object, cast, &priced, life, extra)
+                Some(power) => self.any_teamwork_taps(player, power, &[], &mut |taps| {
+                    self.with_teamwork_tapped(taps)
+                        .can_pay_priced_spell(player, object, cast, &priced, life, extra)
                 }),
                 None => self.can_pay_priced_spell(player, object, cast, &priced, life, extra),
             };
@@ -1238,26 +1239,29 @@ impl Game {
         }
     }
 
-    /// Whether `test` holds on some board a teamwork payment of `owed` power
-    /// can leave, with `tapped` already tapped. Creatures without mana
-    /// abilities are tapped for free; the creatures that make mana are tapped
-    /// in the fewest of each kind that cover the rest, since which stay
-    /// untapped decides what the spell can still pay. Identical creatures
-    /// are interchangeable, so a board is cloned only per distinct tap count.
-    pub(crate) fn any_teamwork_board(
+    pub(super) fn with_teamwork_tapped(&self, taps: &[PermanentId]) -> Game {
+        let mut board = self.clone();
+        for &id in taps {
+            board.state.tap(id);
+        }
+        board
+    }
+
+    /// Visit completing tap sets. Use free power first, then try the fewest
+    /// creatures of each mana profile that can cover the remaining power.
+    pub(super) fn any_teamwork_taps(
         &self,
         player: PlayerId,
         owed: i64,
         tapped: &[PermanentId],
-        test: &mut dyn FnMut(&Game) -> bool,
+        test: &mut dyn FnMut(&[PermanentId]) -> bool,
     ) -> bool {
+        if owed <= 0 {
+            return test(tapped);
+        }
         let mut taps = tapped.to_vec();
         let mut owed = owed;
-        let creatures = self
-            .untapped_creature_powers(player, None)
-            .filter(|(id, power)| *power > 0 && !tapped.contains(id))
-            .collect();
-        let (kinds, mut plain) = self.split_teamwork_taps(player, creatures);
+        let (kinds, mut plain) = self.split_teamwork_taps(player, tapped);
         plain.sort_by_key(|(_, power)| std::cmp::Reverse(*power));
         for (id, power) in plain {
             if owed <= 0 {
@@ -1266,23 +1270,18 @@ impl Game {
             taps.push(id);
             owed -= power;
         }
-        self.search_mana_taps(&kinds, 0, owed, &mut taps, test)
+        Self::search_mana_taps(&kinds, 0, owed, &mut taps, test)
     }
 
     fn search_mana_taps(
-        &self,
         kinds: &[(i64, Vec<PermanentId>)],
         next: usize,
         owed: i64,
         taps: &mut Vec<PermanentId>,
-        test: &mut dyn FnMut(&Game) -> bool,
+        test: &mut dyn FnMut(&[PermanentId]) -> bool,
     ) -> bool {
         if owed <= 0 {
-            let mut board = self.clone();
-            for id in taps.iter() {
-                board.state.tap(*id);
-            }
-            return test(&board);
+            return test(taps);
         }
         let Some((power, ids)) = kinds.get(next) else {
             return false;
@@ -1294,7 +1293,7 @@ impl Game {
                 taps.push(ids[count - 1]);
             }
             let left = owed - *power * count as i64;
-            if self.search_mana_taps(kinds, next + 1, left, taps, test) {
+            if Self::search_mana_taps(kinds, next + 1, left, taps, test) {
                 found = true;
                 break;
             }

@@ -596,29 +596,39 @@ fn go_nuts_at_tap_choice(s: &mut Table, mine: PermanentId) {
     }
 }
 
-/// Tapped creatures stay untapped on the board until the selection ends, so
-/// the offer must account for creatures already chosen.
+/// Different creatures with the same power and mana production keep their
+/// own Commands. Whichever pays teamwork, the other must supply the green.
 #[test]
-fn teamwork_does_not_offer_the_last_mana_creature_after_selected_ones() {
-    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+fn teamwork_preserves_distinct_mana_creatures_and_reserves_the_last_green() {
+    use crate::support::{
+        game::clear_summoning_sickness, inspect::offered_cards, play::selection_command,
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Go Nuts!",
+        "Llanowar Elves",
+        "Druid of the Cowl",
+        "Runeclaw Bear",
+    ]);
     let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
-    let mut elves = Vec::new();
-    for _ in 0..2 {
-        let e = s.force_permanent_on_battlefield(0, "Llanowar Elves");
-        crate::support::game::clear_summoning_sickness(&mut s, e);
-        elves.push(e);
-    }
+    let [elf, druid] = ["Llanowar Elves", "Druid of the Cowl"].map(|name| {
+        let id = s.force_permanent_on_battlefield(0, name);
+        clear_summoning_sickness(&mut s, id);
+        card_of(&s, id)
+    });
     go_nuts_at_tap_choice(&mut s, bear);
-    let (first, second) = (card_of(&s, elves[0]), card_of(&s, elves[1]));
-    choose(
-        &mut s,
-        |a| matches!(a, Action::SelectCard { object: o, .. } if *o == first),
-    );
-    assert!(
-        !offers_tap(&s, second),
-        "tapping both Elves leaves no {{G}} for the spell"
-    );
-    assert!(offers_tap(&s, card_of(&s, bear)));
+    let bear = card_of(&s, bear);
+    assert_eq!(offered_cards(&s), [bear, elf, druid]);
+    for contributor in [elf, druid] {
+        let command = selection_command(&s, contributor);
+        s.clone().assert_exact_restore(|branch| {
+            branch
+                .game_mut()
+                .execute_semantic_command(&command)
+                .unwrap();
+            assert_eq!(offered_cards(branch), [bear]);
+        });
+    }
 }
 
 #[test]
@@ -662,6 +672,33 @@ fn teamwork_keeps_folded_elves_selectable_and_reserves_the_last_green_source() {
             .collect::<Vec<_>>(),
         [ready[0], ready[1], sick],
     );
+}
+
+/// If tapping a contributor changes which mana the remaining land makes,
+/// teamwork must price the mana on that board.
+#[test]
+fn teamwork_checks_the_land_type_after_tapping_the_creature() {
+    use managym::state::{
+        ability::Condition,
+        card::{CardType, StaticAbility, StaticLandType},
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Hill Giant", "Runeclaw Bear", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Forest");
+    let ordinary = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let source = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let source = card_of(&s, source);
+    s.game_mut().state[source]
+        .statics
+        .push(StaticAbility::SetsLandType(StaticLandType {
+            predicate: CardPredicate::card_type(CardType::Land),
+            subtype: "Mountain".into(),
+            condition: Condition::SourceTapped,
+        }));
+    go_nuts_at_tap_choice(&mut s, ordinary);
+    assert!(offers_tap(&s, card_of(&s, ordinary)));
+    assert!(!offers_tap(&s, source));
 }
 
 /// A 1/1 mana creature cannot be chosen when the power it leaves behind is

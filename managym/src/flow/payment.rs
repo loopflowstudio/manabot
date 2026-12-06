@@ -1752,7 +1752,7 @@ impl Game {
         {
             if power <= 0
                 && self
-                    .crew_candidates(player, &payment, power, selected)
+                    .crew_candidates(player, &payment, power, selected, None)
                     .is_empty()
             {
                 self.finish_tap_power(&mut payment);
@@ -1930,10 +1930,12 @@ impl Game {
                 toward,
                 mut selected,
             } => {
-                let (_, contribution) = self
-                    .crew_candidates(player, &payment, power, &selected)
-                    .into_iter()
-                    .find(|(id, _)| Some(*id) == permanent)
+                let contribution = permanent
+                    .and_then(|id| {
+                        self.crew_candidates(player, &payment, power, &selected, Some(id))
+                            .pop()
+                            .map(|(_, power)| power)
+                    })
                     .ok_or_else(|| AgentError("creature cannot pay this tap cost".into()))?;
                 selected.push(object);
                 payment.owed[0] = CostComponent::TapPower {
@@ -2567,14 +2569,15 @@ impl Game {
         self.event_batch(EventBinding::None, sacrifices.chain(source_costs))
     }
 
-    /// Untapped creatures whose inclusion still leaves a payable crew or
-    /// saddle cost. Only positive power helps complete the remaining cost.
+    /// Legal physical taps for crew, saddle or teamwork, in battlefield order.
+    /// Execution checks only the selected creature's completion.
     pub(crate) fn crew_candidates(
         &self,
         player: PlayerId,
         payment: &Payment,
         owed: i64,
         selected: &[ObjectId],
+        only: Option<PermanentId>,
     ) -> Vec<(PermanentId, i64)> {
         // A permanent's ability cannot tap its own source; a spell's
         // teamwork (CR 702.194a) has none.
@@ -2585,52 +2588,23 @@ impl Game {
             } => Some(source),
             _ => None,
         };
+        let teamwork = source.is_none() && payment.owes_mana();
+        let mut available = 0;
         let mut candidates: Vec<_> = self
             .untapped_creature_powers(player, source)
-            .filter(|(id, _)| {
-                !selected.contains(&self.state.permanents[*id].as_ref().unwrap().object)
-            })
+            .filter(|(id, _)| !selected.contains(&self.live_permanent(*id).object))
+            .inspect(|(_, power)| available += (*power).max(0))
+            .filter(|(id, _)| only.is_none_or(|chosen| chosen == *id))
             .collect();
-        let available: i64 = candidates.iter().map(|(_, power)| (*power).max(0)).sum();
         candidates.retain(|(_, power)| available + (*power).min(0) >= owed);
-        // A spell's teamwork taps creatures before its mana is paid, so a
-        // candidate stays only while the remaining power and the mana can both
-        // still be covered by the creatures left untapped.
-        if source.is_none() && payment.owes_mana() {
-            let mana = payment.mana().0;
-            let mut tapped: Vec<_> = selected
-                .iter()
-                .filter_map(|object| self.state.permanent_of(*object))
-                .collect();
-            let mut can_finish = |&(id, power): &(PermanentId, i64)| {
-                tapped.push(id);
-                let payable =
-                    self.any_teamwork_board(player, owed - power, &tapped, &mut |board| {
-                        board.can_pay_mana_cost(player, mana)
-                    });
-                tapped.pop();
-                payable
-            };
-            // Swapping interchangeable creatures leaves the same power and mana
-            // available. Share the answer, keeping each physical tap in order.
-            if let Some(reps) =
-                self.interchangeable_permanent_reps(candidates.iter().map(|&(id, _)| Some(id)))
-            {
-                let mut answers = Vec::with_capacity(candidates.len());
-                candidates.retain(|candidate| {
-                    let payable = match reps[answers.len()] {
-                        Some(rep) => {
-                            debug_assert_eq!(answers[rep], can_finish(candidate));
-                            answers[rep]
-                        }
-                        None => can_finish(candidate),
-                    };
-                    answers.push(payable);
-                    payable
-                });
-            } else {
-                candidates.retain(can_finish);
-            }
+        if teamwork {
+            self.retain_payable_teamwork_taps(
+                player,
+                payment.mana().0,
+                owed,
+                selected,
+                &mut candidates,
+            );
         }
         candidates
     }
@@ -2640,8 +2614,7 @@ impl Game {
         player: PlayerId,
         source: Option<PermanentId>,
     ) -> impl Iterator<Item = (PermanentId, i64)> + '_ {
-        self.battlefield_permanents(player)
-            .into_iter()
+        self.iter_battlefield_permanents(player)
             .filter_map(move |id| {
                 let permanent = self.state.permanents[id].as_ref()?;
                 if Some(id) == source || permanent.tapped {

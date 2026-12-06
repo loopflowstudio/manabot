@@ -1465,7 +1465,7 @@ impl Game {
                 power, selected, ..
             } => {
                 let mut actions = select(permanents(
-                    self.crew_candidates(player, payment, *power, selected)
+                    self.crew_candidates(player, payment, *power, selected, None)
                         .into_iter()
                         .map(|(id, _)| id)
                         .collect(),

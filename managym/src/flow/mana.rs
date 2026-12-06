@@ -3667,20 +3667,121 @@ impl Game {
         PaymentScan { game: self }
     }
 
+    /// CR 702.194a: check the mana left by each completing teamwork tap set.
+    /// Independent mana sources can reserve these taps in the same model;
+    /// ordered or suspended payments read the board with the taps applied.
+    pub(super) fn retain_payable_teamwork_taps(
+        &self,
+        player: PlayerId,
+        cost: &ManaCost,
+        owed: i64,
+        selected: &[ObjectId],
+        candidates: &mut Vec<(PermanentId, i64)>,
+    ) {
+        if candidates.is_empty() {
+            return;
+        }
+        let _scan = self.payment_scan();
+        let model = self.payment_model(player, None);
+        let pool = self.pooled_mana(player);
+        let independent = model.coupled.is_none() && self.state.suspended_decision.is_none();
+        let mut taps: Vec<_> = selected
+            .iter()
+            .filter_map(|object| self.state.permanent_of(*object))
+            .collect();
+        let mut can_finish = |&(id, power): &(PermanentId, i64)| {
+            taps.push(id);
+            let payable = self.any_teamwork_taps(player, owed - power, &taps, &mut |taps| {
+                let on_board = || {
+                    self.with_teamwork_tapped(taps)
+                        .can_pay_mana_cost(player, cost)
+                };
+                if !independent {
+                    return on_board();
+                }
+                let mut remaining = model.clone();
+                for &tap in taps {
+                    remaining.reserve(SourceReservation::tap(tap));
+                }
+                let payable = self.automatic_payability(&remaining, &pool, player, cost).1;
+                debug_assert_eq!(
+                    payable,
+                    on_board(),
+                    "teamwork tap reservation differs from board"
+                );
+                payable
+            });
+            taps.pop();
+            payable
+        };
+        if candidates.len() == 1 {
+            candidates.retain(can_finish);
+            return;
+        }
+        // With no prior source reservations, equal power and mana profiles
+        // leave the same supply, even across different printed creatures.
+        let reps = if independent
+            && Arc::ptr_eq(&model.sources, &self.shared_payment_sources(player))
+        {
+            let mut classes = SourceClassCache::new(&model, &[], &[]);
+            let mut sources = model.sources.iter().enumerate();
+            Some(
+                candidates
+                    .iter()
+                    .enumerate()
+                    .map(|(position, &(id, power))| {
+                        let (index, _) = sources
+                            .find(|(_, source)| source.permanent == id)
+                            .expect("battlefield candidates follow payment source order");
+                        let rep =
+                            classes.get_matching(index, power, ManaSource::same_payment_profile);
+                        if rep.is_none() {
+                            classes.insert(index, power, position);
+                        }
+                        rep
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        } else {
+            self.interchangeable_permanent_reps(candidates.iter().map(|&(id, _)| Some(id)))
+        };
+        if let Some(reps) = reps {
+            let mut answers = Vec::with_capacity(candidates.len());
+            candidates.retain(|candidate| {
+                let payable = match reps[answers.len()] {
+                    Some(rep) => {
+                        debug_assert_eq!(answers[rep], can_finish(candidate));
+                        answers[rep]
+                    }
+                    None => can_finish(candidate),
+                };
+                answers.push(payable);
+                payable
+            });
+        } else {
+            candidates.retain(can_finish);
+        }
+    }
+
     /// Splits creatures a teamwork payment may tap into those whose tap makes
     /// mana (grouped by power and payment profile, so a ready and a
     /// summoning-sick copy of one card stay apart) and those that tap free.
     pub(super) fn split_teamwork_taps(
         &self,
         player: PlayerId,
-        creatures: Vec<(PermanentId, i64)>,
+        tapped: &[PermanentId],
     ) -> (Vec<(i64, Vec<PermanentId>)>, Vec<(PermanentId, i64)>) {
         let sources = self.shared_payment_sources(player);
         let mut kinds: Vec<(i64, Vec<PermanentId>)> = Vec::new();
         let mut leaders: Vec<&ManaSource> = Vec::new();
         let mut plain = Vec::new();
-        for (id, power) in creatures {
-            let source = sources.iter().find(|source| source.permanent == id);
+        let mut sources = sources.iter();
+        // Both lists follow battlefield order. Consume each source at most once.
+        for (id, power) in self
+            .untapped_creature_powers(player, None)
+            .filter(|(id, power)| *power > 0 && !tapped.contains(id))
+        {
+            let source = sources.find(|source| source.permanent == id);
             let Some(source) = source.filter(|source| {
                 source.untapped
                     && (source.fixed.is_some()
