@@ -4735,9 +4735,21 @@ impl Game {
             ObjectSelector::AttachedTo(of) => self
                 .select(of, frame)
                 .into_iter()
-                .filter_map(|host| self.state.permanent_of(host))
-                .flat_map(|host| self.attachments(host))
-                .filter_map(|id| self.permanent_object(id))
+                .flat_map(|host| match self.state.permanent_of(host) {
+                    Some(host) => self
+                        .attachments(host)
+                        .filter_map(|id| self.permanent_object(id))
+                        .collect(),
+                    // A departed host answers with what was attached to it
+                    // as it left, keeping the attachments still on the board.
+                    None => self.object_lki(host).map_or_else(Vec::new, |lki| {
+                        lki.attachments
+                            .iter()
+                            .copied()
+                            .filter(|&attachment| self.state.permanent_of(attachment).is_some())
+                            .collect()
+                    }),
+                })
                 .collect(),
             ObjectSelector::CanEquip { equipment, hosts } => {
                 let hosts = self.selected_permanents(hosts, frame);

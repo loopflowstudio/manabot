@@ -375,6 +375,7 @@ fn characteristic_values(lki: &ObjectLki) -> impl Serialize + std::fmt::Debug + 
         creature_types,
         battlefield,
         attached_to: _,
+        attachments: _,
         meld_partner: _, // Physical components have their own viewer references on arrival.
         abilities_lost,
         dealt_damage_this_turn,

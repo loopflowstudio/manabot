@@ -378,6 +378,10 @@ pub struct ObjectLki {
     pub battlefield: Arc<BattlefieldFacts>,
     #[serde(serialize_with = "exact")]
     pub attached_to: Option<AttachmentTarget>,
+    /// The permanents attached to it as it last existed, so a departed host's
+    /// "equipment that was attached to it" survives its leaving (CR 603.10a).
+    #[serde(skip_serializing_if = "Vec::is_empty", serialize_with = "exact")]
+    pub attachments: Vec<ObjectId>,
     /// Second component's slot appearance immediately before the meld separates.
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "exact")]
     pub meld_partner: Option<ObjectId>,
