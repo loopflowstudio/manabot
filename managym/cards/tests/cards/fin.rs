@@ -10170,6 +10170,44 @@ fn zack_fair_transfers_counters_and_equipment() {
     );
 }
 
+/// With two Equipment attached, Zack Fair's controller picks the one Equipment
+/// that moves; the other becomes unattached (CR 301.5c, 704.5n).
+#[test]
+fn zack_fair_moves_only_the_chosen_equipment() {
+    let mut s = five_color_setup(&["Zack Fair", "Gray Ogre", "Buster Sword", "Lion Heart"]);
+    let zack = s.force_permanent_on_battlefield(0, "Zack Fair");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let sword = s.force_permanent_on_battlefield(0, "Buster Sword");
+    let heart = s.force_permanent_on_battlefield(0, "Lion Heart");
+    let zack_object = permanent(&s, zack).object;
+    for equipment in [sword, heart] {
+        s.game_mut().state.permanents[equipment]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+            zack_object,
+        ));
+    }
+    clear_summoning_sickness(&mut s, zack);
+    activate(&mut s, zack, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    command(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    let ogre_object = permanent(&s, ogre).object;
+    let moved = [sword, heart]
+        .into_iter()
+        .filter(|&e| attached_to_object(&s, e) == Some(ogre_object))
+        .count();
+    assert_eq!(moved, 1);
+    let attached_to_zack = [sword, heart]
+        .into_iter()
+        .filter(|&e| attached_to_object(&s, e) == Some(zack_object))
+        .count();
+    assert_eq!(attached_to_zack, 0);
+}
+
 /// Bolt a target from the first player's seat and resolve it.
 fn bolt_at(s: &mut Scenario, target: Target) {
     cast(s, "Lightning Bolt");
