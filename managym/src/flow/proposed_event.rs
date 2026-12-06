@@ -824,6 +824,19 @@ pub(crate) struct PendingEvent {
     /// once this event commits as replaced (CR 603.12).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) reflexive: Option<Box<ReflexiveTrigger>>,
+    /// Link the exiled card to the replacement's source and give its
+    /// controller life as the move commits (`ExileIfWouldDie`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) exile_link: Option<ExileLinkGain>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct ExileLinkGain {
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub source: ObjectId,
+    pub controller: PlayerId,
+    pub linked: bool,
+    pub gain_life: i32,
 }
 
 /// A reflexive trigger of a replacement's `source`, controlled by the
@@ -1332,6 +1345,7 @@ impl Game {
             counter_removal: None,
             instead: None,
             reflexive: None,
+            exile_link: None,
         })
     }
 
@@ -1637,6 +1651,7 @@ impl Game {
         // as its counters come off, read before this batch's deaths.
         let mut removed_this_way: Vec<(&PreventedCounterRemoval, PlayerId, i32)> = Vec::new();
         let mut reflexive: Vec<&ReflexiveTrigger> = Vec::new();
+        let mut life_gains: Vec<(PlayerId, i32)> = Vec::new();
         let mut discards: [Vec<ObjectId>; 2] = Default::default();
         // Sacrifice is committed with this batch, after all replacement
         // choices. Match its subjects while every pre-batch permanent still
@@ -1841,6 +1856,25 @@ impl Game {
                 }) {
                     reflexive.push(trigger);
                 }
+                if let Some(link) = pending.exile_link.as_ref() {
+                    for object in result.arrivals().collect::<Vec<_>>() {
+                        if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
+                            continue;
+                        }
+                        if link.linked {
+                            let ability_set = self.linked_to_printed(link.source).set;
+                            self.state.exile_links.push(crate::flow::trigger::ExileLink {
+                                source: link.source,
+                                ability_set,
+                                exiled_object: object,
+                                returns: false,
+                            });
+                        }
+                        if link.gain_life > 0 {
+                            life_gains.push((link.controller, link.gain_life));
+                        }
+                    }
+                }
                 if let Some(player) = discarding {
                     discards[player.0].extend(result.arrivals());
                 }
@@ -1989,6 +2023,9 @@ impl Game {
                 None,
             )
             .x = removed;
+        }
+        for (player, amount) in life_gains {
+            self.change_life(player, amount);
         }
         for trigger in reflexive {
             self.enqueue_inline_trigger(
@@ -3421,11 +3458,26 @@ impl Game {
             }
             (
                 ProposedEvent::ZoneMove { to, entry, .. },
-                ReplacementEffect::ExileIfWouldDie { then, .. },
+                ReplacementEffect::ExileIfWouldDie {
+                    then,
+                    linked,
+                    gain_life,
+                    ..
+                },
             ) => {
                 *to = ZoneType::Exile;
                 *entry = entry.for_zone(*to);
                 let source = candidate.identity.source;
+                if *linked || *gain_life > 0 {
+                    if let Some(controller) = self.source_controller(source) {
+                        pending.exile_link = Some(ExileLinkGain {
+                            source,
+                            controller,
+                            linked: *linked,
+                            gain_life: *gain_life,
+                        });
+                    }
+                }
                 if let (false, Some(controller)) = (then.is_empty(), self.source_controller(source))
                 {
                     pending.reflexive = Some(Box::new(ReflexiveTrigger {

@@ -9402,6 +9402,38 @@ fn the_water_crystal_adds_four_to_opponent_mills_and_not_yours() {
     assert_eq!(library(&s, 0).len(), you_before);
 }
 
+/// The Darkness Crystal exiles opposing nontoken creatures that die, linked to
+/// it, and gains 2 life for each; its own side's creatures still die. Its
+/// activation returns a linked creature tapped with two +1/+1 counters.
+#[test]
+fn the_darkness_crystal_exiles_opposing_creatures_gains_life_and_reanimates() {
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["The Darkness Crystal", "Gray Ogre", "Day of Judgment"]);
+    let crystal = s.force_permanent_on_battlefield(0, "The Darkness Crystal");
+    clear_summoning_sickness(&mut s, crystal);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mine = card_of(&s, mine);
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let theirs = card_of(&s, theirs);
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Exile));
+    assert_eq!(s.game().state.exile_links.len(), 1);
+    s.assert_life(0, 22);
+    s.assert_life(1, 20);
+
+    s.set_player_mana_pool(0, "4BB");
+    activate(&mut s, crystal, 0);
+    settle(&mut s);
+    resolve_everything(&mut s);
+    let back = permanent_of(&s, theirs).expect("returned to the battlefield");
+    assert!(permanent(&s, back).tapped);
+    assert_eq!(counters_of(&s, back, CounterKind::PlusOnePlusOne), 2);
+}
+
 /// Starting Town enters untapped through your third turn and tapped after.
 #[test]
 fn starting_town_enters_tapped_unless_it_is_your_first_three_turns() {

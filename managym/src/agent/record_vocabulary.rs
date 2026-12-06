@@ -594,6 +594,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             controlled_by: Actor::You,
             predicate: creature(),
             then: vec![Effect::gain_life(1)],
+            linked: true,
+            gain_life: 2,
         },
         GraveyardInstead { what: GraveyardMover::This, to: Redirect::Exile },
         DiscardedInstead { by: Actor::You, to: ZoneType::Exile },

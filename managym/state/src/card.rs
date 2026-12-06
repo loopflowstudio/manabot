@@ -826,6 +826,13 @@ pub enum ReplacementEffect {
         predicate: CardPredicate,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         then: Vec<Effect>,
+        /// The exiled card is linked to this permanent (CR 607.2a).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        linked: bool,
+        /// "and you gain N life": the replacement's controller gains it as
+        /// the creature is exiled, with no stack (CR 614.6).
+        #[serde(skip_serializing_if = "crate::is_zero")]
+        gain_life: i32,
     },
     GraveyardInstead {
         what: GraveyardMover,

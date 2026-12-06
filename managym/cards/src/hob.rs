@@ -3789,6 +3789,8 @@ fn head_of_the_hunt() -> CardDefinition {
                 controlled_by: Actor::Opponent,
                 predicate: CardPredicate::creature(),
                 then: vec![Effect::create_tokens("token.wolf_2_2_g", 1)],
+                linked: false,
+                gain_life: 0,
             }],
             text_box: text_box.into(),
             ..Default::default()

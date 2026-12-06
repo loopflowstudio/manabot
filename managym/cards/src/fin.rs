@@ -119,6 +119,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         the_earth_crystal(),
         the_wind_crystal(),
         the_water_crystal(),
+        the_darkness_crystal(),
         the_wandering_minstrel(),
         starting_town(),
         summoners_grimoire(),
@@ -7204,6 +7205,70 @@ fn the_water_crystal() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: "Blue spells you cast cost {1} less to cast.\nIf an opponent would mill one or more cards, they mill that many cards plus four instead.\n{4}{U}{U}, {T}: Each opponent mills cards equal to the number of cards in your hand.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn the_darkness_crystal() -> CardDefinition {
+    CardDefinition {
+        key: "fin.the_darkness_crystal",
+        scryfall_id: "0f93b6ac-54ce-45d0-8549-19307406e6e5",
+        printed: PrintedCharacteristics {
+            name: "The Darkness Crystal".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{B}")),
+            types: CardTypes::new([CardType::Artifact]),
+            supertypes: vec!["Legendary".into()],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate {
+                    colors_any: vec![Color::Black],
+                    ..Default::default()
+                }),
+                1,
+            )
+            .into()],
+            replacement_effects: vec![ReplacementEffect::ExileIfWouldDie {
+                controlled_by: Actor::Opponent,
+                predicate: CardPredicate {
+                    card_type: Some(CardType::Creature),
+                    ..CardPredicate::nontoken()
+                },
+                then: Vec::new(),
+                linked: true,
+                gain_life: 2,
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{4}{B}{B}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::select_cards(
+                    ObjectSelector::ExiledWithSource,
+                    CardPredicate::creature(),
+                    1,
+                    EffectValue::Fixed(1),
+                    vec![Effect::Move {
+                        unrevealed: false,
+                        face_down: false,
+                        library_end: None,
+                        what: ObjectSelector::Selected,
+                        to: ZoneType::Battlefield,
+                        tapped: true,
+                        transformed: false,
+                        attacking: false,
+                        under: None,
+                        with_counter: Some(EntryCounters {
+                            kind: CounterKind::PlusOnePlusOne,
+                            count: EffectValue::Fixed(2),
+                        }),
+                        entry_modifications: Vec::new(),
+                        linked: None,
+                        attach_to: None,
+                    }],
+                    Vec::new(),
+                )],
+                ..Default::default()
+            }],
+            text_box: "Black spells you cast cost {1} less to cast.\nIf a nontoken creature an opponent controls would die, instead exile it and you gain 2 life.\n{4}{B}{B}, {T}: Put target creature card exiled with The Darkness Crystal onto the battlefield tapped under your control with two additional +1/+1 counters on it.".into(),
             ..Default::default()
         },
         ..Default::default()

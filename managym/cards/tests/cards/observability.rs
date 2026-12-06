@@ -2355,6 +2355,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "zhao_taps_nonbasic_lands_and_makes_them_mountains_once_he_conquers",
         ),
+        StaticAbility::EntersUntapped { .. } => witnessed(
+            "StaticAbility::EntersUntapped",
+            Seen::Via("the entering permanent's tapped column"),
+            "The Wandering Minstrel",
+            "fin",
+            "the_wandering_minstrel_lands_enter_untapped",
+        ),
         StaticAbility::SetsLandType(_) => witnessed(
             "StaticAbility::SetsLandType",
             Seen::Via("the land's abilities-lost column and added-subtype fact row"),
@@ -2601,6 +2608,9 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::EntersTapped {
             under: EntersUnder::AnyPlayer,
             predicate: CardPredicate::creature(),
+        },
+        StaticAbility::EntersUntapped {
+            predicate: CardPredicate::card_type(CardType::Land),
         },
         StaticAbility::SetsLandType(StaticLandType {
             predicate: CardPredicate::creature(),

@@ -2346,6 +2346,8 @@ fn garruk_veiled_butcher() -> CardDefinition {
                 controlled_by: Actor::Opponent,
                 predicate: CardPredicate::creature(),
                 then: Vec::new(),
+                linked: false,
+                gain_life: 0,
             }],
             activated_abilities: vec![
                 loyalty(
