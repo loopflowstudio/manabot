@@ -344,3 +344,35 @@ fn fake_your_own_death_returns_the_owners_card_gives_the_treasure_and_ends_with_
     assert!(s.battlefield_permanents_named(0, "Spirit Token").is_empty());
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
+
+#[test]
+fn witness_protection_strips_an_animated_vehicles_artifact_subtype() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::effect::Modification;
+
+    let mut s = five_color_setup(&["Witness Protection", "Cultivator's Caravan"]);
+    let vehicle = s.force_permanent_on_battlefield(1, "Cultivator's Caravan");
+    until_end_of_turn(&mut s, vehicle, Modification::BecomeCreature);
+    assert!(s.game().characteristics(vehicle).has_subtype("Vehicle"));
+    cast(&mut s, "Witness Protection");
+    assert!(s.choose_target(Target::Permanent(vehicle)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(vehicle).subtypes, ["Citizen"]);
+}
+
+#[test]
+fn witness_protections_battlefield_name_is_not_a_card_name() {
+    use managym::cards::content_pack::default_content_pack;
+
+    let mut s = five_color_setup(&["Witness Protection", "Wind Drake"]);
+    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+    cast(&mut s, "Witness Protection");
+    assert!(s.choose_target(Target::Permanent(drake)));
+    settle(&mut s);
+    let view = s.game().characteristics(drake);
+    assert_eq!(&*view.name, "Legitimate Businessperson");
+    let pack = default_content_pack();
+    let names = pack.name_candidates();
+    assert!(!names.iter().any(|candidate| candidate.name == view.name));
+    assert!(names.iter().any(|candidate| candidate.name == "Wind Drake"));
+}

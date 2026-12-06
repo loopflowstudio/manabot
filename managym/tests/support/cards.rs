@@ -1619,3 +1619,26 @@ pub fn check_creature_token_copy(source: &str, haste: bool) {
     assert_eq!(s.game().state.permanents[copy].is_none(), haste);
     assert!(s.game().state.permanents[donor].is_some());
 }
+
+pub fn offers_tap_for_mana(s: &mut Scenario, source: PermanentId) -> bool {
+    use managym::agent::action::Action;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::inspect::has_action(
+        s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == source),
+    )
+}
+
+/// One creature with its own lifelink and a second granted instance gains
+/// life only once (CR 702.15f).
+pub fn assert_one_lifelink_gain(s: &mut Scenario, attacker: PermanentId, damage: i32) {
+    use crate::{game::clear_summoning_sickness, play::attack_with};
+    use managym::flow::turn::StepKind;
+    clear_summoning_sickness(s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let life = [s.life(0), s.life(1)];
+    attack_with(s, attacker);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(0, life[0] + damage);
+    s.assert_life(1, life[1] - damage);
+}

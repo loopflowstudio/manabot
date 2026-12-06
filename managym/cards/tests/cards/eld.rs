@@ -482,6 +482,7 @@ fn wishclaw_talisman_counters_and_opponent_turn_only() {
     spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let found = offered_cards(&s)[0];
+    assert_eq!(permanent(&s, talisman).controller, PlayerId(0));
     select_card(&mut s, found);
     settle(&mut s);
     assert_eq!(zone_of(&s, found), Some(ZoneType::Hand));
@@ -510,6 +511,21 @@ fn wishclaw_talisman_counters_and_opponent_turn_only() {
     settle(&mut s);
     assert_eq!(counters_of(&s, talisman, CounterKind::Wish), 1);
     assert_eq!(permanent(&s, talisman).controller, PlayerId(0));
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, talisman, 0);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let last_found = offered_cards(&s)[0];
+    select_card(&mut s, last_found);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, talisman, CounterKind::Wish), 0);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "2");
+    assert!(!permanent(&s, talisman).tapped);
+    assert!(!offers_ability(&mut s, talisman, 0));
 }
 
 #[test]

@@ -670,3 +670,19 @@ fn muldrothas_spent_permission_survives_vizier_leaving() {
     move_card(&mut s, vizier, ZoneType::Graveyard);
     assert!(!castable(&mut s, bear));
 }
+
+#[test]
+fn lyra_dawnbringer_does_not_duplicate_lifelink() {
+    use crate::support::{game::until_end_of_turn, inspect::keywords};
+    use managym::state::{card::Keywords, effect::Modification};
+    let mut s = five_color_setup(&["Lyra Dawnbringer", "Serra Angel"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Serra Angel");
+    s.force_permanent_on_battlefield(0, "Lyra Dawnbringer");
+    assert!(keywords(&s, attacker).has(Keyword::Lifelink));
+    until_end_of_turn(
+        &mut s,
+        attacker,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
+    );
+    crate::support::cards::assert_one_lifelink_gain(&mut s, attacker, 5);
+}

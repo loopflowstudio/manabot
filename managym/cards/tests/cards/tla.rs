@@ -125,13 +125,22 @@ fn aangs_iceberg_exiles_until_it_leaves_and_scries_only_if_sacrificed() {
 /// back as a new, untapped object.
 #[test]
 fn aangs_iceberg_exiling_a_creature_sends_its_aura_to_the_graveyard() {
-    let mut s = five_color_unfunded_setup(&["Aang's Iceberg", "Watery Grasp", "Gray Ogre"]);
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mut s = five_color_unfunded_setup(&[
+        "Aang's Iceberg",
+        "Watery Grasp",
+        "Gray Ogre",
+        "Colossus Hammer",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    crate::support::play::equip_hammer(&mut s, hammer, ogre);
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
     let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
     s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
     let grasp = enchant(&mut s, "Watery Grasp", "U", ogre);
     let grasp_card = card_of(&s, grasp);
     let ogre_card = card_of(&s, ogre);
+    assert_eq!(permanent(&s, hammer).attached_object(), Some(ogre_card));
     let other_card = card_of(&s, other);
 
     s.set_player_mana_pool(0, "2W");
@@ -141,6 +150,8 @@ fn aangs_iceberg_exiling_a_creature_sends_its_aura_to_the_graveyard() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, grasp_card), Some(ZoneType::Graveyard));
+    assert!(s.game().state.permanents[hammer].is_some());
+    assert_eq!(permanent(&s, hammer).attached_object(), None);
     let iceberg = s.battlefield_permanents_named(0, "Aang's Iceberg")[0];
     s.set_player_mana_pool(0, "6");
     activate(&mut s, iceberg, 0);
@@ -152,7 +163,8 @@ fn aangs_iceberg_exiling_a_creature_sends_its_aura_to_the_graveyard() {
     let back = permanent_of(&s, ogre_card).expect("Ogre returns");
     assert!(!permanent(&s, back).tapped, "a new object, untapped");
     assert!(permanent_of(&s, other_card).is_some());
-    let _ = grasp;
+    assert_eq!(counters(&s, back), 0);
+    assert_ne!(card_of(&s, back), ogre_card);
 }
 
 /// A returning Aura doesn't target, but still needs a legal host.
@@ -5019,9 +5031,9 @@ fn gather_creates_per_plains_and_scry_orders_both_library_ends_privately() {
     pass_until(&mut s, ActionSpaceKind::Scry);
     assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 2);
     assert_eq!(s.action_space().actions.len(), 4);
-    for to_bottom in [false, true] {
+    for placement in [[false, false], [true, true], [false, true]] {
         let mut branch = s.clone();
-        for object in objects.iter().rev() {
+        for (object, to_bottom) in objects.iter().rev().zip(placement) {
             let other = Observation::for_player(branch.game(), PlayerId(1));
             assert!(other.opponent.known_library.is_empty());
             assert!(other
@@ -5046,13 +5058,48 @@ fn gather_creates_per_plains_and_scry_orders_both_library_ends_privately() {
             .zones
             .zone_objects(ZoneType::Library, PlayerId(0));
         let expected = [now(&branch, objects[1]), now(&branch, objects[0])];
-        if to_bottom {
-            assert_eq!([cards[0], cards[1]], expected);
-        } else {
-            assert_eq!(cards.last(), Some(&expected[0]));
-            assert_eq!(cards[cards.len() - 2], expected[1]);
+        match placement {
+            [true, true] => assert_eq!([cards[0], cards[1]], expected),
+            [false, false] => {
+                assert_eq!(cards.last(), Some(&expected[0]));
+                assert_eq!(cards[cards.len() - 2], expected[1]);
+            }
+            [false, true] => {
+                assert_eq!(cards.last(), Some(&expected[0]));
+                assert_eq!(cards[0], expected[1]);
+            }
+            _ => unreachable!(),
         }
     }
+}
+
+#[test]
+fn scry_respects_instructions_before_and_after_it() {
+    let mut gather = five_color_setup(&["Gather the White Lotus"]);
+    gather.force_permanent_on_battlefield(0, "Plains");
+    cast(&mut gather, "Gather the White Lotus");
+    spend_colorless(&mut gather);
+    pass_until(&mut gather, ActionSpaceKind::Scry);
+    assert_eq!(
+        gather.battlefield_permanents_named(0, "Ally Token").len(),
+        1
+    );
+
+    let mut kuruk = five_color_setup(&["The Legend of Kuruk"]);
+    let pinned = pin_top(&mut kuruk, &["Island", "Forest"]);
+    let saga = cast(&mut kuruk, "The Legend of Kuruk");
+    spend_colorless(&mut kuruk);
+    pass_until(&mut kuruk, ActionSpaceKind::Scry);
+    assert!(permanent_of(&kuruk, saga).is_some());
+    assert!(hand(&kuruk, 0).is_empty(), "chapter has not drawn yet");
+    for (object, bottom) in [(pinned[0], true), (pinned[1], false)] {
+        choose(&mut kuruk, |a| {
+            matches!(a, Action::ScryCard { object: card, to_bottom, .. }
+            if *card == object && *to_bottom == bottom)
+        });
+    }
+    assert_eq!(hand(&kuruk, 0), [now(&kuruk, pinned[1])]);
+    assert_eq!(library(&kuruk, 0)[0], now(&kuruk, pinned[0]));
 }
 
 #[test]

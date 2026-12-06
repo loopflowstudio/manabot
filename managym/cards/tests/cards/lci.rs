@@ -155,3 +155,18 @@ fn self_reflection_copies_your_creature_and_flashback_exiles_it() {
 fn self_reflection_copies_values_and_replays_entry() {
     crate::support::cards::check_creature_token_copy("Self-Reflection", false);
 }
+
+#[test]
+fn eaten_by_piranhas_strips_an_animated_vehicles_artifact_subtype() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::effect::Modification;
+
+    let mut s = five_color_setup(&["Eaten by Piranhas", "Cultivator's Caravan"]);
+    let vehicle = s.force_permanent_on_battlefield(1, "Cultivator's Caravan");
+    until_end_of_turn(&mut s, vehicle, Modification::BecomeCreature);
+    assert!(s.game().characteristics(vehicle).has_subtype("Vehicle"));
+    cast(&mut s, "Eaten by Piranhas");
+    assert!(s.choose_target(Target::Permanent(vehicle)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(vehicle).subtypes, ["Skeleton"]);
+}

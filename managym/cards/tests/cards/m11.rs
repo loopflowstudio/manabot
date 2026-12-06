@@ -283,3 +283,36 @@ fn ajanis_pridemate_gets_one_counter_per_life_gain_event() {
     assert_eq!(s.life(0), 23);
     assert_eq!(counters_of(&s, mate, CounterKind::PlusOnePlusOne), 2);
 }
+
+#[test]
+fn ajanis_pridemate_dies_before_its_simultaneous_lifegain_trigger_resolves() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, zone_of},
+        play::{attack_with_group, choose, pass_until},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Ajani's Pridemate", "Healer's Hawk", "Runeclaw Bear"]);
+    let mate = s.force_permanent_on_battlefield(0, "Ajani's Pridemate");
+    let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let card = card_of(&s, mate);
+    for attacker in [mate, hawk] {
+        clear_summoning_sickness(&mut s, attacker);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[mate, hawk]);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |a| {
+        matches!(a, Action::DeclareBlocker { blocker, attacker: Some(attacker), .. }
+        if *blocker == bear && *attacker == mate)
+    });
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(0, 21);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}

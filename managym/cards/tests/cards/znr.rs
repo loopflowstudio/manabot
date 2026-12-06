@@ -153,14 +153,15 @@ fn kicked_nullpriest_returns_only_creatures() {
 #[test]
 fn crawling_barrens_keeps_its_counters_and_animates_only_when_chosen() {
     use crate::support::{
-        game::five_color_setup,
+        game::response_priority_setup,
         inspect::{counters, permanent_of},
         play::{activate, choose_mode, enter_and_settle, pass_until, settle, spend_colorless},
     };
     use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
-    let mut s = five_color_setup(&["Crawling Barrens"]);
+    let mut s = response_priority_setup(&["Crawling Barrens"]);
     let object = enter_and_settle(&mut s, "Crawling Barrens");
     let barrens = permanent_of(&s, object).unwrap();
+    assert!(crate::support::cards::offers_tap_for_mana(&mut s, barrens));
     activate(&mut s, barrens, 0);
     spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::Modal);
@@ -177,6 +178,7 @@ fn crawling_barrens_keeps_its_counters_and_animates_only_when_chosen() {
     let view = s.game().characteristics(barrens);
     assert!(view.is_creature() && view.is_land() && view.has_subtype("Elemental"));
     assert_eq!(view.pt(), (4, 4));
+    assert!(!crate::support::cards::offers_tap_for_mana(&mut s, barrens));
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert_ne!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
 

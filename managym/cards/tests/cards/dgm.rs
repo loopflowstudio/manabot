@@ -762,3 +762,14 @@ fn melek_copies_an_x_spell_with_the_same_x() {
     settle(&mut s);
     assert_eq!(s.zone_size(1, ZoneType::Hand), 2);
 }
+
+#[test]
+fn unflinching_courage_does_not_duplicate_lifelink() {
+    let mut s = crate::support::game::five_color_setup(&["Unflinching Courage", "Healer's Hawk"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+    crate::support::play::cast(&mut s, "Unflinching Courage");
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(attacker)));
+    crate::support::play::spend_colorless(&mut s);
+    crate::support::play::settle(&mut s);
+    crate::support::cards::assert_one_lifelink_gain(&mut s, attacker, 3);
+}

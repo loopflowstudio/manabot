@@ -527,3 +527,32 @@ fn colossus_hammer_grows_the_creature_and_takes_its_flying_until_it_leaves() {
     assert_eq!(s.game().characteristics(drake).pt(), (2, 2));
     assert!(keywords(&s, drake).has(Keyword::Flying));
 }
+
+/// With Devout Decree's lone target gone, there is no scry (CR 608.2b).
+#[test]
+fn devout_decree_does_not_scry_when_its_target_is_gone() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, library_top, zone_of},
+        play::{cast, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Devout Decree", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let top = library_top(&s, 0);
+    let decree = cast(&mut s, "Devout Decree");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    let target = card_of(&s, ogre);
+    move_card(&mut s, target, ZoneType::Graveyard);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(library_top(&s, 0), top);
+    assert_eq!(zone_of(&s, decree), Some(ZoneType::Graveyard));
+}

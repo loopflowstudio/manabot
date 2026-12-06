@@ -431,3 +431,11 @@ fn anointed_procession_doubles_only_its_controllers_tokens() {
         );
     }
 }
+
+#[test]
+fn regal_caracal_does_not_duplicate_lifelink() {
+    let mut s = five_color_setup(&["Regal Caracal"]);
+    enter_and_settle(&mut s, "Regal Caracal");
+    let attacker = s.battlefield_permanents_named(0, "Cat Token")[0];
+    crate::support::cards::assert_one_lifelink_gain(&mut s, attacker, 2);
+}

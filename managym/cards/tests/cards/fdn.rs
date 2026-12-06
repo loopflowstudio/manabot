@@ -8653,8 +8653,15 @@ fn soulstone_sanctuary_stays_animated_and_attacks_from_the_next_turn() {
     let mut s = five_color_setup(&["Soulstone Sanctuary"]);
     let object = enter_and_settle(&mut s, "Soulstone Sanctuary");
     let sanctuary = permanent_of(&s, object).unwrap();
+    s.allow_priority_floats();
+    assert!(crate::support::cards::offers_tap_for_mana(
+        &mut s, sanctuary
+    ));
     activate(&mut s, sanctuary, 0);
     settle(&mut s);
+    assert!(!crate::support::cards::offers_tap_for_mana(
+        &mut s, sanctuary
+    ));
     let offered = |s: &Scenario| {
         s.action_space().actions.iter().any(
             |action| matches!(action, Action::DeclareAttacker { permanent, .. } if *permanent == sanctuary),
@@ -10432,4 +10439,77 @@ fn chandra_flameshaper_copies_values_and_replays_entry_with_its_exceptions() {
     s.advance_to_step(StepKind::End);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, name), [caravan]);
+}
+
+#[test]
+fn crackling_cyclops_grows_even_when_its_spell_is_countered() {
+    use crate::support::{
+        game::{force_new_card_in_hand, response_priority_setup},
+        inspect::{now, top_spell, zone_of},
+        play::{cast_card, resolve_top},
+    };
+    let mut s = response_priority_setup(&["Crackling Cyclops", "Lightning Bolt", "Counterspell"]);
+    let cyclops = s.force_permanent_on_battlefield(0, "Crackling Cyclops");
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    assert_eq!(s.game().characteristics(cyclops).power, 0);
+
+    let mut uncaught = s.clone();
+    resolve_top(&mut uncaught);
+    assert_eq!(uncaught.game().characteristics(cyclops).power, 3);
+    uncaught.assert_life(1, 20);
+
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    let target = Target::StackSpell(now(&s, bolt));
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(target));
+    }
+    assert_eq!(top_spell(&s).targets, [target]);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(cyclops).power, 3);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn homunculus_horde_reads_live_copiable_values_or_last_known_values_after_leaving() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card, response_priority_setup},
+        inspect::card_of,
+        play::{cast_card, resolve_top},
+    };
+
+    let mut s = response_priority_setup(&["Homunculus Horde", "Quick Study", "Hill Giant"]);
+    let horde = s.force_permanent_on_battlefield(0, "Homunculus Horde");
+    let source = card_of(&s, horde);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let original = s.game().state[card_of(&s, giant)].clone();
+    let draw = force_new_card_in_hand(&mut s, 0, "Quick Study");
+    cast_card(&mut s, draw);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    for (copy, leaves, expected) in [
+        (false, true, "Homunculus Horde"),
+        (true, false, "Hill Giant"),
+        (true, true, "Hill Giant"),
+    ] {
+        let mut branch = s.clone();
+        if copy {
+            branch.game_mut().state[source].become_copy_of(&original, &[]);
+        }
+        if leaves {
+            move_card(&mut branch, source, ZoneType::Graveyard);
+        }
+        settle(&mut branch);
+        assert_eq!(
+            branch.battlefield_permanents_named(0, expected).len(),
+            if copy { 2 + usize::from(!leaves) } else { 1 }
+        );
+    }
 }

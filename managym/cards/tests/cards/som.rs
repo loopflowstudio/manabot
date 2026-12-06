@@ -560,3 +560,104 @@ fn arc_trail_splits_two_and_one_damage_between_different_targets() {
     assert_eq!(s.life(1), 18);
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 1);
 }
+
+#[test]
+fn genesis_wave_counts_only_the_fixed_symbols_in_a_library_cards_x_cost() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{offered_cards, zone_of},
+        play::{pass_until, select_card, spend_colorless},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Genesis Wave", "Gray Ogre", "Altered Ego"]);
+    s.set_player_mana_pool(0, "4GGG");
+    let ego = pin_top(&mut s, &["Altered Ego", "Gray Ogre", "Forest", "Forest"])[0];
+    let wave = move_to_hand(&mut s, "Genesis Wave");
+    cast_card(&mut s, wave);
+    choose_mode(&mut s, 4);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert!(
+        offered_cards(&s).contains(&ego),
+        "library mana value is four, not four plus Wave's X"
+    );
+    select_card(&mut s, ego);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, ego),
+        Some(ZoneType::Graveyard),
+        "put onto the battlefield as a 0/0, not cast for X"
+    );
+}
+
+#[test]
+fn steel_hellkite_uses_copiable_mana_cost_not_x_or_the_price_paid() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand, response_priority_setup},
+        inspect::{permanent_of, zone_of},
+        play::{activate, attack_with, choose, pass_until},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+
+    let mut s = response_priority_setup(&[
+        "Steel Hellkite",
+        "Gnarlid Colony",
+        "Wildwood Scourge",
+        "Clone",
+    ]);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "8GGU");
+    let colony = force_new_card_in_hand(&mut s, 1, "Gnarlid Colony");
+    cast_card(&mut s, colony);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    s.set_player_mana_pool(1, "3G");
+    let hydra = force_new_card_in_hand(&mut s, 1, "Wildwood Scourge");
+    cast_card(&mut s, hydra);
+    choose_mode(&mut s, 3);
+    settle(&mut s);
+    let colony_permanent = permanent_of(&s, colony).unwrap();
+    s.set_player_mana_pool(1, "3U");
+    let clone = force_new_card_in_hand(&mut s, 1, "Clone");
+    cast_card(&mut s, clone);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(
+        s.choose_target(managym::state::game_object::Target::Permanent(
+            colony_permanent
+        ))
+    );
+    settle(&mut s);
+
+    let hit = s.force_permanent_on_battlefield(0, "Steel Hellkite");
+    clear_summoning_sickness(&mut s, hit);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, hit);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 15);
+
+    for (x, destroyed) in [
+        (1, [false, true, false]),
+        (2, [true, false, true]),
+        (4, [false, false, false]),
+    ] {
+        let mut branch = s.clone();
+        branch.set_player_mana_pool(0, "4");
+        activate(&mut branch, hit, 1);
+        choose_mode(&mut branch, x);
+        settle(&mut branch);
+        for (object, died) in [colony, hydra, clone].into_iter().zip(destroyed) {
+            assert_eq!(
+                zone_of(&branch, object),
+                Some(if died {
+                    ZoneType::Graveyard
+                } else {
+                    ZoneType::Battlefield
+                })
+            );
+        }
+    }
+}
