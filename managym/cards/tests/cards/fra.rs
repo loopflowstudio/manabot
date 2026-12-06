@@ -23,6 +23,178 @@ fn prepared_insets_cast_from_exile() {
     ]);
 }
 
+#[test]
+fn croaking_counterpart_prepares_unwind_history_without_copy_exceptions() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_unfunded_setup},
+        inspect::card_of,
+        play::{cast, settle},
+    };
+    use managym::state::{
+        card::CardType,
+        effect::Modification,
+        game_object::{ObjectKind, PlayerId, Target},
+        mana::Color,
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Diviner of Victory", "Croaking Counterpart"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let original = enter_battlefield(&mut s, "Diviner of Victory");
+    let first = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    s.set_player_mana_pool(0, "CGU");
+    cast(&mut s, "Croaking Counterpart");
+    assert!(s.choose_target(Target::Permanent(original)));
+    settle(&mut s);
+
+    let frog = s
+        .battlefield_permanents_named(0, "Diviner of Victory")
+        .into_iter()
+        .find(|&id| id != original)
+        .expect("the Diviner token");
+    assert_eq!(s.game().state[card_of(&s, frog)].kind(), ObjectKind::Token);
+    let view = s.game().characteristics(frog);
+    assert!(view.types.is_creature() && view.has_subtype("Frog"));
+    assert_eq!(view.pt(), (1, 1));
+    assert_eq!(
+        view.colors.iter().copied().collect::<Vec<_>>(),
+        [Color::Green]
+    );
+    assert!(s
+        .game()
+        .effects_on(frog)
+        .any(|effect| effect.modification == Modification::Prepared));
+
+    let copies = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0));
+    assert_eq!(copies.len(), 2);
+    let copy = copies.iter().copied().find(|&copy| copy != first).unwrap();
+    let spell = &s.game().state[copy];
+    assert_eq!(spell.kind(), ObjectKind::SpellCopy);
+    assert_eq!(spell.name, "Unwind History");
+    assert_eq!(spell.types.types, [CardType::Sorcery].into());
+    assert!(!spell.has_subtype("Frog"));
+    assert_eq!(
+        spell.colors().into_iter().collect::<Vec<_>>(),
+        [Color::Blue]
+    );
+    assert_eq!((spell.power, spell.toughness), (None, None));
+}
+
+#[test]
+fn unwind_history_with_no_legal_target_does_not_surveil_or_reprepare() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_unfunded_setup},
+        inspect::{card_of, find_owned_card_off_battlefield, top_spell, zone_of},
+        play::{bolt, cast_card, settle},
+    };
+    use managym::state::{
+        effect::Modification, game_object::Target, player::ManaPayment, zone::ZoneType,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Diviner of Victory", "Gray Ogre", "Lightning Bolt"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let diviner = enter_battlefield(&mut s, "Diviner of Victory");
+    let is_prepared = |s: &Scenario| {
+        s.game()
+            .effects_on(diviner)
+            .any(|effect| effect.modification == Modification::Prepared)
+    };
+    assert!(is_prepared(&s));
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let unwind = find_owned_card_off_battlefield(&s, 0, "Unwind History");
+    s.set_player_mana_pool(0, "CU");
+    cast_card(&mut s, unwind);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(top_spell(&s).from_prepared);
+    assert!(!is_prepared(&s));
+
+    let mut control = s.clone();
+    settle(&mut control);
+    assert_eq!(zone_of(&control, ogre_card), Some(ZoneType::Hand));
+    assert!(control.game().state.turn.history[0].surveilled);
+    assert_eq!(control.game().characteristics(diviner).pt(), (2, 2));
+
+    s.set_player_mana_pool(0, "R");
+    bolt(&mut s, ogre);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    assert!(!s.game().state.turn.history[0].surveilled);
+    assert_eq!(s.game().characteristics(diviner).pt(), (1, 1));
+    assert!(!is_prepared(&s));
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+}
+
+#[test]
+fn prepared_spells_accept_independent_alternative_costs() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_unfunded_setup},
+        inspect::{find_owned_card_off_battlefield, top_spell},
+        play::{cast_card, castable, settle},
+    };
+    use managym::{
+        flow::cast_permission::PlayGrant,
+        state::{
+            effect::Modification,
+            game_object::PlayerId,
+            mana::ManaCost,
+            permission::{PlayCost, PlayDuration, PlayTerms},
+            player::ManaPayment,
+            zone::ZoneType,
+        },
+    };
+
+    let mut root = five_color_unfunded_setup(&["Konstrari Improviser"]);
+    root.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let improviser = enter_battlefield(&mut root, "Konstrari Improviser");
+    let tether = find_owned_card_off_battlefield(&root, 0, "Soul Tether");
+    assert!(!castable(&mut root, tether));
+    for (mana, cost, spent) in [
+        ("CRR", PlayCost::Normal, 3),
+        ("U", PlayCost::Mana(ManaCost::parse("{U}")), 1),
+        ("", PlayCost::WithoutPayingManaCost, 0),
+    ] {
+        let mut s = root.clone();
+        s.set_player_mana_pool(0, mana);
+        if cost.is_alternative() {
+            s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+                tether,
+                PlayerId(0),
+                PlayDuration::WhileInZone,
+                PlayTerms {
+                    cost,
+                    ..Default::default()
+                },
+            ));
+        }
+        cast_card(&mut s, tether);
+        let spell = top_spell(&s);
+        assert_eq!(spell.spent.total(), spent);
+        assert_eq!(spell.cast_from, ZoneType::Exile);
+        assert!(spell.from_prepared);
+        assert!(!s
+            .game()
+            .effects_on(improviser)
+            .any(|effect| effect.modification == Modification::Prepared));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Heartwood Token").len(),
+            1
+        );
+        s.assert_zone_size(0, ZoneType::Exile, 0);
+    }
+}
+
 /// Heartwood Crafter's colorless mana pays Soul Tether cast from its
 /// prepared exile copy but no spell from hand. Codie copies the prepared
 /// spell; both viewers see two prepare spells, and the mana's

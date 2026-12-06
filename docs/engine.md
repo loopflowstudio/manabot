@@ -2852,11 +2852,12 @@ prepare spell, if it has one. A prepared Goblin Glasswright copying Quill-Blade
 Laureate loses Craft with Pride on phase-out and gets Twofold Intent on
 phase-in. If it phases in as Gray Ogre, it stays prepared with no copy.
 
-Casting the copy ends preparation when payment commits, even if the spell is
-later countered. Leaving the battlefield also ends preparation, and the next
-state-based check removes the exiled copy. A returning Angel creates a fresh
-copy. A Command bound to the departed Angel is stale even at the current
-decision revision.
+Casting the copy ends preparation when payment commits, even if another
+permission supplies an alternative cost or the spell is later countered.
+Leaving the battlefield also ends preparation, and the next state-based
+check removes the exiled copy. A returning Angel creates a fresh copy.
+A Command bound to the departed Angel is stale even at the current decision
+revision.
 
 Skycoach Waypoint can target any creature. When its ability resolves, an
 unprepared creature with a prepare spell becomes prepared and creates its copy.

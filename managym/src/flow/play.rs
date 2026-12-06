@@ -44,9 +44,7 @@ use crate::{
         mana::{Color, ManaCost, ManaSpending, SpellSnapshot, SpendingContext, SpendingObject},
         payment::{How, PaymentReceipt},
         permanent::CounterKind,
-        permission::{
-            LeaveStack, PlayCost, PlayFace, PlayKeyword, PlayLimit, PlayScope, PlayTerms,
-        },
+        permission::{LeaveStack, PlayCost, PlayFace, PlayLimit, PlayScope, PlayTerms},
         predicate::{CardPredicate, GraveyardArrival},
         stack_object::{ActivatedAbilityOnStack, SpellOnStack},
         zone::ZoneType,
@@ -324,7 +322,6 @@ impl Game {
             route: (route != PlayRoute::Hand).then_some(route),
             leave_stack: permission.map_or(LeaveStack::Normal, |p| p.terms.leave_stack),
             limited_route: permission.is_some_and(|p| p.limit != PlayLimit::Unlimited),
-            from_prepared: permission.is_some_and(|p| p.keyword == Some(PlayKeyword::Prepared)),
             ..Default::default()
         };
         // A surcharge is mandatory only when this is the permission that
@@ -1025,11 +1022,14 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> (ObjectId, CastChoices) {
+        let prepared_source = self.preparation_source(object);
         let cast = CastChoices {
             origin: Some(CastOrigin {
                 object,
                 zone: self.casting_zone(object),
+                prepared_source,
             }),
+            from_prepared: prepared_source.is_some(),
             ..cast
         };
         let spell = self.push_spell_to_stack(object, player, Vec::new(), Vec::new(), cast);
@@ -1965,20 +1965,12 @@ impl Game {
         if cast.spell(&self.state[object]).types.is_creature() {
             self.end_next_creature_cast_flash(player);
         }
-        let exiled = cast
-            .origin
-            .filter(|origin| origin.zone == ZoneType::Exile)
-            .map(|origin| origin.object);
-        if let Some(exiled) = exiled {
-            if cast.from_prepared {
-                if let Some(source) = cast.route.and_then(|route| match route {
-                    PlayRoute::Grant(key) => self.issued_grant(exiled, key)?.source,
-                    _ => None,
-                }) {
-                    self.unprepare(source);
-                }
+        let exiled = cast.origin.filter(|origin| origin.zone == ZoneType::Exile);
+        if let Some(origin) = exiled {
+            if let Some(source) = origin.prepared_source {
+                self.unprepare(source);
             }
-            self.end_until_source_cast_from_exile(exiled);
+            self.end_until_source_cast_from_exile(origin.object);
         }
         if self.state.effects.awaits_spell(player) {
             self.state.effects.bind_next_spell(player, object);
@@ -2000,8 +1992,11 @@ impl Game {
             object_id: object,
             targets: targets.clone(),
         });
-        if let Some(exiled) = exiled {
-            self.emit_trigger_event(GameEvent::ExiledCardPlayed { player, exiled });
+        if let Some(origin) = exiled {
+            self.emit_trigger_event(GameEvent::ExiledCardPlayed {
+                player,
+                exiled: origin.object,
+            });
         }
         self.emit_permanents_targeted(&targets, Target::StackSpell(object), player);
         self.complete_announcement(Announcement::Spell);
