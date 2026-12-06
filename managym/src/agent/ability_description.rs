@@ -3946,7 +3946,9 @@ mod tests {
                 max: TargetRequirement::ANY_NUMBER,
                 ..TargetRequirement::one(TargetSpec::creature())
             },
-            effects: vec![Effect::untap(ObjectSelector::Targets(TargetSpec::creature()))],
+            effects: vec![Effect::untap(ObjectSelector::Targets(
+                TargetSpec::creature(),
+            ))],
         }]);
         assert!(
             at_least_one.starts_with("Choose at least 1 target creature for this clause:"),
