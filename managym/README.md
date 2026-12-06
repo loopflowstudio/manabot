@@ -763,6 +763,8 @@ use half the cap.
   and search triggers can stage a spell for the player who must perform the action.
   A follow-up can aim Lightning Bolt at the opponent to trigger life loss or
   noncombat damage, or to satisfy a life-loss condition before the end step.
+  For triggers that watch another permanent enter, follow-ups can cast a
+  matching Shrine or flying creature after the source is in play.
 - **Graveyard.** The card can activate abilities, trigger from the graveyard
   (such as playing a land for graveyard landfall), or take a legal cast route
   such as Disturb or Flashback, including routes to a transformed back face.

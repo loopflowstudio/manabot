@@ -41,7 +41,7 @@ use crate::{
             StaticAbility, StaticScope,
         },
         effect::Modification,
-        game_object::{ObjectId, PlayerId, Target},
+        game_object::{ObjectId, ObjectKind, PlayerId, Target},
         mana::Color,
         permanent::CounterKind,
         permission::PlayScope,
@@ -248,9 +248,9 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
                 Need::CastChosenColor(who) if !who.is_opponent() => {
                     (Actor::You, FRIENDLY_TARGET_SPELL)
                 }
-                Need::LandEntry(predicate) if **predicate == CardPredicate::subtype("Gate") => {
-                    (Actor::You, GATE_LAND)
-                }
+                Need::PermanentEntry {
+                    prop: Some(name), ..
+                } => (Actor::You, *name),
                 Need::Planeswalker { who, use_walker } => {
                     let seat = usize::from(who.is_opponent());
                     let count = match use_walker {
@@ -726,7 +726,10 @@ enum Need {
     NonChangelingTarget,
     Cast(CastProp),
     BurnOpponent(BurnTiming),
-    LibraryEvent { who: Actor, event: LibraryEvent },
+    LibraryEvent {
+        who: Actor,
+        event: LibraryEvent,
+    },
     Raid,
     Combat,
     Train,
@@ -738,8 +741,14 @@ enum Need {
     Fodder,
     CreatureDeaths(u32),
     TappedBlockers,
-    LandEntry(Box<CardPredicate>),
-    Planeswalker { who: Actor, use_walker: WalkerUse },
+    PermanentEntry {
+        predicate: Box<CardPredicate>,
+        prop: Option<&'static str>,
+    },
+    Planeswalker {
+        who: Actor,
+        use_walker: WalkerUse,
+    },
     Exploit,
     AdvanceTurn,
     SpendLoyalty(i32),
@@ -840,6 +849,21 @@ fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Op
         }
         _ => None,
     }
+}
+
+fn entry_prop(front: CardDefId, predicate: &CardPredicate) -> Option<&'static str> {
+    let candidates: &[_] = match predicate.subtype.as_deref() {
+        Some("Gate") => &[GATE_LAND],
+        Some("Shrine") => &["Northern Air Temple", "Crescent Island Temple"],
+        _ if predicate.keyword == Some(Keyword::Flying) => &["Wind Drake"],
+        _ => return None,
+    };
+    let pack = default_content_pack();
+    candidates.iter().copied().find(|name| {
+        let id = pack.definition_id(name).expect("coverage entry prop");
+        id != front
+            && predicate.matches_printed_spell(pack.definition(id).unwrap(), ObjectKind::Card, None)
+    })
 }
 
 fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
@@ -1181,7 +1205,10 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                             whose, predicate, ..
                         },
                 } if !whose.controlled_by.is_opponent() && !whose.owned_by.is_opponent() => {
-                    needs.push(Need::LandEntry(predicate.clone()));
+                    needs.push(Need::PermanentEntry {
+                        predicate: predicate.clone(),
+                        prop: entry_prop(front, predicate),
+                    });
                 }
                 _ => {}
             }
@@ -1469,10 +1496,10 @@ fn choose(
         && choose_target
         && matches!(&game.pending_choice, Some(PendingChoice::ChooseTargets { targeting, .. })
             if game.state[targeting.object].name == BURN_SPELL);
-    let land_entry_source = if priority
+    let entry_source = if priority
         && player
         && followup.is_some()
-        && active_needs().any(|need| matches!(need, Need::LandEntry(_)))
+        && active_needs().any(|need| matches!(need, Need::PermanentEntry { .. }))
     {
         if followup == Some(ZoneType::Graveyard) {
             game.state
@@ -1486,6 +1513,15 @@ fn choose(
         }
     } else {
         None
+    };
+    let enters_for_source = |object: ObjectId, via_spell: bool| {
+        entry_source.is_some_and(|source| {
+            active_needs().any(|need| {
+                matches!(need, Need::PermanentEntry { predicate, prop }
+                    if (!via_spell || prop.is_some_and(|name| game.state[object].name == name))
+                        && game.object_matches_predicate(object, predicate, Asker::Source(source)))
+            })
+        })
     };
     let host = on_board.and_then(|(permanent, _)| {
         game.state.permanents[permanent]
@@ -1706,14 +1742,25 @@ fn choose(
             Action::ChooseMode { mode, .. } if spending_loyalty => {
                 // Choose the smallest positive X to exercise the effect
                 // without spending loyalty reserved for another ability.
-                if mode == 0 { i32::MIN } else { -(mode as i32) }
+                if mode == 0 {
+                    i32::MIN
+                } else {
+                    -(mode as i32)
+                }
             }
             Action::ChooseMode { mode, .. }
-                if choose_entry_color && Color::COLORS.get(mode) == Some(&Color::Green) => 5,
+                if choose_entry_color && Color::COLORS.get(mode) == Some(&Color::Green) =>
+            {
+                5
+            }
             Action::CastSpell { object, .. }
                 if cast_chosen_color && game.state[object].name == FRIENDLY_TARGET_SPELL =>
             {
-                if on_board.is_some() { 5 } else { -1 }
+                if on_board.is_some() {
+                    5
+                } else {
+                    -1
+                }
             }
             Action::TapForMana { permanent, .. } if player && wants_bonus_mana => {
                 let view = game.characteristics(permanent);
@@ -1734,15 +1781,30 @@ fn choose(
                 }
             }
             Action::CastSpell { object, .. }
-                if burn_opponent && game.state[object].name == BURN_SPELL => 6,
+                if burn_opponent && game.state[object].name == BURN_SPELL =>
+            {
+                6
+            }
             Action::CastSpell { object, .. }
-                if player && preferred_spell.iter().any(|(prop, wanted)| {
-                    *wanted && game.state[object].name == prop.name()
-                }) => 5,
+                if player
+                    && preferred_spell.iter().any(|(prop, wanted)| {
+                        *wanted && game.state[object].name == prop.name()
+                    }) =>
+            {
+                5
+            }
+            Action::CastSpell {
+                object,
+                profile: SpellProfile::Front,
+                ..
+            } if enters_for_source(object, true) => 5,
             Action::CastSpell { object, .. }
                 if player && SUPPORT_SPELLS.contains(&game.state[object].name.as_str()) =>
             {
-                if !wants_mana && !advance_turn && (on_board.is_some() || followup == Some(ZoneType::Graveyard)) {
+                if !wants_mana
+                    && !advance_turn
+                    && (on_board.is_some() || followup == Some(ZoneType::Graveyard))
+                {
                     3
                 } else {
                     -1
@@ -1755,21 +1817,32 @@ fn choose(
             {
                 match (combat_source, game.state[object].name.as_str()) {
                     (Some(target), FRIENDLY_TARGET_SPELL)
-                        if game.characteristics(target).types.is_creature() => 5,
+                        if game.characteristics(target).types.is_creature() =>
+                    {
+                        5
+                    }
                     (Some(_), _) => 4,
                     (None, _) => -1,
                 }
             }
             Action::CastSpell { .. }
-                if !player && (followup == Some(ZoneType::Battlefield) || wants_mana)
-                    && protect_source && !wants_opposing_cast => -1,
-            Action::CastSpell { .. }
-                if wants_opposing_cast && on_board.is_none() => -1,
-            Action::CastSpell { .. } if !player => 3,
-            Action::ActivateAbility { permanent, ability_index, .. }
-                if let Some(min) = loyalty_to_remove =>
+                if !player
+                    && (followup == Some(ZoneType::Battlefield) || wants_mana)
+                    && protect_source
+                    && !wants_opposing_cast =>
             {
-                match game.characteristics(permanent).activated_abilities[ability_index].loyalty_cost() {
+                -1
+            }
+            Action::CastSpell { .. } if wants_opposing_cast && on_board.is_none() => -1,
+            Action::CastSpell { .. } if !player => 3,
+            Action::ActivateAbility {
+                permanent,
+                ability_index,
+                ..
+            } if let Some(min) = loyalty_to_remove => {
+                match game.characteristics(permanent).activated_abilities[ability_index]
+                    .loyalty_cost()
+                {
                     Some(LoyaltyCost::Fixed(cost)) if min == 0 && cost >= 0 => 5,
                     Some(LoyaltyCost::Fixed(cost)) if -i32::from(cost) >= min => 4,
                     _ => 0,
@@ -1781,9 +1854,10 @@ fn choose(
                 };
                 let row = &game.state[object];
                 if row.name == SACRIFICE_OUTLET
-                    || (wants_fodder && pack
-                        .definition(row.definition_id)
-                        .is_some_and(|row| SUPPORT_TOKENS.contains(&row.key)))
+                    || (wants_fodder
+                        && pack
+                            .definition(row.definition_id)
+                            .is_some_and(|row| SUPPORT_TOKENS.contains(&row.key)))
                 {
                     4
                 } else {
@@ -1799,20 +1873,16 @@ fn choose(
             {
                 -1
             }
-            Action::PlayLand { object, .. }
-                if player
-                    && land_entry_source.is_some_and(|source| {
-                        active_needs().any(|need| {
-                            matches!(need, Need::LandEntry(predicate)
-                                if game.object_matches_predicate(object, predicate, Asker::Source(source)))
-                        })
-                    }) => 4,
+            Action::PlayLand { object, .. } if enters_for_source(object, false) => 4,
             Action::PlayLand { object, .. }
                 if large_board && BASIC_LANDS.contains(&game.state[object].name.as_str()) =>
             {
                 -1
             }
-            Action::ChooseTarget { target: Target::Player(PlayerId(1)), .. } if aiming_burn => 6,
+            Action::ChooseTarget {
+                target: Target::Player(PlayerId(1)),
+                ..
+            } if aiming_burn => 6,
             Action::ChooseTarget {
                 player,
                 target: Target::Permanent(permanent),
@@ -1829,7 +1899,8 @@ fn choose(
                 } else if controller == player && sacrifices_target(game, object) {
                     -2
                 } else if player == PlayerId(0)
-                    && wants_friendly_target && combat_source == Some(permanent)
+                    && wants_friendly_target
+                    && combat_source == Some(permanent)
                 {
                     3
                 } else if player != PlayerId(0)
@@ -1845,11 +1916,19 @@ fn choose(
                 }
             }
             Action::SelectCard { object, .. }
-                if wants_discard && space.kind == ActionSpaceKind::Discard && is_card(object) => 5,
+                if wants_discard && space.kind == ActionSpaceKind::Discard && is_card(object) =>
+            {
+                5
+            }
             Action::SelectCard { object, .. }
-                if wants_creature_deaths && paying_sacrifice
-                    && pack.definition(game.state[object].definition_id)
-                        .is_some_and(|row| row.key == SACRIFICE_CREATURE) => 6,
+                if wants_creature_deaths
+                    && paying_sacrifice
+                    && pack
+                        .definition(game.state[object].definition_id)
+                        .is_some_and(|row| row.key == SACRIFICE_CREATURE) =>
+            {
+                6
+            }
             Action::SelectCard { object, .. } if sacrifice_source && is_card(object) => 5,
             Action::SelectCard { object, .. } if exploiting && !is_card(object) => 3,
             Action::Decline { .. } if exploiting => -1,
@@ -1857,7 +1936,9 @@ fn choose(
             Action::DeclareAttacker {
                 attack: Some(_), ..
             } if !player && defending => 3,
-            Action::DeclareAttacker { attack: Some(_), .. } if player && raid => 3,
+            Action::DeclareAttacker {
+                attack: Some(_), ..
+            } if player && raid => 3,
             Action::DeclareBlocker {
                 blocker,
                 attacker: Some(_),
@@ -1883,13 +1964,23 @@ fn choose(
                 attacker: Some(attacker),
                 ..
             } if !player && (raid || (combat && combat_source == Some(attacker))) => -1,
-            Action::DeclareAttacker { attack: Some(_), .. }
-            | Action::DeclareBlocker { attacker: Some(_), .. }
-                if (followup == Some(ZoneType::Battlefield) || wants_mana)
-                    && !combat && !defending => -1,
+            Action::DeclareAttacker {
+                attack: Some(_), ..
+            }
+            | Action::DeclareBlocker {
+                attacker: Some(_), ..
+            } if (followup == Some(ZoneType::Battlefield) || wants_mana)
+                && !combat
+                && !defending =>
+            {
+                -1
+            }
             Action::PassPriority { player }
                 if followup == Some(ZoneType::Battlefield)
-                    || !game.mana_float_mode(player).is_off() => 1,
+                    || !game.mana_float_mode(player).is_off() =>
+            {
+                1
+            }
             _ => 0,
         }
     };
@@ -2652,7 +2743,7 @@ mod tests {
     }
 
     #[test]
-    fn coverage_followups_reach_loyalty_programs_and_landfall() {
+    fn coverage_followups_reach_loyalty_programs_and_permanent_entries() {
         let cards = [
             ("fdn.chandra_flameshaper", AbilityKind::Activated, 1),
             ("fra.ajani_resolute", AbilityKind::Activated, 1),
@@ -2669,6 +2760,12 @@ mod tests {
             ("vow.graf_reaver", AbilityKind::Triggered, 1),
             ("rna.gate_colossus", AbilityKind::Triggered, 0),
             ("hob.silvan_reveler", AbilityKind::Triggered, 1),
+            ("tla.crescent_island_temple", AbilityKind::Triggered, 1),
+            ("tla.kyoshi_island_plaza", AbilityKind::Triggered, 1),
+            ("tla.momo_friendly_flier", AbilityKind::Triggered, 0),
+            ("tla.northern_air_temple", AbilityKind::Triggered, 1),
+            ("tla.southern_air_temple", AbilityKind::Triggered, 1),
+            ("tla.the_spirit_oasis", AbilityKind::Triggered, 1),
         ];
         let root = std::env::temp_dir().join(format!("coverage-followups-{}", std::process::id()));
         let report = root.join("coverage.json");
