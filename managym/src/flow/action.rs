@@ -1922,6 +1922,7 @@ fn choice_verb(effect: &Effect) -> &'static str {
         Effect::Sacrifice { .. } => "Sacrifice",
         Effect::Prepare { .. } => "Prepare",
         Effect::Unprepare { .. } => "Unprepare",
+        Effect::Harness { .. } => "Harness",
         Effect::Tap { .. } => "Tap",
         Effect::Untap { .. } => "Untap",
         Effect::Destroy { .. } => "Destroy",

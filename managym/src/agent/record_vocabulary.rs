@@ -602,7 +602,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
             Firebending, SetBasePt, ModifyPt, CantBeBlocked, CantBlock, DoesntUntap,
-            Saddled, CantActivateAbilities, MustBeBlockedByAllAble, MustBeBlocked, LoseKeywords,
+            Saddled, Harnessed, CantActivateAbilities, MustBeBlockedByAllAble, MustBeBlocked, LoseKeywords,
             ExileIfWouldDie, PreventCombatDamage, ExileIfWouldLeave, KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, PreventDamageDealtBy, AdditionalLandPlay,
             NextCreatureCastFlash, CantBeCountered, SkipsCombatPhasesNextTurn, LifeTotalCantChange,

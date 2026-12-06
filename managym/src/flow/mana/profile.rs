@@ -221,6 +221,7 @@ impl BoardArithmeticProfile {
             | DoesntUntap
             | Saddled
             | Prepared
+            | Harnessed
             | MustBeBlockedByAllAble
             | MustBeBlocked
             | KeepUnspentMana(_)

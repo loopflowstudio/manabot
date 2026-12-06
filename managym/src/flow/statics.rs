@@ -2493,6 +2493,7 @@ impl Game {
             Condition::SourceMatches(predicate) => asker.object().is_some_and(|object| {
                 self.recorded_object_matches_predicate(object, predicate, asker)
             }),
+            Condition::SourceHarnessed => source_permanent().is_some_and(|p| self.is_harnessed(p.object)),
             Condition::SourceUnprepared => {
                 source_permanent().is_some_and(|p| !self.is_prepared(p.object))
             }

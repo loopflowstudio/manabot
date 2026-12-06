@@ -879,6 +879,8 @@ pub enum Condition {
     /// from combat leaves it attacking alone.
     SourceAttackingAlone,
     SourceUnprepared,
+    /// "∞ —": the source is harnessed (CR 702.186a).
+    SourceHarnessed,
     /// "while saddled": the source Mount is saddled (CR 702.171b).
     SourceSaddled,
     /// The exact ability source has these current characteristics.
@@ -1164,6 +1166,7 @@ impl Condition {
             Self::Kicked
             | Self::OwnsMeldPair { .. }
             | Self::SourceUnprepared
+            | Self::SourceHarnessed
             | Self::SourceTapped
             | Self::SourceAttackingAlone
             | Self::SourceSaddled
@@ -2838,6 +2841,11 @@ pub enum Effect {
         what: ObjectSelector,
     },
     Unprepare {
+        what: ObjectSelector,
+    },
+    /// Harness each permanent `what` names (CR 701.64a); one already
+    /// harnessed stays so.
+    Harness {
         what: ObjectSelector,
     },
     /// Untap each permanent `what` names.
@@ -4683,6 +4691,7 @@ impl Effect {
             })
             | Effect::Prepare { what: selector }
             | Effect::Unprepare { what: selector }
+            | Effect::Harness { what: selector }
             | Effect::Tap { what: selector }
             | Effect::Untap { what: selector }
             | Effect::Destroy { what: selector }
@@ -4897,6 +4906,7 @@ impl Effect {
             | Effect::Connive { .. }
             | Effect::Prepare { .. }
             | Effect::Unprepare { .. }
+            | Effect::Harness { .. }
             | Effect::Untap { .. }
             | Effect::RemoveCounters { .. }
             | Effect::RemoveAllCounters { .. }

@@ -35,6 +35,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         leader_super_genius(),
         villainous_hideout(),
         swordsman_sharp_scoundrel(),
+        the_mind_stone(),
     ]
     .into_iter()
     .chain(hero_mdfcs())
@@ -2134,6 +2135,58 @@ fn swordsman_sharp_scoundrel() -> CardDefinition {
                 },
             ],
             text_box: "Whenever another Villain you control enters, attach up to one target Equipment you control to target creature you control.\nWhenever an equipped creature you control attacks, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn the_mind_stone() -> CardDefinition {
+    let target = TargetSpec::from(ObjectClause::permanent_you_control(CardPredicate::nonland()));
+    // CR 702.186a: the infinity ability exists only while harnessed.
+    let infinity = Ability::Triggered {
+        condition: TriggerCondition::beginning_of(
+            managym_state::ability::TurnStep::End,
+            Actor::You,
+        ),
+        intervening_if: None,
+        program: vec![Effect::TargetClause {
+            requirement: TargetRequirement {
+                min: 0,
+                ..TargetRequirement::another(target.clone())
+            },
+            effects: vec![
+                Effect::exile(ObjectSelector::Target(target)),
+                Effect::return_to_owner(ObjectSelector::Moved, false, None),
+            ],
+        }]
+        .into(),
+    };
+    CardDefinition {
+        key: "msh.the_mind_stone",
+        scryfall_id: "87f1e69a-6d74-4982-afda-82613637799a",
+        printed: PrintedCharacteristics {
+            name: "The Mind Stone".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Artifact]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Infinity".into(), "Stone".into()],
+            keywords: Keywords::of(&[Keyword::Indestructible]),
+            mana_abilities: vec![ManaAbility { mana: Mana::parse("W") }],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    mana_cost: ManaCost::parse("{5}{W}"),
+                    effects: vec![Effect::Harness { what: ObjectSelector::This }],
+                    ..Default::default()
+                },
+            ],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::SourceHarnessed),
+                vec![Modification::GrantTriggered(Box::new(infinity))],
+            )],
+            text_box: "Indestructible\n{T}: Add {W}.\n{5}{W}, {T}: Harness The Mind Stone. (Once harnessed, its \u{221e} ability is active.)\n\u{221e} \u{2014} At the beginning of your end step, exile up to one other target nonland permanent you control, then return that card to the battlefield under its owner's control.".into(),
             ..Default::default()
         },
         ..Default::default()

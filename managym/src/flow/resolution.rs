@@ -2365,6 +2365,12 @@ impl Game {
                 }
                 None
             }
+            Effect::Harness { what } => {
+                for id in self.selected_permanents(what, frame) {
+                    self.harness(id);
+                }
+                None
+            }
             Effect::Tap { what } => {
                 for id in self.selected_permanents(what, frame) {
                     self.tap_permanent(id, false);

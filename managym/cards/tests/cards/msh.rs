@@ -6,7 +6,8 @@ use crate::support::{
     play::{cast_card, choose, choose_mode, resolve_top, settle},
 };
 use managym::{
-    agent::action::Action,
+    agent::action::{Action, ActionSpaceKind},
+    flow::turn::StepKind,
     state::{
         game_object::PlayerId,
         mana::Color,
@@ -3048,4 +3049,128 @@ fn settle_accepting(s: &mut Table, targets: &[managym::state::game_object::Targe
         }
     }
     panic!("did not settle");
+}
+
+/// The Mind Stone and a Gray Ogre in play for player 0, with the Stone's
+/// `{5}{W}, {T}` ability resolved when `harnessed`.
+fn mind_stone_board(harnessed: bool) -> (Table, PermanentId, PermanentId) {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate_named, spend_colorless},
+    };
+    let mut s = five_color_setup(&["The Mind Stone", "Gray Ogre", "Unsummon"]);
+    let stone = s.force_permanent_on_battlefield(0, "The Mind Stone");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    if harnessed {
+        activate_named(&mut s, "The Mind Stone", 0);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+    }
+    (s, stone, ogre)
+}
+
+fn offered_permanents(s: &Table) -> Vec<PermanentId> {
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::ChooseTarget {
+                target: Target::Permanent(id),
+                ..
+            } => Some(*id),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The ∞ ability exists only while harnessed (CR 702.186a, 701.64b): the end
+/// step has no trigger until `{5}{W}, {T}` harnesses the Stone.
+#[test]
+fn the_mind_stone_lacks_infinity_ability_until_harnessed() {
+    let (mut s, _, _) = mind_stone_board(false);
+    s.advance_to_step(StepKind::End);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.pending_triggers.is_empty());
+}
+
+/// Harnessed, the end step trigger blinks up to one other nonland permanent
+/// (not itself, not a land), returning it as a new object (CR 701.64a).
+#[test]
+fn the_mind_stone_harness_enables_end_step_blink() {
+    use crate::support::inspect::card_of;
+    let (mut s, stone, ogre) = mind_stone_board(true);
+    let before = card_of(&s, ogre);
+    s.advance_to_step(StepKind::End);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(offered_permanents(&s), vec![ogre], "not {stone:?} or a land");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(ogres.len(), 1);
+    assert_ne!(card_of(&s, ogres[0]), before, "exiled and returned");
+}
+
+/// Blinking the Stone ends the designation (CR 701.64b, 400.7): the new object
+/// has no ∞ ability, so the end step offers nothing.
+#[test]
+fn the_mind_stone_loses_harnessed_when_blinked() {
+    use crate::support::{game::move_to_hand, play::cast_card};
+    use managym::state::ability::{Effect, ObjectSelector, TargetSpec};
+    use managym::state::predicate::CardPredicate;
+    let (mut s, stone, _) = mind_stone_board(true);
+    let spell = move_to_hand(&mut s, "Unsummon");
+    let artifact = TargetSpec::permanent(CardPredicate::card_type(managym::state::card::CardType::Artifact));
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::exile(ObjectSelector::Target(artifact)),
+        Effect::return_to_owner(ObjectSelector::Moved, false, None),
+    ];
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(stone)));
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "The Mind Stone").len(), 1);
+    s.advance_to_step(StepKind::End);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.pending_triggers.is_empty());
+}
+
+/// Harnessed is not copiable (CR 701.64b): a copy of a harnessed Stone lacks
+/// the ∞ ability until it is harnessed itself.
+#[test]
+fn copy_of_harnessed_mind_stone_must_be_harnessed_separately() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate_named, cast, select_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["The Mind Stone", "Copy Artifact"]);
+    let stone = s.force_permanent_on_battlefield(0, "The Mind Stone");
+    activate_named(&mut s, "The Mind Stone", 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    cast(&mut s, "Copy Artifact");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(stone)));
+    // Both are legendary Stones: keep the copy and the original dies.
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::LegendRule {
+            let copy = s
+                .action_space()
+                .actions
+                .iter()
+                .filter_map(|a| match a {
+                    Action::SelectCard { object, .. } => Some(*object),
+                    _ => None,
+                })
+                .find(|&o| o != crate::support::inspect::card_of(&s, stone))
+                .expect("copy offered");
+            select_card(&mut s, copy);
+        } else {
+            break;
+        }
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "The Mind Stone").len(), 1);
+    s.advance_to_step(StepKind::End);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.pending_triggers.is_empty());
 }

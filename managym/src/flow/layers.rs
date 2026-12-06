@@ -3252,6 +3252,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             match condition {
                 Condition::SourceTapped => return entry.permanent.tapped,
                 Condition::SourceUnprepared => return !entry.prepared,
+                Condition::SourceHarnessed => {
+                    return self.input.game().is_harnessed(source.object);
+                }
                 Condition::CastFrom { .. }
                 | Condition::SourceSaddled
                 | Condition::SourceDealtCombatDamage => return false,

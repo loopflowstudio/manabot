@@ -772,6 +772,29 @@ impl Game {
             .any(|effect| effect.modification == Modification::Prepared)
     }
 
+    pub(super) fn is_harnessed(&self, source: ObjectId) -> bool {
+        self.state
+            .effects
+            .on(source)
+            .any(|effect| effect.modification == Modification::Harnessed)
+    }
+
+    /// CR 701.64a: harnessing an already harnessed permanent does nothing.
+    pub(super) fn harness(&mut self, id: PermanentId) {
+        let permanent = self.live_permanent(id);
+        let (source, controller) = (permanent.object, permanent.controller);
+        if self.is_harnessed(source) {
+            return;
+        }
+        self.apply_continuous(
+            None,
+            controller,
+            [Affected::Object(source)],
+            Modification::Harnessed,
+            EffectDuration::Indefinite,
+        );
+    }
+
     pub(super) fn remove_prepared_copy(&mut self, source: ObjectId) {
         if let Some(copy) = self.prepared_copy(source) {
             let owner = self.state[copy].owner;
