@@ -1,1 +1,2 @@
 - Darkness Crystal activation uses non-targeting SelectCards over ExiledWithSource (no Target::ExiledCard): new target kind would touch retarget/hash/observation; difference is only that the card is chosen on resolution, not targeted. Reversible.
+- Stolen Uniform 'if attached to a creature you control' is checked at resolution (Effect::If), not as a trigger-time intervening-if; unattach is idempotent so only a wasted stack item differs. Reversible.
