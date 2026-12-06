@@ -46,7 +46,7 @@ from etude.jobs import (
 from etude.launch import client
 from etude.launch.records import GPU, Status
 from etude.records import ArtifactRef, RunWriter
-from etude.report import Curve, Matches, Report, Score
+from etude.report import Curve, Matches, Report, Score, markdown_file
 from etude.run import RunListing, as_storage
 from etude.spec import Input
 from etude.train.read import RunData, read_all
@@ -1594,6 +1594,24 @@ def main() -> None:
 
 def report() -> Report:
     return Report(
+        title="Scaling Scene on TLA",
+        summary=(
+            "The w160l8 Transformer had a small u300 head-to-head edge and "
+            "avoided the GRU's memory spike, but wider models never reached scoring."
+        ),
+        tier="experiment",
+        verdict="promoted",
+        tags=("scene", "architecture", "tla", "scaling", "blackwell"),
+        revisit=(
+            "Benchmark modern encoders at fixed GPU occupancy for equal-time scoring.",
+            "Retest width and depth after wide-model parity and native collection are stable.",
+        ),
+        lead=Curve(
+            title="Transformer versus packed GRU at update 300",
+            matches=Matches(tag="encoder-u300"),
+            caption="The Transformer scored 52.25% across the four seed pairings, with a whole-deal interval touching 50%.",
+        ),
+        body=markdown_file("reports/tla_scene_scale.md"),
         score=Score(table="plays", value="score", reference=0.5, unit="games"),
         clock="updates",
         evals=tuple(

@@ -8,6 +8,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import Literal
 
+from etude.report import Report, markdown_file
 import numpy as np
 import torch
 
@@ -454,6 +455,28 @@ def demo(checkpoint: Path, seed: int, device: str) -> None:
         card = (offer["public_commitment"] or {}).get("card", "")
         action = f"{offer['verb'].replace('_', ' ').capitalize()} {card}".strip()
         print(f"{prior:>8.3f}  {learned_score:>9.3f}  {action}")
+
+
+def report() -> Report:
+    return Report(
+        title="What is the opponent still holding?",
+        summary=(
+            "With the true TLA deck known, learned hand beliefs beat a physical "
+            "deal by 0.2367 nats per unknown card, mostly after turn six."
+        ),
+        tier="experiment",
+        verdict="kept",
+        tags=("tla", "belief", "hand-prediction", "hidden-information"),
+        revisit=(
+            "Replicate across seeds and learned opponents",
+            "Paired search strength with both deck and hand beliefs",
+            "Decision memory against the shuffled-observation control",
+        ),
+        body=markdown_file("reports/hand_belief.md"),
+        evals=(),
+        perf=(),
+        ml=(),
+    )
 
 
 def main(argv: list[str] | None = None) -> None:

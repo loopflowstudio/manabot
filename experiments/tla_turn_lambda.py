@@ -26,7 +26,7 @@ from etude.jobs import (
     TrainingRunSummary,
     checkpoint_inputs_for,
 )
-from etude.report import Curve, Matches, Report, Score
+from etude.report import Curve, Matches, Report, Score, Series, markdown_file
 from pydantic import Field
 
 from experiments.fdn_vs_fdn_tla import TEACHER
@@ -340,6 +340,25 @@ def report() -> Report:
 
     seeds = (SCREEN_SEED, *CONFIRM_SEEDS)
     return Report(
+        title="Counting turns changed which decisions the actor learned from",
+        summary=(
+            "Own-turn policy decay kept more pass-priority rows but far fewer blocker "
+            "and terminal decisions, with no held-out play scored yet."
+        ),
+        tier="experiment",
+        verdict="open",
+        tags=("tla", "credit-assignment", "trace-clock", "cast-timing"),
+        revisit=(
+            "Score held-out strength, cast timing and critic calibration after the early screen.",
+            "Repeat a promising setting on fresh seeds with matched hardware and revision.",
+        ),
+        lead=Series(
+            title="Policy entropy",
+            keys=("entropy",),
+            unit="nats",
+            caption="Own-turn policy decay ran at higher entropy over updates 11–20.",
+        ),
+        body=markdown_file("reports/tla_turn_lambda.md"),
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5),
         evals=(

@@ -31,7 +31,7 @@ from etude.eval.records import (
 )
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
 from etude.records import ArtifactRef
-from etude.report import Curve, Matches, Report, Score
+from etude.report import Curve, Matches, Report, Score, markdown_file
 from etude.spec import Variable
 from etude.train.tracking import track
 from pydantic import Field
@@ -1083,6 +1083,31 @@ def report() -> Report:
         **{name: label for name, (label, _) in SCREEN_ARMS.items()},
     }
     return Report(
+        title="Aligned bf16 made a second learner pass pay on L4",
+        summary=(
+            "Aligned attention, fused Adam and 256-row minibatches cut learner "
+            "time enough to make two epochs competitive per active hour on w160l8."
+        ),
+        tier="experiment",
+        verdict="promoted",
+        tags=("tla", "training", "bf16", "attention", "epochs", "l4"),
+        revisit=(
+            "Recheck one versus two epochs at larger widths and longer horizons.",
+            "Benchmark compiled inference with packed 256-row minibatches.",
+        ),
+        lead=Curve(
+            title="Two epochs vs one epoch at equal updates",
+            matches=tuple(
+                Matches(seating=name)
+                for name in (
+                    *EP2_VS_EP1_UPDATES_SEATINGS,
+                    *EP2_VS_EP1_UPDATES_EXTRA_SEATINGS,
+                )
+            ),
+            caption="The two-epoch bf16 policy scored 53.01% against one epoch "
+            "at update 400.",
+        ),
+        body=markdown_file("reports/tla_aligned_bf16.md"),
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
         evals=(

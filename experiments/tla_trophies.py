@@ -17,7 +17,7 @@ from etude.eval.records import (
 )
 from etude.eval.result import Emit
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
-from etude.report import Curve, Matches, Report, Score
+from etude.report import Curve, Matches, Report, Score, markdown_file
 from etude.spec import Variable
 from etude.train.tracking import track
 
@@ -243,6 +243,28 @@ def report(
 ) -> Report:
     matches = Matches(tournament=benchmark_name(precision, heuristic_version))
     return Report(
+        title="TLA trophy self-play learns fast and locks into combat",
+        summary=(
+            "Three w64 seeds reached 69.3% against the heuristic in 400 updates. "
+            "Larger rollout batches improved L4 packing economics, but the policies "
+            "learned to attack almost whenever they could."
+        ),
+        tier="experiment",
+        verdict="promoted",
+        tags=("tla", "training", "trophy decks", "gpu packing", "combat"),
+        revisit=(
+            "Compare raw and EMA policies on broader held-out deals.",
+            "Recheck packing when CPU capacity or observation prep cost changes.",
+        ),
+        lead=Curve(
+            title="Score against the heuristic",
+            matches=matches,
+            caption=(
+                "The original three-seed run climbed from 5.5% at initialization "
+                "to 69.3% at update 400."
+            ),
+        ),
+        body=markdown_file("reports/tla_trophies.md"),
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5),
         evals=(

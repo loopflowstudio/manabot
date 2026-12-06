@@ -20,7 +20,7 @@ from etude.checkpoints import CheckpointRef
 from etude.eval.records import Match
 from etude.eval.result import Emit
 from etude.jobs import TrainingJob
-from etude.report import Report
+from etude.report import Report, Series, markdown_file
 from pydantic import BaseModel
 
 if TYPE_CHECKING:
@@ -50,9 +50,32 @@ def settings(config: Config) -> "SelfPlay":
 
 
 def report() -> Report:
-    from manabot.training.panels import self_play_report
+    from manabot.training.panels import ML, PERF
 
-    return self_play_report()
+    return Report(
+        title="What adopting Etude changed in self-play",
+        summary=(
+            "The Etude branch and main ran within about 1% on an A6000, "
+            "and stopped and resumed training matched the uninterrupted endpoint's "
+            "score on every replay-verified leg."
+        ),
+        tier="experiment",
+        verdict="kept",
+        tags=("throughput", "etude", "training", "resume", "evaluation"),
+        revisit=(
+            "Declaration fsync stalls recur under measured storage conditions.",
+            "Queued execution or native worker failures need a matched comparison.",
+        ),
+        lead=Series(
+            title="Active self-play phases",
+            keys=("time/collection", "time/learning"),
+            unit="seconds",
+            caption="The active throughput comparison counts collection and learning together.",
+        ),
+        body=markdown_file("reports/etude-execution.md"),
+        perf=PERF,
+        ml=ML,
+    )
 
 
 def train(config: Config) -> None:

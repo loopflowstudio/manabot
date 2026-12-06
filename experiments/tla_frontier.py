@@ -77,7 +77,7 @@ from etude.eval.result import Emit
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
 from etude.launch import client
 from etude.records import ArtifactRef
-from etude.report import Curve, Matches, Report, Score
+from etude.report import Curve, Matches, Report, Score, markdown_file
 from etude.storage import Storage
 from etude.train.read import RunData
 from etude.train.tracking import track
@@ -1236,7 +1236,36 @@ def report() -> Report:
     """
     jobs = {_regime_id(label): model(label) for label in SIZES}
     small, large = jobs
+    equal_time = Curve(
+        title="Large vs Small at fixed training time",
+        matches=tuple(
+            selection
+            for n in EQUAL_HOURS_SEATINGS
+            for selection in (
+                Matches(seating=n),
+                Matches(tag=n.replace(" ", "-")),
+            )
+        ),
+    )
     return Report(
+        title="A larger TLA model won per update, not per hour",
+        summary=(
+            "w160l8 beat w64 at equal updates but showed no clear edge at matched "
+            "training time on the 134-deck TLA corpus."
+        ),
+        tier="experiment",
+        verdict="inconclusive",
+        tags=("tla", "self-play", "model-size", "training-budget"),
+        revisit=(
+            "Longer matched-time runs with more seeds",
+            "Held-out TLA deck strength",
+        ),
+        lead=equal_time.model_copy(
+            update={
+                "caption": "Large started behind at equal training time and drew roughly level at later checkpoints."
+            }
+        ),
+        body=markdown_file("reports/tla-frontier-c5fba4-results.md"),
         score=Score(table="plays", value="score", reference=0.5, unit="games"),
         clock="updates",
         labels=job_labels(
@@ -1255,17 +1284,7 @@ def report() -> Report:
                 f"Model vs {HEURISTIC_VERSION} heuristic",
                 tags=tuple(f"heuristic-{label}-{HEURISTIC_VERSION}" for label in SIZES),
             ),
-            Curve(
-                title="Large vs Small at fixed training time",
-                matches=tuple(
-                    selection
-                    for n in EQUAL_HOURS_SEATINGS
-                    for selection in (
-                        Matches(seating=n),
-                        Matches(tag=n.replace(" ", "-")),
-                    )
-                ),
-            ),
+            equal_time,
             Curve(
                 title="Large vs Small at fixed # updates",
                 matches=tuple(

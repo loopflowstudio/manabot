@@ -20,10 +20,11 @@ from uuid import uuid4
 
 from etude.checkpoints import CheckpointRef
 from etude.eval.records import Environment, Match, checkpoint_player
-from etude.eval.resources import detect_accelerator
 from etude.eval.result import Emit, Result, Tables
 from etude.eval.tournament import evaluating
+from etude.hardware import Accelerator, detect_accelerator
 from etude.records import ArtifactRef
+from etude.report import Report, markdown_file
 from pydantic import TypeAdapter
 
 from experiments.mana_taps import OBSERVATION
@@ -209,6 +210,8 @@ def select_managed_device(
 ) -> EvalTarget:
     """Resolve precision against the same checkpoint lane Etude will open."""
     detected = detect_accelerator()
+    if isinstance(detected, Accelerator):
+        detected = detected.kind
     lane = detected if detected in ("cuda", "metal") else "cpu"
     allowed = ("mlx", "mps") if lane == "metal" else (lane,)
     if device is not None and device not in allowed:
@@ -574,6 +577,28 @@ def main() -> None:
         summary["cuda"] = torch.version.cuda
     atomic_json(out / "summary.json", summary)
     print(json.dumps(summary, indent=2))
+
+
+def report() -> Report:
+    return Report(
+        title="Faster paired evaluation without dropping replay",
+        summary=(
+            "Vector workers and background replay sped up evaluation, and compact "
+            "CUDA inputs made the wide trained champion 2.487× faster on L4 "
+            "without moving its aggregate score."
+        ),
+        tier="experiment",
+        verdict="promoted",
+        tags=("throughput", "evaluation", "replay", "batching", "etude"),
+        revisit=(
+            "New checkpoints or hardware change the precision and compact-layout tradeoff.",
+            "A matched multi-wave run can isolate Etude worker overhead.",
+        ),
+        body=markdown_file("reports/eval_throughput.md"),
+        evals=(),
+        perf=(),
+        ml=(),
+    )
 
 
 if __name__ == "__main__":

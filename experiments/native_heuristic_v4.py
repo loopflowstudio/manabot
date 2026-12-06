@@ -17,6 +17,7 @@ from time import perf_counter, perf_counter_ns
 
 from etude.eval.records import Match, checkpoint_player
 from etude.eval.result import Result, Tables
+from etude.report import Report, markdown_file
 import numpy as np
 
 from experiments import tla_trophies as trophies
@@ -255,6 +256,27 @@ def main() -> None:
     print(json.dumps(summary, indent=2), flush=True)
     if failures:
         raise SystemExit(1)
+
+
+def report() -> Report:
+    return Report(
+        title="Native heuristic v4 on TLA trophy decks",
+        summary=(
+            "Pre-review v4 beat v3 in 105 of 128 games, and the per-clause "
+            "selector averaged 4.37 µs while scoring 33.9% against trained w160l8."
+        ),
+        tier="experiment",
+        verdict="promoted",
+        tags=("evaluation", "heuristic", "tla", "latency"),
+        revisit=(
+            "A priority change has matched-position evidence and a held-out score.",
+            "Wide-board selector latency matters on a latency-critical path.",
+        ),
+        body=markdown_file("reports/native_heuristic_v4.md"),
+        evals=(),
+        perf=(),
+        ml=(),
+    )
 
 
 if __name__ == "__main__":

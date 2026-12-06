@@ -45,7 +45,7 @@ from etude.jobs import (
     TrainingJob,
     TrainingRunSummary,
 )
-from etude.report import Curve, Matches, Report, Score
+from etude.report import Curve, Matches, Report, Score, markdown_file
 from etude.spec import Input, Variable
 from etude.train.tracking import track
 from pydantic import Field
@@ -643,6 +643,24 @@ def report() -> Report:
         for population in POPULATIONS
     )
     return Report(
+        title="A four-set curriculum exposed where transfer ran out",
+        summary=(
+            "TLA lagged until it entered the curriculum, while Foundations, Crimson Vow "
+            "and Reality Fracture showed more zero-shot transfer."
+        ),
+        tier="experiment",
+        verdict="inconclusive",
+        tags=("fra", "vow", "tla", "fdn", "curriculum", "transfer"),
+        revisit=(
+            "Compare against simultaneous four-set training on a continuous schedule across seeds.",
+            "Test whether introducing TLA earlier closes its gap without hurting the other sets.",
+        ),
+        lead=heuristic_curves[POPULATIONS.index("tla")].model_copy(
+            update={
+                "caption": "TLA strength rose after the curriculum gave it direct training exposure."
+            }
+        ),
+        body=markdown_file("reports/fra_vow_curriculum.md"),
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
         evals=(

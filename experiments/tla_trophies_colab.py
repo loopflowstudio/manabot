@@ -21,7 +21,7 @@ from etude.eval.records import (
     checkpoint_player,
 )
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
-from etude.report import Curve, Matches, Report, Score
+from etude.report import Curve, Matches, Report, Score, markdown_file
 from etude.spec import Variable
 from etude.train.tracking import track
 from pydantic import Field
@@ -186,9 +186,7 @@ def equal_time_partner(
         return None
     if not small_ended and all(seconds < target_seconds for seconds, _ in timed):
         return None
-    _, partner = min(
-        timed, key=lambda item: (abs(item[0] - target_seconds), item[0])
-    )
+    _, partner = min(timed, key=lambda item: (abs(item[0] - target_seconds), item[0]))
     return partner
 
 
@@ -364,9 +362,7 @@ def size_evaluations(
                     aligned_w64,
                 )
             )
-            small_checkpoints = [
-                c for run in small_runs for c in run.checkpoints
-            ]
+            small_checkpoints = [c for run in small_runs for c in run.checkpoints]
             small_ended = bool(small_runs) and all(run.ended for run in small_runs)
             equal_time_pairs: list[tuple[CheckpointRecord, CheckpointRecord]] = []
             for large_ckpt in trained:
@@ -452,6 +448,27 @@ def report() -> Report:
         )
     )
     return Report(
+        title="A wider TLA trophy policy pays off on a Colab L4",
+        summary=(
+            "w160l8 beat w64 both at equal updates and at about 42.5 active hours "
+            "and became the first standing trophy control."
+        ),
+        tier="experiment",
+        verdict="promoted",
+        tags=("tla", "training", "model scaling", "colab", "l4"),
+        revisit=(
+            "Replicate the active-time crossover with independent training seeds.",
+            "Remeasure the crossover when collection or learner throughput changes.",
+        ),
+        lead=Curve(
+            title="Large (w160l8) against Small (w64) at equal updates",
+            matches=tuple(
+                Matches(seating=name)
+                for name in (*LARGE_VS_SMALL_SEATINGS, *LARGE_VS_SMALL_EXTRA_SEATINGS)
+            ),
+            caption="The larger policy scored 61.2% head-to-head at update 2,000.",
+        ),
+        body=markdown_file("reports/tla_trophies_colab.md"),
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
         evals=(

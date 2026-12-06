@@ -19,7 +19,7 @@ from etude.eval.records import (
     checkpoint_player,
 )
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
-from etude.report import Report, Score, Series
+from etude.report import Report, Score, Series, markdown_file
 from pydantic import Field
 
 from experiments import fdn_vs_fdn_tla as joint
@@ -204,6 +204,27 @@ def report() -> Report:
         "time": "against control at matched active time",
     }
     return Report(
+        title="Two epochs learned faster per rollout, not per hour",
+        summary=(
+            "Two baseline-rate epochs led midway through training per rollout, "
+            "but tied at matched active time on the packed L40S."
+        ),
+        tier="experiment",
+        verdict="kept",
+        tags=("tla", "fdn", "optimizer", "epochs", "learning-rate"),
+        revisit=(
+            "Retest two epochs across seeds when extra learner passes cost less on target hardware.",
+            "Check whether a modest learning-rate increase helps at one epoch.",
+        ),
+        lead=head_to_head(
+            "TLA and FDN held out against control at matched active time",
+            [seat_name(pop, "time", i) for pop in joint.POPULATIONS for i in range(64)],
+        ).model_copy(
+            update={
+                "caption": "Two epochs at the baseline rate stayed near parity at matched time."
+            }
+        ),
+        body=markdown_file("reports/tla_fdn_epoch_bracket.md"),
         clock="updates",
         baseline=CONTROL,
         score=Score(

@@ -52,7 +52,7 @@ from etude.jobs import (
     checkpoint_inputs_for,
 )
 from etude.records import ArtifactRef
-from etude.report import Curve, Matches, Report, Score
+from etude.report import Curve, Matches, Report, Score, markdown_file
 from etude.spec import Input, Variable
 from etude.train.tracking import track
 from pydantic import Field
@@ -257,7 +257,9 @@ def train(config: Config) -> None:
     from manabot.training.loops.self_play import CLOCKS, self_play
 
     with track(clocks=CLOCKS, config=config) as run:
-        self_play(settings(config, teacher=run.input("teacher")), run, updates=config.updates)
+        self_play(
+            settings(config, teacher=run.input("teacher")), run, updates=config.updates
+        )
 
 
 def training_jobs(
@@ -479,9 +481,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         if "updates" in c.at
     }
     has_real_checkpoints = any(
-        c.at.get("updates", 0) >= 100
-        for run in state.runs
-        for c in run.checkpoints
+        c.at.get("updates", 0) >= 100 for run in state.runs for c in run.checkpoints
     )
 
     base_jobs: list[EvalJob] = []
@@ -524,9 +524,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                 )
 
             # 2. Both arms vs frozen TLA teacher anchor (u200, u400, u600, u800; u800 +128 extra).
-            teacher_ckpts = [
-                c for c in ckpts if c.at.get("updates") in TEACHER_UPDATES
-            ]
+            teacher_ckpts = [c for c in ckpts if c.at.get("updates") in TEACHER_UPDATES]
             if teacher_ckpts:
                 base_jobs.append(
                     _eval_job(
@@ -562,9 +560,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             # 3. Half-training self-improvement on FDN held-out (u200..u800 vs u/2).
             if population == "fdn":
                 trained_u = {
-                    int(c.at["updates"])
-                    for c in ckpts
-                    if c.at.get("updates", 0) > 0
+                    int(c.at["updates"]) for c in ckpts if c.at.get("updates", 0) > 0
                 }
                 half_ckpts = [
                     c
@@ -589,9 +585,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                     )
 
         # 4. Head-to-head: fdn-tla vs fdn-only at matched updates (u100..u800; u800 +128 extra).
-        fdn_tla_ckpts = [
-            c for run in runs_by_arm["fdn-tla"] for c in run.checkpoints
-        ]
+        fdn_tla_ckpts = [c for run in runs_by_arm["fdn-tla"] for c in run.checkpoints]
         matched = [
             c
             for c in fdn_tla_ckpts
@@ -659,11 +653,35 @@ def report() -> Report:
     fdn_teacher = tuple(Matches(tag=f"fdn-vs-teacher-{arm.name}") for arm in ARMS)
     tla_teacher = tuple(Matches(tag=f"tla-vs-teacher-{arm.name}") for arm in ARMS)
     return Report(
+        title="Joint self-play kept TLA in the game",
+        summary=(
+            "Joint FDN+TLA training beat FDN-only training decisively on TLA, "
+            "gave up three points head-to-head on FDN, and took about 50% longer."
+        ),
+        tier="experiment",
+        verdict="inconclusive",
+        tags=("tla", "fdn", "curriculum", "kickstarting"),
+        revisit=(
+            "Match per-set exposure with 50/50 sampling and independent training seeds.",
+            "Recheck joint throughput after resolving the collection slowdowns.",
+        ),
+        lead=Curve(
+            title="TLA held-out: score against native-v4 heuristic",
+            matches=tla_heur,
+            caption="At update 800 the joint policy scored 62.3% on TLA versus 26.9–27.0% for FDN only.",
+        ),
+        body=markdown_file("reports/fdn_vs_fdn_tla.md"),
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
         evals=(
-            Curve(title="FDN held-out: score against native-v4 heuristic", matches=fdn_heur),
-            Curve(title="TLA held-out: score against native-v4 heuristic", matches=tla_heur),
+            Curve(
+                title="FDN held-out: score against native-v4 heuristic",
+                matches=fdn_heur,
+            ),
+            Curve(
+                title="TLA held-out: score against native-v4 heuristic",
+                matches=tla_heur,
+            ),
             head_to_head(
                 "FDN held-out: FDN+TLA vs FDN-only (equal updates)",
                 (*_h2h_seatings("fdn", BASE_DEALS), *_h2h_seatings("fdn", EXTRA_DEALS)),
@@ -672,8 +690,14 @@ def report() -> Report:
                 "TLA held-out: FDN+TLA vs FDN-only (equal updates)",
                 (*_h2h_seatings("tla", BASE_DEALS), *_h2h_seatings("tla", EXTRA_DEALS)),
             ),
-            Curve(title="FDN held-out: score against frozen TLA teacher", matches=fdn_teacher),
-            Curve(title="TLA held-out: score against frozen TLA teacher", matches=tla_teacher),
+            Curve(
+                title="FDN held-out: score against frozen TLA teacher",
+                matches=fdn_teacher,
+            ),
+            Curve(
+                title="TLA held-out: score against frozen TLA teacher",
+                matches=tla_teacher,
+            ),
             head_to_head(
                 "FDN held-out: against itself at half its updates",
                 _half_seatings("fdn"),

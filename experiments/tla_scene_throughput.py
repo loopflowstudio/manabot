@@ -31,7 +31,7 @@ from etude.eval.records import (
 from etude.eval.result import Emit
 from etude.experiment import state_of
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
-from etude.report import Report
+from etude.report import Report, Series, markdown_file
 from etude.run import RunListing
 from etude.storage import Storage, storage_from_uri
 from etude.train.read import read_all
@@ -526,7 +526,33 @@ def report(*, source: Path | str) -> str: ...
 def report(*, source: Path | str | None = None) -> Report | str:
     """Declare Etude's training panels or render the sealed whole-deal tables."""
     if source is None:
-        return Report(clock="updates", evals=(), ml=ML, perf=PERF)
+        return Report(
+            title="Scene throughput and playing strength on the L4",
+            summary=(
+                "Eager Scene took 0.837× v11's active time per row on the same L4. "
+                "Chunk-wide preparation saved more time, while BF16 critic parity "
+                "remained open."
+            ),
+            tier="experiment",
+            verdict="promoted",
+            tags=("scene", "tla", "throughput", "l4", "bf16"),
+            revisit=(
+                "Resolve wide-model BF16 critic parity before timing new kernels.",
+                "Complete more late equal-time strength pairs before claiming a playing edge.",
+            ),
+            lead=Series(
+                title="Observation preparation during strength runs",
+                keys=("time/collection/observation_preparation",),
+                unit="seconds",
+                jobs=("scene", "v11"),
+                caption="Scene's same-host speed advantage came mostly from inference and action selection, not cheaper preparation.",
+            ),
+            body=markdown_file("reports/tla_scene_throughput.md"),
+            clock="updates",
+            evals=(),
+            ml=ML,
+            perf=PERF,
+        )
 
     storage = storage_from_uri(source)
     listing = RunListing.read(storage)

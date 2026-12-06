@@ -19,6 +19,7 @@ import sys
 from time import perf_counter
 from typing import Literal
 
+from etude.report import Report, markdown_file
 import torch
 from torch import Tensor
 from torch.nn import functional as F
@@ -266,6 +267,26 @@ def run_seed(name: str, seed: int, device: str, fixture: bool) -> None:
             }
         ),
         flush=True,
+    )
+
+
+def report() -> Report:
+    return Report(
+        title="Can Scene use a spell's mode at priority?",
+        summary=(
+            "Scene learned which creature a mode targeted, but only one contextual "
+            "GRU seed reliably used that binding to counter or pass."
+        ),
+        tier="experiment",
+        verdict="open",
+        tags=("scene", "architecture", "mode-binding", "supervised-probe"),
+        revisit=(
+            "Verify that priority can read the bound target across seeds and unseen printings.",
+        ),
+        body=markdown_file("reports/scene_mode_binding.md"),
+        evals=(),
+        ml=(),
+        perf=(),
     )
 
 

@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from etude.eval.records import Seating, checkpoint_player
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
-from etude.report import Curve, Matches, Report, Score
+from etude.report import Curve, Matches, Report, Score, markdown_file
 
 from experiments import tla_frontier as frontier
 from manabot.eval.tla_trophy_deals import trophy_heuristic
@@ -132,6 +132,26 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 def report() -> Report:
     return Report(
+        title="Parity-aligned Scene versus v11 on TLA",
+        summary=(
+            "Fixing stale printing vectors restored the tested BF16 parity, "
+            "but Scene took 1.575–1.981× the matched v11 active time to reach u400."
+        ),
+        tier="experiment",
+        verdict="kept",
+        tags=("scene", "tla", "parity", "bf16", "l4"),
+        revisit=(
+            "Compare strength on deck-disjoint deals with same-host timing and denser checkpoints.",
+        ),
+        lead=Curve(
+            title="Scene versus matched v11 at update 400",
+            matches=tuple(
+                Matches(tag=f"Scene-u400-seed-{seed}-vs-v11-u400@{control.seed}")
+                for seed, control in zip(SEEDS, CONTROLS, strict=True)
+            ),
+            caption="Scene scored 46.9% and 60.9% in its two matched v11 duels but took longer to reach update 400.",
+        ),
+        body=markdown_file("reports/tla_scene_parity.md"),
         score=Score(table="games", value="score", reference=0.5, unit="games"),
         clock="updates",
         evals=tuple(

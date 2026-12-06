@@ -21,7 +21,7 @@ import time
 from typing import Any, Literal
 
 from etude.jobs import TrainingJob
-from etude.report import Report
+from etude.report import Report, markdown_file
 from etude.spec import Variable
 from etude.train.tracking import track
 import numpy as np
@@ -31,7 +31,7 @@ from pydantic import BaseModel
 from manabot.experiment.setup import machine_setup
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input
-from manabot.training.panels import self_play_report
+from manabot.training.panels import ML, PERF
 
 type SuiteName = Literal[
     "l4",
@@ -996,7 +996,23 @@ def training_jobs(revision: str | None = None) -> list[TrainingJob[BenchConfig]]
 
 
 def report() -> Report:
-    return self_play_report()
+    return Report(
+        title="Packing TLA self-play on RunPod and Modal",
+        summary=(
+            "Six runs on a RunPod L40S returned 49,483 games per dollar, while "
+            "eight on an RTX PRO 6000 delivered 118,773 games per hour."
+        ),
+        tier="experiment",
+        verdict="promoted",
+        tags=("throughput", "training", "gpu-packing", "cost"),
+        revisit=(
+            "Model or recipe changes alter peak memory or the collection-to-learning split.",
+            "Rental rates or host CPU allocations change the preferred slot count.",
+        ),
+        body=markdown_file("reports/gpu_packing_bench.md"),
+        perf=PERF,
+        ml=ML,
+    )
 
 
 # ---------------------------------------------------------------------------

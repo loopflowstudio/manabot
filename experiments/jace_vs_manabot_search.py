@@ -21,7 +21,7 @@ from uuid import uuid4
 from etude.eval.records import Benchmark, CheckpointPlayer, Environment, Match, Seating
 from etude.eval.result import Result, Row
 from etude.jobs import EvalJob, ExperimentState
-from etude.report import Matches, Matrix, Report, Score
+from etude.report import Matches, Matrix, Report, Score, markdown_file
 import numpy as np
 
 from experiments.search_sweep import CHAMPION_CHECKPOINT, GPU_CHECKPOINT
@@ -830,6 +830,26 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 def report() -> Report:
     return Report(
+        title="Flat mirror spent the GPU budget better than Jace S2",
+        summary=(
+            "Loose flat won the width-384 duel 51–17 after matching budgets in "
+            "calibration, while one-world S2 used more time in live play."
+        ),
+        tier="experiment",
+        verdict="rejected",
+        tags=("search", "jace-s2", "mirror-search", "cuda", "tla"),
+        revisit=(
+            "batch-friendly S2 with probe off and at least four worlds",
+            "light prior regularization in matched-time S2",
+        ),
+        lead=Matrix(
+            title="Jace S2 versus loose flat on the width-384 champion",
+            rows="arm",
+            columns="opposing_arm",
+            matches=Matches(tag="w384-cuda-confirmation"),
+            caption="Loose flat won 51 of 96 scheduled games, so Jace S2 could not catch up even with 28 games missing.",
+        ),
+        body=markdown_file("reports/jace_vs_manabot_search.md"),
         evals=tuple(
             Matrix(
                 title=f"{width} {backend} {phase}",

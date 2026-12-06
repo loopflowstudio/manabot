@@ -15,7 +15,7 @@ from etude.eval.records import (
     checkpoint_player,
 )
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
-from etude.report import Curve, Matches, Report, Score, Series
+from etude.report import Curve, Matches, Report, Score, Series, markdown_file
 from etude.spec import Input, Variable
 from etude.train.tracking import track
 
@@ -368,6 +368,24 @@ def report() -> Report:
         unit="count",
     )
     return Report(
+        title="Restarting self-play from contested boards",
+        summary=(
+            "A local smoke showed that a restarted game supplies critic and actor rows, "
+            "but no production run has tested calibration or full-game play."
+        ),
+        tier="experiment",
+        verdict="open",
+        tags=("tla", "fdn", "curriculum", "state-reinjection", "critic-calibration"),
+        revisit=(
+            "Score contested-board calibration and full-game play against both fresh-only controls.",
+            "Confirm any promising restart arm on another training seed.",
+        ),
+        lead=accounting.model_copy(
+            update={
+                "caption": "Snapshot accounting shows how many captures turn into training rows."
+            }
+        ),
+        body=markdown_file("reports/state_reinjection.md"),
         clock="updates",
         baseline="control-a",
         score=Score(

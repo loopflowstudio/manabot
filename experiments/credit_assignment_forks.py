@@ -16,7 +16,7 @@ from etude.eval.records import (
 )
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, checkpoint_inputs_for
 from etude.records import ArtifactRef
-from etude.report import Curve, Matches, Report, Score
+from etude.report import Curve, Matches, Report, Score, markdown_file
 from etude.spec import Input, Variable
 from etude.train.tracking import track
 from pydantic import Field
@@ -452,6 +452,30 @@ def report() -> Report:
                 )
             )
     return Report(
+        title="Credit assignment when both casting and passing are legal",
+        summary=(
+            "Forced casts lost ground on the opponent's turn in the offline probe, "
+            "and the trace clock changed row selection; trained forks are still unscored."
+        ),
+        tier="experiment",
+        verdict="open",
+        tags=("tla", "fdn", "credit-assignment", "cast-timing", "advantage-filter"),
+        revisit=(
+            "Compare fixed-selection forks and unchanged controls on held-out play and cast timing.",
+            "Pin the parent learner milestone before running a warm-Adam comparison.",
+        ),
+        lead=Curve(
+            title="TLA held-out casts when passing was legal on the opponent's turn",
+            matches=Matches(tag=f"tla-{HEURISTIC}"),
+            score=Score(
+                table="behaviour",
+                value="opponent_turn_casts",
+                per="opponent_turn_offers",
+                range=(0.0, 1.0),
+            ),
+            caption="The fork comparison will show whether the policy passes more often when it can cast.",
+        ),
+        body=markdown_file("reports/credit_assignment_forks.md"),
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
         evals=tuple(curves),

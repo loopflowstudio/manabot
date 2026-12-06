@@ -25,7 +25,7 @@ from etude.checkpoints import CheckpointRef
 from etude.eval.records import Benchmark, CheckpointPlayer, Environment, Match, Seating
 from etude.eval.result import Result, Row
 from etude.jobs import EvalJob, ExperimentState
-from etude.report import Matches, Matrix, Report, Score
+from etude.report import Matches, Matrix, Report, Score, markdown_file
 import numpy as np
 from pydantic import BaseModel, Field
 
@@ -541,6 +541,27 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 def report() -> Report:
     return Report(
+        title="Pruning sent mirror search deeper, but didn't make it better",
+        summary=(
+            "The full width-64 tree beat flat search directly at lower p95 latency, "
+            "but cost more mean time on quiet blocks and didn't outperform flat against raw play."
+        ),
+        tier="experiment",
+        verdict="deferred",
+        tags=("search", "mirror-tree", "pruning", "latency", "tla"),
+        revisit=(
+            "uncontended GPU confirmation of confidence-skipped full tree",
+            "root filtering at loose beta",
+            "softer interior pruning",
+        ),
+        lead=Matrix(
+            title="Width-64 search filtering on fresh deals",
+            rows="arm",
+            columns="opposing_arm",
+            matches=Matches(tag="width64-confirmation"),
+            caption="The full tree beat both flat controls directly, while the deeper top-two tree lost to the full tree.",
+        ),
+        body=markdown_file("reports/search_filtering.md"),
         evals=tuple(
             Matrix(
                 title=f"{model} {title}",

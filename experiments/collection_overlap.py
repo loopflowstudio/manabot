@@ -28,7 +28,7 @@ from unittest.mock import patch
 import warnings
 
 from etude.jobs import TrainingJob
-from etude.report import Curve, Matches, Report, Score
+from etude.report import Curve, Matches, Report, Score, Series, markdown_file
 from etude.spec import Variable
 from etude.train.tracking import track
 from pydantic import Field
@@ -290,6 +290,26 @@ def training_jobs(
 
 def report() -> Report:
     return Report(
+        title="Keeping self-play streams busy without a second pipeline",
+        summary=(
+            "Exact quota improved L4 collection rates by 38% and 17% at the "
+            "two tested widths, while native preparation and deferred readback "
+            "left too little work to justify a second cohort."
+        ),
+        tier="experiment",
+        verdict="kept",
+        tags=("throughput", "collection", "exact-quota", "cuda", "mlx"),
+        revisit=(
+            "A matched learning run tests exact-quota bootstrapping against complete games.",
+            "Host preparation again takes a substantial share of update time.",
+        ),
+        lead=Series(
+            title="Idle stream steps per update",
+            keys=("coordinates/idle_stream_steps",),
+            unit="stream slots",
+            caption="Exact quota kept every stream busy on the error-free L4 updates.",
+        ),
+        body=markdown_file("reports/collection_overlap.md"),
         clock="updates",
         labels={name: name for name in ARMS},
         score=Score(table="plays", value="score", reference=0.5),

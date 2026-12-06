@@ -24,7 +24,7 @@ from typing import Literal, NotRequired, TypedDict
 from unittest.mock import patch
 
 from etude.jobs import TrainingJob
-from etude.report import Report
+from etude.report import Report, markdown_file
 from etude.spec import Variable
 from etude.train.read import read
 from etude.train.state import read_state
@@ -57,7 +57,7 @@ from manabot.training.loops.self_play import (
     collection_layout,
     self_play,
 )
-from manabot.training.panels import self_play_report
+from manabot.training.panels import ML, PERF
 from manabot.training.state.continuation import LEARNER_FILE
 from manabot.training.updates.objective import minibatch_objective
 import managym._managym as engine
@@ -859,4 +859,20 @@ def training_jobs() -> list[TrainingJob[Config]]:
 
 
 def report() -> Report:
-    return self_play_report()
+    return Report(
+        title="CUDA self-play forward compilation",
+        summary=(
+            "Inductor gave 1.30×–1.75× steady-state speedups on L4 with "
+            "roughly unchanged VRAM, paying back cold compilation after 11–41 updates."
+        ),
+        tier="experiment",
+        verdict="promoted",
+        tags=("throughput", "training", "cuda", "inductor"),
+        revisit=(
+            "Short uncached runs or packed GPUs change the compile payback.",
+            "New observation or model shapes bring back recompile churn.",
+        ),
+        body=markdown_file("reports/tla_compile.md"),
+        perf=PERF,
+        ml=ML,
+    )

@@ -40,7 +40,7 @@ from etude.eval.records import (
 )
 from etude.eval.result import Result, Row
 from etude.jobs import EvalJob, ExperimentState
-from etude.report import Curve, Matches, Matrix, Ranking, Report, Score
+from etude.report import Curve, Matches, Matrix, Ranking, Report, Score, markdown_file
 from etude.spec import Variable
 import numpy as np
 
@@ -839,6 +839,22 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 def report() -> Report:
     return Report(
+        title="Looser mirror search wins without adding latency",
+        summary=(
+            "Beta 0.02 won all four fresh flat-search duels at the same budget, "
+            "and loose 32-world search added 12.5 points over raw w384 against native-v4."
+        ),
+        tier="experiment",
+        verdict="promoted",
+        tags=("search", "mirror-search", "regularization", "tla", "heuristic"),
+        revisit=("128-world Thorough", "closed-deck search lift over raw policy"),
+        lead=Ranking(
+            title="The width-384 champion against native-v4",
+            by="arm",
+            matches=Matches(tag="w384-heuristic"),
+            caption="Loose 32-world search scored 68.8% against native-v4, up from 56.3% for raw play.",
+        ),
+        body=markdown_file("reports/search_beta_and_heuristic.md"),
         evals=(
             Curve(
                 title="w384 calibration mean seconds per decision",

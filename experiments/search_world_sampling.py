@@ -32,7 +32,7 @@ from etude.eval.records import (
 from etude.eval.result import Result, Row
 from etude.jobs import EvalJob, ExperimentState
 from etude.records import ArtifactRef
-from etude.report import Curve, Matches, Ranking, Report, Score
+from etude.report import Curve, Matches, Ranking, Report, Score, markdown_file
 from etude.spec import Variable
 import numpy as np
 from pydantic import BaseModel
@@ -712,6 +712,26 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 def report() -> Report:
     return Report(
+        title="Sample physical deals and share library order across moves",
+        summary=(
+            "Shared library order cut root value-gap variance by 21% at the same cost, "
+            "while exact hand strata scored 51.6% but made value gaps noisier with small hidden hands."
+        ),
+        tier="experiment",
+        verdict="kept",
+        tags=("search", "world-sampling", "belief", "tla"),
+        revisit=(
+            "hand strata with multiple tail draws",
+            "selective library refresh",
+            "multi-action or learned opponent belief",
+        ),
+        lead=Ranking(
+            title="Exact hand strata against uniform physical deals",
+            by="arm",
+            matches=Matches(tag="confirmation"),
+            caption="Exact hand strata scored 51.6% over 32 fresh deals without establishing a strength gain.",
+        ),
+        body=markdown_file("reports/search_world_sampling.md"),
         score=Score(table="games", value="score", reference=0.5, unit="games"),
         evals=(
             Curve(

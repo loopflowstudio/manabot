@@ -34,7 +34,7 @@ from etude.eval.records import (
 from etude.eval.result import Emit, Result, Row, Tables
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
 from etude.records import ArtifactRef
-from etude.report import Curve, Matches, Report, Score, Series
+from etude.report import Curve, Matches, Report, Score, Series, markdown_file
 from etude.spec import Input
 from etude.train.tracking import track
 
@@ -425,7 +425,29 @@ def play_batch(matches: Sequence[Match[Deals]], emit: Emit[Deals]) -> None:
 
 
 def report() -> Report:
+    raw_heuristic = Curve(
+        title="Raw learner against the heuristic",
+        matches=Matches(tag="raw-heuristic"),
+    )
     return Report(
+        title="Priority mana floats add decisions the learner has to unlearn",
+        summary=(
+            "Offering every float slowed early w64 learning, while the narrower "
+            "usable rule still adds decisions and has no corrected strength result here."
+        ),
+        tier="experiment",
+        verdict="inconclusive",
+        tags=("tla", "mana", "action-space", "self-play", "throughput"),
+        revisit=(
+            "Corrected usable-versus-off strength at matched active training time",
+            "Float use and search cost with automatic payment",
+        ),
+        lead=raw_heuristic.model_copy(
+            update={
+                "caption": "The raw learner is the clearest early strength check for corrected usable floats."
+            }
+        ),
+        body=markdown_file("reports/mana_taps.md"),
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5, unit="games"),
         evals=(
@@ -433,10 +455,7 @@ def report() -> Report:
             Curve(
                 title="EMA, usable against off", matches=Matches(tag="usable-vs-off")
             ),
-            Curve(
-                title="Raw learner against the heuristic",
-                matches=Matches(tag="raw-heuristic"),
-            ),
+            raw_heuristic,
             Curve(
                 title="Raw learners, usable against off",
                 matches=Matches(tag="raw-usable-vs-off"),

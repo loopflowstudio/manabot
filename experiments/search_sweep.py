@@ -36,7 +36,7 @@ from etude.eval.result import Emit, Result, Tables
 from etude.eval.source import source_commit
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, checkpoint_inputs_for
 from etude.records import ArtifactRef
-from etude.report import Anchors, Flame, Report, Score, Series
+from etude.report import Anchors, Flame, Report, Score, Series, markdown_file
 import numpy as np
 from pydantic import BaseModel, Field
 
@@ -1389,6 +1389,24 @@ def training_jobs() -> list[TrainingJob[BenchConfig]]:
 
 def report() -> Report:
     return Report(
+        title="Interactive mirror search fit on a laptop, and compact CUDA made deep search practical",
+        summary=(
+            "Quick and Thorough fit the width-64 laptop setup, and compact CUDA made "
+            "deep search 5.1 to 6.1 times faster on an L4 with identical width-64 Command traces."
+        ),
+        tier="experiment",
+        verdict="kept",
+        tags=("search", "mirror-search", "latency", "cuda", "academy", "tla"),
+        revisit=(
+            "wider-checkpoint interactive latency",
+            "playing strength at the depth-40 budget",
+            "bf16 rollout parity after layout changes",
+        ),
+        lead=Anchors(
+            title="Quick mirror search against raw play",
+            caption="Loose beta scored 70.8% against raw play, but the paired gap versus beta 1 still spanned zero.",
+        ),
+        body=markdown_file("reports/search_sweep.md"),
         evals=(Anchors(),),
         score=Score(
             table="plays", value="score", reference=0.5, unit="games", range=(0, 1)

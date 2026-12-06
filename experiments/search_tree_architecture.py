@@ -24,7 +24,7 @@ from uuid import uuid4
 from etude.eval.records import Benchmark, CheckpointPlayer, Environment, Match, Seating
 from etude.eval.result import Result, Row
 from etude.jobs import EvalJob, ExperimentState
-from etude.report import Matches, Matrix, Report, Score
+from etude.report import Matches, Matrix, Report, Score, markdown_file
 import numpy as np
 from pydantic import BaseModel, Field
 
@@ -544,6 +544,27 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 def report() -> Report:
     return Report(
+        title="Better-batched mirror trees barely changed the moves",
+        summary=(
+            "Critic trees processed more rows per inference second, but pooling "
+            "and adaptive worlds mostly replayed the same moves and rollout tails cost more."
+        ),
+        tier="experiment",
+        verdict="inconclusive",
+        tags=("search", "mirror-tree", "adaptive-worlds", "cuda", "tla"),
+        revisit=(
+            "adaptive worlds at loose beta",
+            "per-world strategy divergence",
+            "compiled CUDA tree and rollout timing",
+        ),
+        lead=Matrix(
+            title="Width-64 mirror-tree confirmation",
+            rows="arm",
+            columns="opponent",
+            matches=Matches(tag="w64-confirm"),
+            caption="Pooling and adaptive worlds stayed near even, and the slower hybrid failed to beat flat rollouts.",
+        ),
+        body=markdown_file("reports/search_tree_architecture.md"),
         evals=tuple(
             Matrix(
                 title=f"{model} matched-time mirror search",

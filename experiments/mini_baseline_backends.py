@@ -26,6 +26,8 @@ import time
 from typing import Any, Literal, NamedTuple
 from uuid import uuid4
 
+from etude.report import Report, markdown_file
+
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
 
@@ -629,6 +631,27 @@ def main() -> None:
         host = machine()
         for width in widths:
             run_width(args.out.resolve(), width, host)
+
+
+def report() -> Report:
+    return Report(
+        title="The M1 mini is faster at baseline self-play on Torch CPU",
+        summary=(
+            "Padded float32 Torch CPU led active self-play at all three widths "
+            "because MLX's collection gains disappeared in learning."
+        ),
+        tier="experiment",
+        verdict="rejected",
+        tags=("throughput", "training", "apple-silicon", "mlx", "mps"),
+        revisit=(
+            "The MLX learner closes the fixed-minibatch performance gap.",
+            "A newer Apple GPU or wider stream count changes collection throughput.",
+        ),
+        body=markdown_file("reports/mini_baseline_backends.md"),
+        evals=(),
+        perf=(),
+        ml=(),
+    )
 
 
 if __name__ == "__main__":

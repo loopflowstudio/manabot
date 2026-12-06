@@ -36,7 +36,7 @@ from etude.eval.records import (
 )
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
 from etude.records import ArtifactRef
-from etude.report import Curve, Matches, Report, Score, Series
+from etude.report import Curve, Matches, Report, Score, Series, markdown_file
 from etude.spec import Variable
 
 try:
@@ -658,6 +658,26 @@ def report() -> Report:
             ),
         }
     return Report(
+        title="Heavy snapshot replay trailed fresh TLA trophy self-play",
+        summary=(
+            "None of the high-replay PLR and Vine-RLOO configurations beat retained "
+            "tau-x2 self-play at matched updates, even with a trained critic."
+        ),
+        tier="experiment",
+        verdict="rejected",
+        tags=("tla", "training", "snapshot replay", "plr", "vine-rloo"),
+        revisit=(
+            "Retry with a lower replay fraction and shared library shuffles across "
+            "sibling branches.",
+            "Isolate branch horizon from start mix on the same warm checkpoint.",
+        ),
+        lead=Curve(
+            title="Score against the heuristic",
+            matches=heuristic,
+            caption="With a trained critic, the short-branch replay arm reached "
+            "81.3% against the heuristic, compared with 73.4% for full branches.",
+        ),
+        body=markdown_file("reports/tla_frontier_snapshots.md"),
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
         labels={

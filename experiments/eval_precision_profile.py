@@ -26,6 +26,7 @@ from time import perf_counter
 from typing import Literal, TypedDict, cast
 from unittest.mock import patch
 
+from etude.report import Report, markdown_file
 import numpy as np
 import torch
 from torch import nn
@@ -855,6 +856,27 @@ def main() -> None:
             repeats=args.repeats,
             profile_calls=args.profile_calls,
         )
+
+
+def report() -> Report:
+    return Report(
+        title="When bf16 helps CUDA evaluation",
+        summary=(
+            "On identical L4 batches, bf16 slowed unaligned w160l8 heads "
+            "but cut the aligned w384l8 forward from 44.63 to 18.12 ms."
+        ),
+        tier="experiment",
+        verdict="promoted",
+        tags=("evaluation", "throughput", "cuda", "bf16", "attention"),
+        revisit=(
+            "A new CUDA generation or attention kernel changes the head-width crossover.",
+            "Projection pre-casting has parity evidence across GPUs and batch shapes.",
+        ),
+        body=markdown_file("reports/eval_precision_profile.md"),
+        evals=(),
+        perf=(),
+        ml=(),
+    )
 
 
 if __name__ == "__main__":

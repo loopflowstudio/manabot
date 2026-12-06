@@ -19,6 +19,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import Literal
 
+from etude.report import Report, markdown_file
 import numpy as np
 
 from experiments.deck_belief_scores import (
@@ -920,6 +921,27 @@ def demo(corpus: PoolCorpus, *, seed: int, checkpoint: Path | None = None) -> No
     )
     print(f"\nOpen-decklist ceiling | {simulations} rollouts, {caps} capped")
     show_action_scores(root_commitments(observation), scores)
+
+
+def report() -> Report:
+    return Report(
+        title="Learning what is left in an opponent's deck",
+        summary=(
+            "A deck prior learned from completed TLA games beat both EM baselines "
+            "in all 21 held-out comparisons, without needing public gameplay context."
+        ),
+        tier="experiment",
+        verdict="kept",
+        tags=("tla", "belief", "deck-completion", "hidden-information"),
+        revisit=(
+            "Paired search strength with learned deck worlds",
+            "Transfer to another Limited format",
+        ),
+        body=markdown_file("reports/deck_belief.md"),
+        evals=(),
+        perf=(),
+        ml=(),
+    )
 
 
 def main(argv: list[str] | None = None) -> None:

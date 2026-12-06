@@ -18,7 +18,7 @@ from etude.eval.records import (
 )
 from etude.eval.result import Emit
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
-from etude.report import Curve, Matches, Report, Score
+from etude.report import Curve, Matches, Report, Score, markdown_file
 
 from experiments import tla_frontier as frontier
 from experiments.tla_scene_parity import CONTROLS
@@ -306,6 +306,27 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 def report() -> Report:
     deals = tuple(held_out_deal(index) for index in PANEL)
     return Report(
+        title="What explicit card frames buy Scene on TLA",
+        summary=(
+            "Card frames helped the smaller GRU early on held-out TLA, but "
+            "the advantage faded and the expanded layout lost at equal time."
+        ),
+        tier="experiment",
+        verdict="kept",
+        tags=("scene", "architecture", "card-frames", "tla", "fdn"),
+        revisit=(
+            "Retest equal time with denser checkpoints and decisions that use the added fields.",
+        ),
+        lead=Curve(
+            title="Expanded versus earlier layout at equal training time",
+            matches=tuple(
+                Matches(seating=seating_name(tag("v2-v1-equal-time", seed), deal))
+                for seed in SEEDS
+                for deal in deals
+            ),
+            caption="The expanded layout scored 43.4% pooled when both layouts trained within the same active-time budget.",
+        ),
+        body=markdown_file("reports/tla-scene-object-stats.md"),
         score=Score(table="plays", value="score", reference=0.5, unit="games"),
         clock="updates",
         evals=tuple(

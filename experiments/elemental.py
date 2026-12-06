@@ -47,6 +47,7 @@ from etude.report import (
     Ranking,
     Report,
     Score,
+    markdown_file,
 )
 
 from experiments.elemental_grid import Game, groups, schedule
@@ -236,11 +237,30 @@ def report() -> Report:
     `deck`/`opponent_deck` are the decks each actually played.
     """
     heuristic = Matches(tag="heuristic")
+    heuristic_score = Curve(title="Score against the heuristic", matches=heuristic)
     return Report(
+        title="The first uniform Elemental baseline stopped before scoring",
+        summary=(
+            "Uniform self-play covered all 100 ordered deck pairs before a native "
+            "mana-activation error stopped training after four updates."
+        ),
+        tier="experiment",
+        verdict="inconclusive",
+        tags=("elemental", "self-play", "deck-sampling", "baseline"),
+        revisit=(
+            "Native legality fix and a reloadable trained checkpoint",
+            "Full deck-grid scores across training seeds",
+        ),
+        lead=heuristic_score.model_copy(
+            update={
+                "caption": "This chart tracks Elemental strength on the deck grid, but the first uniform run never reached scoring."
+            }
+        ),
+        body=markdown_file("reports/elemental-uniform-baseline.md"),
         score=Score(table="games", value="score", reference=0.5),
         clock="updates",
         evals=(
-            Curve(title="Score against the heuristic", matches=heuristic),
+            heuristic_score,
             *behaviour_curves(matches=heuristic),
             Curve(
                 title="Against the rated checkpoint before",

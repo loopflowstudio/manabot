@@ -15,7 +15,7 @@ from etude.checkpoints import CheckpointRecord
 from etude.eval.records import Benchmark, Environment, Match, Seating, checkpoint_player
 from etude.eval.result import Emit
 from etude.jobs import Checkpoints, EvalJob, ExperimentState, TrainingJob
-from etude.report import Report, Series
+from etude.report import Report, Series, markdown_file
 from etude.spec import Input, Variable
 from etude.train.tracking import track
 from pydantic import Field
@@ -455,6 +455,26 @@ def eval_jobs(
 
 def report() -> Report:
     return Report(
+        title="Scene program encoders and card frames on Blackwell",
+        summary=(
+            "The frames-off Transformer played the GRU nearly even at equal time "
+            "and scored better against the common heuristic in both seeds."
+        ),
+        tier="experiment",
+        verdict="promoted",
+        tags=("scene", "architecture", "tla", "fdn", "blackwell"),
+        revisit=(
+            "Repeat the encoder comparison at fixed GPU occupancy with more seeds.",
+            "Retest card frames where their added fields affect play.",
+        ),
+        lead=Series(
+            title="Reserved VRAM in the corrected cohort",
+            keys=("coordinates/vram_peak_bytes",),
+            unit="bytes",
+            jobs=tuple(COHORT_JOBS),
+            caption="Both encoders fit the packed Blackwell run, with the Transformer reserving more memory.",
+        ),
+        body=markdown_file("reports/tla_scene_encoder_2x2.md"),
         clock="updates",
         evals=(),
         ml=(

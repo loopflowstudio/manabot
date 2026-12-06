@@ -20,7 +20,7 @@ from etude.checkpoints import CheckpointRecord
 from etude.eval.records import Aligned, Environment, Fraction, Seating
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
 from etude.records import ArtifactRef
-from etude.report import Curve, Matches, Report, Score
+from etude.report import Curve, Matches, Report, Score, markdown_file
 from etude.train.tracking import track
 from pydantic import Field
 
@@ -419,6 +419,26 @@ def report() -> Report:
     held_out = tuple(Matches(tournament=f"{HELD_OUT}-{arm}") for arm in FRESH_ARMS)
     # Named seatings draw the held checkpoint's score, one line per arm.
     return Report(
+        title="Double tau for TLA trophies, keep the KL floor optional",
+        summary=(
+            "Doubling tau made w64 combat more selective without giving up strength. "
+            "Adding a forward-KL floor prevented more saturation but lost to doubled "
+            "tau alone at update 1,000."
+        ),
+        tier="experiment",
+        verdict="promoted",
+        tags=("tla", "training", "damping", "forward kl", "combat"),
+        revisit=(
+            "Retest the forward-KL floor across seeds if combat saturation starts "
+            "to hurt held-out play at longer horizons.",
+        ),
+        lead=Curve(
+            title="Score against the heuristic",
+            matches=held_out,
+            caption="At update 400, doubled tau scored 73% against the heuristic "
+            "versus 64% for the control.",
+        ),
+        body=markdown_file("reports/tla_trophies_floor.md"),
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
         evals=(

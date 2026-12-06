@@ -40,7 +40,7 @@ from etude.jobs import (
     checkpoint_inputs_for,
 )
 from etude.records import ArtifactRef
-from etude.report import Curve, Matches, Report, Score
+from etude.report import Curve, Matches, Report, Score, markdown_file
 from etude.spec import Variable
 from etude.train.tracking import track
 from pydantic import Field
@@ -361,9 +361,7 @@ def _arm_evaluations(
         fixed_tau: list[Seating] = []
         for run in runs:
             by_update = {
-                int(c.at["updates"]): c
-                for c in run.checkpoints
-                if "updates" in c.at
+                int(c.at["updates"]): c for c in run.checkpoints if "updates" in c.at
             }
             for update in H2H_UPDATES:
                 candidate = by_update.get(update)
@@ -408,9 +406,7 @@ def _arm_evaluations(
 
     # w160l8 kickstarted vs w160l8 fresh at matched updates 100..400.
     if arm.name == "w160l8-ks-0.2-f200" and has_fresh_large:
-        matched = [
-            c for c in shared.checkpoints if c.at.get("updates") in H2H_UPDATES
-        ]
+        matched = [c for c in shared.checkpoints if c.at.get("updates") in H2H_UPDATES]
         if matched:
             jobs.append(
                 against(
@@ -426,9 +422,7 @@ def _arm_evaluations(
         teacher_seatings: list[Seating] = []
         for run in runs:
             by_update = {
-                int(c.at["updates"]): c
-                for c in run.checkpoints
-                if "updates" in c.at
+                int(c.at["updates"]): c for c in run.checkpoints if "updates" in c.at
             }
             final = by_update.get(UPDATES)
             if final is None:
@@ -486,6 +480,27 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 def report() -> Report:
     held_out = tuple(Matches(tournament=f"{HELD_OUT}-{arm.name}") for arm in ARMS)
     return Report(
+        title="A small teacher gives TLA self-play a head start",
+        summary=(
+            "A fading teacher loss gave w64 and w160l8 an early lead over fresh "
+            "self-play that lasted through update 400, with no teacher cost after "
+            "the fade."
+        ),
+        tier="experiment",
+        verdict="kept",
+        tags=("tla", "training", "kickstarting", "distillation", "forward kl"),
+        revisit=(
+            "Compare against contemporaneous fresh controls across independent "
+            "seeds at 1,000 or more updates.",
+            "Test wall-clock time to strength when a stronger teacher already exists.",
+        ),
+        lead=Curve(
+            title="w160l8 kickstarted vs w160l8 fresh (matched u100–u400)",
+            matches=tuple(Matches(seating=name) for name in VS_FRESH_LARGE_SEATINGS),
+            caption="In the one large-model seed, the kickstarted policy led at "
+            "every matched checkpoint and scored 60.9% at update 400.",
+        ),
+        body=markdown_file("reports/tla_trophies_kickstart.md"),
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
         evals=(

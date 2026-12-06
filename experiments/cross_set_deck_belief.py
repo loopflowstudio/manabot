@@ -18,7 +18,7 @@ from tempfile import TemporaryDirectory
 from typing import Literal
 
 from etude.jobs import TrainingJob
-from etude.report import Report, Series
+from etude.report import Report, Series, markdown_file
 from etude.spec import Input, Variable
 from etude.stopping import Stopped
 from etude.train.tracking import TrainingRun, track
@@ -1226,22 +1226,40 @@ def training_jobs(revision: str | None = None) -> list[TrainingJob[Config]]:
 
 
 def report() -> Report:
+    held_out = {
+        target: Series(
+            title=f"{target.upper()} held-out IWAE",
+            unit="nats/draw",
+            keys=tuple(
+                f"eval/held_out_nats/{target}/{arm}" for arm in arm_names(target)
+            ),
+        )
+        for target in reversed(SETS)
+    }
     return Report(
+        title="Can a deck prior recognize an archetype in a new set?",
+        summary=(
+            "Color information transferred to unseen TLA decks, but the revised "
+            "bridge still needs a full held-out comparison of card likelihood."
+        ),
+        tier="experiment",
+        verdict="open",
+        tags=("belief", "deck-completion", "cross-set", "zero-shot", "tla"),
+        revisit=(
+            "Full held-out TLA results for the mass-conserving bridge",
+            "Replication across optimizer seeds and held-out sets",
+        ),
+        lead=held_out["tla"].model_copy(
+            update={
+                "caption": "Held-out TLA loss tests whether better archetype guesses help predict the actual cards."
+            }
+        ),
+        body=markdown_file("reports/cross_set_deck_belief.md"),
         clock="fit_steps",
         evals=(),
         perf=(),
         ml=(
-            *(
-                Series(
-                    title=f"{target.upper()} held-out IWAE",
-                    unit="nats/draw",
-                    keys=tuple(
-                        f"eval/held_out_nats/{target}/{arm}"
-                        for arm in arm_names(target)
-                    ),
-                )
-                for target in reversed(SETS)
-            ),
+            *held_out.values(),
             Series(
                 title="Optimizer losses (successive fits)",
                 keys=("deck_belief/loss", "deck_belief/freq_loss"),

@@ -28,7 +28,7 @@ from etude.eval.records import (
 )
 from etude.eval.source import digest_files
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
-from etude.report import Crosstable, Matches, Report, Score
+from etude.report import Crosstable, Matches, Report, Score, Series, markdown_file
 from etude.spec import Input, Variable
 from etude.train.read import read
 from etude.train.tracking import track
@@ -394,6 +394,25 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 def report() -> Report:
     return Report(
+        title="The TLA teacher only needs to see actor rows",
+        summary=(
+            "Teacher forwarding on actor rows cut time to update 40 by "
+            "32.8% and 40.5% across two seeds, with no clear equal-update strength gap."
+        ),
+        tier="experiment",
+        verdict="promoted",
+        tags=("throughput", "training", "kickstart", "teacher", "tla"),
+        revisit=(
+            "Later checkpoints and more seeds can resolve small strength differences.",
+            "Teacher precision or the share of selected actor rows changes materially.",
+        ),
+        lead=Series(
+            title="Elapsed time to checkpoint",
+            keys=(WALL_METRIC,),
+            unit="seconds",
+            caption="Actor-row runs got to update 40 sooner on both training seeds.",
+        ),
+        body=markdown_file("reports/tla_teacher_actor_rows.md"),
         baseline="dense",
         score=Score(table="plays", value="score", reference=0.5, unit="games"),
         evals=tuple(

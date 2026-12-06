@@ -36,7 +36,7 @@ from etude.eval.records import (
     checkpoint_player,
 )
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
-from etude.report import Curve, Matches, Report, Score
+from etude.report import Curve, Matches, Report, Score, markdown_file
 from etude.spec import Variable
 from etude.train.tracking import track
 from pydantic import Field
@@ -476,6 +476,30 @@ def report() -> Report:
         )
     )
     return Report(
+        title="A second pass teaches more per game, not per L4 hour",
+        summary=(
+            "Two epochs beat one at equal updates but took 52.3% more active time. "
+            "Keeping half the advantage rows nearly eliminated attack saturation, "
+            "while keeping every row hurt equal-time strength."
+        ),
+        tier="experiment",
+        verdict="kept",
+        tags=("tla", "training", "epochs", "advantage filtering", "l4"),
+        revisit=(
+            "Compare two epochs at equal active time with cheaper learning or "
+            "wider minibatches.",
+            "Extend the comparison when collected transitions are the binding budget.",
+        ),
+        lead=Curve(
+            title="Against control at equal training time",
+            matches=tuple(
+                Matches(seating=name)
+                for name in (*VS_CONTROL_TIME_SEATINGS, *VS_CONTROL_TIME_EXTRA_SEATINGS)
+            ),
+            caption="At about 10.2 active hours, two epochs and the top-half filter "
+            "were near even with the control, while keeping every row lost clearly.",
+        ),
+        body=markdown_file("reports/tla_learning_utilization.md"),
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
         evals=(
