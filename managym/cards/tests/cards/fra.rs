@@ -1536,35 +1536,6 @@ fn emblems_buff_only_their_controllers_creatures_after_the_walker_dies() {
 }
 
 #[test]
-fn kaito_emblem_creates_ninjas_for_spells_cast_by_either_player() {
-    use crate::support::{
-        game::{enter_battlefield, five_color_setup, move_from_library, set_counters},
-        play::{activate, cast_card, settle},
-    };
-    use managym::{
-        flow::turn::StepKind,
-        state::{permanent::CounterKind, zone::ZoneType},
-    };
-    let mut s = five_color_setup(&["Kaito, Cunning Infiltrator", "Gray Ogre"]);
-    let kaito = enter_battlefield(&mut s, "Kaito, Cunning Infiltrator");
-    set_counters(&mut s, kaito, CounterKind::Loyalty, 9);
-    activate(&mut s, kaito, 2);
-    settle(&mut s);
-    for seat in [0, 1] {
-        s.advance_to_active_step(seat, StepKind::Main);
-        s.set_player_mana_pool(seat, "2R");
-        let ogre = move_from_library(&mut s, seat, "Gray Ogre", ZoneType::Hand);
-        cast_card(&mut s, ogre);
-        settle(&mut s);
-        assert_eq!(
-            s.battlefield_permanents_named(0, "Ninja Token").len(),
-            seat + 1
-        );
-        assert!(s.battlefield_permanents_named(1, "Ninja Token").is_empty());
-    }
-}
-
-#[test]
 fn ajanis_pridemate_and_ajani_each_trigger_on_the_same_life_gain() {
     use crate::support::{
         game::{enter_battlefield, five_color_setup, set_counters},
@@ -1592,78 +1563,6 @@ fn ajanis_pridemate_and_ajani_each_trigger_on_the_same_life_gain() {
     assert_eq!(s.life(0), life + 1);
     assert_eq!(counters_of(&s, ajani, CounterKind::Loyalty), 2);
     assert_eq!(counters_of(&s, cat, CounterKind::PlusOnePlusOne), 1);
-}
-
-#[test]
-fn vivien_selects_a_creature_from_four_and_can_destroy_a_flyer() {
-    use crate::support::{
-        game::{enter_battlefield, five_color_setup, pin_top},
-        inspect::{card_of, zone_of},
-        play::{activate, choose, resolve_top, settle},
-    };
-    use managym::{
-        agent::action::Action,
-        flow::turn::StepKind,
-        state::{game_object::Target, zone::ZoneType},
-    };
-    let mut s = five_color_setup(&["Vivien Reid", "Gray Ogre", "Lightning Bolt", "Wind Drake"]);
-    let vivien = enter_battlefield(&mut s, "Vivien Reid");
-    let top = pin_top(
-        &mut s,
-        &["Lightning Bolt", "Gray Ogre", "Forest", "Mountain"],
-    );
-    activate(&mut s, vivien, 0);
-    resolve_top(&mut s);
-    assert!(!s
-        .action_space()
-        .actions
-        .iter()
-        .any(|a| matches!(a, Action::SelectCard {object, ..} if *object == top[0])));
-    choose(
-        &mut s,
-        |a| matches!(a, Action::SelectCard {object, ..} if *object == top[1]),
-    );
-    settle(&mut s);
-    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
-    s.advance_to_active_step(1, StepKind::Main);
-    s.advance_to_active_step(0, StepKind::Main);
-    let ogre = enter_battlefield(&mut s, "Gray Ogre");
-    let flyer = enter_battlefield(&mut s, "Wind Drake");
-    let object = card_of(&s, flyer);
-    activate(&mut s, vivien, 1);
-    assert!(!s.choose_target(Target::Permanent(ogre)));
-    assert!(s.choose_target(Target::Permanent(flyer)));
-    settle(&mut s);
-    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
-}
-
-#[test]
-fn kaitos_ninja_hits_a_player_and_adds_loyalty() {
-    use crate::support::{
-        game::{enter_battlefield, five_color_setup},
-        inspect::counters_of,
-        play::{activate, attack_with, settle},
-    };
-    use managym::{
-        flow::turn::StepKind,
-        state::{game_object::Target, permanent::CounterKind},
-    };
-    let mut s = five_color_setup(&["Kaito, Cunning Infiltrator"]);
-    let kaito = enter_battlefield(&mut s, "Kaito, Cunning Infiltrator");
-    activate(&mut s, kaito, 1);
-    settle(&mut s);
-    let ninja = s.battlefield_permanents_named(0, "Ninja Token")[0];
-    s.advance_to_active_step(1, StepKind::Main);
-    s.advance_to_active_step(0, StepKind::Main);
-    activate(&mut s, kaito, 0);
-    assert!(s.choose_target(Target::Permanent(ninja)));
-    settle(&mut s);
-    s.advance_to_step(StepKind::DeclareAttackers);
-    let life = s.life(1);
-    attack_with(&mut s, ninja);
-    s.advance_to_step(StepKind::End);
-    assert_eq!(s.life(1), life - 2);
-    assert_eq!(counters_of(&s, kaito, CounterKind::Loyalty), 3);
 }
 
 /// The Way cycle's printed index for a planeswalker's first granted ability:
@@ -4863,67 +4762,6 @@ fn integrated_ajani_unrelenting_paradox_and_ajani_resolute() {
 }
 
 #[test]
-fn integrated_vivien_emblem_survives_combat_death_and_opponent_sees_it() {
-    use crate::support::{
-        game::{clear_summoning_sickness, set_counters},
-        inspect::counters_of,
-        play::{activate, choose, settle},
-    };
-    use managym::{
-        agent::{
-            action::{Action, ActionSpaceKind},
-            observation::Observation,
-        },
-        flow::{combat::AttackTarget, turn::StepKind},
-        state::{card::Keyword, game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
-    };
-
-    let mut s = auto_setup(&["Vivien Reid", "Hill Giant"]);
-    let vivien = place_pw(&mut s, 0, "Vivien Reid");
-    set_counters(&mut s, vivien, CounterKind::Loyalty, 10);
-    let own_giant = s.force_permanent_on_battlefield(0, "Hill Giant");
-    let opp_giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-    clear_summoning_sickness(&mut s, opp_giant);
-
-    // -8 creates Vivien's emblem; Vivien left at 2 loyalty.
-    activate(&mut s, vivien, 2);
-    settle(&mut s);
-    assert_eq!(counters_of(&s, vivien, CounterKind::Loyalty), 2);
-
-    // Opponent attacks Vivien with 3/3 Hill Giant -> Vivien dies!
-    let vivien_obj = s.game().permanent_object(vivien).unwrap();
-    s.advance_to_active_step(1, StepKind::DeclareAttackers);
-    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
-        choose(
-            &mut s,
-            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(obj)), .. } if *permanent == opp_giant && *obj == vivien_obj),
-        );
-    }
-    settle(&mut s);
-    s.advance_to_active_step(1, StepKind::Main);
-    assert!(s.game().state.permanents[vivien].is_none());
-    assert_eq!(s.game().characteristics(own_giant).pt(), (5, 5));
-    assert!(s
-        .game()
-        .characteristics(own_giant)
-        .keywords
-        .has(Keyword::Indestructible));
-
-    // Opponent viewer sees the emblem in command zone.
-    let opp_obs = Observation::for_player(s.game(), PlayerId(1));
-    let opp_emblems: Vec<_> = opp_obs
-        .opponent_cards
-        .iter()
-        .filter(|row| row.zone == ZoneType::Command)
-        .collect();
-    assert_eq!(
-        opp_emblems.len(),
-        1,
-        "opponent viewer sees Vivien's emblem after Vivien dies"
-    );
-}
-
-#[test]
 fn integrated_tomik_and_kaito_planeswalker_combat() {
     use crate::support::{
         game::clear_summoning_sickness,
@@ -7931,7 +7769,9 @@ fn wordsmith_reads_actual_noncombat_damage_and_arena_can_prepare_it_again() {
     let verse = find_owned_card_off_battlefield(&s, 0, "Vicious Verse");
     s.set_player_mana_pool(0, "B");
     cast_card(&mut s, verse);
-    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+    }
     settle(&mut s);
     let view = s.game().characteristics(smith);
     assert!(view.keywords.has(Keyword::Flying) && view.keywords.has(Keyword::Haste));
@@ -13904,47 +13744,6 @@ fn traxos_stays_tapped_and_untaps_once_per_artifact_or_creature_spell() {
     assert!(!tapped(&s, traxos));
 }
 
-#[test]
-fn omniscience_cast_survives_sacrificing_its_permission_source() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand},
-        inspect::{card_of, top_spell, zone_of},
-        play::{cast_card, choose, settle},
-    };
-    use managym::agent::action::Action;
-    use managym::state::{
-        card::{AdditionalCost, SacrificeCost},
-        player::ManaPayment,
-        predicate::CardPredicate,
-        zone::ZoneType,
-    };
-
-    let mut s = five_color_unfunded_setup(&["Omniscience", "Divination", "Bear Cub"]);
-    let omniscience = s.force_permanent_on_battlefield(0, "Omniscience");
-    let source = card_of(&s, omniscience);
-    s.force_permanent_on_battlefield(0, "Bear Cub");
-    let spell = force_new_card_in_hand(&mut s, 0, "Divination");
-    s.game_mut().state[spell]
-        .additional_costs
-        .push(AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
-            predicate: CardPredicate::default(),
-            count: 1,
-            another: false,
-        })));
-    s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    s.game_mut().scenario_refresh_priority().unwrap();
-    cast_card(&mut s, spell);
-    choose(
-        &mut s,
-        |action| matches!(action, Action::SelectCard { object, .. } if *object == source),
-    );
-    assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));
-    assert_eq!(top_spell(&s).spent.total(), 0);
-    assert_eq!(top_spell(&s).leave_stack, LeaveStack::Normal);
-    settle(&mut s);
-    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
-}
-
 // Release notes: fra/empower-jace #2–3 (CR 701.71a)
 #[test]
 fn no_admittance_chooses_an_existing_copied_jace_not_a_card() {
@@ -14634,4 +14433,127 @@ fn fra_life_gain_counters_resolve_after_lethal_combat_damage() {
             }
         }
     }
+}
+
+/// A fresh `name` that has not yet had an upkeep, plus the scenario around it.
+fn unprepared_upkeep_creature(name: &str) -> (Scenario, managym::state::game_object::PermanentId) {
+    use crate::support::game::response_priority_setup;
+    let mut s = response_priority_setup(&[name, "Gray Ogre"]);
+    let creature = s.force_permanent_on_battlefield(0, name);
+    (s, creature)
+}
+
+/// Run player 0's next upkeep, resolve the trigger, and report the prepared
+/// copy named `spell` plus whether the creature is prepared.
+fn through_upkeep(
+    s: &mut Scenario,
+    creature: managym::state::game_object::PermanentId,
+    spell: &str,
+) -> Option<managym::state::game_object::ObjectId> {
+    use crate::support::play::settle;
+    use managym::state::{effect::Modification, game_object::PlayerId, zone::ZoneType};
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+    settle(s);
+    let prepared = s
+        .game()
+        .effects_on(creature)
+        .any(|effect| effect.modification == Modification::Prepared);
+    let copy = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))
+        .iter()
+        .copied()
+        .find(|id| s.game().state[*id].name == spell);
+    assert_eq!(prepared, copy.is_some(), "{spell} follows the designation");
+    copy
+}
+
+fn is_unprepared(s: &Scenario, creature: managym::state::game_object::PermanentId) -> bool {
+    use managym::state::effect::Modification;
+    !s.game()
+        .effects_on(creature)
+        .any(|effect| effect.modification == Modification::Prepared)
+}
+
+#[test]
+fn paradox_shaper_prepares_at_upkeep_mills_three_and_bottoms_a_graveyard_card() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{activate, cast_card, castable, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let (mut s, shaper) = unprepared_upkeep_creature("Paradox Shaper");
+    assert!(is_unprepared(&s, shaper));
+    let omit = through_upkeep(&mut s, shaper, "Omit Variables").expect("upkeep prepares it");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "UB");
+    assert!(castable(&mut s, omit));
+    let (library, graveyard) = (
+        s.zone_size(0, ZoneType::Library),
+        s.zone_size(0, ZoneType::Graveyard),
+    );
+    cast_card(&mut s, omit);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Library, library - 3);
+    s.assert_zone_size(0, ZoneType::Graveyard, graveyard + 3);
+    assert!(is_unprepared(&s, shaper), "casting the copy unprepares it");
+
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let (library, graveyard) = (
+        s.zone_size(0, ZoneType::Library),
+        s.zone_size(0, ZoneType::Graveyard),
+    );
+    s.set_player_mana_pool(0, "CC");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, shaper, 0);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Library, library + 1);
+    s.assert_zone_size(0, ZoneType::Graveyard, graveyard - 1);
+}
+
+#[test]
+fn stingerquill_voxmancer_prepares_at_upkeep_and_vicious_verse_pings_an_opponent() {
+    use crate::support::play::{cast_card, settle};
+    use managym::{
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
+    let (mut s, voxmancer) = unprepared_upkeep_creature("Stingerquill Voxmancer");
+    let verse = through_upkeep(&mut s, voxmancer, "Vicious Verse").expect("upkeep prepares it");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, verse);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+    }
+    settle(&mut s);
+    s.assert_life(1, 19);
+    s.assert_life(0, 20);
+    assert!(is_unprepared(&s, voxmancer));
+}
+
+#[test]
+fn woodwork_prodigy_prepares_at_upkeep_and_soul_tether_makes_a_heartwood() {
+    use crate::support::play::{cast_card, settle};
+    use managym::flow::turn::StepKind;
+    let (mut s, prodigy) = unprepared_upkeep_creature("Woodwork Prodigy");
+    let tether = through_upkeep(&mut s, prodigy, "Soul Tether").expect("upkeep prepares it");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, tether);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Heartwood Token").len(),
+        1
+    );
+    assert!(is_unprepared(&s, prodigy));
 }

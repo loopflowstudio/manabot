@@ -1,4 +1,7 @@
 //! Tests for cards filed in `src/ori.rs`, in card order.
+use crate::support::inspect::card_of;
+use crate::support::play::settle;
+use managym::flow::turn::StepKind;
 
 use crate::support::{
     game::{five_color_setup, Scenario},
@@ -805,5 +808,142 @@ fn sphinx_s_tutelage_stops_at_a_short_library() {
         s.assert_zone_size(1, ZoneType::Library, 0);
         s.assert_zone_size(1, ZoneType::Graveyard, remaining);
         assert!(!s.game().is_game_over());
+    }
+}
+
+/// A resolving effect supplies the timing of its casts (CR 608.2g), so Etali's
+/// free combat cast of Harbinger owes no flash surcharge even with {2} open.
+#[test]
+fn harbinger_cast_by_a_resolving_effect_owes_no_flash_surcharge() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{now, top_spell},
+        play::{attack_with, choose, pass_until},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_unfunded_setup(&["Etali, Primal Storm", "Harbinger of the Tides"]);
+    let etali = s
+        .game_mut()
+        .scenario_force_battlefield(PlayerId(0), "Etali, Primal Storm", true)
+        .unwrap();
+    let harbinger = pin_top(&mut s, &["Harbinger of the Tides"])[0];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, etali);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    s.set_player_mana_pool(0, "2");
+    let harbinger = now(&s, harbinger);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == harbinger),
+    );
+    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(top_spell(&s).object, now(&s, harbinger));
+    assert_eq!(top_spell(&s).spent.total(), 0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+}
+
+#[test]
+fn harbinger_requires_its_surcharge_only_for_its_own_flash_permission() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::{can_cast, top_spell, zone_of},
+        play::{cast_profile, choose, fork_choosing, pass_until, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::cast_permission::PlayRoute,
+        state::{card::SpellProfile, game_object::Target},
+    };
+    let mut root = five_color_unfunded_setup(&[
+        "Harbinger of the Tides",
+        "Gray Ogre",
+        "Omniscience",
+        "High Fae Trickster",
+    ]);
+    root.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    root.advance_to_active_step(0, StepKind::Upkeep);
+    let ogre = root.force_permanent_on_battlefield(1, "Gray Ogre");
+    let other = root.force_permanent_on_battlefield(1, "Gray Ogre");
+    root.game_mut().state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    let target = card_of(&root, ogre);
+    let card = move_from_library(&mut root, 0, "Harbinger of the Tides", ZoneType::Hand);
+    root.set_player_mana_pool(0, "UU");
+    root.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&root, card));
+    root.set_player_mana_pool(0, "2UU");
+    let mut paid = root.clone();
+    cast_profile(&mut paid, card, SpellProfile::Front);
+    assert_eq!(top_spell(&paid).spent.total(), 4);
+    pass_until(&mut paid, ActionSpaceKind::ChooseTarget);
+    assert!(!paid.choose_target(Target::Permanent(other)));
+    assert!(paid.choose_target(Target::Permanent(ogre)));
+    crate::support::play::resolve_top(&mut paid);
+    let mut declined = paid.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    assert_eq!(zone_of(&declined, target), Some(ZoneType::Battlefield));
+    select_card(&mut paid, target);
+    settle(&mut paid);
+    assert_eq!(zone_of(&paid, target), Some(ZoneType::Hand));
+
+    root.force_permanent_on_battlefield(0, "Omniscience");
+    root.set_player_mana_pool(0, "2");
+    root.game_mut().scenario_refresh_priority().unwrap();
+    let free = |a: &Action| matches!(a,Action::CastSpell{object,route:Some(PlayRoute::Static { kind: None, .. }),..} if *object==card);
+    let forced = fork_choosing(&root, free);
+    assert_eq!(top_spell(&forced).spent.total(), 2);
+
+    // With another flash permission the player can choose either price.
+    root.force_permanent_on_battlefield(0, "High Fae Trickster");
+    root.game_mut().scenario_refresh_priority().unwrap();
+    let optional = fork_choosing(&root, free);
+    for (pay, price) in [(true, 2), (false, 0)] {
+        let branch = fork_choosing(&optional, |a| {
+            if pay {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        assert_eq!(top_spell(&branch).spent.total(), price);
+        assert!(!top_spell(&branch).kicked);
+    }
+}
+
+/// Boggart Brute's menace means a lone creature cannot block it, but two can.
+#[test]
+fn boggart_brute_needs_two_blockers() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, pass_until},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    for blockers in [1, 2] {
+        let mut s = five_color_setup(&["Boggart Brute", "Gray Ogre"]);
+        let brute = s.force_permanent_on_battlefield(0, "Boggart Brute");
+        clear_summoning_sickness(&mut s, brute);
+        for _ in 0..blockers {
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+        }
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, brute);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        let offered = s.action_space().actions.iter().any(|a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+        if blockers == 1 {
+            assert!(!offered || s.action_space().kind != ActionSpaceKind::DeclareBlocker);
+        } else {
+            assert!(offered);
+        }
     }
 }

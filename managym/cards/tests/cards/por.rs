@@ -184,3 +184,20 @@ fn cr_701_24b_cruel_tutor_never_shows_melek_the_shuffled_top() {
     assert_eq!(witness(replayed.game()), witness(s.game()));
     assert_eq!(reveals(&replayed, cursor), reveals(&s, cursor));
 }
+
+/// Raging Goblin's haste lets it attack the turn it enters.
+#[test]
+fn raging_goblin_attacks_the_turn_it_enters() {
+    crate::printed_creature_combat(
+        "Raging Goblin",
+        1,
+        1,
+        &[managym::state::card::Keyword::Haste],
+    );
+}
+
+/// Wind Drake is a 2/2 flyer that connects past the defender's ground creature.
+#[test]
+fn wind_drake_flies_over_a_ground_blocker() {
+    crate::printed_creature_combat("Wind Drake", 2, 2, &[managym::state::card::Keyword::Flying]);
+}
