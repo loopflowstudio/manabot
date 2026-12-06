@@ -17811,7 +17811,7 @@ fn suki_hybrid_cost_accepts_any_green_white_combination() {
 
 #[test]
 fn suki_cda_power_applies_in_hand_library_graveyard_exile_stack_and_outside() {
-    let mut s = five_color_setup(&["Suki, Kyoshi Warrior", "Gray Ogre"]);
+    let mut s = five_color_unfunded_setup(&["Suki, Kyoshi Warrior", "Gray Ogre"]);
     let suki = library_card(&s, 0, "Suki, Kyoshi Warrior");
     assert_eq!(s.game().object_pt(suki).0, 0);
     s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -17838,10 +17838,8 @@ fn suki_cda_power_applies_in_hand_library_graveyard_exile_stack_and_outside() {
     s.game_mut()
         .state
         .place_object(suki, PlayerId(0), ZoneType::Hand);
+    s.set_player_mana_pool(0, "2GG");
     cast_card(&mut s, suki);
-    choose_mode(&mut s, 0);
-    choose_mode(&mut s, 0);
-    spend_colorless(&mut s);
     let suki = now(&s, suki);
     assert_eq!(s.game().object_pt(suki).0, 2);
     // A control-changing effect changes the spell's "you", not its owner.

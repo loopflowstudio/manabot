@@ -238,8 +238,8 @@ fn every_registered_real_card_matches_scryfall() {
             .as_ref()
             .map(render_mana_cost)
             .unwrap_or_default();
-        let scryfall_cost = fx.mana_cost.clone().unwrap_or_default();
-        if canonical_cost(&engine_cost) != canonical_cost(&scryfall_cost) {
+        let scryfall_cost = fx.mana_cost.as_deref().unwrap_or_default();
+        if canonical_cost(&engine_cost) != canonical_cost(scryfall_cost) {
             failures.push(format!(
                 "{name}: mana cost {engine_cost:?} != Scryfall {scryfall_cost:?}"
             ));
