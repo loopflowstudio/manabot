@@ -1008,13 +1008,10 @@ impl Game {
                 },
             )],
         ));
-        self.run_frame(frame);
-        if let Some(land) = self.state.zones.successor(object) {
-            if self.state.zones.zone_of(land) == Some(ZoneType::Battlefield) {
-                self.emit_trigger_event(GameEvent::LandPlayed { player, land });
-                self.process_game_events();
-            }
+        if let Some(card) = self.state.card_of(object) {
+            frame.completion = FrameCompletion::PlayLand(card);
         }
+        self.run_frame(frame);
     }
 
     pub(crate) fn cast_spell_action(

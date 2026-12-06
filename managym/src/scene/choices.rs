@@ -350,6 +350,9 @@ impl<'game> Projection<'game> {
                 }
                 Ok((operands, focus))
             }
+            Action::PlayLand {
+                object, profile, ..
+            } => view.play_offer(*object, *profile, Some(TextTerm::PlayLand.word()), None),
             Action::Decline { .. } => Ok((decline.clone(), None)),
             _ => Err(unsupported(action)),
         })

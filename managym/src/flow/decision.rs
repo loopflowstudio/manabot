@@ -2197,24 +2197,13 @@ impl Game {
                     }
                     FrameCompletion::Paid { player, payment } => {
                         self.commit_spell_payment(player, payment)?;
-                        if let Some(caller) = self.state.cast_caller_mut().take() {
-                            let mut caller = *caller;
-                            // The window stays open while it allows another
-                            // cast and offers a candidate.
-                            match caller.decision {
-                                Decision::CastDuringResolution {
-                                    player, ref offer, ..
-                                } if self.resolution_window_open(player, offer) => {
-                                    *self.state.suspended_decision_mut() = Some(caller);
-                                    return Ok(());
-                                }
-                                Decision::CastDuringResolution { offer, .. } => {
-                                    self.close_cast_window(offer, &mut caller.frame)
-                                }
-                                _ => {}
+                        match self.resume_cast_caller() {
+                            Some(Some(caller_frame)) => {
+                                frame = caller_frame;
+                                continue;
                             }
-                            frame = caller.frame;
-                            continue;
+                            Some(None) => return Ok(()),
+                            None => {}
                         }
                         self.state.priority_mut().on_non_pass_action();
                         return Ok(());
@@ -2290,6 +2279,15 @@ impl Game {
                                 land,
                             });
                             self.process_game_events();
+                        }
+                        // A land an instruction offered returns to its window.
+                        match self.resume_cast_caller() {
+                            Some(Some(caller_frame)) => {
+                                frame = caller_frame;
+                                continue;
+                            }
+                            Some(None) => return Ok(()),
+                            None => {}
                         }
                         self.complete_announcement(Announcement::Land);
                         self.state.priority_mut().on_non_pass_action();
@@ -4364,27 +4362,15 @@ impl Game {
                     *remaining -= 1;
                 }
                 offer.if_none_cast.clear();
-                self.play_land_during_resolution(player, object, profile);
-                let mut caller = SuspendedResolution {
+                *self.state.cast_caller_mut() = Some(Box::new(SuspendedResolution {
                     decision: Decision::CastDuringResolution {
                         player,
                         offer,
                         spends,
                     },
                     frame,
-                };
-                let Decision::CastDuringResolution { offer, .. } = &caller.decision else {
-                    unreachable!()
-                };
-                if self.resolution_window_open(player, offer) {
-                    *self.state.suspended_decision_mut() = Some(caller);
-                    return Ok(());
-                }
-                let Decision::CastDuringResolution { offer, .. } = caller.decision else {
-                    unreachable!()
-                };
-                self.close_cast_window(offer, &mut caller.frame);
-                self.run_frame(caller.frame);
+                }));
+                self.play_land_during_resolution(player, object, profile);
                 Ok(())
             }
             (Decision::CastDuringResolution { .. }, Action::Decline { .. }) => {
@@ -5267,6 +5253,29 @@ impl Game {
         }
         self.remember_library_objects(player, objects);
         self.assert_library_knowledge();
+    }
+
+    /// Return to the resolution window that started a cast or land play.
+    /// `None`: no window is waiting. `Some(None)`: the window stays open and
+    /// holds the decision. `Some(Some(frame))`: the window closed; keep
+    /// resolving its frame.
+    fn resume_cast_caller(&mut self) -> Option<Option<EffectFrame>> {
+        let mut caller = *self.state.cast_caller_mut().take()?;
+        // The window stays open while it allows another cast and offers a
+        // candidate.
+        match caller.decision {
+            Decision::CastDuringResolution {
+                player, ref offer, ..
+            } if self.resolution_window_open(player, offer) => {
+                *self.state.suspended_decision_mut() = Some(caller);
+                return Some(None);
+            }
+            Decision::CastDuringResolution { offer, .. } => {
+                self.close_cast_window(offer, &mut caller.frame)
+            }
+            _ => {}
+        }
+        Some(Some(caller.frame))
     }
 
     /// Close a resolution cast window: with nothing cast, its "if you don't"

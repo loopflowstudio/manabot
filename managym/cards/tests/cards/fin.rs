@@ -15524,6 +15524,7 @@ fn hideaway_with_legends(count: usize, exile: &str) -> (Scenario, PermanentId, O
         "Reno and Rude",
         "Gray Ogre",
         "Elixir",
+        "Crossroads Village",
     ]);
     let top = pin_top(&mut s, &[exile, "Gray Ogre", "Elixir", "Forest"]);
     let entered = crate::support::inspect::library_card(&mut s, 0, "Clive's Hideaway");
@@ -15575,6 +15576,29 @@ fn clives_hideaway_plays_the_exiled_land_only_with_four_legendary_creatures() {
     );
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn clives_hideaway_land_with_an_entry_choice_projects_and_returns_to_the_window() {
+    let (mut s, hideaway, card) = hideaway_with_legends(4, "Crossroads Village");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "RR");
+    activate(&mut s, hideaway, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    // The offer projects for the viewer and the policy encoder.
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
+    let exiled = now(&s, card);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled),
+    );
+    // The land's "as enters" color choice comes before it enters.
+    crate::support::play::choose_entry_value(&mut s, "Green");
+    settle(&mut s);
+    let village = s.battlefield_permanents_named(0, "Crossroads Village");
+    assert_eq!(village.len(), 1);
 }
 
 // Release notes: fin/adventure #12 (CR 716.2a, 118.9): an Adventure may be cast without paying its mana cost.
