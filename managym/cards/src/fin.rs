@@ -6,9 +6,10 @@ use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-        EffectValue, Except, LibraryEnd, ObjectSelector, PaymentCost, Per, PlayerSelector, Scope,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnOccurrence, TurnStep,
+        Ability, Actor, Condition, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency,
+        Effect, EffectValue, Except, LibraryEnd, ObjectSelector, PaymentCost, Per, PlayerSelector,
+        Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnOccurrence,
+        TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -28,6 +29,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         sephiroth_fabled_soldier(),
         zenos_yae_galvus(),
+        gogo_master_of_mimicry(),
         the_fire_crystal(),
         relms_sketching(),
         cecil(),
@@ -739,6 +741,45 @@ fn sazh_s_chocobo() -> CardDefinition {
                     1,
                 )]
                 .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn gogo_master_of_mimicry() -> CardDefinition {
+    let text_box = "{X}{X}, {T}: Copy target activated or triggered ability you control X times. You may choose new targets for the copies. This ability can't be copied and X can't be 0. (Mana abilities can't be targeted.)";
+    let ability = TargetSpec {
+        whose: Whose::controlled_by(Actor::You),
+        ..TargetSpec::ability()
+    };
+    CardDefinition {
+        key: "fin.gogo_master_of_mimicry",
+        scryfall_id: "cce4eb99-d960-4ab7-911a-bb4ea74d1775",
+        printed: PrintedCharacteristics {
+            name: "Gogo, Master of Mimicry".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Wizard".into()],
+            power: Some(2),
+            toughness: Some(4),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{X}{X}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                x_min: 1,
+                cant_be_copied: true,
+                effects: vec![Effect::Repeat {
+                    count: EffectValue::X,
+                    effect: Box::new(Effect::CopySpell {
+                        what: ObjectSelector::Target(ability),
+                        exceptions: Vec::new(),
+                        targets: CopyTargets::MayChooseNew,
+                    }),
+                }],
+                ..Default::default()
             }],
             text_box: text_box.into(),
             ..Default::default()

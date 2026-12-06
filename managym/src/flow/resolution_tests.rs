@@ -221,6 +221,7 @@ fn stack(
                     .effects
                     .clone(),
                 program: false,
+                cant_be_copied: false,
                 source_transforms: 0,
                 inherited_from: None,
                 id,

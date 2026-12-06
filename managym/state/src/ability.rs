@@ -3378,7 +3378,8 @@ pub enum Effect {
     /// Copy the spell or ability the trigger names (its context): "copy it",
     /// "copy that ability" (CR 707.10). The copy may get new targets.
     CopyTriggeringObject,
-    /// Copy a spell with its announced choices (CR 707.10).
+    /// Copy a spell, or a targeted ability, with its announced choices
+    /// (CR 707.10). Prescribed copy targets apply to spells only.
     CopySpell {
         what: ObjectSelector,
         #[serde(skip_serializing_if = "Vec::is_empty")]

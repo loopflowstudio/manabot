@@ -2769,11 +2769,20 @@ impl Game {
                 exceptions,
                 targets,
             } => {
-                let spell = match what {
+                // A targeted ability is not an object, so only its slot names it.
+                let ability = frame.slots(what).and_then(|mut slots| {
+                    slots.find_map(|slot| {
+                        matches!(slot.target, Target::StackAbility(_)).then_some(slot.target)
+                    })
+                });
+                let original = match what {
                     ObjectSelector::Triggering => frame.context?,
-                    _ => Target::StackSpell(*self.select(what, frame).first()?),
+                    _ => match ability {
+                        Some(ability) => ability,
+                        None => Target::StackSpell(*self.select(what, frame).first()?),
+                    },
                 };
-                if !matches!(spell, Target::StackSpell(_)) {
+                if !matches!(original, Target::StackSpell(_) | Target::StackAbility(_)) {
                     return None;
                 }
                 let resolved = self.resolve_copy_exceptions(exceptions, frame);
@@ -2781,7 +2790,7 @@ impl Game {
                 let selector = match targets {
                     CopyTargets::MayChooseNew => {
                         return self.choose_copy_targets(
-                            spell,
+                            original,
                             frame.controller,
                             &resolved,
                             departed.as_deref(),
@@ -2794,7 +2803,7 @@ impl Game {
                     .into_iter()
                     .map(Target::Permanent);
                 let legal = self.legal_spell_copy_targets(
-                    spell,
+                    original,
                     frame.controller,
                     &resolved,
                     candidates,
@@ -2829,7 +2838,7 @@ impl Game {
                 if legal.len() > 1 {
                     return Some(Decision::OrderSpellCopies {
                         player: frame.controller,
-                        spell,
+                        spell: original,
                         exceptions: resolved,
                         recipients: legal
                             .into_iter()
@@ -2839,7 +2848,7 @@ impl Game {
                     });
                 }
                 self.publish_spell_copies(
-                    spell,
+                    original,
                     frame.controller,
                     &resolved,
                     legal,

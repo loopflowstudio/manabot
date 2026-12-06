@@ -437,6 +437,7 @@ impl Game {
             }
         };
         match &mut stacked {
+            StackObject::ActivatedAbility(ability) if ability.cant_be_copied => return None,
             StackObject::Spell(spell) => {
                 if !exceptions.is_empty() {
                     face.as_mut()

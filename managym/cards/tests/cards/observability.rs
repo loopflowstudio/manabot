@@ -3378,6 +3378,25 @@ fn sorcery_timing_reaches_the_activated_ability_tokens() {
 }
 
 #[test]
+fn an_uncopiable_ability_reaches_the_activated_ability_tokens() {
+    let definition = ObjectDefinition::face(PrintedCharacteristics {
+        name: "Gray Ogre".into(),
+        activated_abilities: vec![ActivatedAbilityDefinition {
+            cant_be_copied: true,
+            effects: vec![Effect::Surveil { count: 1 }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let tokens = tokens_of(&definition);
+    let at = tokens
+        .iter()
+        .position(|token| *token == (TokenKind::Field, name_value("cant_be_copied")))
+        .expect("cant_be_copied token");
+    assert_eq!(tokens[at + 1], (TokenKind::Boolean, 1));
+}
+
+#[test]
 fn each_permanent_status_moves_its_named_column() {
     let (base_game, ogre) = ogre_game();
     let (_, base) = observe(&base_game, 0);

@@ -1,8 +1,9 @@
 //! Final Fantasy card behavior through native casting, choices and zone moves.
 use crate::support::{
     game::{
-        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_card,
-        move_to_hand, pin_top, plant_in_graveyard, set_counters, Scenario,
+        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+        force_new_card_in_hand, move_card, move_to_hand, pin_top, plant_in_graveyard, set_counters,
+        Scenario,
     },
     inspect::{
         can_cast, card_of, counters_of, hand, keywords, library, library_top, mode_labels, now,
@@ -25,12 +26,14 @@ use managym::{
     },
     flow::{event::GameEvent, turn::StepKind},
     state::{
+        ability::{CopyTargets, Effect, ObjectSelector, TargetRequirement, TargetSpec},
         card::Keyword,
-        game_object::{CardId, ObjectId, PermanentId, PlayerId, Target},
+        effect::{EffectDuration, Modification},
+        game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::{Color, Mana, SpendingContext},
         permanent::CounterKind,
         player::ManaFloats,
-        zone::ZoneType,
+        zone::{ZoneSet, ZoneType},
     },
 };
 
@@ -5246,4 +5249,229 @@ fn piranhas(s: &mut Scenario, creature: PermanentId) {
     spend_colorless(s);
     resolve_top(s);
     settle(s);
+}
+
+/// Player 0's Fanatical Firebrand pings the opponent, sacrificing itself, and
+/// the ability waits on the stack.
+fn firebrand_pings(s: &mut Scenario) -> PublicId {
+    let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+    clear_summoning_sickness(s, firebrand);
+    activate(s, firebrand, 0);
+    target_opponent(s);
+    top_ability(s)
+}
+
+fn top_ability(s: &Scenario) -> PublicId {
+    s.game().state.stack_objects.last().unwrap().id()
+}
+
+fn ready_gogo(s: &mut Scenario) -> PermanentId {
+    let gogo = s.force_permanent_on_battlefield(0, "Gogo, Master of Mimicry");
+    clear_summoning_sickness(s, gogo);
+    gogo
+}
+
+/// Activate Gogo for `x` at the ability `copied` and resolve it up to the
+/// first copy's choices.
+fn mimic(s: &mut Scenario, gogo: PermanentId, x: usize, copied: PublicId) {
+    activate(s, gogo, 0);
+    choose_mode(s, x);
+    assert!(s.choose_target(Target::StackAbility(copied)));
+    spend_colorless(s);
+    resolve_top(s);
+}
+
+fn keep_copy_targets(s: &mut Scenario) {
+    command(s, |a| matches!(a, Action::Decline { .. }));
+}
+
+/// X can't be 0, so {1} activates nothing and {2} announces only X = 1.
+#[test]
+fn gogo_cannot_announce_x_as_zero() {
+    let mut s = five_color_unfunded_setup(&["Gogo, Master of Mimicry", "Fanatical Firebrand"]);
+    let gogo = ready_gogo(&mut s);
+    firebrand_pings(&mut s);
+    s.set_player_mana_pool(0, "U");
+    assert!(!offers_ability(&mut s, gogo, 0));
+    s.set_player_mana_pool(0, "UU");
+    activate(&mut s, gogo, 0);
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered, [1]);
+}
+
+/// Each copy of an activated ability chooses its targets separately, and the
+/// sacrificed source still deals every copy's damage.
+#[test]
+fn gogo_copies_an_activated_ability_x_times_with_new_targets() {
+    let mut s = five_color_setup(&["Gogo, Master of Mimicry", "Fanatical Firebrand"]);
+    let gogo = ready_gogo(&mut s);
+    let ping = firebrand_pings(&mut s);
+    mimic(&mut s, gogo, 2, ping);
+    keep_copy_targets(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert_eq!(s.game().state.stack_objects.len(), 3);
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (19, 18));
+}
+
+/// A copied trigger resolves as that ability resolving again, so three copies
+/// of Sephiroth's first drain make the fourth resolution.
+#[test]
+fn gogo_copies_a_triggered_ability_that_counts_its_resolutions() {
+    let mut s = five_color_setup(&[
+        "Gogo, Master of Mimicry",
+        "Sephiroth, Fabled SOLDIER",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let gogo = ready_gogo(&mut s);
+    let sephiroth = s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    target_opponent(&mut s);
+    let drain = top_ability(&s);
+    // "Target opponent" leaves no copy another target to choose.
+    mimic(&mut s, gogo, 3, drain);
+    assert_eq!(s.game().state.stack_objects.len(), 4);
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (24, 16));
+    assert_eq!(permanent(&s, sephiroth).transforms, 1);
+}
+
+/// Another player's ability is not a legal target.
+#[test]
+fn gogo_cannot_target_an_opposing_ability() {
+    let mut s = five_color_setup(&["Gogo, Master of Mimicry", "Fanatical Firebrand"]);
+    let gogo = ready_gogo(&mut s);
+    let theirs = s.force_permanent_on_battlefield(1, "Fanatical Firebrand");
+    clear_summoning_sickness(&mut s, theirs);
+    s.pass_priority();
+    activate(&mut s, theirs, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(!offers_ability(&mut s, gogo, 0));
+}
+
+/// Gogo's ability is a legal target for a copying effect, which then makes
+/// nothing (CR 101.2).
+#[test]
+fn gogos_ability_cannot_be_copied() {
+    let mut s = five_color_setup(&[
+        "Gogo, Master of Mimicry",
+        "Fanatical Firebrand",
+        "Lightning Bolt",
+    ]);
+    let gogo = ready_gogo(&mut s);
+    let ping = firebrand_pings(&mut s);
+    activate(&mut s, gogo, 0);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::StackAbility(ping)));
+    spend_colorless(&mut s);
+    let mimicry = top_ability(&s);
+
+    let spec = TargetSpec::ability();
+    let instant = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().state[instant].targeting = vec![TargetRequirement::one(spec.clone())];
+    s.game_mut().state[instant].spell_effects = vec![Effect::CopySpell {
+        what: ObjectSelector::Target(spec),
+        exceptions: Vec::new(),
+        targets: CopyTargets::MayChooseNew,
+    }];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, instant);
+    assert!(s.choose_target(Target::StackAbility(mimicry)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+}
+
+/// A phased-out chosen creature has not left the battlefield (CR 702.26d).
+#[test]
+fn zenos_does_not_transform_when_the_chosen_creature_phases_out() {
+    let mut s = five_color_setup(&["Zenos yae Galvus", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let zenos = zenos_enters(&mut s);
+    choose_creature(&mut s, wurm);
+    let affected = s.game().affected_permanent(wurm).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::PhasedOut,
+        EffectDuration::Indefinite,
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    assert!(s.game().is_phased_out(wurm));
+    assert_eq!(permanent(&s, zenos).transforms, 0);
+}
+
+/// A blinked Zenos is a new object: the creature the old one chose is not
+/// "the chosen creature" to it (CR 400.7).
+#[test]
+fn a_new_zenos_forgets_the_creature_chosen_before() {
+    let mut s = five_color_setup(&[
+        "Zenos yae Galvus",
+        "Craw Wurm",
+        "The Terror of Serpent's Pass",
+    ]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let serpent = s.force_permanent_on_battlefield(1, "The Terror of Serpent's Pass");
+    let zenos = zenos_enters(&mut s);
+    choose_creature(&mut s, wurm);
+    let object = s.game().permanent_object(zenos).unwrap();
+    let exiled = move_and_settle(&mut s, object, ZoneType::Exile);
+    move_card(&mut s, exiled, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.advance_until(
+        |s| {
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+        },
+        "the new Zenos chooses".into(),
+    );
+    let zenos = permanent_of(&s, now(&s, object)).expect("Zenos returned");
+    choose_creature(&mut s, serpent);
+    move_and_settle_permanent(&mut s, wurm);
+    assert_eq!(permanent(&s, zenos).transforms, 0);
+}
+
+/// Entering with the back face up is not transforming (CR 712.14a).
+#[test]
+fn sephiroth_entering_transformed_gets_no_emblem() {
+    let mut s = five_color_setup(&["Sephiroth, Fabled SOLDIER", "Lightning Bolt"]);
+    let card = plant_in_graveyard(&mut s, 0, "Sephiroth, Fabled SOLDIER");
+    let spec = TargetSpec::objects(ZoneSet::single(ZoneType::Graveyard), Default::default());
+    let mut enter = Effect::move_to(ObjectSelector::Target(spec.clone()), ZoneType::Battlefield);
+    let Effect::Move { transformed, .. } = &mut enter else {
+        unreachable!("a zone move")
+    };
+    *transformed = true;
+    let instant = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().state[instant].targeting = vec![TargetRequirement::one(spec)];
+    s.game_mut().state[instant].spell_effects = vec![enter];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, instant);
+    assert!(s.choose_target(Target::GraveyardCard(card)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let sephiroth = permanent_of(&s, now(&s, card)).expect("Sephiroth entered");
+    let source = s.game().permanent_object(sephiroth).unwrap();
+    assert_eq!(s.game().state[source].name, "Sephiroth, One-Winged Angel");
+    assert_eq!(emblem_count(&s), 0);
 }

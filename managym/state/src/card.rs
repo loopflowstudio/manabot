@@ -1516,6 +1516,10 @@ pub struct ActivatedAbilityDefinition {
     /// The least X the activation may announce ("X can't be 0", CR 107.3).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x_min: u8,
+    /// "This ability can't be copied." It stays a legal target; an effect
+    /// copying it makes nothing (CR 101.2).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cant_be_copied: bool,
     /// When and how often the ability may be activated (CR 602.5).
     #[serde(skip_serializing_if = "ActivationRestrictions::is_none")]
     pub restrictions: ActivationRestrictions,

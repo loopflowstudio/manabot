@@ -786,6 +786,7 @@ impl<'a> ReferenceCensus<'a> {
             effects: _,
             copiable_ability: _,
             program: _,
+            cant_be_copied: _,
             source_transforms: _,
             inherited_from: _,
             id: _,

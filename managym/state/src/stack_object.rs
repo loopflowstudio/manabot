@@ -102,6 +102,9 @@ pub struct ActivatedAbilityOnStack {
     /// No catalog identity describes this dynamically granted program.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub program: bool,
+    /// Captured from the activated definition; no copy of it is ever made.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cant_be_copied: bool,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub source_transforms: u32,
     /// The definition lending the activated ability, fixed at activation.
