@@ -8868,6 +8868,25 @@ fn quina_adds_one_frog_to_a_multi_token_creation() {
     assert_eq!(s.battlefield_permanents_named(0, "Frog Token").len(), 1);
 }
 
+/// Quina's `{2}, Sacrifice a Frog` pays with the Frog it added and grows Quina.
+#[test]
+fn quina_sacrifices_a_frog_for_a_counter() {
+    let mut s = five_color_setup(&["Quina, Qu Gourmet", "Aerith Rescue Mission"]);
+    let quina = s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
+    cast_mode(&mut s, "Aerith Rescue Mission", 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let frogs = s.battlefield_permanents_named(0, "Frog Token");
+    assert_eq!(frogs.len(), 1);
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, quina, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Frog Token").is_empty());
+    assert_eq!(counters_of(&s, quina, CounterKind::PlusOnePlusOne), 1);
+}
+
 /// CR 616.1: with Quina and Anointed Procession both replacing one creation,
 /// its controller orders them: double then add one Frog, or add then double.
 #[test]
