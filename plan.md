@@ -25,41 +25,33 @@ its own checkout; nothing here duplicates it.
 
 ## Review targets
 
-The implementation steer in `.lf/prompts/20261205-153051-hA1BBE-steer.md`
-supersedes earlier defaults and the pre-run draft protocol where they conflict.
+None open. The built concept review at `42f28fe944` found every Pass 2–4
+target met (evidence per target in `concept-review.page.html`). "Post-E0 only"
+items stay out: stats-bilinear card logits, a color-by-macro contingency
+target, booster rarity priors, and token dropout.
 
-- **Pass 2:** Require an explicit member index whenever there is more than
-  one member, including every Torch scoring, sampling, recording and
-  archetype entry point. Assert zero target copy total after ingestion in
-  every zero-shot arm. Apply member dropout (`0.2`, matched across learned
-  arms) only during training. A dropped member uses the same semantic-only
-  path as a truly unseen member, with no ID residuals (including on shared
-  basics) or empirical counts affecting predictions. Keep stored counts and
-  other members unchanged.
-- **Pass 3:** Keep land in the 13-column profile but drop it from the macro
-  auxiliary loss. Center the seven non-land targets on source-train means,
-  scale by reference standard deviations, and return diagnostic predictions
-  to the original units. Keep B1/B2 objectives aligned. Add `aux-only` (plain
-  linear statistics readout without codes or feedback), scoring with feedback
-  disabled, and a residual-only fit (`stats_weight=0`). Test initialization
-  loss scale and gradient isolation.
-- **Passes 3–4:** Report basic/nonbasic ordered NLL and first-draw CE, using
-  the same reveal shuffles and sampled orders. The IWAE loss decomposes into
-  the expected basic and nonbasic losses under likelihood-weighted orders
-  plus the KL of those weights to equal order weights. Report that correction
-  separately so the contributions sum to the aggregate. Report
-  within-guild B2 minus color, revealed-only partial-deck R² versus a prefix
-  summary shrunk toward source means, marginal usage and per-row sharpness
-  entropy, and set-NMI beside a k-means benchmark on true summaries. Use four
-  seeds and show per-seed paired deltas. Save and evaluate step 2000 on source
-  validation and, for TLA tuning, a fixed ~900-pool subset of unused TLA train
-  pools. Reserve the 873 TLA held-out pools for final scoring only.
-- **Pass 4:** Keep `format` in every rotation fold. Use fixed `format`, `b1`,
-  `b2` and target-native, with no repeated `flat`. Update the pre-run report
-  and docs before frozen-corpus scoring. Keep cost caps and the no-launch
-  boundary. The smoke does not certify the runtime of the expanded experiment.
-- **Post-E0 only:** Stats-bilinear card logits, a color-by-macro contingency
-  target, booster rarity priors, and token dropout.
+## Deferred findings
+
+For `ship-review`; none changes an `E0` number.
+
+1. **Macro centering has no library owner** (separate outcome, Slice 6).
+   `prepare_fit` writes `head.macro_mean`; `create_deck_hypothesis_trainer(archetypes=...)`
+   alone leaves it zero. Live co-training decides fixed versus recorded means.
+2. **Final scoring is all-or-nothing** (this work, unmeasured). `e0-tla` scores
+   after all 36 fits in a 2.0 h, one-attempt window with no timing evidence.
+   A rescoring entry over retained checkpoints bounds a timeout; read per-fit
+   wall time from the first launch log.
+3. **Notes:** Explicit member masks during training serve the pooled reference.
+   Profile normalization has NumPy and Torch implementations. Aggregate-only
+   ordered scoring skips the extra split diagnostics used by E0.
+
+## Compress pass
+
+The checkpoint readout now has two fields, `color` and `prototypes`. No codes
+means the linear readout. Training supplies the two auxiliary loss weights;
+only the old-header reader mentions `aux_only`. The E0 scorer derives capacities
+on the played set, and bootstraps the differences already computed for each pair.
+The experiment report owns the E0 protocol.
 
 ## Probe Findings (Verified 2026-12-05)
 

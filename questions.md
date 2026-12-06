@@ -190,3 +190,15 @@ Left open:
 - Pass start: `d98ed26d021e1383c9a23104134e4b589e9fb8ff`. Standalone smoke: 80.89 s wall, 1.10 GiB peak RSS on this host. Local Etude: TLA in 57.78 s and FDN rotation in 27.55 s. The report smoke passed. All 90 learned score matrices reconciled the basic, nonbasic and order KL terms, and 26 checkpoint records carried the expected step-10/20 tags. TLA smoke dev/final IDs were disjoint. No frozen scores or rentals.
 - Final receipt for `42f28fe944`: `uv run --no-sync python scripts/verify_plan.py run --base d98ed26d021e1383c9a23104134e4b589e9fb8ff` passed 251 tests, 236.036 s elapsed (25.654 s on the earlier pre-commit scope). `uv run --no-sync python scripts/public_api.py check` matched the snapshot.
 - Directed legacy order-NLL and checkpoint round-trip tests plus `tests/test_package_boundaries.py`: 54 passed in 226.36 s.
+
+## Concept review (built, `42f28fe944`)
+
+- Decision: advance. All review targets met; findings are in `plan.md` under
+  `## Deferred findings`.
+- Assumed the five-field `ArchetypeSettings` header may ship if ship-review has
+  no room for the reduction; a later reader defaults the extra fields.
+- Assumed a USD 1.50 timeout is an acceptable way to learn `e0-tla` run time.
+
+## Compress
+- Treat readout shape as checkpoint architecture and auxiliary objective weights as fit inputs. Keep fixed E0 weights and preserve previously written readout headers on load. Use the existing synthetic CPU fold to compare the scoring and training paths.
+- Commit `26f2e9f6e9`. All 16 distinct focused cases passed, including the legacy single-format round trip, old readout headers, loss gradients, order splits, paired bootstrap and declared jobs. The synthetic CPU fold reproduced all 199 output lines. All 18 archived and fresh milestone pairs had identical tensor arrays and matching identities under the current loader. The final nine arm declarations matched the retained architecture and objective settings.

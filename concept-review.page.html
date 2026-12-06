@@ -1,100 +1,102 @@
-<h1>MTG-787 concept review: does the cross-set deck predictor's plan match how a player thinks about sets and archetypes?</h1>
-<p><strong>Area:</strong> the plan for one <code>OpponentDeckHypothesizer</code> trained across four Limited sets (<code>FDN</code>, <code>VOW</code>, <code>FRA</code>, <code>TLA</code>) with archetype readouts, and the offline experiment <code>E0</code> that asks whether three sets teach it a fourth. Setup served: one laptop running CPU tests and <code>--smoke</code>, one rented <code>colab-g4-s8</code> slot for the real run. This is a plan review; no code exists on the branch yet, so the fixes below are already written into <code>.lf/scratch/plan.md</code>.</p>
-<p><strong>Verdict:</strong> the model design is sound and buildable. Two things were wrong in a way that would have cost the experiment its answer: the control arm, and what "the archetype of a deck" is. Both are fixed in the plan. Nothing here is irreversible or clashes with existing published surfaces.</p>
+<h1>MTG-787 concept review: does the built cross-set deck predictor match how a player thinks about sets and archetypes?</h1>
+<p><strong>Area:</strong> one <code>OpponentDeckHypothesizer</code> trained across four Limited sets (<code>FDN</code>, <code>VOW</code>, <code>FRA</code>, <code>TLA</code>) with archetype readouts, and the offline experiment <code>E0</code> in <code>experiments/cross_set_deck_belief.py</code>. Setup served: one laptop running CPU tests and <code>--smoke</code>, one rented <code>colab-g4-s8</code> slot for the real run after merge. This is a built review of <code>HEAD</code> (four implement passes, 3,378 added lines, in sync with <code>origin/main</code>).</p>
+<p><strong>Verdict: advance.</strong> Every review target in the plan holds in the code. The model's concepts line up with the domain where it matters for <code>E0</code>'s answer: which set, which cards are legal, what an unseen set looks like to the model, and what an archetype belief is. What remains is one type that carries three jobs and a handful of smaller ownership questions. None of them changes what <code>E0</code> measures, and all are internal and reversible, so they wait for <code>ship-review</code>.</p>
+<p>What I ran: the three cross-set test files at <code>HEAD</code> (23 passed, 23 s). I read every changed production file and the experiment end to end. I did not rerun <code>--smoke</code> or the full verification plan; the implement pass recorded those. No frozen corpus has been scored and nothing has been launched.</p>
 
-<h2>Domain concepts and where the plan puts them</h2>
+<h2>Domain concepts and where the code puts them</h2>
 <table>
-<thead><tr><th>What a player tracks</th><th>Plan's type</th><th>Match?</th></tr></thead>
+<thead><tr><th>What a player tracks</th><th>Code</th><th>Match?</th></tr></thead>
 <tbody>
-<tr><td>Which set this deck was drafted from</td><td><code>MemberFormat</code> (name, identity, keys), a <code>member</code> index, a <code>member_mask</code> row</td><td>Matches. Three spellings of one fact, but each lives at a different boundary (header, batch array, tensor). The index is only meaningful beside the names, so the saved buffer now stores names too.</td></tr>
-<tr><td>Which cards can be in it</td><td><code>capacities</code> and <code>member_mask</code></td><td>Two owners in the plan. Now one per arm: the multi-member model applies its own mask; the member-less arm gets capacities from one helper.</td></tr>
-<tr><td>How often each card shows up in that set</td><td>per-member <code>seen_copies [F, C]</code></td><td>Matches, and it is the part of the design that does the most work (see below).</td></tr>
-<tr><td>What kind of deck it is (colors, curve, creature count)</td><td><code>DeckStats</code> + <code>summarize</code></td><td>Matches. Format-invariant, computed from the card file.</td></tr>
-<tr><td>What kind of deck I think the opponent has, from what I've seen</td><td><code>infer_archetype</code></td><td><strong>Mismatch</strong>: planned around complete decks, where the answer is not a belief at all.</td></tr>
-<tr><td>B1 / color-only / B2</td><td><code>ArchetypeSettings(kind, prototypes)</code> with <code>M = 1</code> meaning "color only"</td><td><strong>Mismatch</strong>: three models in two kinds and a magic value.</td></tr>
+<tr><td>Which set this deck is from</td><td><code>MemberFormat</code>, a <code>member</code> index, one <code>member_index()</code> check</td><td>Matches. One method validates the index for every entry point, and a model with more than one member refuses <code>None</code>.</td></tr>
+<tr><td>Which cards can be in it</td><td><code>member_mask[member]</code> inside <code>forward_prediction</code></td><td>Matches for member-conditioned models. The pooled reference arm gets its mask through two library parameters that have no other caller (finding 4).</td></tr>
+<tr><td>A set I have never seen</td><td><code>has_counts</code> in <code>card_tables</code></td><td>Matches, and it is the cleanest part of the build. Unseen and dropped-in-training are the same code path.</td></tr>
+<tr><td>What kind of deck it is</td><td><code>deck_stats</code> + <code>summarize</code></td><td>Matches. The training loss recomputes the same normalization in Torch (finding 5).</td></tr>
+<tr><td>What I think the opponent is on, from what I've seen</td><td><code>infer_archetype(model, known, remaining, member=)</code></td><td>Matches. Reads reveals only, never a filled deck.</td></tr>
+<tr><td>Which readout the model has</td><td><code>ArchetypeSettings</code></td><td><strong>Mismatch.</strong> One type holds the architecture, the loss weights, and a flag for one experimental control.</td></tr>
+<tr><td>What "average deck" the macro targets are centered on</td><td><code>head.macro_mean</code>, written by the experiment</td><td><strong>No library owner.</strong> A second training caller that forgets gets zero centering silently (finding 2).</td></tr>
 </tbody>
 </table>
-<p>No <code>## Review targets</code> existed in the plan (first review, before code).</p>
 
-<h2>Biggest mismatch: the control arm loses for a reason unrelated to the question</h2>
-<p><code>E0</code> asks whether format and archetype structure help predict decks in an unseen set. The plan measured every arm against <code>flat</code>, today's model run on the four-set union. But today's prior is normalized over everything the model has seen:</p>
-<lf-file path="manabot/backends/torch/deck_hypothesis.py" lines="412-418"></lf-file>
-<p>Train on the <code>29,690</code> decks of three sets and <code>seen_total_copies</code> is about <code>1.19M</code> with <code>alpha = 20</code>. Every card that exists only in <code>TLA</code> has zero copies, so all 342 of them share roughly <code>20 / 1.19M</code> of the prior, while the five basic lands, seen in all three sets, hold about 40%. That puts each unseen card on the order of ten nats below where it belongs, before the trunk says anything. I derived this from the formula; I did not run it. The Pass 1 smoke now reads <code>flat</code> against <code>Uniform</code> to confirm.</p>
+<h2>Review targets</h2>
+<table>
+<thead><tr><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>Pass 2: explicit member on every entry point when there is more than one</td><td>Met</td><td><code>member_index</code> is called by <code>forward_prediction</code>, <code>next_card</code>, <code>sample</code>, <code>record_decks</code>, <code>encode_gameplay</code>, the ordered scorer and <code>infer_archetype</code>. Test: <code>test_every_entry_requires_a_valid_member_even_without_draws</code>.</td></tr>
+<tr><td>Pass 2: zero target copies asserted in zero-shot arms</td><td>Met</td><td><code>prepare_fit(unseen_member=…)</code> for every member-conditioned arm. <code>flat</code> has no member axis; its target train set is empty by construction in <code>run_fold</code>.</td></tr>
+<tr><td>Pass 2: member dropout 0.2, training only, same path as unseen</td><td>Met</td><td>See the excerpt below. Test: <code>test_dropped_member_is_exactly_unseen_without_changing_other_members</code>.</td></tr>
+<tr><td>Pass 3: land kept in the profile, dropped from the macro loss; centered and scaled; original units out</td><td>Met</td><td><code>rao_blackwell_loss</code> builds seven columns from <code>MACRO_START</code>; <code>infer_archetype</code> undoes the scaling. Test: <code>test_macro_objective_is_centered_on_source_and_excludes_land</code>.</td></tr>
+<tr><td>Pass 3: <code>aux-only</code>, feedback-off scoring, residual-only fits; gradient isolation</td><td>Met</td><td>All three exist in <code>UNION_ARMS</code> and <code>score_fold</code>. Tests: <code>test_b2_auxiliary_gradients_do_not_cross_between_readouts</code>, <code>test_feedback_ablation_removes_only_the_residual_from_the_same_orders</code>.</td></tr>
+<tr><td>Passes 3–4: basic/nonbasic split, first-draw CE, order-weight correction that sums to the aggregate</td><td>Met</td><td><code>OrderedDeckScores</code>; test <code>test_draw_split_uses_likelihood_weighted_orders_and_real_first_draw</code>.</td></tr>
+<tr><td>Passes 3–4: within-guild B2 minus color, revealed-only R² vs shrunk prefix, both entropies, set-NMI vs k-means, four seeds with per-seed deltas</td><td>Met</td><td><code>contrasts</code>, <code>archetype_diagnostics</code>, <code>profile_kmeans_nmi</code>.</td></tr>
+<tr><td>Passes 3–4: step-2000 dev on source validation and 900 TLA train pools; 873 held-out pools final only</td><td>Met</td><td><code>fold_splits</code>; <code>Population.held_out()</code> is first called after every fit finishes. Test: <code>test_dev_selection_is_stable_disjoint_and_does_not_read_held_out</code>.</td></tr>
+<tr><td>Pass 4: <code>format</code> in every rotation fold, no repeated <code>flat</code>; report and docs updated before scoring; caps kept; nothing launched</td><td>Met</td><td><code>ROTATION_ARMS = ("format", "b1", "b2")</code> plus <code>target-native</code>; two jobs at USD 1.50 each.</td></tr>
+</tbody>
+</table>
+
+<h2>What the build got right: unseen is one path</h2>
+<p>The question <code>E0</code> asks only has an answer if the model at test time on <code>TLA</code> runs code it practiced during training. It does. A member with no recorded decks and a member dropped for this step both clear <code>has_counts</code>, which turns off every ID residual (including the shared basics) and replaces the bias with the masked semantic prior:</p>
+<lf-file path="manabot/backends/torch/deck_hypothesis.py" lines="542-555"></lf-file>
+<p>A side effect worth knowing when reading results: on a dropped step the deck loss trains <code>sem_freq_head</code> directly, where normally it only sees the 0.05-weight frequency loss. That is the zero-shot path getting real gradient, which is the point.</p>
+
+<h2>Biggest mismatch: <code>ArchetypeSettings</code> does three jobs</h2>
+<lf-file path="manabot/belief/deck_hypothesis.py" lines="161-177"></lf-file>
+<p>The plan review settled this type as <code>color: bool</code> plus <code>prototypes: int</code>, with no discriminator. The build added three fields. <code>aux_only</code> is a discriminator with its own validator branch. <code>stats_weight</code> and <code>balance_weight</code> say how a model was fit, and the type is written into the checkpoint header and the identity digest, where every other entry (<code>sem_dim</code>, <code>hidden_dim</code>, …) says what the model is. Dropout rates and <code>freq_weight</code> are not in the header; these two are.</p>
+<p>The visible consequence: <code>b1</code> and <code>b1-residual</code> are the same network with different headers, and <code>restore_trainer_state</code> refuses to continue a fit under a changed loss weight because it compares the whole type.</p>
 <lf-component name="before-after">
 <div slot="before">
-<p><strong>Plan as written</strong></p>
-<pre>flat      control
-format    + per-set prior + format vector
-color     format + color profile
-b1        format + 16 prototypes
-b2        format + color × 8 macro
-
-deltas: every arm vs flat
-headline: share of flat → native gap closed</pre>
-<p>Any arm with a per-set prior closes most of the gap. B1 and B2 both "work", and the table cannot say whether archetypes did anything.</p>
+<p><strong>Built</strong></p>
+<pre>ArchetypeSettings(
+    color, prototypes,
+    aux_only,              # control flag
+    stats_weight,          # objective
+    balance_weight,        # objective
+)
+validator: aux_only XOR (color or prototypes >= 2)
+header + identity carry all five</pre>
 </div>
 <div slot="after">
-<p><strong>Plan now</strong></p>
-<pre>flat      reference ("Pooled prior")
-format    CONTROL   ("Per-set prior")
-color     format + color profile
-b1        format + prototypes
-b2        format + color × macro
+<p><strong>Proposed (not built)</strong></p>
+<pre>ArchetypeSettings(color, prototypes)
+  (False, 0)  → plain linear profile readout
+  (True,  0)  → color
+  (False, 16) → B1
+  (True,  8)  → B2
+validator: prototypes != 1
 
-deltas: archetype arms vs format
-headline: share of format → native gap closed
-format vs flat: reported once, as the cost
-                of the pooled prior</pre>
-<p>Same five trainings, same cost. The archetype question is isolated from the normalization fix.</p>
+stats_weight, balance_weight:
+  arguments to rao_blackwell_loss,
+  beside freq_weight</pre>
+<p>One rule covers all four: prototypes decode the profile columns color does not, and with no code the trunk decodes them directly.</p>
 </div>
 </lf-component>
-<p>One confound remains and is recorded rather than fixed: <code>format</code> changes the prior and adds the format vector together. Splitting them is a sixth arm, worth it only if <code>format → native</code> stays wide.</p>
-
-<h2>Second mismatch: a complete deck's archetype is arithmetic, not inference</h2>
-<p>The color and macro targets are computed from the full decklist by <code>summarize</code>. So for a complete deck the B2 "archetype" is a deterministic function of the input, and a model that outputs it is a learned copy of a table lookup. The plan had <code>infer_archetype</code> default to complete decks, tested it on one, scored its <code>R²</code> on them, and handed it to <code>E3</code> to label decks we construct ourselves.</p>
-<lf-component name="before-after">
-<div slot="before">
-<pre>infer_archetype(model, decks,
-                remaining=None)   # complete deck
-gate: full mono-red deck → red
-R²:   on complete decks
-E3:   cells from infer_archetype</pre>
-</div>
-<div slot="after">
-<pre>infer_archetype(model, known, remaining)
-gate: 8 revealed red cards, 32 unseen → red
-R²:   at each reveal count K
-E3:   color/macro cells from summarize();
-      model only for learned prototype ids</pre>
-</div>
-</lf-component>
-<p>This also means the archetype axis of <code>E3</code> does not depend on this PR for its color and macro cells, only for B1's learned prototypes.</p>
+<p>This does not change any <code>E0</code> number. It is below the bar for another implement pass because the type is internal and a reader can default missing fields. The one clock on it: Etude retains <code>E0</code> checkpoints as soon as the jobs run, and those headers will carry the five-field shape. Changing it afterwards means a reader that accepts both.</p>
 
 <h2>Findings</h2>
-<lf-component name="decision" id="f1" title="Archetype arms are judged against the per-set-prior arm" recommendation="Fix here">
-<p><em>This work.</em> Applied to the plan. No extra compute.</p>
+<lf-component name="decision" id="f1" title="ArchetypeSettings: architecture only; loss weights move beside freq_weight" recommendation="Fix here">
+<p><em>This work, deferred to ship-review.</em> About 40 lines across the settings type, the loss and the experiment's arm table. Cheapest before the first <code>E0</code> checkpoint is retained.</p>
 </lf-component>
-<lf-component name="decision" id="f2" title="infer_archetype takes a partial deck; complete-deck profiles come from summarize" recommendation="Fix here">
-<p><em>This work.</em> Applied to the plan, including the gate test and the label-quality rows.</p>
+<lf-component name="decision" id="f2" title="Macro centering has no library owner" recommendation="File Task">
+<p><em>Separate outcome</em> (belongs with Slice 6, the first second caller). <code>prepare_fit</code> copies source-train means into <code>head.macro_mean</code> and raises if they are missing, but <code>create_deck_hypothesis_trainer(archetypes=…)</code> alone leaves the buffer at zero. That is the initial-loss-near-98 problem the steer called out, guarded in the experiment and not in the library. The saved checkpoint does carry the buffer, so <code>infer_archetype</code> on a loaded model is safe. Live co-training has to decide whether the mean is fixed up front or follows recorded decks; that decision is why this waits.</p>
+<lf-file path="experiments/cross_set_deck_belief.py" lines="320-324"></lf-file>
 </lf-component>
-<lf-component name="decision" id="f3" title="ArchetypeSettings is color: bool + prototypes: int" recommendation="Fix here">
-<p><em>This work.</em> B1 is <code>(False, 16)</code>, color-only is <code>(True, 0)</code>, B2 is <code>(True, 8)</code>. One rule: prototypes explain the stats columns that color does not. This is written into checkpoint headers, so it is cheap to change only until the first <code>E0</code> checkpoint is published. Applied to the plan.</p>
+<lf-component name="decision" id="f3" title="All held-out scoring happens after all 36 fits, in one attempt" recommendation="Fix here">
+<p><em>This work, deferred to ship-review; a note until measured.</em> <code>e0-tla</code> fits nine arms × four seeds, then reloads every checkpoint and scores four held-out sets at seven reveal counts with eight orders each, inside 2.0 hours with <code>max_attempts=1</code>. By my rough count that is on the order of 400k batched forward passes for final scoring plus a similar midpoint pass; I have no timing for it and the smoke does not provide one. Checkpoints are retained per fit, so a timeout loses scores, not fits. A standalone rescoring entry over retained checkpoints would make a timeout cost minutes instead of USD 1.50. The first launch should read the per-fit wall time from the log before trusting the window.</p>
 </lf-component>
-<lf-component name="decision" id="f4" title="Saved buffers carry member names beside member indices" recommendation="Fix here">
-<p><em>This work.</em> A reordered member list would otherwise re-label every buffered game silently. Applied to the plan.</p>
+<lf-component name="decision" id="f4" title="member_masks on sample_batch and train_steps serves only the flat arm" recommendation="Drop">
+<p><em>Note.</em> The plan said the member-less arm would get member-legal capacities from one experiment helper. It got two library parameters and a <code>pooled_mask</code> on <code>score_model</code>. Harmless, and it disappears if <code>flat</code> is retired after <code>E0</code> reports the pooled-prior cost once. Remove with the arm.</p>
 </lf-component>
-<lf-component name="decision" id="f5" title="Say 'archetype readout', and fix where it reads and writes" recommendation="Fix here">
-<p><em>This work.</em> The plan called it a bottleneck, but the trunk keeps <code>h</code> and adds the readout back, so nothing is squeezed. If an archetype arm wins, the honest reading is "an auxiliary deck-shape loss with feedback helped". The plan now reads after <code>block1</code> and writes before <code>block2</code>, and uses the plainer name.</p>
+<lf-component name="decision" id="f5" title="Profile normalization exists twice" recommendation="Drop">
+<p><em>Note.</em> <code>summarize</code> (NumPy) and the target construction in <code>rao_blackwell_loss</code> (Torch) both divide types by deck size and curve by non-land count. They agree today and a test pins the loss side. Worth sharing only if a third consumer appears.</p>
 </lf-component>
-<lf-component name="decision" id="f6" title="A union-axis model cannot be played against yet" recommendation="File Task">
-<p><em>Separate outcome</em> (already Slice 6; no new Task needed). <code>LearnedDeckBelief</code> requires the model's keys to equal the game format's keys, and <code>DeckHypothesisModel</code> has no <code>member</code>. Slice 6 chooses between threading <code>member</code> through the protocol and a member-bound view on the member's own card axis. The second keeps five method signatures unchanged. Recorded as question 5.</p>
+<lf-component name="decision" id="f6" title="Three forward methods, two scorers, one eval flag on five signatures" recommendation="Drop">
+<p><em>Note for ship-review's compress.</em> <code>forward_logits</code> is <code>forward_prediction(...)[0]</code>; <code>order_bound_losses</code> and <code>ordered_deck_scores</code> share a private body behind a <code>split</code> flag; <code>disable_archetype_feedback</code> rides through five signatures for one control. <code>paired_bootstrap_delta</code> takes arm and baseline losses, and its only caller passes a difference and zeros.</p>
 </lf-component>
-<lf-component name="decision" id="f7" title="Single-format and multi-format keep two buffer shapes" recommendation="Drop">
-<p><em>Note.</em> <code>(C,)</code> versus <code>[F, C]</code> is a real split, kept because existing checkpoints and their identity digest must stay byte-identical. Unifying on <code>F = 1</code> would be cleaner in the forward pass and is not worth breaking stored identities for.</p>
+<lf-component name="decision" id="f7" title="A union-axis model cannot be played against yet" recommendation="File Task">
+<p><em>Separate outcome</em> (Slice 6, unchanged from the plan review). <code>DeckHypothesisModel</code> has no <code>member</code>, and the docs say so.</p>
 </lf-component>
 
 <h2>Open questions</h2>
 <ol>
-<li>Is one arm changing both the prior and the format vector acceptable for <code>E0</code>? Assumed yes, stated as a limit.</li>
-<li>For Slice 6: <code>member</code> on the protocol, or a member-bound view? Assumed neither is decided here.</li>
+<li>Should finding 1 land before <code>E0</code> launches, so retained checkpoints carry the two-field header? Assumed yes if ship-review has room; otherwise the reader defaults the extra fields later.</li>
+<li>Is a USD 1.50 timeout an acceptable way to learn the run time (finding 3)? Assumed yes; the cap bounds it.</li>
 </ol>
