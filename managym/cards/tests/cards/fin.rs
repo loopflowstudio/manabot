@@ -9336,6 +9336,117 @@ fn trance_kuja_doubles_combat_damage_to_a_blocking_permanent() {
     );
 }
 
+/// The lose-the-game trigger Primal Odin's chapter II grants survives its
+/// source: once it has triggered, the Saga leaving changes nothing.
+#[test]
+fn primal_odin_combat_damage_still_costs_the_game_after_the_saga_leaves() {
+    let mut s = five_color_setup(&["Summon: Primal Odin", "Gray Ogre", "Lightning Bolt"]);
+    let saga = s.force_permanent_on_battlefield(0, "Summon: Primal Odin");
+    let card = card_of(&s, saga);
+    reach_chapter(&mut s, saga, 2);
+    resolve_everything(&mut s);
+    clear_summoning_sickness(&mut s, saga);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[saga]);
+    for _ in 0..10 {
+        if !s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert!(
+        !s.game().state.stack_objects.is_empty(),
+        "lose-game trigger"
+    );
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::GameOver);
+    assert!(
+        s.game().is_game_over(),
+        "the Saga's absence does not matter"
+    );
+}
+
+/// Titan's X is fixed as chapter III resolves; lands that arrive later do
+/// not grow the bonus.
+#[test]
+fn summon_titan_counts_lands_once_as_its_third_chapter_resolves() {
+    let mut s = five_color_setup(&["Summon: Titan", "Gray Ogre", "Forest", "Lightning Bolt"]);
+    let saga = s.force_permanent_on_battlefield(0, "Summon: Titan");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    reach_chapter(&mut s, saga, 3);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    let pumped = s.game().characteristics(ogre).power;
+    s.force_permanent_on_battlefield(0, "Forest");
+    assert_eq!(
+        s.game().characteristics(ogre).power,
+        pumped,
+        "X is locked in"
+    );
+}
+
+/// If Gigaflare's target is gone, the chapter does nothing and the Saga,
+/// holding its final lore counter, is sacrificed instead of returning.
+#[test]
+fn bahamut_stays_a_saga_and_is_sacrificed_when_gigaflares_target_is_gone() {
+    let mut s = five_color_setup(&["Dion, Bahamut's Dominant", "Hill Giant", "Lightning Bolt"]);
+    let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let victim_card = card_of(&s, victim);
+    let bahamut = awaken(&mut s, "Dion, Bahamut's Dominant", "WWWWWW");
+    settle(&mut s);
+    resolve_everything(&mut s);
+    let card = card_of(&s, bahamut);
+    add_last_lore(&mut s, bahamut);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    move_and_settle(&mut s, victim_card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, card).is_none(), "sacrificed, not returned");
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Hydaelyn's draw needs its target to still be there on resolution.
+#[test]
+fn hydaelyn_draws_nothing_when_its_legendary_target_is_gone_on_resolution() {
+    let mut s = five_color_setup(&["Venat, Heart of Hydaelyn", "Locke Cole"]);
+    let venat = s.force_permanent_on_battlefield(0, "Venat, Heart of Hydaelyn");
+    transform(&mut s, venat);
+    let locke = s.force_permanent_on_battlefield(0, "Locke Cole");
+    let locke_card = card_of(&s, locke);
+    s.advance_to_active_step(0, StepKind::Main);
+    let before = hand(&s, 0).len();
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(locke)));
+    }
+    assert!(!s.game().state.stack_objects.is_empty(), "trigger on stack");
+    move_and_settle(&mut s, locke_card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), before, "no draw");
+}
+
+/// Hades' permission follows ordinary costs and timing: no mana, no cast; a
+/// sorcery-speed creature waits for an empty-stack main phase.
+#[test]
+fn hades_graveyard_casts_still_pay_costs_and_follow_timing() {
+    let mut s = five_color_unfunded_setup(&["Emet-Selch, Unsundered", "Gray Ogre"]);
+    let emet = s.force_permanent_on_battlefield(0, "Emet-Selch, Unsundered");
+    transform(&mut s, emet);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, ogre), "costs are still paid");
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, ogre), "affordable on your main phase");
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, ogre), "creature timing still applies");
+}
+
 fn ultimecia_end_step(graveyard_cards: usize) -> Scenario {
     let mut s = five_color_setup(&["Ultimecia, Time Sorceress"]);
     s.force_permanent_on_battlefield(0, "Ultimecia, Time Sorceress");
