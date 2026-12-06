@@ -14046,6 +14046,64 @@ fn hei_bai_feeds_on_a_sacrifice_and_passes_its_counters_on_when_it_leaves() {
     assert_eq!(counters(&s, heir), 2);
 }
 
+/// Hei Bai hands over a copy of every counter kind it had (not just +1/+1),
+/// -1/-1 counters included, which can kill the recipient; a Buzzard-Wasp
+/// Colony targeted by it gets counters from both abilities.
+#[test]
+fn hei_bai_copies_every_counter_kind_and_a_colony_recipient_receives_both_triggers() {
+    let mut s = five_color_setup(&[
+        "Hei Bai, Spirit of Balance",
+        "Gray Ogre",
+        "Buzzard-Wasp Colony",
+    ]);
+    let heir = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hei_bai = s.force_permanent_on_battlefield(0, "Hei Bai, Spirit of Balance");
+    set_counters(&mut s, hei_bai, CounterKind::PlusOnePlusOne, 2);
+    set_counters(&mut s, hei_bai, CounterKind::Stun, 3);
+    let hei_bai_card = card_of(&s, hei_bai);
+    move_card(&mut s, hei_bai_card, ZoneType::Hand);
+    resolve_until_target(&mut s);
+    assert!(s.choose_target(Target::Permanent(heir)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, heir, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(counters_of(&s, heir, CounterKind::Stun), 3, "every kind");
+
+    // -1/-1 counters are carried over and can kill the recipient.
+    let mut s = five_color_setup(&["Hei Bai, Spirit of Balance", "Gray Ogre"]);
+    let victim = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let victim_card = card_of(&s, victim);
+    let hei_bai = s.force_permanent_on_battlefield(0, "Hei Bai, Spirit of Balance");
+    set_counters(&mut s, hei_bai, CounterKind::MinusOneMinusOne, 2);
+    let hei_bai_card = card_of(&s, hei_bai);
+    move_card(&mut s, hei_bai_card, ZoneType::Hand);
+    resolve_until_target(&mut s);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, victim_card), Some(ZoneType::Graveyard));
+
+    // Dying with a Colony in play: the Colony copies the counters itself and
+    // also receives Hei Bai's copy when targeted.
+    let mut s = five_color_setup(&[
+        "Hei Bai, Spirit of Balance",
+        "Buzzard-Wasp Colony",
+        "Lightning Strike",
+    ]);
+    let colony = s.force_permanent_on_battlefield(0, "Buzzard-Wasp Colony");
+    let hei_bai = s.force_permanent_on_battlefield(0, "Hei Bai, Spirit of Balance");
+    set_counters(&mut s, hei_bai, CounterKind::Stun, 2);
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(hei_bai)));
+    choose_mode(&mut s, 0);
+    resolve_until_target(&mut s);
+    assert!(s.choose_target(Target::Permanent(colony)));
+    settle(&mut s);
+    assert_eq!(
+        counters_of(&s, colony, CounterKind::Stun),
+        4,
+        "both abilities"
+    );
+}
+
 /// Entry airbends up to one creature; each creature you control entering
 /// adds a quest counter; at four the end step blinks a creature you control,
 /// which returns as a new object without its counters.
