@@ -267,61 +267,26 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     heuristic = trophy_heuristic(HEURISTIC)
     control_u200 = policies.get(AA_CONTROL, {}).get(200)
     jobs: list[EvalJob] = []
-    for pop in joint.POPULATIONS:
-        corpus: Input = joint.corpus_input(pop)
-        env = joint._environment(pop)
-        all_cps = [cp for cps in policies.values() for cp in cps.values()]
-        jobs.append(
-            EvalJob(
-                play_batch=joint.play_batch,
-                checkpoints=tuple(all_cps),
-                tournament=Benchmark(
-                    name=f"g4-{pop}-vs-v4",
-                    environment=env,
-                    seatings=tuple(
-                        Seating(
-                            name=f"{pop}-v4-deal-{index + 1}",
-                            players=(CheckpointSlot(), heuristic),
-                            config=joint.held_out_deal(pop, index, PRECISION),
-                            games=1,
-                            seeds="one",
-                            tags=(f"{pop}-v4",),
-                        )
-                        for index in DEALS
-                    ),
-                ),
-                inputs=(corpus,),
-                setup=EVAL_SETUP,
-                extras=EVAL_EXTRAS,
-                max_hours=10,
-                max_attempts=3,
-            )
-        )
-        if control_u200 is not None:
-            h2h_cps = [
-                cps[200]
-                for arm, cps in policies.items()
-                if arm != AA_CONTROL and 200 in cps
-            ]
-            if h2h_cps:
+    for arm, arm_cps in policies.items():
+        for update, cp in arm_cps.items():
+            for pop in joint.POPULATIONS:
+                corpus: Input = joint.corpus_input(pop)
+                env = joint._environment(pop)
                 jobs.append(
                     EvalJob(
                         play_batch=joint.play_batch,
-                        checkpoints=tuple(h2h_cps),
+                        checkpoints=(cp,),
                         tournament=Benchmark(
-                            name=f"g4-{pop}-vs-control-b-u200",
+                            name=f"g4-{pop}-{arm}-u{update}-vs-v4",
                             environment=env,
                             seatings=tuple(
                                 Seating(
-                                    name=f"{pop}-h2h-deal-{index + 1}",
-                                    players=(
-                                        CheckpointSlot(),
-                                        checkpoint_player(control_u200.ref),
-                                    ),
+                                    name=f"{pop}-v4-deal-{index + 1}",
+                                    players=(CheckpointSlot(), heuristic),
                                     config=joint.held_out_deal(pop, index, PRECISION),
                                     games=1,
                                     seeds="one",
-                                    tags=(f"{pop}-h2h",),
+                                    tags=(f"{pop}-v4",),
                                 )
                                 for index in DEALS
                             ),
@@ -329,10 +294,42 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                         inputs=(corpus,),
                         setup=EVAL_SETUP,
                         extras=EVAL_EXTRAS,
-                        max_hours=10,
-                        max_attempts=3,
+                        max_hours=4,
+                        max_attempts=2,
                     )
                 )
+                if control_u200 is not None and arm != AA_CONTROL and update == 200:
+                    jobs.append(
+                        EvalJob(
+                            play_batch=joint.play_batch,
+                            checkpoints=(cp,),
+                            tournament=Benchmark(
+                                name=f"g4-{pop}-{arm}-u200-vs-control-b",
+                                environment=env,
+                                seatings=tuple(
+                                    Seating(
+                                        name=f"{pop}-h2h-deal-{index + 1}",
+                                        players=(
+                                            CheckpointSlot(),
+                                            checkpoint_player(control_u200.ref),
+                                        ),
+                                        config=joint.held_out_deal(
+                                            pop, index, PRECISION
+                                        ),
+                                        games=1,
+                                        seeds="one",
+                                        tags=(f"{pop}-h2h",),
+                                    )
+                                    for index in DEALS
+                                ),
+                            ),
+                            inputs=(corpus,),
+                            setup=EVAL_SETUP,
+                            extras=EVAL_EXTRAS,
+                            max_hours=4,
+                            max_attempts=2,
+                        )
+                    )
     return jobs
 
 
