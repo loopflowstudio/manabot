@@ -32,7 +32,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 }
 
 fn power_up_cards() -> Vec<CardDefinition> {
-    vec![wonder_man_hollywood_hero(), hulk_gamma_goliath()]
+    vec![wonder_man_hollywood_hero(), hulk_gamma_goliath(), kang_the_conqueror()]
 }
 
 fn power_up() -> ActivationRestrictions {
@@ -91,6 +91,43 @@ fn hulk_gamma_goliath() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: "Reach, trample\nPower-up abilities of other creatures you control cost {3} less to activate.\nPower-up — {6}{R}{G}: Put five +1/+1 counters on Hulk. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn kang_the_conqueror() -> CardDefinition {
+    CardDefinition {
+        key: "msh.kang_the_conqueror",
+        scryfall_id: "55b486ad-53bd-4255-9f8e-286b300e7e43",
+        printed: PrintedCharacteristics {
+            name: "Kang the Conqueror".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Villain".into()],
+            power: Some(4),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                restrictions: power_up(),
+                mana_cost: ManaCost::parse("{5}{U}{U}{U}"),
+                effects: vec![
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                    Effect::TakeExtraTurn {
+                        during: vec![Effect::ForPlayer {
+                            player: PlayerSelector::EachPlayer,
+                            effects: vec![Effect::until_end_of_turn(
+                                ObjectSelector::You,
+                                Modification::CantActivatePowerUp,
+                            )],
+                        }],
+                    },
+                ],
+                ..Default::default()
+            }],
+            text_box: "Flying\nPower-up — {5}{U}{U}{U}: Put a +1/+1 counter on Kang. Take an extra turn after this one. During that turn, power-up abilities can't be activated. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)".into(),
             ..Default::default()
         },
         ..Default::default()

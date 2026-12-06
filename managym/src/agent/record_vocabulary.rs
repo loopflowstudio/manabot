@@ -569,6 +569,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             ExileIfWouldDie, PreventCombatDamage, ExileIfWouldLeave, KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, PreventDamageDealtBy, AdditionalLandPlay,
             NextCreatureCastFlash, CantBeCountered, SkipsCombatPhasesNextTurn, LifeTotalCantChange,
+            CantActivatePowerUp,
             ProtectionFromEverything, Hexproof, PhasedOut, Control, ModeChosen, Prepared,
             HasAbilitiesOfSource, AllCreatureTypes, MultiplyTokens,
     );

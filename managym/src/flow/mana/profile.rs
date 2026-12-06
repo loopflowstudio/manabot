@@ -179,6 +179,7 @@ impl BoardArithmeticProfile {
                 self.writes_non_pt |= keywords.has(Keyword::Haste);
             }
             LifeTotalCantChange => self.life_replacements = true,
+            CantActivatePowerUp => {}
             DamageCantBePrevented
             | ProtectionFromEverything
             | PreventCombatDamage

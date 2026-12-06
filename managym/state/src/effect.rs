@@ -156,6 +156,9 @@ pub enum Modification<N = i32> {
     /// life gain, life loss and damage leave it alone, and they can pay no
     /// life other than 0 (CR 119.8).
     LifeTotalCantChange,
+    /// Rules effect on a player: they can't activate power-up abilities
+    /// (CR 702.193).
+    CantActivatePowerUp,
     /// Rules effect on a player: they can't cast spells the predicate
     /// matches ("players can't cast spells this turn"). "Can't" beats any
     /// permission to cast (CR 101.2).
@@ -298,6 +301,7 @@ impl<N> Modification<N> {
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
+            Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
             Self::PreventDamageTo(permanents) => Modification::PreventDamageTo(permanents.clone()),
             Self::Hexproof => Modification::Hexproof,

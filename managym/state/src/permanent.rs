@@ -475,6 +475,9 @@ impl Permanent {
         limits: ActivationLimits,
     ) -> bool {
         let spent = self.spent_abilities.iter().filter(|&&i| i == index).count();
+        if ability.restrictions.power_up && limits.power_up_barred {
+            return true;
+        }
         let allowed = if ability.restrictions.power_up {
             1 + usize::from(limits.extra_power_up)
         } else {
@@ -600,4 +603,6 @@ pub struct ActivationLimits {
     pub reuse_exhaust: bool,
     /// Extra power-up activations per object (CR 702.193).
     pub extra_power_up: u8,
+    /// Power-up abilities can't be activated at all.
+    pub power_up_barred: bool,
 }

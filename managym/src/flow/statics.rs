@@ -1729,6 +1729,9 @@ impl Game {
             reuse_exhaust: self.exhaust_reuse_available(player),
             extra_power_up: self
                 .with_layer_board(|board| board.play_rules[player.0].extra_power_up),
+            power_up_barred: self
+                .player_effects(player)
+                .any(|effect| effect.modification == Modification::CantActivatePowerUp),
         }
     }
 

@@ -897,3 +897,43 @@ fn hulk_discounts_other_creatures_power_up_only() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can(&s, quick), "once per object without a Wonder Man");
 }
+
+/// Kang's power-up takes an extra turn during which neither player can
+/// activate power-up abilities; the next turn allows them again.
+#[test]
+fn kang_extra_turn_bars_power_up_for_both_players() {
+    use crate::support::{game::enter_battlefield, play::activate};
+    use managym::flow::turn::StepKind;
+    let next_main = |s: &mut Table| {
+        let turn = s.game().state.turn.turn_number;
+        s.advance_until(
+            |s| s.game().state.turn.turn_number > turn && s.current_step() == StepKind::Main,
+            "failed to reach the next main phase".to_string(),
+        );
+    };
+    let mut s = five_color_unfunded_setup(&["Kang the Conqueror", "Quicksilver, Brash Blur"]);
+    let kang = enter_battlefield(&mut s, "Kang the Conqueror");
+    let quick = enter_battlefield(&mut s, "Quicksilver, Brash Blur");
+    let can = |s: &Table, id: PermanentId| {
+        has_action(
+            s,
+            |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == id),
+        )
+    };
+    s.set_player_mana_pool(0, "UUU4UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can(&s, kang), "entry turn: {{5}}{{U}}{{U}}{{U}} minus {{2}}{{U}}{{U}}");
+    activate(&mut s, kang, 0);
+    settle(&mut s);
+    next_main(&mut s);
+    assert_eq!(s.active_player(), 0, "the extra turn");
+    s.set_player_mana_pool(0, "4R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can(&s, quick), "power-up can't be activated during the extra turn");
+    next_main(&mut s);
+    next_main(&mut s);
+    assert_eq!(s.active_player(), 0);
+    s.set_player_mana_pool(0, "4R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can(&s, quick), "allowed again afterwards");
+}

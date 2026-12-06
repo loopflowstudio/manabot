@@ -558,6 +558,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         ),
         "SkipsCombatPhasesNextTurn": "skips all combat phases of their next turn",
         "LifeTotalCantChange": "life total can't change",
+        "CantActivatePowerUp": "can't activate power-up abilities",
         "Hexproof": "has hexproof",
         "ProtectionFromEverything": "protection from everything",
         "PhasedOut": "phased out (treated as though it doesn't exist)",
