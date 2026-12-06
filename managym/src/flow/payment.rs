@@ -2593,6 +2593,23 @@ impl Game {
             .collect();
         let available: i64 = candidates.iter().map(|(_, power)| (*power).max(0)).sum();
         candidates.retain(|(_, power)| available + (*power).min(0) >= owed);
+        // A spell's teamwork taps creatures before its mana is paid, so a
+        // mana creature may be tapped only while the mana stays payable.
+        if source.is_none() && payment.owes_mana() {
+            let mana = payment.mana().0;
+            candidates.retain(|(id, _)| {
+                !self
+                    .characteristics(*id)
+                    .activated_abilities
+                    .iter()
+                    .any(|ability| ability.is_mana_ability())
+                    || {
+                        let mut board = self.clone();
+                        board.state.tap(*id);
+                        board.can_pay_mana_cost(player, mana)
+                    }
+            });
+        }
         candidates
     }
 

@@ -1217,7 +1217,7 @@ impl Game {
         {
             Some(power) => {
                 let boards = self.teamwork_tap_boards(player, power);
-                if boards.is_empty() {
+                if boards.combos.is_empty() {
                     return None;
                 }
                 Some(boards)
@@ -1227,7 +1227,7 @@ impl Game {
         let payable = |announced| {
             let priced = self.price_spell_cost(player, object, cast, targets, announced);
             let paid = match &teamwork {
-                Some(boards) => boards.iter().any(|board| {
+                Some(boards) => boards.any(|board| {
                     board.can_pay_priced_spell(player, object, cast, &priced, life, extra)
                 }),
                 None => self.can_pay_priced_spell(player, object, cast, &priced, life, extra),
@@ -1242,14 +1242,16 @@ impl Game {
         }
     }
 
-    /// The boards a teamwork payment of `power` can leave. Creatures without
-    /// mana abilities are tapped for free; the creatures that make mana are
-    /// tapped in each minimal combination that covers the rest, since which
-    /// ones stay untapped decides what the spell can still pay. Empty when
-    /// the untapped creatures lack the power.
-    fn teamwork_tap_boards(&self, player: PlayerId, power: u8) -> Vec<Game> {
-        const MAX_MANA_CREATURES: usize = 12;
-        let (mana, plain): (Vec<_>, Vec<_>) = self
+    /// The tap sets a teamwork payment of `power` can leave, as boards built
+    /// on demand. Creatures without mana abilities are tapped for free; the
+    /// creatures that make mana are tapped in each minimal combination that
+    /// covers the rest, since which ones stay untapped decides what the spell
+    /// can still pay. Empty when the untapped creatures lack the power.
+    /// Combinations are masks, so a board is cloned only when tested; past
+    /// `MAX_ENUMERATED` mana creatures the weakest are tapped first instead.
+    fn teamwork_tap_boards(&self, player: PlayerId, power: u8) -> TeamworkBoards<'_> {
+        const MAX_ENUMERATED: usize = 16;
+        let (mut mana, plain): (Vec<_>, Vec<_>) = self
             .untapped_creature_powers(player, None)
             .filter(|(_, power)| *power > 0)
             .partition(|(id, _)| {
@@ -1258,44 +1260,59 @@ impl Game {
                     .iter()
                     .any(|ability| ability.is_mana_ability())
             });
-        let mut base = self.clone();
+        let mut free = Vec::new();
         let mut owed = i64::from(power);
         for (id, power) in plain {
             if owed <= 0 {
                 break;
             }
-            base.state.tap(id);
+            free.push(id);
             owed -= i64::from(power);
         }
+        let mut combos = Vec::new();
         if owed <= 0 {
-            return vec![base];
-        }
-        let mana = &mana[..mana.len().min(MAX_MANA_CREATURES)];
-        let covers = |mask: usize| {
-            mana.iter()
-                .enumerate()
-                .filter(|(i, _)| mask >> i & 1 == 1)
-                .map(|(_, (_, power))| i64::from(*power))
-                .sum::<i64>()
-        };
-        (1..1usize << mana.len())
-            .filter(|mask| {
-                let sum = covers(*mask);
-                sum >= owed
+            combos.push(Vec::new());
+        } else if mana.len() > MAX_ENUMERATED {
+            mana.sort_by_key(|(_, power)| *power);
+            let mut taps = Vec::new();
+            for (id, power) in mana {
+                if owed <= 0 {
+                    break;
+                }
+                taps.push(id);
+                owed -= i64::from(power);
+            }
+            if owed <= 0 {
+                combos.push(taps);
+            }
+        } else {
+            let covers = |mask: usize| {
+                mana.iter()
+                    .enumerate()
+                    .filter(|(i, _)| mask >> i & 1 == 1)
+                    .map(|(_, (_, power))| *power)
+                    .sum::<i64>()
+            };
+            for mask in 1..1usize << mana.len() {
+                let sum = covers(mask);
+                if sum >= owed
                     && (0..mana.len())
                         .filter(|i| mask >> i & 1 == 1)
-                        .all(|i| sum - i64::from(mana[i].1) < owed)
-            })
-            .map(|mask| {
-                let mut board = base.clone();
-                for (i, (id, _)) in mana.iter().enumerate() {
-                    if mask >> i & 1 == 1 {
-                        board.state.tap(*id);
-                    }
+                        .all(|i| sum - mana[i].1 < owed)
+                {
+                    combos.push(
+                        (0..mana.len())
+                            .filter(|i| mask >> i & 1 == 1)
+                            .map(|i| mana[i].0)
+                            .collect(),
+                    );
                 }
-                board
-            })
-            .collect()
+            }
+        }
+        for combo in &mut combos {
+            combo.splice(0..0, free.iter().copied());
+        }
+        TeamworkBoards { game: self, combos }
     }
 
     fn can_pay_priced_spell(
@@ -2769,5 +2786,25 @@ impl Game {
             0,
         )
         .filter(move |target| *target != Target::StackSpell(object))
+    }
+}
+
+/// The tap sets a teamwork payment can leave; see
+/// [`Game::teamwork_tap_boards`].
+struct TeamworkBoards<'a> {
+    game: &'a Game,
+    combos: Vec<Vec<PermanentId>>,
+}
+
+impl TeamworkBoards<'_> {
+    /// Whether `test` holds on some board, cloning one board at a time.
+    fn any(&self, mut test: impl FnMut(&Game) -> bool) -> bool {
+        self.combos.iter().any(|taps| {
+            let mut board = self.game.clone();
+            for id in taps {
+                board.state.tap(*id);
+            }
+            test(&board)
+        })
     }
 }
