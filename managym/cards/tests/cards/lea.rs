@@ -1011,7 +1011,10 @@ fn wall_of_stone_is_a_zero_eight_defender_that_cannot_attack() {
     if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
         assert!(!s.action_space().actions.iter().any(|action| matches!(
             action,
-            Action::DeclareAttacker { attack: Some(_), .. }
+            Action::DeclareAttacker {
+                attack: Some(_),
+                ..
+            }
         )));
     }
 }

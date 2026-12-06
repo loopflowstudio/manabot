@@ -434,3 +434,10 @@ fn thousand_year_storm_counts_only_its_controllers_spells() {
     assert_eq!(storm_bolt(&mut s, 1), 0);
     assert_eq!(storm_bolt(&mut s, 1), 1);
 }
+
+/// Healer's Hawk is a 1/1 flying lifelinker that connects and gains life.
+#[test]
+fn healers_hawk_connects_in_the_air_and_gains_life() {
+    use managym::state::card::Keyword;
+    crate::printed_creature_combat("Healer's Hawk", 1, 1, &[Keyword::Flying, Keyword::Lifelink]);
+}
