@@ -12,9 +12,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    atomic_write_json, checkpoint, invariants, panic_message, player_configs, selected_action,
-    semantic_action_index, Checkpoint, ConformancePair, FuzzSummary, Orientation, CONTRACT_ID,
-    OPTIMIZED_ID, REFERENCE_ID,
+    atomic_write_json, checkpoint, differential::LifeBaseline, invariants, panic_message,
+    player_configs, selected_action, semantic_action_index, Checkpoint, ConformancePair,
+    FuzzSummary, Orientation, CONTRACT_ID, OPTIMIZED_ID, REFERENCE_ID,
 };
 use crate::{
     agent::action::{Action, ActionSpace},
@@ -339,7 +339,8 @@ pub(super) fn run_case(
         let result = catch_unwind(AssertUnwindSafe(|| -> Result<(), String> {
             execution = Some(case.start.build(case.game_seed, case.reference.is_some())?);
             let execution = execution.as_mut().unwrap();
-            invariants::check(execution.game())?;
+            let life_baseline = LifeBaseline::capture(execution.game());
+            invariants::check(execution.game(), &life_baseline)?;
             let initial = checkpoint(execution.game())?;
             {
                 let mut progress = progress.lock().unwrap();
@@ -388,7 +389,7 @@ pub(super) fn run_case(
                 }
                 let checkpoint = execution.step(index, &action)?;
                 after_step(execution);
-                invariants::check(execution.game())?;
+                invariants::check(execution.game(), &life_baseline)?;
                 let mut progress = progress.lock().unwrap();
                 let elapsed = clock().saturating_sub(progress.started.take().unwrap());
                 if elapsed >= timeout {

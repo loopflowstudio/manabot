@@ -1064,7 +1064,11 @@ under `semantic_conformance replay <receipt.json>`:
   `SpellCast.spend_before`/`spend_after`,
   `AttackersDeclared.earlier_max_power`). Also verifies that the ledger emits
   no zero-delta `LifeChanged`, zero-amount `DamageDealt`, non-positive
-  `CountersPut` or no-op `DayNightChanged`.
+  `CountersPut` or no-op `DayNightChanged`. For combat hits, the ledger
+  records the recipient and source appearance, not the source's
+  characteristics at the time of the hit. The check requires the ordered
+  first occurrences to match and every additional snapshot to match a
+  later hit in ledger order.
 - **No-op write silence** (cloned `Game` snapshots at setup, every 16th step
   and terminal state, seeded deterministically with
   `mix_seed(choice_seed, step)`). Applies no-op state writes — tapping a tapped

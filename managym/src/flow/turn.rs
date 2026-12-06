@@ -832,7 +832,7 @@ impl TurnState {
         }
     }
 
-    fn reset_step(&mut self) {
+    pub(super) fn reset_step(&mut self) {
         self.cleanup_priority = false;
         self.active_drew_this_step = false;
         self.step_initialized = false;

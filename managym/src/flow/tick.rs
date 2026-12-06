@@ -250,9 +250,9 @@ impl Game {
         // Read before writing: a mutable borrow of `state` advances every
         // derived-cache revision, and most damage steps have no second pass.
         if self.visible_step() == StepKind::FirstStrikeCombatDamage {
-            self.state.combat.as_mut().unwrap().regular_damage_step = true;
-            self.state.turn.step_initialized = false;
-            self.state.turn.turn_based_actions_complete = false;
+            let state = &mut *self.state;
+            state.combat.as_mut().unwrap().regular_damage_step = true;
+            state.turn.reset_step();
             return None;
         }
         if self.state.turn.cleanup_priority {

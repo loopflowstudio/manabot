@@ -34,6 +34,7 @@ use crate::{
 
 mod bounded;
 mod coverage;
+mod differential;
 mod invariants;
 
 use bounded::replay_failure_receipt;
