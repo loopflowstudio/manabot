@@ -366,6 +366,7 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
         ),
         Modification::Saddled => ("Modification::Saddled", Seen::Via("its effect fact row")),
         Modification::Prepared => ("Modification::Prepared", Seen::Via("its effect fact row")),
+        Modification::Harnessed => ("Modification::Harnessed", Seen::Via("its effect fact row")),
         Modification::DoesntUntap => (
             "Modification::DoesntUntap",
             Seen::Via("its effect fact row and the tapped column after the untap step"),
@@ -542,6 +543,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::DoesntUntap),
         permanent(Modification::Saddled),
         permanent(Modification::Prepared),
+        permanent(Modification::Harnessed),
         permanent(Modification::CantActivateAbilities),
         (true, Modification::Hexproof),
         permanent(Modification::MustBeBlocked),
@@ -1049,6 +1051,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::Move { .. } => "Effect::Move",
         Effect::Prepare { .. } => "Effect::Prepare",
         Effect::Unprepare { .. } => "Effect::Unprepare",
+        Effect::Harness { .. } => "Effect::Harness",
         Effect::Tap { .. } => "Effect::Tap",
         Effect::Untap { .. } => "Effect::Untap",
         Effect::RemoveAllCounters { .. } => "Effect::RemoveAllCounters",
@@ -1108,6 +1111,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::Remember { .. } => "Effect::Remember",
         Effect::RecordSourceChoice { .. } => "Effect::RecordSourceChoice",
         Effect::MayLookAtWhileExiled { .. } => "Effect::MayLookAtWhileExiled",
+        Effect::Connive { .. } => "Effect::Connive",
     }
 }
 
@@ -1181,6 +1185,12 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Unprepare {
             what: ObjectSelector::Attached,
+        },
+        Effect::Harness {
+            what: ObjectSelector::This,
+        },
+        Effect::Connive {
+            what: ObjectSelector::This,
         },
         Effect::RemoveAllCounters {
             from: ObjectSelector::Attached,
@@ -1932,11 +1942,13 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::Kicked => "Condition::Kicked",
         Condition::AllTargetsLegal => "Condition::AllTargetsLegal",
         Condition::TargetMatches(_) => "Condition::TargetMatches",
+        Condition::TargetIsSource => "Condition::TargetIsSource",
         Condition::OwnsMeldPair { .. } => "Condition::OwnsMeldPair",
         Condition::SourceMatches(_) => "Condition::SourceMatches",
         Condition::AttachedMatches(_) => "Condition::AttachedMatches",
         Condition::AttachedToYours { .. } => "Condition::AttachedToYours",
         Condition::SourceUnprepared => "Condition::SourceUnprepared",
+        Condition::SourceHarnessed => "Condition::SourceHarnessed",
         Condition::SourceTapped => "Condition::SourceTapped",
         Condition::SourceAttackingAlone => "Condition::SourceAttackingAlone",
         Condition::SourceSaddled => "Condition::SourceSaddled",
@@ -2016,6 +2028,8 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::Kicked,
         Condition::AllTargetsLegal,
         Condition::TargetMatches(CardPredicate::creature()),
+        Condition::TargetIsSource,
+        Condition::SourceHarnessed,
         Condition::OwnsMeldPair {
             partner: "Fang, Fearless l'Cie".into(),
         },
@@ -2892,6 +2906,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         conditions.push(TriggerCondition::BeginningOf {
             step,
             whose: Actor::You,
+            attached_controller: false,
         });
         expected.push(format!("TurnStep::{step:?}"));
     }

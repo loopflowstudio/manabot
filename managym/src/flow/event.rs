@@ -314,6 +314,10 @@ pub enum GameEvent {
     Surveilled {
         player: PlayerId,
     },
+    /// A permanent connived, even when its draw or discard did not happen (CR 701.50f).
+    Connived {
+        player: PlayerId,
+    },
     /// A player flipped a coin and won or lost the flip (CR 705.2).
     CoinFlipped {
         player: PlayerId,
@@ -452,6 +456,7 @@ pub enum EventKind {
     TurnStarted,
     StepStarted,
     Surveilled,
+    Connived,
     Proliferated,
     CardsLeftGraveyard,
     SourceDealtDamage,
@@ -521,6 +526,7 @@ impl GameEvent {
             GameEvent::Bent { .. } => EventKind::Bent,
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,
+            GameEvent::Connived { .. } => EventKind::Connived,
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,
             GameEvent::CoinFlipped { .. } => EventKind::CoinFlipped,

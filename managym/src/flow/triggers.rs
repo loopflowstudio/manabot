@@ -26,7 +26,7 @@ use crate::{
             AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
             EffectiveTrigger, GrantKey, InlineTrigger, KeywordAction, LinkedAbilitySource, Per,
             SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerEvent,
-            TriggerRule, TriggerSubject, TurnStep,
+            TriggerProgram, TriggerRule, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
         card::{CardDefId, PrintedCharacteristics},
@@ -380,6 +380,7 @@ fn keyword_action_event(action: KeywordAction) -> EventKind {
         KeywordAction::Search => EventKind::LibrarySearched,
         KeywordAction::Scry => EventKind::Scried,
         KeywordAction::Surveil => EventKind::Surveilled,
+        KeywordAction::Connive => EventKind::Connived,
         KeywordAction::Proliferate => EventKind::Proliferated,
         KeywordAction::Waterbend
         | KeywordAction::Earthbend
@@ -395,6 +396,7 @@ fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
         GameEvent::LibrarySearched { player } => Some((*player, KeywordAction::Search)),
         GameEvent::Scried { player } => Some((*player, KeywordAction::Scry)),
         GameEvent::Surveilled { player } => Some((*player, KeywordAction::Surveil)),
+        GameEvent::Connived { player } => Some((*player, KeywordAction::Connive)),
         GameEvent::Proliferated { player } => Some((*player, KeywordAction::Proliferate)),
         GameEvent::Bent { player, kind } => Some((
             *player,
@@ -1123,7 +1125,9 @@ impl Game {
             };
             let granted = source.granted_abilities();
             for (origin, ability) in trigger_abilities(printed, granted) {
-                let Ability::Triggered { condition, .. } = ability;
+                let Ability::Triggered {
+                    condition, program, ..
+                } = ability;
                 if source.discarded && !trigger_functions_in_hand(condition) {
                     continue;
                 }
@@ -1133,7 +1137,12 @@ impl Game {
                     continue;
                 };
                 let key = origin.key(source);
-                if self.once_each_turn_spent(key) {
+                // A wholly optional once-per-turn ability stops triggering
+                // after its option is taken. Unlike "triggers only once,"
+                // matching the event does not itself spend the use.
+                let once_on_use = matches!(program, TriggerProgram::Effects(effects)
+                    if matches!(effects.as_slice(), [Effect::MayOnceEachTurn { .. }]));
+                if (once || once_on_use) && self.once_each_turn_spent(key) {
                     continue;
                 }
                 let rule = ability.trigger_rule();
@@ -3303,11 +3312,26 @@ impl Game {
                     }
             }
             (
-                TriggerCondition::BeginningOf { step, whose },
+                TriggerCondition::BeginningOf {
+                    step,
+                    whose,
+                    attached_controller,
+                },
                 GameEvent::StepStarted { step: started },
             ) => {
                 turn_step(*started) == Some(*step)
-                    && whose.includes(source_controller, self.active_player())
+                    && if *attached_controller {
+                        self.lookup_current_permanent(source_object)
+                            .ok()
+                            .and_then(|id| self.attached_permanent(id))
+                            .is_some_and(|host| {
+                                self.state.permanents[host]
+                                    .as_ref()
+                                    .is_some_and(|p| p.controller == self.active_player())
+                            })
+                    } else {
+                        whose.includes(source_controller, self.active_player())
+                    }
             }
             (TriggerCondition::Performs { who, any_of }, _) => {
                 performed_action(event).is_some_and(|(player, action)| {

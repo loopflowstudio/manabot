@@ -858,6 +858,7 @@ fn life_history_need(
         TriggerCondition::BeginningOf {
             step: TurnStep::End,
             whose: Actor::You | Actor::AnyPlayer,
+            ..
         } => match (who, count) {
             (PlayerSelector::EachOpponent, TurnCount::LifeLost) => {
                 Some(Need::BurnOpponent(BurnTiming::BeforeEndStep(minimum)))
@@ -898,6 +899,7 @@ impl PriorCasts {
                 TriggerCondition::BeginningOf {
                     step: TurnStep::Upkeep,
                     whose: Actor::AnyPlayer,
+                    ..
                 },
             intervening_if: Some(Condition::Compare { left, op, right }),
             ..
