@@ -15749,6 +15749,77 @@ fn raubahn_ward_costs_life_equal_to_his_power() {
     }
 }
 
+#[test]
+fn raubahn_ward_reads_his_current_power_when_pumped() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup},
+        play::cast_only,
+    };
+    use managym::agent::action::ActionType;
+    let mut s = five_color_unfunded_setup(&["Raubahn, Bull of Ala Mhigo", "Lightning Strike"]);
+    let raubahn = s.force_permanent_on_battlefield(0, "Raubahn, Bull of Ala Mhigo");
+    set_counters(&mut s, raubahn, CounterKind::PlusOnePlusOne, 2);
+    force_lands(&mut s, 1, "Mountain", 4);
+    clear_hand(&mut s, 0);
+    clear_hand(&mut s, 1);
+    s.force_card_in_hand(1, "Lightning Strike");
+    s.advance_to_active_step(1, StepKind::Main);
+    let life = s.life(1);
+    cast_only(&mut s);
+    s.choose_target_named("Raubahn, Bull of Ala Mhigo");
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.life(1), life - 4, "4/4 Raubahn costs 4 life");
+    assert!(
+        s.game().state.permanents[raubahn].is_some(),
+        "3 damage does not kill the 4/4 (the spell was countered by ward)"
+    );
+}
+
+#[test]
+fn yuna_ward_costs_two_mana_and_counters_the_spell_when_unpaid() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup},
+        play::cast_only,
+    };
+    use managym::agent::action::{ActionSpaceKind, ActionType};
+    for pay in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Yuna, Hope of Spira", "Lightning Strike"]);
+        let yuna = s.force_permanent_on_battlefield(0, "Yuna, Hope of Spira");
+        force_lands(&mut s, 1, "Mountain", 6);
+        clear_hand(&mut s, 0);
+        clear_hand(&mut s, 1);
+        s.force_card_in_hand(1, "Lightning Strike");
+        // Yuna's ward applies on her controller's turn: respond to a spell there.
+        s.force_card_in_hand(0, "Lightning Strike");
+        force_lands(&mut s, 0, "Mountain", 2);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_only(&mut s);
+        assert!(s.choose_target(managym::state::target::Target::Player(
+            managym::state::game_object::PlayerId(1)
+        )));
+        s.pass_priority();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_only(&mut s);
+        s.choose_target_named("Yuna, Hope of Spira");
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        assert!(s.take_action_by_type(if pay {
+            ActionType::PayCost
+        } else {
+            ActionType::DeclineChoice
+        }));
+        resolve_everything(&mut s);
+        let damage = permanent(&s, yuna).damage;
+        assert_eq!(damage, if pay { 3 } else { 0 }, "pay={pay}");
+    }
+}
+
 /// Count the blockers offered for a lone Relentless X-ATM092 attacker.
 fn relentless_blockers_offered(blockers: usize) -> bool {
     let mut s = five_color_setup(&["Relentless X-ATM092", "Gray Ogre"]);
@@ -16246,6 +16317,34 @@ fn louisoixs_sacrifice_counters_noncreature_spells_but_not_creature_spells() {
     cast_card(&mut s, sacrifice);
     assert!(s.choose_target(Target::StackSpell(now(&s, bolt))));
     settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(1), 20);
+}
+
+#[test]
+fn louisoixs_sacrifice_sacrificing_a_legend_pays_without_mana() {
+    use managym::state::target::Target;
+    let mut s = five_color_setup(&[
+        "Louisoix's Sacrifice",
+        "Lightning Bolt",
+        "Raubahn, Bull of Ala Mhigo",
+    ]);
+    let legend = s.force_permanent_on_battlefield(1, "Raubahn, Bull of Ala Mhigo");
+    let sacrifice = force_new_card_in_hand(&mut s, 1, "Louisoix's Sacrifice");
+    s.set_player_mana_pool(0, "R");
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    spend_colorless(&mut s);
+    s.pass_priority();
+    // Only {U}: the {2} branch is unaffordable, so the sacrifice branch must be taken.
+    s.set_player_mana_pool(1, "U");
+    cast_card(&mut s, sacrifice);
+    assert!(s.choose_target(Target::StackSpell(now(&s, bolt))));
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[legend].is_none(),
+        "legend sacrificed"
+    );
     assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
     assert_eq!(s.life(1), 20);
 }
