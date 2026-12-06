@@ -57,7 +57,6 @@ from manabot.sim.registration import EvalPrecision
 if TYPE_CHECKING:
     from duckdb import DuckDBPyConnection
     from etude.jobs import (
-        Checkpoints,
         EvalJob,
         ExperimentState,
         TrainingJob,
