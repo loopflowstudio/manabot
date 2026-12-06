@@ -1868,8 +1868,6 @@ pub enum EffectValue {
         #[serde(default, skip_serializing_if = "Aggregate::is_sum")]
         aggregate: Aggregate,
     },
-    /// The amount assigned to this target as the spell was cast.
-    TargetShare,
     Property {
         of: Box<ObjectSelector>,
         property: ObjectProperty,
@@ -5499,7 +5497,6 @@ impl EffectValue {
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
             Self::X
             | Self::ChosenNumber
-            | Self::TargetShare
             | Self::TargetDivision
             | Self::ExcessDamage
             | Self::LifeLostThisWay

@@ -1613,7 +1613,6 @@ impl Game {
     }
 
     pub(super) fn finish_casting(&mut self, targeting: SpellTargeting) -> Result<(), AgentError> {
-        let division = targeting.cast.spell(&self.state[targeting.object]).division;
         let player = targeting.player;
         let spell = AnnouncedSpell {
             object: targeting.object,
@@ -1622,47 +1621,8 @@ impl Game {
             targets: targeting.targets.chosen,
             target_req_indices: targeting.targets.clauses,
             target_divisions: targeting.targets.divisions,
-            target_shares: Vec::new(),
         };
-        if division > 0 && !spell.targets.is_empty() {
-            self.pending_choice = Some(PendingChoice::DivideAmongTargets {
-                player,
-                spell: Box::new(spell),
-            });
-            Ok(())
-        } else {
-            self.begin_payment(player, Operation::Spell(spell))
-        }
-    }
-
-    pub(crate) fn divide_target_action(
-        &mut self,
-        player: PlayerId,
-        amount: usize,
-    ) -> Result<(), AgentError> {
-        let Some(PendingChoice::DivideAmongTargets {
-            player: chooser,
-            spell,
-        }) = self.pending_choice.as_mut()
-        else {
-            return Err(AgentError("no target division pending".into()));
-        };
-        if *chooser != player
-            || !spell
-                .shares(spell.cast.spell(&self.state[spell.object]).division)
-                .contains(&amount)
-        {
-            return Err(AgentError("illegal target share".into()));
-        }
-        spell.target_shares.push(amount as u8);
-        if spell.target_shares.len() == spell.targets.len() {
-            let Some(PendingChoice::DivideAmongTargets { spell, .. }) = self.pending_choice.take()
-            else {
-                unreachable!()
-            };
-            self.begin_payment(player, Operation::Spell(*spell))?;
-        }
-        Ok(())
+        self.begin_payment(player, Operation::Spell(spell))
     }
 
     /// Whether `cast` takes `card`'s exile-from-hand alternative cost: such a
@@ -1711,7 +1671,6 @@ impl Game {
             targets,
             target_req_indices,
             target_divisions,
-            target_shares,
         }) = payment.operation
         else {
             unreachable!("activation prepared before costs")
@@ -1742,7 +1701,6 @@ impl Game {
             unreachable!("just pushed spell")
         };
         let paid = u32::from(payment.receipt.total());
-        spell.target_shares = target_shares;
         spell.chosen_modes = chosen_modes;
         spell.spent = payment.receipt;
         spell.target_divisions = target_divisions;

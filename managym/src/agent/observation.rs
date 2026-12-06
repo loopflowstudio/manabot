@@ -1227,9 +1227,6 @@ impl crate::flow::game::PendingChoice {
         use crate::flow::payment::CostComponent;
 
         match self {
-            Self::DivideAmongTargets { spell, .. } => {
-                game.target_object(spell.targets[spell.target_shares.len()])
-            }
             Self::SpellMode { object, .. }
             | Self::AnnounceHybrid { object, .. }
             | Self::AdditionalCost { object, .. }
@@ -2240,11 +2237,11 @@ impl Observation {
                                 &card.spell_effects_for_modes(&spell.chosen_modes),
                             ));
                         }
-                        if !spell.target_shares.is_empty() {
+                        if spell.target_divisions.iter().any(|&amount| amount > 0) {
                             details.push(super::effect_execution::division_description(
                                 &game.visible_objects(viewer),
                                 &spell.targets,
-                                &spell.target_shares,
+                                &spell.target_divisions,
                             ));
                         }
                         (!details.is_empty())

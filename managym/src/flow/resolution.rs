@@ -712,10 +712,6 @@ impl ValueEnv for GameValueEnv<'_> {
                 }
                 _ => 0,
             },
-            EffectValue::TargetShare => self
-                .slot
-                .or_else(|| frame.active_targets().next())
-                .map_or(0, |slot| i32::from(slot.share)),
             EffectValue::TriggeringAmount => frame.triggering_amount,
             EffectValue::ExcessDamage => frame.excess_damage,
             EffectValue::LifeLostThisWay => frame.life_lost,
@@ -1506,12 +1502,6 @@ impl Game {
                 let requirement = stacked.target_clause(index);
                 ResolutionTarget {
                     target: *target,
-                    share: match stacked {
-                        StackObject::Spell(spell) => {
-                            spell.target_shares.get(index).copied().unwrap_or(0)
-                        }
-                        _ => 0,
-                    },
                     requirement,
                     legal: requirements.get(requirement).is_some_and(|req| {
                         self.target_fits_clause(*target, req, &targeting, source, stacked.x())

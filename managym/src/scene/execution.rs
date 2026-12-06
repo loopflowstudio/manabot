@@ -1,7 +1,7 @@
 //! Public work that resumes after a choice during resolution.
 use super::{
-    answer, instructions::effect_program, nodes::EffectNode, number, program, target_amount,
-    AnswerLabel, EdgeKind, EventWord, NodeData, Program, Projection, SceneReadError,
+    answer, instructions::effect_program, nodes::EffectNode, number, program, AnswerLabel,
+    EdgeKind, EventWord, NodeData, Program, Projection, SceneReadError,
 };
 use crate::{
     cards::tokens::{name_value, TokenKind},
@@ -55,8 +55,8 @@ impl Projection<'_> {
     ) {
         let target = self.target(slot.target);
         let edge = self.instruction_edge(node, span, answer(label), target, operand);
-        if let Some(amount) = target_amount(slot.share, slot.division) {
-            edge.literal.extend(number(amount));
+        if slot.division > 0 {
+            edge.literal.extend(number(slot.division));
         }
     }
 

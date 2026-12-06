@@ -688,7 +688,6 @@ impl<'a> ReferenceCensus<'a> {
             controller: _,
             source_definition_id: _,
             targets,
-            target_shares: _,
             target_req_indices: _,
             target_divisions: _,
             kicked: _,
@@ -1154,9 +1153,6 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_permanent(*permanent);
                 self.walk_announced_ability(ability);
             }
-            PendingChoice::DivideAmongTargets { player: _, spell } => {
-                self.walk_announced_spell(spell);
-            }
             PendingChoice::ChooseTargets {
                 targeting,
                 legal_targets: _, // vouched candidate list for the current decision
@@ -1186,7 +1182,6 @@ impl<'a> ReferenceCensus<'a> {
             chosen_modes: _,
             targets,
             target_req_indices: _,
-            target_shares: _,
             target_divisions: _,
         } = spell;
         self.mark_object(*object);
@@ -1375,7 +1370,6 @@ impl<'a> ReferenceCensus<'a> {
                 target,
                 requirement: _,
                 legal: _,
-                share: _,
                 division: _,
             } in remaining
             {
@@ -1413,7 +1407,6 @@ impl<'a> ReferenceCensus<'a> {
             target,
             requirement: _,
             legal: _,
-            share: _,
             division: _,
         } in targets
         {
@@ -2740,7 +2733,6 @@ impl Game {
                 | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }
                 | PendingChoice::SpellMode { .. }
-                | PendingChoice::DivideAmongTargets { .. }
                 | PendingChoice::ChooseTargets { .. }
                 | PendingChoice::DivideAmount { .. } => false,
             };

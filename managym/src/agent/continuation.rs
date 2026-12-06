@@ -1109,22 +1109,6 @@ impl Game {
                     }
                 }
             }
-            PendingChoice::DivideAmongTargets { spell, .. } => {
-                frame.source = self.object_reference(spell.object, viewer);
-                frame.kicked = spell.cast.kicked;
-                frame.spell_profile = spell_profile_code(spell.cast.profile);
-                frame.x = i32::from(spell.cast.x);
-                frame.spell_modes(
-                    spell.cast.spell(&self.state[spell.object]),
-                    &spell.chosen_modes,
-                );
-                frame.targets = self.clause_targets(
-                    &spell.targets,
-                    &spell.target_req_indices,
-                    &spell.target_divisions,
-                    viewer,
-                );
-            }
             PendingChoice::SpellMode {
                 object,
                 cast,

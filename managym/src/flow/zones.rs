@@ -952,7 +952,6 @@ impl Game {
             leave_stack: cast.leave_stack,
             source_definition_id,
             targets,
-            target_shares: Vec::new(),
             target_req_indices,
             target_divisions: Vec::new(),
             kicked: cast.kicked,

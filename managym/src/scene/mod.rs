@@ -357,48 +357,6 @@ fn number(value: i32) -> Program {
     vec![(TokenKind::Integer as u16, value)]
 }
 
-fn target_amount(share: u8, division: i32) -> Option<i32> {
-    let amount = if share > 0 {
-        i32::from(share)
-    } else {
-        division
-    };
-    (amount > 0).then_some(amount)
-}
-
-/// The rules store whole-spell shares and per-clause divisions by target slot.
-#[derive(Clone, Copy, Default)]
-struct TargetAmounts<'a> {
-    shares: &'a [u8],
-    divisions: &'a [i32],
-}
-
-impl<'a> TargetAmounts<'a> {
-    fn divisions(divisions: &'a [i32]) -> Self {
-        Self {
-            shares: &[],
-            divisions,
-        }
-    }
-
-    fn stack(item: &'a StackObject) -> Self {
-        Self {
-            shares: match item {
-                StackObject::Spell(spell) => &spell.target_shares,
-                _ => &[],
-            },
-            divisions: item.target_divisions(),
-        }
-    }
-
-    fn get(self, slot: usize) -> Option<i32> {
-        target_amount(
-            self.shares.get(slot).copied().unwrap_or_default(),
-            self.divisions.get(slot).copied().unwrap_or_default(),
-        )
-    }
-}
-
 /// Insets use the field that introduces their text in the printed catalog.
 fn inset_word(profile: SpellProfile) -> Option<Word> {
     let field = match profile {
@@ -767,7 +725,7 @@ impl Projection<'_> {
             text,
             item.targets(),
             item.target_req_indices(),
-            TargetAmounts::stack(item),
+            item.target_divisions(),
         )
     }
 
@@ -969,7 +927,7 @@ impl Projection<'_> {
         text: &Instructions<'_>,
         targets: &[Target],
         requirements: &[usize],
-        amounts: TargetAmounts<'_>,
+        divisions: &[i32],
     ) -> Result<(), SceneReadError> {
         for (slot, target) in targets.iter().enumerate() {
             let requirement = requirements.get(slot).copied().unwrap_or(0);
@@ -980,7 +938,7 @@ impl Projection<'_> {
                 *target,
                 answer(AnswerLabel::Target),
             )?;
-            if let Some(amount) = amounts.get(slot) {
+            if let Some(&amount) = divisions.get(slot).filter(|&&amount| amount > 0) {
                 edge.literal.extend(number(amount));
             }
         }

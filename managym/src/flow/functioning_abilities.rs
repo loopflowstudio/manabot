@@ -919,7 +919,6 @@ mod tests {
                     requirement: 0,
                     legal: true,
                     division: 0,
-                    share: 0,
                 }];
                 game.run_frame(frame);
             };

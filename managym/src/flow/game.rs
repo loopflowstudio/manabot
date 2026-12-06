@@ -518,6 +518,14 @@ impl DivisionParent {
         }
     }
 
+    pub(crate) fn divisions(&self) -> &[i32] {
+        match self {
+            Self::Spell(targeting) => &targeting.targets.divisions,
+            Self::Activation(targeting) => &targeting.targets.divisions,
+            Self::Trigger { divisions, .. } => divisions,
+        }
+    }
+
     pub(crate) fn divisions_mut(&mut self) -> &mut Vec<i32> {
         match self {
             Self::Spell(targeting) => &mut targeting.targets.divisions,
@@ -607,11 +615,6 @@ pub enum PendingChoice {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         chosen_modes: Vec<usize>,
     },
-    /// CR 601.2d follows target selection and precedes determining the cost.
-    DivideAmongTargets {
-        player: PlayerId,
-        spell: Box<crate::flow::payment::AnnouncedSpell>,
-    },
     /// Choosing targets for requirement `targeting.targets.clause` of the
     /// card's `target_requirements()` (CR 601.2c).
     ChooseTargets {
@@ -644,7 +647,6 @@ impl PendingChoice {
             | Self::AdditionalCost { player, .. }
             | Self::ActivationX { player, .. }
             | Self::SpellMode { player, .. }
-            | Self::DivideAmongTargets { player, .. }
             | Self::DivideAmount { player, .. } => *player,
             Self::ActivatedTarget(targeting) => targeting.player,
             Self::ChooseTargets { targeting, .. } => targeting.player,
