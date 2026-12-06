@@ -24,9 +24,13 @@ from pathlib import Path
 import subprocess
 import sys
 
+if __package__:
+    from .limited_sheets import bonus_cards, collation_cards, load_collation
+else:
+    from limited_sheets import bonus_cards, collation_cards, load_collation
+
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".cache/17lands"
-COLLATION = ROOT / "managym/cards/src/collation"
 FIXTURE = ROOT / "tests/fixtures/collation/17lands_p1p1_sample.json"
 URL = (
     "https://data.17landscapes.com/analysis_data/draft_data/"
@@ -34,9 +38,8 @@ URL = (
 )
 PACKS = 10_000
 OPENED_PACKS = 100_000
-SETS = ["fdn", "fin", "fra", "hob", "tla", "vow"]
+SETS = sorted(collation_cards())
 METRICS = ["common", "uncommon", "rare", "mythic", "rare_or_mythic", "basic", "land"]
-BONUS_SHEETS = frozenset({"specialGuest", "throughTheAges", "sourceMaterial"})
 
 # TLA's file starts Pack 1 at pick 1 (13 cards); Packs 2 and 3 start at pick 0
 # with whole 14-card packs.
@@ -48,29 +51,13 @@ def pack_filter(code: str) -> dict:
     return FILTERS.get(code, DEFAULT_FILTER)
 
 
-def load_collation(code: str) -> dict:
-    return json.loads((COLLATION / f"{code}.json").read_text(encoding="utf-8"))
-
-
 def cards_by_name(collation: dict) -> dict[str, dict]:
     return {card["name"]: card for card in collation["cards"]}
 
 
 def bonus_card_names(collation: dict) -> set[str]:
-    booster = collation["boosters"]["arena"]
-    if isinstance(booster, str):
-        booster = collation["boosters"][booster]
-    names = {
-        collation["cards"][index]["name"]
-        for sheet_name, sheet in booster["sheets"].items()
-        if sheet_name in BONUS_SHEETS
-        for index, _ in sheet["cards"]
-    }
-    if len(collation["source"]["files"]) > 1 and not names:
-        raise ValueError(
-            f"{collation['set']}: multi-set collation has no sheet in BONUS_SHEETS"
-        )
-    return names
+    ids = bonus_cards(collation)
+    return {card["name"] for card in collation["cards"] if card["oracle_id"] in ids}
 
 
 def mythic_rate_counts(summary: dict) -> tuple[int, int]:

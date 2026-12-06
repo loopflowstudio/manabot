@@ -15,8 +15,10 @@ import sys
 
 if __package__:
     from . import coverage_records
+    from .limited_sheets import collation_cards
 else:
     import coverage_records
+    from limited_sheets import collation_cards
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORDS = ROOT / ".lf/wave/coverage"
@@ -251,18 +253,6 @@ def booster_index(path: Path) -> dict[str, set[str]]:
     return index
 
 
-def collation_index(directory: Path) -> dict[str, dict[str, str]]:
-    """Set code -> {oracle_id: name} of non-basic cards in each collation file."""
-    return {
-        path.stem: {
-            card["oracle_id"]: card["name"]
-            for card in json.loads(path.read_text(encoding="utf-8"))["cards"]
-            if not card["is_basic"]
-        }
-        for path in sorted(directory.glob("*.json"))
-    }
-
-
 @dataclass
 class Coverage:
     members: dict[str, dict[str, str]]
@@ -286,6 +276,7 @@ def print_set_coverage(
     verified: set[str],
     set_index: set[str] | None,
     booster_keys: set[str],
+    oracle_keys: set[str],
     problems: set[str],
     collation_notes: set[str],
     collation_failures: set[str],
@@ -297,15 +288,15 @@ def print_set_coverage(
         target: coverage_records.Target,
         *,
         unpopulated: bool = False,
-        collated: bool = False,
+        from_collation: bool = False,
     ) -> tuple:
-        ids = (packs if collated else coverage.members[target.slug]).keys()
+        ids = (packs if from_collation else coverage.members[target.slug]).keys()
         present = ids & coverage.admitted.keys()
-        kind = "boosters" if unpopulated or collated else target.kind
-        if collated:
+        kind = "boosters" if unpopulated or from_collation else target.kind
+        if kind == "boosters" and packs is not None:
             scope = "Limited (collation)"
-            index = None
-            problem = ""
+            index = oracle_keys
+            problem = "missing_booster_index"
         elif kind in LIMITED_SCOPES:
             scope = LIMITED_SCOPES[kind]
             index = None if unpopulated else booster_keys
@@ -355,15 +346,17 @@ def print_set_coverage(
         )
 
     title(f"{host.slug} — {host.label}")
-    boosters = [target for target in targets if target.kind in LIMITED_SCOPES]
+    booster_slug = f"{host.slug}-boosters"
     rows = []
     for target in targets:
         rows.append(row(target))
-        if target == host and packs is not None:
-            rows.append(row(host, collated=True))
-        elif target == host and not any(t.kind == "boosters" for t in boosters):
-            rows.append(row(host, unpopulated=True))
-    findings = collation_problems(coverage, host, boosters, packs)
+        if target == host and booster_slug not in coverage.members:
+            rows.append(
+                row(host, from_collation=True)
+                if packs is not None
+                else row(host, unpopulated=True)
+            )
+    findings = collation_problems(coverage, host.slug, booster_slug, packs)
     if host.slug in closed:
         problems.update(findings)
         collation_failures.update(findings)
@@ -387,23 +380,21 @@ def print_set_coverage(
 
 def collation_problems(
     coverage: Coverage,
-    host: coverage_records.Target,
-    boosters: list[coverage_records.Target],
+    code: str,
+    booster_slug: str,
     packs: dict[str, str] | None,
 ) -> set[str]:
     if packs is None:
-        return {f"missing_collation: {host.slug}"}
+        return {f"missing_collation: {code}"}
     problems = set()
     unadmitted = packs.keys() - coverage.admitted.keys()
     if unadmitted:
         cards = "card" if len(unadmitted) == 1 else "cards"
+        problems.add(f"collation_missing_cards: {code} — {len(unadmitted)} {cards}")
+    theirs = coverage.members.get(booster_slug, {}).keys()
+    if booster_slug not in coverage.members or theirs != packs.keys():
         problems.add(
-            f"collation_missing_cards: {host.slug} — {len(unadmitted)} {cards}"
-        )
-    theirs = set().union(*(coverage.members[target.slug] for target in boosters))
-    if boosters and theirs != packs.keys():
-        problems.add(
-            f"collation_target_mismatch: {host.slug} — "
+            f"collation_target_mismatch: {code} — "
             f"{len(theirs - packs.keys())} only in Limited targets, "
             f"{len(packs.keys() - theirs)} only in collation"
         )
@@ -488,9 +479,9 @@ def report(
     elif arena and arena.slug in selected:
         raise ValueError("Arena membership requires --bulk")
 
-    collation = collation_index(cards_dir / "src/collation")
+    collation = collation_cards(cards_dir / "src/collation")
     admitted = catalog.join(
-        members | {f"{code}-collation": rows for code, rows in collation.items()},
+        {f"{code}-collation": rows for code, rows in collation.items()} | members,
         inventory,
     )
     owners = first_owners(
@@ -556,6 +547,18 @@ def report(
         card_problems(coverage, catalog, selected_ids, selected, test_sets, tasks)
     )
     boosters = booster_index(cards_dir / "src/boosters.tsv")
+    oracle_by_id = dict(
+        reversed(line.split("\t"))
+        for line in (cards_dir / "src/oracle_ids.tsv")
+        .read_text(encoding="utf-8")
+        .splitlines()
+        if line and not line.startswith("#")
+    )
+    oracle_keys = {
+        row["key"]
+        for oid, row in admitted.items()
+        if oracle_by_id.get(oid) == row["key"]
+    }
     collation_notes: set[str] = set()
     collation_failures: set[str] = set()
     by_host: dict[str, list[coverage_records.Target]] = defaultdict(list)
@@ -570,6 +573,7 @@ def report(
             verified,
             catalog.sets.get(host),
             boosters[host],
+            oracle_keys,
             problems,
             collation_notes,
             collation_failures,
@@ -814,6 +818,7 @@ def main() -> None:
                     args.as_of.isoformat(),
                     set(),
                     sheets=coverage_records.SHEETS,
+                    collations=collation_cards(),
                 ),
                 args.cube,
             )

@@ -195,10 +195,11 @@ None
 ```
 
 - **Admitted** means an eligible definition in `managym.content_pool("world")`.
-- **Indexed** means present in `managym.set_cards([code])` (set rows),
-  `managym/cards/src/oracle_ids.tsv` (collated `Limited (collation)` rows — the
-  join `collation.rs` uses), or `managym/cards/src/boosters.tsv` (uncollated
-  Limited rows). For a collated set (one with
+- **Indexed** means present in `managym.set_cards([code])` (set rows), joined
+  to the definition key by Oracle ID in `managym/cards/src/oracle_ids.tsv`
+  (collated `Limited (collation)` rows), or present in
+  `managym/cards/src/boosters.tsv` (uncollated Limited rows). For a collated
+  set (one with
   `managym/cards/src/collation/<set>.json`), the collation file is the sole
   authority for booster membership: `refresh` writes one `<set>-boosters.tsv`
   from the collation's non-basic cards (covering main boosters and any bonus
