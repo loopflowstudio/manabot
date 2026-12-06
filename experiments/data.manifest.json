@@ -114114,6 +114114,10 @@
    "sha256": "eca5de00c954425a2c688645e2360af5d01823fa79a4f91ef1111062c636df7e",
    "bytes": 818632
   },
+  "experiments/data/tla-scene-encoder-2x2/readout-300s.json": {
+   "sha256": "fd9ae1df1ffb1767463b2f1340ef97da6663f0e88fae2e598ff2e1435673f5db",
+   "bytes": 1097626
+  },
   "experiments/data/tla_aligned_bf16/bench_summary.json": {
    "sha256": "bd62fc814b8d183b1767c6753797372248c5fc691db1ff1b03e72af12107f319",
    "bytes": 9900
