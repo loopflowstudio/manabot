@@ -7543,7 +7543,7 @@ fn the_darkness_crystal() -> CardDefinition {
             supertypes: vec!["Legendary".into()],
             statics: vec![crystal_spell_discount(Color::Black)],
             replacement_effects: vec![ReplacementEffect::ExileIfWouldDie {
-                controlled_by: Actor::Opponent,
+                whose: Whose::controlled_by(Actor::Opponent),
                 predicate: CardPredicate {
                     card_type: Some(CardType::Creature),
                     ..CardPredicate::nontoken()

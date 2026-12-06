@@ -2095,7 +2095,7 @@ fn leader_super_genius() -> CardDefinition {
             power: Some(1),
             toughness: Some(3),
             replacement_effects: vec![ReplacementEffect::ConniveInstead {
-                controlled_by: Actor::You,
+                whose: Whose::controlled_by(Actor::You),
                 predicate: CardPredicate::creature(),
                 effects: vec![
                     Effect::draw_cards(1.into()),

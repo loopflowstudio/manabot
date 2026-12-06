@@ -936,13 +936,14 @@ pub enum ReplacementEffect {
         look_at_opponent_hand: bool,
     },
     AdventureExile,
-    /// "If a [predicate] [controlled_by] controls would die, exile it instead"
+    /// "If a [predicate] matching [whose] would die, exile it instead"
     /// (CR 614.6): applies while this permanent is on the battlefield.
     /// `then` is "When you do, [effects]": a reflexive trigger of this
     /// permanent, created only when the replaced move puts the creature in
     /// exile (CR 603.12).
     ExileIfWouldDie {
-        controlled_by: super::ability::Actor,
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
         predicate: CardPredicate,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         then: Vec<Effect>,
@@ -975,12 +976,13 @@ pub enum ReplacementEffect {
         except_first_in_draw_step: bool,
         effects: Vec<Effect>,
     },
-    /// "If a creature [`controlled_by`] would connive, [effects] instead"
+    /// "If a creature matching [whose] would connive, [effects] instead"
     /// (CR 614.1a). The effects run as the source's controller with the
     /// conniving creature remembered; connive inside them is the creature's
     /// own connive, which this replacement cannot apply to again (CR 614.5).
     ConniveInstead {
-        controlled_by: super::ability::Actor,
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
         predicate: CardPredicate,
         effects: Vec<Effect>,
     },
