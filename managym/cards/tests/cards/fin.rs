@@ -10249,3 +10249,13 @@ fn zack_fair_without_equipment_only_moves_the_counter() {
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
     assert!(keywords(&s, ogre).has(Keyword::Indestructible));
 }
+
+/// Diamond Weapon's Immune prevents only combat damage (CR 615): a Lightning
+/// Bolt still marks damage on it.
+#[test]
+fn diamond_weapon_takes_noncombat_damage() {
+    let mut s = five_color_setup(&["Diamond Weapon", "Lightning Bolt"]);
+    let weapon = s.force_permanent_on_battlefield(0, "Diamond Weapon");
+    bolt_at(&mut s, Target::Permanent(weapon));
+    assert_eq!(permanent(&s, weapon).damage, 3);
+}
