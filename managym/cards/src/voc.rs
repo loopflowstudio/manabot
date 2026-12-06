@@ -26,7 +26,7 @@ fn crossway_troublemakers() -> CardDefinition {
             power: Some(5),
             toughness: Some(5),
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::YouControl(CardPredicate {
+                scope: StaticScope::you_control(CardPredicate {
                     attacking: true,
                     ..vampire.clone()
                 }),

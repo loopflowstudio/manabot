@@ -8,7 +8,7 @@ import torch
 from torch import Tensor, nn
 
 from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.scene.input import SceneInput
+from manabot.scene.input import ProgramTable, SceneInput
 from manabot.scene.rows import SceneRows
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose, pay
@@ -19,6 +19,11 @@ from managym.decision import DecisionFrame
 from managym.experience_projection import definition_names
 
 type Word = tuple[int, int]
+
+
+def tokens_in_program(table: ProgramTable[Tensor], row: int) -> Tensor:
+    start, end = table.pool_offsets[row : row + 2].tolist()
+    return table.pool_tokens[start:end]
 
 
 def reordered_opt_rows(*, card_frames: bool = False) -> SceneRows:
@@ -208,6 +213,19 @@ def columns(scene: _Scene, index: int) -> dict[str, int]:
     node = scene.nodes[index]
     schema = dict(scene.columns(scene.card_frames))[node.kind]
     return dict(zip((field[0] for field in schema), node.values, strict=True))
+
+
+def mana_remaining(scene: _Scene) -> int:
+    (balance,) = [
+        program
+        for index, node in enumerate(scene.nodes)
+        if node.kind == word("NodeKind", "Player") and columns(scene, index)["payer"]
+        for program in node.programs
+        if program[:1] == [word("field", "remaining")]
+    ]
+    kind, amount = balance[balance.index(word("field", "mana_value")) + 1]
+    assert kind == TOKEN_KINDS["integer"]
+    return amount
 
 
 def printing(names: dict[int, str], scene: _Scene, node: int) -> str:

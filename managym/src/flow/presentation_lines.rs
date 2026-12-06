@@ -490,6 +490,7 @@ impl Game {
                 action: LookAction::Scry,
             },
             Proliferated { .. } => return vec![],
+            CoinFlipped { .. } => return vec![],
             Surveilled { player } => Kind::Looked {
                 player: seat(*player),
                 action: LookAction::Surveil,
@@ -508,9 +509,8 @@ impl Game {
                 departed,
                 to,
                 controller,
-                discarded: _,
                 face_down: false,
-                visible: _,
+                ..
             } => {
                 if from.is_none() && *to == ZoneType::Battlefield {
                     if self.state[*object_id].kind() != ObjectKind::Token {

@@ -240,8 +240,8 @@ are in the [README](../README.md#contracts-the-code-enforces).
 
 Each card is a function in the file of its first printing's set under
 `cards/src/`, returning the engine's own `CardDefinition` (key, Scryfall id and
-`PrintedCharacteristics`) in its rules types (`Effect`, `Ability`, `TargetSpec`,
-…). Tokens are not cards: each is a `TokenDefinition` in `cards/src/tokens.rs`
+`PrintedCharacteristics`) in its rules types (`Effect`, `Ability`, `ObjectClause`,
+`TargetSpec`, …). Tokens are not cards: each is a `TokenDefinition` in `cards/src/tokens.rs`
 with the same `PrintedCharacteristics`, keyed `token.*` and created by that
 key, with a Scryfall id unless it has no printing. Emblems live in
 `cards/src/emblems.rs` (`emblem.*`), meld results are supplied through
@@ -381,11 +381,12 @@ in one event batch. `ForEachTarget` instead runs a separate child program per
 slot, retaining its position across choices. Leaves from the Vine's simultaneous
 counter placement uses the former.
 A clause with `TargetRequirement.division` assigns its total among the chosen
-targets before moving to the next clause or paying costs, and reads each legal
-slot's share through `EffectValue::TargetDivision`. The stack retains the
-shares in target order. Biogenic Upgrade keeps its printed spell-level
-`division` and reads each slot's `EffectValue::TargetShare`. It places the
-announced counters in one batch, then reads the new counts for doubling.
+targets before moving to the next clause or paying costs (auto-assigning when
+only one legal split remains), and reads each legal slot's share through
+`EffectValue::TargetDivision`. The stack retains the shares in target order.
+Biogenic Upgrade uses that same clause division for its three +1/+1 counters:
+it places the announced shares in one batch, then reads the new counts for
+doubling.
 Graveyard targets
 carry an exact `ObjectId`, so continuations cannot follow a physical card into
 the object it later becomes. Mutate permanents at their event authority;
@@ -476,10 +477,11 @@ engine or rules tests when `state/` or `src/` changes. CI runs the full suite.
 
 New registered real cards also need their Scryfall shell and Oracle text in
 `tests/fixtures/scryfall_cards.json`. The CI suite `conformance_tests`
-checks every registration against that snapshot. For an accepted rules-world
-change, record a new versioned conformance corpus and update the CI/test root
-without rewriting earlier receipts. The
-[conformance fixture index](../conformance/README.md) lists the current corpus.
+checks every registration against that snapshot. For an accepted rules or
+catalog change, inspect any drifted cases first, then re-record the canonical
+conformance receipts in place with `./scripts/record-conformance` (git history
+retains prior receipts; never add suffixed copies or new `-vN` directories).
+See the [conformance fixture index](../conformance/README.md).
 
 For an edit limited to `src/python/bindings.rs`, type-check the top crate from
 `managym/` before rebuilding the extension (set `PYO3_PYTHON=../.venv/bin/python`
@@ -540,7 +542,7 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
 - **`tested`** — names `test` as `rules::<mod>::<fn>` (`tests/rules/<mod>.rs`)
   or `cards::<set>::<fn>` (`cards/tests/cards/<set>.rs`). The guard checks that
   the module and `#[test]` are unconditional. For a known bug, the test carries
-  `#[ignore = "MTG-<n>: …"]` with the open bug's Task ID and a reason.
+  `#[ignore = "<task ID>: …"]` (six-hex ID or `MTG-<n>`) with a reason.
   Several rows may name one test. Removing the ignore restores default coverage.
 - **`needs`** — carries a nonempty `needs` list of lowercase kebab-case slugs
   naming the missing mechanics, subsystems, or card definitions. For example,
@@ -587,7 +589,7 @@ When adding or updating CR example tests:
   shared primitive; keep the row `needs` if any ability on the card requires a
   whole unimplemented keyword mechanic rather than authoring a partial card.
 - Never weaken an example to make it pass. Fix a small general engine bug in
-  the same change; otherwise leave the faithful test `#[ignore = "MTG-<n>: …"]`
+  the same change; otherwise leave the faithful test `#[ignore = "<task ID>: …"]`
   with a filed bug Task and mark the row `tested`.
 - When updating to a newer Comprehensive Rules edition, update `RULES_EDITION`
   and `EXAMPLE_COUNT` in `tests/rules/cr_examples_ledger.rs` and classify every
@@ -632,7 +634,7 @@ card's rows by `source_file`) and describe the behavior in a one-line
   with an unauthored mechanic. Fix localized bugs in `src/flow/` or a single
   card definition in `cards/src/<set>.rs`. For a larger divergence, file one
   Task per root cause, keep the failing assertion, and mark the witness
-  `#[ignore = "MTG-<n>: <reason>"]`.
+  `#[ignore = "<task ID>: <reason>"]`.
 - **`needs`** — lists one or more missing mechanics, subsystems or substantive
   unauthored card definitions as lowercase kebab-case slugs (use the mechanic's
   slug when a mechanic is missing, or the card's name when only the definition
@@ -677,7 +679,7 @@ jq -r 'select(.needs|index("multi-blocking")?)|.rule' \
   managym/tests/fixtures/{cr_examples,external_scenarios}.jsonl
 
 # Locate filed bugs across both rules and card tests, then run ignored tests.
-git grep -n 'ignore = "MTG-' -- managym/tests/rules managym/cards/tests/cards
+git grep -n 'ignore = "' -- managym/tests/rules managym/cards/tests/cards
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests --run-ignored only --test-threads 2
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
@@ -695,6 +697,167 @@ whole-file ledger rows: 59 needs, 51 out-of-scope, 281 tested
 missing ledger rows: 0
 stale ledger rows: 0
 ```
+
+### Oracle rulings ledger
+
+The ledger records Wizards rulings attached to deck-entry cards in
+`managym_cards::catalog()`. VOW and FRA are closed, including reprints.
+Meld rulings appear on the component cards. General release-note rulings have
+their own ledger below. [Oracle rulings](tests/fixtures/oracle_rulings.jsonl) ·
+[Audited cards with zero rulings](tests/fixtures/oracle_rulings_none.txt) ·
+[Scryfall bulk data](https://scryfall.com/docs/api/bulk-data)
+
+When adding cards, rebuild the extension and refresh the printing tables.
+The census joins each card's Oracle ID to Wizards' ruling text and prints
+JSONL stubs for missing rulings on stdout. The report and missing zero-ruling
+keys go to stderr. [Card-batch handoff checks](../docs/development.md#card-batch-handoff-checks)
+
+```bash
+uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>
+uv run --no-project python scripts/rulings_census.py --set <set> --dump-missing
+```
+
+Review each stub against the ruling and the Comprehensive Rules. Replace the
+authoring-only `comment` with a one-line `summary` and verify any prefilled
+classification. Use one of the following dispositions.
+
+| Status | Required evidence |
+| --- | --- |
+| `tested` | A registered Rust `#[test]` named by `test` as `cards::<set>::<fn>` or `rules::<module>::<fn>`. Fix a divergence or file it and mark the reproducer `#[ignore = "<bug task ID>: <reason>"]`. IDs may be six lowercase hex digits or `MTG-<n>`. |
+| `needs` | One or more missing card or mechanic slugs in `needs`. Reuse the lowercase kebab-case slugs from the other rules ledgers. |
+| `out-of-scope` | A specific `reason`, such as multiplayer, table procedure, or an informational note. |
+
+Each row has a unique `(card, ruling_hash)` and sorts by
+`(card, published_at, ruling_hash)`. The hash is the first 12 lowercase hex
+digits of SHA-256 over the text after straightening curly quotation marks,
+collapsing whitespace to single spaces, and trimming. Keep the earliest
+publication date in `YYYY-MM-DD` form. Identical text across cards shares
+its summary and disposition, including the reason or missing slugs.
+Tested rows may name different witnesses. For a card with zero rulings,
+add its definition key to `oracle_rulings_none.txt` in sorted order.
+
+To read all rulings for a card, select its definition key.
+
+```bash
+jq 'select(.card == "vow.arm_the_cathars")' managym/tests/fixtures/oracle_rulings.jsonl
+```
+
+Run both checks from the repository root.
+
+```bash
+(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci \
+  --ignore-default-filter --test rules_tests -E 'test(oracle_rulings)' --test-threads 2)
+uv run --no-project python scripts/rulings_census.py --set vow --set fra
+```
+
+The offline guard checks row schema, identities, ordering, shared classifications,
+test references, and the Oracle ID map against the catalog. For each set in
+`CLOSED_SETS` it checks the pinned ruling count and that every card appears
+in exactly one of the two ruling fixtures. [Ledger guard](tests/rules/oracle_rulings_ledger.rs) ·
+[Oracle ID map](cards/src/oracle_ids.tsv)
+
+The census fetches a fresh Scryfall rulings snapshot, or reads a local JSONL
+or gzip file with `--rulings <path>`. Repeat `--set` to check a union of sets
+or omit it for the whole catalog. Close a set when missing rulings, missing
+zero-ruling cards, and stale rows all reach zero. A changed date or a
+`needs` card now in the catalog counts as stale. Pin the verified ruling count
+in `CLOSED_SETS` and report the snapshot, status counts, ignored witnesses,
+and fixed or filed divergences in the PR.
+
+### Release-note mechanic rulings ledger
+
+Each covered set has one row per mechanic ruling or prose rules update in
+Wizards' release notes, including rulings for returning mechanics. When adding
+a set, record its code, release-note URL and ruling count in the guard's
+`SETS` table. Sort the JSON lines by `(set, mechanic, n)`, numbering rulings
+from 1 within each section. Give each ruling its governing CR subrule and a
+one-line paraphrase.
+[Mechanic rulings ledger](tests/fixtures/mechanic_rulings.jsonl) ·
+[Guard and release-note sources](tests/rules/mechanic_rulings_ledger.rs)
+
+Use the [CR example ledger's status fields](#comprehensive-rules-example-ledger).
+A `tested` row points to a test using a real card from the set, or to a
+rules test for an engine-wide change. Follow current Comprehensive Rules
+when they supersede a published ruling. Keep the original ordinal and explain
+the change in the summary. For `needs`, name the missing behavior or card.
+Commander rulings and informational notes can be `out-of-scope`.
+
+Name the ruling beside its test, for example
+`// Release notes: vow/cleave #1 (CR 702.148a)`. When several sets share a
+ruling, put the scenario in `tests/support/cards.rs` and call it with each
+set's card. Card-specific Oracle rulings can reference the same test.
+
+Run the guard from the repository root to print the count table for a closing
+PR. The `tested` column counts rows with active witnesses. The `ignored`
+column counts rows whose witness carries a bug ticket. The guard reads test
+attributes to produce these counts.
+[Card-batch handoff checks](../docs/development.md#card-batch-handoff-checks)
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(mechanic_rulings)' --no-capture
+```
+
+Inspect one section.
+
+```bash
+jq 'select(.set=="vow" and .mechanic=="cleave")' managym/tests/fixtures/mechanic_rulings.jsonl
+```
+
+### Judge rules Q&A ledger
+
+The ledger covers English Cranial Insertion columns from January 2021 through
+the July 2025 hiatus. Verify each interaction against current Oracle text and
+the Comprehensive Rules effective November 6, 2026.
+[Judge Q&A ledger](tests/fixtures/judge_qa.jsonl) ·
+[Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt) ·
+[Cranial Insertion](https://www.cranial-insertion.com/)
+
+The census uses card links in the prompt and quiz choices. All linked nonbasic
+cards must be catalogued, and at least one must belong to a closed set in
+`SETS` (`fdn`, `tla`, `fra`, `hob`). Selected `QUIZ_COLUMNS` waive the
+closed-set requirement and can include cardless questions. The two
+`FOUNDATIONS_COLUMNS` (4314 and 4318) qualify in full. Record any unbuilt
+card or mechanic the interaction requires, including cards named without links.
+
+Each row has a unique question permalink (`url`), publication `date`,
+one-line `summary`, and current CR subrule (`rule`). Sort by numeric rule,
+then URL. An out-of-scope question governed solely by tournament policy can
+omit the rule and sorts first. Coverage uses the same statuses as the
+[CR example ledger](#comprehensive-rules-example-ledger).
+
+- `tested` names a Rust witness as `rules::<module>::<test>` or
+  `cards::<set>::<test>`. Fix divergences or tag a reproducing witness with
+  `#[ignore = "<bug task ID>: <reason>"]`.
+- `needs` lists missing mechanics or cards as lowercase kebab-case slugs.
+  The report counts these questions as blocked.
+- `out-of-scope` gives the `reason`, such as multiplayer or tournament policy.
+
+Record CR numbers printed in the answer under `cites`. Use `disagreement`
+for an answer that was wrong when published, or `superseded` to name a later
+rules or Oracle change. Both apply alongside the coverage status. For example,
+the Bear Cub witness tests damage assignment under CR 510.1c, and its
+`superseded` note records when Foundations removed blocker ordering.
+[Bear Cub question](https://www.cranial-insertion.com/article/4302#q5)
+
+From the repository root, run the offline guard to check the ledger and its
+test references. To audit archive completeness, fetch once into
+`.cache/judge_qa/`. The fetcher reuses cached files and spaces requests by
+1.5 seconds by default. After changing scope, use `mine` to list candidates
+and `check` to identify missing rows, stale rows, and newly catalogued cards.
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(judge_qa_ledger)' --test-threads 2
+uv run --no-project python scripts/judge_qa_census.py fetch
+uv run --no-project python scripts/judge_qa_census.py mine
+uv run --no-project python scripts/judge_qa_census.py check
+```
+
+The census found 50 qualifying questions across 236 columns (4,307 questions).
+45 are tested, 3 are blocked, and 2 are out of scope. One tested answer is
+superseded. There are no disagreements, ignored divergences, or missing or
+stale rows.
 
 ### Ability coverage fuzzing
 
@@ -728,38 +891,56 @@ reprints (matching `world::set_cards` and format admission — for example,
 non-fixture card once. Unknown set codes or card keys fail before any game
 starts.
 
-Each selected front-face card starts in its owner's hand. Both players keep
-their opening hands, and every card moved during setup comes from its owner's
-60-card deck. The owner has four of each basic land, two ready Changelings,
-support spells in hand and cards in the graveyard. The opponent has creatures
-of all five colors, an artifact, an enchantment, a nonbasic land and targeted
-instants.
+In each card's first game, the selected front-face card starts in its owner's
+hand. Both players keep their opening hands, and every card moved during setup
+comes from its owner's 60-card deck. The owner has four of each basic land, two
+ready Changelings, support spells in hand and cards in the graveyard. The
+opponent has creatures of all five colors, an artifact, an enchantment, a
+nonbasic land and targeted instants.
 
 The selector prioritizes legal actions that exercise unresolved printed
 abilities on the card's front, back and meld faces. For example, it taps a
 wanted mana source to pay for a spell and passes priority to let a wanted
 activation resolve. The catalog key and `--seed` determine tie-breaking.
 
-The first game runs for up to `--max-commands` steps. If the cap is at least
-two, unresolved abilities can earn one follow-up game per starting zone. Each
-follow-up has a zone-specific seed, half the original command budget (rounded
-down), and ends early when its wanted abilities have resolved.
+The first game runs for up to `--max-commands` steps. With a cap of at
+least two, unresolved abilities get a shared follow-up for each starting
+zone they need. Their printed rules determine which cards, tokens and counters
+to stage and which legal actions to prefer.
 
-- **Battlefield.** The card starts ready. Its abilities determine the counters,
-  life total, sacrifice fodder, blockers and meld partner to stage. For example,
-  a Saga starts one lore counter below its earliest missing chapter.
-- **Graveyard.** The card can activate abilities or take a legal cast route
-  such as Disturb or Flashback, including routes to a transformed back face.
-- **Hand.** Extra opposing mana and cheap spells create opportunities for
-  counterspells and Ward. The selector can also play a competing inset spell
-  or satisfy a prerequisite such as raid before casting the tested card.
+- **Battlefield.** The card starts ready. A planeswalker gets loyalty for
+  its wanted activations. A Saga starts one lore counter below the earliest
+  wanted chapter, including the chapter that transforms it for a back-face
+  ability. The player who needs to scry gets a scry spell. A Werewolf can
+  transform at upkeep after a spell-free turn or two spells cast by one player.
+- **Graveyard.** The card can activate or trigger here, or use a cast route
+  such as Disturb or Flashback. A follow-up can stage a land for graveyard
+  landfall or Blood tokens for a sacrifice cost.
+- **Hand.** Casting the card can exercise entry choices, Ward or a
+  counterspell. The selector can satisfy raid before casting or wait for
+  night so a Daybound card enters on its back face.
+- **Omen and Adventure.** A separate hand game reserves the card for its
+  inset spell. Prepared spells follow their printed route instead. The card
+  starts in hand if it enters prepared, or on the battlefield if an ability
+  there prepares it.
+
+A follow-up for a mana ability allows either player to float mana at
+priority. This also lets an opponent use a mana ability granted by the
+tested card.
+
+Shared games use half the command cap, rounded down. A battlefield game
+can use the full cap for three or more loyalty activations or to transform
+a Saga and use its back face. After the shared games, each remaining ability
+gets a solo attempt at the full cap unless an earlier attempt resolves it.
+The ability determines its staging. Its seed combines the run seed, card key
+and ability key. Every follow-up ends early when its wanted abilities resolve.
 
 Counts accumulate across a card's games, and each card and its back face are
 measured only in that card's games, so their rows agree across `--sets all`,
 `--sets <csv>` and `--cards <csv>` at the same seed and command cap. Meld
 results can gain coverage in any game. In the summary and report, `cases`
-counts completed front-face cards and `commands` totals steps across first games
-and follow-ups.
+counts completed front-face cards and `commands` totals steps across first
+games, follow-ups and solo attempts.
 
 The JSON report at `--report` is deterministic apart from `elapsed_ms`. It
 lists every non-fixture `Card`, `BackFace` and `MeldResult` row in scope, with
@@ -774,8 +955,8 @@ for a keyless meld result in the full sweep. Each ability has a status:
 - **`stacked_never_resolved`** — `stacked > 0` and `resolved == 0` (countered,
   fizzled, failed intervening "if" triggers, or still on the stack when the
   command cap hits).
-- **`never_reached`** — `stacked == 0` and `resolved == 0` (start-state or
-  generator gaps).
+- **`never_reached`** — `stacked == 0` and `resolved == 0` (start-state,
+  generator or rules-impossible slots).
 - **`applied` / `never_applied`** — replacement and prevention effects, which
   never use the stack.
 
@@ -792,11 +973,12 @@ An in-scope count without a rated printed row fails the run and names the key.
 Every distinct failure writes one `FailureReceipt` JSON under `--failure-dir`
 (deduplicated by error string, keeping the shortest action tape). Coverage
 receipt filenames include the card key. Each schema-v3 receipt records the
-decks, `GameStateEdit`s and optional `post_counters` (counters placed on
-permanents created by `edits`) in `start`, along with the seeds, action tape up
-to the failing step, last checkpoint and error string. Empty `start.edits` and
-`start.post_counters` identify an ordinary turn-one start (`post_counters` is
-omitted when empty, and rejected on paired `fuzz` receipts).
+start, seeds, action tape up to the failing step, last checkpoint and error
+string. The start contains the decks and `GameStateEdit`s. Two optional fields
+record counters placed after the edits (`post_counters`, default empty) and
+whether both seats can float mana at priority (`mana_floats`, default
+`false`). The writer omits both fields at their defaults. Paired `fuzz`
+receipts require those defaults and empty edits for an ordinary turn-one start.
 
 The watchdog bounds each step and the initial setup by `--case-timeout-ms`
 (default `30000`). On Unix it measures process CPU time. Other platforms use
@@ -895,22 +1077,24 @@ mana only some costs can use, narrowest restriction first, or mana whose rider
 applies to this cost; then ordinary mana; last, mana whose rider this cost
 would waste. Manual payment offers every class in its usual order.
 
-A cast or activation is paid as one `Payment` (`flow/payment.rs`): the announced
-`Operation`, the `CostComponent`s still owed in the order they are paid, and
-the `PaymentReceipt` of what has been paid. `Game::cost_components` fixes the
-total cost once announcement ends; `PendingChoice::Pay` offers the component
-at the front of `owed`, and each choice shrinks or removes it and appends to
-the receipt. The receipt has one entry per unit of mana spent, with its origin
-and applied rider, and one `Contribution` per object tapped, sacrificed,
-discarded or exiled for the cost, naming what was done (`How`) and the part of
-the cost it paid (`Toward`), and the life paid. A chosen sacrifice is recorded
-at once and leaves as the whole cost completes. The components after `Mana`
-have no choice (`Life`, and `Source(How)`: the source's own tap, sacrifice, exile
-or discard): they are paid from `owed` as the payment completes and
-recorded on the same receipt, so a pending payment never reads the definition
-again. A spell's receipt is shared by the stack object,
-its resolution and the entering permanent's own triggers; an activated
+A spell moves to the stack when announced (CR 601.2a). Its stack entry
+shows X, kicker, modes and targets as the caster chooses them. Permissions,
+alternative costs and exile links use the recorded origin. When the move can
+change a cost reduction, the affordability check prices the spell on a fork
+after the same move.
+
+For casts and activations, `Payment` holds the announced operation, its
+ordered list of costs still owed and one receipt. Mana abilities happen
+before cost payment (CR 601.2g–h). They add mana to the pool without spending
+it, so later abilities can read those unspent units. A sacrifice or discard
+chosen in advance stays available until it moves. Once mana abilities finish,
+the payer can delve a card that such a cost puts into their graveyard. Printed
+graveyard exiles are chosen after spending mana, so they can include a card
+sacrificed for mana. The receipt records each chosen object, its contribution,
+mana spent with its origin and rider, and life paid. The spell, its resolution
+and the entering permanent's triggers share that receipt. An activated
 ability keeps its own as `paid`.
+
 Waterbend, convoke, improvise and delve pay part of a mana cost with something
 other than mana, so they are the `Help` of the `Mana` component and no step of
 their own: while it is owed the payer may tap a creature or artifact, or exile
@@ -928,9 +1112,9 @@ the payment, the same in every decision (`TapPayment::mode`): 0-4 one
 and the choice focuses the permanent just tapped. The pure solver splits a
 cost's generic mana into what those taps may pay (`help_obligations`).
 Coupled payments keep the whole remaining cost and recalculate legal taps
-and Delve exiles after each step. An Improvise tap can enable a source to make
-the color a spell needs, and a creature can Convoke before being sacrificed
-for mana and exiled for Delve. `AdditionalCost::{Convoke, Improvise, Delve}` give
+and Delve exiles after each step. A direct tap or delve closes the
+mana-ability window. A creature can still tap toward a cost before being
+sacrificed for another part of it. `AdditionalCost::{Convoke, Improvise, Delve}` give
 a spell the keyword and `StaticAbility::SpellsHave` gives it to other spells.
 The same witness reserves a creature tapped for a colored pip, including
 while a nested mana ability is being paid. For example, Airship Engine Room
@@ -938,11 +1122,13 @@ can supply generic mana while a white creature remains available to convoke
 a white pip for Guardian of Vitu-Ghazi. The player chooses convoke, improvise
 and delve contributions even with automatic mana payment.
 
-Hybrid mana symbols are announced one at a time before targeting (CR 601.2b).
-The caster sees each side that leaves a payable completion. A forced side
-advances immediately. The announcement fixes a concrete mana obligation, so
-taxes and reducers price the chosen colors and the two-generic sides of
-monocolored hybrid symbols. Printed mana value and colors follow the card.
+The same mana payment matches either color of a two-color hybrid symbol
+(CR 107.4e and 601.2h). Exact floating mana pays without an extra decision.
+If different units can be spent, the ordinary mana-spend decision records
+what the caster uses. When the half affects the total cost, such as a
+monocolored hybrid symbol or a matching colored reduction, the caster fixes
+the half before pricing and only sees choices that leave a payable completion.
+Printed mana value and colors follow the card.
 
 Costs chosen while casting use the kicker choice: bargain
 (`AdditionalCost::Bargain`) adds a `Sacrifice` component toward `Bargain` and
@@ -1061,12 +1247,13 @@ Their [ownership and authoring contract](../docs/engine.md#resolution-contracts)
 covers both ordinary mana and waterbend without a card-specific decision.
 `OptionalManaPaymentX` first chooses an affordable X, then uses the same payment
 progress. Its `WhenYouDo` branch creates a distinct occurrence retaining X;
-`TargetRequirement.total_mana_value_x` bounds the whole chosen clause, including
-retargeting. Named searches retain native permission to inspect the searched
+`TargetRequirement.total_mana_value_at_most` bounds the whole chosen clause,
+including retargeting. Named searches retain native permission to inspect the searched
 zones only during the instruction; semantic capture uses that permission too.
 
-Mana offers, waterbend affordability and automatic production use executable
-witnesses from `flow/mana.rs`. A mana source is reserved while its printed
+Mana offers and waterbend affordability ask whether payment can finish.
+Automatic production uses an executable witness from `flow/mana.rs`.
+A mana source is reserved while its printed
 upfront cost is pending; `Decision::ManaUpfront` retains the parent decision
 and frame. Only after that obligation finishes do its tap/life/sacrifice costs
 commit and its output become a visible color decision. Mana abilities do not
@@ -1092,34 +1279,41 @@ paying its mana cost ends a static effect that granted it or shifts ability
 indices on the permanent, the announced ability still goes on the stack (card
 activations still verify the card remains in its activation zone).
 
-Most payment questions never reach the search. With four untapped Islands and
-an empty pool, "can this player pay `{2}{U}`?" is answered by adding: the pool
-plus every source's output either covers the cost or does not, and the first
-witness taps sources in source order until the pool pays, useful or not. That
-direct answer applies when the question is one mana cost and no available
-source has a mana ability beyond tapping itself for one fixed output: no color
-choice, upfront cost, life payment, counted tap, sacrifice or limited use.
-Restricted fixed outputs (CR 106.6) stay in the class, counted only toward the
-purposes they may pay. A waterbend cost stays in it too: every source worth
-mana is tapped for mana, artifacts and creatures worth none cover the generic
-that taps may pay, and each candidate tap of one waterbend decision is judged
-against one model instead of a new search. Automatic production never
-activates abilities, so its single cost is direct on any board.
+For Boolean affordability on independent boards, a payment scan builds an
+index of equivalent single-unit taps. One permanent has one unit of capacity,
+whether it can make several colors or can tap for convoke, improvise or
+waterbend instead. Pooled units and tap classes are matched to the owed pips,
+including hybrid colors and restrictions on what each unit can pay. When
+checking a particular tap, the index subtracts it from its class. For a
+counted tap cost, eligible members of the same class share one check, and
+each tap can pay the counted cost or produce mana. The scan shares the
+unreserved sources and their index. Other reservations can change the model.
 
-Legal actions computed for one decision build each player's sources once
-(`PaymentScan`). Those sources are a function of the game alone, which cannot
-change while the computation borrows it; the pending payment's reservations, a
-sacrifice under consideration and payable life are applied per question. Debug
-builds rebuild the sources on every reuse and assert they match.
+The matcher can prove a payment with the sources it understands. It can reject
+a payment only if its supply accounts for every way to fund it. For effects
+like Supportive Parents, the eligible untapped creatures divided by the
+number of taps per activation cap the extra single units of mana. If even
+that many units cannot fill the shortfall, the matcher rejects without
+trying tap combinations. A match that needs this bound still goes to exact
+search, since the same creature may also be needed elsewhere. A filter adds no
+new way to fund an unpinned payment if the same permanent can tap for any of
+its single-unit outputs for free under the same or weaker spending restrictions.
+A prospective activation reserves its own tap, if any. Its output can fund
+the caller, never its own fee. The two costs keep their own spending
+restrictions, and an already pending output follows the same rule. Fixed-only
+queries omit activated abilities and help taps. A nested automatic prefix can
+still use abilities after its first spend, so the fixed-only index answers
+only single-spend prefixes. Unsupported shapes still use exact search.
+A coupled payment uses native transitions to prove that a sacrifice reaches
+the graveyard or another cost changes the board.
+Once those transitions are done, its feasibility check can use the matcher
+for the remaining independent sources.
 
-The direct answer is exact or it is not used. Modal lands, filters, mana
-abilities with other costs, counted taps, nested activations and the automatic
-prefix of a nested activation go to the search described below, which stays
-the one definition of a legal payment: debug builds run it beside every direct
-answer and assert the same affordability and the same first witness. Automatic
-source preference starts from that shared witness. Adding a kind of mana
-source needs no change here unless it should join the direct class, which
-requires a test comparing both paths on that source.
+For a single mana spend, an executable match expands to concrete taps and
+modes, spending from the pool first. The fixed-only automatic payer keeps its
+source-order seed for choosing which lands to leave open. Saved callers and
+other ordered costs still use exact witnesses. Debug builds compare indexed
+affordability on small boards with the exact search.
 
 Before searching tap orders for Avatar Kuruk's Waterbend `{20}`, the planner
 counts spendable pooled mana and each untapped permanent's larger contribution.
@@ -1134,10 +1328,10 @@ Payment search tracks an object's untapped resource, presence and used limited
 abilities separately. Counted tap costs select distinct untapped matching
 permanents through ordinary SelectCard decisions; The Cabbage Merchant can
 activate twice by tapping four distinct Foods without tapping itself. Each
-selected tap commits before the next selection and is unavailable to nested
-costs or waterbending. Pending tap
-counts use the continuation mode field; source and ability retain their usual
-joins. Single-object costs keep their serialized definition shape.
+selected tap stays reserved and unavailable to nested costs or waterbending
+until the chosen costs commit. Pending tap counts use the continuation mode
+field; source and ability retain their usual joins. Single-object costs keep
+their serialized definition shape.
 Every registered mana ability must consume a finite resource. Search bounds
 count repeatable outputs optimistically; every accepted payment still requires
 an identity-preserving witness with explicit tap choices. Every saved counted-tap
@@ -1177,10 +1371,10 @@ changing this search.
 Each Game caches at most 64 searched queries in FIFO order, retaining negative
 answers and complete first witnesses. Exact keys include ordered source
 identities and capabilities, tap resources, pool classes, payable life, ordered
-caller obligations, source policy and the selected counted tap. Forks own
-independent FIFOs but share immutable entries, source lists, output alternatives
-and tap-candidate lists. Reservations detach source lists on writes. The cache
-stays outside hashes and observations; debug builds recompute every hit.
+caller obligations and source policy. Forks own independent FIFOs but share
+immutable entries, source lists, output alternatives and tap-candidate lists.
+Reservations detach source lists on writes. Debug builds recompute every hit.
+The cache stays outside hashes and observations.
 
 A cached board profile identifies payments where one step can change a later
 cost or mana output. For those payments, `PaymentModel` tries activations,
@@ -1197,14 +1391,31 @@ use the pure solver and its shared `PaymentCache`. Delve uses the graveyard
 count directly when no payment rule reads the moved cards or their zones.
 Granting Delve sets the spell's payment permissions during announcement.
 
+For Feed the Cycle under Teval, a sacrificed Food can pay one generic mana
+with delve if its card reaches the caster's graveyard. On a board with fixed
+mana sources and an unconditional delve grant, the engine checks the remaining
+cost once for the graveyard cards and offers each legal exile in order. When a
+mana source depends on which card leaves, the engine checks each exile on its
+own fork.
+
+Kessig Wolfrider can activate with two cards in the graveyard, two Swamps
+and a ready Clone copying a Sculpture Treasure. The Clone supplies the red
+mana and becomes the third graveyard card. When checking whether a mana
+source or color is legal on a board with this shortfall, the search tries
+an output that covers a missing pip first. Each offered choice still needs
+a complete payment. When several Clones can make that payment, the engine
+checks one activation for copies that the rules and the remaining costs
+treat as interchangeable. Each physical source keeps its place in the
+offers or their aliases. Reserving one Clone for another cost or redirecting
+its death to exile keeps it separate. Executable payment plans keep their
+canonical order.
+
 When Paradise Druids pay for Grim Tutor, each Druid appears in source order.
-The engine tests one Druid's activation by reserving its tap and checking
-its possible outputs against the remaining mana sources. Grim Tutor costs
-three mana, so three additional identical Druids cover every payment those
-copies could make. The result applies to each Druid. The native game still
-chooses the executable payment order. If another mana ability needs a
-creature with hexproof, tapping the last untapped Druid can disable it.
-The engine then checks each activation on its own game fork.
+The engine reserves one Druid’s tap and matches its possible outputs and
+the remaining tap classes against the spell’s cost. Interchangeable Druids
+share the answer. If another mana ability needs a creature with hexproof,
+tapping the last untapped Druid can disable it. The engine then checks each
+activation on its own game fork.
 
 For example, at 4 life with Tarnished Citadel, The Great Henge and a damage
 replacement that adds life gained this turn, only Citadel first lets the payer
@@ -1225,9 +1436,9 @@ resolution. Split second and combat-wide prohibitions leave mana abilities
 and trigger placement available. A free cast still owes cost increases and
 additional costs.
 
-Spending restrictions (CR 106.6) are typed: `ManaRestriction::Only` holds
-`SpendPredicate`s naming a spell's subtype or card predicate, an
-activation source's subtype or card type, or equip abilities;
+A `ManaRestriction::Only` matches spells or activated abilities by predicate.
+Activation predicates can restrict the source's card types and subtypes or
+require an equip ability. [Authoring spending restrictions](../docs/engine.md#mana-spending-restrictions)
 `ExceptNonartifactSpells` is a Powerstone's exclusion and
 `ExceptSpellsFromHand` is Heartwood Crafter's. Every cost carries a
 `SpendingContext`: `Cast` with the spell's announced subtypes and types and
@@ -1405,6 +1616,10 @@ choice, with source-specific labels and focus.
 
 Entry replacement filters apply continuous effects to the proposed permanent
 while battlefield counts still describe the position before the batch.
+At night, copy choices precede the daybound face check (CR 616.1c–d).
+The engine reads daybound on the prospective entrant after each replacement,
+including counters and continuous effects that grant or remove the ability.
+A card entering transformed has undergone zero transforms.
 With seven Phoenix Fleet Airships already in play, the eighth enters untapped
 under an opponent's Authority of the Consuls. It is a creature on arrival,
 so Authority gains its controller one life. A copy put onto the battlefield
@@ -1718,7 +1933,7 @@ sacrifice another creature. A creature reserved for the sacrifice can tap
 for mana first, while a mana ability that sacrifices it consumes that option.
 The `fixed_mana_tap_can_open_a_bonus_choice` regression gives a Mountain
 `{U}{R}` production in a constructed position. Tapping it beside Heartbeat of
-Spring opens the blue/red bonus choice before committing the new mana. The
+Spring opens the blue/red bonus choice before production finishes. The
 automatic payer also completes through that choice. In an ordinary Academy
 game, Mountain makes `{R}`, and Heartbeat adds `{R}` without asking.
 A Delve exile that would weaken a needed mana source becomes available after
@@ -1797,12 +2012,11 @@ or phase, as any floating mana does. There is no undo.
 - **Manual payments.** During cast, activation and resolution payments,
   extra fixed-source taps follow the ordinary payment choices. A tap must
   leave reserved resources available and the committed cost payable. During a
-  cast or activation payment, mana from a source joins the pool while any
-  triggered mana bonuses resolve. Once production is complete, uncontested
-  units from that production pay toward the cost and the receipt names each
-  unit's source. Previously floated mana stays pooled for spending, and any
-  choice between colors or mana classes (such as riders or restrictions)
-  remains available. For example, with Heartbeat of Spring, {U}{R} from a land
+  cast or activation payment, mana stays in the pool through production.
+  The payment prompt shows what eligible floating mana can cover without
+  spending it. The receipt names the units and their sources only when the
+  cost is paid. Choices between colors or mana classes (such as riders or
+  restrictions) remain available. For example, with Heartbeat of Spring, {U}{R} from a land
   and a bonus {U} can pay {1}{U} by spending two blue and floating red. Surplus
   stays in the pool for the priority that follows. A cost whose mana is {0}
   from the start never opens its mana step.
@@ -1850,6 +2064,12 @@ preview is the first half of the payment itself (`Game::automatic_taps`, which
 does not use. The call is read-only: the state digest, RNG, revision, trace
 and pending decision are the same before and after it.
 
+When a single mana cost needs simple choice taps, the matcher assigns
+floating units first, then picks taps and colors to cover the rest. The
+engine still spends the resulting pool through the normal payment rules,
+including restrictions and spend effects. Ordered costs and bundled mana
+outputs can use the exact payment search instead.
+
 `viewer`, `revision` and `fingerprint` bind the question to one decision. A
 viewer who is not the chooser, a revision that has moved on or a fingerprint
 from another offer set raises `managym.AgentError` and returns no plan.
@@ -1894,8 +2114,12 @@ cast. An ability uses its source’s current characteristics, or its last known
 characteristics if the source has left. The engine checks each target again
 on resolution. Knight of Grace therefore permits its controller’s black
 spells and excludes an opponent’s black spells and abilities from black
-sources. Academy and the text observation show effective protection and
-qualified hexproof on permanents and hexproof on players.
+sources. Shroud bars both players from targeting a permanent. Python exposes
+it as `Keywords.shroud` and policy observations report it in keyword fact rows.
+Choices, batches and entry copies share the [object clause](../docs/engine.md#object-clauses)
+used by targets and can select a shrouded permanent. Academy and the text
+observation show effective protection and qualified hexproof on permanents
+and hexproof on players.
 
 ### Interactive decisions (single and grouped)
 

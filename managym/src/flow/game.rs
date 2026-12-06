@@ -30,8 +30,7 @@ use crate::{
         turn::{DamageHistory, TurnState},
     },
     state::{
-        ability::GrantKey,
-        card::{ActivatedAbilityDefinition, CardDefId},
+        card::{AbilityGrant, ActivatedAbilityDefinition, CardDefId},
         game_object::{
             CardId, CardVec, IdGenerator, ObjectId, ObjectLkiLog, ObjectLookupError, ObjectVec,
             PermanentId, PermanentVec, PlayerId, Target,
@@ -384,8 +383,8 @@ pub struct CastChoices {
     /// The announced permission spends a turn allowance when the play commits.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub limited_route: bool,
-    /// Cast from a prepared copy: a prepared spell (Codie). Read from the
-    /// preparation grant while the copy is still in exile.
+    /// Cast from a prepared copy: a prepared spell (Codie), regardless of
+    /// which permission supplies its casting cost.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
     /// The caster chose or needed the printed permission to cast with flash.
@@ -410,10 +409,27 @@ pub struct CastChoices {
     /// permissions don't apply (CR 608.2g), so no flash surcharge is owed.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub resolving: bool,
+    /// Where the spell was when it was announced (CR 601.2a), recorded as
+    /// it moves to the stack. Zone permissions, alternative costs and
+    /// exile links read this, never the spell's current zone. Not
+    /// serialized: the stack entry's `cast_from` already shows the zone.
+    #[serde(skip)]
+    pub origin: Option<CastOrigin>,
 }
 
-/// A prefix of the announced hybrid symbols. Only the total obligation of
-/// the chosen sides affects the spell's price (CR 107.4e, 601.2b).
+/// The appearance a spell left and its zone when it was announced (CR
+/// 601.2a). The appearance is stale once the card is on the stack (CR
+/// 400.7); grants and exile links issued to it are still read through it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CastOrigin {
+    pub object: ObjectId,
+    pub zone: ZoneType,
+    /// The permanent appearance that prepared this copy, if any (CR 723.3d).
+    pub prepared_source: Option<ObjectId>,
+}
+
+/// A prefix of the hybrid symbols fixed before pricing. Only the total
+/// obligation of the chosen sides affects the spell's price (CR 601.2f).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct HybridAnnouncement {
     pub count: u16,
@@ -519,6 +535,14 @@ impl DivisionParent {
         }
     }
 
+    pub(crate) fn divisions(&self) -> &[i32] {
+        match self {
+            Self::Spell(targeting) => &targeting.targets.divisions,
+            Self::Activation(targeting) => &targeting.targets.divisions,
+            Self::Trigger { divisions, .. } => divisions,
+        }
+    }
+
     pub(crate) fn divisions_mut(&mut self) -> &mut Vec<i32> {
         match self {
             Self::Spell(targeting) => &mut targeting.targets.divisions,
@@ -528,8 +552,7 @@ impl DivisionParent {
     }
 }
 
-/// The catalog definition omits its acquired grant key. A live announcement
-/// keeps it because it identifies which linked abilities resolve together.
+/// A live announcement keeps the grant provenance that catalog definitions omit.
 pub(super) fn serialize_announced_ability<S: serde::Serializer>(
     ability: &impl Borrow<ActivatedAbilityDefinition>,
     serializer: S,
@@ -538,7 +561,7 @@ pub(super) fn serialize_announced_ability<S: serde::Serializer>(
     struct AnnouncedAbility<'a> {
         definition: &'a ActivatedAbilityDefinition,
         #[serde(skip_serializing_if = "Option::is_none")]
-        acquired: Option<GrantKey>,
+        acquired: Option<AbilityGrant>,
     }
     let definition = ability.borrow();
     serde::Serialize::serialize(
@@ -609,11 +632,6 @@ pub enum PendingChoice {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         chosen_modes: Vec<usize>,
     },
-    /// CR 601.2d follows target selection and precedes determining the cost.
-    DivideAmongTargets {
-        player: PlayerId,
-        spell: Box<crate::flow::payment::AnnouncedSpell>,
-    },
     /// Choosing targets for requirement `targeting.targets.clause` of the
     /// card's `target_requirements()` (CR 601.2c).
     ChooseTargets {
@@ -646,7 +664,6 @@ impl PendingChoice {
             | Self::AdditionalCost { player, .. }
             | Self::ActivationX { player, .. }
             | Self::SpellMode { player, .. }
-            | Self::DivideAmongTargets { player, .. }
             | Self::DivideAmount { player, .. } => *player,
             Self::ActivatedTarget(targeting) => targeting.player,
             Self::ChooseTargets { targeting, .. } => targeting.player,
@@ -1137,9 +1154,13 @@ impl TrackedState {
     pub(crate) fn mark_damage(&mut self, permanent_id: PermanentId, amount: i32, deathtouch: bool) {
         self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
+            let first = amount > 0 && !permanent.damage_history.taken_this_turn();
             permanent.take_damage(amount);
             if deathtouch && amount > 0 {
                 permanent.deathtouch_damage = true;
+            }
+            if first {
+                self.revisions.history += 1;
             }
         }
     }
@@ -1161,7 +1182,9 @@ impl TrackedState {
     pub(crate) fn mark_dealt_damage(&mut self, permanent_id: PermanentId) {
         self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
-            permanent.damage_history.record_taken();
+            if permanent.damage_history.record_taken() {
+                self.revisions.history += 1;
+            }
         }
     }
 
@@ -1239,19 +1262,6 @@ impl TrackedState {
         self.note_write();
         self.revisions.mana_pools += 1;
         &mut self.state.players[player.0].mana_pool
-    }
-
-    /// Name the stack appearance of the cast `player` recorded last. The
-    /// cast was recorded (through `DerefMut`) before its spell moved, so
-    /// derivations already saw it; only the entry's generation changes here,
-    /// and no cached derivation reads the cast appearance.
-    pub(crate) fn name_last_cast(&mut self, player: PlayerId, spell: ObjectId) {
-        self.note_write();
-        let cast = self.state.turn.casts_mut().this_turn[player.0]
-            .last_mut()
-            .expect("a recorded cast");
-        debug_assert_eq!(cast.object.slot(), spell.slot(), "the cast's own spell");
-        cast.object = spell;
     }
 
     // Zone changes feed the derivations that read the zones they touch.

@@ -199,6 +199,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Trains { .. }
         | TriggerCondition::NoCounters { .. }
         | TriggerCondition::State(_)
+        | TriggerCondition::ChosenPlayerLoses
         | TriggerCondition::Expend(_)
         | TriggerCondition::SpellTargetsOnlyThis { .. }
         | TriggerCondition::EntersTheBattlefield { .. }
@@ -258,7 +259,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             ..
         }
         | ReplacementEffect::EntersAsCopy {
-            on: EntryCopyScope::This { .. },
+            on: EntryCopyScope::This(_),
             ..
         } => FunctionZones::EnteringBattlefield,
         ReplacementEffect::ExileIfWouldDie { .. }
@@ -268,17 +269,18 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             ..
         }
         | ReplacementEffect::EntersWithCounters {
-            on: EntryScope::OtherYouControl(_),
+            on: EntryScope::Matching { .. },
             ..
         }
         | ReplacementEffect::EntersAsCopy {
-            on: EntryCopyScope::OtherYouControl(_),
+            on: EntryCopyScope::Matching { .. },
             ..
         }
         | ReplacementEffect::ModifyLifeGain { .. }
         | ReplacementEffect::PreventCombatDamage
         | ReplacementEffect::ModifyDamage { .. }
         | ReplacementEffect::UnspentManaBecomesRed
+        | ReplacementEffect::AsTransforms(_)
         | ReplacementEffect::ModifyCounters { .. }
         | ReplacementEffect::ReplaceTokenCreation { .. }
         | ReplacementEffect::MultiplyTokens { .. } => FunctionZones::Default,
@@ -584,7 +586,7 @@ mod tests {
         block_life_gain: bool,
     ) {
         let mut statics = vec![StaticAbility::continuous(
-            StaticScope::YouControl(CardPredicate::creature()),
+            StaticScope::you_control(CardPredicate::creature()),
             None,
             vec![Modification::ModifyPt {
                 power: EffectValue::Fixed(pt_bonus),
@@ -919,7 +921,6 @@ mod tests {
                     requirement: 0,
                     legal: true,
                     division: 0,
-                    share: 0,
                 }];
                 game.run_frame(frame);
             };
@@ -978,7 +979,8 @@ mod tests {
             .last()
             .unwrap()
             .acquired
-            .expect("granted activated ability carries GrantKey");
+            .expect("granted activated ability carries GrantKey")
+            .key;
         let grant_b = view
             .triggered_abilities
             .last()
@@ -1026,7 +1028,8 @@ mod tests {
             .last()
             .unwrap()
             .acquired
-            .expect("inherited activated ability grant");
+            .expect("inherited activated ability grant")
+            .key;
         let rioter_triggered = view
             .triggered_abilities
             .last()
@@ -1082,7 +1085,7 @@ mod tests {
             "CR 607.5: a new acquiring effect cannot pair with exiles from an earlier grant"
         );
 
-        // Step 5: `AttachedHas` carries both `granted_by` and an `acquired` grant key.
+        // Step 5: `AttachedHas` binds its attachment provenance to the acquiring effect.
         let aura = game
             .scenario_force_battlefield(PlayerId(0), "Gray Ogre", false)
             .unwrap();
@@ -1097,10 +1100,16 @@ mod tests {
         );
 
         let view = game.characteristics(koh);
-        assert!(view
+        let grant = view
             .activated_abilities
             .iter()
-            .any(|a| a.granted_by.is_some() && a.acquired.is_some()));
+            .filter_map(|ability| ability.acquired)
+            .find(|grant| grant.attachment.is_some())
+            .expect("AttachedHas grants an activated ability");
+        let attachment = grant.attachment.unwrap();
+        assert_eq!(grant.key.grantor(), Some(aura));
+        assert_eq!(attachment.grantor, aura_obj);
+        assert_eq!(attachment.index, 0);
 
         // Printed EffectFrame omits `acquired` from canonical state serialization.
         let printed_frame = EffectFrame::new(PlayerId(0), Vec::new());

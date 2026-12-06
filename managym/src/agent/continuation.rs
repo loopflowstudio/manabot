@@ -221,6 +221,8 @@ pub struct ContinuationFrame {
     pub sacrifice: Option<VisibleReference>,
     pub cost: Option<[u8; 7]>,
     pub hybrid: Vec<[u8; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mana_remaining: Option<UnfundedMana>,
     /// The payment has a purpose (a cast spell or an activation), so some
     /// spend-restricted mana may pay it. Named for the first restriction.
     pub lesson: bool,
@@ -252,6 +254,15 @@ pub struct ContinuationFrame {
     /// A waiting delayed trigger that ends as its controller's next turn begins.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub until_next_turn: bool,
+}
+
+/// A concrete payment's pips not covered by its payer's pool.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
+#[serde(deny_unknown_fields)]
+pub struct UnfundedMana {
+    pub cost: [u8; 7],
+    pub hybrid: Vec<[u8; 2]>,
 }
 
 pub const MAX_DELAYED_EVENT_CODE: u8 = 9;
@@ -525,6 +536,24 @@ impl<'a> VisibleObjects<'a> {
 }
 
 impl Game {
+    fn project_payment_cost(
+        &self,
+        frame: &mut ContinuationFrame,
+        payer: PlayerId,
+        cost: &ManaCost,
+    ) {
+        frame.cost(cost);
+        let remaining = self.unfunded_mana(payer, cost);
+        frame.mana_remaining = Some(UnfundedMana {
+            cost: remaining.cost,
+            hybrid: remaining
+                .hybrid
+                .iter()
+                .map(|pair| pair.map(|c| c as u8))
+                .collect(),
+        });
+    }
+
     /// Whether retained inputs can recover an activation from catalog joins.
     /// Execution always consumes the captured effects, regardless of this answer.
     pub(crate) fn activation_catalog_program(
@@ -536,11 +565,11 @@ impl Game {
         grant: Option<crate::state::card::AbilityGrant>,
         effects: &[crate::state::ability::Effect],
     ) -> bool {
-        let definition = if let Some(grant) = grant {
+        let definition = if let Some(attachment) = grant.and_then(|grant| grant.attachment) {
             self.state
-                .object(grant.grantor)
+                .object(attachment.grantor)
                 .ok()
-                .and_then(|source| source.attached_grants().nth(grant.index))
+                .and_then(|source| source.attached_grants().nth(attachment.index))
         } else {
             self.source_face(object, face).and_then(|source| {
                 source.activated_abilities.get(index).or_else(|| {
@@ -1046,17 +1075,17 @@ impl Game {
             ..ContinuationFrame::default()
         };
         match pending {
-            PendingChoice::Pay { payment, .. } => {
+            PendingChoice::Pay { player, payment } => {
                 self.payment_frame(&payment.operation, viewer, &mut frame);
                 match &payment.owed[0] {
-                    CostComponent::Mana { .. } => {
+                    CostComponent::Mana { .. } | CostComponent::TapPays { .. } => {
                         frame.sacrifice = payment
                             .receipt
                             .paid_as(How::Sacrificed)
                             .find_map(|object| self.state.permanent_of(object))
                             .map(|id| self.target_reference(Target::Permanent(id), viewer));
                         frame.waterbend = payment.waterbends();
-                        frame.cost(payment.mana().0);
+                        self.project_payment_cost(&mut frame, *player, payment.mana().0);
                     }
                     CostComponent::Behold(_) => frame.decision = obligation::BEHOLD,
                     // A cost of several taps shows how many are still owed.
@@ -1109,22 +1138,6 @@ impl Game {
                     }
                 }
             }
-            PendingChoice::DivideAmongTargets { spell, .. } => {
-                frame.source = self.object_reference(spell.object, viewer);
-                frame.kicked = spell.cast.kicked;
-                frame.spell_profile = spell_profile_code(spell.cast.profile);
-                frame.x = i32::from(spell.cast.x);
-                frame.spell_modes(
-                    spell.cast.spell(&self.state[spell.object]),
-                    &spell.chosen_modes,
-                );
-                frame.targets = self.clause_targets(
-                    &spell.targets,
-                    &spell.target_req_indices,
-                    &spell.target_divisions,
-                    viewer,
-                );
-            }
             PendingChoice::SpellMode {
                 object,
                 cast,
@@ -1137,7 +1150,11 @@ impl Game {
                 frame.spell_profile = spell_profile_code(cast.profile);
                 frame.x = i32::from(cast.x);
             }
-            PendingChoice::AnnounceHybrid { object, cast, .. } => {
+            PendingChoice::AnnounceHybrid {
+                player,
+                object,
+                cast,
+            } => {
                 frame.decision = obligation::ANNOUNCE_HYBRID;
                 frame.source = self.object_reference(*object, viewer);
                 frame.kicked = cast.kicked;
@@ -1145,8 +1162,10 @@ impl Game {
                 frame.x = i32::from(cast.x);
                 let hybrid = cast.hybrid.unwrap_or_default();
                 frame.mode = Some(hybrid.count());
-                if let Some(cost) = self.unpriced_spell_cost(*object, *cast) {
-                    frame.cost(&cost.with_announced_hybrid(hybrid.count(), hybrid.mana));
+                if let Some((cost, _)) =
+                    self.spell_cost_after_hybrid_choices(*player, *object, *cast)
+                {
+                    frame.cost(&cost);
                 }
             }
             PendingChoice::AdditionalCost { object, cast, .. }
@@ -1270,8 +1289,8 @@ impl Game {
                 frame.can_decline = progress.can_decline();
             }
             Decision::Payment(progress) => {
-                if let Some(CostComponent::Mana { cost, .. }) = progress.owed.first() {
-                    frame.cost(cost);
+                if let Some(CostComponent::Mana { cost, .. }) = progress.current() {
+                    self.project_payment_cost(&mut frame, decision.player(), cost);
                 }
                 frame.waterbend = progress.waterbends();
                 frame.can_decline = progress.can_decline();
@@ -1295,9 +1314,11 @@ impl Game {
                 if remaining > 0 {
                     frame.mode = Some(remaining);
                 }
-                frame.cost(&activation.mana_cost);
+                self.project_payment_cost(&mut frame, decision.player(), &activation.mana_cost);
             }
-            Decision::ManaSpend { cost, .. } => frame.cost(cost),
+            Decision::ManaSpend { player, cost, .. } => {
+                self.project_payment_cost(&mut frame, *player, cost);
+            }
             Decision::ManaChoice {
                 choices,
                 production,
@@ -1552,6 +1573,11 @@ fn relation_rows(
         header[relation::SPELL_PROFILE] = i64::from(frame.spell_profile);
         header[relation::UNTIL_NEXT_TURN] = i64::from(frame.until_next_turn);
         header[relation::DIVISION] = i64::from(frame.division_remaining);
+        if let Some(cost) = &frame.mana_remaining {
+            header[relation::MANA_REMAINING] =
+                cost.cost.iter().map(|&pips| i64::from(pips)).sum::<i64>()
+                    + cost.hybrid.len() as i64;
+        }
         emit(&header)?;
         let mut reference_row = |kind: i64,
                                  reference: VisibleReference,
@@ -1837,7 +1863,9 @@ mod tests {
             },
             Decision::ChooseObject {
                 player,
-                predicate: predicate.clone(),
+                clause: crate::state::ability::ObjectClause::permanent_you_control(
+                    predicate.clone(),
+                ),
                 excluded: Vec::new(),
                 optional: false,
                 effect: Box::new(crate::state::ability::Effect::tap(
@@ -1850,6 +1878,7 @@ mod tests {
                 remaining: 1,
             },
             Decision::SelectCards {
+                look: None,
                 origin: crate::flow::decision::SelectionOrigin::Other,
                 may: false,
                 distinct_names: false,
@@ -1865,6 +1894,7 @@ mod tests {
                 walk: None,
             },
             Decision::SelectCards {
+                look: None,
                 origin: crate::flow::decision::SelectionOrigin::Other,
                 may: false,
                 distinct_names: false,
@@ -1880,7 +1910,7 @@ mod tests {
                 walk: Some(Box::new(crate::flow::decision::SelectionWalk {
                     from: crate::state::ability::ObjectSelector::Selected,
                     own: true,
-                    min: 0,
+                    min: 0.into(),
                     max: None,
                     max_total_power: None,
                     waiting: vec![],

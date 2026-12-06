@@ -41,7 +41,7 @@ ANNOUNCING_STAGES = frozenset(
         "payment",
         "additional_cost",
         "targets",
-        "target_shares",
+        "divide",
         "mode",
         "announcement",
         "mana_color",

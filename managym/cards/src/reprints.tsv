@@ -90,8 +90,8 @@ dom.muldrotha_the_gravetide	2x2 cmr ecc fca fdn pdom pfdn plst prm
 dom.run_amok	khm plst tle trc
 dom.tatyova_benthic_druid	cmm dmr dsc fdn lcc m3c pdom plst sds
 dom.tempest_djinn	fdn pdom plst
-dom.tetsuko_umezawa_fugitive	fra
-dom.yargle_glutton_of_urborg	fra
+dom.tetsuko_umezawa_fugitive	blc cmm fra moc mul pdom plst sld
+dom.yargle_glutton_of_urborg	cmm fra j22 mul pdom plst slz
 drk.ball_lightning	4bb 4ed 5ed a25 btd fdn g01 jmp m10 mb2 me1 p30a pd2 prm ren wc98
 dst.darksteel_colossus	fdn m10 pw24 sld
 dtk.clone_legion	c17 ncc tle
@@ -127,7 +127,7 @@ emn.mirrorwing_dragon	inr j25 pemn sir soc tle
 emn.splendid_reclamation	dbl eoc pemn prm pvow sir vow
 eoe.lumen_class_frigate	peoe
 eoe.the_dominion_bracelet	peoe
-eve.bloom_tender	2x2 ecl pecl plst prm sld spg
+eve.bloom_tender	2x2 ecl pecl pf27 plst prm sld spg
 fdn.abyssal_harvester	pfdn
 fdn.alesha_who_laughs_at_fate	pfdn
 fdn.anthem_of_champions	mar pfdn
@@ -200,41 +200,131 @@ fdn.vanguard_seraph	fdc
 fdn.zimone_paradox_sculptor	pfdn
 fdn.zul_ashur_lich_lord	fdc pfdn
 fin.a_realm_reborn	pfin
+fin.ardyn_the_usurper	pfin
+fin.balamb_garden_seed_academy	pfin
 fin.balthier_and_fran	pfin
 fin.cecil_dark_knight	pfin
+fin.choco_seeker_of_paradise	pfin
+fin.clive_ifrits_dominant	pfin
+fin.dion_bahamuts_dominant	pfin
+fin.emet_selch_unsundered	pfin
 fin.esper_origins	pfin
+fin.firion_wild_rose_warrior	pfin
 fin.genji_glove	pfin
+fin.gilgamesh_master_at_arms	pfin
+fin.gogo_master_of_mimicry	pfin
+fin.jecht_reluctant_guardian	pfin
+fin.jill_shivas_dominant	pfin
+fin.joshua_phoenixs_dominant	pfin
+fin.kefka_court_mage	pfin
+fin.kuja_genome_sorcerer	pfin
+fin.memories_returning	pfin
 fin.moogles_valor	pfin
+fin.sazh_katzroy	pfin
 fin.sazh_s_chocobo	pmei
+fin.sephiroth_fabled_soldier	pfin
+fin.serah_farron	pfin
+fin.sin_spiras_punishment	pfin
+fin.stiltzkin_moogle_merchant	pfin
+fin.summon_bahamut	pfin
+fin.summon_brynhildr	pfin
+fin.summon_gf_cerberus	pfin
+fin.summon_knights_of_round	pfin
+fin.summon_leviathan	pfin
+fin.summon_primal_odin	pfin
+fin.summon_titan	pfin
+fin.terra_magical_adept	pfin
 fin.the_fire_crystal	pfin
+fin.the_regalia	pfin
 fin.ultima	pfin pss5
+fin.venat_heart_of_hydaelyn	pfin
+fin.vincent_valentine	pfin
 fin.vivi_ornitier	pfin
 fin.yshtola_rhul	pfin
+fin.zenos_yae_galvus	pfin
+fin.zodiark_umbral_god	pfin
+fra.aerid_konstrari	pfra
 fra.ajani_resolute	pfra
 fra.ajani_unrelenting	pfra
+fra.ajanis_anguish	pfra
 fra.avatar_of_burgeoning_echoes	pfra
+fra.bloodline_recollector	pfra
 fra.carnivorous_cultivator	pfra
+fra.chandra_chill_of_compliance	pfra
 fra.codie_ravenous_codex	pfra
+fra.craterclaw_colossus	pfra
+fra.cruel_calculations	pfra
+fra.curse_marred_demon	pfra
+fra.dark_matter_manipulator	pfra
+fra.darklight_phoenix	pfra
+fra.denzilore_fatehold	pfra
 fra.diviner_of_victory	pfra
+fra.draconic_visitor	pfra
+fra.emrakul_the_exigent_doom	pfra
+fra.enlightened_confidant	pfra
 fra.entrust_the_spark	pfra
+fra.extrapolate_the_impossible	pfra
 fra.face_yourself	pfra
+fra.flickering_hound	pfra
+fra.frostbite_pyromental	pfra
+fra.gardenize	pfra
 fra.garruk_curse_breaker	pfra
 fra.garruk_veiled_butcher	pfra
+fra.germinate_recruits	pfra
 fra.gideon_the_oathless	pfra
+fra.gideons_memorial	pfra
+fra.guiding_hydra	pfra
+fra.hall_of_echoes	pfra
+fra.hexhaven_invigorator	pfra
+fra.hungering_puppetbeast	pfra
 fra.identity_echo	pfra
+fra.ingris_stingerquill	pfra
 fra.jace_reality_sculptor	pfra
 fra.jaces_machinations	pfra
+fra.karn_argent_defender	pfra
+fra.karn_gilded_guardian	pfra
+fra.kindred_judgment	pfra
+fra.kwia_vigorbloom	pfra
 fra.lichs_relic	pfra
 fra.liliana_the_faultless	pfra
 fra.liliana_the_repentant	pfra
 fra.loyal_tutor	pfra
+fra.lyra_archangel_of_dawn	pfra
+fra.lyra_tolarian_archangel	pfra
+fra.master_of_barbs	pfra
+fra.null_summoner	pfra
+fra.omnipresence	pfra
 fra.overwrite_the_multiverse	pfra
 fra.pompous_battlemage	pfra
+fra.proctor_of_potential	pfra
+fra.puppet_crafting	pfra
+fra.pyre_rhymer	pfra
 fra.repurposed_enforcer	pfra
+fra.return_to_the_light_realms	pfra
+fra.rise_of_the_deathbringer	pfra
+fra.roiling_canopy	pfra
+fra.samut_hazorets_champion	pfra
+fra.samut_tyrant_of_naktamun	pfra
 fra.sanctum_lurker	pfra
+fra.seasoned_cryomancer	pfra
+fra.simulacrum_shaper	pfra
+fra.solarium_sentry	pfra
+fra.solitary_cell	pfra
+fra.sphinx_of_false_conclusions	pfra
+fra.stingcaster_mage	pfra
+fra.stinging_vitriol	pfra
+fra.tam_the_possibility	pfra
+fra.tenured_tethermage	pfra
+fra.the_echoverse_fulcrum	pfra
 fra.the_theorist_jace_beleren	pfra
 fra.theorists_proxy	pfra
+fra.theorists_sanctum	pfra
+fra.uldaros_theorix	pfra
+fra.variable_chaser	pfra
+fra.verdant_kraken	pfra
 fra.vindictive_triumph	pfra
+fra.vraska_soul_of_stone	pfra
+fra.vraska_the_cutting_glare	pfra
 fra.vraskas_final_mercy	pfra
 frf.flamewake_phoenix	fdn pfdn pfrf
 frf.humble_defector	a25 c16 c20 c21 cmr ltc otc pio plst prm tle
@@ -267,7 +357,11 @@ gtc.gruul_guildgate	c13 clu dgm fdn mm3 pio plst rna rvr znc
 gtc.orzhov_guildgate	c13 c15 c17 c18 clu dgm fdn mm3 pio plst rna rvr war
 gtc.prime_speaker_zegana	c15 fdn lcc rvr
 gtc.simic_guildgate	c13 c15 c19 clu cma cmr dgm fdn m3c mm3 pio plst rna rvr war
+hob.an_unexpected_party	pw26
+hob.bilbo_luckwearer	pw26
+hob.dain_ironfoot	pmei
 hob.riddles_in_the_dark	pspl
+hob.tom_bert_and_william	purl
 hou.abrade	2xm akr blc brc cmm cmr dbl fdc fdn gn3 inr lci phou plst prm scd sld soa soc tdc trc vow
 hou.crash_through	akr fdn m19 m21 plst sld
 hou.firebrand_archer	akr fdn j25 plst
@@ -359,7 +453,7 @@ lea.plains	10e 2ed 2xm 30a 3ed 40k 4bb 4ed 5ed 6ed 7ed 8ed 9ed acr afr akh akr a
 lea.savannah_lions	2ed 30a 3ed 4bb 4ed 8ed 9ed a25 ced cei dmr fbb fdn j22 j25 leb me4 plst slz sum
 lea.serra_angel	10e 2ed 30a 3ed 4bb 4ed 7ed 8ed 9ed anb ath ced cei cma cmd ddc dmr dom dvd ema fbb fdn gn3 gnt ima j25 jmp leb m10 m11 m12 m13 m14 m15 me4 o90p oana ori p30a p30h pdom plst pmda prm ps11 ptc pw24 pwos sld slz sum v15 w16 w17
 lea.shivan_dragon	10e 2ed 30a 3ed 4bb 4ed 5ed 7ed 8ed 9ed btd ced cei dmr dpa drb fbb fdn gn3 j21 leb m10 m14 m15 m19 m20 me4 o90p ori p30h p30t p9ed pmei prm ps11 slc sld slz sum w16 w17
-lea.sol_ring	2ed 30a 3ed 40k afc blc brc c13 c14 c15 c16 c17 c18 c19 c20 c21 cc1 cc2 ced cei clb cm2 cma cmd cmm cmr dmc drc dsc ecc eoc fbb fdc fic frc g05 khc lcc leb ltc m3c mb2 me4 mic mkc moc mps msc ncc nec onc otc pf19 pfdn pip plg22 plst prm pz1 scd slc sld slz soc sum tdc tle tmc trc v10 vma voc who woc znc
+lea.sol_ring	2ed 30a 3ed 40k afc blc brc c13 c14 c15 c16 c17 c18 c19 c20 c21 cc1 cc2 ced cei clb cm2 cma cmd cmm cmr dmc drc dsc ecc eoc fbb fdc fic frc g05 khc lcc leb ltc m3c mb2 me4 mic mkc moc mps msc ncc nec onc otc pf19 pfdn pip plg22 plst prm pw26 pz1 scd slc sld slp slz soc sum tdc tle tmc trc v10 vma voc who woc znc
 lea.swamp	10e 2ed 2xm 30a 3ed 40k 4bb 4ed 5ed 6ed 7ed 8ed 9ed acr afr akh akr ala ana anb arc ath avr bbd bfz blb brb brc bro btd c13 c14 c15 c16 c17 c18 c19 ced cei chk clb clu cm2 cma cmd cmm cst ddc ddd dde ddh ddj ddk ddm ddn ddp ddq ddr dft dkm dmr dmu dom dpa dsk dtk dvd e01 ecl eld eoe fbb fdn fic fin fra frf g17 gk1 gk2 gn2 gn3 gnt grn gvl h09 hbg hob hop hou ice iko inr inv isd itp j14 j22 j25 jmp khm kld klr ktk lci leb lrw ltr m10 m11 m12 m13 m14 m15 m19 m20 m21 mbs md1 mdd me1 me3 mh2 mh3 mid mir mkm mmq mom mrd msh neo nph ody olep one ons ori otj p02 p23 pal00 pal01 pal03 pal04 pal05 pal06 pal99 palp pana parl pc2 pca pd3 pelp pf19 pf20 pgpx pgru phuk pip plst pmps pmps06 pmps07 pmps08 pmps09 pmps10 pmps11 por ppp1 prm prw2 prwk ps11 psal pss2 pss3 pss4 ptc ptk rav rix rna roe rqs rtr s99 scd shm sir sld slp slz snc soi som sos spm stx sum td0 td2 tdm thb ths tla tmp tmt tpr trk tsp ugl und unf unh usg ust vow war wc01 wc02 wc03 wc97 wc98 wc99 who woe xana xln zen znr
 lea.unsummon	10e 2ed 30a 3ed 4bb 4ed 5ed 6ed 7ed 8ed anb ced cei con dpa e02 fbb fdn fra hou itp leb m10 m11 m12 m13 m20 ps11 rqs sum wc03
 lea.wall_of_stone	2ed 30a 3ed 4bb 4ed 5ed 8ed ced cei fbb leb sum
@@ -458,14 +552,14 @@ mid.bramble_armor	dbl vow
 mid.cathar_commando	dbl fdn inr mb2 sld
 mid.consider	clu dbl ltc mb2 mkc pio pw22 sld spg tdc tle woc
 mid.croaking_counterpart	dbl pmid prm
-mid.deserted_beach	fra
+mid.deserted_beach	dbl fra inr pfra pmid prm who
 mid.eaten_alive	dbl fdn inr j22 j25
-mid.haunted_ridge	fra
+mid.haunted_ridge	dbl fra inr pfra pmid prm who
 mid.join_the_dance	dbl inr tle
-mid.overgrown_farmland	fra
-mid.rockfall_vale	fra
+mid.overgrown_farmland	dbl fra inr pfra plst pmid prm tdc who
+mid.rockfall_vale	dbl fra inr pfra pmid prm tdc who
 mid.search_party_captain	dbl j25 plst
-mid.shipwreck_marsh	fra
+mid.shipwreck_marsh	dbl fra inr pfra pmid prm who
 mid.stromkirk_bloodthief	dbl fdn
 mir.gravebane_zombie	6ed
 mir.maro	6ed 7ed 8ed 9ed plst sld
@@ -503,7 +597,7 @@ ogw.sphinx_of_the_final_word	fdn pogw
 ogw.tajuru_pathwarden	fdn j21 j25 plst
 ogw.untamed_hunger	fdn plst w17
 ogw.wastes	cmm ea2 eoc fin j22 m3c plg25 plst sld slz tsr
-one.blazing_crescendo	fra
+one.blazing_crescendo	fra msh plst
 one.offer_immortality	fdn
 one.ovika_enigma_goliath	fdn pone
 ons.arcanis_the_omnipotent	10e c17 ddn dmr ema fdn plst prm sld wc03
@@ -539,7 +633,7 @@ ptk.diaochan_artful_beauty	cm1 prm pz1 tle
 ptk.empty_city_ruse	tle
 ptk.taunting_challenge	tle
 rav.doubling_season	2xm bbd cmm fdn g11 mma pfdn prm pza wot
-rav.last_gasp	fra
+rav.last_gasp	bbd fra gk1 jmp rvr sos trc uma
 rav.siege_wurm	grn m15 plst rvr
 rav.svogthos_the_restless_tomb	cm2 cmd ddj
 rix.brasss_bounty	c21 fdn moc pfdn plst prix prm

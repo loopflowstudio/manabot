@@ -17,7 +17,7 @@ use crate::{
         cast_permission::PlayRoute,
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
-        payment::{CostComponent, Operation, Payment, TapPayment},
+        payment::{CostComponent, Operation, Payment, TapPayment, TapPip},
         statics::{CastProhibition, LayerBoard, PlayerPlayRules},
     },
     state::{
@@ -271,7 +271,9 @@ impl Game {
                 if !ability.has_grantor_cost() {
                     return None;
                 }
-                let grantor = self.state.permanent_of(ability.granted_by?.grantor)?;
+                let grantor = self
+                    .state
+                    .permanent_of(ability.acquired?.attachment?.grantor)?;
                 // Two grantors of one ability differ only by the grantor named.
                 let (also_tap, grantor_cost) =
                     match (ability.exiles_grantor(), ability.taps_source()) {
@@ -450,7 +452,9 @@ impl Game {
                             "Remove a {} counter from {name}",
                             counter_description(*kind)
                         )),
-                        Some(CostComponent::Exile { .. }) => Some(format!("Exile {name} to pay")),
+                        Some(
+                            CostComponent::Exile { .. } | CostComponent::ExileFromGraveyard { .. },
+                        ) => Some(format!("Exile {name} to pay")),
                         Some(CostComponent::Behold(_)) => Some(self.behold_label(*object_id)),
                         _ => None,
                     }
@@ -566,17 +570,6 @@ impl Game {
     }
 
     fn mode_description(&self, mode: usize) -> Option<String> {
-        if let Some(PendingChoice::DivideAmongTargets { spell, .. }) = &self.pending_choice {
-            let target = spell.targets[spell.target_shares.len()];
-            let name = self
-                .target_object(target)
-                .map(|id| self.observed_object_name(id))
-                .unwrap_or_else(|| format!("{target:?}"));
-            return Some(format!(
-                "Assign {mode} to {name} (target {})",
-                spell.target_shares.len() + 1
-            ));
-        }
         match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
             Some(Decision::AssignCombatDamage {
                 attacker,
@@ -622,7 +615,10 @@ impl Game {
                     _ => "target".into(),
                 };
                 let rest = remaining - mode as i32;
-                Some(format!("Assign {mode} to {target_name} ({rest} remaining)"))
+                let target_number = next + 1;
+                Some(format!(
+                    "Assign {mode} to {target_name} (target {target_number}, {rest} remaining)"
+                ))
             }
             _ if self.announces_x() => Some(format!("X = {mode}")),
             Some(Decision::PartitionPiles {
@@ -853,11 +849,14 @@ impl Game {
                         .get(mode)
                         .map(|parts| CostComponent::branch_label(parts));
                 }
-                if let Some(PendingChoice::AnnounceHybrid { object, cast, .. }) =
-                    self.pending_choice
+                if let Some(PendingChoice::AnnounceHybrid {
+                    player,
+                    object,
+                    cast,
+                }) = self.pending_choice
                 {
                     use crate::state::mana::Color;
-                    let options = self.hybrid_options(object, cast)?;
+                    let options = self.hybrid_options(player, object, cast)?;
                     let symbol = |(color, amount): (Color, u8)| {
                         if color == Color::Generic {
                             amount.to_string()
@@ -1297,25 +1296,6 @@ impl Game {
             PendingChoice::ActivatedTarget(targeting) => {
                 self.activation_target_action_space(targeting)
             }
-            PendingChoice::DivideAmongTargets { player, spell } => {
-                let target = spell.targets[spell.target_shares.len()];
-                Some(ActionSpace {
-                    player: Some(*player),
-                    kind: ActionSpaceKind::Modal,
-                    actions: spell
-                        .shares(spell.cast.spell(&self.state[spell.object]).division)
-                        .map(|mode| Action::ChooseMode {
-                            player: *player,
-                            mode,
-                        })
-                        .collect(),
-                    focus: self
-                        .target_object(target)
-                        .map(|object| self.observed_object_id(object))
-                        .into_iter()
-                        .collect(),
-                })
-            }
             PendingChoice::SpellMode {
                 player,
                 object,
@@ -1491,10 +1471,7 @@ impl Game {
             CostComponent::Tap(cost, toward) => (
                 ActionSpaceKind::LookAndSelect,
                 select(permanents(
-                    self.tap_component_candidates(player, &payment.operation, cost, *toward)
-                        .into_iter()
-                        .filter(|id| self.activation_payment_possible(player, payment, Some(*id)))
-                        .collect(),
+                    self.tap_payment_choices(player, payment, cost, *toward),
                 )),
                 Vec::new(),
             ),
@@ -1631,6 +1608,7 @@ impl Game {
             return Ok(());
         }
         self.dispatch_action(action)?;
+        self.write_announced_choices();
         self.refresh_visible_cards();
         self.presentation_cut();
         Ok(())
@@ -1646,11 +1624,7 @@ impl Game {
                 player,
                 object,
                 route,
-            } => {
-                self.play_land(*player, self.chosen_card(*object)?, *route, *profile)?;
-                self.restart_priority_round();
-                Ok(())
-            }
+            } => self.play_land(*player, self.chosen_card(*object)?, *route, *profile),
             Action::CastSpell { .. } if self.state.suspended_decision.is_some() => {
                 self.execute_decision_action(action)
             }
@@ -1774,14 +1748,6 @@ impl Game {
                     ) =>
             {
                 self.remove_counter_kind_action(*player, *mode)
-            }
-            Action::ChooseMode { player, mode }
-                if matches!(
-                    self.pending_choice,
-                    Some(PendingChoice::DivideAmongTargets { .. })
-                ) =>
-            {
-                self.divide_target_action(*player, *mode)
             }
             Action::ChooseMode { player, mode }
                 if matches!(self.paying(), Some((_, _, CostComponent::AnyOf(_))))
@@ -1908,11 +1874,18 @@ fn tap_payments_text(options: &[TapPayment]) -> String {
         if index > 0 {
             text.push_str(" or ");
         }
-        let symbol = match paid.color {
-            Color::Generic => "1",
-            color => color.symbol(),
-        };
-        text.push_str(&format!("{{{symbol}}}"));
+        match paid.pip {
+            TapPip::Fixed { color } => {
+                let symbol = match color {
+                    Color::Generic => "1",
+                    color => color.symbol(),
+                };
+                text.push_str(&format!("{{{symbol}}}"));
+            }
+            TapPip::Hybrid { hybrid: [a, b] } => {
+                text.push_str(&format!("{{{}/{}}}", a.symbol(), b.symbol()));
+            }
+        }
         if options
             .get(index + 1)
             .is_none_or(|next| next.toward != paid.toward)

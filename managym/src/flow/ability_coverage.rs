@@ -15,7 +15,7 @@ use crate::{
     agent::action::Action,
     cards::content_pack::default_content_pack,
     state::{
-        ability::GrantKey,
+        ability::{Effect, EffectValue, GrantKey},
         card::{
             AbilityRating, ActivatedAbilityDefinition, CardDefId, PrintedCharacteristics,
             SpellProfile,
@@ -279,14 +279,39 @@ impl Game {
         ability: &ActivatedAbilityDefinition,
     ) -> Option<CoverageKey> {
         if let Some(grant) = ability.acquired {
-            return self.coverage_grant(grant);
+            return self.coverage_grant(grant.key);
         }
         let face = self.coverage_face(source)?;
         let printed = default_content_pack().definition(face)?;
         // The viewed index is primary when it identifies the printed program.
-        // Dynamic prices are irrelevant to the catalog program.
+        // Layers specialize fixed mana outputs using the permanent's entry
+        // choice. Compare the same specialization, not just the raw effects.
         let same_program = |entry: &ActivatedAbilityDefinition| {
-            entry.effects == ability.effects && entry.costs == ability.costs
+            if entry.costs != ability.costs {
+                return false;
+            }
+            if entry.effects == ability.effects {
+                return true;
+            }
+            if !matches!(
+                entry.effects.first(),
+                Some(Effect::AddOneColorManaValue {
+                    amount: EffectValue::Fixed(_),
+                    ..
+                })
+            ) {
+                return false;
+            }
+            let Some(permanent) = self.state.permanent_of(source) else {
+                return false;
+            };
+            let mut specialized = entry.clone();
+            specialized.resolve_fixed_entry_mana(
+                self.state.permanents[permanent]
+                    .as_ref()
+                    .and_then(|row| row.chosen.as_deref()),
+            );
+            specialized.effects == ability.effects
         };
         let index = if printed
             .activated_abilities

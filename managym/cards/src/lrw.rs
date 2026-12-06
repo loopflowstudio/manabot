@@ -2,7 +2,7 @@
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
-    ability::{Ability, Effect, Modes, ObjectSelector, Scope, TriggerSubject},
+    ability::{Ability, Effect, Modes, ObjectClause, ObjectSelector, TriggerSubject},
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
         PrintedCharacteristics, StaticAbility, StaticScope,
@@ -28,7 +28,7 @@ fn imperious_perfect() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate::subtype("Elf")),
+                StaticScope::other_you_control(CardPredicate::subtype("Elf")),
                 None,
                 vec![Modification::pump(1, 1)],
             )],
@@ -73,8 +73,7 @@ fn austere_command() -> CardDefinition {
     let text_box = "Choose two —\n• Destroy all artifacts.\n• Destroy all enchantments.\n• Destroy all creatures with mana value 3 or less.\n• Destroy all creatures with mana value 4 or greater.";
     let destroy_all = |predicate: CardPredicate| {
         vec![Effect::destroy(ObjectSelector::each(
-            Scope::BATTLEFIELD,
-            predicate,
+            ObjectClause::permanent(predicate),
         ))]
     };
     CardDefinition {

@@ -617,7 +617,7 @@ fn crew_uses_one_board_before_any_selected_creature_taps() {
     s.game_mut().state[lord_object]
         .statics
         .push(StaticAbility::Continuous(StaticContinuous {
-            scope: StaticScope::OtherYouControl(CardPredicate {
+            scope: StaticScope::other_you_control(CardPredicate {
                 card_type: Some(CardType::Creature),
                 ..Default::default()
             }),
@@ -739,6 +739,274 @@ fn authority_checks_airship_type_before_entry_for_tap_and_after_entry_for_life()
         assert_eq!(tapped(&s, id), enters_tapped);
         assert_eq!(s.life(1), life + i32::from(creature));
     }
+}
+
+#[test]
+fn chandra_offers_the_exiled_spell_at_full_cost_or_deals_two() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, pin_top},
+        inspect::{has_action, now, zone_of},
+        play::{activate, castable, resolve_top, settle},
+    };
+    use managym::agent::action::Action;
+    use managym::state::zone::ZoneType;
+    for (top, mana, cast) in [
+        ("Gray Ogre", "2R", true),
+        ("Gray Ogre", "2R", false),
+        ("Gray Ogre", "", false),
+        ("Mountain", "2R", false),
+    ] {
+        let mut s = five_color_setup(&["Chandra, Torch of Defiance", "Gray Ogre"]);
+        let chandra = enter_battlefield(&mut s, "Chandra, Torch of Defiance");
+        let card = pin_top(&mut s, &[top])[0];
+        s.set_player_mana_pool(0, mana);
+        let life = s.life(1);
+        activate(&mut s, chandra, 0);
+        resolve_top(&mut s);
+        let candidate = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }));
+        assert_eq!(candidate.is_some(), top == "Gray Ogre" && mana == "2R");
+        if cast {
+            s.step_action(candidate.unwrap());
+        }
+        settle(&mut s);
+        assert_eq!(s.life(1), life - if cast { 0 } else { 2 });
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len(),
+            usize::from(cast)
+        );
+        if cast {
+            assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        } else {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+            s.set_player_mana_pool(0, "2R");
+            assert!(!castable(&mut s, card), "the cast window is over");
+            let card = now(&s, card);
+            assert!(!has_action(
+                &s,
+                |a| matches!(a, Action::PlayLand { object, .. } if *object == card)
+            ));
+        }
+    }
+}
+
+#[test]
+fn chandra_ignores_sorcery_timing_but_not_cast_restrictions_and_allows_cleave() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{card_of, now, top_spell, zone_of},
+        play::{activate, choose, resolve_top},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{card::SpellProfile, player::ManaPayment, zone::ZoneType},
+    };
+
+    for restricted in [false, true] {
+        let mut s = five_color_setup(&[
+            "Chandra, Torch of Defiance",
+            "Path of Peril",
+            "Gray Ogre",
+            "Drannith Magistrate",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let walker = s.force_permanent_on_battlefield(0, "Chandra, Torch of Defiance");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre = card_of(&s, ogre);
+        if restricted {
+            s.force_permanent_on_battlefield(1, "Drannith Magistrate");
+        }
+        let path = pin_top(&mut s, &["Path of Peril"])[0];
+        // Only the cleave cost is affordable. The sorcery is offered during
+        // resolution, when the active player does not have priority.
+        s.set_player_mana_pool(0, "4WB");
+        activate(&mut s, walker, 0);
+        resolve_top(&mut s);
+        if restricted {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            s.assert_life(1, 18);
+            assert_eq!(zone_of(&s, path), Some(ZoneType::Exile));
+            assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+        } else {
+            let exiled = now(&s, path);
+            choose(
+                &mut s,
+                |a| matches!(a, Action::CastSpell { object, profile: SpellProfile::Cleaved, .. } if *object == exiled),
+            );
+            assert_eq!(top_spell(&s).spent.mana().len(), 6);
+            settle(&mut s);
+            s.assert_life(1, 20);
+            assert_eq!(zone_of(&s, path), Some(ZoneType::Graveyard));
+            assert_eq!(
+                zone_of(&s, ogre),
+                Some(ZoneType::Graveyard),
+                "cleave destroys the three-mana creature"
+            );
+        }
+    }
+}
+
+#[test]
+fn chandra_emblem_is_the_source_of_its_targeted_damage() {
+    use crate::support::{
+        game::{force_new_card_in_hand, set_counters},
+        inspect::{card_of, now, offered_targets_with_aliases, zone_of},
+        play::{activate, cast_card, pass_until, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::event::GameEvent,
+        state::{
+            card::{SourceQuality, StaticAbility},
+            game_object::{PlayerId, Target},
+            mana::Color,
+            permanent::CounterKind,
+            player::ManaPayment,
+            stack_object::StackObject,
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&["Chandra, Torch of Defiance", "Gray Ogre", "Counterspell"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let walker = s.force_permanent_on_battlefield(0, "Chandra, Torch of Defiance");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 7);
+    activate(&mut s, walker, 3);
+    settle(&mut s);
+    let emblem = s
+        .game()
+        .state
+        .zones
+        .top(ZoneType::Command, PlayerId(0))
+        .unwrap();
+    let [colorless_protection, red_protection] = [Color::Colorless, Color::Red].map(|color| {
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        s.game_mut().state[card]
+            .statics
+            .push(StaticAbility::Protection(SourceQuality::Color(color)));
+        Target::Permanent(ogre)
+    });
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let offered = offered_targets_with_aliases(&s);
+    assert!(!offered.contains(&colorless_protection));
+    assert!(offered.contains(&red_protection));
+
+    for countered in [false, true] {
+        let mut branch = s.clone();
+        assert!(branch.choose_target(Target::Player(PlayerId(1))));
+        assert!(matches!(
+            branch.game().state.stack_objects.as_slice(),
+            [StackObject::Spell(_), StackObject::TriggeredAbility(_)]
+        ));
+        if countered {
+            branch.pass_priority();
+            cast_card(&mut branch, counter);
+            assert!(branch.choose_target(Target::StackSpell(now(&branch, ogre))));
+            resolve_top(&mut branch);
+            assert_eq!(zone_of(&branch, ogre), Some(ZoneType::Graveyard));
+            branch.assert_life(1, 20);
+        }
+        resolve_top(&mut branch);
+        branch.assert_life(1, 15);
+        if !countered {
+            assert_eq!(zone_of(&branch, ogre), Some(ZoneType::Stack));
+        }
+        assert!(branch
+            .game()
+            .state
+            .events
+            .iter()
+            .any(|event| matches!(event,
+            GameEvent::DamageDealt {source: Some(source), amount: 5, ..} if *source == emblem)));
+    }
+}
+
+#[test]
+fn chandras_red_mana_uses_the_stack_and_her_damage_targets_a_creature() {
+    use crate::support::{
+        game::{enter_battlefield, force_new_card_in_hand},
+        inspect::{card_of, counters_of, zone_of},
+        play::{activate, cast_card, cast_owned, choose, choose_mode, offers_ability},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            mana::Mana,
+            permanent::CounterKind,
+            player::ManaPayment,
+            stack_object::StackObject,
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&[
+        "Chandra, Torch of Defiance",
+        "Gray Ogre",
+        "Opt",
+        "Sublime Epiphany",
+    ]);
+    let chandra = enter_battlefield(&mut s, "Chandra, Torch of Defiance");
+
+    for (active, step) in [(0, StepKind::Upkeep), (1, StepKind::Main)] {
+        let mut branch = s.clone();
+        branch.advance_to_active_step(active, step);
+        if active == 1 {
+            branch.pass_priority();
+        }
+        assert_eq!(branch.action_space().player, Some(PlayerId(0)));
+        assert!(!offers_ability(&mut branch, chandra, 1));
+    }
+    let mut responding = s.clone();
+    cast_owned(&mut responding, "Opt");
+    assert!(!offers_ability(&mut responding, chandra, 1));
+
+    s.set_player_mana_pool(0, "");
+    assert!(offers_ability(&mut s, chandra, 1));
+    activate(&mut s, chandra, 1);
+    let [ability @ StackObject::ActivatedAbility(_)] = s.game().state.stack_objects.as_slice()
+    else {
+        panic!("loyalty mana uses the stack")
+    };
+    let target = ability.as_target();
+    assert_eq!(s.game().state.players[0].mana_pool.mana(), &Mana::default());
+
+    let mut countered = s.clone();
+    countered.pass_priority();
+    let counter = force_new_card_in_hand(&mut countered, 1, "Sublime Epiphany");
+    countered.game_mut().mana_payment[1] = ManaPayment::Auto;
+    countered.set_player_mana_pool(1, "4UU");
+    cast_card(&mut countered, counter);
+    choose_mode(&mut countered, 1);
+    if countered.action_space().kind == ActionSpaceKind::Modal {
+        choose(&mut countered, |a| matches!(a, Action::Decline { .. }));
+    }
+    assert!(countered.choose_target(target));
+    settle(&mut countered);
+    assert_eq!(countered.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(counters_of(&countered, chandra, CounterKind::Loyalty), 5);
+    assert!(!offers_ability(&mut countered, chandra, 1));
+    assert!(!offers_ability(&mut countered, chandra, 0));
+
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("RR")
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let ogre = enter_battlefield(&mut s, "Gray Ogre");
+    let object = card_of(&s, ogre);
+    activate(&mut s, chandra, 2);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
 }
 
 /// Chandra's +1 may cast the exiled card's Adventure during resolution; the

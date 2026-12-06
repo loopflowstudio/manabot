@@ -25,7 +25,7 @@ use crate::{
     flow::{
         decision::{
             pile_members, Decision, DecisionBranch, EffectFrame, FrameCompletion, ResolutionRef,
-            RetainedDeparture, SelectionDomain, SpendCompletion,
+            RetainedDeparture, SpendCompletion,
         },
         event::GameEvent,
         game::{ActivationSource, CastChoices, DivisionParent, Game, PendingChoice},
@@ -136,6 +136,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "cards drawn this way",
     "chosen resolution value",
     "chosen to proliferate",
+    "counters removed this way",
     "entering Aura",
     "legal attachment",
     "player counter placement",
@@ -337,7 +338,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "source transforms",
     "spell",
     "target",
-    "target shares",
     "target clauses",
     "target divisions",
     "target eligibility",
@@ -346,6 +346,8 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "triggering player",
     "turn action",
     "zone move",
+    "resume payment after its costs",
+    "delve",
 ];
 
 /// The text products of a walk: every fact in `name: value` form for the LLM
@@ -610,7 +612,7 @@ impl<'a> Projection<'a> {
         self.field("X", &spell.x);
         self.field("last known kicker", &spell.kicked);
         self.spell_modes(&spell.chosen_modes);
-        self.division(&spell.targets, &spell.target_shares);
+        self.division(&spell.targets, &spell.target_divisions);
         self.field("target clauses", &spell.target_req_indices);
         for target in &spell.targets {
             self.target("target", *target);
@@ -823,8 +825,11 @@ impl<'a> Projection<'a> {
             FrameCompletion::DiscardDuringResolution(_) => {
                 self.field("return", &"resume discard payment")
             }
-            FrameCompletion::DiscardPayment(payment) => {
-                self.field("return", &"resume discard payment");
+            FrameCompletion::CostStep { payment, delve } => {
+                self.field("return", &"resume payment after its costs");
+                if let Some(object) = delve {
+                    self.object_id("delve", *object);
+                }
                 self.announced_receipt(payment);
                 self.payment(payment);
             }
@@ -858,7 +863,7 @@ impl<'a> Projection<'a> {
                 for target in &ability.targets {
                     self.target("target", *target);
                 }
-                if let Some(grant) = ability.granted_by {
+                if let Some(grant) = ability.acquired.and_then(|grant| grant.attachment) {
                     self.object("grantor", grant.grantor);
                     self.field("grant index", &grant.index);
                 }
@@ -877,13 +882,13 @@ impl<'a> Projection<'a> {
         }
     }
 
-    fn division(&mut self, targets: &[Target], shares: &[u8]) {
-        if shares.is_empty() {
+    fn division(&mut self, targets: &[Target], divisions: &[i32]) {
+        if !divisions.iter().any(|&amount| amount > 0) {
             return;
         }
-        self.field("target shares", &shares);
+        self.field("target divisions", &divisions);
         let visible = self.visible;
-        self.summary(|| division_description(visible, targets, shares));
+        self.summary(|| division_description(visible, targets, divisions));
     }
 
     fn payment(&mut self, payment: &Payment) {
@@ -895,7 +900,6 @@ impl<'a> Projection<'a> {
                 targets,
                 target_req_indices,
                 target_divisions,
-                target_shares,
             }) => {
                 self.object_id("paid spell", *object);
                 // Storage keys identify the chosen permission only within the game.
@@ -918,11 +922,8 @@ impl<'a> Projection<'a> {
                     self.field("quota type", &kind);
                 }
                 self.spell_modes(chosen_modes);
-                self.division(targets, target_shares);
                 self.field("target clauses", target_req_indices);
-                if !target_divisions.is_empty() {
-                    self.field("target divisions", target_divisions);
-                }
+                self.division(targets, target_divisions);
                 for target in targets {
                     self.target("target", *target);
                 }
@@ -945,9 +946,7 @@ impl<'a> Projection<'a> {
                 }
                 self.field("ability", ability_index);
                 self.field("X", x);
-                if !target_divisions.is_empty() {
-                    self.field("target divisions", target_divisions);
-                }
+                self.division(targets, target_divisions);
                 for target in targets {
                     self.target("target", *target);
                 }
@@ -1628,6 +1627,14 @@ pub(crate) fn receipt_matters(
 
 /// Project the outstanding cost and committed payment onto its announcement frame.
 fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) {
+    match &payment.operation {
+        Operation::Spell(spell) => out.division(&spell.targets, &spell.target_divisions),
+        Operation::Activation {
+            targets,
+            target_divisions,
+            ..
+        } => out.division(targets, target_divisions),
+    }
     let required = payment.owed.first();
     match required {
         Some(CostComponent::RemoveCounters { remaining, .. }) => {
@@ -1702,14 +1709,13 @@ impl Game {
                     {
                         out.spell_modes(&targeting.chosen_modes);
                     }
-                    Some(PendingChoice::DivideAmount { parent, .. }) => match parent.as_ref() {
-                        DivisionParent::Spell(targeting) if targeting.chosen_modes.len() > 1 => {
-                            out.spell_modes(&targeting.chosen_modes);
+                    Some(PendingChoice::DivideAmount { parent, .. }) => {
+                        if let DivisionParent::Spell(targeting) = parent.as_ref() {
+                            if targeting.chosen_modes.len() > 1 {
+                                out.spell_modes(&targeting.chosen_modes);
+                            }
                         }
-                        _ => {}
-                    },
-                    Some(PendingChoice::DivideAmongTargets { spell, .. }) => {
-                        out.division(&spell.targets, &spell.target_shares);
+                        out.division(parent.chosen(), parent.divisions());
                     }
                     Some(PendingChoice::Pay { payment, .. }) => {
                         project_pending_payment(&mut out, payment);
@@ -1755,11 +1761,12 @@ impl Game {
 pub(crate) fn division_description(
     visible: &VisibleObjects<'_>,
     targets: &[Target],
-    shares: &[u8],
+    divisions: &[i32],
 ) -> String {
     targets
         .iter()
-        .zip(shares)
+        .zip(divisions)
+        .filter(|(_, amount)| **amount > 0)
         .map(|(target, amount)| {
             let reference = visible.target(*target).reference;
             let name = Projection::label(reference);
@@ -1776,9 +1783,7 @@ pub(crate) fn division_description(
 /// Both text and policy read these same public facts.
 fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
     let game = out.visible.game;
-    if let StackObject::Spell(spell) = object {
-        out.division(&spell.targets, &spell.target_shares);
-    }
+    out.division(object.targets(), object.target_divisions());
     // "The number of soul counters on this artifact" after it was sacrificed
     // to pay the cost: the source's last known information (CR 608.2h).
     if game.stack_object_reads(object, ContextRead::SourceLki) {
@@ -1912,6 +1917,9 @@ fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame, following: &[Re
     if effect.life_lost != 0 {
         out.field("life lost this way", &effect.life_lost);
     }
+    if effect.counters_removed != 0 {
+        out.field("counters removed this way", &effect.counters_removed);
+    }
     let source_definition = effect
         .source()
         .and_then(|object| game.observed_source_definition(object));
@@ -2000,14 +2008,13 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
         }
         Decision::SelectCards {
             pool,
-            from,
             selected,
             min,
             max,
             walk,
             ..
         } => {
-            if matches!(from, Some(SelectionDomain::LibraryTop(_))) {
+            if decision.library_look().is_some() {
                 out.object_ids("inspected", pool);
             }
             if let Some(walk) = walk {
@@ -2193,12 +2200,12 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             out.decision_instructions(decision);
         }
         Decision::ChooseObject {
-            predicate,
+            clause,
             excluded,
             optional,
             ..
         } => {
-            out.field("choice", &(predicate, optional));
+            out.field("choice", &(clause, optional));
             out.decision_instructions(decision);
             for id in excluded {
                 out.target("excluded", Target::Permanent(*id));
@@ -2422,12 +2429,11 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             }
             out.once_each_turn(*spends);
         }
-        // Mana output/cost and caller chains are already explicit relation frames;
-        // a naming scope is published only through v9's name candidates.
-        Decision::ManaUpfront { .. }
-        | Decision::ManaChoice { .. }
-        | Decision::Learn { .. }
-        | Decision::NameCard { .. } => {}
+        Decision::ManaUpfront { activation, .. } => {
+            out.receipt(&activation.chosen, None, || false);
+        }
+        // Output and caller chains already have relation frames. Naming has name candidates.
+        Decision::ManaChoice { .. } | Decision::Learn { .. } | Decision::NameCard { .. } => {}
     }
 }
 
@@ -2568,6 +2574,7 @@ mod tests {
                     effects: Vec::new(),
                     copiable_ability: None,
                     program: false,
+                    cant_be_copied: false,
                     source_transforms: 0,
                     inherited_from: None,
                     id: PublicId(0),
@@ -2581,7 +2588,6 @@ mod tests {
                     attached: None,
                     x: 0,
                     loyalty_change: None,
-                    granted_by: None,
                     acquired: None,
                     paid: PaymentReceipt::default(),
                 },
@@ -3061,6 +3067,7 @@ mod tests {
         game.pending_choice = Some(PendingChoice::Pay {
             player: viewer,
             payment: Box::new(Payment {
+                stage: Default::default(),
                 operation: Operation::Spell(AnnouncedSpell {
                     object: spell,
                     cast: CastChoices::default(),
@@ -3068,7 +3075,6 @@ mod tests {
                     targets: Vec::new(),
                     target_req_indices: Vec::new(),
                     target_divisions: Vec::new(),
-                    target_shares: Vec::new(),
                 }),
                 owed: vec![CostComponent::Mana {
                     cost: ManaCost::parse("{1}"),
@@ -3233,7 +3239,9 @@ mod tests {
                     out,
                     &Decision::ChooseObject {
                         player,
-                        predicate: predicate.clone(),
+                        clause: crate::state::ability::ObjectClause::permanent_you_control(
+                            predicate.clone(),
+                        ),
                         excluded: Vec::new(),
                         optional: false,
                         effect: Box::new(effect),

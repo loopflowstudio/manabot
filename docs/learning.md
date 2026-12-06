@@ -353,10 +353,13 @@ keeps rows whose |advantage| is at or above both the batch's 0.75 quantile and
 
 Selection uses magnitude, so strongly bad decisions stay alongside strongly good
 ones. By default, a dropped row leaves both the policy and value losses;
-`filter_scope="actor"` keeps every row for the value loss. Advantages are not
-renormalized after filtering. If nothing survives, the iteration still counts
-but takes no optimizer step. Mixed snapshot batches apply the filter separately
-to eligible fresh and snapshot rows. [Snapshot learning rules](training-loop.md#rloo-baselines-stratified-filtering-and-plr)
+`filter_scope="actor"` keeps every row for the value loss, and
+`snapshot_critic_scope="all"` keeps every positive-weight snapshot row for the
+value loss while keeping fresh filtering under `filter_scope="actor_critic"`.
+Advantages are not renormalized after filtering. If nothing survives, the
+iteration still counts but takes no optimizer step. Mixed snapshot batches apply
+the filter separately to eligible fresh and snapshot rows.
+[Snapshot learning rules](training-loop.md#rloo-baselines-stratified-filtering-and-plr)
 
 These are the last five decisions of a real lost game, from a batch that kept
 81 of 324 rows on an untrained network. `uv run python scripts/inspect_batch.py`
@@ -769,6 +772,9 @@ advantages are not renormalized after filtering. Truncation fails rather than
 becoming a draw; opponent actions are traversed, not trained on.
 
 Optional controls: `filter_scope="actor"` keeps all critic rows;
+`snapshot_critic_scope="all"` keeps all positive-weight snapshot rows for the
+critic under `filter_scope="actor_critic"`, and `snapshot_value_lambda` sets a
+separate value-target lambda for snapshot trajectories;
 `policy_lambda_clock`/`value_lambda_clock` select a credit-assignment clock
 (`"decision"`, `"own-turn"`, `"phase-segment"`, `"game-turn"`, `"non-pass"`);
 `selection_lambda_clock` + `selection_lambda` decouple filter ranking from the
@@ -832,8 +838,9 @@ each piece they are made of as a public function.
 | Loss terms | `clipped_surrogate`, `reverse_kl`, `forward_kl`, `policy_logs_and_partition`, `squared_value_loss`, `categorical_value_loss` in [`backends/torch/rl.py`](../manabot/backends/torch/rl.py) |
 | Gradient step, EMA | `gradient_step`, `update_ema` in [`backends/torch/learner.py`](../manabot/backends/torch/learner.py) |
 | Update rule | `update_damped_iteration` in [`training/updates/damped_policy.py`](../manabot/training/updates/damped_policy.py); the PPO control `update_iteration` in [`training/updates/ppo.py`](../manabot/training/updates/ppo.py) |
-| Filter, cast-timing telemetry and per-source diagnostics | [`select_sources`](../manabot/training/updates/selection.py), [`cast_timing`](../manabot/policy/cast_timing.py) |
+| Filter, cast-timing telemetry and per-source diagnostics | [`select_sources`](../manabot/training/updates/selection.py), [`fresh_critic_brier`](../manabot/training/updates/selection.py), [`cast_timing`](../manabot/policy/cast_timing.py) |
 | Offline clock and filter probe | [`scripts/credit_assignment_probe.py`](../scripts/credit_assignment_probe.py), [`eval/credit_assignment_probe.py`](../manabot/eval/credit_assignment_probe.py) |
+| Offline real-game value lens | [`scripts/run_value_lens.py`](../scripts/run_value_lens.py), [`eval/value_lens.py`](../manabot/eval/value_lens.py) |
 | Magnet | `reference_distribution` in [`policy/prepare.py`](../manabot/policy/prepare.py) |
 | Defaults | `DampedPolicyLearning` in [`training/learning.py`](../manabot/training/learning.py), `SelfPlay` in [`training/loops/self_play.py`](../manabot/training/loops/self_play.py) |
 | Behavior pinned by tests | [`tests/training/test_credit_assignment.py`](../tests/training/test_credit_assignment.py) |

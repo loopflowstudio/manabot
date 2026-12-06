@@ -730,7 +730,10 @@ fn public_facts_cast_board_has_spell_and_target_before_resolution() {
 
 #[test]
 fn public_facts_modal_cast_commits_after_both_targets() {
-    use crate::{agent::effect_execution::chosen_spell_modes, state::player::ManaPayment};
+    use crate::{
+        agent::{continuation::kind, effect_execution::chosen_spell_modes},
+        state::{player::ManaPayment, stack_object::StackObject},
+    };
 
     let mut game = ready_game_with(
         false,
@@ -762,7 +765,15 @@ fn public_facts_modal_cast_commits_after_both_targets() {
         );
     }
     let frames = game.continuation_frames(player);
-    assert_eq!(chosen_spell_modes(&frames[0]).collect::<Vec<_>>(), [0, 1]);
+    let announcement = frames
+        .iter()
+        .find(|frame| frame.kind == kind::ANNOUNCEMENT)
+        .unwrap();
+    assert_eq!(chosen_spell_modes(announcement).collect::<Vec<_>>(), [0, 1]);
+    assert!(
+        matches!(game.state.stack_objects.last(), Some(StackObject::Spell(spell))
+        if spell.chosen_modes == [0, 1] && spell.targets.is_empty())
+    );
     assert_eq!(fact_log(&game).cursor(), 0);
 
     for chosen in [opposing, friendly] {
@@ -1066,6 +1077,15 @@ fn public_facts_payment_and_target_roles_match_public_spend() {
             .unwrap()
     };
     let source = offered_tap(&automatic, paid);
+    let finish = |game: &mut Game| {
+        assert_eq!(
+            fact_log(game).cursor(),
+            0,
+            "production has not cast the spell"
+        );
+        assert_eq!(game.pooled_mana(player).total(), 1);
+        choose(game, |action| matches!(action, Action::PayCost { .. }));
+    };
 
     let mut manual = root.rollback_snapshot();
     announce_bolt(&mut manual, opponent);
@@ -1075,6 +1095,7 @@ fn public_facts_payment_and_target_roles_match_public_spend() {
         &mut manual,
         |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == source),
     );
+    finish(&mut manual);
     assert_eq!(
         packed_groups(&manual, opponent),
         packed_groups(&automatic, opponent)
@@ -1085,6 +1106,7 @@ fn public_facts_payment_and_target_roles_match_public_spend() {
         &mut different,
         |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent != source),
     );
+    finish(&mut different);
     assert_ne!(
         packed_groups(&manual, opponent).roles,
         packed_groups(&different, opponent).roles
@@ -1096,6 +1118,7 @@ fn public_facts_payment_and_target_roles_match_public_spend() {
         &mut different_target,
         |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == source),
     );
+    finish(&mut different_target);
     assert_ne!(
         packed_groups(&manual, opponent).roles,
         packed_groups(&different_target, opponent).roles

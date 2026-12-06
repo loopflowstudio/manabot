@@ -117,15 +117,21 @@ fn biogenic_upgrade_announces_shares_and_loses_only_an_illegal_targets_share() {
         if shares.len() < 3 {
             assert!(s.take_action_by_type(ActionType::DeclineChoice));
         }
-        for (i, share) in shares.iter().enumerate() {
+        if shares.len() == 2 {
             let labels = mode_labels(&s);
-            assert!(labels
-                .iter()
-                .any(|label| label.contains(&format!("Assign {share} to "))
-                    && label.contains(&format!("target {}", i + 1))));
-            assert!(labels.len() <= 2);
-            choose_mode(&mut s, usize::from(*share));
+            assert_eq!(labels.len(), 2);
+            for share in [1, 2] {
+                assert!(labels.iter().any(
+                    |label| label.contains(&format!("Assign {share} to Gray Ogre (target 1,"))
+                ));
+            }
+            choose_mode(&mut s, shares[0] as usize);
         }
+        assert_eq!(
+            s.action_space().kind,
+            ActionSpaceKind::Priority,
+            "forced amounts need no offer"
+        );
         for viewer in [0, 1] {
             let observation = managym::agent::observation::Observation::for_player(
                 s.game(),
@@ -137,17 +143,14 @@ fn biogenic_upgrade_announces_shares_and_loses_only_an_illegal_targets_share() {
                 assert!(label.contains(&format!("{share} assigned to {name}")));
             }
         }
-        assert_eq!(top_spell(&s).target_shares, shares);
+        assert_eq!(top_spell(&s).target_divisions, shares);
         if remove {
             let gone = card_of(&s, creatures[0]);
             move_card(&mut s, gone, ZoneType::Hand);
         }
         settle(&mut s);
         for (i, share) in shares.iter().enumerate().skip(usize::from(remove)) {
-            assert_eq!(
-                counters(&s, creatures[i]),
-                2 * (i32::from(*share) + i as i32 + 1)
-            );
+            assert_eq!(counters(&s, creatures[i]), 2 * (*share + i as i32 + 1));
         }
     }
 }
@@ -180,11 +183,10 @@ fn biogenic_upgrade_copy_keeps_the_division_when_retargeted() {
     }
     assert!(s.take_action_by_type(ActionType::DeclineChoice));
     choose_mode(&mut s, 2);
-    choose_mode(&mut s, 1);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(c)));
     assert!(s.take_action_by_type(ActionType::DeclineChoice));
-    assert_eq!(top_spell(&s).target_shares, [2, 1]);
+    assert_eq!(top_spell(&s).target_divisions, [2, 1]);
     settle(&mut s);
     assert_eq!([a, b, c].map(|id| counters(&s, id)), [4, 6, 4]);
 }
@@ -225,7 +227,6 @@ fn retarget_projects_earlier_chosen_targets_before_final_commit() {
     }
     assert!(s.take_action_by_type(ActionType::DeclineChoice));
     choose_mode(&mut s, 2);
-    choose_mode(&mut s, 1);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
 
     let mut fork_c = s.clone();

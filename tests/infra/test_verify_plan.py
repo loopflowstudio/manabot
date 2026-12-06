@@ -17,6 +17,11 @@ from scripts import bench_card_rebuild, card_tests, verify_plan
 
 ROOT = Path(__file__).resolve().parents[2]
 SELECTOR = ".github/ci/select-tests.sh"
+VERIFIER_SCRIPTS = (
+    "scripts/verify_plan.py",
+    "scripts/build_managym_extension.py",
+    "scripts/card_tests.py",
+)
 ALL_GATE_JOBS = (
     "rust",
     "python_unit",
@@ -460,7 +465,7 @@ def test_rust_workflow_runs_filtered_replay_and_publishes_fresh_junit(
         f'[profile.ci.junit]\npath = "{report_name}"\n',
     )
     gate = workflow_command("Rust tests")
-    for script in ("scripts/verify_plan.py", "scripts/card_tests.py"):
+    for script in VERIFIER_SCRIPTS:
         write_source(root, script, (ROOT / script).read_text())
 
     output = root / "github-output"
@@ -537,9 +542,8 @@ def test_benchmark_check_runs_selected_targets_and_requires_named_passes(
         script,
         verifier.replace("(FOOTPRINT_TEST,)", f"(FOOTPRINT_TEST, {second_required!r})"),
     )
-    write_source(
-        checkout, "scripts/card_tests.py", (ROOT / "scripts/card_tests.py").read_text()
-    )
+    for helper in VERIFIER_SCRIPTS[1:]:
+        write_source(checkout, helper, (ROOT / helper).read_text())
     verify_plan.git(checkout, "add", ".")
     commit(checkout)
     base = verify_plan.resolve_revision(checkout, "HEAD")
@@ -1726,6 +1730,41 @@ def test_card_printings_data_selects_catalog_without_a_python_build(
         ),
     )
     assert plan.extension_command() is None
+
+
+def test_oracle_identity_and_classification_select_the_offline_guard(
+    card_checkout: Path,
+) -> None:
+    paths = (
+        "managym/cards/src/oracle_ids.tsv",
+        "managym/tests/fixtures/oracle_rulings.jsonl",
+        "managym/tests/fixtures/oracle_rulings_none.txt",
+    )
+    plan = verify_plan.build_plan(card_checkout, paths)
+    (check,) = plan.rust
+    assert check.command().argv[-1] == (
+        "test(=rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid)"
+    )
+    assert plan.gate_jobs == dict.fromkeys(paths, ("rust",))
+    assert plan.cargo_metadata is None
+    assert plan.extension_command() is None
+
+
+@pytest.mark.parametrize(
+    ("path", "academy_tests"),
+    [
+        ("managym/cards/tests/cards/check_scryfall.py", ()),
+        ("managym/academy/card_faces.py", ("tests/academy/test_card_faces.py",)),
+    ],
+)
+def test_printed_face_checks_select_focused_python_tests(
+    path: str, academy_tests: tuple[str, ...]
+) -> None:
+    plan = verify_plan.build_plan(ROOT, (path,))
+    assert plan.python == (*academy_tests, "tests/infra/test_check_scryfall.py")
+    assert not plan.rust
+    assert plan.cargo_metadata is None
+    assert plan.extension_command() is not None
 
 
 @pytest.mark.parametrize("rust_passes", (False, True))

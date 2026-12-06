@@ -43,6 +43,12 @@ impl CastPermissionData {
                 && game.is_face_down_in_exile(grant.object),
             play_lands: grant.terms.play_lands,
             pay_life: grant.terms.cost == PlayCost::PayLifeManaValue,
+            put_lore_counter_on_source: grant.terms.condition
+                == Some(crate::state::ability::Condition::PutLoreCounterOnSourceThisTurn)
+                && grant
+                    .source
+                    .is_some_and(|source| game.state.turn.put_lore_counter_on(caster, source)),
+            until_your_next_end_step: grant.until == PlayDuration::UntilYourNextEndStep,
             condition: grant.terms.condition.as_ref().map(|condition| {
                 crate::agent::ability_description::condition_text("permanent", condition)
             }),
@@ -90,34 +96,63 @@ pub(crate) struct PlayGrantExtension<'a> {
     pub(crate) play_lands: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) pay_life: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) put_lore_counter_on_source: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) until_your_next_end_step: bool,
 }
 
 impl<'a> PlayGrantTerms<'a> {
     pub(crate) fn of(grant: &'a CastPermissionData, viewer: i32) -> Self {
+        let CastPermissionData {
+            player_id,
+            cost,
+            this_turn,
+            through_next_turn,
+            own_turn_only,
+            after_turn,
+            follows_source_controller,
+            flashback,
+            source_permanent_id,
+            flash,
+            any_mana,
+            waterbend,
+            foretold,
+            on_adventure,
+            prepared,
+            face_down,
+            play_lands,
+            pay_life,
+            put_lore_counter_on_source,
+            until_your_next_end_step,
+            condition,
+        } = grant;
         let extension = PlayGrantExtension {
-            prepared: grant.prepared,
-            face_down: grant.face_down,
-            condition: grant.condition.as_deref(),
-            play_lands: grant.play_lands,
-            pay_life: grant.pay_life,
+            prepared: *prepared,
+            face_down: *face_down,
+            condition: condition.as_deref(),
+            play_lands: *play_lands,
+            pay_life: *pay_life,
+            put_lore_counter_on_source: *put_lore_counter_on_source,
+            until_your_next_end_step: *until_your_next_end_step,
         };
         Self {
             terms: (
-                grant.player_id == viewer,
-                &grant.cost,
-                grant.this_turn,
-                grant.through_next_turn,
-                grant.own_turn_only,
-                grant.after_turn,
-                grant.source_permanent_id.is_some(),
-                grant.flash,
-                grant.any_mana,
-                grant.waterbend,
-                grant.foretold,
+                *player_id == viewer,
+                cost,
+                *this_turn,
+                *through_next_turn,
+                *own_turn_only,
+                *after_turn,
+                source_permanent_id.is_some(),
+                *flash,
+                *any_mana,
+                *waterbend,
+                *foretold,
             ),
-            on_adventure: grant.on_adventure,
-            follows_source_controller: grant.follows_source_controller,
-            flashback: grant.flashback,
+            on_adventure: *on_adventure,
+            follows_source_controller: *follows_source_controller,
+            flashback: *flashback,
             extension: (extension != PlayGrantExtension::default()).then_some(extension),
         }
     }

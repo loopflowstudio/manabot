@@ -2,9 +2,9 @@
 use managym_state::ability::{Aggregate, ObjectProperty, PlayerQuantity};
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, Except, ObjectSelector, PaymentCost, Per,
-        PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnCount, TurnStep,
+        Ability, Actor, Condition, Effect, EffectValue, Except, ObjectClause, ObjectSelector,
+        PaymentCost, Per, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
@@ -131,7 +131,7 @@ fn beastmaster_ascension() -> CardDefinition {
                 .into(),
             }],
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate::creature()),
+                StaticScope::you_control(CardPredicate::creature()),
                 Some(Condition::at_least(
                     ObjectSelector::This
                         .property(ObjectProperty::Counters(CounterKind::Quest), Aggregate::Sum),
@@ -208,8 +208,8 @@ fn valakut_the_molten_pinnacle() -> CardDefinition {
     let text_box = "This land enters tapped.\nWhenever a Mountain you control enters, if you control at least five other Mountains, you may have this land deal 3 damage to any target.\n{T}: Add {R}.";
     let mountain = CardPredicate::subtype("Mountain");
     let other_mountains = ObjectSelector::Each {
-        of: Scope::controlled_by(Actor::You),
-        predicate: mountain.clone(),
+        clause: ObjectClause::permanent_you_control(mountain.clone()),
+        controller: None,
         except: Some(Except::Triggering),
         max_mana_value: None,
         exact_mana_value: None,
@@ -392,8 +392,7 @@ fn day_of_judgment() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{W}{W}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::destroy(ObjectSelector::each(
-                Scope::BATTLEFIELD,
-                CardPredicate::creature(),
+                ObjectClause::creature(),
             ))],
             text_box: "Destroy all creatures.".into(),
             ..Default::default()

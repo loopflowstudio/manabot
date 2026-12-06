@@ -9,6 +9,7 @@ use crate::{
             Aggregate, ArithmeticOp, EffectValue, ObjectProperty, ObjectSelector, PlayerQuantity,
             PlayerSelector, TurnCount,
         },
+        mana::Color,
         permanent::CounterKind,
         predicate::CardPredicate,
         subtype::SubtypeCategory,
@@ -47,7 +48,7 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 20] {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 21] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
@@ -57,12 +58,12 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
             "the number of card types it shares with cards exiled with this";
         Fixed(..) => Fixed(7), "7";
         X => X, "the announced value of X";
-        TargetShare => TargetShare, "the share assigned to that target";
         TargetDivision => TargetDivision, "the divided amount";
         ExcessDamage => ExcessDamage, "the excess damage dealt this way";
         TriggeringAmount => TriggeringAmount, "the amount of the triggering event (damage dealt or life lost)";
         LifeLostThisWay => LifeLostThisWay, "the life lost this way";
         CardsDrawnThisWay => CardsDrawnThisWay, "the number of cards drawn this way";
+        CountersRemovedThisWay => CountersRemovedThisWay, "the number of counters removed this way";
         ManaSpentToCast { .. } => ManaSpentToCast { color: None }, "the amount of mana spent to cast it";
         StationAmount => StationAmount, "the tapped creature’s contribution to station";
         TurnHistory { .. } => EffectValue::this_turn_count(PlayerSelector::EachPlayer, TurnCount::CreaturesDied),
@@ -78,6 +79,11 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
             "the number of cards in your hand";
         GraveyardsAtLeast { .. } => GraveyardsAtLeast { cards: 7 },
             "the number of graveyards with 7 or more cards in them";
+        Devotion { .. } => Devotion {
+                who: PlayerSelector::You,
+                colors: [Color::Red].into_iter().collect(),
+            },
+            "your devotion to red";
     })
 }
 

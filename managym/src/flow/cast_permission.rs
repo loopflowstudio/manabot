@@ -396,7 +396,7 @@ impl Game {
         });
         self.let_look_at_face_down(exiled, owner, None);
         self.complete_announcement(Announcement::Foretell);
-        self.restart_priority_round();
+        self.state.priority_mut().on_non_pass_action();
     }
 
     /// Whether `object` is a foretold card: cast for its foretell cost, and
@@ -545,6 +545,23 @@ impl Game {
             });
     }
 
+    /// "Until your next end step" grants end as the permitted player's end
+    /// step begins (CR 513.1), before its triggers. A grant made during that
+    /// step was not yet present, so it lasts until the player's next one,
+    /// including an additional end step. Checked before writing, since a
+    /// write advances every state revision.
+    pub(crate) fn expire_end_step_cast_grants(&mut self, active: PlayerId) {
+        let expires = |grant: &PlayGrant| {
+            grant.until == PlayDuration::UntilYourNextEndStep && grant.player == active
+        };
+        if self.state.cast_permissions.grants.iter().any(expires) {
+            self.state
+                .cast_permissions
+                .grants
+                .retain(|grant| !expires(grant));
+        }
+    }
+
     /// "Until your next turn, your opponents can't cast spells from anywhere
     /// other than their hands."
     pub(crate) fn restrict_opponent_to_hand(&mut self, controller: PlayerId) {
@@ -562,15 +579,20 @@ impl Game {
             .retain(|restriction| restriction.until_turn_of != active);
     }
 
-    /// The grants naming this exact card in its current zone appearance (CR 400.7).
-    fn grants_naming(&self, object_id: ObjectId) -> impl Iterator<Item = &PlayGrant> {
+    /// Grants issued to an exact appearance, including the one a spell left
+    /// when it moved to the stack during announcement (CR 601.2a).
+    pub(super) fn issued_grants(&self, object: ObjectId) -> impl Iterator<Item = &PlayGrant> {
         self.state
             .cast_permissions
             .grants
             .iter()
-            .filter(move |grant| {
-                grant.object == object_id && self.state.zones.zone_of(object_id).is_some()
-            })
+            .filter(move |grant| grant.object == object)
+    }
+
+    /// The grants naming this exact card in its current zone appearance (CR 400.7).
+    fn grants_naming(&self, object: ObjectId) -> impl Iterator<Item = &PlayGrant> {
+        self.issued_grants(object)
+            .filter(move |_| self.state.zones.zone_of(object).is_some())
     }
 
     pub(crate) fn grant_by_key(&self, object: ObjectId, key: usize) -> Option<&PlayGrant> {
@@ -596,6 +618,7 @@ impl Game {
         match grant.until {
             PlayDuration::ThisTurn
             | PlayDuration::ThroughYourNextTurn
+            | PlayDuration::UntilYourNextEndStep
             | PlayDuration::WhileInZone => Some(grant.player),
             PlayDuration::WhileControllingSource
             | PlayDuration::WhileSourceOnBattlefield
@@ -645,6 +668,21 @@ impl Game {
         land
     }
 
+    pub(super) fn cast_play_permission(
+        &self,
+        object: ObjectId,
+        cast: super::game::CastChoices,
+    ) -> Option<PlayPermission<'_>> {
+        let route = cast.route?;
+        if let (Some(origin), PlayRoute::Grant(key)) = (cast.origin, route) {
+            return self
+                .issued_grants(origin.object)
+                .find(|grant| grant.key == key)
+                .map(PlayGrant::permission);
+        }
+        self.resolve_play_permission(object, route)
+    }
+
     pub(super) fn resolve_play_permission(
         &self,
         object: ObjectId,
@@ -656,7 +694,11 @@ impl Game {
                 return self.grant_by_key(object, key).map(PlayGrant::permission)
             }
             PlayRoute::SelfCard(slot) => {
+                // Disturb selects the back face for the spell, but the
+                // permission still comes from the original front.
                 let (play, keyword) = self.state[object]
+                    .retained_base()
+                    .1
                     .statics
                     .get(usize::from(slot))?
                     .play_permission()?;
@@ -840,7 +882,7 @@ mod tests {
                                 ..
                             },
                             None,
-                            PlayLimit::OncePerPermanentTypeEachTurn,
+                            PlayLimit::OncePerPermanentTypeEachTurn | PlayLimit::Unlimited,
                         ) => 7,
                         (PlayScope::ExiledWithCounter { .. }, None, PlayLimit::Unlimited) => 8,
                         (PlayScope::ThisCard(ZoneType::Graveyard), None, PlayLimit::Unlimited) => 9,

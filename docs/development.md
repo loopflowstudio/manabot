@@ -39,7 +39,7 @@ replace the `.so` atomically. [Extension rebuild instructions](../managym/AGENTS
   `--no-frontend`, `--demo learn`.
 - `uv run etude train manabot/recipes/local.py` runs a training smoke.
 
-Use the locked Etude client (`etude-sdk>=0.5.1`, pinned to `0.5.1` in
+Use the locked Etude client (`etude-sdk~=0.5.1`, pinned to `0.5.1` in
 `uv.lock` and `play-runtime`) for synchronous evaluation alongside
 `torch>=2.15.0`.
 
@@ -422,9 +422,12 @@ built SPA/ASGI instance
 ([Academy isolated browser validation](../managym/academy/README.md#isolated-browser-validation)),
 including empty results, visible request errors and retry, replay and resume.
 Replay-projection changes add the relevant history and replay cases; match
-terminal traces by the live game's id (replays omit the deal seed). Treat failures in frozen
-conformance receipts as gate blockers; never regenerate frozen receipts or relax historical
-checkpoint validation to pass.
+terminal traces by the live game's id (replays omit the deal seed). Treat
+unexpected failures in conformance receipts as gate blockers: investigate
+drifted traces before re-recording the three active receipts in place with
+`./scripts/record-conformance` ([conformance fixtures](../conformance/README.md)),
+and never regenerate frozen historical receipts or relax historical checkpoint
+validation to pass.
 
 **Academy drift gates.** `tests/academy/test_academy_drift_gates.py` runs in
 Protocol v1 Conformance, Academy UI and Academy Integration to keep the server,
@@ -475,26 +478,55 @@ engine and a warm launch cannot expose serialized startup.
 ### Card-batch handoff checks
 
 Run these checks on the final card slice. Together they cover registered cards
-against the Scryfall fixture, printings and set tables, native state edits,
-decision and field labels in LLM text, and policy input readings. Add new checks
-here when they enumerate a whole vocabulary.
+against the Scryfall fixture, printings and set tables, card-attached Oracle
+rulings, release-note mechanic rulings, native state edits, decision and field
+labels in LLM text, and policy input readings. Add new checks here when they
+enumerate a whole vocabulary.
+
+Rebuild and atomically install the native extension for the current catalog
+([extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)).
+When cards were added, refresh printing metadata (`reprints.tsv`,
+`boosters.tsv`, and `oracle_ids.tsv`) before running the catalog and rulings
+checks:
+
+```bash
+uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>
+```
 
 Run the Rust commands in `managym/` so Cargo picks up the workspace configuration.
 
 ```bash
 (cd managym && cargo test --test conformance_tests)
 (cd managym && cargo test -p managym-cards --test catalog scryfall::)
+(cd managym && cargo test --test rules_tests oracle_rulings)
+(cd managym && cargo test --test rules_tests mechanic_rulings -- --nocapture)
 (cd managym && cargo test -p managym-engine --lib state_edit)
 ```
 
-Rebuild and atomically install the native extension to check the current
-catalog, then run the Python commands from the repository root.
-[Extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)
+**Mechanic closure.** A mechanic (and so a set) is closed only when every
+ruling in its Wizards release-notes section is `tested` or `out-of-scope` in
+`managym/tests/fixtures/mechanic_rulings.jsonl` (known rules bugs stay `tested`
+with `#[ignore = "<bug task ID>: …"]` and do not block playable cards). For a newly
+closing set, add its `(set, url, count)` row to `SETS` in
+`managym/tests/rules/mechanic_rulings_ledger.rs`. A PR that closes a mechanic
+or set pastes the guard's per-`(set, mechanic)` count table
+(`total / tested / ignored / needs / out-of-scope`) and lists any divergences
+fixed or filed. [Release-note mechanic rulings ledger](../managym/README.md#release-note-mechanic-rulings-ledger)
+
+Then run the Python checks from the repository root:
 
 ```bash
+uv run --no-project python scripts/rulings_census.py --set <set>
 uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
 uv run --extra dev pytest tests/model/test_input_scales.py -q
 ```
+
+Include the census's tested, out-of-scope, blocked (`needs`), and ignored
+bug-witness counts (plus any divergences fixed or filed) in the PR
+description. When a set's census closes, pin its ruling count in `CLOSED_SETS`
+in `managym/tests/rules/oracle_rulings_ledger.rs`. Update that count when the
+scoped live census confirms a ruling change in a closed set.
+[Oracle rulings ledger](../managym/README.md#oracle-rulings-ledger)
 
 When Python edit surfaces also changed, run:
 
@@ -613,8 +645,8 @@ neither skipped nor succeeded.
 | `manabot/env/`, world and flat-search/structured-action modules | Integration, Academy integration, protocol, UI |
 | `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, other `scripts/`, `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
 | `manabot/infra/`, `tests/infra/test_external_consumer.py` | Python unit, integration |
-| `scripts/verify_plan.py`, `scripts/card_tests.py` | Rust, Python unit |
-| `scripts/bench_card_rebuild.py` | Python unit |
+| `scripts/verify_plan.py`, `scripts/card_tests.py`, `scripts/build_managym_extension.py` | Rust, Python unit |
+| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/rulings_census.py` | Python unit |
 | `engine-budget.yml`, `managym/examples/curated/`, `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
 | `AGENTS.md`, `CLAUDE.md`, `*/AGENTS.md`, `*/CLAUDE.md`, `experiments/ledger.tsv`, `manabot/RESEARCH.md` | Python unit |
 | `website/`, `tests/infra/`, rules audit | Python unit |
@@ -773,21 +805,15 @@ After syncing a sibling Task, compare the candidate commit in
 integrated head to the PR and wait for its Engine Budget comparison before
 acting on a regression or moving the reference.
 
-**Current reference: smart automatic payments with manual source choices.**
-Commit `657deddd8f` is adopted from
-[PR #524 CI run 44140856590](https://github.com/loopflowstudio/manabot/actions/runs/44140856590)
-(2026-11-17 UTC, Intel Xeon Platinum 8573C). Smarter automatic source selection changes
-all three search digests and the step digest, with 124,687 decisions instead
-of 127,974 across 512 games. The rebuilt previous reference reproduces every
-committed digest. Every same-runner timing limit passes; the **10% tolerance**
-is unchanged. Changed gameplay means these figures compare different workloads,
-rather than isolating the cost of source selection.
-
-| Metric | Previous reference `d35d1a421d` | Adopted candidate |
-|---|---:|---:|
-| Worst search reply | 4.652 s | 4.757 s (+2.3%) |
-| Total search | 153.379 s | 164.071 s (+7.0%) |
-| Step throughput | 16,316.8/s | 16,214.1/s |
+**Current reference for deferred mana spending.** Commit `8337d4279d`
+keeps produced mana in the pool until the cost is paid and retains priority
+for the player who acted. The paired run against the priority-only reference
+changes all three Search-64 digests and records 115,326 steps instead of
+115,786 across 512 games. Worst reply is 2.038 → 2.040 s, total search time
+80.722 → 85.107 s, and throughput 27,715 → 26,434 steps/s. All three pass
+at the same 10% tolerance. The changed trajectories mean these timings do
+not isolate the cost of the matcher.
+[PR #824 CI run 47643278904](https://github.com/loopflowstudio/manabot/actions/runs/47643278904)
 
 **Previous reference: MTG-382 manual source choices.** Commit `d35d1a421d` is
 adopted from [PR #554 CI run 44134904565](https://github.com/loopflowstudio/manabot/actions/runs/44134904565)
@@ -1137,9 +1163,10 @@ The platform-specific `managym` wheels contain the compiled engine; its sdist
 needs Rust and a C linker (`--only-binary :all:` refuses source builds).
 `manabot` is a pure-Python wheel and gets the engine through its exact dependency.
 The engine's runtime requirements are NumPy and Pydantic. `manabot` retains its
-training requirements, including `torch>=2.15.0` and `etude-sdk>=0.5.1`.
-These minimums allow newer versions to resolve; they do not certify every future
-dependency release. Keep your project's lockfile for reproducibility. If
+training requirements, including `torch>=2.15.0` and `etude-sdk~=0.5.1`.
+The Etude requirement admits 0.5.x updates starting at 0.5.1. Etude 0.6
+removed `RunFiles.run_file`, which training uses for run declarations.
+Keep your project's lockfile for reproducibility. If
 resolution fails, check for an incompatible Python version, an older exact
 Torch/Etude pin in your project, or a missing wheel on the selected backend.
 Do not bypass dependency checks with `--no-deps`.
@@ -1446,12 +1473,14 @@ sources and the Python card compiler are in git history. The earlier archive
 holds older semantic-kernel corpora, superseded authored-match receipts, older
 Learn cohorts, Jeong replays, Elemental w10 evidence and structural-kata inputs.
 
-Retained in source for current consumers: the four w17 corpora in
-[`conformance/`](../conformance/README.md); `conformance/learn_lesson_evidence.py`
+Retained in source: the three active w17 receipts (re-recorded in place via
+`./scripts/record-conformance`) and the frozen `public-commitment-parity-w17-v1/v2`
+receipts in [`conformance/`](../conformance/README.md); `conformance/learn_lesson_evidence.py`
 (its `register`/`run`/`verify` modes record new Learn cohorts); `.lf/config.yaml`,
 `.lf/wave/` (formerly top-level `wave/`) and referenced `.lf/chapters/` planning
 evidence; protocol and model fixtures, the rules
-audit index and the Comprehensive Rules PDF.
+audit index and the Comprehensive Rules PDF. Earlier w17 receipts and
+superseded `-vN` copies live in git history.
 
 Frozen receipts and protocols keep the field names and source paths they were
 recorded with (for example arena-named fields, now owned by `sim/`, `eval/` and

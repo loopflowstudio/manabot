@@ -30,11 +30,14 @@ from manabot.training.rollout.adaptive import AdaptiveDiagnostics
 from manabot.training.updates.health import NumericalHealth
 
 _QUARTILES = (0.0, 0.25, 0.5, 0.75, 1.0)
+_SOURCES = ("fresh", "snapshot")
+_DECILES = 10
 
 
 class SourceDiagnostics(TypedDict):
     eligible: int
     retained: int
+    critic_rows: int
     retention_rate: NotRequired[float]
     threshold: NotRequired[float]
 
@@ -47,13 +50,32 @@ class SourceSelection:
     threshold: float | None
     floor_binds: bool | None
 
-    def diagnostics(self) -> SourceDiagnostics:
-        result = SourceDiagnostics(eligible=self.eligible, retained=self.retained)
+    def diagnostics(self, critic_rows: int) -> SourceDiagnostics:
+        result = SourceDiagnostics(
+            eligible=self.eligible, retained=self.retained, critic_rows=critic_rows
+        )
         if self.eligible:
             result["retention_rate"] = self.retained / self.eligible
         if self.threshold is not None:
             result["threshold"] = self.threshold
         return result
+
+
+def source_diagnostics(
+    summaries: tuple[SourceSelection, ...],
+    sources: np.ndarray | None,
+    critic_rows: np.ndarray,
+) -> dict[str, SourceDiagnostics]:
+    """Add unique critic rows to the actor selection summary of each source."""
+    counts = (
+        (critic_rows.size, 0)
+        if sources is None
+        else np.bincount(sources.ravel()[critic_rows], minlength=len(_SOURCES))
+    )
+    return {
+        s.source: s.diagnostics(int(counts[_SOURCES.index(s.source)]))
+        for s in summaries
+    }
 
 
 def select_sources(
@@ -99,7 +121,7 @@ def select_sources(
             parts.append(kept)
         summaries.append(
             SourceSelection(
-                ("fresh", "snapshot")[source],
+                _SOURCES[source],
                 len(rows),
                 retained,
                 None if cutoff is None else max(cutoff, minimum),
@@ -116,6 +138,52 @@ def select_sources(
                 np.argsort(-np.abs(arrays.to_numpy(flat)[order]), kind="stable")
             ]
     return order, tuple(summaries)
+
+
+def fresh_critic_brier(
+    values: np.ndarray,
+    rewards: np.ndarray,
+    boundaries: TrajectoryBoundaries,
+    sources: np.ndarray | None,
+) -> dict[str, float] | None:
+    """Score collection predictions on fresh same-seat segments with a WDL outcome.
+
+    A trajectory contributes one mean overall and one mean to each bin it visits.
+    Progress goes from the first collected decision to the terminal decision.
+    """
+    totals = np.zeros(_DECILES)
+    counts = np.zeros(_DECILES, dtype=np.intp)
+    overall = 0.0
+    trajectories = 0
+    for column in range(values.shape[1]):
+        start = 0
+        for end in np.flatnonzero(boundaries.last[:, column]):
+            rows = slice(start, end + 1)
+            start = end + 1
+            reward = float(rewards[end, column])
+            if (
+                not boundaries.terminals[end, column]
+                or (sources is not None and sources[end, column] != 0)
+                or reward not in (-1, 0, 1)
+            ):
+                continue
+            predictions = np.clip((values[rows, column] + 1) / 2, 0, 1)
+            errors = np.square(predictions - (reward + 1) / 2)
+            progress = _DECILES * np.arange(errors.size) // max(1, errors.size - 1)
+            deciles = np.minimum(progress, _DECILES - 1)
+            rows_per_decile = np.bincount(deciles, minlength=_DECILES)
+            visited = rows_per_decile > 0
+            errors_per_decile = np.bincount(deciles, weights=errors, minlength=_DECILES)
+            totals[visited] += errors_per_decile[visited] / rows_per_decile[visited]
+            counts += visited
+            overall += float(errors.mean(dtype=np.float64))
+            trajectories += 1
+    if not trajectories:
+        return None
+    return {
+        "overall": overall / trajectories,
+        **{f"decile_{i}": float(totals[i] / counts[i]) for i in np.flatnonzero(counts)},
+    }
 
 
 class SelectionGroup(TypedDict):
@@ -322,6 +390,7 @@ class UpdateDiagnostics(TypedDict, total=False):
     action_types: list[int]
     selected_action_types: list[int]
     source_selection: dict[str, SourceDiagnostics]
+    fresh_critic_brier: dict[str, float]
     selection_groups: list[SelectionGroup]
     cast_timing: dict[CastTimingBucket, CastTimingDiagnostics]
     value_scale: ValueScale

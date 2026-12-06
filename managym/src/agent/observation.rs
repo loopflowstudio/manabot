@@ -20,7 +20,7 @@ use crate::{
         card::{CardDefId, CardType, CardTypes},
         effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
-        mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
+        mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicates},
         permanent::{CounterKind, Permanent},
         stack_object::StackObject,
         zone::ZoneType,
@@ -218,13 +218,10 @@ impl RestrictedManaData {
         if self.except_nonartifact_spells {
             return ManaRestriction::ExceptNonartifactSpells;
         }
-        let spells = self.spells.iter().cloned().map(SpendPredicate::CastSubtype);
-        let sources = self
-            .abilities
-            .iter()
-            .cloned()
-            .map(SpendPredicate::ActivateSubtype);
-        ManaRestriction::only_predicates(spells.chain(sources).collect())
+        ManaRestriction::Only(SpendPredicates::from_subtypes(
+            self.spells.iter().map(String::as_str),
+            self.abilities.iter().map(String::as_str),
+        ))
     }
 
     /// Whether this mana may pay for a spell or an ability source with `subtype`.
@@ -295,6 +292,12 @@ pub struct CastPermissionData {
     /// "Pay life equal to its mana value rather than pay its mana cost."
     #[serde(default)]
     pub pay_life: bool,
+    /// This turn the permitted player put a lore counter on the permanent that granted it.
+    #[serde(default)]
+    pub put_lore_counter_on_source: bool,
+    /// Ends as the permitted player's next end step begins.
+    #[serde(default)]
+    pub until_your_next_end_step: bool,
     /// What must hold for the player to use it ("you control a Wizard").
     #[serde(default)]
     pub condition: Option<String>,
@@ -716,7 +719,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 52] = [
+pub const MODIFICATION_NAMES: [&str; 54] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -769,6 +772,8 @@ pub const MODIFICATION_NAMES: [&str; 52] = [
     "PreventDamageDealtBy",
     "CantCast",
     "Prepared",
+    "EntersWithCounters",
+    "PreventDamageTo",
 ];
 
 impl ContinuousEffectData {
@@ -831,6 +836,7 @@ impl ContinuousEffectData {
             }
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
+            | Modification::PreventDamageTo(_)
             | Modification::SetName(_)
             | Modification::AddTypes(_)
             | Modification::SetTypes { .. }
@@ -850,6 +856,7 @@ impl ContinuousEffectData {
                 match modification {
                     Modification::LoyaltyAtInstantSpeed(_) => "LoyaltyAtInstantSpeed",
                     Modification::CantCast(_) => "CantCast",
+                    Modification::PreventDamageTo(_) => "PreventDamageTo",
                     Modification::SetName(_) => "SetName",
                     Modification::AddTypes(_) => "AddTypes",
                     Modification::SetTypes { .. } => "SetTypes",
@@ -942,6 +949,18 @@ impl ContinuousEffectData {
             }
             Modification::DamageCantBePrevented => "DamageCantBePrevented",
             Modification::PreventDamageDealtBy => "PreventDamageDealtBy",
+            Modification::EntersWithCounters { count, .. } => {
+                data.amount = Some(*count);
+                data.program =
+                    crate::cards::tokens::rules_tokens(modification, default_content_pack())
+                        .expect("registered entry counter modification");
+                data.description = Some(super::ability_description::continuous_description(
+                    &crate::state::ability::ObjectSelector::Triggering,
+                    &modification.map_amount(|n| (*n).into()),
+                    crate::state::effect::EffectDuration::Indefinite,
+                ));
+                "EntersWithCounters"
+            }
         };
         debug_assert!(
             MODIFICATION_NAMES.contains(&name),
@@ -1051,6 +1070,8 @@ pub struct PermanentData {
     pub damaged_permanents: Vec<i32>,
     /// The live Vehicles this exact permanent crewed this turn (CR 702.122a).
     pub crewed_vehicles: Vec<i32>,
+    /// The live permanents this one chose, for its linked abilities (CR 607.2).
+    pub chosen_permanents: Vec<i32>,
     pub ability_resolutions: Vec<(usize, u32)>,
     /// It was dealt damage this turn, whether or not that damage is still
     /// marked.
@@ -1224,9 +1245,6 @@ impl crate::flow::game::PendingChoice {
         use crate::flow::payment::CostComponent;
 
         match self {
-            Self::DivideAmongTargets { spell, .. } => {
-                game.target_object(spell.targets[spell.target_shares.len()])
-            }
             Self::SpellMode { object, .. }
             | Self::AnnounceHybrid { object, .. }
             | Self::AdditionalCost { object, .. }
@@ -1264,7 +1282,7 @@ impl Observation {
     where
         I: IntoIterator<Item = &'a GameEvent>,
     {
-        Self::for_player_with_events(game, game.agent_player(), recent_events, true)
+        Self::build(game, game.agent_player(), recent_events, true)
     }
 
     /// Build a fixed-player, current-state projection.
@@ -1275,12 +1293,20 @@ impl Observation {
     /// player is deciding, the prompt kind remains public but its candidates
     /// and focus are suppressed.
     pub fn for_player(game: &Game, viewer: PlayerId) -> Self {
+        Self::for_player_with_events(game, viewer, &[])
+    }
+
+    pub(crate) fn for_player_with_events(
+        game: &Game,
+        viewer: PlayerId,
+        recent_events: &[GameEvent],
+    ) -> Self {
         assert!(
             viewer.0 < game.state.players.len(),
             "viewer must name a player"
         );
         let expose_actions = game.action_space().and_then(|space| space.player) == Some(viewer);
-        Self::for_player_with_events(game, viewer, std::iter::empty(), expose_actions)
+        Self::build(game, viewer, recent_events, expose_actions)
     }
 
     /// Common knowledge in native seat order. The public group read supplies
@@ -1370,7 +1396,7 @@ impl Observation {
         }
     }
 
-    fn for_player_with_events<'a, I>(
+    fn build<'a, I>(
         game: &Game,
         agent_player: PlayerId,
         recent_events: I,
@@ -1856,7 +1882,10 @@ impl Observation {
         let printed_abilities = AbilityKey::printed(permanent.object, face, 0)
             ..=AbilityKey::printed(permanent.object, face, usize::MAX);
         let pdat = PermanentData {
-            chosen: permanent.chosen.as_deref().cloned(),
+            chosen: match permanent.chosen.as_deref() {
+                Some(crate::state::permanent::EntryChoice::Objects(_)) => None,
+                choice => choice.cloned(),
+            },
             back_face_up: default_content_pack()
                 .transforming_faces(&object)
                 .map(|faces| faces.back_up),
@@ -2031,6 +2060,17 @@ impl Observation {
                     .collect();
                 vehicles.sort_unstable();
                 vehicles
+            },
+            chosen_permanents: {
+                let mut chosen: Vec<_> = game
+                    .chosen_objects(permanent.object)
+                    .iter()
+                    .filter_map(|&object| game.state.permanent_of(object))
+                    .filter_map(|id| game.state.permanents[id].as_ref())
+                    .map(|chosen| chosen.id.0 as i32)
+                    .collect();
+                chosen.sort_unstable();
+                chosen
             },
             ability_resolutions: if game.state.turn.ability_resolutions_this_turn.is_empty() {
                 Vec::new()
@@ -2229,11 +2269,11 @@ impl Observation {
                                 &card.spell_effects_for_modes(&spell.chosen_modes),
                             ));
                         }
-                        if !spell.target_shares.is_empty() {
+                        if spell.target_divisions.iter().any(|&amount| amount > 0) {
                             details.push(super::effect_execution::division_description(
                                 &game.visible_objects(viewer),
                                 &spell.targets,
-                                &spell.target_shares,
+                                &spell.target_divisions,
                             ));
                         }
                         (!details.is_empty())
@@ -2375,10 +2415,10 @@ impl Observation {
         }
     }
 
-    /// Viewer-safe event rows. A source that is or was face down on the
-    /// battlefield is named by its permanent, never by the storage slot of
-    /// the physical card it hides (CR 708.2), and a face-down permanent that
-    /// moves to a hidden zone names no object.
+    /// Viewer-safe event rows. Hidden-to-hidden moves retain the zones and
+    /// controller but omit the card slot for viewers who cannot see it.
+    /// A face-down battlefield source is named by its permanent (CR 708.2)
+    /// and names no object when it moves to a hidden zone.
     pub(crate) fn event_data(game: &Game, event: &GameEvent, viewer: PlayerId) -> Vec<EventData> {
         use crate::flow::event::DamageTarget;
         use EventEntity::{Card, Object, Player};
@@ -2400,17 +2440,16 @@ impl Observation {
                 to,
                 controller,
                 face_down,
+                public_source,
                 ..
             } => {
                 let hidden = *face_down
-                    || (*from == Some(ZoneType::Library)
-                        && *to == ZoneType::Hand
-                        && !game.shares_information(viewer, *controller))
                     || (from.is_none() && *to == ZoneType::Hand)
-                    || (matches!(to, ZoneType::Hand | ZoneType::Library)
-                        && departed
-                            .and_then(|object| game.hidden_card_alias(object))
-                            .is_some());
+                    || (!to.is_public()
+                        && ((!*public_source && !game.shares_information(viewer, *controller))
+                            || departed
+                                .and_then(|object| game.hidden_card_alias(object))
+                                .is_some()));
                 let mut data = Self::build_event_data(
                     EventType::CardMoved,
                     (!hidden).then_some(Card(*object_id)),
@@ -2585,6 +2624,7 @@ impl Observation {
             | GameEvent::LastCounterRemoved { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
+            | GameEvent::CoinFlipped { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::BlocksAssigned(_)
@@ -2800,7 +2840,8 @@ impl Observation {
                     .activated_abilities
                     .get(*ability_index)
                     .filter(|ability| ability.has_grantor_cost())
-                    .and_then(|ability| ability.granted_by)
+                    .and_then(|ability| ability.acquired)
+                    .and_then(|grant| grant.attachment)
                     .and_then(|grant| game.state.permanent_of(grant.grantor))
                 {
                     focus.push(game.state.permanents[grantor].as_ref().unwrap().id);
@@ -3445,11 +3486,6 @@ pub(crate) fn visit_visible_cards(
                     from: Some(SelectionDomain::Zone(source)),
                     ..
                 } => game.selection_zone_objects(source.owner, source.zone),
-                Decision::SelectCards {
-                    pool,
-                    from: Some(SelectionDomain::LibraryTop(_)),
-                    ..
-                } => pool.clone(),
                 decision @ Decision::DiscardFromRevealedHand { .. } => {
                     game.revealed_hand_objects(decision)
                 }
@@ -3495,9 +3531,124 @@ pub(crate) fn visit_visible_cards(
 
 #[cfg(test)]
 mod tests {
-    use super::{KeywordData, KEYWORD_COUNT};
-    use crate::state::card::{Keyword, Keywords};
+    use super::{
+        EventData, EventEntityKind, Game, GameEvent, KeywordData, Observation, PlayerId, ZoneType,
+        KEYWORD_COUNT,
+    };
+    use crate::{
+        flow::{proposed_event::ZoneEntry, turn::PlayerControl},
+        state::{
+            ability::PlayerControlDuration,
+            card::{Keyword, Keywords},
+        },
+        PlayerConfig,
+    };
     use serde_json::json;
+    use std::collections::BTreeMap;
+
+    fn event_game() -> Game {
+        let players = vec![
+            PlayerConfig::new("viewer", BTreeMap::from([("Island".into(), 20)])),
+            PlayerConfig::new("owner", BTreeMap::from([("Mountain".into(), 20)])),
+        ];
+        Game::new(players, 7, true)
+    }
+
+    fn source(row: &EventData) -> (i32, i32, i32) {
+        (row.source_kind, row.source_id, row.source_incarnation)
+    }
+
+    #[test]
+    fn hidden_moves_name_slots_only_for_entitled_viewers() {
+        let (viewer, owner) = (PlayerId(0), PlayerId(1));
+        let mut game = event_game();
+        let object_id = game.state.zones.zone_objects(ZoneType::Hand, owner)[0];
+        let absent = (EventEntityKind::None as i32, -1, -1);
+        let card = (EventEntityKind::Card as i32, object_id.slot() as i32, -1);
+
+        for controlled in [false, true] {
+            if controlled {
+                game.state.turn.player_controls.push(PlayerControl {
+                    player: owner,
+                    controller: viewer,
+                    duration: PlayerControlDuration::NextTurn,
+                    active: true,
+                });
+            }
+            let hidden = if controlled { card } else { absent };
+            for (from, to, face_down, expected) in [
+                (Some(ZoneType::Hand), ZoneType::Library, false, hidden),
+                (Some(ZoneType::Library), ZoneType::Hand, false, hidden),
+                (None, ZoneType::Hand, false, absent),
+                (Some(ZoneType::Hand), ZoneType::Exile, true, absent),
+            ] {
+                let event = GameEvent::CardMoved {
+                    object_id,
+                    departed: None,
+                    from,
+                    to,
+                    controller: owner,
+                    discarded: false,
+                    face_down,
+                    public_source: false,
+                    visible: false,
+                };
+                let rows = Observation::event_data(&game, &event, viewer);
+                let [row] = rows.as_slice() else {
+                    panic!("expected one row for {event:?}");
+                };
+                assert_eq!(source(row), expected, "{event:?}, controlled: {controlled}");
+                assert_eq!(
+                    (row.from_zone, row.to_zone, row.controller_id),
+                    (
+                        from.map_or(-1, |zone| zone as i32),
+                        to as i32,
+                        owner.0 as i32
+                    )
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn exile_departures_keep_move_time_visibility() {
+        let (viewer, owner) = (PlayerId(0), PlayerId(1));
+        let mut game = event_game();
+        let mut object = game.state.zones.zone_objects(ZoneType::Hand, owner)[0];
+        for to in [ZoneType::Hand, ZoneType::Library] {
+            for face_down in [false, true] {
+                let exiled = game.move_object_with_entry(
+                    object,
+                    ZoneType::Exile,
+                    ZoneEntry {
+                        face_down,
+                        ..ZoneEntry::default()
+                    },
+                );
+                game.take_observation_events();
+                object = game.move_object(exiled, to);
+                let events = game.take_observation_events();
+                let [event @ GameEvent::CardMoved { public_source, .. }] = events.as_slice() else {
+                    panic!("expected one committed exile departure, got {events:?}");
+                };
+                assert_eq!(*public_source, !face_down);
+                let card = (EventEntityKind::Card as i32, object.slot() as i32, -1);
+                let expected = if face_down {
+                    (EventEntityKind::None as i32, -1, -1)
+                } else {
+                    card
+                };
+                assert_eq!(
+                    source(&Observation::event_data(&game, event, viewer)[0]),
+                    expected
+                );
+                assert_eq!(
+                    source(&Observation::event_data(&game, event, owner)[0]),
+                    card
+                );
+            }
+        }
+    }
 
     #[test]
     fn keyword_data_writes_every_evergreen_flag_and_held_open_keywords() {

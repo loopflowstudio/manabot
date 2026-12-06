@@ -1,8 +1,8 @@
 //! Ice Age.
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector, Scope,
-        TriggerCondition, TurnStep,
+        Ability, Actor, Effect, EffectValue, ObjectClause, ObjectSelector, PaymentCost,
+        PlayerSelector, TriggerCondition, TurnStep,
     },
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
     mana::ManaCost,
@@ -26,7 +26,7 @@ fn pyroclasm() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::deal_damage(
                 2,
-                ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+                ObjectSelector::each(ObjectClause::creature()),
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -91,14 +91,17 @@ fn mystic_remora() -> CardDefinition {
 
 fn lost_order_of_jarkeld() -> CardDefinition {
     use managym_state::{
-        ability::{ObjectSelector, Scope},
+        ability::{BoundController, ObjectSelector},
         card::{EntryChoiceKind, ReplacementEffect, StaticAbility, StaticContinuous, StaticScope},
         effect::Modification,
     };
 
-    let size = ObjectSelector::each(Scope::ChosenPlayerControls, CardPredicate::creature())
-        .count()
-        .plus(1);
+    let size = ObjectSelector::each_controlled_by(
+        BoundController::ChosenPlayer,
+        CardPredicate::creature(),
+    )
+    .count()
+    .plus(1);
     let text_box = "As this creature enters, choose an opponent.\nLost Order of Jarkeld's power and toughness are each equal to 1 plus the number of creatures the chosen player controls.";
     CardDefinition {
         key: "ice.lost_order_of_jarkeld",

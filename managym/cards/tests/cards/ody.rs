@@ -359,7 +359,7 @@ fn heartbeat_modal_land() -> (crate::support::game::Scenario, PermanentId) {
 }
 
 #[test]
-fn heartbeat_bonuses_commit_the_original_output_with_its_source() {
+fn heartbeat_bonuses_leave_original_and_bonus_mana_in_the_pool_until_spending() {
     let (mut s, citadel) = heartbeat_modal_land();
     s.force_permanent_on_battlefield(0, "Heartbeat of Spring");
     s.set_player_mana_pool(0, "U");
@@ -371,7 +371,9 @@ fn heartbeat_bonuses_commit_the_original_output_with_its_source() {
     choose_mode(&mut s, 0); // Produce {U}{R}.
     choose_mode(&mut s, 1); // First Heartbeat adds {R}.
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UURR"));
-    assert!(s.game().state.stack_objects.is_empty());
+    // Only the announced spell is on the stack (CR 601.2a); it is not cast.
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(s.game().state.turn.casts.this_turn[0].is_empty());
     assert_eq!(mana_modes(&s), [0, 1]);
     choose_mode(&mut s, 0); // Second Heartbeat adds {U}.
 
@@ -382,9 +384,12 @@ fn heartbeat_bonuses_commit_the_original_output_with_its_source() {
         spent.iter().map(|unit| unit.color).collect::<Vec<_>>(),
         [Color::Blue as u8, Color::Red as u8]
     );
-    assert!(spent
-        .iter()
-        .all(|unit| unit.source.is_some_and(|origin| origin.object == source)));
+    // The oldest blue was already floating before the cast. Red came from
+    // the Citadel, which produced it before Heartbeat added another red.
+    assert!(spent[0].source.is_none());
+    assert!(spent[1]
+        .source
+        .is_some_and(|origin| origin.object == source));
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UUR"));
 }
 

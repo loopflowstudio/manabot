@@ -15,7 +15,9 @@ use crate::{
     },
     flow::turn::StepKind,
     state::{
-        ability::{Actor, EffectValue, Scope, StackAbilityKind, TargetSpec},
+        ability::{
+            Actor, BoundController, EffectValue, ObjectSelector, StackAbilityKind, TargetSpec,
+        },
         card::{CardType, Keyword, LoyaltyCost},
         game_object::PlayerId,
         mana::ManaCost,
@@ -394,7 +396,9 @@ impl EffectContext<'_, '_> {
                 + board
                     .creatures(false)
                     .take(12)
-                    .filter(|p| !p.keywords.has(Keyword::Hexproof))
+                    .filter(|p| {
+                        !p.keywords.has(Keyword::Hexproof) && !p.keywords.has(Keyword::Shroud)
+                    })
                     .map(|enemy| {
                         board
                             .creatures(true)
@@ -406,7 +410,9 @@ impl EffectContext<'_, '_> {
         }
         if effects.bite_sources > 0 {
             let viable = board.creatures(false).filter(|p| {
-                !p.keywords.has(Keyword::Hexproof) && !p.keywords.has(Keyword::Indestructible)
+                !p.keywords.has(Keyword::Hexproof)
+                    && !p.keywords.has(Keyword::Shroud)
+                    && !p.keywords.has(Keyword::Indestructible)
             });
             return base
                 + viable
@@ -476,20 +482,24 @@ impl EffectContext<'_, '_> {
         let harmful = effects.polarity == Polarity::Harmful
             || effects.damage.present()
             || effects.removal.is_some();
+        let you = PlayerId(board.raw.agent.id as usize);
         [true, false]
             .into_iter()
-            .filter(|&own| match sweep.scope {
-                Scope::Permanents(whose) if whose.owned_by.is_any() => match whose.controlled_by {
-                    Actor::You => own,
-                    Actor::Opponent => !own,
-                    Actor::AnyPlayer => true,
-                },
-                Scope::TargetPlayerControls => target_ours == own,
+            .filter(|&own| match sweep.controller {
+                None => true,
+                Some(BoundController::TargetPlayer) => target_ours == own,
                 _ => false,
             })
             .flat_map(|own| board.permanents(own))
             .filter(|p| {
-                predicate(p, sweep.predicate)
+                sweep
+                    .clause
+                    .permanent_predicates(
+                        you,
+                        PlayerId(p.controller_id as usize),
+                        PlayerId(p.owner_id as usize),
+                    )
+                    .any(|filter| predicate(p, filter))
                     && match sweep.max_mana_value {
                         Some(EffectValue::X) => i32::from(p.mana_value()) <= self.x,
                         Some(EffectValue::Fixed(n)) => i32::from(p.mana_value()) <= *n,
@@ -789,6 +799,23 @@ impl EffectContext<'_, '_> {
         gain + mana
     }
 
+    /// The {X} a soft counter asks for. A count of every card in your
+    /// graveyard reads the visible graveyard, before anything the spell's
+    /// earlier instructions add; other resolution-time values read as the
+    /// announced X.
+    fn counter_tax_x(&self, effects: &Effects) -> i32 {
+        match effects.counter_tax_x {
+            Some(EffectValue::Objects { of, in_zone: None })
+                if matches!(of.as_ref(), ObjectSelector::Each { clause, controller: None, .. }
+                    if clause.sole_zone_owner_predicate(ZoneType::Graveyard)
+                        .is_some_and(|(owner, predicate)| owner == Actor::You && predicate.is_default())) =>
+            {
+                self.board.raw.agent.zone_counts[ZoneType::Graveyard as usize]
+            }
+            _ => self.x,
+        }
+    }
+
     fn stack_target(
         &self,
         effects: &Effects,
@@ -798,7 +825,7 @@ impl EffectContext<'_, '_> {
         if stack.controller_id == self.board.raw.agent.id
             || !accepts_stack(spec, stack, self.board.raw.agent.id)
             || effects
-                .counter_tax(self.x)
+                .counter_tax(self.counter_tax_x(effects))
                 .is_some_and(|tax| Mana::visible(self.board, false).total >= tax)
         {
             return -1.0;
@@ -847,13 +874,17 @@ impl EffectContext<'_, '_> {
         if spec.is_some_and(|spec| {
             let you = PlayerId(board.raw.agent.id as usize);
             if let Some(p) = permanent {
-                spec.permanent_predicates(
-                    you,
-                    PlayerId(p.controller_id as usize),
-                    PlayerId(p.owner_id as usize),
-                )
-                .next()
-                .is_none()
+                p.keywords.has(Keyword::Shroud)
+                    || spec.permanent_clause().is_none_or(|clause| {
+                        clause
+                            .permanent_predicates(
+                                you,
+                                PlayerId(p.controller_id as usize),
+                                PlayerId(p.owner_id as usize),
+                            )
+                            .next()
+                            .is_none()
+                    })
             } else if player.is_some() {
                 !spec.matches_player(you, PlayerId(id as usize))
             } else if let Some(card) = object.filter(|card| card.zone == ZoneType::Graveyard) {
@@ -887,7 +918,10 @@ impl EffectContext<'_, '_> {
             return if active == 0 && board.own(p) {
                 board
                     .creatures(false)
-                    .filter(|enemy| !enemy.keywords.has(Keyword::Hexproof))
+                    .filter(|enemy| {
+                        !enemy.keywords.has(Keyword::Hexproof)
+                            && !enemy.keywords.has(Keyword::Shroud)
+                    })
                     .map(|enemy| self.bite_gain(effects, enemy, &chosen, Some(p)))
                     .fold(0.0, f32::max)
             } else if !board.own(p) && !chosen.is_empty() {
@@ -1055,12 +1089,16 @@ pub(super) fn uncertain_target(board: &Board<'_>, id: i32, known_side: bool) -> 
 }
 
 fn accepts(spec: &TargetSpec, permanent: &PermanentData, agent: i32) -> bool {
-    spec.permanent_predicates(
-        PlayerId(agent as usize),
-        PlayerId(permanent.controller_id as usize),
-        PlayerId(permanent.owner_id as usize),
-    )
-    .any(|rule| predicate(permanent, rule))
+    !permanent.keywords.has(Keyword::Shroud)
+        && spec.permanent_clause().is_some_and(|clause| {
+            clause
+                .permanent_predicates(
+                    PlayerId(agent as usize),
+                    PlayerId(permanent.controller_id as usize),
+                    PlayerId(permanent.owner_id as usize),
+                )
+                .any(|rule| predicate(permanent, rule))
+        })
 }
 
 fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData, agent: i32) -> bool {
@@ -1140,6 +1178,7 @@ fn observed_predicate_atoms(
         max_toughness,
         toughness_greater_than_power,
         attacked_this_turn,
+        dealt_damage_this_turn,
         equipped,
         card_type: _,
         card_types_any: _,
@@ -1176,6 +1215,7 @@ fn observed_predicate_atoms(
             && !token
             && !attacking
             && !attacked_this_turn
+            && !dealt_damage_this_turn
             && !tapped
             && !entered_this_turn
             && !from_battlefield_this_turn
@@ -1208,6 +1248,7 @@ fn observed_predicate_atoms(
         || (*tapped && !p.tapped)
         || (*attacking && !p.attacking)
         || (*attacked_this_turn && !p.attacked_this_turn)
+        || (*dealt_damage_this_turn && !p.dealt_damage_this_turn)
         || (*in_combat && !p.attacking && p.blocking.is_none())
         || (*keyword == Some(Keyword::Flying) && !p.keywords.has(Keyword::Flying))
         || (*token && !p.is_token)

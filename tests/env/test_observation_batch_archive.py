@@ -100,8 +100,7 @@ def test_format_one_archive_without_new_limits() -> None:
 
 # Each writer stored a prefix of today's packed row. Keep the suffixes in
 # wire order so the fixture also detects a reordered or renamed column.
-# Every writer below predates the turn occurrence columns, which follow
-# each listed suffix.
+# All but the most recent historical writer also predate turn occurrences.
 OCCURRENCES = {
     "agent_player": ("additional_end_steps",),
     "opponent_player": ("additional_end_steps",),
@@ -146,6 +145,11 @@ FRA_TABLE_SUFFIXES = {
 @pytest.mark.parametrize(
     ("schema", "added_fields"),
     [
+        pytest.param(
+            "01b52e6527f79fc325177b99bb564aae29d8567d0196fc4625724342c16da5b5",
+            None,
+            id="pre-mana-remaining",
+        ),
         pytest.param(
             "881f44c61f973f89aa400d3c4c2db8dfdfa15b742ddf53bb9f6caa7b2eccfee2",
             {},
@@ -239,12 +243,14 @@ FRA_TABLE_SUFFIXES = {
 def test_archive_reads_historical_v11_rows(
     batch: managym.ObservationBatch,
     schema: str,
-    added_fields: dict[str, tuple[str, ...]],
+    added_fields: dict[str, tuple[str, ...]] | None,
 ) -> None:
-    added_fields = {
-        key: (*added_fields.get(key, ()), *OCCURRENCES.get(key, ()))
-        for key in added_fields.keys() | OCCURRENCES.keys()
-    }
+    suffixes = {"relations": ("mana_remaining",)}
+    if added_fields is not None:
+        suffixes.update(
+            (key, (*added_fields.get(key, ()), *OCCURRENCES.get(key, ())))
+            for key in added_fields.keys() | OCCURRENCES.keys()
+        )
     header = json.loads(batch.to_bytes().split(b"\n", 1)[0])
     # Use the historical shape identity independently of the current encoder.
     header["schema"] = schema
@@ -252,9 +258,9 @@ def test_archive_reads_historical_v11_rows(
     expected = batch.tables()
     for key, (seat_axis, offsets, values) in sorted(expected.items()):
         payload.extend(offsets)
-        if key in added_fields:
+        if key in suffixes:
             fields = batch.layout.csr_fields[key]
-            suffix = added_fields[key]
+            suffix = suffixes[key]
             assert tuple(name for name, _, _ in fields[-len(suffix) :]) == suffix
             dtype = np.dtype([(name, kind) for name, kind, _ in fields])
             stride = dtype.itemsize

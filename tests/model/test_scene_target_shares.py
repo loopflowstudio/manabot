@@ -1,6 +1,7 @@
 """Play native divided-target offers through Torch, copying, and resolution."""
 
 from dataclasses import replace
+import json
 
 import torch
 
@@ -82,7 +83,6 @@ def test_biogenic_upgrade_keeps_unequal_shares_by_slot_when_copy_retargets() -> 
     actor = env.decision_observation().agent.player_index
     names = definition_names(env)
     choose(env, "(Teach by Example)")
-    choose(env, "Choose {U} for {U/R}")
     resolve(env)
     choose(env, "(Biogenic Upgrade)")
     choose(env, "(Gray Ogre)")
@@ -109,16 +109,9 @@ def test_biogenic_upgrade_keeps_unequal_shares_by_slot_when_copy_retargets() -> 
     for share in (1, 2):
         branch = env.clone_env()
         branch.step(amounts[share])
-        second = observe(branch)
-        assert target_amounts(names, second, about(second)) == {
-            "Gray Ogre": share,
-            "Hill Giant": None,
-        }
         other = 3 - share
-        [last] = division_actions(names, second, "Hill Giant", other).items()
-        assert last[0] == other
-        branch.step(last[1])
         payment = observe(branch)
+        assert json.loads(branch.decision_context_json(actor))["stage"] == "payment"
         expected = {"Gray Ogre": share, "Hill Giant": other}
         assert target_amounts(names, payment, about(payment)) == expected
         pay(branch)
@@ -202,6 +195,10 @@ def test_rolling_thunder_reuses_announced_x_while_dividing_damage() -> None:
     env.step(initial[1])
     second = observe(env)
     assert columns(second, about(second))["x"] == 5
+    context = json.loads(env.decision_context_json(actor))
+    assert context["stage"] == "divide"
+    assert any("1 assigned to Wind Drake" in fact for fact in context["pending"])
+    assert not any("0 assigned" in fact for fact in context["pending"])
     next_shares = division_actions(names, second, "Hill Giant", 4)
     assert set(next_shares) == {1, 2, 3}
     env.step(next_shares[2])
@@ -237,6 +234,9 @@ def test_chandra_divides_activation_damage_between_existing_target_slots() -> No
     choose(env, "Decline / finish")
 
     scene = observe(env)
+    context = json.loads(env.decision_context_json(actor))
+    assert context["stage"] == "divide"
+    assert context["announcing"] == "activated_ability"
     assert scene.nodes[about(scene)].kind == word("NodeKind", "Effect")
     amounts = division_actions(names, scene, "Hill Giant", 8)
     assert set(amounts) == set(range(1, 8))

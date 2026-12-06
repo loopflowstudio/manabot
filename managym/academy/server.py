@@ -37,6 +37,7 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 from starlette.websockets import WebSocketState
 
 import managym
+from managym._managym import _observation_for_player_with_events
 from managym.academy.card_art import card_art
 from managym.academy.card_faces import CardFace, NameRequest, card_faces
 from managym.bots import BotDecision, BotPolicy, FlatSearchPolicy, choose_bot
@@ -761,8 +762,7 @@ def observe_policies(
             if int(obs.agent.player_index) == policy.seat:
                 view_obs = obs
             else:
-                view_obs = env.observation_for_player(policy.seat)
-                view_obs.recent_events = list(obs.recent_events)
+                view_obs = _observation_for_player_with_events(env, policy.seat)
             policy.observe(view_obs)
 
 

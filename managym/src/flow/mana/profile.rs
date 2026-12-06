@@ -91,8 +91,10 @@ impl BoardArithmeticProfile {
                 profile.writes_non_pt = true;
             }
             CostModification(modifier) => {
-                let CostSubject::Activated { source, equip } = &modifier.subject else {
-                    return None;
+                let (source, equip) = match &modifier.subject {
+                    CostSubject::Activated { source, equip } => (Some(source), *equip),
+                    CostSubject::ThisActivated { equip } => (None, *equip),
+                    CostSubject::This | CostSubject::Spells { .. } => return None,
                 };
                 if matches!(modifier.change, CostChange::Loyalty(_)) {
                     return None;
@@ -100,7 +102,9 @@ impl BoardArithmeticProfile {
                 // An equip ability is never a mana ability, so no payment
                 // step reads its price or the state that gates it.
                 if !equip {
-                    reads.predicate(source);
+                    if let Some(source) = source {
+                        reads.predicate(source);
+                    }
                     reads.cost_modification(modifier);
                 }
                 profile.writes_non_pt = true;
@@ -175,7 +179,8 @@ impl BoardArithmeticProfile {
             DamageCantBePrevented
             | ProtectionFromEverything
             | PreventCombatDamage
-            | PreventDamageDealtBy => {
+            | PreventDamageDealtBy
+            | PreventDamageTo(_) => {
                 self.damage_replacements = true;
             }
             ExileIfWouldDie | ExileIfWouldLeave => self.counter_or_zone_replacements = true,
@@ -220,6 +225,7 @@ impl BoardArithmeticProfile {
             | CantBeCountered
             | SkipsCombatPhasesNextTurn
             | Hexproof
+            | EntersWithCounters { .. }
             | ModeChosen { .. }
             | MultiplyTokens(_) => {}
         }
@@ -267,6 +273,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::EntersTappedUnless(_)
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed
+            | ReplacementEffect::AsTransforms(_)
             | ReplacementEffect::MultiplyTokens { .. }
             | ReplacementEffect::ReplaceTokenCreation { .. }
             | ReplacementEffect::EntersAsCopy { .. } => {}
@@ -303,8 +310,16 @@ impl BoardArithmeticProfile {
         self.reads.graveyard.any
     }
 
+    /// The profile covers every layered mana ability before output and cost finalization.
+    pub(super) fn mana_ability_reads_board(&self, raw: &ActivatedAbilityDefinition) -> bool {
+        let reads = self.stateful_abilities && ability_reads_board(raw);
+        debug_assert_eq!(reads, ability_reads_board(raw));
+        reads
+    }
+
     pub(super) fn activation_mutates(self, facts: ActivationFacts, help: Help) -> bool {
         facts.exhaust_closes_reuse
+            || facts.funded_tap_cost
             || facts.counters
             || facts.unverified_suffix
             || facts.life
@@ -325,6 +340,8 @@ impl BoardArithmeticProfile {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct ActivationFacts {
+    /// A chosen tap must survive the nested activations that fund its fee.
+    pub(super) funded_tap_cost: bool,
     /// This payment step can make previously used exhaust abilities unavailable.
     pub(super) exhaust_closes_reuse: bool,
     pub(super) counters: bool,

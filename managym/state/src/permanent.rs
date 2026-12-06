@@ -78,6 +78,8 @@ pub enum CounterKind {
     /// Each one on an Equipment gives the creature it equips +1/+0 (layer
     /// 7c), whatever abilities the Equipment has.
     Hone,
+    /// CR 122.1b keyword counter.
+    Indestructible,
 }
 
 impl CounterKind {
@@ -120,6 +122,7 @@ impl CounterKind {
             CounterKind::Invitation => "invitation",
             CounterKind::Time => "time",
             CounterKind::Hone => "hone",
+            CounterKind::Indestructible => "indestructible",
         }
     }
 
@@ -136,11 +139,12 @@ impl CounterKind {
         match self {
             Self::DoubleStrike => Some(Keyword::DoubleStrike),
             Self::Trample => Some(Keyword::Trample),
+            Self::Indestructible => Some(Keyword::Indestructible),
             _ => None,
         }
     }
 
-    pub const ALL: [CounterKind; 36] = [
+    pub const ALL: [CounterKind; 37] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -177,6 +181,7 @@ impl CounterKind {
         CounterKind::Invitation,
         CounterKind::Time,
         CounterKind::Hone,
+        CounterKind::Indestructible,
     ];
 }
 
@@ -278,6 +283,14 @@ pub enum EntryChoice {
     Number(u32),
     /// "Choose odd or even" (CR 107.1b: zero is even).
     Parity(Parity),
+    /// "Choose a creature ...": the exact appearances a later linked ability
+    /// means by "the chosen creature" (CR 607.2). More than one only when the
+    /// choosing ability happened more than once (CR 607.3). Observations
+    /// carry these as permanent relations, never as this answer.
+    #[serde(skip_deserializing)]
+    Objects(
+        #[serde(serialize_with = "crate::game_object::exact")] Vec<crate::game_object::ObjectId>,
+    ),
 }
 
 /// Whether a number is odd or even (CR 107.1b).
@@ -313,8 +326,11 @@ impl PermanentDamageHistory {
         self.0 & Self::TAKEN_THIS_TURN != 0
     }
 
-    pub fn record_taken(&mut self) {
+    /// Return whether this is the first damage dealt to it this turn.
+    pub fn record_taken(&mut self) -> bool {
+        let first = !self.taken_this_turn();
         self.0 |= Self::TAKEN_THIS_TURN;
+        first
     }
 
     /// This battlefield incarnation has dealt positive combat damage (CR 120.2, 400.7).
@@ -476,6 +492,13 @@ impl Permanent {
         }
         if ability.restrictions.once_each_turn {
             self.activated_this_turn.push(index);
+        }
+    }
+
+    pub fn chosen_opponent(&self) -> Option<PlayerId> {
+        match self.chosen.as_deref() {
+            Some(EntryChoice::Opponent(player)) => Some(*player),
+            _ => None,
         }
     }
 

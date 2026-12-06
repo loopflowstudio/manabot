@@ -1,5 +1,6 @@
 """Native representation proofs: visibility, complete choices and safe execution."""
 
+import ast
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -40,11 +41,11 @@ from manabot.sim.frames import (
     recorded_viewer_frame,
 )
 from manabot.verify.text_observation import (
-    collision_branches,
     keep_opening_hands,
     priority_root,
     reset_to_first_main,
     run_demo,
+    target_payment_branches,
 )
 import managym
 from managym.academy.attempts import AttemptStore
@@ -319,7 +320,7 @@ def test_telepathy_hand_capture_and_deck_evidence_survive_replay() -> None:
     assert final[0] == final[1]
 
 
-def test_native_decision_demo_retains_all_alternatives_and_collision(
+def test_native_decision_demo_retains_alternatives_targets_and_history(
     tmp_path: Path,
 ) -> None:
     run_demo(tmp_path)
@@ -337,7 +338,7 @@ def test_native_decision_demo_retains_all_alternatives_and_collision(
             "optional_payment",
         )
     )
-    assert summary["schema_6_collision_preserved"]
+    assert summary["announced_targets_on_stack"]
     assert summary["captured_continuations_and_text_distinct"]
     assert summary["equal_current_state_distinct_history"]
     assert summary["expired_history_links_explicit"]
@@ -526,7 +527,7 @@ def test_capture_object_key_order_does_not_change_text() -> None:
 
 
 def test_stack_text_uses_exact_native_links_over_frozen_card_ids() -> None:
-    _, env = collision_branches()
+    _, env = target_payment_branches()
     decision = capture_text_decision(env)
     submit_response(env, decision, "A0")
     payload = json.loads(capture_text_decision(env).capture_json)
@@ -843,7 +844,7 @@ def test_effect_derived_characteristics_appear_only_when_present() -> None:
 
 
 def test_stack_text_states_announced_x_only_when_present() -> None:
-    _, env = collision_branches()
+    _, env = target_payment_branches()
     submit_response(env, capture_text_decision(env), "A0")
     decision = capture_text_decision(env)
     assert "X = " not in decision.text
@@ -856,7 +857,7 @@ def test_stack_text_states_announced_x_only_when_present() -> None:
 
 
 def test_stack_text_states_granted_spell_keywords_only_when_present() -> None:
-    _, env = collision_branches()
+    _, env = target_payment_branches()
     submit_response(env, capture_text_decision(env), "A0")
     decision = capture_text_decision(env)
     assert "granted keywords" not in decision.text
@@ -984,13 +985,12 @@ def test_prepare_spell_identity_does_not_imply_mana_was_spent_to_cast() -> None:
         ("Forest",) * 3 + ("Mountain",) * 3 + ("Codie, Ravenous Codex",),
     )
     _choose(env, "Cast C1 (Konstrari Improviser)")
-    _choose(env, "Choose {G} for {R/G}")
     _choose(env, "Tap for mana P1 (Forest)")
     _choose(env, "Tap for mana P2 (Forest)")
     _choose(env, "Pass priority")
     _choose(env, "Pass priority")
     _choose(env, "Cast C1 (Soul Tether)")
-    _choose(env, "Choose {G} for {R/G}")
+    _choose(env, "Pay the offered cost")
     _choose(env, "Pass priority")
     _choose(env, "Pass priority")
     text = capture_text_decision(env).text
@@ -1096,43 +1096,43 @@ def test_a_transformed_cecil_token_copy_is_named_by_its_shown_face() -> None:
         ("Ember Island Production",), ("Island",) * 5 + ("Cecil, Dark Knight",)
     )
     owner = env.current_agent_index()
+    env.scenario_clear_hand(1 - owner)
     env.scenario_set_life(owner, 12)
     env.scenario_refresh()
-    for pattern in (r"Cast .*Ember Island", "mode 1", r"Target P\d+ \(Cecil"):
-        decision = capture_text_decision(env)
-        action = next(a for a in decision.actions if re.search(pattern, a.description))
-        submit_response(env, decision, action.reference)
-    original = re.search(r"Target (P\d+)", action.description)
-    assert original is not None
+    for wording in ("Cast", "mode 1", "(Cecil, Dark Knight)"):
+        _choose(env, wording)
+
     # Next turn the token (not the original) attacks; its 4 damage drops the
     # controller to 8, at most half of 20, so the token transforms.
+    # The text glossary already lists both faces before it transforms.
+    obs = env.observation_for_player(env.current_agent_index())
     for _ in range(120):
-        decision = capture_text_decision(env)
-        if "Cecil, Redeemed Paladin" in decision.text:
+        tokens = {
+            permanent.id: permanent
+            for permanent in obs.agent_permanents + obs.opponent_permanents
+            if permanent.is_token
+        }
+        if any(token.back_face_up for token in tokens.values()):
             break
-        preferred = (
-            rf"Attack with (?!{original[1]}\b)P\d+",
-            "Do not attack",
-            "Pass priority",
-        )
-        action = next(
-            (
-                a
-                for pattern in preferred
-                for a in decision.actions
-                if re.search(pattern, a.description)
-            ),
-            decision.actions[0],
-        )
-        submit_response(env, decision, action.reference)
+        [index] = [
+            i
+            for i, action in enumerate(obs.action_space.actions)
+            if action.action_type == managym.ActionEnum.PRIORITY_PASS_PRIORITY
+            or (
+                action.action_type == managym.ActionEnum.DECLARE_ATTACKER
+                and action.declared == (action.focus[0] in tokens)
+            )
+        ]
+        obs, *_ = env.step(index)
     else:
         pytest.fail("the token copy never transformed")
 
-    token = next(
-        line
-        for line in decision.text.splitlines()
-        if "(Cecil, Redeemed Paladin) [D" in line
+    decision = capture_text_decision(env)
+    match = re.search(
+        r"^P\d+ \(Cecil, Redeemed Paladin\) \[D\d+\]:.*$", decision.text, re.M
     )
+    assert match is not None, decision.text
+    token = match[0]
     assert "power/toughness 4/4" in token and "transformed 1" in token
     assert "token yes" in token
     assert "expired object" not in decision.text
@@ -1429,12 +1429,36 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "combat_damage_to_players": "seats dealt combat damage by the source this turn",
         "damaged_permanents": "dealt damage to each named permanent this turn",
         "crewed_vehicles": "crewed each named Vehicle this turn",
+        "chosen_permanents": "chose each named permanent",
         "used_abilities": "used-up abilities",
         "dealt_damage_this_turn": "dealt damage this turn",
         "dealt_combat_damage": "has dealt combat damage since entering",
         "transforms": "transformed N times",
         "colors": "colors",
         "keyword_counter_timestamps": "keyword counter timestamps",
+    },
+    managym.CastPermission: {
+        "player_id": "permitted player alias",
+        "cost": "cast for <mana>",
+        "this_turn": "this turn only",
+        "through_next_turn": "until the end of their next turn",
+        "own_turn_only": "during their own turn only",
+        "after_turn": "only after turn N",
+        "source_permanent_id": "while they control / permission follows controller of <source>",
+        "flash": "as though it had flash",
+        "any_mana": "spending mana of any type",
+        "waterbend": "generic may be paid by waterbending",
+        "foretold": "foretold, face down",
+        "follows_source_controller": "permission follows the controller of <source>",
+        "flashback": "with flashback, exiling the spell when it leaves the stack",
+        "on_adventure": "permanent spell only",
+        "prepared": "prepared copy, kept while linked to its source",
+        "face_down": "face down in exile",
+        "play_lands": "as a land play",
+        "pay_life": "paying life equal to mana value instead of the mana cost",
+        "put_lore_counter_on_source": "they put a lore counter on its source this turn",
+        "until_your_next_end_step": "until their next end step",
+        "condition": "if <condition>",
     },
     managym.Card: {
         "characteristics": "name, P/T, types, keywords, cost, ward, kicker and Rules",
@@ -1552,6 +1576,19 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "expiry": "expires at end of",
         "program": "the same class stated by rider, restriction and expiry",
     },
+    managym.RestrictedMana: {
+        "spells": "only for <subtypes> spells",
+        "abilities": "abilities of <subtypes> sources",
+        "except_nonartifact_spells": "for anything but nonartifact spells",
+        "mana": "amounts by color",
+    },
+    managym.SideboardCard: {
+        "candidate_id": "the outside-game candidate alias O<n>",
+        "owner_id": "owner",
+        "registry_key": "[definition]",
+        "name": "name in O<n> (<name>)",
+        "text_box": "Rules",
+    },
     managym.ContinuousEffect: {
         "description": "the effect phrase of a rules payload",
         "program": "the same payload's tokens, stated by its description",
@@ -1597,6 +1634,61 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "last_turn_player_id": "Previous turn's active player",
     },
 }
+
+
+_OBSERVATION_TYPE_EXCLUSIONS: dict[type, str] = {
+    managym.Action: "rendered in the decision offers list rather than board state",
+    managym.ActionSpace: "rendered as the decision prompt and offers list",
+    managym.CardTypes: "type flags summarized inside ObservationCharacteristics",
+    managym.ClauseTarget: "rendered as continuation frame target clauses",
+    managym.ContinuationFrame: "rendered through continuation obligations and stages",
+    managym.EventData: "recent history events rendered as log lines",
+    managym.Keywords: "keyword flags summarized inside ObservationCharacteristics",
+    managym.ManaCost: "formatted as mana symbols inside card and permission lines",
+    managym.ManaOutput: "rendered inside continuation mana choices",
+    managym.Observation: "top-level container whose sections are checked via its child types",
+    managym.StackTarget: "superseded in LLM text by exact ContinuationFrame.targets clauses",
+    managym.UnfundedMana: "the active payment balance is rendered from DecisionContext.mana_progress",
+    managym.VisibleReference: "rendered as object/player aliases inside continuation clauses",
+}
+
+
+def test_every_observed_field_type_is_listed() -> None:
+    stub = Path(__file__).resolve().parents[2] / "managym" / "__init__.pyi"
+    tree = ast.parse(stub.read_text(encoding="utf-8"))
+    classes = {node.name: node for node in tree.body if isinstance(node, ast.ClassDef)}
+
+    def referenced(name: str) -> set[str]:
+        node = classes.get(name)
+        if node is None:
+            return set()
+        out: set[str] = set()
+        for stmt in node.body:
+            if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+                for child in ast.walk(stmt.annotation):
+                    if isinstance(child, ast.Name) and child.id in classes:
+                        out.add(child.id)
+        return out
+
+    reachable: set[str] = set()
+    queue = ["Observation"]
+    while queue:
+        current = queue.pop(0)
+        if current in reachable:
+            continue
+        reachable.add(current)
+        queue.extend(sorted(referenced(current) - reachable))
+
+    observed_types = {
+        getattr(managym, name)
+        for name in reachable
+        if any(
+            isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name)
+            for stmt in classes[name].body
+        )
+    }
+    assert set(_TEXT_FIELDS).isdisjoint(_OBSERVATION_TYPE_EXCLUSIONS)
+    assert observed_types == set(_TEXT_FIELDS) | set(_OBSERVATION_TYPE_EXCLUSIONS)
 
 
 @pytest.mark.parametrize("kind", list(_TEXT_FIELDS), ids=lambda kind: kind.__name__)
@@ -1886,6 +1978,63 @@ def test_changeling_reaches_the_elf_anthem_and_viewer_text() -> None:
     )
     assert mauler["keywords"] == ["changeling"]
     assert (mauler["power"], mauler["toughness"]) == (3, 3)
+
+
+def test_shroud_reaches_viewer_text_and_observation() -> None:
+    env = priority_root((), ("Mountain", "Gray Ogre"))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    state = payload["observation"]["viewer_state"]
+    _, ogre = state["agent_permanents"]
+    ogre["keywords"]["shroud"] = True
+    if "card" in ogre and ogre["card"] is not None:
+        ogre["card"]["keywords"]["shroud"] = True
+    else:
+        for card in state["agent_cards"]:
+            if card["name"] == "Gray Ogre":
+                card["keywords"]["shroud"] = True
+    effect = {
+        "modification": "AddKeywords",
+        "keywords": ["shroud"],
+        "duration": "EndOfTurn",
+        "timestamp": 90,
+    }
+    ogre["effects"] = [effect]
+    incarnation = next(
+        link["incarnation"]
+        for link in payload["objects"].values()
+        if link.get("permanent_id") == ogre["id"]
+    )
+    state["shared_effects"] = [
+        {
+            "effect": effect,
+            "controller_id": state["agent"]["id"],
+            "source": None,
+            "members": [
+                {
+                    "target": {"object_id": ogre["id"], "incarnation": incarnation},
+                    "order": 0,
+                }
+            ],
+        }
+    ]
+    decision = render_decision(_redigest(payload))
+    ogre_line = next(
+        line
+        for line in decision.text.splitlines()
+        if "Gray Ogre" in line and "effective keywords" in line
+    )
+    assert "; effective keywords shroud;" in ogre_line
+    effect_line = next(
+        line for line in decision.text.splitlines() if line.startswith("Effect 1: ")
+    )
+    assert "shroud" in effect_line and "until end of turn" in effect_line
+    viewer_obs = _viewer_observation(decision)
+    assert viewer_obs.agent_permanents[1].characteristics.keywords.shroud
+    board = serialize_observation(viewer_obs)["agent"]["battlefield"]
+    projected = next(
+        permanent for permanent in board if permanent["name"] == "Gray Ogre"
+    )
+    assert projected["keywords"] == ["shroud"]
 
 
 def test_permanent_control_and_blocked_status_are_visible() -> None:
@@ -3044,6 +3193,78 @@ def test_manual_mana_sources_reach_text_commands_and_policy_input() -> None:
     assert env.state_digest() == before
 
 
+@pytest.mark.parametrize("restricted", [False, True])
+def test_payment_progress_reaches_text_tensor_and_scene_without_spending(
+    restricted: bool,
+) -> None:
+    from manabot.semantic.learning import TOKEN_KINDS
+    from managym._managym import _scene
+    from tests.fixtures.scene_nodes import ask_terms, mana_remaining, word
+
+    env = priority_root(
+        ("Lightning Strike",),
+        ("White Lotus Hideout", "Mountain", "Forest"),
+        mana_floats="all",
+    )
+
+    def play(label: str) -> None:
+        (offer,) = [
+            offer
+            for offer in describe_actions(env.decision_observation())
+            if offer["description"] == label
+        ]
+        env.step(offer["index"])
+
+    if restricted:
+        play("Tap White Lotus Hideout for any color (Lesson or Shrine spells only)")
+        play("Add {U} (Lesson or Shrine spells only)")
+    play("Cast Lightning Strike")
+    play("Target Villain")
+    payer = env.current_agent_index()
+
+    def check(remaining: str, floating: str, amount: int) -> None:
+        digest = env.state_digest()
+        decision = capture_text_decision(env)
+        assert f"{remaining} left · {floating} floating" in decision.text
+        context = decision_surface_view(env, payer)["decision_context"]
+        assert context["mana_cost"] == "{1}{R}"
+        assert context["mana_progress"] == {
+            "remaining": remaining,
+            "floating": floating,
+        }
+        assert not context.get("paid")
+        other = decision_surface_view(env, 1 - payer)["decision_context"]
+        assert not other or "mana_progress" not in other
+        obs = env.decision_observation()
+        rows = observation_arrays(ObservationSpace(), obs)["relations"]
+        kind = column("relations", "frame_kind")
+        header = column("relations", "kind")
+        (announcement,) = rows[(rows[:, kind] == 4) & (rows[:, header] == 1)]
+        assert announcement[column("relations", "mana_remaining")] == amount
+        assert announcement[column("relations", "mana_red")] == 1
+        retained = managym.Observation.from_json(
+            obs.toJSON(), continuation_json=obs.continuation_json()
+        )
+        retained_rows = observation_arrays(ObservationSpace(), retained)["relations"]
+        np.testing.assert_array_equal(
+            rows[:, column("relations", "mana_remaining")],
+            retained_rows[:, column("relations", "mana_remaining")],
+        )
+        for card_frames in (False, True):
+            scene = _scene(env, card_frames=card_frames)
+            terms = ask_terms(scene)
+            assert terms[terms.index(word("field", "mana_value")) + 1] == (
+                TOKEN_KINDS["integer"],
+                2,
+            )
+            assert mana_remaining(scene) == amount
+        assert env.state_digest() == digest
+
+    check("{1}{R}", "{U}" if restricted else "{0}", 2)
+    play("Tap Mountain for {R}")
+    check("{1}", "{U}{R}" if restricted else "{R}", 1)
+
+
 def test_drake_hatcher_text_and_decision_context_show_pending_damage() -> None:
     env = priority_root((), ("Drake Hatcher",))
     for _ in range(32):
@@ -3340,15 +3561,25 @@ def test_biogenic_shares_are_announced_in_text_and_visible_on_both_tables() -> N
     _choose(env, "(Gray Ogre)")
     _choose(env, "(Hill Giant)")
     decision = capture_text_decision(env)
-    assert "Stage: target shares." in decision.text
-    _assert_policy_input_holds_the_decision(env, decision)
+    assert "Stage: divide. Assign this target's share" in decision.text
+    assert len(decision.actions) == 2
+    observation = _assert_policy_input_holds_the_decision(env, decision)
+    assert {action.division_amount for action in observation.action_space.actions} == {
+        1,
+        2,
+    }
+    [announcement] = [
+        frame for frame in observation.continuation if frame.division_remaining
+    ]
+    assert announcement.division_remaining == 3
     share = next(
         a for a in decision.actions if "Assign 2 to Gray Ogre" in a.description
     )
-    branch = _replay_text_choice(env, share.reference)
-    assert "2 assigned to Gray Ogre" in capture_text_decision(branch).text
-    _choose(branch, "Assign 1 to Hill Giant")
+    branch = _replay_text_choice(env.snapshot().restore(), share.reference)
     if not branch.observation_for_player(0).stack_objects:
+        payment = decision_surface_view(branch, 0)["decision_context"]
+        assert payment["stage"] == "payment"
+        assert any("1 assigned to Hill Giant" in fact for fact in payment["pending"])
         _choose(branch, "Pay the offered cost")
     for viewer in (0, 1):
         [spell] = decision_surface_view(branch, viewer)["stack_objects"]
@@ -3388,7 +3619,6 @@ def test_restored_retarget_assignment_binds_viewer_frames(
         opponent=("Wind Drake",),
     )
     _choose(copy_env, "(Teach by Example)")
-    _choose(copy_env, "Choose {U} for {U/R}")
     while not copy_env.is_game_over():
         actions = capture_text_decision(copy_env).actions
         if any("(Biogenic Upgrade)" in a.description for a in actions):
@@ -3398,9 +3628,6 @@ def test_restored_retarget_assignment_binds_viewer_frames(
     _choose(copy_env, "(Gray Ogre)")
     _choose(copy_env, "(Hill Giant)")
     _choose(copy_env, "(Llanowar Elves)")
-    _choose(copy_env, "Assign 1 to Gray Ogre")
-    _choose(copy_env, "Assign 1 to Hill Giant")
-    _choose(copy_env, "Assign 1 to Llanowar Elves")
     _choose(copy_env, "Pay the offered cost")
     while decision_surface_view(copy_env, 0)["decision_context"]["stage"] != "retarget":
         _choose(copy_env, "Pass")
@@ -3612,7 +3839,11 @@ def test_retarget_ability_keeps_its_stack_row_and_bound_command(tmp_path: Path) 
     initial = session(root)
     choice = initial.current_recovery("reconnect")["frame"]
     initial_observation = root.observation_for_player(0)
-    abilities = initial_observation.stack_objects
+    spell, *abilities = initial_observation.stack_objects
+    assert (
+        spell.characteristics is not None and spell.characteristics.name == "Bolt Bend"
+    )
+    assert not spell.targets
     assert len(abilities) == 2
     assert abilities[0].source_permanent_id == abilities[1].source_permanent_id
     arena = recorded_viewer_frame(
@@ -3642,7 +3873,7 @@ def test_retarget_ability_keeps_its_stack_row_and_bound_command(tmp_path: Path) 
     )
     for index, entry in enumerate(abilities):
         branch = root.snapshot().restore()
-        _choose(branch, f"Target S{index + 1}")
+        _choose(branch, f"Target S{index + 2}")
         _pass_until_retarget(branch, 0)
         restored = branch.snapshot().restore()
         academy = session(restored)
@@ -3695,7 +3926,7 @@ def test_retarget_keep_binds_same_name_permanents(tmp_path: Path) -> None:
         opponent=("Wind Drake",),
     )
     _choose(root, "(Teach by Example)")
-    _choose(root, "Choose {U} for {U/R}")
+    _choose(root, "Pay the offered cost")
     for _ in range(2):
         _choose(root, "Pass priority")
     _choose(root, "(Lightning Bolt)")
@@ -3764,12 +3995,17 @@ def test_retarget_keep_binds_same_name_stack_entries(tmp_path: Path) -> None:
         _choose(root, "Pass priority")
     _choose(root, "(Counterspell)")
 
-    bolts = root.observation_for_player(0).stack_objects
+    counter, *bolts = root.observation_for_player(0).stack_objects
+    assert (
+        counter.characteristics is not None
+        and counter.characteristics.name == "Counterspell"
+    )
+    assert not counter.targets
     assert len(bolts) == 2
     for keep_at, bolt in enumerate(bolts):
         other = bolts[1 - keep_at]
         branch = root.snapshot().restore()
-        _choose(branch, f"Target S{keep_at + 1} (Lightning Bolt)")
+        _choose(branch, f"Target S{keep_at + 2} (Lightning Bolt)")
         _pass_until_retarget(branch, 0)
         branch = branch.snapshot().restore()
         observation = branch.observation_for_player(0)
@@ -3859,7 +4095,7 @@ def test_retarget_copy_names_a_countered_original() -> None:
     env.scenario_force_card_in_hand(1, "Counterspell")
     env.scenario_refresh()
     _choose(env, "(Teach by Example)")
-    _choose(env, "Choose {U} for {U/R}")
+    _choose(env, "Pay the offered cost")
     for _ in range(2):
         _choose(env, "Pass priority")
     _choose(env, "(Lightning Bolt)")
@@ -4045,3 +4281,35 @@ def test_angel_replaces_a_one_life_gain_and_updates_its_power_at_25() -> None:
             return
         _choose(env, "Pass priority")
     pytest.fail("Angel of Vitality did not replace the gain from 24 life")
+
+
+def test_zenos_chosen_permanents_and_brynhildr_lore_grant_reach_llm_text() -> None:
+    zenos_env = priority_root(
+        ("Zenos yae Galvus",),
+        ("Swamp",) * 5,
+        opponent=("Gray Ogre", "Hill Giant"),
+    )
+    _choose(zenos_env, "Zenos yae Galvus")
+    for _ in range(8):
+        decision = capture_text_decision(zenos_env)
+        if any("Hill Giant" in a.description for a in decision.actions):
+            _choose(zenos_env, "Hill Giant")
+        elif re.search(r"chose [A-Z]\d+", decision.text):
+            break
+        else:
+            _choose(zenos_env, "Pass priority")
+    else:
+        pytest.fail("Zenos's chosen permanent did not reach LLM text")
+
+    saga_env = priority_root(
+        ("Summon: Brynhildr",),
+        ("Mountain",) * 2,
+    )
+    _choose(saga_env, "Summon: Brynhildr")
+    for _ in range(8):
+        decision = capture_text_decision(saga_env)
+        if "they put a lore counter on its source this turn" in decision.text:
+            break
+        _choose(saga_env, "Pass priority")
+    else:
+        pytest.fail("Brynhildr's put_lore_counter_on_source did not reach LLM text")

@@ -237,6 +237,7 @@ fn cr_614_1c_enters_tapped_and_with_counters_before_card_moved_commits() {
         controller: PlayerId(0),
         face_down: false,
         discarded: false,
+        public_source: true,
         visible: true,
     }));
 }
@@ -423,6 +424,35 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
     }
 }
 
+/// CR 614.12: a static that would remove an entering land's abilities
+/// removes its own enters-tapped replacement before it applies, so Maze's
+/// End enters untapped under a board-wide loss of abilities.
+#[test]
+fn an_enters_tapped_land_under_a_loss_of_all_abilities_enters_untapped() {
+    use crate::support::{inspect::tapped, play::play_land};
+    use managym::state::{
+        card::{CardType, StaticAbility, StaticScope},
+        effect::Modification,
+        predicate::CardPredicate,
+    };
+    let mut s = five_color_unfunded_setup(&["Maze's End", "Gray Ogre"]);
+    let mut control = s.clone();
+    let maze = play_land(&mut control, "Maze's End");
+    assert!(tapped(&control, maze));
+
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    s.game_mut().state[card]
+        .statics
+        .push(StaticAbility::continuous(
+            StaticScope::all(CardPredicate::card_type(CardType::Land)),
+            None,
+            vec![Modification::LoseAllAbilities],
+        ));
+    let maze = play_land(&mut s, "Maze's End");
+    assert!(!tapped(&s, maze));
+}
+
 #[test]
 fn cr_614_12_check_land_cannot_see_an_island_entering_with_it() {
     use crate::support::inspect::tapped;
@@ -520,7 +550,7 @@ fn cr_614_12_clone_cannot_copy_a_land_animated_by_a_simultaneous_entrant() {
     let forest = s.force_permanent_on_battlefield(0, "Forest");
     let source = plant_in_graveyard(&mut s, 0, "Omniscience");
     s.game_mut().state[source].statics = vec![StaticAbility::continuous(
-        StaticScope::All(CardPredicate::subtype("Forest")),
+        StaticScope::all(CardPredicate::subtype("Forest")),
         None,
         vec![
             Modification::BecomeCreature,
@@ -620,17 +650,13 @@ fn cr_614_1a_finality_stops_only_a_graveyard_move_while_the_counter_remains() {
 fn resolve_damage_with_death_replacement(s: &mut Scenario) {
     use crate::support::play::{cast_card, settle};
     use managym::state::{
-        ability::{Effect, ObjectSelector, Scope},
+        ability::{Effect, ObjectClause, ObjectSelector},
         effect::Modification,
-        predicate::CardPredicate,
     };
 
     let spell = move_to_hand(s, "Pyroclasm");
     s.game_mut().state[spell].spell_effects = vec![
-        Effect::deal_damage(
-            3,
-            ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
-        ),
+        Effect::deal_damage(3, ObjectSelector::each(ObjectClause::creature())),
         Effect::until_end_of_turn(
             ObjectSelector::DamagedThisWay,
             Modification::ExileIfWouldDie,

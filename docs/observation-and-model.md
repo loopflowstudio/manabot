@@ -754,6 +754,14 @@ Entry choices focus the visible entrant. Both yield empty focus when their
 respective object is hidden or absent. Player control uses the chooser's view
 for all of these references.
 
+A permanent that chose creatures for its linked abilities (Zenos yae Galvus)
+lists the ones still on the battlefield in `Permanent.chosen_permanents`, one
+chooser-and-chosen relation row each. Its `chosen` entry answer stays absent.
+
+A play permission linked to a Saga (Summon: Brynhildr) keeps answering after
+the Saga leaves. Its `put_lore_counter_on_source` term says whether the
+permitted player put a lore counter on that exact source this turn.
+
 Triggered ability continuation frames (`WAITING_TRIGGER`, `PLACING_TRIGGER`,
 `TRIGGERED_ABILITY` and `RESOLUTION`) populate `inherited_from` from the
 trigger or frame's own donor definition (never from `source_lki`, so a source's
@@ -816,7 +824,7 @@ They can be gathered with live rows using the same layout.
 | `agent_permanents`, `opponent_permanents` | 256 × 63 (`permanents_per_player`) | Permanents with their characteristics |
 | `stack` | 32 × 48 (`stack_objects`) | Spells and abilities, top first |
 | `player_turn_state`, `card_turn_state` | 2 × 19, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
-| `relations` | 256 × 52 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
+| `relations` | 256 × 53 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
 | `facts` | 2048 × 12 (`facts`) | One row per object and detail of an open vocabulary |
 | `effects`, `effect_details`, `effect_members` | 128 × 18 (`effects`), 4096 × 3 (`effect_details`), 2048 × 2 (`effect_members`) | Each active effect once, with its payload tokens and affected objects |
 | `known_library` | 2 × 20 × 2 | Exact library facts: definition + 1, position from top + 1 |
@@ -1168,8 +1176,14 @@ qualifier. Class rows state amounts first; Academy uses the aggregate combat
 expiry only when no class rows are recorded.
 
 Spending offers select one color and class at a time. The native obligation
-frame (decision code 31) carries the remaining cost; its execution program
+frame (decision code 31) carries the unspent cost; its execution program
 joins each offer's mode to the exact unit and retains the partial receipt.
+The appended relation column `mana_remaining` counts pips still unfunded after
+matching the payer's eligible floating mana to the cost. It leaves the existing
+unspent-cost columns intact. Earlier v11 packed rows zero-fill this column
+on read because they did not record a balance. Text and Academy show the same
+balance in pips beside the pool. This assignment is a read, not a receipt or
+a spending choice.
 Every offer preserves all saved payments, including nested mana-ability fees.
 Equivalent units and permutations of a single forced payment need no choice.
 Submitting a spending Command commits that unit; replay, forks and stale
@@ -1732,6 +1746,10 @@ Unless marked, the anchor shows the rule; it is not a paired-observation proof.
   `ty_lee_chi_blocker_locks_a_creature_down_while_you_control_her`. The effect
   header carries the exact source join
   (`test_source_dependent_shared_transport_has_exact_public_join`).
+  A grant that ends when its source is cast from exile stays active during
+  payment and joins the announced spell through its exact cast origin. If the
+  source leaves exile without being cast, the grant keeps its affected object
+  and source definition but has no source join.
 - **Timestamp order.** Add-then-remove and remove-then-add hold the same
   modifications with different results:
   `cr_613_7_a_grant_later_than_ability_loss_applies_and_an_earlier_one_does_not`.

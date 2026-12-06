@@ -768,6 +768,17 @@
         "mana_cost": {
           "$ref": "#/$defs/RequiredNullable3"
         },
+        "mana_progress": {
+          "description": "The balance after eligible floating mana, without spending it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ManaProgressView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "paid": {
           "description": "Contributions paid or reserved for the pending cost, in chosen order.",
           "type": "array",
@@ -1313,6 +1324,10 @@
         "prepared": {
           "type": "boolean"
         },
+        "put_lore_counter_on_source": {
+          "description": "This turn the permitted player put a lore counter on the permanent that granted it.",
+          "type": "boolean"
+        },
         "source_permanent_id": {
           "description": "The public permanent sustaining this grant.",
           "type": [
@@ -1327,6 +1342,10 @@
         },
         "through_next_turn": {
           "description": "Ends in the cleanup step of the permitted player's next turn.",
+          "type": "boolean"
+        },
+        "until_your_next_end_step": {
+          "description": "Ends as the permitted player's next end step begins.",
           "type": "boolean"
         },
         "waterbend": {
@@ -1495,6 +1514,15 @@
             "string",
             "null"
           ]
+        },
+        "chosen_permanents": {
+          "description": "The permanents this one chose, for its linked abilities.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
         },
         "combat_damage_to_players": {
           "type": "array",
@@ -2176,6 +2204,23 @@
       "enum": [
         "scry",
         "surveil"
+      ]
+    },
+    "ManaProgressView": {
+      "description": "Current mana not covered by the pool, alongside all floating mana.",
+      "type": "object",
+      "properties": {
+        "floating": {
+          "type": "string"
+        },
+        "remaining": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "remaining",
+        "floating"
       ]
     },
     "ObjectRenderId": {

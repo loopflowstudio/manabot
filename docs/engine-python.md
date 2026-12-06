@@ -617,7 +617,8 @@ without requiring default `player_configs`.
   deals the slot's next scheduled seed and advances it by `seed_stride`,
   saturating at the maximum u64; passing an explicit `seed` deals that seed
   instead without advancing the slot's schedule. An explicit setup becomes the
-  default for subsequent fresh loads. With a uniform or training roster, omit
+  default for subsequent fresh loads. With a uniform or
+  [training roster](#weighted-and-matched-group-deck-rosters), omit
   the setup so the roster can draw the decks. Supply `player_policies` (for
   example `("heuristic:64", "agent")`) to override the `VectorEnv`'s policy pair
   for that game; omitting it uses the `VectorEnv`'s default pair, never the
@@ -668,6 +669,44 @@ digest even if the slot stays parked. For branch evidence,
 `RecordedVectorEnv.game_inputs(slot)` joins the original commitments and
 interventions to the attempted suffix on demand. Failure capture and durable
 journaling use the same replay inputs.
+
+### Weighted and matched-group deck rosters
+
+With the buffered `games` vector from the [slot-loading example](#batched-slot-loading-and-snapshots),
+give each format a draw probability and deal both seats from the selected format.
+
+```python
+decks = [
+    managym.PlayerConfig(name, {land: 40}, world=managym.WORLD_SETUP)
+    for name, land in (("fdn-0", "Plains"), ("fdn-1", "Mountain"), ("vow-0", "Island"))
+]
+games.set_training_decks(
+    decks, distinct=False, group_sizes=[2, 1], group_weights=[3, 1], same_group_prob=1.0
+)
+games.reset_all_into_buffers(managym.GameSetup(decks[:2]))
+
+games.set_group_weights([0, 1])
+games.load_slots_into_buffers([managym.SlotLoad.fresh(0)])
+assert [p.name for p in games.current_player_configs()[0]] == ["vow-0", "vow-0"]
+```
+
+`group_sizes` partitions the submitted decks into contiguous, nonempty groups.
+Their sizes must sum to the roster length. Grouped draws require `distinct=False`
+and allow mirrors. Each group gets one nonnegative finite weight, with at least
+one positive weight. The engine normalizes these weights and skips zero-weight
+groups. Omitting weights assigns equal probability to each group.
+
+The first seat draws a group. The second reuses it with probability
+`same_group_prob` (from 0 to 1) and otherwise draws independently. Both seats
+draw uniformly within their selected groups. Omitting weights and using the
+default `same_group_prob=0.0` reproduces the original seeded draws.
+
+`set_group_weights` changes future deals on a grouped roster. In-flight games
+keep their decks. Both setters validate before changing the roster.
+`RecordedVectorEnv` accepts the same weighting arguments and records normalized
+weights and pairing probability under `group-weighted-v1`. Standalone fresh-game
+receipts describe the draw that opened the game. Unweighted draws retain their
+original sampling identity.
 
 ### Counterfactual state edits
 
@@ -933,8 +972,11 @@ native summaries remain the cheaper option when they answer the question.
 
 During evaluation replay, `manabot.eval.pairing.settle_leg` runs
 `manabot.eval.behaviour.Play` alongside card capture in one
-`managym.replay.walk` pass. To run additional custom reducers over retained
-evaluation games, pass their `GameRecord`s to `managym.statistics.reduce`
+`managym.replay.walk` pass. Card capture includes the original deck and sideboard
+even when some cards never enter the game. A token or copy appears only after it
+enters a zone and remains in the capture if it later ceases to exist. To run
+additional custom reducers over retained evaluation games, pass their `GameRecord`s
+to `managym.statistics.reduce`
 ([play behaviour and custom statistics](evaluation.md#play-behaviour-and-custom-statistics)).
 
 A record that stops early contributes its verified decisions and no result;

@@ -677,8 +677,6 @@ def test_announced_waterbend_taps_pay_for_activation_and_exile_cast(
         env.scenario_force_card_in_hand(1 - caster, subject)
         env.scenario_refresh()
         choose(env, hama)
-        for _ in range(3):
-            choose(env, "Choose {U} for {U/B}")
         resolve(env)
         choose(env, "Target Opponent")
         choose(env, "Pass priority")

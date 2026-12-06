@@ -1,11 +1,11 @@
-use crate::ability::Modes;
+use crate::ability::{Modes, ObjectClause};
 use crate::cost_modification::CostModification;
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 
 use super::{
     ability::{
         effect_target_requirements, Ability, Actor, Condition, Effect, EffectValue, ObjectSelector,
-        PaymentCost, TargetRequirement, TargetSpec,
+        PaymentCost, TargetRequirement, TargetSpec, Whose,
     },
     game_object::ObjectId,
     mana::{Color, Colors, Mana, ManaCost},
@@ -246,6 +246,8 @@ macro_rules! for_each_keyword {
             /// artifacts, legendaries and/or Sagas, they have an enduring
             /// story for the rest of the game.
             Storied => storied,
+            /// CR 702.18 — Can't be the target of spells or abilities.
+            Shroud => shroud,
         }
     };
 }
@@ -397,22 +399,17 @@ impl<'de> serde::Deserialize<'de> for Keywords {
 /// Which battlefield permanents a static ability applies to.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum StaticScope {
-    /// Every matching permanent, regardless of controller.
-    All(CardPredicate),
-    /// Every matching permanent except the source, regardless of controller.
-    Other(CardPredicate),
+    /// Matching permanents in the current layer context.
+    Matching {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        predicate: Box<CardPredicate>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        another: bool,
+    },
     /// The source permanent itself ("This creature gets +1/+1 as long as
     /// ..." — First-Time Flyer).
     This,
-    /// "Other [predicate] you control" (anthem — White Lotus
-    /// Reinforcements). Predicates read the current layer context.
-    OtherYouControl(CardPredicate),
-    /// "[predicate] you control", including the source (Air Nomad Legacy's
-    /// "creatures you control with flying", Badgermole's "with +1/+1
-    /// counters on them").
-    YouControl(CardPredicate),
-    /// Matching permanents controlled by an opponent of the source's controller (CR 109.5).
-    OpponentsControl(CardPredicate),
     /// "Equipped creature" / "enchanted creature": the exact creature the
     /// source Equipment or Aura is attached to.
     Attached,
@@ -428,6 +425,48 @@ pub enum StaticScope {
     /// attacking creature whose declared attack target is the player the
     /// source Aura enchants, not a planeswalker or battle (CR 506.2).
     AttackingEnchantedPlayer,
+}
+
+impl StaticScope {
+    pub fn matching(whose: Whose, predicate: CardPredicate, another: bool) -> Self {
+        Self::Matching {
+            whose,
+            predicate: Box::new(predicate),
+            another,
+        }
+    }
+
+    /// Predicate for exactly this ownership and control scope, including the source.
+    pub fn inclusive_predicate(&self, whose: Whose) -> Option<&CardPredicate> {
+        match self {
+            Self::Matching {
+                whose: restriction,
+                predicate,
+                another: false,
+            } if *restriction == whose => Some(predicate),
+            _ => None,
+        }
+    }
+
+    pub fn all(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::ANY, predicate, false)
+    }
+
+    pub fn other(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::ANY, predicate, true)
+    }
+
+    pub fn you_control(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::controlled_by(Actor::You), predicate, false)
+    }
+
+    pub fn other_you_control(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::controlled_by(Actor::You), predicate, true)
+    }
+
+    pub fn opponents_control(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::controlled_by(Actor::Opponent), predicate, false)
+    }
 }
 
 /// A static type-adding effect (CR 613.1d layer 4): "[scope] are [types] in
@@ -609,19 +648,51 @@ pub enum Redirect {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum EntryScope {
     This,
-    OtherYouControl(Box<CardPredicate>),
+    /// A battlefield source modifies another permanent's entry.
+    Matching {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        predicate: Box<CardPredicate>,
+    },
+}
+
+impl EntryScope {
+    pub fn matching(whose: Whose, predicate: CardPredicate) -> Self {
+        Self::Matching {
+            whose,
+            predicate: Box::new(predicate),
+        }
+    }
+
+    pub fn other_you_control(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::controlled_by(Actor::You), predicate)
+    }
 }
 
 /// Which permanent enters as whose copy (CR 614.12, 707.5).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum EntryCopyScope {
     /// This permanent may copy a matching model chosen by its controller.
-    This {
-        scope: crate::ability::Scope,
-        predicate: CardPredicate,
+    This(ObjectClause),
+    /// Matching permanents enter as copies of this battlefield source.
+    Matching {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        predicate: Box<CardPredicate>,
     },
-    /// Other matching permanents you control enter as copies of this one.
-    OtherYouControl(Box<CardPredicate>),
+}
+
+impl EntryCopyScope {
+    pub fn matching(whose: Whose, predicate: CardPredicate) -> Self {
+        Self::Matching {
+            whose,
+            predicate: Box::new(predicate),
+        }
+    }
+
+    pub fn other_you_control(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::controlled_by(Actor::You), predicate)
+    }
 }
 
 /// A damage source filter, relative to the replacement's source permanent.
@@ -713,6 +784,19 @@ pub enum EntryChoiceKind {
     Parity,
 }
 
+/// What a permanent's controller does as it transforms.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum TransformAction {
+    /// "You get an emblem" (CR 114.4).
+    CreateEmblem {
+        #[serde(rename = "emblem_key")]
+        emblem: String,
+    },
+    /// "Choose an opponent": in a two-seat game, the other player. The
+    /// answer replaces whatever this permanent chose before.
+    ChooseOpponent,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum EntryUnless {
     Condition(Condition),
@@ -767,6 +851,11 @@ pub enum ReplacementEffect {
     /// prevented (CR 615.1a). Only a resolved `Modification::PreventCombatDamage`
     /// record offers it; no definition prints it.
     PreventCombatDamage,
+    /// "As this creature transforms into [this face], ..." (CR 614.1c): part
+    /// of the transform of a permanent already on the battlefield, read from
+    /// the face it turns to. Nothing uses the stack, and a permanent entering
+    /// transformed has not transformed (CR 712.14a).
+    AsTransforms(TransformAction),
     ModifyLifeGain {
         who: super::ability::Actor,
         additional: i32,
@@ -870,13 +959,17 @@ pub fn materialize_one_color_mana(
     let chosen_type = (!creature_purposes.is_empty()).then(|| {
         let mut purposes = BTreeSet::new();
         if let Some(EntryChoice::CreatureType(t)) = chosen {
+            let creature_of_type = || CardPredicate {
+                card_type: Some(CardType::Creature),
+                ..CardPredicate::subtype(t)
+            };
             for p in creature_purposes {
                 purposes.insert(match p {
                     crate::mana::CreatureManaPurpose::Cast => {
-                        SpendPredicate::CastCreatureSubtype(t.clone())
+                        SpendPredicate::Spell(creature_of_type())
                     }
                     crate::mana::CreatureManaPurpose::Activate => {
-                        SpendPredicate::ActivateCreatureSubtype(t.clone())
+                        SpendPredicate::activated(creature_of_type())
                     }
                 });
             }
@@ -1410,10 +1503,18 @@ fn sacrifices_one(count: &usize) -> bool {
     *count == 1
 }
 
+/// A Layer-6 acquisition (CR 607.5) and its source if granted by an attachment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct AbilityGrant {
+    pub key: crate::ability::GrantKey,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attachment: Option<AttachedGrant>,
+}
+
 /// The exact object whose `attached_grants().nth(index)` an ability granted to
 /// another permanent came from; the stack keeps it after the grantor leaves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct AbilityGrant {
+pub struct AttachedGrant {
     #[serde(serialize_with = "crate::game_object::exact")]
     pub grantor: ObjectId,
     pub index: usize,
@@ -1498,18 +1599,18 @@ pub struct ActivatedAbilityDefinition {
     /// The least X the activation may announce ("X can't be 0", CR 107.3).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x_min: u8,
+    /// "This ability can't be copied." It stays a legal target; an effect
+    /// copying it makes nothing (CR 101.2).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cant_be_copied: bool,
     /// When and how often the ability may be activated (CR 602.5).
     #[serde(skip_serializing_if = "ActivationRestrictions::is_none")]
     pub restrictions: ActivationRestrictions,
-    /// Set only on abilities `Characteristics::activated_abilities` lists
-    /// from a grantor; printed abilities have none.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub granted_by: Option<AbilityGrant>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
     /// ability on a permanent, or `None` for printed / Layer-1 copied abilities.
     /// Omitted from catalog serialization.
     #[serde(skip)]
-    pub acquired: Option<crate::ability::GrantKey>,
+    pub acquired: Option<AbilityGrant>,
     /// Resolution effects in printed order ("draw a card, then discard a card").
     pub effects: Vec<Effect>,
 }
@@ -1737,9 +1838,12 @@ impl serde::Serialize for AdditionalTriggers {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
         let Some(condition) = &self.condition else {
-            return match &self.scope {
-                StaticScope::YouControl(predicate) => predicate.serialize(serializer),
-                scope => scope.serialize(serializer),
+            return match self
+                .scope
+                .inclusive_predicate(Whose::controlled_by(Actor::You))
+            {
+                Some(predicate) => predicate.serialize(serializer),
+                None => self.scope.serialize(serializer),
             };
         };
         let mut state = serializer.serialize_struct("AdditionalTriggers", 2)?;
@@ -2293,8 +2397,6 @@ pub struct PrintedCharacteristics {
     pub triggered_mana_abilities: Vec<TriggeredManaAbility>,
     pub activated_abilities: Vec<ActivatedAbilityDefinition>,
     pub spell_effects: Vec<Effect>,
-    /// Total divided among chosen targets as this spell is cast (CR 601.2d).
-    pub division: u8,
     /// Explicit targeting clauses for multi-target or effect-decoupled
     /// spells. When empty, a single requirement is derived from the first
     /// targeted spell effect.
@@ -2470,8 +2572,6 @@ struct DefinitionWire<'a> {
     triggered_mana_abilities: &'a Vec<TriggeredManaAbility>,
     activated_abilities: &'a Vec<ActivatedAbilityDefinition>,
     spell_effects: &'a Vec<Effect>,
-    #[serde(skip_serializing_if = "crate::is_zero")]
-    division: u8,
     targeting: &'a Vec<TargetRequirement>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     additional_costs: &'a Vec<AdditionalCost>,
@@ -2563,7 +2663,6 @@ impl PrintedCharacteristics {
             triggered_mana_abilities: &self.triggered_mana_abilities,
             activated_abilities: &self.activated_abilities,
             spell_effects: &self.spell_effects,
-            division: self.division,
             targeting: &self.targeting,
             additional_costs: &self.additional_costs,
             keywords: &self.keywords,
@@ -2903,7 +3002,7 @@ impl PrintedCharacteristics {
     }
 
     /// The activated abilities this grants the creature it is attached to,
-    /// in printed order; `AbilityGrant::index` indexes this sequence.
+    /// in printed order; `AttachedGrant::index` indexes this sequence.
     pub fn attached_grants(&self) -> impl Iterator<Item = &ActivatedAbilityDefinition> {
         self.statics.iter().filter_map(|ability| match ability {
             StaticAbility::AttachedHas(granted) => Some(granted),
@@ -2947,7 +3046,6 @@ impl PrintedCharacteristics {
             triggered_mana_abilities,
             activated_abilities,
             spell_effects,
-            division: _,
             targeting: _,
             additional_costs: _,
             keywords,

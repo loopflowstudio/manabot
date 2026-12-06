@@ -314,7 +314,7 @@ impl Game {
     }
 
     /// Give the active player priority with no passes yet in the round, as
-    /// at a step's start and after any non-pass action (CR 117.3).
+    /// at a step's start and after resolution (CR 117.3a–b).
     pub(crate) fn restart_priority_round(&mut self) {
         let active = self.active_player();
         self.state.priority_mut().start_round(active);
@@ -353,7 +353,10 @@ impl Game {
         let active = self.active_player();
         match step {
             StepKind::BeginningOfCombat => self.state.turn_history_mut(active).combat_phases += 1,
-            StepKind::End => self.state.turn_history_mut(active).end_steps += 1,
+            StepKind::End => {
+                self.state.turn_history_mut(active).end_steps += 1;
+                self.expire_end_step_cast_grants(active);
+            }
             _ => {}
         }
         // Emitted (not just logged) so step-based triggers such as

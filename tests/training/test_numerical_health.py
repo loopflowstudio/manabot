@@ -219,7 +219,7 @@ def test_behavior_logs_admit_subnormal_and_underflowed_alternatives(gap: float) 
     torch_rollout.check_packed(
         packed, np.array([0]), logs[:, 0], action_counts=obs.action_counts
     )
-    health = batch_health(packed, np.ones(1), np.ones(1, dtype=bool), actor_only=False)
+    health = batch_health(packed, np.ones(1), np.ones(1, dtype=bool), critic_rows=1)
     weights = np.exp(logs)
     assert health["legal_probability_min"] == float(weights.min())
     assert health["legal_underflow_count"] == int((weights == 0).sum())
