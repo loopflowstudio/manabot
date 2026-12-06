@@ -1115,8 +1115,12 @@ pub fn observation_layout(policy_history: bool) -> BTreeMap<String, ArrayLayout>
         12,
         "Crewed this turn: source is the crewer permanent row, reference is the crewed Vehicle permanent row",
     );
-    relations.columns[relation::KIND].value.kind = ValueKind::Category { size: 12 };
-    relations.columns[relation::KIND].value.range = "1..12; 0 padding";
+    relations.row_kinds.insert(
+        13,
+        "Chosen permanent: source chose the reference permanent row, for its linked abilities",
+    );
+    relations.columns[relation::KIND].value.kind = ValueKind::Category { size: 13 };
+    relations.columns[relation::KIND].value.range = "1..13; 0 padding";
     layout.insert("relations".into(), relations);
     layout.insert(
         "decklists".into(),

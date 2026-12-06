@@ -27463,5 +27463,1025 @@
     "power": null,
     "toughness": null,
     "type_line": "Land — Town"
+  },
+  "Ardyn, the Usurper": {
+    "name": "Ardyn, the Usurper",
+    "mana_cost": "{5}{B}{B}{B}",
+    "type_line": "Legendary Creature — Elder Human Noble",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Starscourge"
+    ],
+    "oracle_text": "Demons you control have menace, lifelink, and haste.\nStarscourge — At the beginning of combat on your turn, exile up to one target creature card from a graveyard. If you exiled a card this way, create a token that's a copy of that card, except it's a 5/5 black Demon.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Bahamut, Warden of Light": {
+    "name": "Bahamut, Warden of Light",
+    "mana_cost": "",
+    "type_line": "Legendary Enchantment Creature — Saga Dragon",
+    "power": "5",
+    "toughness": "5",
+    "keywords": [
+      "Flying"
+    ],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter.)\nI, II — Wings of Light — Put a +1/+1 counter on each other creature you control. Those creatures gain flying until end of turn.\nIII — Gigaflare — Destroy target permanent. Exile Bahamut, then return it to the battlefield (front face up).\nFlying",
+    "colors": [
+      "W"
+    ]
+  },
+  "Balamb Garden, Airborne": {
+    "name": "Balamb Garden, Airborne",
+    "mana_cost": "",
+    "type_line": "Legendary Artifact — Vehicle",
+    "power": "5",
+    "toughness": "4",
+    "keywords": [
+      "Flying",
+      "Crew"
+    ],
+    "oracle_text": "Flying\nWhenever Balamb Garden attacks, draw a card.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)",
+    "colors": []
+  },
+  "Balamb Garden, SeeD Academy": {
+    "name": "Balamb Garden, SeeD Academy",
+    "mana_cost": "",
+    "type_line": "Land — Town",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "This land enters tapped.\n{T}: Add {G} or {U}.\n{5}{G}{U}, {T}: Transform this land. This ability costs {1} less to activate for each other Town you control.",
+    "colors": []
+  },
+  "Black Chocobo": {
+    "name": "Black Chocobo",
+    "mana_cost": "",
+    "type_line": "Creature — Bird",
+    "power": "2",
+    "toughness": "2",
+    "keywords": [
+      "Landfall"
+    ],
+    "oracle_text": "When this permanent transforms into Black Chocobo, search your library for a land card, put it onto the battlefield tapped, then shuffle.\nLandfall — Whenever a land you control enters, Birds you control get +1/+0 until end of turn.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Braska's Final Aeon": {
+    "name": "Braska's Final Aeon",
+    "mana_cost": "",
+    "type_line": "Legendary Enchantment Creature — Saga Nightmare",
+    "power": "7",
+    "toughness": "7",
+    "keywords": [
+      "Menace"
+    ],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II — Jecht Beam — Each opponent discards a card and you draw a card.\nIII — Ultimate Jecht Shot — Each opponent sacrifices two creatures of their choice.\nMenace",
+    "colors": [
+      "B"
+    ]
+  },
+  "Chaos, the Endless": {
+    "name": "Chaos, the Endless",
+    "mana_cost": "",
+    "type_line": "Legendary Creature — Demon",
+    "power": "5",
+    "toughness": "5",
+    "keywords": [
+      "Flying"
+    ],
+    "oracle_text": "Flying\nWhen Chaos dies, put it on the bottom of its owner's library.",
+    "colors": [
+      "B",
+      "R"
+    ]
+  },
+  "Choco-Comet": {
+    "name": "Choco-Comet",
+    "mana_cost": "{X}{R}{R}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Choco-Comet deals X damage to any target.\nCreate a 2/2 green Bird creature token with \"Whenever a land you control enters, this token gets +1/+0 until end of turn.\"",
+    "colors": [
+      "R"
+    ]
+  },
+  "Chocobo Racetrack": {
+    "name": "Chocobo Racetrack",
+    "mana_cost": "{3}{G}{G}",
+    "type_line": "Artifact",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Landfall"
+    ],
+    "oracle_text": "Landfall — Whenever a land you control enters, create a 2/2 green Bird creature token with \"Whenever a land you control enters, this token gets +1/+0 until end of turn.\"",
+    "colors": [
+      "G"
+    ]
+  },
+  "Circle of Power": {
+    "name": "Circle of Power",
+    "mana_cost": "{3}{B}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "You draw two cards and you lose 2 life. Create a 0/1 black Wizard creature token with \"Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.\"\nWizards you control get +1/+0 and gain lifelink until end of turn.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Clive, Ifrit's Dominant": {
+    "name": "Clive, Ifrit's Dominant",
+    "mana_cost": "{4}{R}{R}",
+    "type_line": "Legendary Creature — Human Noble Warrior",
+    "power": "5",
+    "toughness": "5",
+    "keywords": [],
+    "oracle_text": "When Clive enters, you may discard your hand, then draw cards equal to your devotion to red. (Each {R} in the mana costs of permanents you control counts toward your devotion to red.)\n{4}{R}{R}, {T}: Exile Clive, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.",
+    "colors": [
+      "R"
+    ]
+  },
+  "Cooking Campsite": {
+    "name": "Cooking Campsite",
+    "mana_cost": "",
+    "type_line": "Land",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "{T}: Add {W}.\n{3}, {T}, Sacrifice an artifact: Put a +1/+1 counter on each creature you control. Activate only as a sorcery.",
+    "colors": []
+  },
+  "Crystal Fragments": {
+    "name": "Crystal Fragments",
+    "mana_cost": "{W}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Equip"
+    ],
+    "oracle_text": "Equipped creature gets +1/+1.\n{5}{W}{W}: Exile this Equipment, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.\nEquip {1}",
+    "colors": [
+      "W"
+    ]
+  },
+  "Crystallized Serah": {
+    "name": "Crystallized Serah",
+    "mana_cost": "",
+    "type_line": "Legendary Artifact",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "The first legendary creature spell you cast each turn costs {2} less to cast.\nLegendary creatures you control get +2/+2.",
+    "colors": [
+      "G",
+      "W"
+    ]
+  },
+  "Dion, Bahamut's Dominant": {
+    "name": "Dion, Bahamut's Dominant",
+    "mana_cost": "{3}{W}",
+    "type_line": "Legendary Creature — Human Noble Knight",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [
+      "Dragonfire Dive"
+    ],
+    "oracle_text": "Dragonfire Dive — During your turn, Dion and other Knights you control have flying.\nWhen Dion enters, create a 2/2 white Knight creature token.\n{4}{W}{W}, {T}: Exile Dion, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Emet-Selch, Unsundered": {
+    "name": "Emet-Selch, Unsundered",
+    "mana_cost": "{1}{U}{B}",
+    "type_line": "Legendary Creature — Elder Wizard",
+    "power": "2",
+    "toughness": "4",
+    "keywords": [
+      "Vigilance"
+    ],
+    "oracle_text": "Vigilance\nWhenever Emet-Selch enters or attacks, draw a card, then discard a card.\nAt the beginning of your upkeep, if there are fourteen or more cards in your graveyard, you may transform Emet-Selch.",
+    "colors": [
+      "B",
+      "U"
+    ]
+  },
+  "Esper Terra": {
+    "name": "Esper Terra",
+    "mana_cost": "",
+    "type_line": "Legendary Enchantment Creature — Saga Wizard",
+    "power": "6",
+    "toughness": "6",
+    "keywords": [
+      "Flying"
+    ],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter.)\nI, II, III — Create a token that's a copy of target nonlegendary enchantment you control. It gains haste. If it's a Saga, put up to three lore counters on it. Sacrifice it at the beginning of your next end step.\nIV — Add {W}{W}, {U}{U}, {B}{B}, {R}{R}, and {G}{G}. Exile Esper Terra, then return it to the battlefield (front face up).\nFlying",
+    "colors": [
+      "G",
+      "R"
+    ]
+  },
+  "Exdeath, Void Warlock": {
+    "name": "Exdeath, Void Warlock",
+    "mana_cost": "{1}{B}{G}",
+    "type_line": "Legendary Creature — Spirit Warlock",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [],
+    "oracle_text": "When Exdeath enters, you gain 3 life.\nAt the beginning of your end step, if there are six or more permanent cards in your graveyard, transform Exdeath.",
+    "colors": [
+      "B",
+      "G"
+    ]
+  },
+  "Firion, Wild Rose Warrior": {
+    "name": "Firion, Wild Rose Warrior",
+    "mana_cost": "{2}{R}",
+    "type_line": "Legendary Creature — Human Rebel Warrior",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [],
+    "oracle_text": "Equipped creatures you control have haste.\nWhenever a nontoken Equipment you control enters, create a token that's a copy of it, except it has \"This Equipment's equip abilities cost {2} less to activate.\" Sacrifice that token at the beginning of the next upkeep.",
+    "colors": [
+      "R"
+    ]
+  },
+  "Galian Beast": {
+    "name": "Galian Beast",
+    "mana_cost": "",
+    "type_line": "Legendary Creature — Werewolf Beast",
+    "power": "3",
+    "toughness": "2",
+    "keywords": [
+      "Lifelink",
+      "Trample"
+    ],
+    "oracle_text": "Trample, lifelink\nWhen Galian Beast dies, return it to the battlefield tapped (front face up).",
+    "colors": [
+      "B"
+    ]
+  },
+  "Garland, Knight of Cornelia": {
+    "name": "Garland, Knight of Cornelia",
+    "mana_cost": "{B}{R}",
+    "type_line": "Legendary Creature — Human Knight",
+    "power": "3",
+    "toughness": "2",
+    "keywords": [],
+    "oracle_text": "Whenever you cast a noncreature spell, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{3}{B}{B}{R}{R}: Return this card from your graveyard to the battlefield transformed. Activate only as a sorcery.",
+    "colors": [
+      "B",
+      "R"
+    ]
+  },
+  "Gogo, Master of Mimicry": {
+    "name": "Gogo, Master of Mimicry",
+    "mana_cost": "{2}{U}",
+    "type_line": "Legendary Creature — Wizard",
+    "power": "2",
+    "toughness": "4",
+    "keywords": [],
+    "oracle_text": "{X}{X}, {T}: Copy target activated or triggered ability you control X times. You may choose new targets for the copies. This ability can't be copied and X can't be 0. (Mana abilities can't be targeted.)",
+    "colors": [
+      "U"
+    ]
+  },
+  "Gysahl Greens": {
+    "name": "Gysahl Greens",
+    "mana_cost": "{1}{G}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Flashback"
+    ],
+    "oracle_text": "Create a 2/2 green Bird creature token with \"Whenever a land you control enters, this token gets +1/+0 until end of turn.\"\nFlashback {6}{G} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "colors": [
+      "G"
+    ]
+  },
+  "Hades, Sorcerer of Eld": {
+    "name": "Hades, Sorcerer of Eld",
+    "mana_cost": "",
+    "type_line": "Legendary Creature — Avatar",
+    "power": "6",
+    "toughness": "6",
+    "keywords": [
+      "Vigilance",
+      "Echo of the Lost"
+    ],
+    "oracle_text": "Vigilance\nEcho of the Lost — During your turn, you may play cards from your graveyard.\nIf a card or token would be put into your graveyard from anywhere, exile it instead.",
+    "colors": [
+      "B",
+      "U"
+    ]
+  },
+  "Hydaelyn, the Mothercrystal": {
+    "name": "Hydaelyn, the Mothercrystal",
+    "mana_cost": "",
+    "type_line": "Legendary Creature — God",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Blessing of Light",
+      "Indestructible"
+    ],
+    "oracle_text": "Indestructible\nBlessing of Light — At the beginning of combat on your turn, put a +1/+1 counter on another target creature you control. Until your next turn, it gains indestructible. If that creature is legendary, draw a card.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Ifrit, Warden of Inferno": {
+    "name": "Ifrit, Warden of Inferno",
+    "mana_cost": "",
+    "type_line": "Legendary Enchantment Creature — Saga Demon",
+    "power": "9",
+    "toughness": "9",
+    "keywords": [],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter.)\nI — Lunge — Ifrit fights up to one other target creature.\nII, III — Brimstone — Add {R}{R}{R}{R}. If Ifrit has three or more lore counters on it, exile it, then return it to the battlefield (front face up).",
+    "colors": [
+      "R"
+    ]
+  },
+  "Jecht, Reluctant Guardian": {
+    "name": "Jecht, Reluctant Guardian",
+    "mana_cost": "{3}{B}",
+    "type_line": "Legendary Creature — Human Warrior",
+    "power": "4",
+    "toughness": "3",
+    "keywords": [
+      "Menace"
+    ],
+    "oracle_text": "Menace\nWhenever Jecht deals combat damage to a player, you may exile it, then return it to the battlefield transformed under its owner's control.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Jill, Shiva's Dominant": {
+    "name": "Jill, Shiva's Dominant",
+    "mana_cost": "{2}{U}",
+    "type_line": "Legendary Creature — Human Noble Warrior",
+    "power": "2",
+    "toughness": "2",
+    "keywords": [],
+    "oracle_text": "When Jill enters, return up to one other target nonland permanent to its owner's hand.\n{3}{U}{U}, {T}: Exile Jill, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.",
+    "colors": [
+      "U"
+    ]
+  },
+  "Joshua, Phoenix's Dominant": {
+    "name": "Joshua, Phoenix's Dominant",
+    "mana_cost": "{1}{R}{W}",
+    "type_line": "Legendary Creature — Human Noble Wizard",
+    "power": "3",
+    "toughness": "4",
+    "keywords": [],
+    "oracle_text": "When Joshua enters, discard up to two cards, then draw that many cards.\n{3}{R}{W}, {T}: Exile Joshua, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.",
+    "colors": [
+      "R",
+      "W"
+    ]
+  },
+  "Kefka, Court Mage": {
+    "name": "Kefka, Court Mage",
+    "mana_cost": "{2}{U}{B}{R}",
+    "type_line": "Legendary Creature — Human Wizard",
+    "power": "4",
+    "toughness": "5",
+    "keywords": [],
+    "oracle_text": "Whenever Kefka enters or attacks, each player discards a card. Then you draw a card for each card type among cards discarded this way.\n{8}: Each opponent sacrifices a permanent of their choice. Transform Kefka. Activate only as a sorcery.",
+    "colors": [
+      "B",
+      "R",
+      "U"
+    ]
+  },
+  "Kefka, Ruler of Ruin": {
+    "name": "Kefka, Ruler of Ruin",
+    "mana_cost": "",
+    "type_line": "Legendary Creature — Avatar Wizard",
+    "power": "5",
+    "toughness": "7",
+    "keywords": [
+      "Flying"
+    ],
+    "oracle_text": "Flying\nWhenever an opponent loses life during your turn, you draw that many cards.",
+    "colors": [
+      "B",
+      "R",
+      "U"
+    ]
+  },
+  "Kuja, Genome Sorcerer": {
+    "name": "Kuja, Genome Sorcerer",
+    "mana_cost": "{2}{B}{R}",
+    "type_line": "Legendary Creature — Human Mutant Wizard",
+    "power": "3",
+    "toughness": "4",
+    "keywords": [],
+    "oracle_text": "At the beginning of your end step, create a tapped 0/1 black Wizard creature token with \"Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.\" Then if you control four or more Wizards, transform Kuja.",
+    "colors": [
+      "B",
+      "R"
+    ]
+  },
+  "Magicked Card": {
+    "name": "Magicked Card",
+    "mana_cost": "",
+    "type_line": "Artifact — Vehicle",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Flying",
+      "Crew"
+    ],
+    "oracle_text": "Flying\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)",
+    "colors": [
+      "U"
+    ]
+  },
+  "Mysidian Elder": {
+    "name": "Mysidian Elder",
+    "mana_cost": "{2}{R}",
+    "type_line": "Creature — Human Wizard",
+    "power": "1",
+    "toughness": "3",
+    "keywords": [],
+    "oracle_text": "When this creature enters, create a 0/1 black Wizard creature token with \"Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.\"",
+    "colors": [
+      "R"
+    ]
+  },
+  "Neo Exdeath, Dimension's End": {
+    "name": "Neo Exdeath, Dimension's End",
+    "mana_cost": "",
+    "type_line": "Legendary Creature — Spirit Avatar",
+    "power": "*",
+    "toughness": "3",
+    "keywords": [
+      "Trample"
+    ],
+    "oracle_text": "Trample\nNeo Exdeath's power is equal to the number of permanent cards in your graveyard.",
+    "colors": [
+      "B",
+      "G"
+    ]
+  },
+  "Phoenix, Warden of Fire": {
+    "name": "Phoenix, Warden of Fire",
+    "mana_cost": "",
+    "type_line": "Legendary Enchantment Creature — Saga Phoenix",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Flying",
+      "Lifelink"
+    ],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter.)\nI, II — Rising Flames — Phoenix deals 2 damage to each opponent.\nIII — Flames of Rebirth — Return any number of target creature cards with total mana value 6 or less from your graveyard to the battlefield. Exile Phoenix, then return it to the battlefield (front face up).\nFlying, lifelink",
+    "colors": [
+      "R",
+      "W"
+    ]
+  },
+  "Rinoa Heartilly": {
+    "name": "Rinoa Heartilly",
+    "mana_cost": "{3}{G}{W}",
+    "type_line": "Legendary Creature — Human Rebel Warlock",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Angelo Cannon"
+    ],
+    "oracle_text": "When Rinoa Heartilly enters, create Angelo, a legendary 1/1 green and white Dog creature token.\nAngelo Cannon — Whenever Rinoa Heartilly attacks, another target creature you control gets +1/+1 until end of turn for each creature you control.",
+    "colors": [
+      "G",
+      "W"
+    ]
+  },
+  "Rufus Shinra": {
+    "name": "Rufus Shinra",
+    "mana_cost": "{1}{W}{B}",
+    "type_line": "Legendary Creature — Human Noble",
+    "power": "2",
+    "toughness": "4",
+    "keywords": [],
+    "oracle_text": "Whenever Rufus Shinra attacks, if you don't control a creature named Darkstar, create Darkstar, a legendary 2/2 white and black Dog creature token.",
+    "colors": [
+      "B",
+      "W"
+    ]
+  },
+  "Sephiroth, Fabled SOLDIER": {
+    "name": "Sephiroth, Fabled SOLDIER",
+    "mana_cost": "{2}{B}",
+    "type_line": "Legendary Creature — Human Avatar Soldier",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [],
+    "oracle_text": "Whenever Sephiroth enters or attacks, you may sacrifice another creature. If you do, draw a card.\nWhenever another creature dies, target opponent loses 1 life and you gain 1 life. If this is the fourth time this ability has resolved this turn, transform Sephiroth.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Sephiroth, One-Winged Angel": {
+    "name": "Sephiroth, One-Winged Angel",
+    "mana_cost": "",
+    "type_line": "Legendary Creature — Angel Nightmare Avatar",
+    "power": "5",
+    "toughness": "5",
+    "keywords": [
+      "Flying",
+      "Super Nova"
+    ],
+    "oracle_text": "Flying\nSuper Nova — As this creature transforms into Sephiroth, One-Winged Angel, you get an emblem with \"Whenever a creature dies, target opponent loses 1 life and you gain 1 life.\"\nWhenever Sephiroth attacks, you may sacrifice any number of other creatures. If you do, draw that many cards.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Serah Farron": {
+    "name": "Serah Farron",
+    "mana_cost": "{1}{G}{W}",
+    "type_line": "Legendary Creature — Human Citizen",
+    "power": "2",
+    "toughness": "2",
+    "keywords": [],
+    "oracle_text": "The first legendary creature spell you cast each turn costs {2} less to cast.\nAt the beginning of combat on your turn, if you control two or more other legendary creatures, you may transform Serah Farron.",
+    "colors": [
+      "G",
+      "W"
+    ]
+  },
+  "Shinryu, Transcendent Rival": {
+    "name": "Shinryu, Transcendent Rival",
+    "mana_cost": "",
+    "type_line": "Legendary Creature — Dragon",
+    "power": "8",
+    "toughness": "8",
+    "keywords": [
+      "Flying",
+      "Burning Chains"
+    ],
+    "oracle_text": "Flying\nAs this creature transforms into Shinryu, choose an opponent.\nBurning Chains — When the chosen player loses the game, you win the game.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Shiva, Warden of Ice": {
+    "name": "Shiva, Warden of Ice",
+    "mana_cost": "",
+    "type_line": "Legendary Enchantment Creature — Saga Elemental",
+    "power": "4",
+    "toughness": "5",
+    "keywords": [],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter.)\nI, II — Mesmerize — Target creature can't be blocked this turn.\nIII — Cold Snap — Tap all lands your opponents control. Exile Shiva, then return it to the battlefield (front face up).",
+    "colors": [
+      "U"
+    ]
+  },
+  "Sidequest: Card Collection": {
+    "name": "Sidequest: Card Collection",
+    "mana_cost": "{3}{U}",
+    "type_line": "Enchantment",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "When this enchantment enters, draw three cards, then discard two cards.\nAt the beginning of your end step, if eight or more cards are in your graveyard, transform this enchantment.",
+    "colors": [
+      "U"
+    ]
+  },
+  "Sidequest: Catch a Fish": {
+    "name": "Sidequest: Catch a Fish",
+    "mana_cost": "{2}{W}",
+    "type_line": "Enchantment",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "At the beginning of your upkeep, look at the top card of your library. If it's an artifact or creature card, you may reveal it and put it into your hand. If you put a card into your hand this way, create a Food token and transform this enchantment.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Sidequest: Hunt the Mark": {
+    "name": "Sidequest: Hunt the Mark",
+    "mana_cost": "{3}{B}{B}",
+    "type_line": "Enchantment",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "When this enchantment enters, destroy up to one target creature.\nAt the beginning of your end step, if a creature died under an opponent's control this turn, create a Treasure token. Then if you control three or more Treasures, transform this enchantment.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Sidequest: Play Blitzball": {
+    "name": "Sidequest: Play Blitzball",
+    "mana_cost": "{2}{R}",
+    "type_line": "Enchantment",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "At the beginning of combat on your turn, target creature you control gets +2/+0 until end of turn.\nAt the end of combat on your turn, if a player was dealt 6 or more combat damage this turn, transform this enchantment, then attach it to a creature you control.",
+    "colors": [
+      "R"
+    ]
+  },
+  "Sidequest: Raise a Chocobo": {
+    "name": "Sidequest: Raise a Chocobo",
+    "mana_cost": "{1}{G}",
+    "type_line": "Enchantment",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "When this enchantment enters, create a 2/2 green Bird creature token with \"Whenever a land you control enters, this token gets +1/+0 until end of turn.\"\nAt the beginning of your first main phase, if you control four or more Birds, transform this enchantment.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Sin, Spira's Punishment": {
+    "name": "Sin, Spira's Punishment",
+    "mana_cost": "{4}{B}{G}{U}",
+    "type_line": "Legendary Creature — Leviathan Avatar",
+    "power": "7",
+    "toughness": "7",
+    "keywords": [
+      "Flying"
+    ],
+    "oracle_text": "Flying\nWhenever Sin enters or attacks, exile a permanent card from your graveyard at random, then create a tapped token that's a copy of that card. If the exiled card is a land card, repeat this process.",
+    "colors": [
+      "B",
+      "G",
+      "U"
+    ]
+  },
+  "Summon: Alexander": {
+    "name": "Summon: Alexander",
+    "mana_cost": "",
+    "type_line": "Enchantment Creature — Saga Construct",
+    "power": "4",
+    "toughness": "3",
+    "keywords": [
+      "Flying"
+    ],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II — Prevent all damage that would be dealt to creatures you control this turn.\nIII — Tap all creatures your opponents control.\nFlying",
+    "colors": [
+      "W"
+    ]
+  },
+  "Summon: Anima": {
+    "name": "Summon: Anima",
+    "mana_cost": "{4}{B}{B}",
+    "type_line": "Enchantment Creature — Saga Horror",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Menace"
+    ],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II, III — Pain — You draw a card and you lose 1 life.\nIV — Oblivion — Each opponent sacrifices a creature of their choice and loses 3 life.\nMenace",
+    "colors": [
+      "B"
+    ]
+  },
+  "Summon: Bahamut": {
+    "name": "Summon: Bahamut",
+    "mana_cost": "{9}",
+    "type_line": "Enchantment Creature — Saga Dragon",
+    "power": "9",
+    "toughness": "9",
+    "keywords": [
+      "Flying"
+    ],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II — Destroy up to one target nonland permanent.\nIII — Draw two cards.\nIV — Mega Flare — This creature deals damage equal to the total mana value of other permanents you control to each opponent.\nFlying",
+    "colors": []
+  },
+  "Summon: Brynhildr": {
+    "name": "Summon: Brynhildr",
+    "mana_cost": "{1}{R}",
+    "type_line": "Enchantment Creature — Saga Knight",
+    "power": "2",
+    "toughness": "1",
+    "keywords": [],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Chain — Exile the top card of your library. During any turn you put a lore counter on this Saga, you may play that card.\nII, III — Gestalt Mode — When you next cast a creature spell this turn, it gains haste until end of turn.",
+    "colors": [
+      "R"
+    ]
+  },
+  "Summon: Choco/Mog": {
+    "name": "Summon: Choco/Mog",
+    "mana_cost": "{2}{W}",
+    "type_line": "Enchantment Creature — Saga Bird Moogle",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II, III, IV — Stampede! — Other creatures you control get +1/+0 until end of turn.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Summon: Esper Ramuh": {
+    "name": "Summon: Esper Ramuh",
+    "mana_cost": "{2}{R}{R}",
+    "type_line": "Enchantment Creature — Saga Wizard",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Judgment Bolt — This creature deals damage equal to the number of noncreature, nonland cards in your graveyard to target creature an opponent controls.\nII, III — Wizards you control get +1/+0 until end of turn.",
+    "colors": [
+      "R"
+    ]
+  },
+  "Summon: Fat Chocobo": {
+    "name": "Summon: Fat Chocobo",
+    "mana_cost": "{4}{G}",
+    "type_line": "Enchantment Creature — Saga Bird",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Wark — Create a 2/2 green Bird creature token with \"Whenever a land you control enters, this token gets +1/+0 until end of turn.\"\nII, III, IV — Kerplunk — Creatures you control gain trample until end of turn.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Summon: Fenrir": {
+    "name": "Summon: Fenrir",
+    "mana_cost": "{2}{G}",
+    "type_line": "Enchantment Creature — Saga Wolf",
+    "power": "3",
+    "toughness": "2",
+    "keywords": [],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Crescent Fang — Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nII — Heavenward Howl — When you next cast a creature spell this turn, that creature enters with an additional +1/+1 counter on it.\nIII — Ecliptic Growl — Draw a card if you control the creature with the greatest power or tied for the greatest power.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Summon: G.F. Cerberus": {
+    "name": "Summon: G.F. Cerberus",
+    "mana_cost": "{2}{R}{R}",
+    "type_line": "Enchantment Creature — Saga Dog",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [
+      "Surveil",
+      "Double"
+    ],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\nII — Double — When you next cast an instant or sorcery spell this turn, copy it. You may choose new targets for the copy.\nIII — Triple — When you next cast an instant or sorcery spell this turn, copy it twice. You may choose new targets for the copies.",
+    "colors": [
+      "R"
+    ]
+  },
+  "Summon: G.F. Ifrit": {
+    "name": "Summon: G.F. Ifrit",
+    "mana_cost": "{2}{R}",
+    "type_line": "Enchantment Creature — Saga Demon",
+    "power": "3",
+    "toughness": "2",
+    "keywords": [],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II — You may discard a card. If you do, draw a card.\nIII, IV — Add {R}.",
+    "colors": [
+      "R"
+    ]
+  },
+  "Summon: Knights of Round": {
+    "name": "Summon: Knights of Round",
+    "mana_cost": "{6}{W}{W}",
+    "type_line": "Enchantment Creature — Saga Knight",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [
+      "Indestructible"
+    ],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after V.)\nI, II, III, IV — Create three 2/2 white Knight creature tokens.\nV — Ultimate End — Other creatures you control get +2/+2 until end of turn. Put an indestructible counter on each of them.\nIndestructible",
+    "colors": [
+      "W"
+    ]
+  },
+  "Summon: Leviathan": {
+    "name": "Summon: Leviathan",
+    "mana_cost": "{4}{U}{U}",
+    "type_line": "Enchantment Creature — Saga Leviathan",
+    "power": "6",
+    "toughness": "6",
+    "keywords": [
+      "Ward"
+    ],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Return each creature that isn't a Kraken, Leviathan, Merfolk, Octopus, or Serpent to its owner's hand.\nII, III — Until end of turn, whenever a Kraken, Leviathan, Merfolk, Octopus, or Serpent attacks, draw a card.\nWard {2}",
+    "colors": [
+      "U"
+    ]
+  },
+  "Summon: Primal Garuda": {
+    "name": "Summon: Primal Garuda",
+    "mana_cost": "{3}{W}",
+    "type_line": "Enchantment Creature — Saga Harpy",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [
+      "Flying"
+    ],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Aerial Blast — This creature deals 4 damage to target tapped creature an opponent controls.\nII, III — Slipstream — Another target creature you control gets +1/+0 and gains flying until end of turn.\nFlying",
+    "colors": [
+      "W"
+    ]
+  },
+  "Summon: Primal Odin": {
+    "name": "Summon: Primal Odin",
+    "mana_cost": "{4}{B}{B}",
+    "type_line": "Enchantment Creature — Saga Knight",
+    "power": "5",
+    "toughness": "3",
+    "keywords": [],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Gungnir — Destroy target creature an opponent controls.\nII — Zantetsuken — This creature gains \"Whenever this creature deals combat damage to a player, that player loses the game.\"\nIII — Hall of Sorrow — Draw two cards. Each player loses 2 life.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Summon: Shiva": {
+    "name": "Summon: Shiva",
+    "mana_cost": "{3}{U}{U}",
+    "type_line": "Enchantment Creature — Saga Elemental",
+    "power": "4",
+    "toughness": "5",
+    "keywords": [],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II — Heavenly Strike — Tap target creature an opponent controls. Put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nIII — Diamond Dust — Draw a card for each tapped creature your opponents control.",
+    "colors": [
+      "U"
+    ]
+  },
+  "Summon: Titan": {
+    "name": "Summon: Titan",
+    "mana_cost": "{3}{G}{G}",
+    "type_line": "Enchantment Creature — Saga Giant",
+    "power": "7",
+    "toughness": "7",
+    "keywords": [
+      "Reach",
+      "Trample",
+      "Mill"
+    ],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Mill five cards.\nII — Return all land cards from your graveyard to the battlefield tapped.\nIII — Until end of turn, another target creature you control gains trample and gets +X/+X, where X is the number of lands you control.\nReach, trample",
+    "colors": [
+      "G"
+    ]
+  },
+  "Terra, Magical Adept": {
+    "name": "Terra, Magical Adept",
+    "mana_cost": "{1}{R}{G}",
+    "type_line": "Legendary Creature — Human Wizard Warrior",
+    "power": "4",
+    "toughness": "2",
+    "keywords": [
+      "Trance"
+    ],
+    "oracle_text": "When Terra enters, mill five cards. Put up to one enchantment card milled this way into your hand.\nTrance — {4}{R}{G}, {T}: Exile Terra, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.",
+    "colors": [
+      "G",
+      "R"
+    ]
+  },
+  "The Emperor of Palamecia": {
+    "name": "The Emperor of Palamecia",
+    "mana_cost": "{U}{R}",
+    "type_line": "Legendary Creature — Human Noble Wizard",
+    "power": "2",
+    "toughness": "2",
+    "keywords": [],
+    "oracle_text": "{T}: Add {U} or {R}. Spend this mana only to cast a noncreature spell.\nWhenever you cast a noncreature spell, if at least four mana was spent to cast it, put a +1/+1 counter on The Emperor of Palamecia. Then if it has three or more +1/+1 counters on it, transform it.",
+    "colors": [
+      "R",
+      "U"
+    ]
+  },
+  "The Lord Master of Hell": {
+    "name": "The Lord Master of Hell",
+    "mana_cost": "",
+    "type_line": "Legendary Creature — Demon Noble Wizard",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [
+      "Starfall"
+    ],
+    "oracle_text": "Starfall — Whenever The Lord Master of Hell attacks, it deals X damage to each opponent, where X is the number of noncreature, nonland cards in your graveyard.",
+    "colors": [
+      "R",
+      "U"
+    ]
+  },
+  "Trance Kuja, Fate Defied": {
+    "name": "Trance Kuja, Fate Defied",
+    "mana_cost": "",
+    "type_line": "Legendary Creature — Avatar Wizard",
+    "power": "4",
+    "toughness": "6",
+    "keywords": [
+      "Flare Star"
+    ],
+    "oracle_text": "Flare Star — If a Wizard you control would deal damage to a permanent or player, it deals double that damage instead.",
+    "colors": [
+      "B",
+      "R"
+    ]
+  },
+  "Ultimecia, Omnipotent": {
+    "name": "Ultimecia, Omnipotent",
+    "mana_cost": "",
+    "type_line": "Legendary Creature — Nightmare Warlock",
+    "power": "7",
+    "toughness": "7",
+    "keywords": [
+      "Menace",
+      "Time Compression"
+    ],
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nTime Compression — When this creature transforms into Ultimecia, Omnipotent, take an extra turn after this one.",
+    "colors": [
+      "B",
+      "U"
+    ]
+  },
+  "Ultimecia, Time Sorceress": {
+    "name": "Ultimecia, Time Sorceress",
+    "mana_cost": "{3}{U}{B}",
+    "type_line": "Legendary Creature — Human Warlock",
+    "power": "4",
+    "toughness": "5",
+    "keywords": [],
+    "oracle_text": "Whenever Ultimecia enters or attacks, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\nAt the beginning of your end step, you may pay {4}{U}{U}{B}{B} and exile eight cards from your graveyard. If you do, transform Ultimecia.",
+    "colors": [
+      "B",
+      "U"
+    ]
+  },
+  "Venat, Heart of Hydaelyn": {
+    "name": "Venat, Heart of Hydaelyn",
+    "mana_cost": "{1}{W}{W}",
+    "type_line": "Legendary Creature — Elder Wizard",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [],
+    "oracle_text": "Whenever you cast a legendary spell, draw a card. This ability triggers only once each turn.\nHero's Sundering — {7}, {T}: Exile target nonland permanent. Transform Venat. Activate only as a sorcery.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Vincent Valentine": {
+    "name": "Vincent Valentine",
+    "mana_cost": "{2}{B}{B}",
+    "type_line": "Legendary Creature — Assassin",
+    "power": "2",
+    "toughness": "2",
+    "keywords": [],
+    "oracle_text": "Whenever a creature an opponent controls dies, put a number of +1/+1 counters on Vincent Valentine equal to that creature's power.\nWhenever Vincent Valentine attacks, you may transform it.",
+    "colors": [
+      "B"
+    ]
+  },
+  "World Champion, Celestial Weapon": {
+    "name": "World Champion, Celestial Weapon",
+    "mana_cost": "",
+    "type_line": "Legendary Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Double Overdrive",
+      "Equip",
+      "Double"
+    ],
+    "oracle_text": "Double Overdrive — Equipped creature gets +2/+0 and has double strike.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)",
+    "colors": [
+      "R"
+    ]
+  },
+  "Yiazmat, Ultimate Mark": {
+    "name": "Yiazmat, Ultimate Mark",
+    "mana_cost": "",
+    "type_line": "Legendary Creature — Dragon",
+    "power": "5",
+    "toughness": "6",
+    "keywords": [],
+    "oracle_text": "{1}{B}, Sacrifice another creature or artifact: Yiazmat gains indestructible until end of turn. Tap it.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Zenos yae Galvus": {
+    "name": "Zenos yae Galvus",
+    "mana_cost": "{3}{B}{B}",
+    "type_line": "Legendary Creature — Human Noble Warrior",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "My First Friend"
+    ],
+    "oracle_text": "My First Friend — When Zenos yae Galvus enters, choose a creature an opponent controls. Until end of turn, creatures other than Zenos yae Galvus and the chosen creature get -2/-2.\nWhen the chosen creature leaves the battlefield, transform Zenos yae Galvus.",
+    "colors": [
+      "B"
+    ]
   }
 }

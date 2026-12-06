@@ -1987,6 +1987,17 @@ impl Game {
         if *what == ObjectSelector::You {
             return vec![Affected::Player(frame.controller)];
         }
+        // "When you next cast a creature spell ... it gains haste": the
+        // triggering spell, while it is still on the stack.
+        if *what == ObjectSelector::Triggering {
+            if let Some(Target::StackSpell(spell)) = frame.context {
+                return self
+                    .spell_on_stack(spell)
+                    .map(|_| Affected::Object(spell))
+                    .into_iter()
+                    .collect();
+            }
+        }
         if let Some(slots) = frame.slots(what) {
             // Target slots name players as well as objects.
             return slots
@@ -2602,15 +2613,24 @@ impl Game {
                 } else if outside {
                     pool.clone()
                 } else {
+                    let graveyard_types = *from == ObjectSelector::Zone(ZoneType::Graveyard)
+                        && predicate.only_card_types();
                     pool.iter()
                         .copied()
                         .filter(|&object| {
-                            (!cards_only || self.state.card_of(object).is_some())
-                                && self.object_matches_predicate(
+                            if cards_only && self.state.card_of(object).is_none() {
+                                return false;
+                            }
+                            if graveyard_types {
+                                let types = &self.state[object].types.types;
+                                predicate.matches_card_types(|ty| types.contains(&ty))
+                            } else {
+                                self.object_matches_predicate(
                                     object,
                                     &predicate,
                                     Asker::Frame(frame),
                                 )
+                            }
                         })
                         .collect()
                 };
@@ -2727,6 +2747,20 @@ impl Game {
                 ));
                 None
             }
+            // Cards already picked, one per chooser or more, leave together.
+            Effect::Discard {
+                what: what @ ObjectSelector::Selected,
+                ..
+            } => {
+                let cards = self.select(what, frame);
+                frame.this_way.clear();
+                frame.batch = Some(self.discard_batch(
+                    EventBinding::ThisWay,
+                    DiscardCause::effect(frame),
+                    cards,
+                ));
+                None
+            }
             Effect::Discard { what, count } => {
                 frame.this_way.clear();
                 let [Affected::Player(player)] = self.resolve_affected(what, frame)[..] else {
@@ -2781,11 +2815,20 @@ impl Game {
                 exceptions,
                 targets,
             } => {
-                let spell = match what {
+                // A targeted ability is not an object, so only its slot names it.
+                let ability = frame.slots(what).and_then(|mut slots| {
+                    slots.find_map(|slot| {
+                        matches!(slot.target, Target::StackAbility(_)).then_some(slot.target)
+                    })
+                });
+                let original = match what {
                     ObjectSelector::Triggering => frame.context?,
-                    _ => Target::StackSpell(*self.select(what, frame).first()?),
+                    _ => match ability {
+                        Some(ability) => ability,
+                        None => Target::StackSpell(*self.select(what, frame).first()?),
+                    },
                 };
-                if !matches!(spell, Target::StackSpell(_)) {
+                if !matches!(original, Target::StackSpell(_) | Target::StackAbility(_)) {
                     return None;
                 }
                 let resolved = self.resolve_copy_exceptions(exceptions, frame);
@@ -2793,7 +2836,7 @@ impl Game {
                 let selector = match targets {
                     CopyTargets::MayChooseNew => {
                         return self.choose_copy_targets(
-                            spell,
+                            original,
                             frame.controller,
                             &resolved,
                             departed.as_deref(),
@@ -2806,7 +2849,7 @@ impl Game {
                     .into_iter()
                     .map(Target::Permanent);
                 let legal = self.legal_spell_copy_targets(
-                    spell,
+                    original,
                     frame.controller,
                     &resolved,
                     candidates,
@@ -2841,7 +2884,7 @@ impl Game {
                 if legal.len() > 1 {
                     return Some(Decision::OrderSpellCopies {
                         player: frame.controller,
-                        spell,
+                        spell: original,
                         exceptions: resolved,
                         recipients: legal
                             .into_iter()
@@ -2851,7 +2894,7 @@ impl Game {
                     });
                 }
                 self.publish_spell_copies(
-                    spell,
+                    original,
                     frame.controller,
                     &resolved,
                     legal,
@@ -3057,13 +3100,17 @@ impl Game {
                     if !matches!(zone, Some(ZoneType::Exile | ZoneType::Graveyard)) {
                         continue;
                     }
+                    let reads_source = terms
+                        .condition
+                        .as_ref()
+                        .is_some_and(|c| !c.needs().fits(ValueNeeds::default()));
                     let grant = PlayGrant {
                         origin,
                         source: match until {
                             PlayDuration::WhileControllingSource
                             | PlayDuration::WhileSourceOnBattlefield
                             | PlayDuration::WhileSourceFunctions => frame.source_ref(),
-                            _ => None,
+                            _ => frame.source_ref().filter(|_| reads_source),
                         },
                         ..self.bind_play_grant(object, frame.controller, *until, (**terms).clone())
                     };
@@ -3233,6 +3280,17 @@ impl Game {
                     {
                         frame.remembered.push(binding);
                     }
+                }
+                None
+            }
+            Effect::RecordSourceChoice { what } => {
+                let objects: Vec<_> = self
+                    .selected_permanents(what, frame)
+                    .into_iter()
+                    .map(|id| self.live_permanent(id).object)
+                    .collect();
+                if let Some(id) = self.source_permanent_id(frame) {
+                    self.record_chosen_objects(id, objects);
                 }
                 None
             }
@@ -3459,6 +3517,7 @@ impl Game {
                 of,
                 count,
                 exceptions,
+                tapped,
                 tapped_and_attacking,
             } => {
                 let count = self.effect_value(count, frame);
@@ -3504,7 +3563,7 @@ impl Game {
                         controller: frame.controller,
                         count,
                         entry: ZoneEntry {
-                            tapped: *tapped_and_attacking,
+                            tapped: *tapped || *tapped_and_attacking,
                             ..Default::default()
                         },
                     });

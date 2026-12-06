@@ -1618,6 +1618,7 @@ fn cr_613_dependency_loop_keeps_timestamp_order_and_copy_ignores_grants_and_loss
                 count: 1.into(),
                 of: managym::state::ability::ObjectSelector::This,
                 exceptions: vec![],
+                tapped: false,
                 tapped_and_attacking: false,
             }],
             ..Default::default()

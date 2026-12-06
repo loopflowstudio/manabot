@@ -1301,8 +1301,8 @@ Their [ownership and authoring contract](../docs/engine.md#resolution-contracts)
 covers both ordinary mana and waterbend without a card-specific decision.
 `OptionalManaPaymentX` first chooses an affordable X, then uses the same payment
 progress. Its `WhenYouDo` branch creates a distinct occurrence retaining X;
-`TargetRequirement.total_mana_value_x` bounds the whole chosen clause, including
-retargeting. Named searches retain native permission to inspect the searched
+`TargetRequirement.total_mana_value_at_most` bounds the whole chosen clause,
+including retargeting. Named searches retain native permission to inspect the searched
 zones only during the instruction; semantic capture uses that permission too.
 
 Mana offers, waterbend affordability and automatic production use executable

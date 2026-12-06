@@ -246,6 +246,8 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
             .fold(EventKinds::NONE, |kinds, alternative| {
                 kinds | condition_event_kinds(alternative)
             }),
+        // The loss that would match it ends a two-seat game first.
+        TriggerCondition::ChosenPlayerLoses => EventKinds::NONE,
         TriggerCondition::Sacrificed { .. } | TriggerCondition::Exploits { .. } => {
             EventKinds::of(EventKind::PermanentSacrificed)
         }
@@ -3378,6 +3380,9 @@ impl Game {
                     )
             }
             TriggerSubject::This => is_source,
+            TriggerSubject::ChosenBySource => self
+                .chosen_objects(source_object)
+                .contains(&departed.unwrap_or(moved_object)),
             TriggerSubject::CrewedByThis { predicate } => {
                 let object = departed.unwrap_or(moved_object);
                 source_was_on_battlefield
@@ -3497,6 +3502,7 @@ impl Game {
                     }
             }
             TriggerSubject::Attached
+            | TriggerSubject::ChosenBySource
             | TriggerSubject::CreatureDamagedByThis
             | TriggerSubject::CrewedByThis { .. } => self
                 .state
@@ -3575,6 +3581,9 @@ impl Game {
                     )
             }
             TriggerSubject::This => permanent.object == source_object,
+            TriggerSubject::ChosenBySource => self
+                .chosen_objects(source_object)
+                .contains(&permanent.object),
             TriggerSubject::CrewedByThis { predicate } => {
                 self.state.turn.crewed_by(source_object, permanent.object)
                     && self.permanent_matches_predicate(

@@ -1313,6 +1313,10 @@
         "prepared": {
           "type": "boolean"
         },
+        "put_lore_counter_on_source": {
+          "description": "This turn the permitted player put a lore counter on the permanent that granted it.",
+          "type": "boolean"
+        },
         "source_permanent_id": {
           "description": "The public permanent sustaining this grant.",
           "type": [
@@ -1499,6 +1503,15 @@
             "string",
             "null"
           ]
+        },
+        "chosen_permanents": {
+          "description": "The permanents this one chose, for its linked abilities.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
         },
         "combat_damage_to_players": {
           "type": "array",

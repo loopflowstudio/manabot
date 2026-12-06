@@ -4,7 +4,7 @@ use std::{borrow::Cow, sync::LazyLock};
 use super::card::{CardType, Keyword, Keywords};
 use super::effect::{CopyException, EffectDuration, Modification};
 use super::game_object::{ObjectId, PermanentId, PlayerId, PublicId};
-use super::mana::{Color, Mana, ManaCost, ManaRestriction};
+use super::mana::{Color, Colors, Mana, ManaCost, ManaRestriction};
 use super::payment::{How, Toward};
 use super::permanent::CounterKind;
 use super::predicate::CardPredicate;
@@ -440,6 +440,10 @@ pub enum TriggerCondition {
     /// "When you cast this spell" (CR 603.2): functions while the source is
     /// a spell on the stack, and its caster controls the trigger.
     YouCastThis,
+    /// "When the chosen player loses the game". In a two-seat game their
+    /// loss ends the game before this could be put on the stack (CR 104.2a,
+    /// 800.4a), so no event matches it.
+    ChosenPlayerLoses,
     /// "When you cycle this card" (CR 702.29c).
     YouCycleThis,
     /// Spend the threshold mana on spells during one turn.
@@ -758,6 +762,10 @@ pub enum Condition {
         partner: String,
     },
     YourTurn,
+    /// "During any turn you put a lore counter on this Saga": counters put as
+    /// it entered count (CR 714.3a), and the exact source still answers after
+    /// leaving the battlefield (CR 607.2a).
+    PutLoreCounterOnSourceThisTurn,
     DuringCombat,
     /// "If it's the first combat phase / end step of the turn": the
     /// occurrence is under way and none like it began earlier this turn.
@@ -1144,6 +1152,7 @@ impl Condition {
             | Self::SourceAttackingAlone
             | Self::SourceSaddled
             | Self::SourceDealtCombatDamage
+            | Self::PutLoreCounterOnSourceThisTurn
             | Self::SourceMatches(_) => Needs::SOURCE,
             Self::AttachedMatches(predicate) => Needs::SOURCE.union(Needs::predicate(predicate)),
             Self::CastFrom { .. } => Needs::FRAME.union(Needs::SOURCE),
@@ -1347,6 +1356,8 @@ pub enum TurnCount {
     /// dealt while their life total can't change counts (CR 119.7);
     /// prevented damage and life loss without damage do not.
     DamageTaken,
+    /// The combat part of `DamageTaken` ("was dealt combat damage").
+    CombatDamageTaken,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
@@ -1446,6 +1457,9 @@ pub enum TriggerSubject {
     /// source tapped to pay a crew cost this turn (CR 702.122a, d). A new
     /// appearance of either has no crew history (CR 400.7).
     CrewedByThis { predicate: Box<CardPredicate> },
+    /// "the chosen creature": a permanent this source's linked choosing
+    /// ability recorded on it (CR 607.2).
+    ChosenBySource,
     /// "a/another [predicate]" with the specified owner and controller.
     /// `another` excludes the source itself (CR 109.4).
     Matching {
@@ -1932,6 +1946,13 @@ pub enum EffectValue {
     /// players whose graveyard holds at least that many cards.
     GraveyardsAtLeast {
         cards: u8,
+    },
+    /// Devotion to `colors` (CR 700.5): the mana symbols of any of those
+    /// colors among the mana costs of permanents the selected players
+    /// control, each symbol counted once.
+    Devotion {
+        who: PlayerSelector,
+        colors: Colors,
     },
 }
 
@@ -2816,6 +2837,9 @@ pub enum Effect {
         count: EffectValue,
         of: ObjectSelector,
         exceptions: Vec<CopyException<EffectValue>>,
+        /// "a tapped token that's a copy".
+        #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+        tapped: bool,
         /// "a tapped and attacking token that's a copy" (CR 508.4).
         #[serde(skip_serializing_if = "std::ops::Not::not", default)]
         tapped_and_attacking: bool,
@@ -2904,6 +2928,8 @@ pub enum Effect {
         index: usize,
     },
     /// The player `what` names discards `count` cards, chosen by them.
+    /// `Selected` instead discards those already chosen cards, whoever holds
+    /// them, as one event; `count` is not read.
     Discard {
         what: ObjectSelector,
         #[serde(skip_serializing_if = "is_one")]
@@ -2953,7 +2979,9 @@ pub enum Effect {
     /// player, or from the resolving player when `starting_with_you`, each
     /// player chooses `min` to `max` (any number when `None`) of the objects
     /// `from` names for the resolving player, only those they control when
-    /// `own`, with total power at most `max_total_power`. A player with no
+    /// `own`, with total power at most `max_total_power`. An `own` choice
+    /// from `Zone(Hand)` reads each chooser's hand, and later choosers do not
+    /// see earlier picks (CR 101.4a). A player with no
     /// more than `min` eligible objects chooses them all. Then `effects` run
     /// once, in a child scope where `Selected` names every player's choices
     /// and `Unselected` the rest of what they chose from, so the instruction
@@ -3087,6 +3115,11 @@ pub enum Effect {
     /// Append the live objects `what` names to this frame's `remembered`
     /// bindings (deduplicated by exact object), for later exclusion or use.
     Remember {
+        what: ObjectSelector,
+    },
+    /// Record the live objects `what` names as the source permanent's choice,
+    /// for its linked abilities (CR 607.2). A departed source records nothing.
+    RecordSourceChoice {
         what: ObjectSelector,
     },
     /// A player exiles a matching card; its controller may cast it as linked.
@@ -3364,7 +3397,8 @@ pub enum Effect {
     /// Copy the spell or ability the trigger names (its context): "copy it",
     /// "copy that ability" (CR 707.10). The copy may get new targets.
     CopyTriggeringObject,
-    /// Copy a spell with its announced choices (CR 707.10).
+    /// Copy a spell, or a targeted ability, with its announced choices
+    /// (CR 707.10). Prescribed copy targets apply to spells only.
     CopySpell {
         what: ObjectSelector,
         #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -3956,9 +3990,11 @@ pub struct TargetRequirement {
     /// Kicker replaces the ordinary bound with “up to N”, including zero.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub up_to_if_kicked: Option<usize>,
-    /// The targets in this clause have total mana value at most X.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub total_mana_value_x: bool,
+    /// "With total mana value N or less": bounds the combined mana value of
+    /// this clause's targets (CR 601.2c, 608.2b). Read from the controller
+    /// and the announced X alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_mana_value_at_most: Option<EffectValue>,
     /// "Target creature of an opponent's choice": the controller's opponent
     /// chooses this clause's targets as the ability is activated; legality
     /// is still from the controller's side (CR 115.4).
@@ -4142,7 +4178,7 @@ impl TargetRequirement {
             another: false,
             max_x: false,
             up_to_if_kicked: None,
-            total_mana_value_x: false,
+            total_mana_value_at_most: None,
             opponent_chooses: false,
             division: None,
             relation: None,
@@ -4453,6 +4489,7 @@ impl Effect {
             | Effect::Discard { what: selector, .. }
             | Effect::Reveal { what: selector }
             | Effect::Remember { what: selector }
+            | Effect::RecordSourceChoice { what: selector }
             | Effect::MayLookAtWhileExiled { what: selector, .. }
             | Effect::RemoveCounters { from: selector, .. }
             | Effect::RemoveAllCounters { from: selector, .. } => f(selector),
@@ -4673,6 +4710,7 @@ impl Effect {
             | Effect::OpponentsCastOnlyFromHand
             | Effect::GrantPlay { .. }
             | Effect::Remember { .. }
+            | Effect::RecordSourceChoice { .. }
             | Effect::MayLookAtWhileExiled { .. }
             | Effect::MayCast(_)
             | Effect::CumulativeUpkeep { .. }
@@ -5118,6 +5156,7 @@ impl Effect {
             of,
             count: count.into(),
             exceptions: Vec::new(),
+            tapped: false,
             tapped_and_attacking: false,
         }
     }
@@ -5473,7 +5512,9 @@ impl EffectValue {
         match self {
             Self::Fixed(_) | Self::GraveyardsAtLeast { .. } => Needs::default(),
             Self::Arithmetic { left, right, .. } => left.needs().union(right.needs()),
-            Self::Player { who, .. } | Self::TurnHistory { who, .. } => match who {
+            Self::Player { who, .. }
+            | Self::TurnHistory { who, .. }
+            | Self::Devotion { who, .. } => match who {
                 PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer => {
                     Needs::default()
                 }
@@ -5712,6 +5753,7 @@ impl TriggerCondition {
             | Self::NoCounters { .. }
             | Self::State(_)
             | Self::YouCastThis
+            | Self::ChosenPlayerLoses
             | Self::YouCycleThis
             | Self::Expend(_)
             | Self::SpellTargetsOnlyThis { .. }

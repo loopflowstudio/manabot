@@ -982,6 +982,9 @@ impl ReadSet {
             EffectValue::GraveyardsAtLeast { .. } => {
                 self.zone(ZoneType::Graveyard);
             }
+            EffectValue::Devotion { .. } => {
+                self.zone(ZoneType::Battlefield);
+            }
             EffectValue::Player {
                 quantity: PlayerQuantity::CardsInHand,
                 ..

@@ -65,6 +65,8 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         knight_2_2_w(),
         wizard_0_1_b(),
         bird_2_2_g_landfall(),
+        angelo(),
+        darkstar(),
         dragon_4_4_r_flying(),
         dragon_5_5_r_flying(),
         dragon_6_6_r_flying(),
@@ -898,6 +900,48 @@ fn bird_2_2_g_landfall() -> TokenDefinition {
             )],
             ..creature(base, 2, 2, [Color::Green])
         },
+    )
+}
+
+fn legendary_dog(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    power: i32,
+    colors: [Color; 2],
+) -> TokenDefinition {
+    token(
+        key,
+        scryfall_id,
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            ..creature(
+                named_face(name, [CardType::Creature], &["Dog"], ""),
+                power,
+                power,
+                colors,
+            )
+        },
+    )
+}
+
+fn angelo() -> TokenDefinition {
+    legendary_dog(
+        "token.angelo",
+        "54347961-0a41-4f62-b47e-2afa0ca07b21",
+        "Angelo",
+        1,
+        [Color::Green, Color::White],
+    )
+}
+
+fn darkstar() -> TokenDefinition {
+    legendary_dog(
+        "token.darkstar",
+        "19faca08-0eef-4da4-ab6f-c3aed63ac77b",
+        "Darkstar",
+        2,
+        [Color::White, Color::Black],
     )
 }
 
