@@ -835,7 +835,8 @@ impl<'game> Projection<'game> {
                 let body = activation_program(ability, None)?;
                 let focus = if ability.has_grantor_cost() {
                     let grant = ability
-                        .granted_by
+                        .acquired
+                        .and_then(|grant| grant.attachment)
                         .ok_or_else(|| SceneReadError::projection("missing activation grantor"))?;
                     let grantor = self.card(grant.grantor)?;
                     let node = self.announced_ability(a.player(), None, body.clone(), 0);

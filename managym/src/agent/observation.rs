@@ -2811,7 +2811,8 @@ impl Observation {
                     .activated_abilities
                     .get(*ability_index)
                     .filter(|ability| ability.has_grantor_cost())
-                    .and_then(|ability| ability.granted_by)
+                    .and_then(|ability| ability.acquired)
+                    .and_then(|grant| grant.attachment)
                     .and_then(|grant| game.state.permanent_of(grant.grantor))
                 {
                     focus.push(game.state.permanents[grantor].as_ref().unwrap().id);

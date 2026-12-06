@@ -155,7 +155,6 @@ pub(crate) fn public_activation(
 ) -> ActivatedAbilityDefinition {
     let mut public = ability.clone();
     public.mana_cost.purpose = SpendingContext::Resolving;
-    public.granted_by = None;
     public.acquired = None;
     public
 }

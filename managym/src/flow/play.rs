@@ -92,7 +92,6 @@ fn find_payable_hybrid(
 /// grant identity and spending context when the copy is activated.
 fn copiable_activation(ability: &ActivatedAbilityDefinition) -> Arc<CopyException> {
     let mut retained = ability.clone();
-    retained.granted_by = None;
     retained.acquired = None;
     retained.mana_cost.purpose = SpendingContext::Resolving;
     Arc::new(CopyException::GrantActivated(Box::new(retained)))
@@ -2287,7 +2286,7 @@ impl Game {
             source_definition_id,
             inherited_from,
             ability_index,
-            ability.granted_by,
+            ability.acquired,
             &ability.effects,
         );
         if tap {
@@ -2299,10 +2298,6 @@ impl Game {
         self.state
             .record_activation(permanent_id, ability_index, &ability);
 
-        debug_assert!(
-            ability.granted_by.is_none() || ability.acquired.is_some(),
-            "attached ability grant must carry an Acquired grant key"
-        );
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);
         Ok(ActivatedAbilityOnStack {
@@ -2324,7 +2319,6 @@ impl Game {
                 .and_then(|p| p.attached_object()),
             x,
             loyalty_change: None,
-            granted_by: ability.granted_by,
             acquired: ability.acquired,
             paid: PaymentReceipt::default(),
         })
@@ -2376,7 +2370,6 @@ impl Game {
             attached: None,
             x: 0,
             loyalty_change: None,
-            granted_by: None,
             acquired: None,
             paid: PaymentReceipt::default(),
         })

@@ -5624,8 +5624,8 @@ impl serde::Serialize for GrantKey {
 
 /// CR 607.1 / 607.5: the set an ability was printed in or acquired with.
 ///
-/// Ability carriers store `acquired: Option<GrantKey>` (`None` for printed or
-/// Layer-1 copied abilities); `AbilitySet` is derived once in
+/// Ability carriers keep the `GrantKey` for an acquired ability. Printed
+/// and Layer-1 copied abilities have no key. `AbilitySet` is derived in
 /// `Game::linked_ability_source` and stored on [`LinkedAbilitySource`] and
 /// `ExileLink`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]

@@ -216,6 +216,15 @@ impl<'a> ReferenceCensus<'a> {
         }
     }
 
+    fn mark_ability_grant(&mut self, grant: Option<AbilityGrant>) {
+        if let Some(grant) = grant {
+            self.mark_opt_grant_key(Some(grant.key));
+            if let Some(attachment) = grant.attachment {
+                self.mark_object(attachment.grantor);
+            }
+        }
+    }
+
     #[inline]
     fn mark_ability_set(&mut self, set: AbilitySet) {
         match set {
@@ -794,7 +803,6 @@ impl<'a> ReferenceCensus<'a> {
             attached,
             x: _,
             loyalty_change: _,
-            granted_by,
             acquired,
             paid,
         } = ability;
@@ -803,10 +811,7 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_target(target);
         }
         self.mark_opt_object(*attached);
-        if let Some(AbilityGrant { grantor, index: _ }) = granted_by {
-            self.mark_object(*grantor);
-        }
-        self.mark_opt_grant_key(*acquired);
+        self.mark_ability_grant(*acquired);
         paid.visit_referenced_objects(|obj| self.mark_object(obj));
     }
 
@@ -1088,10 +1093,7 @@ impl<'a> ReferenceCensus<'a> {
     }
 
     fn walk_announced_ability(&mut self, ability: &ActivatedAbilityDefinition) {
-        if let Some(AbilityGrant { grantor, index: _ }) = ability.granted_by {
-            self.mark_object(grantor);
-        }
-        self.mark_opt_grant_key(ability.acquired);
+        self.mark_ability_grant(ability.acquired);
     }
 
     fn walk_spell_targeting(&mut self, targeting: &SpellTargeting) {

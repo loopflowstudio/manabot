@@ -30,8 +30,7 @@ use crate::{
         turn::{DamageHistory, TurnState},
     },
     state::{
-        ability::GrantKey,
-        card::{ActivatedAbilityDefinition, CardDefId},
+        card::{AbilityGrant, ActivatedAbilityDefinition, CardDefId},
         game_object::{
             CardId, CardVec, IdGenerator, ObjectId, ObjectLkiLog, ObjectLookupError, ObjectVec,
             PermanentId, PermanentVec, PlayerId, Target,
@@ -528,8 +527,7 @@ impl DivisionParent {
     }
 }
 
-/// The catalog definition omits its acquired grant key. A live announcement
-/// keeps it because it identifies which linked abilities resolve together.
+/// A live announcement keeps the grant provenance that catalog definitions omit.
 pub(super) fn serialize_announced_ability<S: serde::Serializer>(
     ability: &impl Borrow<ActivatedAbilityDefinition>,
     serializer: S,
@@ -538,7 +536,7 @@ pub(super) fn serialize_announced_ability<S: serde::Serializer>(
     struct AnnouncedAbility<'a> {
         definition: &'a ActivatedAbilityDefinition,
         #[serde(skip_serializing_if = "Option::is_none")]
-        acquired: Option<GrantKey>,
+        acquired: Option<AbilityGrant>,
     }
     let definition = ability.borrow();
     serde::Serialize::serialize(

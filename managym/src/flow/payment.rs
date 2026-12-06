@@ -1527,7 +1527,13 @@ impl Game {
                 if ability.life_cost() > 0 {
                     owed.push(CostComponent::Life(ability.life_cost()));
                 }
-                let grantor = || ability.granted_by.expect("attached ability grant").grantor;
+                let grantor = || {
+                    ability
+                        .acquired
+                        .and_then(|grant| grant.attachment)
+                        .expect("grantor cost requires an attached ability grant")
+                        .grantor
+                };
                 if ability.exiles_grantor() {
                     owed.push(CostComponent::ExileGrantor(grantor()));
                 }

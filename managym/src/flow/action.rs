@@ -271,7 +271,9 @@ impl Game {
                 if !ability.has_grantor_cost() {
                     return None;
                 }
-                let grantor = self.state.permanent_of(ability.granted_by?.grantor)?;
+                let grantor = self
+                    .state
+                    .permanent_of(ability.acquired?.attachment?.grantor)?;
                 // Two grantors of one ability differ only by the grantor named.
                 let (also_tap, grantor_cost) =
                     match (ability.exiles_grantor(), ability.taps_source()) {

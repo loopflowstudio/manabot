@@ -978,7 +978,8 @@ mod tests {
             .last()
             .unwrap()
             .acquired
-            .expect("granted activated ability carries GrantKey");
+            .expect("granted activated ability carries GrantKey")
+            .key;
         let grant_b = view
             .triggered_abilities
             .last()
@@ -1026,7 +1027,8 @@ mod tests {
             .last()
             .unwrap()
             .acquired
-            .expect("inherited activated ability grant");
+            .expect("inherited activated ability grant")
+            .key;
         let rioter_triggered = view
             .triggered_abilities
             .last()
@@ -1082,7 +1084,7 @@ mod tests {
             "CR 607.5: a new acquiring effect cannot pair with exiles from an earlier grant"
         );
 
-        // Step 5: `AttachedHas` carries both `granted_by` and an `acquired` grant key.
+        // Step 5: `AttachedHas` binds its attachment provenance to the acquiring effect.
         let aura = game
             .scenario_force_battlefield(PlayerId(0), "Gray Ogre", false)
             .unwrap();
@@ -1097,10 +1099,16 @@ mod tests {
         );
 
         let view = game.characteristics(koh);
-        assert!(view
+        let grant = view
             .activated_abilities
             .iter()
-            .any(|a| a.granted_by.is_some() && a.acquired.is_some()));
+            .filter_map(|ability| ability.acquired)
+            .find(|grant| grant.attachment.is_some())
+            .expect("AttachedHas grants an activated ability");
+        let attachment = grant.attachment.unwrap();
+        assert_eq!(grant.key.grantor(), Some(aura));
+        assert_eq!(attachment.grantor, aura_obj);
+        assert_eq!(attachment.index, 0);
 
         // Printed EffectFrame omits `acquired` from canonical state serialization.
         let printed_frame = EffectFrame::new(PlayerId(0), Vec::new());

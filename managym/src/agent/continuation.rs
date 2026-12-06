@@ -536,11 +536,11 @@ impl Game {
         grant: Option<crate::state::card::AbilityGrant>,
         effects: &[crate::state::ability::Effect],
     ) -> bool {
-        let definition = if let Some(grant) = grant {
+        let definition = if let Some(attachment) = grant.and_then(|grant| grant.attachment) {
             self.state
-                .object(grant.grantor)
+                .object(attachment.grantor)
                 .ok()
-                .and_then(|source| source.attached_grants().nth(grant.index))
+                .and_then(|source| source.attached_grants().nth(attachment.index))
         } else {
             self.source_face(object, face).and_then(|source| {
                 source.activated_abilities.get(index).or_else(|| {

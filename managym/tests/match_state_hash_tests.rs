@@ -374,6 +374,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
                 Ability, AbilityOrigin, EffectiveTrigger, GrantKey, TriggerCondition,
                 TriggerSubject,
             },
+            card::{AbilityGrant, AttachedGrant},
             game_object::{AbilitySource, PermanentId},
             stack_object::{ActivatedAbilityOnStack, TriggeredAbilityOnStack},
         },
@@ -399,18 +400,31 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
         attached: None,
         x: 0,
         loyalty_change: None,
-        granted_by: None,
         acquired: None,
         paid: Default::default(),
     };
     let printed_act = serde_json::to_value(&activated).unwrap();
     assert!(printed_act.get("acquired").is_none());
     assert!(printed_act.get("ability_set").is_none());
-    activated.acquired = Some(key);
-    assert!(serde_json::to_value(&activated)
-        .unwrap()
-        .get("acquired")
-        .is_some());
+    activated.acquired = Some(AbilityGrant {
+        key,
+        attachment: None,
+    });
+    assert_eq!(
+        serde_json::to_value(&activated).unwrap()["acquired"],
+        serde_json::json!({ "key": key })
+    );
+    activated.acquired.as_mut().unwrap().attachment = Some(AttachedGrant {
+        grantor: object,
+        index: 1,
+    });
+    assert_eq!(
+        serde_json::to_value(&activated).unwrap()["acquired"],
+        serde_json::json!({
+            "key": key,
+            "attachment": { "grantor": managym::state::game_object::Exact(&object), "index": 1 }
+        })
+    );
 
     let mut triggered = TriggeredAbilityOnStack {
         inherited_from: None,

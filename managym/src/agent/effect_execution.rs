@@ -859,7 +859,7 @@ impl<'a> Projection<'a> {
                 for target in &ability.targets {
                     self.target("target", *target);
                 }
-                if let Some(grant) = ability.granted_by {
+                if let Some(grant) = ability.acquired.and_then(|grant| grant.attachment) {
                     self.object("grantor", grant.grantor);
                     self.field("grant index", &grant.index);
                 }
@@ -2584,7 +2584,6 @@ mod tests {
                     attached: None,
                     x: 0,
                     loyalty_change: None,
-                    granted_by: None,
                     acquired: None,
                     paid: PaymentReceipt::default(),
                 },

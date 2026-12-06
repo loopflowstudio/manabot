@@ -1375,8 +1375,11 @@ impl Game {
             x: ability.x,
             spent: ability.paid,
             attached: ability.attached,
-            grantor: ability.granted_by.map(|grant| grant.grantor),
-            acquired: ability.acquired,
+            grantor: ability
+                .acquired
+                .and_then(|grant| grant.attachment)
+                .map(|attachment| attachment.grantor),
+            acquired: ability.acquired.map(|grant| grant.key),
             // The face it was activated from: a linked exile pairs with that
             // face's abilities even if the source turns over first (CR 607.2a).
             ability_face: Some(ability.source_definition_id),
