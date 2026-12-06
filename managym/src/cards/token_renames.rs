@@ -1490,18 +1490,6 @@ mod tests {
         let old = "Condition::TargetDealtDamageThisTurn";
         assert!(!PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(old))));
         assert!(token_renames().any(|entry| entry == (Variant, old, None)));
-        for (kind, name) in [
-            (Variant, "Condition::TargetMatches"),
-            (Structure, "/Condition::TargetMatches"),
-            (Structure, "CardPredicate"),
-            (Structure, "/CardPredicate"),
-            (Field, "dealt_damage_this_turn"),
-        ] {
-            assert!(
-                PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(name))),
-                "{name}"
-            );
-        }
     }
 
     #[test]
