@@ -14957,7 +14957,7 @@ fn chocobo_kick_deals_its_power_and_twice_that_when_a_tapped_land_is_returned() 
         let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
         let biter = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let forest = s.force_permanent_on_battlefield(0, "Forest");
-        let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+        s.force_permanent_on_battlefield(0, "Mountain");
         let kick = force_new_card_in_hand(&mut s, 0, "Chocobo Kick");
         cast_card(&mut s, kick);
         assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
@@ -14988,4 +14988,59 @@ fn chocobo_kick_deals_its_power_and_twice_that_when_a_tapped_land_is_returned() 
             "2 damage leaves the 3/3; twice 2 kills it"
         );
     }
+}
+
+/// CR 707.10 + 702.183: a copy of a Tiered spell keeps the chosen tier, so
+/// the copy (2) and the original (2) together kill a 6/4.
+#[test]
+fn a_copy_of_a_tiered_spell_keeps_its_chosen_tier() {
+    let mut s = five_color_setup(&["Fire Magic", "Craw Wurm", "Lightning Bolt"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let fire = cast(&mut s, "Fire Magic");
+    choose_mode(&mut s, 1);
+    spend_colorless(&mut s);
+    let spell = Target::StackSpell(now(&s, fire));
+    cast_test_instant(
+        &mut s,
+        0,
+        TargetSpec::spell_matching(CardPredicate::instant_or_sorcery()),
+        spell,
+        |what| Effect::CopySpell {
+            what,
+            exceptions: Vec::new(),
+            targets: CopyTargets::MayChooseNew,
+        },
+    );
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[wurm].is_none(),
+        "two copies of the 2-damage tier kill a 6/4"
+    );
+}
+
+/// CR 118.9d: casting a Tiered spell without paying its mana cost still
+/// requires a tier, and only an affordable one is offered.
+#[test]
+fn buster_sword_free_cast_of_a_tiered_spell_still_chooses_and_pays_a_tier() {
+    let mut s = five_color_setup(&["Buster Sword", "Gray Ogre", "Fire Magic"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let sword = s.force_permanent_on_battlefield(0, "Buster Sword");
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    let fire = force_new_card_in_hand(&mut s, 0, "Fire Magic");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.declare_attack();
+    s.advance_to_step(StepKind::CombatDamage);
+    s.pass_priority();
+    s.pass_priority();
+    select_card(&mut s, fire);
+    assert_eq!(offered_modes(&s), vec![0], "only the {{0}} tier is affordable");
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 1);
 }
