@@ -65,94 +65,51 @@ Module split (reversible): reusable contracts, runner, calibration, statistics a
 
 ## Review targets
 
-Concept review 3 (`404dc90f78`, against `52c626c068`) found targets 1–6 of
-review 2 met: held-record readback, paired rendering, work diagnostics,
-first-64 offer contract, probe-sized stages with exact screen membership,
-and API/boundary checks. Keep them passing. The next review passes when:
+Concept review 4 (`.lf/scratch/concept-review.html`, dc5ef9e744 vs cce1034ba4)
+found review 3's eight targets met (placement-bound timing, one thread setting,
+external example, skip flag, deadline clock, shared flat in
+`manabot/sim/search/flat_mirror.py`, report wording, API/boundaries). Keep them
+passing. The next review passes when:
 
-1. **Timing is bound to its placement.** The scheduled search environment
-   carries the placement class (e.g. Colab G4) and the native search thread
-   count, so a move changes Etude identity. `calibrate`, named retries and
-   the paired reporting loop (`experiments/search_ladder.py:443`, `:526`;
-   `manabot/eval/search_benchmark.py:555`) compare these against the supplying
-   execution and the held Etude allocation before admitting times. Missing
-   inference metadata no longer collapses into one shared value. Check: an
-   in-process fixture rejects an L4 raw + G4 candidate mix and a thread-count
-   mismatch, accepts two leases of one class, and still reads historical
-   four-leg evidence whose placement is unverified, labeled as such.
-2. **One worker thread setting reaches every native search.** The worker's
-   thread count reaches flat rollouts (`managym/search.py:378`, default 8),
-   the mirror tree's vector construction (`manabot/sim/search/mirror_tree.py:240`,
-   `min(8, n)`) and a registered chooser that calls rollouts through the
-   `DecisionContext`. Batch width and evaluator residency stay independent.
-   Check: an in-process multi-branch fixture with threads=1 shows both vector
-   constructors receive it. `vector_env.rs:253` spawns scoped OS threads, so
-   BLAS/Rayon variables are not enough.
-3. **The external chooser example calibrates as written.**
-   `docs/evaluation.md:807` declares raw-vs-raw beside the candidate.
-   Stage labels key held members by tournament name, not pass ID
-   (`experiments/search_ladder.py:239` drops one of two arms sharing a pass).
-   Check: the CLI `calibrate` entry point on a stored 16-key fixture succeeds
-   with both arms and names the missing raw screen with the candidate alone.
-   The raw intercept still comes from raw-vs-raw on the same positions.
-4. **Skips are an explicit field.** `SearchChoice` records a skip flag; the
-   SQL rate (`search_benchmark.py:765`) and smoke (`search_ladder.py:673`)
-   read it. Built-in rows recorded without it keep their original suffix
-   convention. Check: renaming a delegated chooser's reason leaves the skip
-   rate unchanged.
-5. **A deadline failure names its clock.** On failure, record decision
-   revision, seated arm, elapsed choice and leg time and which limit bound
-   (120 s choice vs 3,600 s game, `search_benchmark.py:432`, `:215`). Check:
-   an injected clock exercises both limits. Named retries retain the original
-   error and Command verification.
-6. **One flat incumbent implementation.** `experiments/search_filtering.py:151`
-   and `search_benchmark.py:136` share the flat decision computation (gate,
-   world allocation, mirror update, sampling); each caller supplies its own
-   root/interior rule, layout, limits and evaluator. The full-offer historical
-   adapter and the first-64 ladder adapter, their evidence and revisions stay
-   distinct; the historical runner is not migrated. Check: seeded action and
-   Command parity, including a floor skip, still matches.
-7. **The report reads the measurements it has, with no verdict thresholds.**
-   `experiments/reports/search_program.md` drops the pre-stated "≥5 pp" and
-   "≥55%" predictions: it commits question, method, confounds and the USD 20
-   cap, and decides after the data against the incumbent. The leaderboard row
-   for w64 flat-32 matches the freeze note (L4, frozen by mean, mean 0.1048 s /
-   p95 0.2268 s tail miss, `evals-dd2becd563ac`, confirmation pending).
-   Proposals, quotes and observations are visibly distinct. L4 results become
-   their own labeled series; G4 is a new ladder series.
-8. `public_api.py check` zero diff; `tests/test_package_boundaries.py` and the
-   focused search tests pass.
-
-## Concept review 3 (404dc90f78), by substance
-
-- **Placement is part of the ruler (Fix here, T1–T2).** New runs go to rented
-  CUDA GPUs, one worker, one native thread. The L4 screens cannot calibrate G4. Start a
-  fresh G4 series per width: raw baseline, small replay probe, then an exact
-  16-deal screen under one frozen scorer. L4 budgets are starting guesses only.
-  *Passed over:* joining L4 raw with G4 candidates; it saves one raw screen but
-  changes the ruler. Recorded for `ship-review`.
-- **External example (Fix here, T3), skip flag (T4), deadline clock (T5),
-  shared flat (T6), report row and verdict wording (T7).**
-- **Sync before freezing the G4 scorer.** origin/main (`7ecaa35f17` at review)
-  added combat-damage source and turn-state data to preparation and native
-  observation layout; search functions are unchanged. Sync, then probe both
-  pinned checkpoints on the synced scorer. L4 evidence stays bound to
-  `bd32393fa3`.
-- **Challenger and priority.** MTG-720 (merged) found full tree beat flat
-  directly 28/48 (58.3%) on a preliminary 12-deal w64 panel while common-raw
-  favored flat by 4.2 pp (tree−flat 95% CI −12.5 to +4.2 pp). Full mirror tree
-  is the challenger; flat stays the reference in every comparison. If USD 20
-  cannot cover every rung, prioritize the 0.50 s tree-vs-flat duel and both
-  standard anchors on the same fresh deals at each width, then the other
-  rungs repriced from the G4 screen. Label a missing rung with its quote.
-- **Deal 41104 (w384l8 flat-20, L4).** The failure alone does not support
-  raising the timeout or blaming compilation. Probe position 204 at w384 flat-20
-  on G4 before quoting a full panel; success validates G4 only.
-- **Cite runs as** named held tournament + paired complete-deal count +
-  observed time + interval; failed runs and missed targets stay in the report.
-- **Offer contract — chosen for review (from review 2).** Each pin's saved
-  first-64 prefix on live and simulated decisions. *Passed over:* widening all
-  paths to every offer (a different deployment). `ship-review` surfaces this.
+1. **One schedule builder packs every chooser.** `search_eval_jobs` owns the
+   one-matchup-per-slot marking; `jobs_for` (`experiments/search_ladder.py:182`)
+   no longer forks it. Check: `test_l40s_screen_declares_six_eager_cuda_shards`
+   moved beside an external-chooser fixture, and both produce distinct worker
+   environments per matchup.
+2. **The raw intercept comes from the same match.** `calibrate`
+   (`experiments/search_ladder.py:742–790`) reads the raw opponent seat's times
+   (`DealResult.times[1]`) from the candidate-vs-raw screen; raw-vs-raw is used
+   only when a held stage has it and in-match times are absent. Check: a stored
+   fixture with no raw-vs-raw calibrates; the "needs a raw vs raw screen" error
+   is gone for new stages. *Chosen for review:* reverses review 3's
+   raw-vs-raw intercept. The first L40S screen still seats raw-vs-raw to
+   validate: if raw-opponent seat means across flat and tree shards agree
+   within 10% with raw-vs-raw, later stages drop it. Passed over: keeping
+   raw-vs-raw as the definition (clean on an idle machine, wrong on a shared
+   six-slot GPU).
+3. **Duels are matched by in-match time ratio.** Report leads a duel with the
+   candidate/incumbent time ratio (matched within 0.90–1.10) and both arms'
+   observed seconds; the absolute target stays as the rung label with its
+   compliance column. *Chosen for review* (shared L40S cannot hold absolute
+   seconds still; the alternative, a dedicated machine per screen, breaks the
+   wave packing rule).
+4. **Frozen incumbents are data.** Frozen budgets live in
+   `experiments/search_ladder.py` keyed by deployment and target (algorithm,
+   integer, freezing screen), replacing module-level `FLAT`/`TREE` guesses;
+   the docs duel example seats that value; `Stage.deployment` reads its keys
+   from `DEPLOYMENTS`.
+5. **One scorer revision, after sync.** Sync onto origin/main (35 commits,
+   edits `manabot/eval/tla_trophy_deals.py` inside `scoring_sources()`)
+   before queueing; the held L40S screen and its confirmation name that
+   post-sync commit (replaces "hold scorer `dc5ef9e74448`").
+6. **The report reads as science.** `search_program.md` leads with question,
+   method, L40S leaderboard, flat-vs-tree duel, cost and limits; L4/G4 history
+   and failed launches (incl. `b210e6d58b6f`) fold into one collapsed
+   appendix; spend cited once; confounds state eager CUDA (MTG-759, not the
+   compiled MTG-693 default — *chosen for review*: accept eager L40S as the
+   first curves' deployment), co-tenancy (shards launched together), and
+   width/seed/update/precision moving together.
+7. `public_api.py check` zero diff; package-boundary and focused search tests pass.
 
 ## Passes
 
@@ -172,18 +129,20 @@ and API/boundary checks. Keep them passing. The next review passes when:
 10. G4 probe declarations (`b621492f4c`) and default raw/native-v4 anchors with shared-deal CLI reports (`51878d6ec7`).
 11. G4 probes queued on `f701db935c66` during the controller outage (`0fb6691810`).
 12. G4 readback (48/48 legs) and L40S eager shards, including multi-launch anchor reporting (`dc5ef9e744`).
-13. **Calibrate and confirm on L40S.** Read all six w384l8 screen shards
-    together using `.lf/scratch/search-ladder/w384l8-l40s-screen-1.json`. Require
-    exact replayed deals and pass only raw-opponent shards to `calibrate`.
-    After commitments settle, quote `w64-l40s-screen-1.json` and the w384l8
-    calibration proposals under the remaining cap. Freeze closest measured
-    budgets. Check MTG-739 exposure on 240–271 before choosing confirm or
-    reserve indices. Prioritize the 0.50 s tree-vs-flat duel and both anchors
-    on the same panel before lower-priority rungs.
-14. **Report, publish, ledger.** `summarize` into
-    `experiments/reports/search_program.md` with a default recommendation
-    accounting for uncertainty. Publish `experiments/data/search_ladder/`,
-    append `experiments/ledger.tsv`, and run the demo checks.
+13. **Sync, fold findings 1–4, queue one L40S screen.** Sync onto
+    origin/main; land targets 1, 2, 4 with their fixtures; requeue
+    `.lf/scratch/search-ladder/w384l8-l40s-screen-1.json` (and w64) on
+    `rp-l40s-s6` after a fresh quote. Launch `b210e6d58b6f` failed in source
+    preparation (reservation expired 12:34→12:40 UTC; nothing billed, nothing
+    held); ~USD 1.42 of 20 committed. Read all shards together, check the
+    intercept agreement (target 2), freeze closest-measured budgets as data,
+    then quote confirmation (check MTG-739 exposure on 240–271 first).
+    Priority: 0.50 s tree-vs-flat duel with both anchors on one panel, then
+    other rungs. Teaches: first strength number and whether raw-vs-raw can go.
+14. **Report, publish, ledger.** Target 3 and 6 in
+    `experiments/reports/search_program.md` with a best-guess default
+    recommendation; publish `experiments/data/search_ladder/`, append
+    `experiments/ledger.tsv`, run the demo checks.
 
 ## Verification receipts
 
@@ -255,6 +214,17 @@ Details settled while writing the docs:
 - Thin search experiment files re-import their own `play` inside `eval_jobs` (matching `experiments/tla_trophies.py`) so Etude's `runpy` discovery receives an importable canonical callback rather than `<run_path>`.
 
 ## Deferred findings
+
+- **Etude per-job slot option** (File Task, Etude): replaces the shard
+  environment variable once Etude can declare "one slot per job".
+- **`experiments/AGENTS.md` asks for numeric predictions/refuting results**
+  (File Task): contradicts the no-pre-registered-verdicts direction for every
+  experiment; this branch does not touch that guide.
+- **Matches without `search_execution` play at 8 threads** (Drop): only
+  reachable replaying pre-pass-9 keys; if touched, make the field required.
+- **`SearchChoice` lives in `flat_mirror.py`** (Drop): cosmetic.
+- **Stage cap sees only its own reservations** (Drop): Etude's cumulative
+  limit guards it.
 
 - **Migrate MTG-720's whole historical runner onto the harness** (Drop): MTG-720 has merged; T6 shares the flat decision computation instead, and the full-offer historical study keeps its own adapter, evidence and revision. Full migration adds scope without changing any Done-when result.
 - **Causal width study** (File Task when wanted): matched recipes, updates and precision across widths, multiple seeds. The two curves here are deployments.

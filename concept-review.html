@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>What does half a second of search buy on the machine that plays?</title>
+<title>Does a researcher with a new chooser get the same ruler the ladder uses?</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,100 +848,183 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>What does half a second of search buy on the machine that plays?</h1>
-<p>This review covers the TLA search ladder from writing a chooser on a laptop to comparing its four replayed games per deal on a shared GPU. The decision is whether to spend the next unit of inference time on flat rollouts or on a full mirror tree for each frozen checkpoint. Reviewed <code>52c626c068</code> against checkout base <code>ca2349014f</code>.</p>
-<p><strong>Keep the L4 screen as evidence. Start a distinct G4 calibration with one worker and one native search thread.</strong> The reader can recover a held tournament after the scorer changes. It cannot tell that an L4 raw baseline and a G4 candidate used different hardware. A deployment needs to identify the machine class and the search parallelism that produced its timings.</p>
+<h1>Does a researcher with a new chooser get the same ruler the ladder uses?</h1>
+<p>This review covers the TLA search ladder as one area: writing a chooser, queueing it on the shared six-slot L40S, calibrating its integer budget, and duelling the incumbent on fresh deals. It serves a researcher on MTG-739, MTG-740 or MTG-641 who wants a matched-time answer for under a few dollars. Reviewed <code>dc5ef9e744</code> against checkout base <code>cce1034ba4</code>, as someone meeting it for the first time.</p>
+<p><strong>The eight targets from review 3 hold. The remaining mismatch is that the ladder and an outside chooser do not run the same way, and the timing ruler leans on two things a shared GPU cannot hold still: a separate raw-vs-raw screen and absolute seconds.</strong> Twelve passes and three placements have produced USD 1.42 of commitments and no strength number. The recommendations below make the next pass smaller, not larger.</p>
 
 <h2>Review targets</h2>
 <table><thead><tr><th>Target from the plan</th><th>Result</th><th>What establishes it</th></tr></thead><tbody>
-<tr><td>1. Read a named experiment and held run</td><td>Met</td><td><code>held_comparisons</code> reads each stored tournament manifest. The recorded readback recovered the Dynamo exception in all 96 original blocks. The worker fixture reads the four replay blobs after a chooser source edit and fills its missing deal only from a named, same-environment retry. The old archive substitution is gone.</td></tr>
-<tr><td>2. Render paired comparisons</td><td>Met</td><td><code>test_report_pairs_only_shared_complete_deals</code> gives a zero difference on the one shared complete deal out of three. Direct duels use both seats in the same games. The report marks small observed panels preliminary. The scheduled confirmation still needs to be played.</td></tr>
-<tr><td>3. Show work and runtime beside latency</td><td>Met for the built-in screens</td><td><code>diagnostics</code> weights depth, leaf ply, branches, Commands and skips by candidate decisions, and reports observed legs/hour, memory, precision, layout and device. The L4 screen shows why the median alone is misleading. A custom chooser can lose its skip count, and the reported device is only <code>cuda</code>. See findings 1 and 3.</td></tr>
-<tr><td>4. Use one retained offer contract</td><td>Met</td><td>The reduced six-offer fixture retains the same first two at root and simulated ply for flat and tree, counts the truncations and verifies choices within the prefix. The held pins use first-64. Live Commands take the retained native offer ID.</td></tr>
-<tr><td>5. Probe a subset, calibrate on the exact screen, use shared legs</td><td>Met</td><td>Each one-deal L4 probe replayed raw, flat and tree across both decks and both seats. The reader rejected the probe for calibration. It requires all 16 keys for indices 192–207, supports reserve indices in the confirmation schedule, and the scorer calls <code>pairing_legs</code> for seat order, settings and score orientation.</td></tr>
-<tr><td>6. Keep package and API contracts</td><td>Met</td><td>The public API snapshot, package boundaries and focused in-process search fixtures passed at the reviewed revision. Worker/discovery and native-build evidence comes from the recorded integration pass. This review ran neither a local Etude worker nor a rebuild.</td></tr>
+<tr><td>1. Timing is bound to its placement</td><td>Met</td><td><code>SearchExecution</code> (placement, threads) enters the scheduled environment, every <code>SearchDeal</code> and the worker receipt. <code>timing_issue</code> compares the three and the launcher's allocation. Fixtures reject a changed placement or thread count, a wrong lease class and a compiled retry, accept a good retry, and keep historical four-leg evidence labeled unverified (<code>tests/eval/test_search_benchmark.py:776</code>, <code>:818</code>, <code>:915</code>).</td></tr>
+<tr><td>2. One thread setting reaches every native search</td><td>Met</td><td><code>DecisionContext.threads</code> feeds <code>flat_mirror</code>, <code>mirror_tree</code> and <code>ctx.rollout_values</code>. The multi-branch fixture sees <code>threads == 1</code> at both vector constructors (<code>:1123</code>, <code>:1133</code>). One leftover: a match with no recorded execution plays at 8 (<code>search_benchmark.py:382</code>). See note A.</td></tr>
+<tr><td>3. The external chooser example calibrates as written</td><td>Met, with a new gap</td><td>The example seats <code>RAW</code> beside the candidate and members are keyed by tournament name. The CLI fixture reads both arms under one pass ID and names the missing raw screen (<code>:661</code>). The example still does not execute the way the ladder does. See finding 1.</td></tr>
+<tr><td>4. Skips are an explicit field</td><td>Met</td><td><code>SearchChoice.skipped</code>; SQL coalesces to the old suffix rule only for rows without the column; smoke reads the flag.</td></tr>
+<tr><td>5. A deadline failure names its clock</td><td>Met</td><td><code>SearchDeadline.evidence</code> records revision, seated arm, both elapsed times and which limit bound; an injected clock exercises both (<code>:1151</code>).</td></tr>
+<tr><td>6. One flat incumbent implementation</td><td>Met</td><td><code>manabot/sim/search/flat_mirror.py</code> owns gate, allocation, mirror update and sampling. <code>experiments/search_filtering.py</code> and the ladder adapter both call it; seeded parity including a floor skip is tested (<code>:272</code>).</td></tr>
+<tr><td>7. The report reads its measurements without verdict thresholds</td><td>Met for wording; not yet a report</td><td>The "≥5 pp" and "≥55%" lines are gone and the w64 flat-32 row matches its freeze note. L4, G4 and L40S are separate series. The page is still 341 lines of run history ahead of any result. See finding 4.</td></tr>
+<tr><td>8. API and boundaries</td><td>Met</td><td><code>uv run --no-sync python scripts/public_api.py check</code> printed "public API matches tests/public_api.json" at this revision. The focused search and boundary tests were last run in pass 12 (58 passed); this review ran no worker, rebuild or game.</td></tr>
 </tbody></table>
 
-<h2>From a new chooser to a decision</h2>
-<table><thead><tr><th>What the researcher does</th><th>What owns it in code</th><th>Line up?</th></tr></thead><tbody>
-<tr><td>Supply a choice rule and a tunable amount of work</td><td><code>SearchArm</code> travels as seat configuration. A canonical worker callback binds the chooser to a <code>DecisionContext</code>.</td><td>Yes. The worker owns one resident evaluator for both seats. The chooser sees the retained offers, prior and a lazy prefix of detached physical worlds. A floor skip can draw zero worlds.</td></tr>
-<tr><td>Run the example and get the next integer budget</td><td>The documented <code>top2_flat.eval_jobs</code> schedules the candidate. The calibrator also requires raw against raw in the same environment.</td><td>No. Following the example leaves the required raw baseline unscheduled.</td></tr>
-<tr><td>Choose one machine and a CPU allowance for the comparison</td><td><code>SearchDeployment</code> carries checkpoint, device, precision and workers. Etude assigns the rental. Each search kernel chooses native parallelism.</td><td>No. The researcher has one timing setup. The execution record omits two of its defining facts.</td></tr>
-<tr><td>Measure work and recover a failed deal</td><td><code>play_search_leg</code> times each choice and walks its Command record. <code>search_results</code> joins the held schedule, deliveries and replay digests.</td><td>Yes for play and retry. A failed leg excludes the entire deal and keeps its reason. Two different time limits currently produce the same reason.</td></tr>
-<tr><td>Freeze a budget, then compare strength on fresh deals</td><td><code>calibrate_budget</code> selects a measured integer. <code>score_interval</code> resamples whole deals, pairing on seed and both pool indices.</td><td>Yes for the estimator. The leaderboard still needs the frozen confirmations, exposure check, and settled cost. It currently displays “Awaiting calibration” even for the measured L4 w64 low rung.</td></tr>
+<h2>What the researcher knows, and what the code has</h2>
+<table><thead><tr><th>Domain concept</th><th>Code concept</th><th>Line up?</th></tr></thead><tbody>
+<tr><td>A chooser: a rule plus one integer of work</td><td><code>Chooser</code>, <code>SearchArm</code>, <code>DecisionContext</code> → <code>SearchChoice</code></td><td>Yes. The chooser never holds the live <code>Env</code>, draws worlds lazily and reports its own work. <code>SearchChoice</code> is defined in <code>flat_mirror.py</code>, so a tree chooser returns a type from the flat incumbent's module. See note B.</td></tr>
+<tr><td>"Run my chooser the way the ladder runs"</td><td><code>search_eval_jobs</code> for everyone; <code>jobs_for</code> adds a per-matchup environment variable only for the ladder</td><td><strong>No.</strong> The ladder's six matchups occupy six slots at once. The documented <code>top2_flat</code> example produces four matchups that Etude folds into one slot, played in series. Same placement class, same thread count, different contention.</td></tr>
+<tr><td>The timing setup of a comparison</td><td><code>SearchExecution</code> (placement, threads) plus <code>workers</code>, device, precision and <code>compiled</code> gathered into a dict at <code>search_benchmark.py:641</code>; defaults on both <code>SearchDeployment</code> and <code>Stage</code></td><td>Partly. One idea, assembled from four places. The identity it produces is right; who else was on the GPU is not part of it and cannot be.</td></tr>
+<tr><td>The raw cost of a decision (calibration intercept)</td><td>A separate raw-vs-raw tournament that <code>calibrate</code> requires</td><td><strong>No.</strong> The person never thinks about raw-vs-raw. It scores 50% by construction, takes a slot, and its absence is the error the external example hit in review 3. The same number sits in every candidate-vs-raw match as the opponent seat's times.</td></tr>
+<tr><td>The incumbent at a rung ("flat at 0.5 s on w384l8")</td><td>Nothing yet. <code>FLAT</code> is budget 32 from the L4 mean freeze</td><td><strong>No.</strong> A challenger has no name to import for the arm it must beat. This is pass 13's output and needs a home in code, not only in the report.</td></tr>
+<tr><td>A deal that counts</td><td>Four replay-verified legs under one match; <code>search_results</code> + <code>score_interval</code></td><td>Yes. Whole-deal pairing, named retries and original failures all read from held records.</td></tr>
+<tr><td>Strength against two anchors</td><td><code>STANDARD_ANCHORS</code>; <code>anchor_scores</code> on the shared complete deals</td><td>Yes for search arms. For raw itself only the native-v4 seating carries information.</td></tr>
 </tbody></table>
 
-<h2>The biggest mismatch is the identity of a timing measurement</h2>
+<h2>The biggest mismatch: the ruler depends on who else is on the GPU</h2>
+<p>Review 3 bound timings to a placement class and a thread count. That was right and it is done. The placement chosen since then is a six-slot L40S shared across the wave's Tasks. On it, a decision's seconds depend on how many neighbours are running, and that changes inside a single screen: the raw shard finishes in minutes, the search shards run on for an hour with fewer neighbours, and another Task may take the freed slot. An absolute target of 0.50 s ± 10% measured against a raw intercept from a different process at a different moment asks more of this machine than it can give.</p>
+<p>Two measurements are immune to this because both seats alternate decisions inside one process on one GPU at one time: the candidate/opponent time ratio within a match, and the opponent seat's own raw times. The harness already records both (<code>DealResult.times</code>).</p>
+
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>Two CUDA machines can supply one calibration today</h3>
-<div class="lf-codeblock" data-path="experiments/search_ladder.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/search_ladder.py:526-537</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,758 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="526"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">526</td><td class="lf-sign">+</td><td>            fingerprints = {</td></tr>
-<tr class="lf-add lf-code-row" data-line="527"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">527</td><td class="lf-sign">+</td><td>                json.dumps((deal.execution or {}).get(&quot;inference&quot;), sort_keys=True)</td></tr>
-<tr class="lf-add lf-code-row" data-line="528"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">528</td><td class="lf-sign">+</td><td>                for deal in deals</td></tr>
-<tr class="lf-add lf-code-row" data-line="529"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">529</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="530"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">530</td><td class="lf-sign">+</td><td>            runtime = (record.checkpoint, record.environment.identity, fingerprints)</td></tr>
-<tr class="lf-add lf-code-row" data-line="531"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">531</td><td class="lf-sign">+</td><td>            if len(fingerprints) != 1 or (</td></tr>
-<tr class="lf-add lf-code-row" data-line="532"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">532</td><td class="lf-sign">+</td><td>                deployment is not None and runtime != deployment</td></tr>
-<tr class="lf-add lf-code-row" data-line="533"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">533</td><td class="lf-sign">+</td><td>            ):</td></tr>
-<tr class="lf-add lf-code-row" data-line="534"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">534</td><td class="lf-sign">+</td><td>                raise ValueError(</td></tr>
-<tr class="lf-add lf-code-row" data-line="535"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">535</td><td class="lf-sign">+</td><td>                    &quot;calibration requires one deployment and the same screen execution settings&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="536"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">536</td><td class="lf-sign">+</td><td>                )</td></tr>
-<tr class="lf-add lf-code-row" data-line="537"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">537</td><td class="lf-sign">+</td><td>            deployment = runtime</td></tr>
+    <h3>Today: the ladder forks its own execution, and calibration needs a third tournament</h3>
+<div class="lf-codeblock" data-path="experiments/search_ladder.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/search_ladder.py:182-206</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,995 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">182</td><td class="lf-sign">+</td><td>    return [</td></tr>
+<tr class="lf-add lf-code-row" data-line="183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">183</td><td class="lf-sign">+</td><td>        # Etude groups equivalent worker environments into one machine job.</td></tr>
+<tr class="lf-add lf-code-row" data-line="184"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">184</td><td class="lf-sign">+</td><td>        # Keep each matchup in its own slot without changing its match identity.</td></tr>
+<tr class="lf-add lf-code-row" data-line="185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">185</td><td class="lf-sign">+</td><td>        job.model_copy(</td></tr>
+<tr class="lf-add lf-code-row" data-line="186"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">186</td><td class="lf-sign">+</td><td>            update={</td></tr>
+<tr class="lf-add lf-code-row" data-line="187"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">187</td><td class="lf-sign">+</td><td>                &quot;environment&quot;: (</td></tr>
+<tr class="lf-add lf-code-row" data-line="188"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">188</td><td class="lf-sign">+</td><td>                    *job.environment,</td></tr>
+<tr class="lf-add lf-code-row" data-line="189"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">189</td><td class="lf-sign">+</td><td>                    Variable(name=&quot;MANABOT_SEARCH_SHARD&quot;, value=job.tournament.name),</td></tr>
+<tr class="lf-add lf-code-row" data-line="190"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign">+</td><td>                )</td></tr>
+<tr class="lf-add lf-code-row" data-line="191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="192"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign">+</td><td>        for comparison in stage.comparisons</td></tr>
+<tr class="lf-add lf-code-row" data-line="194"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign">+</td><td>        for job in search_eval_jobs(</td></tr>
+<tr class="lf-add lf-code-row" data-line="195"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign">+</td><td>            deployment=deployment,</td></tr>
+<tr class="lf-add lf-code-row" data-line="196"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign">+</td><td>            environment=environment,</td></tr>
+<tr class="lf-add lf-code-row" data-line="197"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign">+</td><td>            play=canonical_play,</td></tr>
+<tr class="lf-add lf-code-row" data-line="198"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">198</td><td class="lf-sign">+</td><td>            arms=(comparison.candidate,),</td></tr>
+<tr class="lf-add lf-code-row" data-line="199"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">199</td><td class="lf-sign">+</td><td>            panel=stage.panel,</td></tr>
+<tr class="lf-add lf-code-row" data-line="200"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">200</td><td class="lf-sign">+</td><td>            opponents=comparison.opponents,</td></tr>
+<tr class="lf-add lf-code-row" data-line="201"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">201</td><td class="lf-sign">+</td><td>            pass_id=f&quot;{stage.pass_id}-{comparison.name}&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="202"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">202</td><td class="lf-sign">+</td><td>            positions=positions,</td></tr>
+<tr class="lf-add lf-code-row" data-line="203"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">203</td><td class="lf-sign">+</td><td>            max_hours=stage.max_hours_per_job,</td></tr>
+<tr class="lf-add lf-code-row" data-line="204"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">204</td><td class="lf-sign">+</td><td>            max_usd=stage.max_usd_per_job,</td></tr>
+<tr class="lf-add lf-code-row" data-line="205"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">205</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="206"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign">+</td><td>    ]</td></tr>
 </tbody></table></div></div>
-<p>The key combines the checkpoint, environment identity, and serialized inference settings. The environment contains device, worker count and precision. An L4 and a G4 can match every field. Missing inference metadata also hashes to a single common value.</p>
-<p>In an in-process 16-deal fixture, raw at 0.020 s carried L4/eight-thread metadata and flat-32 at 0.490 s carried G4/one-thread metadata alongside otherwise identical inference records. The real <code>calibrate</code> returned <code>next_budget=null</code> and <code>reason="in-band"</code> for 0.50 s. These are synthetic timings exercising the reader.</p>
+<p>The shard variable changes the worker environment so Etude stops grouping. It lives in the ladder file, so <code>experiments/top2_flat.py</code> calling <code>search_eval_jobs</code> directly runs serially in one slot. Its timings pass every placement check and are not comparable with the ladder's.</p>
+<div class="lf-codeblock" data-path="experiments/search_ladder.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/search_ladder.py:736-790</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,995 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="736"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">736</td><td class="lf-sign">+</td><td>    for run, stage in runs:</td></tr>
+<tr class="lf-add lf-code-row" data-line="737"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">737</td><td class="lf-sign">+</td><td>        measurements, _ = held_comparisons(listing, experiment, (run,), stage, retries)</td></tr>
+<tr class="lf-add lf-code-row" data-line="738"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">738</td><td class="lf-sign">+</td><td>        for row in measurements:</td></tr>
+<tr class="lf-add lf-code-row" data-line="739"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">739</td><td class="lf-sign">+</td><td>            record = row.run</td></tr>
+<tr class="lf-add lf-code-row" data-line="740"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">740</td><td class="lf-sign">+</td><td>            if record.opponent != RAW:</td></tr>
+<tr class="lf-add lf-code-row" data-line="741"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">741</td><td class="lf-sign">+</td><td>                continue</td></tr>
+<tr class="lf-add lf-code-row" data-line="742"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">742</td><td class="lf-sign">+</td><td>            raw = record.candidate == RAW</td></tr>
+<tr class="lf-add lf-code-row" data-line="743"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">743</td><td class="lf-sign">+</td><td>            if (</td></tr>
+<tr class="lf-add lf-code-row" data-line="744"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">744</td><td class="lf-sign">+</td><td>                not raw</td></tr>
+<tr class="lf-add lf-code-row" data-line="745"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">745</td><td class="lf-sign">+</td><td>                and row.label != comparison</td></tr>
+<tr class="lf-add lf-code-row" data-line="746"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">746</td><td class="lf-sign">+</td><td>                and record.pass_id != comparison</td></tr>
+<tr class="lf-add lf-code-row" data-line="747"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">747</td><td class="lf-sign">+</td><td>                and record.candidate.algorithm != comparison</td></tr>
+<tr class="lf-add lf-code-row" data-line="748"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">748</td><td class="lf-sign">+</td><td>            ):</td></tr>
+<tr class="lf-add lf-code-row" data-line="749"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">749</td><td class="lf-sign">+</td><td>                continue</td></tr>
+<tr class="lf-add lf-code-row" data-line="750"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">750</td><td class="lf-sign">+</td><td>            deals = record.deals</td></tr>
+<tr class="lf-add lf-code-row" data-line="751"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">751</td><td class="lf-sign">+</td><td>            if len(deals) != len(SCREEN) or {deal.key for deal in deals} != expected:</td></tr>
+<tr class="lf-add lf-code-row" data-line="752"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">752</td><td class="lf-sign">+</td><td>                raise ValueError(</td></tr>
+<tr class="lf-add lf-code-row" data-line="753"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">753</td><td class="lf-sign">+</td><td>                    f&quot;{record.name} needs exact screen membership (192–207)&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="754"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">754</td><td class="lf-sign">+</td><td>                )</td></tr>
+<tr class="lf-add lf-code-row" data-line="755"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">755</td><td class="lf-sign">+</td><td>            if any(deal.score is None for deal in deals):</td></tr>
+<tr class="lf-add lf-code-row" data-line="756"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">756</td><td class="lf-sign">+</td><td>                raise ValueError(</td></tr>
+<tr class="lf-add lf-code-row" data-line="757"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">757</td><td class="lf-sign">+</td><td>                    f&quot;{record.name} needs all {len(SCREEN)} replayed screen deals&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="758"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">758</td><td class="lf-sign">+</td><td>                )</td></tr>
+<tr class="lf-add lf-code-row" data-line="759"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">759</td><td class="lf-sign">+</td><td>            fingerprint = record.timing_fingerprint</td></tr>
+<tr class="lf-add lf-code-row" data-line="760"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">760</td><td class="lf-sign">+</td><td>            if fingerprint is None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="761"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">761</td><td class="lf-sign">+</td><td>                detail = next(</td></tr>
+<tr class="lf-add lf-code-row" data-line="762"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">762</td><td class="lf-sign">+</td><td>                    (deal.timing_issue for deal in deals if deal.timing_issue), None</td></tr>
+<tr class="lf-add lf-code-row" data-line="763"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">763</td><td class="lf-sign">+</td><td>                )</td></tr>
+<tr class="lf-add lf-code-row" data-line="764"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">764</td><td class="lf-sign">+</td><td>                raise ValueError(</td></tr>
+<tr class="lf-add lf-code-row" data-line="765"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">765</td><td class="lf-sign">+</td><td>                    f&quot;{record.name}: {detail or &#39;mixed or missing inference execution&#39;}&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="766"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">766</td><td class="lf-sign">+</td><td>                )</td></tr>
+<tr class="lf-add lf-code-row" data-line="767"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">767</td><td class="lf-sign">+</td><td>            runtime = (record.checkpoint, record.environment.identity, fingerprint)</td></tr>
+<tr class="lf-add lf-code-row" data-line="768"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">768</td><td class="lf-sign">+</td><td>            if deployment is not None and runtime != deployment:</td></tr>
+<tr class="lf-add lf-code-row" data-line="769"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">769</td><td class="lf-sign">+</td><td>                raise ValueError(</td></tr>
+<tr class="lf-add lf-code-row" data-line="770"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">770</td><td class="lf-sign">+</td><td>                    &quot;calibration requires one deployment and the same screen execution settings, including placement and native threads&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="771"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">771</td><td class="lf-sign">+</td><td>                )</td></tr>
+<tr class="lf-add lf-code-row" data-line="772"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">772</td><td class="lf-sign">+</td><td>            deployment = runtime</td></tr>
+<tr class="lf-add lf-code-row" data-line="773"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">773</td><td class="lf-sign">+</td><td>            timing = Timing.measure([time for deal in deals for time in deal.times[0]])</td></tr>
+<tr class="lf-add lf-code-row" data-line="774"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">774</td><td class="lf-sign">+</td><td>            if raw:</td></tr>
+<tr class="lf-add lf-code-row" data-line="775"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">775</td><td class="lf-sign">+</td><td>                if raw_seconds is None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="776"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">776</td><td class="lf-sign">+</td><td>                    raw_seconds = timing.mean</td></tr>
+<tr class="lf-add lf-code-row" data-line="777"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">777</td><td class="lf-sign">+</td><td>                continue</td></tr>
+<tr class="lf-add lf-code-row" data-line="778"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">778</td><td class="lf-sign">+</td><td>            arm = record.candidate</td></tr>
+<tr class="lf-add lf-code-row" data-line="779"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">779</td><td class="lf-sign">+</td><td>            settings = (arm.algorithm, arm.params)</td></tr>
+<tr class="lf-add lf-code-row" data-line="780"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">780</td><td class="lf-sign">+</td><td>            if original is None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="781"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">781</td><td class="lf-sign">+</td><td>                original = settings</td></tr>
+<tr class="lf-add lf-code-row" data-line="782"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">782</td><td class="lf-sign">+</td><td>            if settings != original or arm.budget is None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="783"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">783</td><td class="lf-sign">+</td><td>                raise ValueError(</td></tr>
+<tr class="lf-add lf-code-row" data-line="784"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">784</td><td class="lf-sign">+</td><td>                    &quot;calibration history must vary only the candidate&#39;s integer budget&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="785"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">785</td><td class="lf-sign">+</td><td>                )</td></tr>
+<tr class="lf-add lf-code-row" data-line="786"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">786</td><td class="lf-sign">+</td><td>            history.append(BudgetTiming(arm.budget, timing))</td></tr>
+<tr class="lf-add lf-code-row" data-line="787"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">787</td><td class="lf-sign">+</td><td>    if raw_seconds is None or not history:</td></tr>
+<tr class="lf-add lf-code-row" data-line="788"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">788</td><td class="lf-sign">+</td><td>        raise ValueError(</td></tr>
+<tr class="lf-add lf-code-row" data-line="789"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">789</td><td class="lf-sign">+</td><td>            &quot;calibration needs a raw vs raw screen and a measured search budget&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="790"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">790</td><td class="lf-sign">+</td><td>        )</td></tr>
+</tbody></table></div></div>
+<p><code>calibrate</code> walks every raw-opponent record, takes the intercept from the raw-vs-raw one and fails without it.</p>
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    <h3>Keep each measurement with its actual placement</h3>
-<div class="lf-codeblock" data-path="manabot/eval/search_benchmark.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/search_benchmark.py:371-382</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="371"><td class="lf-ln lf-ln-single">371</td><td>    return Result(</td></tr>
-<tr class="lf-code-row" data-line="372"><td class="lf-ln lf-ln-single">372</td><td>        tables={&quot;plays&quot;: plays, &quot;search_decisions&quot;: decisions},</td></tr>
-<tr class="lf-code-row" data-line="373"><td class="lf-ln lf-ln-single">373</td><td>        blobs=records,</td></tr>
-<tr class="lf-code-row" data-line="374"><td class="lf-ln lf-ln-single">374</td><td>        execution={</td></tr>
-<tr class="lf-code-row" data-line="375"><td class="lf-ln lf-ln-single">375</td><td>            &quot;inference&quot;: asdict(evaluator.execution),</td></tr>
-<tr class="lf-code-row" data-line="376"><td class="lf-ln lf-ln-single">376</td><td>            &quot;search&quot;: {</td></tr>
-<tr class="lf-code-row" data-line="377"><td class="lf-ln lf-ln-single">377</td><td>                &quot;started_ms&quot;: started_ms,</td></tr>
-<tr class="lf-code-row" data-line="378"><td class="lf-ln lf-ln-single">378</td><td>                &quot;peak_rss_bytes&quot;: peak_rss_bytes(),</td></tr>
-<tr class="lf-code-row" data-line="379"><td class="lf-ln lf-ln-single">379</td><td>                &quot;peak_cuda_reserved_bytes&quot;: peak_cuda_reserved_bytes(</td></tr>
-<tr class="lf-code-row" data-line="380"><td class="lf-ln lf-ln-single">380</td><td>                    evaluator.execution.device</td></tr>
-<tr class="lf-code-row" data-line="381"><td class="lf-ln lf-ln-single">381</td><td>                ),</td></tr>
-<tr class="lf-code-row" data-line="382"><td class="lf-ln lf-ln-single">382</td><td>            },</td></tr>
+    <h3>Proposed: one schedule builder, intercept from the same match</h3>
+<p><em>Proposed, not built.</em> Three changes, each a deletion or a move:</p>
+<ol>
+<li><code>search_eval_jobs</code> owns the one-matchup-per-slot marking, so every chooser file gets the ladder's packing by calling the function it already calls. <code>jobs_for</code> loses its <code>model_copy</code>. The durable fix is an Etude option for "one slot per job"; the environment variable stays until that exists.</li>
+<li><code>calibrate</code> reads the intercept from the raw opponent's seat (<code>times[1]</code>) in the candidate's own screen. Raw-vs-raw leaves the default schedule: raw keeps its native-v4 seating as the base-strength anchor. The external example goes back to seating only its candidate, and the "needs a raw vs raw screen" error has nothing left to guard.</li>
+<li>In a duel the report leads with the in-match time ratio and both arms' observed seconds. The absolute target stays as the rung's label and its compliance column stays visible, but a duel is "matched" when the ratio is within 0.90–1.10.</li>
+</ol>
+<div class="lf-codeblock" data-path="manabot/eval/search_benchmark.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/search_benchmark.py:601-613</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="601"><td class="lf-ln lf-ln-single">601</td><td>def search_eval_jobs(</td></tr>
+<tr class="lf-code-row" data-line="602"><td class="lf-ln lf-ln-single">602</td><td>    *,</td></tr>
+<tr class="lf-code-row" data-line="603"><td class="lf-ln lf-ln-single">603</td><td>    deployment: SearchDeployment,</td></tr>
+<tr class="lf-code-row" data-line="604"><td class="lf-ln lf-ln-single">604</td><td>    environment: Environment,</td></tr>
+<tr class="lf-code-row" data-line="605"><td class="lf-ln lf-ln-single">605</td><td>    play: Callable[[Match[SearchDeal]], Result],</td></tr>
+<tr class="lf-code-row" data-line="606"><td class="lf-ln lf-ln-single">606</td><td>    arms: Sequence[SearchArm],</td></tr>
+<tr class="lf-code-row" data-line="607"><td class="lf-ln lf-ln-single">607</td><td>    panel: Literal[&quot;screen&quot;, &quot;confirm&quot;],</td></tr>
+<tr class="lf-code-row" data-line="608"><td class="lf-ln lf-ln-single">608</td><td>    opponents: Sequence[SearchArm | None] = STANDARD_ANCHORS,</td></tr>
+<tr class="lf-code-row" data-line="609"><td class="lf-ln lf-ln-single">609</td><td>    pass_id: str = &quot;initial&quot;,</td></tr>
+<tr class="lf-code-row" data-line="610"><td class="lf-ln lf-ln-single">610</td><td>    positions: Sequence[int] | None = None,</td></tr>
+<tr class="lf-code-row" data-line="611"><td class="lf-ln lf-ln-single">611</td><td>    max_hours: float = 1,</td></tr>
+<tr class="lf-code-row" data-line="612"><td class="lf-ln lf-ln-single">612</td><td>    max_usd: Decimal | None = None,</td></tr>
+<tr class="lf-code-row" data-line="613"><td class="lf-ln lf-ln-single">613</td><td>) -&gt; list[EvalJob]:</td></tr>
 </tbody></table></div></div>
-<p>Use the existing execution receipt and held Etude allocation. Resolve the hardware class of the supplying run, including a named retry, and record the native thread count used by the worker. Compare these facts across raw, candidate and confirmation. Show the class and thread count beside the timings. A different lease of the same class is valid. Old results with unverified placement remain readable and individually citable.</p>
+<p>The intercept is small where it matters: 0.022 s raw on L4 w384l8 against a 0.50 s target is 4%, inside the band. At the 0.10 s rung it is about a fifth, which is where a contemporaneous reading helps most. The G4 probes already showed separate raw means dominated by cold outliers (0.18 s mean, 0.007 s median).</p>
   </div>
 </div>
 
 
-<h2>What the measurements support</h2>
-<table><thead><tr><th>Held L4 evidence</th><th>Observation</th><th>Decision</th></tr></thead><tbody>
-<tr><td>w64 first screen, <code data-no-check>evals-dd2becd563ac</code></td><td>Flat-32 mean 0.1048 s, median 0.0104 s, p95 0.2268 s. The 0.10 s rung has a 0.125 s tail limit. Flat skipped about 56% of choices.</td><td>Freeze 32 by the L4 mean rule and label the tail miss. The measured latency belongs on the leaderboard.</td></tr>
-<tr><td>w64 second screen, <code data-no-check>evals-6ec07af45d4b</code></td><td>Flat-128 averaged 0.2125 s and tree-512 averaged 0.2796 s on their 16-deal members.</td><td>316 and 512 for flat and 941 for tree are L4 proposals. Their quote is not a measurement or charge.</td></tr>
-<tr><td>w384l8, <code data-no-check>evals-e13eba5198d3</code> and <code data-no-check>evals-9d3be3b31347</code></td><td>First screen means were 0.0222 s raw, 0.1472 s flat-32 and 0.1444 s tree-128. The next flat-20 member recorded a deadline failure at deal 41104, leg 0. Etude reported the existing L4 group running at 21/64 matches when checked during review.</td><td>Preserve complete members and their identities. The failed member needs a same-placement replay before its 16 deals can calibrate an L4 rung.</td></tr>
-</tbody></table>
-<p>MTG-720 has merged. On its preliminary 12-deal w64 panel the full tree beat incumbent flat directly in 28/48 games (58.3%), while the paired difference against raw favored flat by 4.2 pp (tree minus flat, 95% interval −12.5 to +4.2 pp). The full tree had the shorter tail. This makes full tree the first challenger worth confirming. Keep flat as the reference. The present ladder has no fresh confirmation, strength ordering or causal width estimate. <code>experiments/reports/search_filtering.md</code>, Results 1–2.</p>
+<p><strong>Counterexample kept.</strong> The opponent seat's raw decisions are not the candidate's positions: against a search opponent, raw faces different boards than in raw-vs-raw. The intercept is root preparation plus one forward, which depends on board size, not on who is across the table, so the shift should be small. Check it once on the first L40S screen by reading both: if raw-opponent seat means across the flat and tree shards agree with each other within 10%, drop raw-vs-raw from later stages. This revisits a choice review 3 passed over ("an opponent's times from a different distribution of positions would change the raw-intercept definition"). The placement has changed since, which is why the answer does. It needs a person's nod.</p>
+<p><strong>What must survive.</strong> Held L4 and G4 evidence stays readable as it is. Screens already declared with raw-vs-raw keep calibrating from it. Budgets still freeze before confirmation.</p>
 
 <h2>Architecture and baseline parity</h2>
-<p><strong>Intentional hypothesis.</strong> At fixed weights, flat uses the 1% gate, a common prefix of physical worlds across root actions, signed values and the magnetic-mirror update. Tree spends its integer budget on sibling expansions and chooser-relative backups. One tree Command and one flat allocation unit buy different work. Compare observed decision seconds, including skips, and both arms’ p95. Both paths evaluate the acting viewer’s observation with the same checkpoint projection. The live environment stays with the harness. Hidden-state and prefix fixtures cover the equivalent-view and wide-offer cases. The saved w64 incumbent comparison matched 16 seeded choices, depths, branches and Commands.</p>
-<p><strong>Implementation parity.</strong> Relative to the checkout base, the three policy changes in <code>manabot/backends/torch/policy.py</code> read a host-prepared scalar <code>bucketed</code> where compiled forwards previously examined NumPy telemetry. Preparation, concatenation and the compile cache use the same layout fact. Eager/Dynamo parity has a directed regression and both CUDA precision paths have replay receipts. Semantic card program and definition lookup, board and legal-offer representation, projection layers, stream normalization, policy head gain, critic pooling/MLP, trunk, frontier recipe and optimizer match the base. The branch adds no learned history, belief features or on-policy update. Collection ratios, gradient stacking and training-mode stochasticity acquire no new path here.</p>
-<p><strong>Confounds.</strong> Width, training seed, checkpoint update and precision vary between deployments. Only search changes within a pinned deployment. Changing placement or thread count mid-curve introduces an avoidable confound. Slot occupancy and cold compilation can still move latency within one class. Record observed occupancy with each screen and show the absolute times in the duel. The one-deal probes already show cold means above p95. Use them for admission and sizing only.</p>
-<p><strong>Sync boundary.</strong> At review, <code>origin/main</code> was <code>7ecaa35f17</code>. The search functions match the checkout base upstream. Preparation and native observation layout have gained combat-damage source and turn-state data. Bring forward the shared API before freezing the replacement scorer and probe both pinned checkpoints there. Earlier L4 evidence stays bound to its held scorer <code>bd32393fa3</code>.</p>
+<p><strong>Policy and inputs.</strong> Unchanged since review 3. The branch's only policy edits are the host-prepared <code>bucketed</code> scalar in <code>manabot/backends/torch/policy.py</code> and its mirrors in preparation and the compile cache. No card representation, projection, head gain, critic, encoder, trunk or learning-rate difference from the incumbent; no training path; no belief input. Both arms read the acting viewer's observation through the same checkpoint and the same first-64 offer prefix at root and in simulation.</p>
+<p><strong>Intentional hypotheses.</strong> Flat vs full mirror tree at matched time; search gain as a function of decision time on two deployments.</p>
+<p><strong>Confounds to state in the report.</strong></p>
+<ul>
+<li><strong>Eager CUDA is a deployment change.</strong> <code>search_eval_jobs</code> forces <code>MANABOT_TORCH_COMPILE=0</code> on every CUDA run to avoid the w384l8 recompile limit (MTG-759). The Task brief asks for MTG-693's compact CUDA default; the curves will describe eager L40S inference, where each leaf costs more than in the compiled arena. A budget frozen here is not the budget a compiled deployment would choose. Say so beside each curve.</li>
+<li><strong>Co-tenancy</strong>, as above. Record the number of shards launched together with each screen.</li>
+<li>Width, seed, update and precision still move together between the two deployments.</li>
+</ul>
+<p><strong>Held-out strength.</strong> No confirmation has been played. Screens are 16 deals and stay labeled preliminary; 64 fresh deals with seats swapped is the stated bar and the estimator is in place.</p>
 
 <h2>Findings for realignment</h2>
-<div class="lf-decision" data-decision-id="placement">
+<div class="lf-decision" data-decision-id="one-schedule">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Bind timing and recovery to the deployment that produced them</span>
+    <span class="lf-decision-title">1. Every chooser gets the ladder&#39;s packing from search_eval_jobs</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><code>search_benchmark.py:555</code> and <code>search_ladder.py:526</code> identify CUDA execution too coarsely. The same gap reaches named retries and the paired reporting loop at <code>search_ladder.py:443</code>. Put the intended placement class and native thread count in the scheduled environment so Etude assigns a new identity on a move. Check those settings against the supplying execution before admitting its times. Preserve four-leg evidence from historical runs even when their timing setup is unknown. Test an L4/G4 mixture, a thread mismatch and two same-class leases. Report strength from same-key replays separately if their timing provenance differs.</p>
-<p>For this G4 study set one native search thread at the worker boundary. Flat inherits <code>threads=8</code> at <code>managym/search.py:378</code>. Tree constructs vectors with <code>threads=min(8,n)</code> at <code>mirror_tree.py:240</code>. Both limits must receive the worker setting, including a registered chooser that calls rollouts. <code>vector_env.rs:253</code> spawns scoped OS threads for the extra ranges. A single Etude worker and BLAS/Rayon environment settings do not set that count. Verify both vector constructors with a multi-branch, in-process fixture. Keep batch width and evaluator residency independent of the CPU allowance.</p>
-<p>Changing from L4 to G4 revisits the earlier fixed-L4 plan. Recommend a fresh G4 raw baseline and small replay probe for each width, then an exact screen under one scorer. Carry forward L4 budgets only as starting guesses. Joining the two placements would save a raw screen at the cost of changing the ruler.</p>
+<p><code>experiments/search_ladder.py:182</code> marks each matchup so Etude gives it a slot. <code>docs/evaluation.md:796</code> shows an outside chooser calling <code>search_eval_jobs</code> without it. Move the marking into <code>search_eval_jobs</code> and delete it from <code>jobs_for</code>; the six-shard test (<code>test_l40s_screen_declares_six_eager_cuda_shards</code>) moves with it and gains the external fixture as a second caller. Separate outcome: an Etude PR adding an explicit per-job slot, after which the variable goes away.</p>
 </div>
-  <div data-choice="placement" data-label="1. Bind timing and recovery to the deployment that produced them">
+  <div data-choice="one-schedule" data-label="1. Every chooser gets the ladder&#39;s packing from search_eval_jobs">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -949,48 +1032,15 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </div>
 
 
-<div class="lf-decision" data-decision-id="entry">
+<div class="lf-decision" data-decision-id="intercept">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Make the external chooser example calibratable as written</span>
+    <span class="lf-decision-title">2. Take the raw intercept from the opponent seat; stop scheduling raw-vs-raw</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><code>docs/evaluation.md:807</code> declares only the candidate against raw. <code>experiments/search_ladder.py:552</code> also requires raw against raw on the same experiment and scorer. The worker test at <code>tests/eval/test_search_benchmark.py:179</code> bypasses this by feeding the opponent’s times straight to the arithmetic helper. A complete candidate-only fixture produced the CLI error “calibration needs a raw vs raw screen and a measured search budget”.</p>
-<p>Declare raw and the new chooser together in the example, and identify each member by its tournament name. Two arms submitted together through <code>search_eval_jobs</code> share a pass ID. The dictionary at <code>search_ladder.py:239</code> drops one of them when applying stage labels. Keep each held member and use the pass ID only for labeling. Run the actual external-experiment calibration entry point against a bounded stored 16-key fixture. The arithmetic can stay as it is. Using an opponent’s times from a different distribution of positions would change the raw-intercept definition.</p>
+<p><code>experiments/search_ladder.py:742</code>–<code>:790</code>. Read <code>times[1]</code> of the candidate-vs-raw record as the intercept and use the raw-vs-raw record only when a held stage has one and the in-match times are absent. Drop <code>RAW</code> from the opponents of the raw candidate in the default stage and from the docs example. This removes one of six shards per stage (a 2 h / USD 2.50 reservation each time), one required concept and one failure message. Passed over: keeping raw-vs-raw as the definition of the intercept, which is cleaner on an idle machine and wrong on a shared one. Validate on the first L40S screen as described above before deleting the fallback. Flagged for a person because it reverses review 3.</p>
 </div>
-  <div data-choice="entry" data-label="2. Make the external chooser example calibratable as written">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="skip">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Record whether a search arm skipped the decision</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p>The custom worker fixture delegates to flat and replaces <code>reason</code> with <code>custom</code>. An ordinary flat floor skip becomes indistinguishable from an executed search in the aggregate. SQL at <code>search_benchmark.py:765</code> guesses from a suffix or <code>single-retained</code>. Smoke at <code>search_ladder.py:673</code> uses only the suffix. Record one explicit skip flag on the choice and use it in both reports. Keep free-form reasons for diagnosis and interpret old built-in rows with the original convention. A renamed diagnostic must leave the rate unchanged.</p>
-</div>
-  <div data-choice="skip" data-label="3. Record whether a search arm skipped the decision">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="deadline">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Identify which clock expired on deal 41104</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><code>search_benchmark.py:432</code> passes the earlier of a 120 s choice deadline and a 3,600 s game deadline. Both raise the message at line 215. The outer exception supplies deal and leg but loses decision revision, seated arm, elapsed choice time and elapsed leg time. Capture those values and the binding limit on failure. Use an injected clock to exercise both limits. Retain the original error and Command verification for a named retry. Probe position 204 (seed 41104) at w384 flat-20 on the intended G4 setting before quoting a full panel. A G4 success validates the new placement only. The L4 failure alone gives no evidence for raising the timeout or blaming compilation.</p>
-</div>
-  <div data-choice="deadline" data-label="4. Identify which clock expired on deal 41104">
+  <div data-choice="intercept" data-label="2. Take the raw intercept from the opponent seat; stop scheduling raw-vs-raw">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1000,13 +1050,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="incumbent">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">5. Give future comparisons one implementation of the flat incumbent</span>
+    <span class="lf-decision-title">3. Give the frozen incumbent a name a challenger can import</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><code>experiments/search_filtering.py:151</code> and <code>search_benchmark.py:136</code> both implement the incumbent gate, world allocation, mirror update and sampling. MTG-720 has merged, so its live Task no longer owns a competing edit. Share the flat decision computation for current callers and let the older experiment supply its own root/interior rule, layout, limits and evaluator. Recheck the seeded action/Commands parity, including a skip. The full-offer historical study and the first-64 ladder have different admission contracts. Keep their adapters, stored evidence and source revisions distinct. Migrating the entire historical experiment runner would add scope.</p>
+<p>When pass 13 freezes budgets, write them as data in <code>experiments/search_ladder.py</code> keyed by deployment and target (flat and tree arms with their frozen integers and the screen that froze them), replace the module-level <code>FLAT</code>/<code>TREE</code> guesses, and have the docs duel example seat that value as its opponent. Otherwise the leaderboard's incumbent exists only as a Markdown cell and each challenger retypes a budget. <code>Stage.deployment</code>'s literal can then read its keys from <code>DEPLOYMENTS</code> instead of repeating them.</p>
 </div>
-  <div data-choice="incumbent" data-label="5. Give future comparisons one implementation of the flat incumbent">
+  <div data-choice="incumbent" data-label="3. Give the frozen incumbent a name a challenger can import">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1014,31 +1064,70 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </div>
 
 
-<div class="lf-decision" data-decision-id="confirmation">
+<div class="lf-decision" data-decision-id="report">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">6. Show the measured rung and finish the strength comparison</span>
+    <span class="lf-decision-title">4. Reshape the report around the one live series before adding results</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>The leaderboard at <code>experiments/reports/search_program.md:59</code> and the freeze recorded at line 177 give different answers for w64 flat-32. Put the placement, frozen-by-mean status, observed mean/p95, held run and pending confirmation on the same row. Keep proposals, quotes and observations distinct. A raw-vs-trophy anchor measures base checkpoint strength. For the selected 0.50 s comparison, prioritize tree vs flat and both against raw on the same fresh deals. MTG-720 saw the two comparisons order the arms differently. A claim about both search arms against the trophy heuristic would require seating each against it as well.</p>
-<p>Recheck MTG-739 exposure on 240–271 before choosing the fixed confirmation panel. Use 64 fresh deals per checkpoint where affordable, show the paired count and whole-deal interval, and mark 48 or fewer preliminary. Choose reserve indices before looking at confirmation scores if the nominal panel is exposed. Price with replayed G4 throughput and the remaining USD 20 cumulative allowance, with ≤16 h per new reservation. If needed, label a missing high rung and give its quote. Publish the final evidence and ledger entry when the measured comparisons exist. A multi-seed causal width study is a separate outcome requiring matched recipes, updates and precision.</p>
+<p><code>experiments/reports/search_program.md</code> opens well and then runs 280 lines of L4 and G4 submission history before the roadmap. Pass 14 should lead with question, method, the L40S leaderboard, the flat-vs-tree duel, cost and limits, and fold the L4/G4 history and failed launches into one collapsed appendix. Cite launcher spend once. Lines 107–119 still describe the first L40S stage as "raw alongside"; update with whatever finding 2 settles.</p>
 </div>
-  <div data-choice="confirmation" data-label="6. Show the measured rung and finish the strength comparison">
+  <div data-choice="report" data-label="4. Reshape the report around the one live series before adding results">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 
+
+<div class="lf-decision" data-decision-id="sync">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">5. Sync main before the first L40S screen, then hold the scorer</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+<p>Launch <code data-no-check>b210e6d58b6f</code> failed in source preparation, so no L40S deal is held and nothing binds the scorer to <code>dc5ef9e744</code> yet. <code>origin/main</code> is 35 commits ahead and has edited <code>manabot/eval/tla_trophy_deals.py</code>, which is inside <code>scoring_sources()</code>: a sync after the screen would change the environment identity and orphan the calibration. Sync now, apply findings 1–2, queue once, and freeze that revision through confirmation. The plan's "Hold scorer dc5ef9e74448" line should name the post-sync commit.</p>
+</div>
+  <div data-choice="sync" data-label="5. Sync main before the first L40S screen, then hold the scorer">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="guide">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">6. The experiment guide still asks for a numeric prediction and refuting result</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
+  </div>
+  <div class="lf-decision-body">
+<p><code>experiments/AGENTS.md</code> ("Give the question, numeric prediction, refuting result and cost cap") and the Task brief both ask for what the plan's Done-when and the wave direction say not to write. The report follows the newer direction. The guide is shared by every experiment and this branch does not edit that sentence, so correcting it is its own small change; until then each new study meets the same contradiction.</p>
+</div>
+  <div data-choice="guide" data-label="6. The experiment guide still asks for a numeric prediction and refuting result">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<h3>Notes (not findings)</h3>
+<ul>
+<li><strong>A. Silent eight threads.</strong> <code>search_benchmark.py:382</code> plays a match with no <code>search_execution</code> at 8 native threads, and <code>flat_mirror</code>, <code>mirror_tree</code> and <code>rollout_values</code> default to 8. Every schedule built today carries an execution, so this is reachable only by replaying a pre-pass-9 match key. Leave it unless that replay is wanted; if touched, make the field required rather than adding a guard.</li>
+<li><strong>B. Where <code>SearchChoice</code> lives.</strong> A neutral module beside both search kernels would read better than <code>flat_mirror.py</code> with a re-export from <code>search_benchmark</code>. Cosmetic.</li>
+<li><strong>C. One fact, three records.</strong> Placement and threads are written to the environment, each match config and the worker receipt, then compared. The match copy exists so the worker can read its thread count and so a remeasurement gets new keys. It is the price of the check; no change proposed.</li>
+<li><strong>D. Stage cap.</strong> <code>jobs_for</code> rejects a stage whose own reservations exceed USD 20 but cannot see earlier commitments. Etude's cumulative limit is the real guard.</li>
+</ul>
 
 <h2>Questions for the research decision</h2>
 <ol>
-<li>Should the G4 deployment start a new ladder series? Recommend yes. Keep both L4 screens in the report and bind all G4 timing claims to the G4 raw baseline and one-thread execution.</li>
-<li>What should take precedence if the remaining allowance cannot cover every rung? Recommend the fresh 0.50 s tree/flat duel and their common-raw comparisons at each width, with raw/trophy anchors. Reprice the 2.00 s confirmations from the new screen before choosing a smaller panel.</li>
-<li>Which challenger should receive that budget? Recommend the full mirror tree from MTG-720. Its preliminary direct result and tighter tail merit confirmation. The common-raw result is why flat should stay in every comparison.</li>
+<li>Take the raw intercept from the opponent seat and drop raw-vs-raw from new stages (finding 2)? Recommend yes, after one screen confirms the two readings agree. This reverses review 3's choice.</li>
+<li>In a duel on the shared L40S, is "matched" the in-match time ratio within 0.90–1.10, with absolute seconds reported beside it? Recommend yes. The alternative is a dedicated machine per screen, which the wave's packing rule rules out for multi-hour work.</li>
+<li>Accept eager L40S as the deployment the first curves describe, labeled as such, with the compiled curve left for after MTG-759? Recommend yes; waiting on the recompile fix would stall the leaderboard every later search Task needs.</li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-738"},"directory":"/Users/jack/src/manabot.mtg-738-build-reusable-search","base":"ca2349014f67cff32643d36b62d093f92e297360","head":"52c626c068","path":".lf/scratch/concept-review.html","build_id":"79e140231a6e4d81","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-738"},"directory":"/Users/jack/src/manabot.mtg-738-build-reusable-search","base":"cce1034ba4cb42c05a1b47edf8762761b1056056","head":"dc5ef9e744","path":".lf/scratch/concept-review.html","build_id":"e3fa417e83a33f08","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

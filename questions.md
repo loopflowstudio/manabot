@@ -484,3 +484,9 @@ before the reservation expired (12:34 -> 12:40 UTC), then retries hit "already f
 No job command started; no spend billed for it. Not retried headlessly: a retry repeats the
 multi-minute source publish and needs a fresh quote/commitment refresh. Next operator step:
 refresh quote, re-queue with the same stage file, and read back via search_ladder summarize.
+
+## 2026-12-06 realign after concept review 4 (for ship-review)
+- Raw intercept from the in-match opponent seat; raw-vs-raw dropped after the first L40S screen validates (reverses review 3). Recommended yes.
+- Duels "matched" by in-match time ratio 0.90–1.10, absolute seconds beside. Recommended yes.
+- Eager L40S accepted as the first curves' deployment, compiled curve after MTG-759. Recommended yes.
+- Scorer revision moves from dc5ef9e74448 to the post-sync commit; nothing was held at dc5ef9e744.
