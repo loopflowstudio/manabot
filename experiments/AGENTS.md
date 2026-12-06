@@ -5,10 +5,9 @@ Read [experiment practice](../docs/experiments.md) and the [Etude declarations g
 ### Experiments
 
 - Experiments produce knowledge for future trials and move the standing recipe
-  forward. Check the [experiment ledger](ledger.tsv) before designing a trial.
-  Put evidence in the report and update the ledger with each tested lever's
-  current standing. Integrate verified wins into the applicable default.
-  [Ledger fields and verdicts](../docs/experiments.md#experiment-ledger)
+  forward. Check the [experiment ledger](ledger.tsv) first, record evidence in
+  the report, update each tested lever's ledger row, and integrate verified wins
+  into the default. [Ledger fields and verdicts](../docs/experiments.md#experiment-ledger)
 - Etude's launcher-backed smoke training can publish Git source refs. For a
   local smoke that needs no GitHub publication, run `uv run etude train` with
   the job's smoke config in a temporary `ETUDE_TRACK_DIR`, then pass that
@@ -24,11 +23,10 @@ Read [experiment practice](../docs/experiments.md) and the [Etude declarations g
 - With the Etude 0.5.3 launcher, omit `--source` when the launch target
   specifies a single delivery bucket. The launcher then lists only the selected
   experiment. An explicit bucket source scans all experiments in that bucket.
-- Base training, learnability and performance trials on `experiments/tla_frontier.py`
-  and its model sizes. TLA games are comparable to Elemental in size and length.
-  When a recipe chooses a new architecture, call
-  `validate_training_model` to enforce attention head widths divisible by 8.
-  Frozen recipes and checkpoint readers must still accept their original widths.
+- Base training, learnability, and performance trials on
+  `experiments/tla_frontier.py` sizes. Call `validate_training_model` when a
+  recipe picks a new architecture so head widths stay divisible by 8; frozen
+  recipes and checkpoint readers still accept their original widths.
 - Benchmark evaluation speedups with prior wins enabled in both arms. Use
   `recommended_eval_precision` for automatic selection. MLX and bf16-capable CUDA
   share the `BF16_MIN_HIDDEN_DIM` floor (160), and CUDA also requires aligned
@@ -39,10 +37,13 @@ Read [experiment practice](../docs/experiments.md) and the [Etude declarations g
   select that seed's fixed checkpoint seatings in its own panel and declare
   `Seating(seeds="one")`; otherwise other seeds can make the curve a gap.
 - Every experiment publishes its report in a PR for human review and lands
-  it on `main` through `deliver`. Exploratory runs need no prediction or
-  protocol. For a finding about a method or playing strength, commit the
-  report's opening paragraph before scoring. Give the question, numeric
-  prediction, refuting result and cost cap. When unsure, treat a run as exploratory.
+  through `deliver`. Exploratory runs need no prediction. For a finding, commit
+  the opening paragraph before scoring (question, expectation, refuting result,
+  cost cap) with no pre-set switch threshold. When unsure, treat a run as
+  exploratory. Bring architectural choices for approval with a best-guess
+  recommendation weighing all context—strength intervals, speed, memory, scaling
+  ceiling, prior runs, and theory—rather than defaulting to an equally
+  unestablished control whenever a rigid bar is missed.
 - The freeze is the commit and Etude run ID. Changes keeping the question
   (capacity, crash fix, device, retry) are dated lines in the report, never new
   protocol versions. Record the launcher's cost once; never reconstruct bills,
@@ -53,9 +54,8 @@ Read [experiment practice](../docs/experiments.md) and the [Etude declarations g
   price offer does not guarantee provider capacity).
 - Each experiment is `experiments/<name>.py` at a commit with
   `experiments/reports/<name>.md`—no per-experiment protocol doc, serialized
-  regime, digest check or schedule test suite. Put reusable machinery in
-  `manabot/` or Etude. Keep paired deals, replay verification, checkpoint
-  compatibility and training seeds as the unit of evidence.
+  regime, digest check, or schedule test suite. Put reusable machinery in
+  `manabot/` or Etude.
 
 ### Checks and evidence
 

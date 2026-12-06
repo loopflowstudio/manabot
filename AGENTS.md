@@ -154,23 +154,21 @@ benchmarks or demos, on local, CI or remote hosts. No CPU burners (`yes`),
 busy loops, stress tools or artificial resource pressure. Use controlled
 fixtures and injected measurements; see [TESTING.md](TESTING.md).
 
-**Keep full-size workloads off the development host.** One 256-stream MLX
-self-play update (w384l8 student, w160l8 teacher) used 102.8 GiB on the
-128 GiB M4 Max, enough to reset the shared machine.
+**Keep full-size workloads off the development host.** Full-size runs,
+multi-panel `etude eval` worker pools, and unconstrained parallel builds can
+exhaust RAM or saturate the shared laptop.
 
-- Run training updates, throughput benchmarks and learner probes at recipe
-  size (hundreds of streams, wide models) on a rented GPU. Locally run the
-  small fixtures in `tests/` and reduced shapes that preserve the comparison.
-- Before a local run larger than a test fixture, measure its peak RSS at a
-  small size (a few streams, one update) and scale only if the projected peak,
-  added to what the host is already using, leaves one eighth of its RAM free.
-  MLX and MPS allocations count: unified memory is host memory.
-- Start one such process at a time and never in a retry loop. After a kill,
-  hang or reset, read `/Library/Logs/DiagnosticReports/JetsamEvent-*.ips`
-  before starting anything again, and move the workload off the host rather
-  than repeat it.
-- A plan that names the laptop as a measurement host states the expected peak
-  memory beside it.
+- Run recipe-size training updates, throughput benchmarks, learner probes, and
+  multi-panel CPU `etude eval` sweeps on a rented GPU or `mini`. Locally run
+  small `tests/` fixtures, reduced shapes, or single-panel scoring with capped
+  concurrency (`workers=1`, single-worker focused tests, `CARGO_BUILD_JOBS=2`).
+- Before a local run larger than a test fixture, measure peak RSS at a small
+  size and scale only if the projected peak plus current host usage leaves one
+  eighth of RAM free (MLX and MPS unified memory count as host RAM).
+- Start one such process at a time, never in a retry loop. After a kill, hang,
+  or reset, inspect `/Library/Logs/DiagnosticReports/JetsamEvent-*.ips` and
+  move the workload off the host instead of repeating it.
+- Any plan naming the laptop as a measurement host states expected peak memory.
 
 **No test runs for five minutes.** Keep learning tests bounded under CI's
 parallel workers. Use bucketed shapes for small boards when they preserve the

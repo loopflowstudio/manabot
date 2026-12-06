@@ -20,11 +20,14 @@ namespace or a `python -m` invocation's `__main__`. Exercise discovery with
 `etude.controller.declarations.read_experiment` in runner tests, or
 `etude.controller.declarations.read_training_jobs` for a file's `training_jobs()`.
 Local evaluation must supply `ETUDE_OUTPUT_DIR` when its callback writes replay
-evidence; create the directory before starting local evaluation because Etude
-writes progress there before calling the experiment. Launched jobs receive it
-automatically. Local evaluation and reporting also read the default tracking
-directory alongside `--source`. Set `ETUDE_TRACK_DIR` to a study-specific
-directory for both commands when smoke and full tournaments share a name.
+evidence; create it first because Etude writes progress there before calling the
+experiment (launched jobs receive it automatically). Local evaluation and
+reporting also read the default tracking directory alongside `--source`; set
+`ETUDE_TRACK_DIR` per study when smoke and full tournaments share a name.
+Offload multi-panel CPU scoring sweeps to `mini` or a rental instead of running
+unconstrained `etude.eval.worker` pools on the development laptop. When scoring
+locally, run one panel at a time with `workers=1` and bounded replay/Torch
+threads so RAM and CPU load stay well below host limits.
 Etude imports evaluation callbacks by module and qualified name, including local
 runs. Use an importable top-level synchronous `def play(match)` or
 `def play_batch(matches, emit)`. When seating explicit matches with
@@ -44,16 +47,13 @@ writes a tournament record only when there is work for it. Declare the primary
 comparison first. Etude reports credit the stored result to each declared
 schedule holding the match in the same environment, even without a tournament
 record for that schedule.
-When an offline fixture writes a tournament for another experiment's report
-to include, pass its name as `evaluating(..., run=tournament.name)`. Etude
-0.5.1 recognizes a plain tournament name or the launcher's hyphenated suffix.
-It resolves included tournaments by name across experiments. A report that
-selects the same name from several sources should name the omitted sources.
-Etude 0.5.1 treats an empty `Include.jobs` as every training job in the
-experiment. List the evaluated jobs explicitly for an archive-only source
-so its checkpoints can place heuristic points without pulling in other jobs.
-In fixtures for this filter, set `ETUDE_JOB_NAME` on the training declarations
-to populate the same `job_name` field as the launcher.
+When an offline fixture writes a tournament for another experiment's report,
+pass `evaluating(..., run=tournament.name)`. Etude resolves included tournaments
+by plain name or hyphenated suffix across experiments; a report selecting one
+name from several sources should name omitted sources. An empty `Include.jobs`
+pulls every training job in the experiment—list evaluated jobs explicitly for an
+archive-only source, and set `ETUDE_JOB_NAME` on fixture training declarations
+to match the launcher's `job_name`.
 
 Each worker owns checkpoint loading and residency through
 `manabot.eval.agents.PolicyCache`. Automatic `manabot.eval.batch_play.play_deals`
