@@ -40,3 +40,5 @@
 17. **How to exercise the Decree's generic cost ruling?** Use the real printed kicker on Gnarlid Colony and a fixture life surcharge for the mandatory case. Use an always-available fixture alternative price on Wildwood Scourge for the second-alternative case. This witnesses CR 118.9a through Decree without claiming face-down morph support.
 
 18. **How do the attack tests isolate timing?** Use Wargling's printed buff for the Were-Worm's 11-to-12 case and hold the rest of the board fixed in the exact-12 control. Clear the sole qualifying Ogre's counters after the trigger reaches the stack so the Ogre can still witness team effects. Attack with Wargling and the Scrounger separately so the Scrounger's counters can't supply a new 4-power creature before Wargling resolves.
+
+19. **Which X creature gives an unambiguous Part in Friendship result?** Use Fblthp, Knows the Way. It survives being put onto the battlefield without paying X, so one land sends it to hand and two lands put it onto the battlefield. For Dancing, use Wildwood Scourge cast with X = 3 and count the four added counters before Scourge resolves.
