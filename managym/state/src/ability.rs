@@ -969,6 +969,9 @@ pub enum Condition {
     /// Resolution only: the scope's latest coin flip was won by the player
     /// who flipped it ("If you win the flip", CR 705.2).
     WonFlip,
+    /// Resolution only: the scope's latest `PutCounters` placed at least one
+    /// counter ("When you do" after putting counters, CR 603.12).
+    CountersPut,
     /// Resolution only: the frame's primary target is a permanent the
     /// resolving player controls, or last controlled once it has left ("If
     /// you controlled it").
@@ -1232,7 +1235,11 @@ impl Condition {
             Self::TargetMatches(predicate)
             | Self::TargetCardExiled(predicate)
             | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
-            Self::AllTargetsLegal | Self::Moved | Self::WonFlip | Self::TargetControlledByYou => {
+            Self::AllTargetsLegal
+            | Self::Moved
+            | Self::WonFlip
+            | Self::CountersPut
+            | Self::TargetControlledByYou => {
                 Needs::FRAME
             }
             Self::TargetIsSource => Needs::FRAME.union(Needs::SOURCE),

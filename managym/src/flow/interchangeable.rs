@@ -1342,6 +1342,7 @@ impl<'a> ReferenceCensus<'a> {
             selected_revealed: _,
             selected_library_top: _,
             won_flip: _,
+            counters_put: _,
             chosen,
             created,
             amassed,
@@ -1546,6 +1547,7 @@ impl<'a> ReferenceCensus<'a> {
         }
         match binding {
             EventBinding::None
+            | EventBinding::CountersPut
             | EventBinding::Surveil
             | EventBinding::ThisWay
             | EventBinding::Milled

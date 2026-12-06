@@ -4072,23 +4072,29 @@ fn red_hulk() -> CardDefinition {
                 intervening_if: None,
                 program: vec![
                     counters(1),
-                    Effect::WhenYouDo {
-                        x: None,
-                        program: vec![Effect::TargetClause {
-                            requirement: TargetRequirement {
-                                another: true,
-                                ..TargetRequirement::one(TargetSpec::any_target())
-                            },
-                            effects: vec![Effect::deal_damage(
-                                EffectValue::Property {
-                                    of: Box::new(ObjectSelector::This),
-                                    property: ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
-                                    aggregate: Aggregate::Sum,
+                    Effect::If {
+                        condition: Condition::CountersPut,
+                        then: vec![Effect::WhenYouDo {
+                            x: None,
+                            program: vec![Effect::TargetClause {
+                                requirement: TargetRequirement {
+                                    another: true,
+                                    ..TargetRequirement::one(TargetSpec::any_target())
                                 },
-                                ObjectSelector::Target(TargetSpec::any_target()),
-                            )],
-                        }]
-                        .into(),
+                                effects: vec![Effect::deal_damage(
+                                    EffectValue::Property {
+                                        of: Box::new(ObjectSelector::This),
+                                        property: ObjectProperty::Counters(
+                                            CounterKind::PlusOnePlusOne,
+                                        ),
+                                        aggregate: Aggregate::Sum,
+                                    },
+                                    ObjectSelector::Target(TargetSpec::any_target()),
+                                )],
+                            }]
+                            .into(),
+                        }],
+                        otherwise: Vec::new(),
                     },
                 ]
                 .into(),

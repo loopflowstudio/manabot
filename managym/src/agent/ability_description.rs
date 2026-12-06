@@ -1215,6 +1215,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         ),
         Condition::Moved => "you do".into(),
         Condition::WonFlip => "you win the flip".into(),
+        Condition::CountersPut => "you put counters this way".into(),
         Condition::TargetControlledByYou => "you controlled that target".into(),
     }
 }

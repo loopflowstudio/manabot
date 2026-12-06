@@ -413,6 +413,10 @@ pub struct EffectFrame {
     /// (`Condition::WonFlip`, CR 705.2).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub won_flip: bool,
+    /// Whether the scope's latest `PutCounters` placed a counter
+    /// (`Condition::CountersPut`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub counters_put: bool,
     /// The permanent the resolving player chose for the instruction now
     /// running over a `Chosen` selector; cleared once it has run.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -567,6 +571,7 @@ impl EffectFrame {
             selected_revealed: false,
             selected_library_top: false,
             won_flip: false,
+            counters_put: false,
             selected_from: None,
             moved: Vec::new(),
             moved_from: Arc::default(),
@@ -2443,6 +2448,9 @@ impl Game {
             frame.moved_from = departures.into();
         }
         match batch.binding {
+            EventBinding::CountersPut => {
+                frame.counters_put = results.iter().any(|result| result.committed);
+            }
             EventBinding::None
             | EventBinding::Deaths
             | EventBinding::Combat

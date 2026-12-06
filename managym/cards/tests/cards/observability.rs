@@ -1999,6 +1999,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::TriggeringSpellManaFrom(_) => "Condition::TriggeringSpellManaFrom",
         Condition::Moved => "Condition::Moved",
         Condition::WonFlip => "Condition::WonFlip",
+        Condition::CountersPut => "Condition::CountersPut",
         Condition::TargetControlledByYou => "Condition::TargetControlledByYou",
     }
 }
@@ -2098,6 +2099,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::Moved,
         Condition::WonFlip,
+        Condition::CountersPut,
         Condition::TargetControlledByYou,
     ]
 }

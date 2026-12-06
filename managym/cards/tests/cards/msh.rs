@@ -5556,11 +5556,14 @@ fn doc_samson_adds_one_to_counters_put_on_your_permanents() {
 fn red_hulk_enrage_fires_only_when_he_survives_the_damage() {
     use crate::support::play::spend_colorless;
     use managym::state::permanent::CounterKind;
-    for lethal in [false, true] {
+    for (lethal, prior_counter) in [(false, false), (true, false), (true, true)] {
         let mut s = five_color_unfunded_setup(&["Red Hulk", "Lightning Bolt"]);
         let hulk = s.force_permanent_on_battlefield(0, "Red Hulk");
+        if prior_counter {
+            crate::support::game::set_counters(&mut s, hulk, CounterKind::PlusOnePlusOne, 1);
+        }
         if lethal {
-            s.game_mut().state.permanents[hulk].as_mut().unwrap().damage = 4;
+            s.game_mut().state.permanents[hulk].as_mut().unwrap().damage = 5;
         }
         let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
         s.set_player_mana_pool(0, "R");
@@ -5576,8 +5579,10 @@ fn red_hulk_enrage_fires_only_when_he_survives_the_damage() {
             resolve_top(&mut s);
             assert_eq!(s.life(1), 19);
         } else {
-            settle(&mut s);
+            // CR 603.12: the dead Hulk placed no counter, so nothing is reflexive.
             assert!(s.game().state.permanents[hulk].is_none());
+            settle(&mut s);
+            assert!(s.game().state.stack_objects.is_empty());
             assert_eq!(s.life(1), 20);
         }
     }

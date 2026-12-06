@@ -2152,7 +2152,7 @@ impl Game {
                 };
                 let batch = if let Some(slots) = frame.slots(on) {
                     self.event_batch(
-                        EventBinding::None,
+                        EventBinding::CountersPut,
                         slots.filter_map(|slot| {
                             let Target::Permanent(id) = slot.target else {
                                 return None;
@@ -2171,7 +2171,7 @@ impl Game {
                 } else {
                     let count = self.effect_value(amount, frame);
                     self.event_batch(
-                        EventBinding::None,
+                        EventBinding::CountersPut,
                         self.selected_permanents(on, frame)
                             .into_iter()
                             .filter_map(|id| put(self.permanent_object(id)?, count)),
