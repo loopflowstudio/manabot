@@ -2782,14 +2782,7 @@ fn patchwork_crawler_has_the_abilities_of_creature_cards_it_exiled() {
 #[test]
 fn geralf_makes_a_copiable_x_x_zombie_from_the_sacrificed_toughness() {
     let mut s = five_color_setup(&["Geralf, Visionary Stitcher", "Hill Giant"]);
-    let geralf = s.force_permanent_on_battlefield(0, "Geralf, Visionary Stitcher");
-    clear_summoning_sickness(&mut s, geralf);
-    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
-    until_end_of_turn(&mut s, giant, Modification::pump(0, 4));
-    activate(&mut s, geralf, 0);
-    drive(&mut s, Target::Permanent(giant));
-    assert!(s.game().state.permanents[giant].is_none());
-    let zombie = only(&s, 0, "Zombie Token");
+    let zombie = geralf_token(&mut s);
     let view = s.game().characteristics(zombie);
     assert_eq!((view.power, view.toughness), (7, 7));
     assert!(view.keywords.has(Keyword::Flying));
@@ -2799,6 +2792,18 @@ fn geralf_makes_a_copiable_x_x_zombie_from_the_sacrificed_toughness() {
     let object = s.game().permanent_object(zombie).unwrap();
     let copiable = s.game().state[object].copiable_definition();
     assert_eq!((copiable.power, copiable.toughness), (Some(7), Some(7)));
+}
+
+fn geralf_token(s: &mut Scenario) -> PermanentId {
+    let geralf = s.force_permanent_on_battlefield(0, "Geralf, Visionary Stitcher");
+    clear_summoning_sickness(s, geralf);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let giant_card = card_of(s, giant);
+    until_end_of_turn(s, giant, Modification::pump(0, 4));
+    activate(s, geralf, 0);
+    drive(s, Target::Permanent(giant));
+    assert_eq!(zone_of(s, giant_card), Some(ZoneType::Graveyard));
+    only(s, 0, "Zombie Token")
 }
 
 fn blood(s: &mut Scenario, player: usize) -> PermanentId {
@@ -3788,16 +3793,126 @@ fn krothuss_copies_another_attacker_tapped_and_attacking() {
     s.assert_life(1, 20 - 3 - 2 - 2);
 }
 
-/// Krothuss attacks beside an animated Sanguine Statuette, with an opposing
-/// planeswalker when `walker`; returns the Statuette copy.
-fn krothuss_copies_an_animated_statuette(walker: bool) -> (Scenario, PermanentId) {
-    use managym::state::effect::Modification;
+#[test]
+fn krothuss_copies_a_token_or_a_copy_using_copiable_values() {
+    for copy_mimic in [false, true] {
+        let mut s = five_color_setup(&[
+            "Runo Stromkirk",
+            "Mirrorhall Mimic",
+            "Geralf, Visionary Stitcher",
+            "Hill Giant",
+        ]);
+        let zombie = geralf_token(&mut s);
+        let krothuss = krothuss(&mut s);
+        let source = if copy_mimic {
+            let mimic = choose_mirrorhall_copy(&mut s, zombie);
+            settle(&mut s);
+            permanent_of(&s, mimic).unwrap()
+        } else {
+            zombie
+        };
+        set_counters(&mut s, source, CounterKind::PlusOnePlusOne, 1);
+        until_end_of_turn(&mut s, source, Modification::pump(2, 0));
+        assert_eq!(s.game().characteristics(source).pt(), (10, 8));
+        attack_and_settle(&mut s, &[krothuss, source]);
+        let copies: Vec<_> = s
+            .battlefield_permanents_named(0, "Zombie Token")
+            .into_iter()
+            .filter(|&id| id != zombie && id != source)
+            .collect();
+        let [copy] = copies[..] else {
+            panic!("expected exactly one Krothuss token")
+        };
+        assert!(observed(&s, copy).is_token);
+        assert_eq!(s.game().characteristics(copy).pt(), (7, 7));
+        assert_eq!(counters(&s, copy), 0);
+        assert_eq!(
+            s.game().characteristics(copy).has_subtype("Spirit"),
+            copy_mimic
+        );
+        assert!(permanent(&s, copy).attacking);
+    }
+}
+
+#[test]
+fn krothuss_attacking_token_does_not_train() {
+    let mut s = five_color_setup(&["Runo Stromkirk", "Gryff Rider"]);
+    let krothuss = krothuss(&mut s);
+    let rider = s.force_permanent_on_battlefield(0, "Gryff Rider");
+    attack_and_settle(&mut s, &[krothuss, rider]);
+    let riders = s.battlefield_permanents_named(0, "Gryff Rider");
+    assert_eq!(riders.len(), 2);
+    let token = *riders.iter().find(|&&id| id != rider).unwrap();
+    assert!(permanent(&s, token).attacking);
+    assert_eq!(counters(&s, rider), 1, "the declared Rider trained");
+    assert_eq!(counters(&s, token), 0, "the arriving Rider did not");
+}
+
+#[test]
+fn krothuss_copy_of_a_hydra_enters_with_x_zero() {
+    let mut s = five_color_setup(&["Runo Stromkirk", "Wildwood Scourge", "Wilt-Leaf Liege"]);
+    let krothuss = krothuss(&mut s);
+    let hydra = cast_scourge_for_three(&mut s);
+    attack_and_settle(&mut s, &[krothuss, hydra]);
+    let hydras = s.battlefield_permanents_named(0, "Wildwood Scourge");
+    assert_eq!(hydras.len(), 2);
+    let token = *hydras.iter().find(|&&id| id != hydra).unwrap();
+    assert_eq!(counters(&s, token), 0);
+    assert_eq!(s.game().characteristics(token).pt(), (1, 1));
+    assert!(permanent(&s, token).attacking);
+}
+
+#[test]
+fn krothuss_copy_runs_the_copied_entry_abilities() {
     let mut s = five_color_setup(&[
         "Runo Stromkirk",
-        "Sanguine Statuette",
-        "Ajani, Caller of the Pride",
+        "Adaptive Automaton",
+        "Hamlet Vanguard",
+        "Undead Butler",
+        "Gryff Rider",
     ]);
+    s.force_permanent_on_battlefield(0, "Gryff Rider");
     let krothuss = krothuss(&mut s);
+    let automaton = cast_paid(&mut s, "Adaptive Automaton");
+    resolve_top(&mut s);
+    play::choose_entry_value(&mut s, "Elf");
+    settle(&mut s);
+    let automaton = permanent_of(&s, automaton).unwrap();
+    clear_summoning_sickness(&mut s, krothuss);
+    clear_summoning_sickness(&mut s, automaton);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[krothuss, automaton]);
+    assert!(s.choose_target(Target::Permanent(automaton)));
+    resolve_top(&mut s);
+    play::choose_entry_value(&mut s, "Atog");
+    settle(&mut s);
+    let automatons = s.battlefield_permanents_named(0, "Adaptive Automaton");
+    assert_eq!(automatons.len(), 2);
+    let token = *automatons.iter().find(|&&id| id != automaton).unwrap();
+    assert!(s.game().characteristics(automaton).has_subtype("Elf"));
+    assert!(s.game().characteristics(token).has_subtype("Atog"));
+    assert!(!s.game().characteristics(token).has_subtype("Elf"));
+
+    s.advance_to_active_step(0, StepKind::Main);
+    let vanguard = s.force_permanent_on_battlefield(0, "Hamlet Vanguard");
+    attack_and_settle(&mut s, &[krothuss, vanguard]);
+    let vanguards = s.battlefield_permanents_named(0, "Hamlet Vanguard");
+    assert_eq!(vanguards.len(), 2);
+    let token = *vanguards.iter().find(|&&id| id != vanguard).unwrap();
+    assert_eq!(counters(&s, vanguard), 0, "the fixture skipped its entry");
+    assert_eq!(counters(&s, token), 4, "counts the two nontoken Humans");
+
+    s.advance_to_active_step(0, StepKind::Main);
+    let butler = s.force_permanent_on_battlefield(0, "Undead Butler");
+    let top = pin_top(&mut s, &["Island", "Swamp", "Forest"]);
+    attack_and_settle(&mut s, &[krothuss, butler]);
+    assert_eq!(tokens_named(&s, 0, "Undead Butler"), 1);
+    for card in top {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+}
+
+fn animated_equipped_statuette(s: &mut Scenario) -> PermanentId {
     let statuette = s.force_permanent_on_battlefield(0, "Sanguine Statuette");
     for modification in [
         Modification::BecomeCreature,
@@ -3806,8 +3921,25 @@ fn krothuss_copies_an_animated_statuette(walker: bool) -> (Scenario, PermanentId
             toughness: Some(3),
         },
     ] {
-        game::until_end_of_turn(&mut s, statuette, modification);
+        until_end_of_turn(s, statuette, modification);
     }
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    play::equip_hammer(s, hammer, statuette);
+    set_counters(s, statuette, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(statuette).pt(), (14, 14));
+    statuette
+}
+
+/// Krothuss attacks beside an animated Statuette, optionally with an opposing planeswalker.
+fn krothuss_copies_an_animated_statuette(walker: bool) -> (Scenario, PermanentId, PermanentId) {
+    let mut s = five_color_setup(&[
+        "Runo Stromkirk",
+        "Sanguine Statuette",
+        "Ajani, Caller of the Pride",
+        "Colossus Hammer",
+    ]);
+    let krothuss = krothuss(&mut s);
+    let statuette = animated_equipped_statuette(&mut s);
     if walker {
         let ajani = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
         game::set_counters(&mut s, ajani, CounterKind::Loyalty, 4);
@@ -3841,17 +3973,22 @@ fn krothuss_copies_an_animated_statuette(walker: bool) -> (Scenario, PermanentId
         .iter()
         .find(|id| **id != statuette)
         .expect("a token copy");
-    (s, copy)
+    (s, statuette, copy)
 }
 
 #[test]
 fn krothuss_copy_of_an_animated_artifact_stays_out_of_combat() {
     for walker in [false, true] {
-        let (s, copy) = krothuss_copies_an_animated_statuette(walker);
+        let (s, statuette, copy) = krothuss_copies_an_animated_statuette(walker);
         let entered = s.game().state.permanents[copy].as_ref().unwrap();
         assert!(!s.game().characteristics(copy).types.is_creature());
         assert!(entered.tapped, "still created tapped");
         assert!(!entered.attacking);
+        assert_eq!(counters(&s, copy), 0);
+        assert_eq!(
+            permanent(&s, only(&s, 0, "Colossus Hammer")).attached_object(),
+            Some(card_of(&s, statuette))
+        );
         assert_eq!(attack_target(&s, copy), None);
     }
 }
@@ -5778,6 +5915,24 @@ fn a_bounced_disturbed_aura_returns_to_hand_front_face_up() {
     assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
 }
 
+fn choose_mirrorhall_copy(s: &mut Scenario, source: PermanentId) -> ObjectId {
+    let mimic = cast_paid(s, "Mirrorhall Mimic");
+    resolve_top(s);
+    assert!(s.choose_target(Target::Permanent(source)));
+    mimic
+}
+
+fn cast_scourge_for_three(s: &mut Scenario) -> PermanentId {
+    s.force_permanent_on_battlefield(0, "Wilt-Leaf Liege");
+    let hydra = cast(s, "Wildwood Scourge");
+    choose_mode(s, 3);
+    spend_colorless(s);
+    settle(s);
+    let hydra = permanent_of(s, hydra).unwrap();
+    assert_eq!(counters(s, hydra), 3);
+    hydra
+}
+
 /// Mirrorhall Mimic enters as a copy that is also a Spirit, returns to the
 /// graveyard as itself and disturbs into Ghastly Mimicry, which copies its
 /// host as a Spirit token in its controller's upkeep.
@@ -5785,10 +5940,7 @@ fn a_bounced_disturbed_aura_returns_to_hand_front_face_up() {
 fn mirrorhall_mimic_copies_as_a_spirit_then_disturbs_into_ghastly_mimicry() {
     let mut s = five_color_setup(&["Mirrorhall Mimic", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let mimic = cast(&mut s, "Mirrorhall Mimic");
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    assert!(s.choose_target(Target::Permanent(ogre)));
+    let mimic = choose_mirrorhall_copy(&mut s, ogre);
     settle(&mut s);
     let copy = permanent_of(&s, mimic).expect("the copy enters");
     assert_eq!(current_object(&s, mimic).name, "Gray Ogre");
@@ -5809,12 +5961,138 @@ fn mirrorhall_mimic_copies_as_a_spirit_then_disturbs_into_ghastly_mimicry() {
     assert!(!s.game().characteristics(ogre).has_subtype("Spirit"));
 }
 
+#[test]
+fn mirrorhall_mimic_copies_a_token_then_another_mimics_copy() {
+    let mut s = five_color_setup(&[
+        "Mirrorhall Mimic",
+        "Geralf, Visionary Stitcher",
+        "Hill Giant",
+    ]);
+    let original = geralf_token(&mut s);
+    let mut source = original;
+    for _ in 0..2 {
+        let mimic = choose_mirrorhall_copy(&mut s, source);
+        settle(&mut s);
+        source = permanent_of(&s, mimic).unwrap();
+        let view = s.game().characteristics(source);
+        assert_eq!(view.name, "Zombie Token");
+        assert_eq!(view.pt(), (7, 7));
+        assert!(view.has_subtype("Spirit") && view.has_subtype("Zombie"));
+        assert!(!observed(&s, source).is_token);
+    }
+    assert!(observed(&s, original).is_token);
+    assert!(!s.game().characteristics(original).has_subtype("Spirit"));
+}
+
+#[test]
+fn mirrorhall_mimic_ignores_attachments_counters_and_animation() {
+    let mut s = five_color_setup(&["Mirrorhall Mimic", "Sanguine Statuette", "Colossus Hammer"]);
+    let statuette = animated_equipped_statuette(&mut s);
+    let hammer = only(&s, 0, "Colossus Hammer");
+    s.game_mut().state.permanents[statuette]
+        .as_mut()
+        .unwrap()
+        .tap();
+    s.set_player_mana_pool(0, "5U");
+    let mimic = choose_mirrorhall_copy(&mut s, statuette);
+    settle(&mut s);
+    let copy = permanent_of(&s, mimic).unwrap();
+    let view = s.game().characteristics(copy);
+    assert_eq!(view.name, "Sanguine Statuette");
+    assert!(view.types.is_artifact() && !view.types.is_creature());
+    assert!(
+        !view.has_subtype("Spirit"),
+        "a noncreature artifact can't gain a creature type"
+    );
+    assert_eq!(counters(&s, copy), 0);
+    assert!(!permanent(&s, copy).tapped);
+    assert_eq!(
+        permanent(&s, hammer).attached_object(),
+        Some(card_of(&s, statuette))
+    );
+}
+
+#[test]
+fn mirrorhall_mimic_cannot_copy_a_creature_returning_in_the_same_batch() {
+    let mut s = five_color_setup(&["Mirrorhall Mimic", "Gray Ogre", "Rise of the Dark Realms"]);
+    let existing = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let simultaneous = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let mimic = plant_in_graveyard(&mut s, 0, "Mirrorhall Mimic");
+    cast_paid(&mut s, "Rise of the Dark Realms");
+    resolve_top(&mut s);
+    assert_eq!(offered_targets(&s), [Target::Permanent(existing)]);
+    assert_eq!(zone_of(&s, simultaneous), Some(ZoneType::Graveyard));
+    assert!(s.choose_target(Target::Permanent(existing)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, simultaneous), Some(ZoneType::Battlefield));
+    assert_ne!(permanent_of(&s, mimic), permanent_of(&s, simultaneous));
+    assert!(s
+        .game()
+        .characteristics(permanent_of(&s, mimic).unwrap())
+        .has_subtype("Spirit"));
+}
+
+#[test]
+fn mirrorhall_mimic_runs_the_copied_entry_abilities() {
+    let mut s = five_color_setup(&[
+        "Mirrorhall Mimic",
+        "Adaptive Automaton",
+        "Hamlet Vanguard",
+        "Undead Butler",
+        "Gryff Rider",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gryff Rider");
+    let automaton = cast_paid(&mut s, "Adaptive Automaton");
+    resolve_top(&mut s);
+    play::choose_entry_value(&mut s, "Elf");
+    settle(&mut s);
+    let automaton = permanent_of(&s, automaton).unwrap();
+    let mimic = choose_mirrorhall_copy(&mut s, automaton);
+    play::choose_entry_value(&mut s, "Atog");
+    settle(&mut s);
+    let view = s.game().characteristics(permanent_of(&s, mimic).unwrap());
+    assert!(view.has_subtype("Spirit") && view.has_subtype("Atog"));
+    assert!(!view.has_subtype("Elf"));
+
+    let vanguard = s.force_permanent_on_battlefield(1, "Hamlet Vanguard");
+    let mimic = choose_mirrorhall_copy(&mut s, vanguard);
+    settle(&mut s);
+    assert_eq!(counters(&s, vanguard), 0);
+    assert_eq!(counters(&s, permanent_of(&s, mimic).unwrap()), 2);
+
+    let butler = s.force_permanent_on_battlefield(1, "Undead Butler");
+    let top = pin_top(&mut s, &["Island", "Swamp", "Forest"]);
+    s.set_player_mana_pool(0, "5U");
+    let mimic = choose_mirrorhall_copy(&mut s, butler);
+    settle(&mut s);
+    assert_eq!(current_object(&s, mimic).name, "Undead Butler");
+    for card in top {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+}
+
+#[test]
+fn mirrorhall_mimic_copy_of_a_hydra_enters_with_x_zero() {
+    let mut s = five_color_setup(&["Mirrorhall Mimic", "Wildwood Scourge", "Wilt-Leaf Liege"]);
+    let hydra = cast_scourge_for_three(&mut s);
+    let mimic = choose_mirrorhall_copy(&mut s, hydra);
+    settle(&mut s);
+    let copy = permanent_of(&s, mimic).unwrap();
+    assert_eq!(counters(&s, copy), 0);
+    assert_eq!(s.game().characteristics(copy).pt(), (1, 1));
+    assert!(s.game().characteristics(copy).has_subtype("Spirit"));
+}
+
 /// Dorothea is sacrificed at end of combat after attacking. Disturbed as
 /// Dorothea's Retribution, its host's attacks make a 4/4 flying Spirit
 /// token tapped and attacking, sacrificed at end of combat.
 #[test]
 fn dorothea_sacrifices_after_combat_and_her_retribution_makes_attacking_spirits() {
-    let mut s = five_color_setup(&["Dorothea, Vengeful Victim", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Dorothea, Vengeful Victim",
+        "Gray Ogre",
+        "Ajani, Caller of the Pride",
+    ]);
     let dorothea = s.force_permanent_on_battlefield(0, "Dorothea, Vengeful Victim");
     let card = card_of(&s, dorothea);
     clear_summoning_sickness(&mut s, dorothea);
@@ -5833,15 +6111,47 @@ fn dorothea_sacrifices_after_combat_and_her_retribution_makes_attacking_spirits(
     settle(&mut s);
     assert_eq!(current_object(&s, card).name, "Dorothea's Retribution");
 
+    let ajani = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+    set_counters(&mut s, ajani, CounterKind::Loyalty, 4);
+    s.drain_events();
     clear_summoning_sickness(&mut s, ogre);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, ogre);
+    choose(&mut s, |a| {
+        matches!(a, Action::DeclareAttacker {
+        permanent, attack: Some(AttackTarget::Player(PlayerId(1))), ..
+    } if *permanent == ogre)
+    });
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        s.decline_attack();
+    }
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let offered = offered_targets(&s);
+    assert_eq!(offered.len(), 2);
+    assert!(offered.contains(&Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(ajani)));
     settle(&mut s);
     let spirits = s.battlefield_permanents_named(0, "Spirit Token");
     assert_eq!(spirits.len(), 1);
     let spirit = spirits[0];
     assert_eq!(s.game().characteristics(spirit).pt(), (4, 4));
     assert!(permanent(&s, spirit).tapped && permanent(&s, spirit).attacking);
+    assert_eq!(
+        attack_target(&s, ogre),
+        Some(AttackTarget::Player(PlayerId(1)))
+    );
+    assert_eq!(
+        attack_target(&s, spirit),
+        Some(AttackTarget::Permanent(card_of(&s, ajani)))
+    );
+    let declarations: Vec<_> = s
+        .drain_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            GameEvent::AttackersDeclared { attackers, .. } => Some(attackers),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(declarations, [vec![ogre]]);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert!(s.battlefield_permanents_named(0, "Spirit Token").is_empty());
     assert!(permanent_of(&s, card).is_some());
@@ -7900,6 +8210,88 @@ fn necroduality_copies_a_zombie_that_died_in_response() {
     let copy = only(&s, 0, "Selhoff Entomber");
     assert!(observed(&s, copy).is_token);
     assert_eq!(s.game().characteristics(copy).pt(), (1, 3));
+}
+
+#[test]
+fn necroduality_copies_mimics_copiable_values_and_both_butlers_mill() {
+    let mut s = five_color_setup(&[
+        "Necroduality",
+        "Mirrorhall Mimic",
+        "Undead Butler",
+        "Embercleave",
+    ]);
+    s.force_permanent_on_battlefield(0, "Necroduality");
+    let template = s.force_permanent_on_battlefield(1, "Undead Butler");
+    let mimic = choose_mirrorhall_copy(&mut s, template);
+    while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    let original = permanent_of(&s, mimic).unwrap();
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    s.game_mut().state.permanents[original]
+        .as_mut()
+        .unwrap()
+        .tap();
+    set_counters(&mut s, original, CounterKind::PlusOnePlusOne, 2);
+    until_end_of_turn(&mut s, original, Modification::pump(1, 0));
+    cast_paid(&mut s, "Embercleave");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(original)));
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(original).pt(), (5, 5));
+
+    let library_before = inspect::library(&s, 0).len();
+    settle(&mut s);
+    assert_eq!(inspect::library(&s, 0).len(), library_before - 6);
+    let butlers = s.battlefield_permanents_named(0, "Undead Butler");
+    assert_eq!(butlers.len(), 2);
+    let token = *butlers.iter().find(|&&id| id != original).unwrap();
+    assert!(observed(&s, token).is_token);
+    let view = s.game().characteristics(token);
+    assert!(view.has_subtype("Zombie") && view.has_subtype("Spirit"));
+    assert_eq!(view.pt(), (1, 2));
+    assert!(!view.keywords.has(Keyword::DoubleStrike));
+    assert_eq!(counters(&s, token), 0);
+    assert!(!permanent(&s, token).tapped);
+}
+
+#[test]
+fn necroduality_copy_runs_its_own_entry_abilities() {
+    let mut s = five_color_setup(&[
+        "Necroduality",
+        "Adaptive Automaton",
+        "Unhallowed Phalanx",
+        "Undead Butler",
+    ]);
+    s.force_permanent_on_battlefield(0, "Necroduality");
+    let original = cast_paid(&mut s, "Adaptive Automaton");
+    resolve_top(&mut s);
+    play::choose_entry_value(&mut s, "Zombie");
+    resolve_top(&mut s);
+    play::choose_entry_value(&mut s, "Elf");
+    settle(&mut s);
+    let original = permanent_of(&s, original).unwrap();
+    let automatons = s.battlefield_permanents_named(0, "Adaptive Automaton");
+    assert_eq!(automatons.len(), 2);
+    let token = *automatons.iter().find(|&&id| id != original).unwrap();
+    assert!(s.game().characteristics(original).has_subtype("Zombie"));
+    assert!(s.game().characteristics(token).has_subtype("Elf"));
+    assert!(!s.game().characteristics(token).has_subtype("Zombie"));
+
+    let original = cast_paid(&mut s, "Unhallowed Phalanx");
+    settle(&mut s);
+    let original = permanent_of(&s, original).unwrap();
+    let phalanxes = s.battlefield_permanents_named(0, "Unhallowed Phalanx");
+    assert_eq!(phalanxes.len(), 2);
+    let token = *phalanxes.iter().find(|&&id| id != original).unwrap();
+    assert!(observed(&s, token).is_token);
+    assert!(permanent(&s, token).tapped);
+
+    cast_paid(&mut s, "Undead Butler");
+    let library_before = inspect::library(&s, 0).len();
+    settle(&mut s);
+    assert_eq!(tokens_named(&s, 0, "Undead Butler"), 1);
+    assert_eq!(inspect::library(&s, 0).len(), library_before - 6);
 }
 
 /// Selhoff Entomber discards only a creature card to draw.
