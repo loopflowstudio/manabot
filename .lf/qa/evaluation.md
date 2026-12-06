@@ -22,3 +22,8 @@
 
 - For search parity, compare `scripts/bench_local_update.py --reference main --worlds 4 16`. Compact receipts omit scalar session audits, so compare them only when both sides retained them. Compare actions and the first differing digest index before calling digest drift a search regression.
 - When interrupting local multi-worker evaluation, send `SIGINT` to the Python driver PID (not an outer `uv` wrapper) and confirm no orphan `ChildProcess` workers remain.
+
+## State re-injection and value lens
+
+- Run the [local handoff smoke](../../experiments/reports/state_reinjection.md#local-handoff-smoke) to exercise restart training, raw checkpoint export, and value-lens capture and scoring. Gray Ogre mirrors can produce no contested roots. On the same CPU checkpoint, `score --self-rollouts` should reproduce the parent table.
+- To check the Etude report layout, train the `parent-u400` job with the CPU fixture in an isolated track, then run `etude report experiments/state_reinjection.py --source <track> --out <html>`. Without evals, the training panels appear below the unplayed-seating notes.

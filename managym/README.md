@@ -831,38 +831,56 @@ reprints (matching `world::set_cards` and format admission — for example,
 non-fixture card once. Unknown set codes or card keys fail before any game
 starts.
 
-Each selected front-face card starts in its owner's hand. Both players keep
-their opening hands, and every card moved during setup comes from its owner's
-60-card deck. The owner has four of each basic land, two ready Changelings,
-support spells in hand and cards in the graveyard. The opponent has creatures
-of all five colors, an artifact, an enchantment, a nonbasic land and targeted
-instants.
+In each card's first game, the selected front-face card starts in its owner's
+hand. Both players keep their opening hands, and every card moved during setup
+comes from its owner's 60-card deck. The owner has four of each basic land, two
+ready Changelings, support spells in hand and cards in the graveyard. The
+opponent has creatures of all five colors, an artifact, an enchantment, a
+nonbasic land and targeted instants.
 
 The selector prioritizes legal actions that exercise unresolved printed
 abilities on the card's front, back and meld faces. For example, it taps a
 wanted mana source to pay for a spell and passes priority to let a wanted
 activation resolve. The catalog key and `--seed` determine tie-breaking.
 
-The first game runs for up to `--max-commands` steps. If the cap is at least
-two, unresolved abilities can earn one follow-up game per starting zone. Each
-follow-up has a zone-specific seed, half the original command budget (rounded
-down), and ends early when its wanted abilities have resolved.
+The first game runs for up to `--max-commands` steps. With a cap of at
+least two, unresolved abilities get a shared follow-up for each starting
+zone they need. Their printed rules determine which cards, tokens and counters
+to stage and which legal actions to prefer.
 
-- **Battlefield.** The card starts ready. Its abilities determine the counters,
-  life total, sacrifice fodder, blockers and meld partner to stage. For example,
-  a Saga starts one lore counter below its earliest missing chapter.
-- **Graveyard.** The card can activate abilities or take a legal cast route
-  such as Disturb or Flashback, including routes to a transformed back face.
-- **Hand.** Extra opposing mana and cheap spells create opportunities for
-  counterspells and Ward. The selector can also play a competing inset spell
-  or satisfy a prerequisite such as raid before casting the tested card.
+- **Battlefield.** The card starts ready. A planeswalker gets loyalty for
+  its wanted activations. A Saga starts one lore counter below the earliest
+  wanted chapter, including the chapter that transforms it for a back-face
+  ability. The player who needs to scry gets a scry spell. A Werewolf can
+  transform at upkeep after a spell-free turn or two spells cast by one player.
+- **Graveyard.** The card can activate or trigger here, or use a cast route
+  such as Disturb or Flashback. A follow-up can stage a land for graveyard
+  landfall or Blood tokens for a sacrifice cost.
+- **Hand.** Casting the card can exercise entry choices, Ward or a
+  counterspell. The selector can satisfy raid before casting or wait for
+  night so a Daybound card enters on its back face.
+- **Omen and Adventure.** A separate hand game reserves the card for its
+  inset spell. Prepared spells follow their printed route instead. The card
+  starts in hand if it enters prepared, or on the battlefield if an ability
+  there prepares it.
+
+A follow-up for a mana ability allows either player to float mana at
+priority. This also lets an opponent use a mana ability granted by the
+tested card.
+
+Shared games use half the command cap, rounded down. A battlefield game
+can use the full cap for three or more loyalty activations or to transform
+a Saga and use its back face. After the shared games, each remaining ability
+gets a solo attempt at the full cap unless an earlier attempt resolves it.
+The ability determines its staging. Its seed combines the run seed, card key
+and ability key. Every follow-up ends early when its wanted abilities resolve.
 
 Counts accumulate across a card's games, and each card and its back face are
 measured only in that card's games, so their rows agree across `--sets all`,
 `--sets <csv>` and `--cards <csv>` at the same seed and command cap. Meld
 results can gain coverage in any game. In the summary and report, `cases`
-counts completed front-face cards and `commands` totals steps across first games
-and follow-ups.
+counts completed front-face cards and `commands` totals steps across first
+games, follow-ups and solo attempts.
 
 The JSON report at `--report` is deterministic apart from `elapsed_ms`. It
 lists every non-fixture `Card`, `BackFace` and `MeldResult` row in scope, with
@@ -877,8 +895,8 @@ for a keyless meld result in the full sweep. Each ability has a status:
 - **`stacked_never_resolved`** — `stacked > 0` and `resolved == 0` (countered,
   fizzled, failed intervening "if" triggers, or still on the stack when the
   command cap hits).
-- **`never_reached`** — `stacked == 0` and `resolved == 0` (start-state or
-  generator gaps).
+- **`never_reached`** — `stacked == 0` and `resolved == 0` (start-state,
+  generator or rules-impossible slots).
 - **`applied` / `never_applied`** — replacement and prevention effects, which
   never use the stack.
 
@@ -895,11 +913,12 @@ An in-scope count without a rated printed row fails the run and names the key.
 Every distinct failure writes one `FailureReceipt` JSON under `--failure-dir`
 (deduplicated by error string, keeping the shortest action tape). Coverage
 receipt filenames include the card key. Each schema-v3 receipt records the
-decks, `GameStateEdit`s and optional `post_counters` (counters placed on
-permanents created by `edits`) in `start`, along with the seeds, action tape up
-to the failing step, last checkpoint and error string. Empty `start.edits` and
-`start.post_counters` identify an ordinary turn-one start (`post_counters` is
-omitted when empty, and rejected on paired `fuzz` receipts).
+start, seeds, action tape up to the failing step, last checkpoint and error
+string. The start contains the decks and `GameStateEdit`s. Two optional fields
+record counters placed after the edits (`post_counters`, default empty) and
+whether both seats can float mana at priority (`mana_floats`, default
+`false`). The writer omits both fields at their defaults. Paired `fuzz`
+receipts require those defaults and empty edits for an ordinary turn-one start.
 
 The watchdog bounds each step and the initial setup by `--case-timeout-ms`
 (default `30000`). On Unix it measures process CPU time. Other platforms use
