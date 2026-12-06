@@ -5175,3 +5175,19 @@ fn mjolnir_equips_only_worthy_creatures() {
     let attached = s.game().state.permanents[hammer].as_ref().unwrap().attached_object();
     assert_eq!(attached, s.game().permanent_object(host));
 }
+
+/// Hawkeye adds his power (2) to noncombat damage you deal to an opponent.
+#[test]
+fn hawkeye_adds_power_to_noncombat_damage_to_opponents() {
+    use crate::support::play::spend_colorless;
+    let mut s = five_color_unfunded_setup(&["Hawkeye, Young Avenger", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Hawkeye, Young Avenger");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.life(1), 20 - 5);
+}
