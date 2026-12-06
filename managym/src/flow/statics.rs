@@ -73,6 +73,15 @@ impl Asker<'_> {
         source.map_or(Self::SourceNotKept, Self::Source)
     }
 
+    /// The linked ability whose exiled cards this asker names (CR 607.2a).
+    pub(super) fn linked_source(self, game: &Game) -> Option<LinkedAbilitySource> {
+        match self {
+            Self::Linked(linked) => Some(linked),
+            Self::Frame(frame) => game.linked_ability_source(frame),
+            other => other.object().map(|object| game.linked_to_printed(object)),
+        }
+    }
+
     fn object(self) -> Option<ObjectId> {
         match self {
             Self::Source(object) | Self::Entering(object, _) => Some(object),
@@ -2571,6 +2580,25 @@ impl Game {
                     .this_way
                     .iter()
                     .any(|object| self.recorded_object_matches_predicate(*object, predicate, asker))
+            }),
+            Condition::AttachedTo {
+                attachment,
+                host,
+                predicate,
+            } => frame.is_some_and(|frame| {
+                let selected = self.select(attachment, frame);
+                !selected.is_empty()
+                    && selected.into_iter().all(|object| {
+                        self.state
+                            .permanent_of(object)
+                            .and_then(|permanent| self.attached_permanent(permanent))
+                            .is_some_and(|id| {
+                                let attached = self.state.permanents[id].as_ref().unwrap();
+                                host.matches(controller, attached.controller, || {
+                                    Some(self.state[attached.object].owner)
+                                }) && self.permanent_matches_predicate(id, predicate, asker)
+                            })
+                    })
             }),
             Condition::ObjectsShareColor { of } => frame.is_some_and(|frame| {
                 // Multiple target clauses can name the same object.

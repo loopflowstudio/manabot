@@ -311,12 +311,73 @@ impl Game {
             }
             _ => None,
         };
+        // Availability prices each candidate alone. Only a grantor host earns
+        // the generic reduction, and a reduction never raises the price, so
+        // price the grantors first: if none is funded, no host is. Every other
+        // host pays the untargeted price, priced once and only when needed.
+        let untargeted_payable = std::cell::OnceCell::new();
+        let untargeted_funded = || {
+            *untargeted_payable.get_or_init(|| {
+                let (operation, ability, mana) =
+                    pricing.as_ref().expect("self-discount implies pricing");
+                let cost = self.price_activation_targets(
+                    player,
+                    Some(identity.object()),
+                    ability,
+                    std::iter::empty(),
+                    mana.clone(),
+                );
+                self.can_pay_announced_activation(player, &cost, operation)
+            })
+        };
+        let self_discount = pricing
+            .as_ref()
+            .filter(|_| availability && targets.chosen.is_empty())
+            .and_then(|(operation, ability, mana)| {
+                let grantors =
+                    self.activation_self_discount_hosts(player, identity.object(), ability)?;
+                let priced = grantors
+                    .into_iter()
+                    .map(|host| {
+                        let cost = self.price_activation_targets(
+                            player,
+                            Some(identity.object()),
+                            ability,
+                            std::iter::once(host),
+                            mana.clone(),
+                        );
+                        (
+                            host,
+                            self.can_pay_announced_activation(player, &cost, operation),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                Some(priced)
+            });
+        if let Some(grantors) = &self_discount {
+            let none_funded = grantors.iter().all(|&(_, funded)| !funded);
+            if none_funded && (!grantors.is_empty() || !untargeted_funded()) {
+                return read(&mut std::iter::empty());
+            }
+        }
+        let host_funded = |target: Target| {
+            let Some(grantors) = &self_discount else {
+                return true;
+            };
+            match grantors.iter().find(|&&(host, _)| host == target) {
+                Some(&(_, funded)) => funded,
+                None => untargeted_funded(),
+            }
+        };
         let mut payable = BTreeMap::new();
         let chosen = targets.clause_targets();
         let check_relation = !availability
             || clause.relation.is_none()
             || matches!(context.producer, TargetProducer::Activation { .. });
         let mut eligible = raw(clause).filter(|&target| {
+            if !host_funded(target) {
+                return false;
+            }
             self.can_add_clause_target(clause, player, context.x, chosen.clone(), target)
                 && (!check_relation
                     || self.relations_admit(
@@ -338,16 +399,23 @@ impl Game {
                         )
                     }))
                 && pricing.as_ref().is_none_or(|(operation, ability, mana)| {
-                    let cost = self.price_activation_targets(
-                        player,
-                        Some(identity.object()),
-                        ability,
-                        targets.chosen.iter().copied().chain([target]),
-                        mana.clone(),
-                    );
-                    *payable.entry(cost.generic()).or_insert_with(|| {
-                        self.can_pay_announced_activation(player, &cost, operation)
-                    })
+                    let mut priced = || {
+                        let cost = self.price_activation_targets(
+                            player,
+                            Some(identity.object()),
+                            ability,
+                            targets.chosen.iter().copied().chain([target]),
+                            mana.clone(),
+                        );
+                        *payable.entry(cost.generic()).or_insert_with(|| {
+                            self.can_pay_announced_activation(player, &cost, operation)
+                        })
+                    };
+                    if self_discount.is_none() {
+                        return priced();
+                    }
+                    debug_assert!(priced(), "self-discount price for {target:?}");
+                    true
                 })
         });
         let look_for_partner = clause.needs_partner();
@@ -986,7 +1054,9 @@ impl Game {
 
     pub(crate) fn target_mana_value(&self, target: Target) -> u32 {
         match target {
-            Target::GraveyardCard(object) => u32::from(self.object_mana_value(object)),
+            Target::GraveyardCard(object) | Target::ExiledCard(object) => {
+                u32::from(self.object_mana_value(object))
+            }
             Target::Permanent(id) => self.state.permanents[id]
                 .as_ref()
                 .map_or(0, |p| u32::from(self.object_mana_value(p.object))),

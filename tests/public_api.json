@@ -3540,6 +3540,9 @@
           "exhaust_abilities_activated": {
             "kind": "attribute"
           },
+          "flipped_coin": {
+            "kind": "attribute"
+          },
           "land_entered": {
             "kind": "attribute"
           },

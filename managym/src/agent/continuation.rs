@@ -559,7 +559,7 @@ impl<'a> VisibleObjects<'a> {
                     _ => None,
                 }),
             },
-            Target::GraveyardCard(object) => self.reference(object),
+            Target::GraveyardCard(object) | Target::ExiledCard(object) => self.reference(object),
         };
         VisibleTarget { reference, stack }
     }

@@ -39,6 +39,9 @@ impl Game {
                 .is_some(),
             ..Default::default()
         };
+        rules.first += self
+            .restriction_sources(board, attacker, Restriction::MustBeBlocked)
+            .count();
         for effect in self.effects_on(attacker) {
             match effect.modification {
                 Modification::MustBeBlocked => rules.first += 1,

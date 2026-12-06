@@ -251,6 +251,10 @@ pub struct PlayerTurnHistory {
     /// End steps begun during this player's turn (CR 500.8, 513.1).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub end_steps: u32,
+    /// This player has flipped a coin this turn (CR 705), whether or not
+    /// their flip was replaced.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flipped_coin: bool,
 }
 
 impl PlayerTurnHistory {
