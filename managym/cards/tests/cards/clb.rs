@@ -122,7 +122,9 @@ fn carnelian_orb_mana_floated_first_is_a_distinct_unit_the_player_may_keep() {
         &mut s,
         |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == last),
     );
-    while s.game().state.stack_objects.is_empty() {
+    // The spell is on the stack from its announcement (CR 601.2a); spend
+    // until it is cast (CR 601.2i).
+    while s.game().state.turn.casts.this_turn[0].is_empty() {
         let labels = offer_labels(&s);
         assert!(
             labels.iter().any(|label| label.contains("haste")),
