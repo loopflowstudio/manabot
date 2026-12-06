@@ -3391,6 +3391,68 @@ fn break_under_pressure_sacrifices_tied_max_mv_and_gains_life() {
 }
 
 #[test]
+fn break_under_pressure_finds_the_current_maximum_even_with_hexproof() {
+    use crate::support::{
+        game::{force_new_card_in_hand, until_end_of_turn},
+        inspect::{keywords, offered_targets},
+        play::{cast_card, resolve_top, settle},
+    };
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+        game_object::PlayerId,
+        target::Target,
+    };
+
+    let mut s = auto_setup(&[
+        "Break Under Pressure",
+        "Unsummon",
+        "Shivan Dragon",
+        "Vivien Reid",
+        "Hill Giant",
+    ]);
+    let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let vivien = place_pw(&mut s, 1, "Vivien Reid");
+    until_end_of_turn(
+        &mut s,
+        vivien,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+    );
+    assert!(keywords(&s, vivien).has(Keyword::Hexproof));
+
+    let spell = force_new_card_in_hand(&mut s, 0, "Break Under Pressure");
+    let bounce = force_new_card_in_hand(&mut s, 1, "Unsummon");
+    cast_card(&mut s, spell);
+    let opponent = Target::Player(PlayerId(1));
+    assert_eq!(offered_targets(&s), [opponent]);
+    assert!(s.choose_target(opponent));
+
+    let mut no_response = s.clone();
+    settle(&mut no_response);
+    assert!(no_response.game().state.permanents[dragon].is_none());
+    assert!(no_response.game().state.permanents[vivien].is_some());
+    assert!(no_response.game().state.permanents[giant].is_some());
+
+    if s.action_space().player == Some(PlayerId(0)) {
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    cast_card(&mut s, bounce);
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[dragon].is_none());
+    assert!(s.game().state.permanents[vivien].is_some());
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.assert_life(0, 20);
+
+    settle(&mut s);
+    assert!(s.game().state.permanents[vivien].is_none());
+    assert!(s.game().state.permanents[giant].is_some());
+    s.assert_life(0, 22);
+}
+
+#[test]
 fn awaken_the_inferno_damage_counter_and_landcycling() {
     use crate::support::{
         game::{force_new_card_in_hand, set_counters},
@@ -9861,7 +9923,7 @@ fn roiling_canopy_counts_five_other_forests_at_trigger_and_resolution() {
     );
 
     force_lands(&mut s, 0, "Forest", 1);
-    play_land(&mut s, "Forest");
+    let entrant = play_land(&mut s, "Forest");
     let mut offered = offered_targets(&s);
     offered.sort_unstable_by_key(|target| match target {
         Target::Permanent(id) => id.0,
@@ -9873,15 +9935,18 @@ fn roiling_canopy_counts_five_other_forests_at_trigger_and_resolution() {
     );
     assert!(s.choose_target(Target::Permanent(target)));
 
-    let mut after_removal = s.clone();
-    after_removal.pass_priority();
-    activate(&mut after_removal, firebomb, 0);
-    assert!(after_removal.choose_target(Target::Permanent(forest)));
-    if after_removal.action_space().kind != ActionSpaceKind::Priority {
-        pay_rest(&mut after_removal);
+    for (destroyed, boost) in [(forest, 0), (entrant, 3)] {
+        let mut after_removal = s.clone();
+        after_removal.pass_priority();
+        activate(&mut after_removal, firebomb, 0);
+        assert!(after_removal.choose_target(Target::Permanent(destroyed)));
+        if after_removal.action_space().kind != ActionSpaceKind::Priority {
+            pay_rest(&mut after_removal);
+        }
+        settle(&mut after_removal);
+        assert!(after_removal.game().state.permanents[destroyed].is_none());
+        assert_eq!(pt_modifications(&after_removal, target), (boost, boost));
     }
-    settle(&mut after_removal);
-    assert_eq!(pt_modifications(&after_removal, target), (0, 0));
 
     settle(&mut s);
     assert_eq!(pt_modifications(&s, target), (3, 3));
@@ -9896,6 +9961,45 @@ fn roiling_canopy_counts_five_other_forests_at_trigger_and_resolution() {
         *s.game().state.players[0].mana_pool.mana(),
         Mana::parse("G")
     );
+}
+
+#[test]
+fn roiling_canopy_counts_both_forests_entering_together() {
+    use crate::support::{
+        game::{force_lands, plant_in_graveyard},
+        inspect::pt_modifications,
+        play::{cast, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::target::Target};
+
+    let mut s = auto_setup(&[
+        "Roiling Canopy",
+        "Splendid Reclamation",
+        "Gray Ogre",
+        "Glory Seeker",
+    ]);
+    force_lands(&mut s, 0, "Forest", 4);
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Glory Seeker");
+    s.force_permanent_on_battlefield(0, "Roiling Canopy");
+    for _ in 0..2 {
+        plant_in_graveyard(&mut s, 0, "Forest");
+    }
+
+    cast(&mut s, "Splendid Reclamation");
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 6);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().actions.len(), 2);
+    s.step_action(0);
+    assert!(s.choose_target(Target::Permanent(first)));
+    assert!(s.choose_target(Target::Permanent(second)));
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, first), (3, 3));
+    assert_eq!(pt_modifications(&s, second), (3, 3));
 }
 
 #[test]
@@ -10355,16 +10459,18 @@ fn apex_witchstalker_gains_on_entry_and_death_and_cycles_from_hand() {
 #[test]
 fn gardenize_banks_own_deaths_for_its_controllers_first_main() {
     use crate::support::{
-        game::{five_color_unfunded_setup, move_card},
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_card},
         inspect::{card_of, counters_of},
-        play::{resolve_top, resolve_until_priority},
+        play::{cast_card, resolve_top, resolve_until_priority},
     };
     use managym::{
         flow::turn::StepKind,
-        state::{mana::Mana, permanent::CounterKind, zone::ZoneType},
+        state::{
+            mana::Mana, permanent::CounterKind, player::ManaPayment, target::Target, zone::ZoneType,
+        },
     };
 
-    let mut s = five_color_unfunded_setup(&["Gardenize", "Gray Ogre"]);
+    let mut s = five_color_unfunded_setup(&["Gardenize", "Gray Ogre", "Lightning Bolt"]);
     let gardenize = s.force_permanent_on_battlefield(0, "Gardenize");
     for seat in [0, 1, 0] {
         let creature = s.force_permanent_on_battlefield(seat, "Gray Ogre");
@@ -10380,14 +10486,27 @@ fn gardenize_banks_own_deaths_for_its_controllers_first_main() {
     assert_eq!(s.game().state.stack_objects.len(), 1);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
 
+    let creature = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(creature)));
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[creature].is_none());
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert_eq!(counters_of(&s, gardenize, CounterKind::Charge), 3);
+
     let mut departed = s.clone();
     let object = card_of(&s, gardenize);
     move_card(&mut departed, object, ZoneType::Graveyard);
+    assert!(departed.game().state.permanents[gardenize].is_none());
     for branch in [&mut s, &mut departed] {
         resolve_top(branch);
         assert_eq!(
             *branch.game().state.players[0].mana_pool.mana(),
-            Mana::parse("GG")
+            Mana::parse("GGG")
         );
     }
 }
