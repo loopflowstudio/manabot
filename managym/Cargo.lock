@@ -219,6 +219,7 @@ dependencies = [
  "managym-cards-vow",
  "managym-state",
  "managym-test-support",
+ "serde",
  "serde_json",
 ]
 

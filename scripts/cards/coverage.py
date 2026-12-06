@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 import json
 import os
@@ -25,6 +25,10 @@ LIMITED_SCOPES = {
     "spg": "Limited (Special Guests)",
     "bonus": "Limited (bonus sheet)",
 }
+# Sets whose Limited target is closed; collation checks fail on these sets.
+# In-progress sets (e.g. fin, msh) report collation status as informational
+# unless explicitly claimed with --close <set>.
+CLOSED_LIMITED_SETS = frozenset({"fdn", "fra", "hob", "tla", "vow"})
 
 
 def first_owners(
@@ -197,6 +201,14 @@ def print_problems(problems: set[str]) -> None:
         print("None")
 
 
+def print_collation_notes(notes: set[str]) -> None:
+    if not notes:
+        return
+    title("Collation status (informational)")
+    for note in sorted(notes):
+        print(f"- {note}")
+
+
 def standard_target_problems(
     records: coverage_records.Records, inventory: coverage_records.ReleaseInventory
 ) -> set[str]:
@@ -239,6 +251,18 @@ def booster_index(path: Path) -> dict[str, set[str]]:
     return index
 
 
+def collation_index(directory: Path) -> dict[str, dict[str, str]]:
+    """Set code -> {oracle_id: name} of non-basic cards in each collation file."""
+    return {
+        path.stem: {
+            card["oracle_id"]: card["name"]
+            for card in json.loads(path.read_text(encoding="utf-8"))["cards"]
+            if not card["is_basic"]
+        }
+        for path in sorted(directory.glob("*.json"))
+    }
+
+
 @dataclass
 class Coverage:
     members: dict[str, dict[str, str]]
@@ -246,6 +270,7 @@ class Coverage:
     admitted: dict[str, dict]
     owners: dict[str, str]
     inventory: coverage_records.ReleaseInventory | None
+    collation: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def cards(self, target: coverage_records.Target) -> list[tuple[str, str]]:
         return sorted(
@@ -262,12 +287,26 @@ def print_set_coverage(
     set_index: set[str] | None,
     booster_keys: set[str],
     problems: set[str],
+    collation_notes: set[str],
+    collation_failures: set[str],
+    closed: Collection[str],
 ) -> None:
-    def row(target: coverage_records.Target, *, unpopulated: bool = False) -> tuple:
-        ids = coverage.members[target.slug].keys()
+    packs = coverage.collation.get(host.slug)
+
+    def row(
+        target: coverage_records.Target,
+        *,
+        unpopulated: bool = False,
+        collated: bool = False,
+    ) -> tuple:
+        ids = (packs if collated else coverage.members[target.slug]).keys()
         present = ids & coverage.admitted.keys()
-        kind = "boosters" if unpopulated else target.kind
-        if kind in LIMITED_SCOPES:
+        kind = "boosters" if unpopulated or collated else target.kind
+        if collated:
+            scope = "Limited (collation)"
+            index = None
+            problem = ""
+        elif kind in LIMITED_SCOPES:
             scope = LIMITED_SCOPES[kind]
             index = None if unpopulated else booster_keys
             problem = "missing_booster_index"
@@ -316,12 +355,20 @@ def print_set_coverage(
         )
 
     title(f"{host.slug} — {host.label}")
-    has_boosters = any(target.kind == "boosters" for target in targets)
+    boosters = [target for target in targets if target.kind in LIMITED_SCOPES]
     rows = []
     for target in targets:
         rows.append(row(target))
-        if target == host and not has_boosters:
+        if target == host and packs is not None:
+            rows.append(row(host, collated=True))
+        elif target == host and not any(t.kind == "boosters" for t in boosters):
             rows.append(row(host, unpopulated=True))
+    findings = collation_problems(coverage, host, boosters, packs)
+    if host.slug in closed:
+        problems.update(findings)
+        collation_failures.update(findings)
+    else:
+        collation_notes.update(findings)
     table(
         (
             "Scope",
@@ -336,6 +383,31 @@ def print_set_coverage(
         ),
         rows,
     )
+
+
+def collation_problems(
+    coverage: Coverage,
+    host: coverage_records.Target,
+    boosters: list[coverage_records.Target],
+    packs: dict[str, str] | None,
+) -> set[str]:
+    if packs is None:
+        return {f"missing_collation: {host.slug}"}
+    problems = set()
+    unadmitted = packs.keys() - coverage.admitted.keys()
+    if unadmitted:
+        cards = "card" if len(unadmitted) == 1 else "cards"
+        problems.add(
+            f"collation_missing_cards: {host.slug} — {len(unadmitted)} {cards}"
+        )
+    theirs = set().union(*(coverage.members[target.slug] for target in boosters))
+    if boosters and theirs != packs.keys():
+        problems.add(
+            f"collation_target_mismatch: {host.slug} — "
+            f"{len(theirs - packs.keys())} only in Limited targets, "
+            f"{len(packs.keys() - theirs)} only in collation"
+        )
+    return problems
 
 
 def card_problems(
@@ -401,7 +473,9 @@ def report(
     mode: str,
     tasks: set[str] | None,
     cards_dir: Path,
-) -> None:
+    *,
+    closed: Collection[str] = CLOSED_LIMITED_SETS,
+) -> set[str]:
     targets = {target.slug: target for target in records.targets}
     members = records.members
     arena = next(
@@ -414,7 +488,11 @@ def report(
     elif arena and arena.slug in selected:
         raise ValueError("Arena membership requires --bulk")
 
-    admitted = catalog.join(members, inventory)
+    collation = collation_index(cards_dir / "src/collation")
+    admitted = catalog.join(
+        members | {f"{code}-collation": rows for code, rows in collation.items()},
+        inventory,
+    )
     owners = first_owners(
         ((slug, members[slug]) for slug in targets if slug in members), admitted
     )
@@ -438,13 +516,20 @@ def report(
     ]
     problems = standard_target_problems(records, inventory) if inventory else set()
 
-    coverage = Coverage(members, records.review, admitted, owners, inventory)
+    coverage = Coverage(
+        members,
+        records.review,
+        admitted,
+        owners,
+        inventory,
+        collation,
+    )
     card_lists = [target for target in visible if target.slug in members]
     if mode == "missing":
         print_missing(coverage, card_lists)
         if problems:
             print_problems(problems)
-        return
+        return set()
 
     test_sets = test_sets_by_name(cards_dir / "tests/cards")
     witnessed = {
@@ -462,7 +547,7 @@ def report(
         print_members(coverage, card_lists, witnessed, verified)
         if problems:
             print_problems(problems)
-        return
+        return set()
 
     selected_ids = {
         oid for target in visible for oid in coverage.members.get(target.slug, ())
@@ -471,6 +556,8 @@ def report(
         card_problems(coverage, catalog, selected_ids, selected, test_sets, tasks)
     )
     boosters = booster_index(cards_dir / "src/boosters.tsv")
+    collation_notes: set[str] = set()
+    collation_failures: set[str] = set()
     by_host: dict[str, list[coverage_records.Target]] = defaultdict(list)
     for target in visible:
         if target.host or target.kind in coverage_records.SET_KINDS:
@@ -484,6 +571,9 @@ def report(
             catalog.sets.get(host),
             boosters[host],
             problems,
+            collation_notes,
+            collation_failures,
+            closed,
         )
 
     for code, definitions in external.items():
@@ -494,11 +584,40 @@ def report(
         table(("Admitted", "Tested"), [(len(definitions), tested)])
 
     print_ownership(coverage, targets.values(), arena)
+    print_collation_notes(collation_notes)
     print_problems(problems)
+    return collation_failures
 
 
 def print_missing(coverage: Coverage, targets: list[coverage_records.Target]) -> None:
     slugs = {target.slug for target in targets}
+    header = (
+        "Card",
+        "Owner",
+        "Cohort",
+        "Tier",
+        "Dependencies",
+        "Obligation",
+        "Uncertainty",
+        "Defects",
+        "Oracle ID",
+    )
+
+    def row(oid: str, name: str) -> tuple:
+        review = coverage.review.get(oid, {})
+        return (
+            name,
+            coverage.owners.get(oid, "—"),
+            review.get("cohort", "—"),
+            review.get("tier", "—"),
+            ", ".join(review.get("dependencies", ())) or "—",
+            review.get("obligation", "—"),
+            review.get("uncertainty", "—"),
+            ", ".join(review.get("defects", ())) or "—",
+            oid,
+        )
+
+    listed: dict[str, set[str]] = defaultdict(set)
     for target in targets:
         title(f"Missing: {target.slug}")
         # In a set report, its booster section adds only the Limited-only cards.
@@ -509,35 +628,27 @@ def print_missing(coverage: Coverage, targets: list[coverage_records.Target]) ->
         )
         rows = []
         for oid, name in coverage.cards(target):
+            listed[target.host or target.slug].add(oid)
             if oid in coverage.admitted or oid in shared:
                 continue
-            review = coverage.review.get(oid, {})
-            rows.append(
-                (
-                    name,
-                    coverage.owners[oid],
-                    review.get("cohort", "—"),
-                    review.get("tier", "—"),
-                    ", ".join(review.get("dependencies", ())) or "—",
-                    review.get("obligation", "—"),
-                    review.get("uncertainty", "—"),
-                    ", ".join(review.get("defects", ())) or "—",
-                    oid,
-                )
-            )
+            rows.append(row(oid, name))
+        table(header, rows)
+
+    # Collated cards no target list names still gate the set's Limited target.
+    for host in dict.fromkeys(target.host or target.slug for target in targets):
+        packs = coverage.collation.get(host)
+        if packs is None:
+            continue
+        title(f"Missing: {host} collation")
         table(
-            (
-                "Card",
-                "Owner",
-                "Cohort",
-                "Tier",
-                "Dependencies",
-                "Obligation",
-                "Uncertainty",
-                "Defects",
-                "Oracle ID",
-            ),
-            rows,
+            header,
+            [
+                row(oid, name)
+                for oid, name in sorted(
+                    packs.items(), key=lambda item: (item[1].casefold(), item[0])
+                )
+                if oid not in coverage.admitted and oid not in listed[host]
+            ],
         )
 
 
@@ -669,6 +780,14 @@ def main() -> None:
         metavar="CODE",
         help="Filter set sections and card-specific problems",
     )
+    show.add_argument(
+        "--close",
+        type=str.lower,
+        action="append",
+        default=[],
+        metavar="CODE",
+        help="Claim Limited closure for CODE so collation gates fail on it",
+    )
     details = show.add_mutually_exclusive_group()
     details.add_argument(
         "--missing",
@@ -700,11 +819,15 @@ def main() -> None:
             )
         else:
             records = coverage_records.read_records(RECORDS)
-            codes = {
+            set_codes = {
                 target.slug
                 for target in records.targets
                 if target.kind in coverage_records.SET_KINDS
-            } | set(args.set)
+            }
+            unknown_close = sorted(set(args.close) - set_codes)
+            if unknown_close:
+                raise ValueError(f"Unknown set for --close: {', '.join(unknown_close)}")
+            codes = set_codes | set(args.set)
             catalog = Catalog.load(args.catalog_json, codes)
             printing_ids = {
                 row["scryfall_id"] for row in catalog.definitions if row["scryfall_id"]
@@ -716,7 +839,7 @@ def main() -> None:
                 if args.bulk
                 else None
             )
-            report(
+            failures = report(
                 records,
                 catalog,
                 inventory,
@@ -724,7 +847,10 @@ def main() -> None:
                 args.mode,
                 open_tasks(args.tasks_json),
                 ROOT / "managym/cards",
+                closed=CLOSED_LIMITED_SETS | set(args.close),
             )
+            if failures:
+                sys.exit(1)
     except BrokenPipeError:
         # A reader such as `head` closed the pipe; stop quietly.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())

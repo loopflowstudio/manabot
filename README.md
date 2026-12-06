@@ -90,10 +90,11 @@ import managym
 dl = managym.Decklist("24 Mountain\n16 Lightning Bolt\n", "burn.txt")
 (admitted,) = managym.admit_decklists([("burn", dl)])   # DeckImport -> .deck.player()
 tla_limited = managym.format.Limited.of_boosters(["tla"])   # 347 cards (includes TLE bonus sheet)
+sealed = managym.format.BoosterCollation.of_set("tla", arena=True).open_sealed(seed=7)  # 84 cards
 fdn_constructed = managym.format.Constructed.of_sets(["fdn"])  # 517 cards
 ```
 
-`Decklist.read(path)` parses counted-line decklists (`Main`/`Sideboard` sections); `admit_decklists` and `check_decks` validate against the installed world without allocating a game; `managym.set_cards(sets)` queries cards by set code including reprints. `managym.format.Limited` and `managym.format.Constructed` enforce format legality both interactively (`Limited().build(CardPool(...))`) and as batched NumPy masks (`available(decks, pools=...)`, `legal(decks, pools=...)`) over the engine's `card_def_id` axis. See [docs/deck-building.md](docs/deck-building.md).
+`Decklist.read(path)` parses counted-line decklists (`Main`/`Sideboard` sections); `admit_decklists` and `check_decks` validate against the installed world without allocating a game; `managym.set_cards(sets)` queries cards by set code including reprints. `managym.format.BoosterCollation` opens realistic seeded paper or Arena packs (`open_packs`) and sealed pools (`open_sealed`) from per-set collation tables. `managym.format.Limited` and `managym.format.Constructed` enforce format legality both interactively (`Limited().build(CardPool(...))`) and as batched NumPy masks (`available(decks, pools=...)`, `legal(decks, pools=...)`) over the engine's `card_def_id` axis. See [docs/deck-building.md](docs/deck-building.md).
 
 ### Recording, replay, and statistics
 
@@ -198,7 +199,7 @@ Training scale is measured in **learner decisions** (excluding forced single-act
 
 - **Pending `tla-v3` verification:** direct head-to-head comparison against `tla-v2` at equal active L4 hours and full-run guard measurements ([tla_trophy.md](manabot/recipes/tla_trophy.md)).
 - **Multi-set retention:** balanced-exposure, multi-seed joint training across sets is open ([manabot/RESEARCH.md](manabot/RESEARCH.md)).
-- **Deckbuilding and drafting:** `managym.format` provides legality checks and array action masks, but no agent in the repository drafts or builds decks yet.
+- **Deckbuilding and drafting:** `managym.format` provides realistic booster pack collation (`BoosterCollation`), legality checks, and array action masks, but no agent in the repository drafts or builds decks yet.
 - **Search and belief strength:** both run end to end (open and closed decklists) without a demonstrated matched-compute win over raw policy yet.
 - **Observation capacity limits:** rare extreme token/trigger boards exceed the TLA recipe's bounds (`max_permanents_per_player=96`, `max_stack_objects=32`; ~0.02% of games in the FDN stress test); engine defaults allow up to `256` permanents per player.
 - **Out of scope:** multiplayer / Commander, natural-language / LLM legality authority, and broad eternal-format legality.

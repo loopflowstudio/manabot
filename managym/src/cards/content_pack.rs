@@ -183,6 +183,18 @@ impl ContentPack {
         (self.sets.cards_in_booster)(set)
     }
 
+    /// The Play Booster table of every collated set, sorted by set code.
+    pub fn collations(&self) -> &'static [crate::state::collation::SetCollation] {
+        (self.sets.collations)()
+    }
+
+    /// The Play Booster table of `set`, when one is checked in.
+    pub fn collation(&self, set: &str) -> Option<&'static crate::state::collation::SetCollation> {
+        self.collations()
+            .iter()
+            .find(|collation| collation.set == set)
+    }
+
     /// Sorted printed names, including registered back faces and meld results.
     /// Built once with the catalog; decisions and search forks share the allocation.
     pub fn name_candidates(&self) -> Arc<NameVocabulary> {

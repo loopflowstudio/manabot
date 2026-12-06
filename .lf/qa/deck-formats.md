@@ -39,3 +39,9 @@ Read when the change touches deck formats or deck building (`managym/src/format/
   `max_copies` 0, `max_sideboard` -1, `unlimited` outside `cards`, wrong array
   width or rank, float dtype, negative counts, cap below `min_cards`, a zero
   count in a dict (an issue, `count`) versus a negative one (`ValueError`).
+- `BoosterCollation` (`## Booster collation` guide section): run its fenced
+  example as written (expected output is in the guide). `CardPool` has no
+  `==`, so compare `.cards`. `sets()` lists only openable sets; `of_set("fin")`,
+  unknown or uppercase codes raise `ValueError`; negative seed/count raise
+  `OverflowError`. Each set opens in milliseconds and every sealed pool builds
+  under both `Limited()` and `Limited.of_boosters([set])`.

@@ -2559,6 +2559,8 @@ pub struct CardSets {
     pub meld_results: fn() -> Vec<MeldResultDefinition>,
     pub cards_printed_in: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
     pub cards_in_booster: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
+    /// Every set's Play Booster table, sorted by set code.
+    pub collations: fn() -> &'static [crate::collation::SetCollation],
 }
 
 /// The definition a catalog row or snapshot holds. Its object kind is
