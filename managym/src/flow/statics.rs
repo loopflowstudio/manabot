@@ -22,8 +22,8 @@ use crate::{
     },
     state::{
         ability::{
-            AbilityOrigin, Condition, EffectiveTrigger, HistoryTurn, LinkedAbilitySource,
-            PaymentCost, ValueNeeds,
+            AbilityOrigin, Actor, Condition, EffectiveTrigger, HistoryTurn, LinkedAbilitySource,
+            PaymentCost, ValueNeeds, Whose,
         },
         card::{
             ActivatedAbilityDefinition, CardTypes, CombatRule, Keyword, Keywords,
@@ -844,7 +844,8 @@ impl Game {
                             if modifier.who.includes(controller, PlayerId(seat)) {
                                 let modifiers = match modifier.subject {
                                     CostSubject::Spells { .. } => &mut rules.spell_cost_modifiers,
-                                    CostSubject::Activated { .. } => {
+                                    CostSubject::Activated { .. }
+                                    | CostSubject::ThisActivated { .. } => {
                                         &mut rules.activation_cost_modifiers
                                     }
                                     CostSubject::This => continue,
@@ -870,12 +871,18 @@ impl Game {
                     }),
                     StaticAbility::ReuseExhaustOnceEachTurn => permissions.reuse_exhaust = true,
                     StaticAbility::CombatRule {
-                        scope: StaticScope::YouControl(affected),
+                        scope,
                         rule: CombatRule::StationWithToughnessWhenGreater,
                         condition: None,
-                    } => permissions
-                        .station_rules
-                        .push((affected.clone(), object_id)),
+                    } => {
+                        if let Some(predicate) =
+                            scope.inclusive_predicate(Whose::controlled_by(Actor::You))
+                        {
+                            permissions
+                                .station_rules
+                                .push((predicate.clone(), object_id));
+                        }
+                    }
                     _ => {}
                 }
             };
@@ -1907,6 +1914,11 @@ impl Game {
         if let Some(spell) = self.spell_on_stack(object) {
             keywords = keywords.union(spell.spent.keywords_gained());
         }
+        for record in self.state.effects.on(object) {
+            if let Modification::AddKeywords(gained) = record.modification {
+                keywords = keywords.union(gained);
+            }
+        }
         if !self.layer_board().static_kinds.spell_keyword_grant {
             return keywords;
         }
@@ -1950,13 +1962,17 @@ impl Game {
                     .is_some_and(|player| self.attacking_player(target, player))
             }
             StaticScope::SpellsYouControl(_) => return false,
-            StaticScope::OtherYouControl(p)
-                if source != Some(target) && source_controller == target_controller =>
+            StaticScope::Matching {
+                whose,
+                predicate,
+                another,
+            } if (!another || source != Some(target))
+                && whose.matches(source_controller, target_controller, || {
+                    Some(self.state[self.live_permanent(target).object].owner)
+                }) =>
             {
-                p
+                predicate.as_ref()
             }
-            StaticScope::YouControl(p) if source_controller == target_controller => p,
-            StaticScope::OpponentsControl(p) if source_controller != target_controller => p,
             StaticScope::AttackingYou(p)
                 if self
                     .state
@@ -1967,8 +1983,6 @@ impl Game {
             {
                 p
             }
-            StaticScope::Other(p) if source != Some(target) => p,
-            StaticScope::All(p) => p,
             _ => return false,
         };
         matches(predicate)
@@ -2140,11 +2154,23 @@ impl Game {
         if let Some(id) = self.state.permanent_of(object) {
             return self.has_restriction(id, Restriction::CantActivateNonmanaAbilities);
         }
-        self.layer_board().restrictions.iter().any(|(source, controller, rule)| {
-            rule.kind == Restriction::CantActivateNonmanaAbilities &&
-            !self.restriction_excepted(rule, *source, *controller) &&
-            matches!(&rule.scope, StaticScope::All(p) if self.object_matches_predicate(object, p, Asker::Source(self.live_permanent(*source).object)))
-        })
+        self.layer_board()
+            .restrictions
+            .iter()
+            .any(|(source, controller, rule)| {
+                rule.kind == Restriction::CantActivateNonmanaAbilities
+                    && !self.restriction_excepted(rule, *source, *controller)
+                    && rule
+                        .scope
+                        .inclusive_predicate(Whose::ANY)
+                        .is_some_and(|predicate| {
+                            self.object_matches_predicate(
+                                object,
+                                predicate,
+                                Asker::Source(self.live_permanent(*source).object),
+                            )
+                        })
+            })
     }
 
     /// "attacks each combat if able" (CR 508.1d): the declaration offers it
@@ -2307,6 +2333,9 @@ impl Game {
             }
             Condition::FirstOfTurn(occurrence) => self.state.turn.first_of_turn(*occurrence),
             Condition::YourTurn => self.active_player() == controller,
+            Condition::PutLoreCounterOnSourceThisTurn => {
+                source.is_some_and(|saga| self.state.turn.put_lore_counter_on(controller, saga))
+            }
             Condition::HasEnduringStory => self.state.players[controller.0].enduring_story,
             Condition::DayNight(when) => self.state.turn.day_night == Some(*when),
             Condition::AnyGraveyardAtLeast { count } => [PlayerId(0), PlayerId(1)]
@@ -3465,7 +3494,7 @@ mod cache_tests {
                 [affected],
                 Modification::GrantStatic(Box::new(StaticAbility::Continuous(StaticContinuous {
                     scope: if in_scope {
-                        StaticScope::YouControl(tapped.clone())
+                        StaticScope::you_control(tapped.clone())
                     } else {
                         StaticScope::This
                     },
@@ -3506,7 +3535,7 @@ mod cache_tests {
         grant_pt_static(
             &mut game,
             id,
-            StaticScope::YouControl(CardPredicate {
+            StaticScope::you_control(CardPredicate {
                 no_counters: true,
                 ..Default::default()
             }),
@@ -3687,6 +3716,76 @@ mod cache_tests {
     }
 
     #[test]
+    fn static_matching_scope_preserves_ownership_and_another_when_grants_batch() {
+        let you = PlayerId(0);
+        let opponent = PlayerId(1);
+        let deck = || [("Gray Ogre".into(), 40)].into();
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("you", deck()),
+                PlayerConfig::new("opponent", deck()),
+            ],
+            418,
+            true,
+        );
+        game.play().unwrap();
+        let mut ogre = |player| {
+            game.scenario_force_battlefield(player, "Gray Ogre", true)
+                .unwrap()
+        };
+        let [source, ally, stolen, enemy] = [ogre(you), ogre(you), ogre(opponent), ogre(opponent)];
+        game.apply_continuous(
+            None,
+            you,
+            [game.affected_permanent(stolen).unwrap()],
+            Modification::Control,
+            EffectDuration::Indefinite,
+        );
+
+        let owners = StaticScope::matching(
+            Whose {
+                controlled_by: Actor::You,
+                owned_by: Actor::Opponent,
+            },
+            CardPredicate::creature(),
+            false,
+        );
+        let others = StaticScope::other_you_control(CardPredicate::creature());
+        let grant = |scope, keyword| {
+            StaticAbility::continuous(
+                scope,
+                None,
+                vec![Modification::AddKeywords(Keywords::of(&[keyword]))],
+            )
+        };
+        let object = game.permanent_object(source).unwrap();
+        game.state[object].statics = vec![
+            grant(
+                StaticScope::you_control(CardPredicate::creature()),
+                Keyword::Flying,
+            ),
+            grant(others.clone(), Keyword::Vigilance),
+            grant(owners.clone(), Keyword::Haste),
+            StaticAbility::restriction(owners, Restriction::CantBlock),
+            StaticAbility::restriction(others, Restriction::CantAttack),
+        ];
+
+        for (id, controlled, another, stolen) in [
+            (source, true, false, false),
+            (ally, true, true, false),
+            (stolen, true, true, true),
+            (enemy, false, false, false),
+        ] {
+            let keywords = game.characteristics(id).keywords;
+            assert_eq!(keywords.has(Keyword::Flying), controlled);
+            assert_eq!(keywords.has(Keyword::Vigilance), another);
+            assert_eq!(keywords.has(Keyword::Haste), stolen);
+            assert_eq!(game.has_restriction(id, Restriction::CantAttack), another);
+            assert_eq!(game.has_restriction(id, Restriction::CantBlock), stolen);
+        }
+    }
+
+    #[test]
     fn static_source_index_scales_and_checks_command_zone_predicates() {
         use crate::state::{ability::EffectValue, card::CardType};
 
@@ -3716,7 +3815,7 @@ mod cache_tests {
             .unwrap();
         let anthem_obj = game.permanent_object(anthem).unwrap();
         game.state[anthem_obj].statics = vec![StaticAbility::continuous(
-            StaticScope::YouControl(CardPredicate::creature()),
+            StaticScope::you_control(CardPredicate::creature()),
             Some(Condition::at_least(
                 ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
                     .count(),
@@ -3731,7 +3830,7 @@ mod cache_tests {
         // The emblem has no name, so it cannot be its own namesake.
         assert!(game.state[emblem].name.is_empty());
         game.state[emblem].statics = vec![StaticAbility::continuous(
-            StaticScope::YouControl(CardPredicate::creature()),
+            StaticScope::you_control(CardPredicate::creature()),
             Some(Condition::SourceMatches(CardPredicate::excluding(
                 CardPredicate::namesake(),
             ))),
@@ -3772,7 +3871,7 @@ mod cache_tests {
         grant_pt_static(
             &mut game,
             hare,
-            StaticScope::YouControl(CardPredicate::creature()),
+            StaticScope::you_control(CardPredicate::creature()),
             None,
             1,
         );

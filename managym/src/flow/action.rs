@@ -452,7 +452,9 @@ impl Game {
                             "Remove a {} counter from {name}",
                             counter_description(*kind)
                         )),
-                        Some(CostComponent::Exile { .. }) => Some(format!("Exile {name} to pay")),
+                        Some(
+                            CostComponent::Exile { .. } | CostComponent::ExileFromGraveyard { .. },
+                        ) => Some(format!("Exile {name} to pay")),
                         Some(CostComponent::Behold(_)) => Some(self.behold_label(*object_id)),
                         _ => None,
                     }

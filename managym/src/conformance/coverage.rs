@@ -1387,8 +1387,8 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 });
             }
             StaticAbility::Continuous(effect)
-                if matches!(&effect.scope, StaticScope::YouControl(p) | StaticScope::OtherYouControl(p)
-                    if *p == planeswalker) =>
+                if matches!(&effect.scope, StaticScope::Matching { whose, predicate, .. }
+                    if whose.controlled_by == Actor::You && **predicate == planeswalker) =>
             {
                 for change in &effect.modifications {
                     if let Modification::GrantActivated(ability) = change {

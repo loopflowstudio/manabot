@@ -882,7 +882,7 @@ mod tests {
                                 ..
                             },
                             None,
-                            PlayLimit::OncePerPermanentTypeEachTurn,
+                            PlayLimit::OncePerPermanentTypeEachTurn | PlayLimit::Unlimited,
                         ) => 7,
                         (PlayScope::ExiledWithCounter { .. }, None, PlayLimit::Unlimited) => 8,
                         (PlayScope::ThisCard(ZoneType::Graveyard), None, PlayLimit::Unlimited) => 9,

@@ -267,14 +267,15 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             ability::{
                 Ability, AbilityOrigin, Actor, Condition, DamageKind, DamageRecipientFilter,
                 DayNight, Effect, EffectValue, EffectiveTrigger, KeywordAction, LibraryEnd,
-                ObjectSelector, PaymentCost, Scope, TriggerCondition, TriggerSubject,
+                ObjectSelector, PaymentCost, Scope, TriggerCondition, TriggerSubject, Whose,
             },
             binding::ZoneSelection,
             card::{
                 ActivatedAbilityDefinition, CardDefId, CardType, DamageRecipient, DamageSource,
                 DamageTransform, EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless,
                 GraveyardMover, Keywords, LoyaltyCost, Redirect, ReplacementEffect, Restriction,
-                SacrificeCost, SpellProfile, StateBasedAction, StaticAbility, TapCost,
+                SacrificeCost, SpellProfile, StateBasedAction, StaticAbility, StaticScope, TapCost,
+                TransformAction,
             },
             effect::{CopyEffect, CopyException, Modification},
             game_object::PlayerId,
@@ -299,7 +300,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
 
     let player = PlayerId(0);
     let creature = CardPredicate::creature;
-    let lesson = SpendPredicate::CastSubtype("Lesson".into());
+    let lesson = SpendPredicate::Spell(CardPredicate::subtype("Lesson"));
     let predicate = || Box::new(creature());
     let this = ObjectSelector::This;
     let counter = CounterKind::PlusOnePlusOne;
@@ -340,7 +341,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CardName("Mountain".into()),
         Opponent(player),
         Number(1),
-        Parity(Parity::Odd),
+        Parity(Parity::Odd);
+        // Chosen objects are permanent relations, never an answer value.
+        omit Objects
+    );
+    witnesses!(out, TransformAction;
+        CreateEmblem { emblem: "emblem.sephiroth".into() },
+        ChooseOpponent,
     );
     witnesses!(out, EntryChoiceKind;
         Color,
@@ -385,13 +392,26 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         BottomRandom,
     );
     witnesses!(out, SpendPredicate;
-        CastSubtype("Lesson".into()),
-        ActivateSubtype("Wizard".into()),
-        CastCreatureSubtype("Wizard".into()),
-        CastSpell(creature()),
-        ActivateCreatureSubtype("Wizard".into()),
-        ActivateCardType(CardType::Artifact),
-        ActivateEquip,
+        Spell(CardPredicate::subtype("Lesson")),
+        Activated { source: CardPredicate::subtype("Wizard"), equip: false },
+    );
+    register_rules(out, &SpendPredicate::equip());
+    let whose = Whose {
+        controlled_by: Actor::You,
+        owned_by: Actor::Opponent,
+    };
+    witnesses!(out, StaticScope;
+        Matching { whose, predicate: predicate(), another: true },
+        This, Attached, SpellsYouControl(creature()), AttackingYou(creature()),
+        AttackingEnchantedPlayer,
+    );
+    witnesses!(out, EntryScope;
+        This,
+        Matching { whose, predicate: predicate() },
+    );
+    witnesses!(out, EntryCopyScope;
+        This { scope: Scope::TargetPlayerControls, predicate: creature() },
+        Matching { whose, predicate: predicate() },
     );
     witnesses!(out, ManaRestriction;
         Only(SpendPredicates::new(BTreeSet::from([lesson]))),
@@ -552,6 +572,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         GrantStatic(static_ability()),
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
+        PreventDamageTo(predicate()),
+        EntersWithCounters { kind: counter, count: 1 },
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
@@ -591,6 +613,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             on: EntryScope::This, kind: counter, count: EffectValue::Fixed(1), condition: Some(Condition::YourTurn),
         },
         UnspentManaBecomesRed,
+        AsTransforms(TransformAction::CreateEmblem { emblem: "emblem.sephiroth".into() }),
         ModifyCounters {
             effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1,
         },
@@ -655,6 +678,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             condition: Some(&condition_text("permanent", &Condition::YourTurn)),
             play_lands: true,
             pay_life: true,
+            put_lore_counter_on_source: true,
             until_your_next_end_step: true,
         },
     );

@@ -215,7 +215,7 @@ fn aggressive_mammoth() -> CardDefinition {
         scryfall_id: "323f3c76-5e79-43e6-ae78-f555810edbc3",
         printed: PrintedCharacteristics {
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate::creature()),
+                StaticScope::other_you_control(CardPredicate::creature()),
                 None,
                 vec![Modification::AddKeywords(Keywords::of(&[Keyword::Trample]))],
             )],

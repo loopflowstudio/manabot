@@ -55,6 +55,7 @@ fn walk_values(
                     matches!(
                         key.as_str(),
                         "Arithmetic"
+                            | "Devotion"
                             | "Objects"
                             | "Player"
                             | "TurnHistory"
@@ -82,8 +83,12 @@ fn walk_values(
                     ) => Needs::default(),
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
                     (_, "FlashIf")
-                    | ("AlternativeMana" | "terms" | "Prohibit", "condition")
+                    | ("AlternativeMana" | "Prohibit", "condition")
                     | ("Modes", "up_to") => Needs::default(),
+                    // An exact-object grant can keep its source to ask about
+                    // it; other play permissions ask the player alone.
+                    ("GrantPlay", "terms") => Needs::SOURCE,
+                    (_, "terms") => Needs::default(),
                     ("Restriction", "unless")
                     | ("ControllerHas" | "CastSpellsAsThoughFlash", "condition") => Needs::SOURCE,
                     (
@@ -143,6 +148,14 @@ fn walk_values(
                     | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
                     | "up_to" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
                         (value_needs(field), "")
+                    }
+                    // Announcement binds only the controller and X, never the
+                    // source or a triggering event (`can_add_clause_target`).
+                    "total_mana_value_at_most" => {
+                        if value_needs(field).is_some_and(|needs| !needs.fits(ValueNeeds::FRAME)) {
+                            found.push(child);
+                        }
+                        continue;
                     }
                     "base_pt" if parent == "CreateToken" => {
                         if let Some(values) = field.as_array() {
@@ -1455,7 +1468,7 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
         let subject = &modifier["subject"];
         let own = subject == "This";
         let spells = subject.get("Spells").is_some();
-        let activated = subject.get("Activated");
+        let activated = subject.get("Activated").or(subject.get("ThisActivated"));
         let equip = activated.is_some_and(|subject| subject["equip"] == true);
         let target = modifier.get("target");
         let matching = target.is_some_and(|target| target.get("Matching").is_some());

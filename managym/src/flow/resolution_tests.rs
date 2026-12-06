@@ -221,6 +221,7 @@ fn stack(
                     .effects
                     .clone(),
                 program: false,
+                cant_be_copied: false,
                 source_transforms: 0,
                 inherited_from: None,
                 id,
@@ -2298,7 +2299,7 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
         let own = game.permanent_object(own).unwrap();
         let enemy = game.permanent_object(enemy).unwrap();
         game.state[own].replacement_effects = vec![ReplacementEffect::EntersWithCounters {
-            on: EntryScope::OtherYouControl(Box::new(CardPredicate::creature())),
+            on: EntryScope::other_you_control(CardPredicate::creature()),
             kind: CounterKind::PlusOnePlusOne,
             count: 1.into(),
             // The Mountain grants the counter to the entering creature.
@@ -4187,6 +4188,63 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
 }
 
 #[test]
+fn partly_paid_counter_removal_cost_cannot_be_declined() {
+    use crate::flow::decision::{Decision, EffectFrame, SuspendedResolution};
+    use crate::flow::payment::{CostComponent, PaymentProgress};
+    let player = PlayerId(0);
+    let (mut game, _, _) = fixture(player);
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let ogre_object = game.permanent_object(ogre).unwrap();
+    game.state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::PlusOnePlusOne, 2);
+    game.state.suspended_decision = Some(SuspendedResolution {
+        frame: EffectFrame::new(player, Vec::new()),
+        decision: Decision::Payment(PaymentProgress::new(
+            player,
+            vec![CostComponent::RemoveCounters {
+                from: ObjectSelector::each_you_control(CardPredicate::creature()),
+                kind: Some(CounterKind::PlusOnePlusOne),
+                remaining: 2,
+                choosing_from: None,
+            }],
+            vec![Effect::gain_life(3)],
+            vec![],
+        )),
+    });
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    let declines = |game: &Game| {
+        game.action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|action| matches!(action, Action::Decline { .. }))
+    };
+    assert!(declines(&game), "nothing is paid yet");
+    checked_command(
+        &mut game,
+        Action::SelectCard {
+            player,
+            object: ogre_object,
+        },
+    );
+    assert_eq!(
+        game.state.permanents[ogre]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::PlusOnePlusOne),
+        1
+    );
+    assert!(
+        !declines(&game),
+        "one counter is gone; the payer is committed"
+    );
+}
+
+#[test]
 fn retained_batch_combat_defers_every_hit_until_all_replacements_are_chosen() {
     use crate::flow::combat::CombatState;
     use crate::state::{
@@ -5056,6 +5114,7 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
                     power: Some(EffectValue::Fixed(4)),
                     toughness: Some(EffectValue::Fixed(5)),
                 }],
+                tapped: false,
                 tapped_and_attacking: false,
             },
             Effect::gain_life(3),
@@ -6581,6 +6640,7 @@ fn departed_copy_source_keeps_catalog_faces_only_on_a_transforming_card() {
                 count: 1.into(),
                 of: ObjectSelector::This,
                 exceptions: Vec::new(),
+                tapped: false,
                 tapped_and_attacking: false,
             }],
         );
@@ -7308,6 +7368,7 @@ fn a_departed_manifests_token_copy_captures_through_replacement_pauses() {
                 count: 1.into(),
                 of: ObjectSelector::This,
                 exceptions: Vec::new(),
+                tapped: false,
                 tapped_and_attacking: false,
             },
             Effect::gain_life(3),

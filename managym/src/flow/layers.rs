@@ -14,9 +14,9 @@ use crate::{
     },
     state::{
         ability::{
-            Ability, AbilityOrigin, Aggregate, Condition, Effect, EffectValue, EffectiveTrigger,
-            Except, GrantKey, ObjectProperty, ObjectSelector, PlayerQuantity, PlayerSelector,
-            PropertyValue, Scope, ValueNeeds,
+            Ability, AbilityOrigin, Actor, Aggregate, Condition, Effect, EffectValue,
+            EffectiveTrigger, Except, GrantKey, ObjectProperty, ObjectSelector, PlayerQuantity,
+            PlayerSelector, PropertyValue, Scope, ValueNeeds, Whose,
         },
         card::{
             AbilityGrant, ActivatedAbilityDefinition, ActivationZone, AttachedGrant, CardType,
@@ -982,6 +982,9 @@ impl ReadSet {
             EffectValue::GraveyardsAtLeast { .. } => {
                 self.zone(ZoneType::Graveyard);
             }
+            EffectValue::Devotion { .. } => {
+                self.zone(ZoneType::Battlefield);
+            }
             EffectValue::Player {
                 quantity: PlayerQuantity::CardsInHand,
                 ..
@@ -1069,13 +1072,8 @@ impl ReadSet {
             self.condition(condition);
         }
         match scope {
-            StaticScope::All(p)
-            | StaticScope::Other(p)
-            | StaticScope::OtherYouControl(p)
-            | StaticScope::YouControl(p)
-            | StaticScope::OpponentsControl(p)
-            | StaticScope::AttackingYou(p)
-            | StaticScope::SpellsYouControl(p) => self.predicate(p),
+            StaticScope::Matching { predicate, .. } => self.predicate(predicate),
+            StaticScope::AttackingYou(p) | StaticScope::SpellsYouControl(p) => self.predicate(p),
             StaticScope::This | StaticScope::Attached | StaticScope::AttackingEnchantedPlayer => {}
         }
     }
@@ -1219,12 +1217,6 @@ impl SourcePlan {
     /// Type counts and fixed bonuses can survive a hand change. An unclassified
     /// expression can read a hand indirectly, e.g. through a graveyard Maro.
     fn independent_of_hand(&self) -> bool {
-        fn subtype_only(predicate: &CardPredicate) -> bool {
-            predicate
-                .subtype
-                .as_ref()
-                .is_some_and(|subtype| *predicate == CardPredicate::subtype(subtype))
-        }
         let [(_, Operation::Modify(modification))] = self.parts.as_slice() else {
             return false;
         };
@@ -1241,11 +1233,7 @@ impl SourcePlan {
         }
         let scope = match &self.scope {
             StaticScope::This | StaticScope::Attached => true,
-            StaticScope::Other(p)
-            | StaticScope::OtherYouControl(p)
-            | StaticScope::All(p)
-            | StaticScope::YouControl(p)
-            | StaticScope::OpponentsControl(p) => subtype_only(p),
+            StaticScope::Matching { predicate, .. } => predicate.sole_subtype().is_some(),
             _ => false,
         };
         scope
@@ -1256,7 +1244,7 @@ impl SourcePlan {
                         && matches!(left.as_ref(), EffectValue::Objects { of, in_zone: None }
                             if matches!(of.as_ref(), ObjectSelector::ZoneMatching {
                                 zone: ZoneType::Graveyard, predicate, except: None, ..
-                            } if subtype_only(predicate)))
+                            } if predicate.sole_subtype().is_some()))
                 }
                 _ => false,
             }
@@ -1623,8 +1611,10 @@ impl CreatureInstructions {
             return None;
         };
         match (&plan.scope, modification) {
-            (StaticScope::YouControl(p), Modification::AddKeywords(_))
-                if *p == CardPredicate::creature() =>
+            (scope, Modification::AddKeywords(_))
+                if scope
+                    .inclusive_predicate(Whose::controlled_by(Actor::You))
+                    .is_some_and(|p| *p == CardPredicate::creature()) =>
             {
                 Some(Self::ControlledKeywordGrant)
             }
@@ -3115,7 +3105,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 return start..out.len();
             }
         }
-        let (predicate, only_other, controlled) = match &plan.scope {
+        let (predicate, another, whose): (&CardPredicate, bool, Whose) = match &plan.scope {
             StaticScope::This => {
                 if let Some(id) = source.permanent.filter(|&id| self.get(id).is_some()) {
                     let controller = self.controller(id);
@@ -3151,13 +3141,12 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 return start..out.len();
             }
             StaticScope::SpellsYouControl(_) => return start..start,
-            StaticScope::OtherYouControl(p) => (p, true, Some(true)),
-            StaticScope::YouControl(p) => (p, false, Some(true)),
-            StaticScope::OpponentsControl(p) | StaticScope::AttackingYou(p) => {
-                (p, false, Some(false))
-            }
-            StaticScope::Other(p) => (p, true, None),
-            StaticScope::All(p) => (p, false, None),
+            StaticScope::Matching {
+                whose,
+                predicate,
+                another,
+            } => (predicate, *another, *whose),
+            StaticScope::AttackingYou(p) => (p, false, Whose::controlled_by(Actor::Opponent)),
         };
         let controller = self.controller_of(source);
         let shared = batch.and_then(|batch| {
@@ -3191,8 +3180,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         let pred_source = self.predicate_source(predicate, Some(source));
         let reads_abilities = predicate.reads_abilities();
         for &id in self.targets {
-            if (!only_other || Some(id) != source.permanent)
-                && controlled.is_none_or(|own| own == (self.controller(id) == controller))
+            if (!another || Some(id) != source.permanent)
+                && (whose.is_any()
+                    || whose.matches(controller, self.controller(id), || {
+                        Some(self.input.record(id).owner)
+                    }))
                 && attacking_you
                     .as_ref()
                     .is_none_or(|attackers| attackers[id.0])
@@ -4076,7 +4068,7 @@ fn build_source_plan(
             add(Layer::Ability, Modification::AddKeywords(g.keywords));
         }
         StaticAbility::SetsLandType(set) => {
-            plan.scope = StaticScope::All(set.predicate.clone());
+            plan.scope = StaticScope::all(set.predicate.clone());
             plan.condition = Some(set.condition.clone());
             plan.parts
                 .push((Layer::Type, Operation::LandType(set.subtype.clone())));
@@ -4127,7 +4119,7 @@ fn build_source_plan(
             ));
         }
         StaticAbility::GrantsAnyColorManaAbility(predicate) => {
-            plan.scope = StaticScope::YouControl(predicate.clone());
+            plan.scope = StaticScope::you_control(predicate.clone());
             add(
                 Layer::Ability,
                 Modification::GrantActivated(Box::new(tap_for_mana(Effect::any_color_mana()))),

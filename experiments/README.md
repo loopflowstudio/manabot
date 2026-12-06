@@ -61,7 +61,7 @@ has not been run, so typing the command again launches what is new.
 | [batched_baseline](batched_baseline.py) | one GPU recipe ([size and batching study](reports/longer-learning-017.md)) | `batched_baseline` | — | self-play performance and learning curves |
 | [belief](belief.py) | a job that starts from another run | `policy`, then `sampler` from its final checkpoint once state shows it finished ([guide](../docs/training.md#a-recipe-that-starts-from-another-run)) | — | self-play curves and sampler metrics |
 | [deck_belief](deck_belief.py) | closed-decklist deck-completion arms on TLA trophy pools | `uniform`, `trajectory`, `mix` (scratch encoder) and `uniform-frozen` (frozen w64 encoder), three seeds each on local CPU | [report](reports/deck_belief.md) | — |
-| [cross_set_deck_belief](cross_set_deck_belief.py) | zero-shot cross-set format × archetype deck belief across FDN, VOW, FRA, and TLA | `e0-tla` (primary fold and controls) and `e0-rotate` (three fixed leave-one-set-out folds), four seeds per fit comparison, bundled for 1-slot `colab-g4-s8` | [report](reports/cross_set_deck_belief.md) | held-out IWAE, paired score tables, and archetype readout diagnostics |
+| [cross_set_deck_belief](cross_set_deck_belief.py) | zero-shot cross-set format × archetype deck belief across FDN, VOW, FRA, and TLA | `e0-tla-s0`–`s3` (primary fold) and `e0-rotate-s0`–`s1` (three fixed leave-one-set-out folds), one optimizer seed per job | [report](reports/cross_set_deck_belief.md) | held-out IWAE, paired score tables, and archetype readout diagnostics |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
@@ -131,8 +131,8 @@ Run the offline comparison on synthetic CPU decks with
 uv run --extra artifacts python -m experiments.cross_set_deck_belief --smoke
 ```
 
-It prints development and held-out scores, paired deltas and partial-deck
-archetype diagnostics. The frozen folds, fit settings, rental caps and Etude
+It prints the dev-selected checkpoint for each fit, full target held-out
+scores, paired deltas and partial-deck archetype diagnostics. The frozen folds, fit settings, rental caps and Etude
 command are in the [E0 report](reports/cross_set_deck_belief.md).
 
 ### Conditional opponent hand belief experiment

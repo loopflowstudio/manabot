@@ -60,6 +60,7 @@ fn sublime_epiphany() -> CardDefinition {
                 count: 1.into(),
                 of: ObjectSelector::Target(TargetSpec::creature_you_control()),
                 exceptions: vec![],
+                tapped: false,
                 tapped_and_attacking: false,
             },
         ),
@@ -302,7 +303,7 @@ fn garruks_uprising() -> CardDefinition {
                 Ability::when_enters(TriggerSubject::you_control(powerful), vec![draw]),
             ],
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::YouControl(CardPredicate::creature()),
+                scope: StaticScope::you_control(CardPredicate::creature()),
                 condition: None,
                 keywords: Keywords::of(&[Keyword::Trample]),
             })],

@@ -600,6 +600,7 @@ impl EffectFrame {
             ability_face: self.ability_face,
             acquired: self.acquired,
             draw_applied: self.draw_applied.clone(),
+            created: self.created.clone(),
             ..Self::new(self.controller, effects)
         }
     }
@@ -1696,19 +1697,25 @@ impl Game {
     ) -> Option<Decision> {
         while !walk.waiting.is_empty() {
             let player = walk.waiting.remove(0);
-            let pool: Vec<ObjectId> = self
-                .select(&walk.from, frame)
-                .into_iter()
-                .filter(|object| !walk.chosen.contains(object))
-                .filter(|&object| {
-                    !walk.own
-                        || self
-                            .state
-                            .permanent_of(object)
-                            .and_then(|id| self.state.permanents[id].as_ref())
-                            .is_some_and(|permanent| permanent.controller == player)
-                })
-                .collect();
+            // "A card from their hand": each chooser's own zone, never the
+            // resolving player's.
+            let hand = walk.own && walk.from == ObjectSelector::Zone(ZoneType::Hand);
+            let pool: Vec<ObjectId> = if hand {
+                self.selection_zone_objects(player, ZoneType::Hand)
+            } else {
+                self.select(&walk.from, frame)
+                    .into_iter()
+                    .filter(|object| !walk.chosen.contains(object))
+                    .filter(|&object| {
+                        !walk.own
+                            || self
+                                .state
+                                .permanent_of(object)
+                                .and_then(|id| self.state.permanents[id].as_ref())
+                                .is_some_and(|permanent| permanent.controller == player)
+                    })
+                    .collect()
+            };
             let mut bound = |value: &crate::state::ability::EffectValue| {
                 self.effect_value_for(value, frame, player).max(0) as usize
             };
@@ -1719,9 +1726,19 @@ impl Game {
                 // total (`available_selections`), so the whole pool stays offered:
                 // a negative-power pick can make room for one over the budget.
                 return Some(Decision::SelectCards {
-                    origin: SelectionOrigin::Other,
+                    origin: if hand {
+                        SelectionOrigin::Hand
+                    } else {
+                        SelectionOrigin::Other
+                    },
                     player,
-                    from: None,
+                    from: hand.then(|| {
+                        SelectionDomain::Zone(Arc::new(ZoneSelection {
+                            owner: player,
+                            zone: ZoneType::Hand,
+                            predicate: CardPredicate::default(),
+                        }))
+                    }),
                     candidates: pool.clone(),
                     pool,
                     look: None,
@@ -2591,6 +2608,7 @@ impl Game {
                 if let Some(
                     CostComponent::Sacrifice(..)
                     | CostComponent::Exile { .. }
+                    | CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::RemoveCounters { .. }
                     | CostComponent::Behold(_),
                 ) = payment.current()
@@ -2629,7 +2647,7 @@ impl Game {
                         focus: source_focus(),
                     });
                 }
-                let tail_payable = self.can_pay_remaining_tail(payment);
+                let tail_payable = self.can_pay_remaining_tail(payment, &suspended.frame);
                 let (cost, help) = match payment.owed.first() {
                     Some(CostComponent::Discard | CostComponent::DiscardMatching(_)) => {
                         let mut actions: Vec<_> = if tail_payable {
@@ -3474,6 +3492,7 @@ impl Game {
                 Some(
                     CostComponent::Sacrifice(..)
                         | CostComponent::Exile { .. }
+                        | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
                         | CostComponent::Behold(_)
                 )
@@ -3499,6 +3518,8 @@ impl Game {
                 ) {
                     self.advance_resolution_payment(payment, suspended.frame);
                 } else {
+                    // Part of the cost is spent; the payer cannot back out.
+                    payment.committed = true;
                     self.continue_resolution(suspended.frame, Some(payment.decision()));
                 }
                 Ok(())
@@ -3529,7 +3550,7 @@ impl Game {
                     Some(CostComponent::Discard | CostComponent::DiscardMatching(_))
                 ) =>
             {
-                if !self.can_pay_remaining_tail(payment) {
+                if !self.can_pay_remaining_tail(payment, &suspended.frame) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("cannot pay remaining resolution cost".into()));
                 }
@@ -3545,7 +3566,7 @@ impl Game {
                 self.pay_resolution_discard(player, object, Box::new(suspended))
             }
             (Decision::Payment(payment), Action::WaterbendTap { permanent, .. }) => {
-                if !self.can_pay_remaining_tail(payment) {
+                if !self.can_pay_remaining_tail(payment, &suspended.frame) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("cannot pay remaining resolution cost".into()));
                 }
@@ -3563,7 +3584,7 @@ impl Game {
                 tapped
             }
             (Decision::Payment(payment), Action::PayCost { .. }) => {
-                if !self.can_pay_remaining_tail(payment) {
+                if !self.can_pay_remaining_tail(payment, &suspended.frame) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("cannot pay remaining resolution cost".into()));
                 }

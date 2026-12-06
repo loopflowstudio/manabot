@@ -756,8 +756,8 @@ impl Profile {
                 }
             } else {
                 profile.board_bonus += if matches!(
-                    effect.scope,
-                    StaticScope::OtherYouControl(_) | StaticScope::YouControl(_)
+                    &effect.scope,
+                    StaticScope::Matching { whose, .. } if whose.controlled_by == Actor::You
                 ) {
                     0.75
                 } else {

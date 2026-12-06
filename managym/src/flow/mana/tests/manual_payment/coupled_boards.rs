@@ -904,7 +904,7 @@ fn coupled_counted_tap_leaves_the_pre_payment_board_for_mana() {
         ..Default::default()
     };
     game.state[forest_object].statics = vec![StaticAbility::continuous(
-        StaticScope::All(named("Mountain")),
+        StaticScope::all(named("Mountain")),
         Some(Condition::SourceTapped),
         vec![Modification::LoseAllAbilities],
     )];
@@ -1465,7 +1465,7 @@ fn coupled_improvise_groups_equivalent_lands_that_lose_artifact_type() {
     }
     let theorix = game.permanent_object(theorix).unwrap();
     game.state[theorix].statics.push(StaticAbility::continuous(
-        StaticScope::YouControl(CardPredicate {
+        StaticScope::you_control(CardPredicate {
             card_type: Some(CardType::Land),
             ..Default::default()
         }),

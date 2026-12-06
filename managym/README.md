@@ -1180,8 +1180,8 @@ Their [ownership and authoring contract](../docs/engine.md#resolution-contracts)
 covers both ordinary mana and waterbend without a card-specific decision.
 `OptionalManaPaymentX` first chooses an affordable X, then uses the same payment
 progress. Its `WhenYouDo` branch creates a distinct occurrence retaining X;
-`TargetRequirement.total_mana_value_x` bounds the whole chosen clause, including
-retargeting. Named searches retain native permission to inspect the searched
+`TargetRequirement.total_mana_value_at_most` bounds the whole chosen clause,
+including retargeting. Named searches retain native permission to inspect the searched
 zones only during the instruction; semantic capture uses that permission too.
 
 Mana offers and waterbend affordability ask whether payment can finish.
@@ -1369,9 +1369,9 @@ resolution. Split second and combat-wide prohibitions leave mana abilities
 and trigger placement available. A free cast still owes cost increases and
 additional costs.
 
-Spending restrictions (CR 106.6) are typed: `ManaRestriction::Only` holds
-`SpendPredicate`s naming a spell's subtype or card predicate, an
-activation source's subtype or card type, or equip abilities;
+A `ManaRestriction::Only` matches spells or activated abilities by predicate.
+Activation predicates can restrict the source's card types and subtypes or
+require an equip ability. [Authoring spending restrictions](../docs/engine.md#mana-spending-restrictions)
 `ExceptNonartifactSpells` is a Powerstone's exclusion and
 `ExceptSpellsFromHand` is Heartwood Crafter's. Every cost carries a
 `SpendingContext`: `Cast` with the spell's announced subtypes and types and

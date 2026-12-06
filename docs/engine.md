@@ -1674,8 +1674,9 @@ constructor for a common wording, such as
 
 Use one spec when the same predicate applies across zones. The clause's
 `Whose` specifies the owner and controller relative to the source's
-controller. Both default to `Actor::AnyPlayer`. Trigger subjects and
-`Scope::Permanents` use the same restriction. For example, this clause includes
+controller. Both default to `Actor::AnyPlayer`. Trigger subjects,
+`Scope::Permanents`, static scopes and entry scopes use the same restriction.
+For example, this clause includes
 a creature you own even after an opponent takes control of it.
 
 ```rust
@@ -1807,6 +1808,30 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
+
+### Static and entry scopes
+
+A static ability's `StaticScope::Matching` selects battlefield permanents
+by `CardPredicate` and `Whose`. The `another` flag excludes the source.
+Use `StaticScope::other_you_control(CardPredicate::subtype("Elf"))` for
+“other Elves you control”. To include creatures you own even when an opponent
+controls them, use
+`StaticScope::matching(Whose::owned_by(Actor::You), CardPredicate::creature(), false)`.
+Attachment, spell and combat relations have their own variants.
+[Scope types](../managym/state/src/card.rs)
+
+Entry replacements check the entering object's prospective controller and
+characteristics (CR 614.12). With `EntryScope::This` the source modifies its
+own entry. With `EntryScope::Matching` or `EntryCopyScope::Matching`, the
+source is already on the battlefield. Conditions and counts read “you” as
+the replacement source's controller.
+
+Giada, Font of Hope uses `EntryScope::other_you_control` to put counters
+on each entering Angel. Giada enters alone with zero counters, and the next
+Angel you control enters with one. Essence of the Wild uses
+`EntryCopyScope::other_you_control(CardPredicate::creature())` to make each
+creature entering under your control a copy of Essence.
+[Giada](../managym/cards/src/psnc.rs) · [Essence of the Wild](../managym/cards/src/isd.rs)
 
 ### Play permissions
 
@@ -1983,6 +2008,34 @@ ActivatedAbilityDefinition {
   rejects any `CostModification` combination the pricing fold does not
   evaluate (such as activation increases, target-dependent spell taxes, or
   non-equip alternatives).
+
+### Mana spending restrictions
+
+A `ManaRestriction::Only` admits a payment if any of its spending predicates
+matches (CR 106.6). Freya Crescent's mana pays for an Equipment spell or an
+equip ability (CR 702.6a).
+
+```rust
+ManaRestriction::only_predicates(
+    [
+        SpendPredicate::Spell(CardPredicate::subtype("Equipment")),
+        SpendPredicate::equip(),
+    ]
+    .into(),
+)
+```
+
+Use `SpendPredicate::activated(source)` for abilities of matching sources.
+The constructor checks that the predicate reads only the card types and
+subtypes captured at activation. Cargo Ship uses the same artifact predicate
+for spells and activation sources. [Card definitions](../managym/cards/src/fin.rs)
+
+For simple subtype restrictions use `ManaRestriction::spell(["Angel"])`
+or `ManaRestriction::only(["Ally"], ["Ally"])` for both spells and abilities.
+These construct the canonical `CardPredicate::subtype(name)`. The policy's
+player columns represent four classes exactly (Lesson spells, Lesson or Shrine
+spells, Ally spells or abilities, and Powerstone mana). Other restrictions
+appear in `pooled_mana_classes` facts.
 
 ### Maximum hand size
 
