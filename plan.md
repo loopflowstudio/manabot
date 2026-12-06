@@ -56,13 +56,9 @@ Both commands exit 0 with zero invariant violations, zero unexpected trace drift
 
 ## Passes
 
-### Pass 1: Materialised history views vs. `EventLedger` (prove-the-plan-wrong pass)
-- Create `managym/src/conformance/differential.rs` implementing `check_history_views(game, life_baseline)` as **one reducer**: `HistoryFold::apply(&GameEvent)` builds real `PlayerTurnHistory` / `DamageHistory` / `Vec<RecordedCast>`-shaped values per turn and compares them with the types' own `==`. Destructure `PlayerTurnHistory` exhaustively (no `..`) at the comparison, so a field added later fails to compile until it is folded or added to the one named `NOT_IN_LEDGER` list (today: `exhaust_abilities_activated`, `equip_abilities_activated`, `warped_this_turn`; plus `TurnState::crewed_this_turn` and `lands_played`, whose `Crews`/`LandPlayed` events are trigger-only). Bound-only fields (`land_entered`, `plus_one_counters_put_on_creatures`) sit in a second named list. No hard-coded field count. It covers:
-  - Every ledger-backed field of `PlayerTurnHistory` for both `ThisTurn` and `LastTurn` (`CompletedTurn`).
-  - `DamageHistory` (`turn.damage_pairs`), `combat_hit_sources`, `casts` (`this_turn` & `previous`), `graveyard_arrivals`, `attacks_this_turn`, `lore_counters_put_this_turn`, `active_drew_this_step`, `turn_number`, `active_player`, `turns_completed`, `day_night`.
-  - `PermanentDamageHistory` (`dealt_combat`, pre-cleanup `taken_this_turn`), player `life` totals + `LifeChanged` chaining, in-event running ordinals (`CardDrawn.nth_this_turn`, `LifeChanged.gain_ordinal`, `SpellCast.spend_before`/`spend_after`, `AttackersDeclared.earlier_max_power`), and event-stream cleanliness (no zero-delta `LifeChanged`, zero-amount `DamageDealt`, non-positive `CountersPut`, or no-op `DayNightChanged`).
-- Wire `check_history_views` into `invariants::check` (passing the post-`Start::build` life as `life_baseline` from `run_case`, which makes `SetLife` starts check the absolute sum too instead of skipping it), and add unit tests in `differential.rs` (including fault-injection tests confirming each mismatch is caught).
-- Run `semantic_conformance fuzz` (32 cases × 512 commands) and `semantic_conformance_tests`; fix any genuine history/ledger defects discovered in `managym/src/flow/` with targeted regression tests.
+### Pass 1 — done
+
+- `9630e9ee88` wires the ledger fold through shared case execution and fixes the first-strike draw flag leaking into regular damage (red then green regression). Four differential tests, focused coverage, all 14 frozen digests plus inventory, and 32 fuzz cases / 6,722 commands passed. Combat-hit snapshot characteristics are not in the ledger, so the checker validates exact identities, order and witness bounds without changing the wire.
 
 ### Pass 2: No-op write silence + replacement & prohibition dispatch checkers + engine fixes
 - Fix the two verified root-cause bugs in `managym/src/flow/proposed_event.rs`:

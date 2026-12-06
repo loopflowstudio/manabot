@@ -11,3 +11,8 @@
 6. **No-op silence compares the whole `Checkpoint`, state hash included**: stricter than counting events. If a rules-correct no-op legitimately moves `state_hash`, list it as a named exception with its CR reason.
 7. **For a person, not blocking**: should rule-supplied replacements get a namespace in `ReplacementId` (changes serialized `OrderReplacement` candidates), and should `Game::emit` become the single history reducer (needs ledger events for crew/land-play/exhaust/equip/warp, changing frozen digests)? This Task keeps both shapes and fixes only the index.
 
+
+# History fold (implementation)
+
+8. **Combat-hit snapshots are not in the ledger.** Check the exact ordered first occurrences of (recipient, source appearance), then check that every extra distinct snapshot corresponds to another committed hit in order. Do not read current or departure characteristics as if they were recorded at hit time. No new wire fields.
+9. **Spell casts have independent retained facts.** Derive the profile and paid mana from the exact live stack row or `SpellLki`, rather than trusting the cast accumulator, current card face or the event's own spend delta.
