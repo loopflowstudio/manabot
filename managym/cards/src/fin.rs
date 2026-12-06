@@ -6934,11 +6934,17 @@ fn the_masamune() -> CardDefinition {
             kind: Restriction::MustBeBlocked,
             unless: Some(Condition::Not(Box::new(attacking()))),
         }),
-        StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
-            on: Some(AdditionalTriggerEvent::CreatureDies),
-            include_own_emblems: true,
-            ..AdditionalTriggers::of(StaticScope::Attached)
-        }),
+        StaticAbility::continuous(
+            StaticScope::Attached,
+            None,
+            vec![Modification::GrantStatic(Box::new(
+                StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
+                    on: Some(AdditionalTriggerEvent::CreatureDies),
+                    include_own_emblems: true,
+                    ..AdditionalTriggers::of(StaticScope::This)
+                }),
+            ))],
+        ),
     ];
     card
 }

@@ -10206,6 +10206,24 @@ fn masamune_doubles_the_controllers_emblem_when_a_creature_dies() {
     assert_eq!(s.life(1), 18);
 }
 
+/// An unattached Masamune grants nothing: the emblem triggers once.
+#[test]
+fn unattached_masamune_does_not_double_the_emblem() {
+    let mut s = five_color_setup(&[
+        "Sephiroth, Fabled SOLDIER",
+        "The Masamune",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let sephiroth = s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    s.force_permanent_on_battlefield(0, "The Masamune");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut()
+        .transform_permanent(sephiroth, TransformCause::Instruction);
+    bolt(&mut s, ogre);
+    assert_eq!(s.life(1), 19);
+}
+
 #[test]
 fn edgar_draws_a_card_for_each_artifact_you_control() {
     let mut s = five_color_setup(&["Edgar, King of Figaro", "Instant Ramen"]);
