@@ -1,0 +1,49 @@
+# Where Managym spends a decision
+
+On an M1 mini, building and returning an Env observation accounted for much of the gap between a full training step and the same game played through the native rules interface. The two interfaces played the same 512 seeded UR Lessons versus GW Allies games with native trivial skipping. Both published the same folded choices, took 113,735 decisions, finished every game and produced digest `4384023519714133525`.
+
+| Interface at `e0edc033d` | Instructions per decision | Total elapsed time, two runs |
+| --- | ---: | ---: |
+| `Env::step` | 326,803 | 3.943 s, 3.521 s |
+| `Game::step` with observation events drained | 179,923 | 2.450 s, 1.983 s |
+
+The 44.9% difference includes the returned observation, info, provenance and destruction of those values. Full games took 6.88–7.70 ms. Comparing that figure with reported Vintage games per core would require matching decks, policies, decision boundaries and hardware.
+
+## Where the work goes
+
+Inclusive main-thread samples on the release binaries at `e0edc033d` counted each matching stack once per row. Rows overlap. Sampling intervals were 2 ms for steps and 10 ms for search.
+
+| Frame or group | Env steps, 1,329 samples | Rules only, 718 | Search, 6,988 |
+| --- | ---: | ---: | ---: |
+| Game step | 56.5% | 98.6% | 98.7% |
+| Observation construction | 38.1% | 0% | 0% |
+| Priority actions | 17.3% | 29.2% | 30.0% |
+| Evaluate layer board | 8.6% | 15.9% | 15.5% |
+| Drain pending trigger events | 6.5% | 12.7% | 12.4% |
+| Publish action space | 1.3% | 2.4% | 1.6% |
+| Allocator or vector growth | 7.4% | 7.5% | 7.8% |
+| Game or Env clone | 0% | 0% | 0.17% |
+
+- **Handler masks.** The trigger index already tests the union of event kinds before visiting individual sources. In search, named replacement and prohibition routines accounted for 0.11% and 0.17% respectively. A first read of a dirty layer board accounts for much of event draining. A broader mask would need to include delayed and off-battlefield candidates and preserve before-move snapshots.
+- **Demand-driven history.** Only one search sample resolved to a named turn or damage history writer. Inlined updates have no independent sample count. Observations and cards that arrive later can read earlier events, so the cards currently on the board cannot determine which counters to keep.
+- **Rollouts.** Search spent 98.3% of its samples in `Game::random_playout`, with zero in observation construction. The rules-only diagnostic measures a real cost at the training boundary. Search already takes the native path.
+- **Layer invalidation.** A probe retained layer revisions when initializing combat declaration queues. All 141 constructed checkpoints, sizes and layers retained their counters and digests. Steps used 0.71% fewer instructions on average against 0.96% variation among controls. Search overlapped the control range. The probe was discarded.
+
+## Reusing a payment decision
+
+The initial profile found two callers solving a tap a second time. In Env steps, 28 samples reached the payment solver through an action description and 17 through execution. Search had 90 execution samples. The candidate retained the alternatives already computed for each permanent in an announced payment. A detached snapshot or a coupled mana model still uses the solver. A debug assertion compares each reused answer with a fresh solve.
+
+The implementation comparison pairs `d57f74e4e9` with the payment change in `9b740d6157`. Both binaries used the same native release profile, Cargo lockfile, workspace default members, fixtures and mimalloc on the same Apple M1 running macOS 15.5. The counter is whole-process instructions retired from `/usr/bin/time -l`. The steps and search workloads ran serially. Only the constructed-board harness enabled the `benchmark` feature.
+
+| Workload | Control, billions of instructions | Retained alternatives, billions | Reduction in mean instructions |
+| --- | --- | --- | ---: |
+| 512 Env games | 37.195, 37.584, 37.819, 37.789 | 36.680, 36.915, 36.912, 36.807 | 2.04% |
+| Three Search-64 seeds | 823.402, 822.619, 824.561 | 816.685, 818.794, 813.288 | 0.88% |
+
+The step comparison used two blocks in opposite orders. Search used candidate/control/control/candidate followed by control/candidate. Every candidate used fewer instructions than every corresponding control. Within each unchanged binary the largest spreads were 1.68% for steps and 0.68% for search. Elapsed times overlapped on the shared host. The step control ranged from 4.52 to 6.75 seconds and the candidate from 6.09 to 6.91 seconds. Search ranged from 110.98 to 131.34 and 101.91 to 134.40 seconds respectively. The elapsed-time ranges leave wall-time throughput unresolved.
+
+In separate profiling runs at these revisions, the fraction of step samples containing `help_tap_options` fell from 26/908 (2.86%) to 3/1,913 (0.16%). In search it fell from 131/11,226 (1.17%) to 26/12,807 (0.20%). The profiled runs also reproduced the workload digests.
+
+Both builds reproduced the step digest, all 120 search decision widths, 22,016 simulations, zero caps and each seed's ordered scores. On `kuruk-waterbend` and `convoke-diverse` at sizes 4, 8 and 16, all 39 measured cells had identical counters and digest inputs. The aggregate digest was `fcc080b0cf5ad150bec9b3df1b771ef472d4d86591824e9216cd8e44aa1c6ff9`. The checkpoint observations, continuations and decision captures produced identical bytes (SHA-256 `eb599a38945c57e08b1592d8dc01a045a6a3a07c7cc326b19fb3dd86c9e055ae`).
+
+The diverse convoke cast-choice observation still built 0, 16 and 19 supply indexes as size increased. Each size ran zero exact plans in that observation. In a separate multicolor cast fixture, the retained alternatives were absent after cast execution, before the staged actions were published. Debug publication's fresh check recomputed them. A fixture with an additional waterbend cost exercises publication without staging and verifies exact labels for all five alternatives, both viewers' observations after restore, a reserved source and the next decision after tapping.
