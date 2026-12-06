@@ -110,6 +110,7 @@ fn cr_701_23c_lobotomy_searches_an_empty_hands_owner_without_a_name() {
         },
     };
 
+    let caster = PlayerId(0);
     let owner = PlayerId(1);
     let mut s = five_color_setup(&["Lobotomy", "Gray Ogre"]);
     let library_before = s
@@ -126,9 +127,14 @@ fn cr_701_23c_lobotomy_searches_an_empty_hands_owner_without_a_name() {
     let suspended = s.game().state.suspended_decision.as_ref().unwrap();
     assert!(matches!(
         suspended.decision,
-        Decision::SearchNamed { name: None, .. }
+        Decision::SearchNamed {
+            player,
+            owner: searched_owner,
+            name: None,
+            ..
+        } if player == caster && searched_owner == owner
     ));
-    let observation = Observation::for_player(s.game(), PlayerId(0));
+    let observation = Observation::for_player(s.game(), caster);
     assert_eq!(
         observation
             .opponent_cards
@@ -141,10 +147,13 @@ fn cr_701_23c_lobotomy_searches_an_empty_hands_owner_without_a_name() {
         &s.action_space().actions[..],
         [Action::Decline { .. }]
     ));
-    assert!(s.drain_events().iter().any(|event| matches!(
-        event, GameEvent::LibrarySearched { player } if *player == owner
-    )));
     s.step_action(0);
+    assert!(
+        !s.drain_events()
+            .iter()
+            .any(|event| matches!(event, GameEvent::LibrarySearched { .. })),
+        "neither player searched their own library"
+    );
 
     let library_after = s
         .game()
