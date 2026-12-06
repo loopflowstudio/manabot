@@ -370,6 +370,95 @@ fn cr_614_5_each_doubler_applies_once_to_two_damage() {
 }
 
 #[test]
+fn cr_614_shield_counter_still_applies_after_its_permanents_printed_replacement() {
+    use crate::support::{
+        inspect::{counters_of, mode_labels},
+        play::{cast, resolve_top, settle},
+    };
+
+    let mut s = response_priority_setup(&["Pyroclasm", "Gray Ogre"]);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, victim);
+    set_counters(&mut s, victim, CounterKind::Shield, 1);
+    s.game_mut().state[card]
+        .replacement_effects
+        .push(ReplacementEffect::ModifyDamage {
+            source: DamageSource::any(Actor::AnyPlayer),
+            recipient: DamageRecipient::this(),
+            combat: None,
+            transform: DamageTransform::Double,
+        });
+    cast(&mut s, "Pyroclasm");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let labels = mode_labels(&s);
+    assert_eq!(labels.len(), 2);
+    s.step_action(
+        labels
+            .iter()
+            .position(|label| label.ends_with("Double the damage"))
+            .unwrap(),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    assert_eq!(permanent(&s, victim).damage, 0);
+    assert_eq!(counters_of(&s, victim, CounterKind::Shield), 0);
+}
+
+#[test]
+fn cr_614_shielded_destruction_does_not_offer_graveyard_replacements() {
+    use crate::support::{
+        inspect::{counters_of, mode_labels},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::card::{GraveyardMover, Redirect};
+
+    let mut s = response_priority_setup(&["Hero's Downfall", "Gray Ogre"]);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, victim);
+    set_counters(&mut s, victim, CounterKind::Shield, 1);
+    s.game_mut().state[card].replacement_effects.extend(
+        [
+            Redirect::Exile,
+            Redirect::OwnerLibrary {
+                end: None,
+                reveal: false,
+            },
+        ]
+        .map(|to| ReplacementEffect::GraveyardInstead {
+            what: GraveyardMover::This,
+            to,
+        }),
+    );
+    cast(&mut s, "Hero's Downfall");
+    resolve_top(&mut s);
+    assert!(!matches!(
+        s.game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|s| &s.decision),
+        Some(managym::flow::decision::Decision::OrderReplacement { .. })
+    ));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    assert_eq!(counters_of(&s, victim, CounterKind::Shield), 0);
+
+    // The same two replacements compete when the shield is gone.
+    cast(&mut s, "Hero's Downfall");
+    resolve_top(&mut s);
+    let labels = mode_labels(&s);
+    assert_eq!(labels.len(), 2);
+    s.step_action(
+        labels
+            .iter()
+            .position(|label| label.ends_with("Exile instead"))
+            .unwrap(),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+#[test]
 fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
     use crate::support::{
         inspect::mode_labels,

@@ -1688,6 +1688,13 @@ impl Game {
             })
     }
 
+    pub(super) fn once_each_turn_spent(&self, key: crate::state::ability::AbilityKey) -> bool {
+        self.state
+            .turn
+            .ability_triggers_this_turn
+            .contains_key(&key)
+    }
+
     /// Record that the exact source took its ability's once-each-turn option.
     pub(crate) fn spend_once_each_turn(&mut self, key: crate::state::ability::AbilityKey) {
         *self

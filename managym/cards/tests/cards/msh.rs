@@ -1800,6 +1800,46 @@ fn jennifer_walters_stops_opponent_casts_only_during_her_controllers_turn() {
     assert!(can_cast(&s, strike));
 }
 
+#[test]
+fn she_hulk_can_take_only_one_of_two_simultaneous_damage_triggers() {
+    use crate::support::play::{activate, pass_until, target_opponent};
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_unfunded_setup(&["Jennifer Walters", "Hill Giant", "Pyroclasm"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let jennifer = s.force_permanent_on_battlefield(0, "Jennifer Walters");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.set_player_mana_pool(0, "3GWW");
+    activate(&mut s, jennifer, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "The Sensational She-Hulk"),
+        [jennifer]
+    );
+
+    let pyroclasm = force_new_card_in_hand(&mut s, 0, "Pyroclasm");
+    s.set_player_mana_pool(0, "1R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, pyroclasm);
+    resolve_top(&mut s);
+    for _ in 0..4 {
+        match s.action_space().kind {
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            ActionSpaceKind::ChooseTarget => target_opponent(&mut s),
+            _ => break,
+        }
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.assert_life(1, 18);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+    s.assert_life(1, 18);
+}
+
 /// King T'Challa draws a card for his controller when a player draws their
 /// second card of a turn, not their first.
 #[test]
