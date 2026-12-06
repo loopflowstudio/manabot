@@ -3238,6 +3238,9 @@
           "counters": {
             "kind": "attribute"
           },
+          "counters_put_this_turn": {
+            "kind": "attribute"
+          },
           "creature_types": {
             "kind": "attribute"
           },

@@ -123,6 +123,14 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
+    // Counter-put facts were appended after every earlier writer's schema.
+    let mut layout = layout.clone();
+    let facts = layout.arrays.get_mut("facts").unwrap();
+    facts
+        .row_kinds
+        .remove(&(FactKind::CounterPutThisTurn as u8));
+    facts.row_kind_names.remove("counter_put_this_turn");
+    let layout = &layout;
     // The coin and mana balance columns were appended independently.
     let mut before_coin = layout.clone();
     truncate_columns(
