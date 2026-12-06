@@ -521,6 +521,23 @@ describe('the spell being cast', () => {
     expect(view.you.hand.map(item => item.card.id)).not.toContain(source.display_id);
   });
 
+  it('marks the spell already on the stack instead of drawing it twice', () => {
+    const frame = structuredClone(navigation.PAY_OR_NOT.frame);
+    const source = frame.projection.decision_context!.source!;
+    const agent = frame.projection.agent;
+    const card = agent.hand.find(candidate => candidate.id === source.display_id)!;
+    agent.hand = agent.hand.filter(candidate => candidate !== card);
+    agent.stack = [...agent.stack, { ...card, zone: 'stack' }];
+    const below = frame.projection.stack_objects ?? [];
+    frame.projection.stack_objects = [
+      { id: 9000, kind: 'spell', controller: frame.projection.decision_context!.actor, label: source.label, object_id: card.id },
+      ...below,
+    ];
+    const view = boardView(frame, PLAYERS);
+    expect(view.stack.length).toBe(below.length + 1);
+    expect(view.stack[0]).toMatchObject({ announcing: 'spell', card: { id: card.id }, entry: { id: 9000 } });
+  });
+
   it('draws a spell announced from outside the hand with its card', () => {
     const frame = structuredClone(navigation.PAY_OR_NOT.frame);
     const source = frame.projection.decision_context!.source!;

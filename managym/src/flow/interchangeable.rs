@@ -622,6 +622,7 @@ impl<'a> ReferenceCensus<'a> {
             hybrid: _,
             free: _,
             resolving: _,
+            origin: _,
         } = cast;
         if let Some(route) = route {
             self.walk_play_route(*route);
@@ -1189,6 +1190,7 @@ impl<'a> ReferenceCensus<'a> {
             operation,
             owed,
             receipt,
+            stage: _,
         } = payment;
         match operation {
             Operation::Spell(spell) => self.walk_announced_spell(spell),
@@ -1421,7 +1423,12 @@ impl<'a> ReferenceCensus<'a> {
             | FrameCompletion::EndTurn => {}
             FrameCompletion::TurnFaceUp(object) => self.mark_object(*object),
             FrameCompletion::StateBased { next } => self.walk_frame_completion(next),
-            FrameCompletion::DiscardPayment(payment) => self.walk_payment(payment),
+            FrameCompletion::CostStep { payment, delve } => {
+                self.walk_payment(payment);
+                if let Some(object) = delve {
+                    self.mark_object(*object);
+                }
+            }
             FrameCompletion::DiscardDuringResolution(caller) => self.walk_suspended(caller, false),
             FrameCompletion::Paid { player: _, payment } => self.walk_payment(payment),
             FrameCompletion::Activated {
@@ -3002,13 +3009,9 @@ impl Game {
         if permanents.len() < 2 {
             return permanents.iter().map(|&id| vec![id]).collect();
         }
-        let buckets: Vec<Option<(PermanentBucket, ObjectId)>> = permanents
-            .iter()
-            .map(|&id| self.permanent_bucket(id))
-            .collect();
-        let Some(rep_of) = self.find_interchangeable_reps(buckets.len(), |i| {
-            buckets[i].map(|(bucket, obj)| (bucket, true, obj))
-        }) else {
+        let Some(rep_of) =
+            self.interchangeable_permanent_reps(permanents.iter().copied().map(Some))
+        else {
             return permanents.iter().map(|&id| vec![id]).collect();
         };
         let mut classes: Vec<Vec<PermanentId>> = Vec::with_capacity(permanents.len());
@@ -3022,6 +3025,20 @@ impl Game {
             }
         }
         classes
+    }
+
+    /// Earlier representative of each interchangeable permanent, in input order.
+    /// An omitted permanent keeps its own slot and never represents another.
+    pub(super) fn interchangeable_permanent_reps(
+        &self,
+        permanents: impl Iterator<Item = Option<PermanentId>>,
+    ) -> Option<Vec<Option<usize>>> {
+        let buckets: Vec<_> = permanents
+            .map(|permanent| permanent.and_then(|id| self.permanent_bucket(id)))
+            .collect();
+        self.find_interchangeable_reps(buckets.len(), |i| {
+            buckets[i].map(|(bucket, obj)| (bucket, true, obj))
+        })
     }
 
     /// Keep the first representative of each equivalence class of

@@ -215,7 +215,8 @@ fn archons_glory_bargain_uses_delve_from_teval() {
             assert!(s.choose_target(Target::Permanent(teval)));
             assert_eq!(offered_cards(&s), [moon]);
             select_card(&mut s, moon);
-            assert_eq!(offered_cards(&s), [giant]);
+            // The bargained Moon could be delved as well (CR 601.2h).
+            assert_eq!(offered_cards(&s), [giant, moon]);
             select_card(&mut s, giant);
 
             let spent = &top_spell(&s).spent;
