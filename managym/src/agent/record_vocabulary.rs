@@ -992,10 +992,6 @@ mod tests {
         ]);
         setup.mana_floats = [ManaFloats::All; 2];
         let mut game = Game::new(setup, 609, true);
-        let hybrid = (
-            TokenKind::Structure as u16,
-            name_value("HybridAnnouncement"),
-        );
         let mut saw_hybrid_payment = false;
         for _ in 0..2_000 {
             if game.is_game_over() {
@@ -1006,7 +1002,7 @@ mod tests {
             saw_hybrid_payment |= obs
                 .continuation
                 .iter()
-                .any(|frame| frame.effect_execution.contains(&hybrid));
+                .any(|frame| frame.mana_remaining.is_some() && !frame.hybrid.is_empty());
             let actions = &game.action_space().unwrap().actions;
             let slot = if let Some(land) = actions
                 .iter()
@@ -1017,8 +1013,7 @@ mod tests {
                 .iter()
                 .position(|action| matches!(action, Action::CastSpell { .. }))
             {
-                // Float extra mana while the spell is legal so generic mana
-                // can be spent from either color after the hybrid choice.
+                // Float surplus mana so there is a choice at payment time.
                 if game.pooled_mana(game.agent_player()).total() < 6 {
                     actions
                         .iter()
@@ -1038,7 +1033,7 @@ mod tests {
         assert!(game.is_game_over(), "the seeded game must finish");
         assert!(
             saw_hybrid_payment,
-            "v11 must encode a paid hybrid announcement"
+            "v11 must encode the hybrid pip in a payment frame"
         );
     }
 

@@ -951,19 +951,34 @@ impl ManaCost {
             .map_or(&[], Vec::as_slice)
     }
 
-    /// The two concrete obligations for a symbol in announcement order.
-    pub fn hybrid_options(&self, index: usize) -> Option<[(Color, u8); 2]> {
-        if let Some(&[first, second]) = self.hybrid.get(index) {
-            return Some([(first, 1), (second, 1)]);
-        }
+    /// The obligations for a symbol that must be fixed before pricing.
+    /// Two-color symbols only need this when a colored reduction applies.
+    pub fn hybrid_options(&self, index: usize, announce_pairs: bool) -> Option<[(Color, u8); 2]> {
+        let index = if announce_pairs {
+            if let Some(&[first, second]) = self.hybrid.get(index) {
+                return Some([(first, 1), (second, 1)]);
+            }
+            index - self.hybrid.len()
+        } else {
+            index
+        };
         self.monocolored_hybrid()
-            .get(index - self.hybrid.len())
+            .get(index)
             .map(|&color| [(color, 1), (Color::Generic, 2)])
     }
 
     /// Replace the announced hybrid symbols with their chosen obligations.
-    pub fn with_announced_hybrid(mut self, count: usize, mana: [u8; 7]) -> Self {
-        let paired = count.min(self.hybrid.len());
+    pub fn with_announced_hybrid(
+        mut self,
+        count: usize,
+        mana: [u8; 7],
+        announce_pairs: bool,
+    ) -> Self {
+        let paired = if announce_pairs {
+            count.min(self.hybrid.len())
+        } else {
+            0
+        };
         self.hybrid.drain(..paired);
         let consumed = count - paired;
         if consumed > 0 {
@@ -1016,6 +1031,19 @@ impl ManaCost {
         let mut out = self.clone();
         debug_assert!(out.cost[color as usize] > 0, "the pip is owed");
         out.cost[color as usize] = out.cost[color as usize].saturating_sub(1);
+        out.update_mana_value();
+        out
+    }
+
+    /// This cost with one copy of the specified hybrid symbol paid.
+    pub fn less_hybrid_pip(&self, pair: [Color; 2]) -> ManaCost {
+        let mut out = self.clone();
+        let index = out
+            .hybrid
+            .iter()
+            .position(|&pip| pip == pair)
+            .expect("hybrid pip is owed");
+        out.hybrid.remove(index);
         out.update_mana_value();
         out
     }
