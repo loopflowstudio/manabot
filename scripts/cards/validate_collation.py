@@ -14,8 +14,8 @@ tests/fixtures/collation/17lands_p1p1_sample.json. The data is CC BY 4.0.
 """
 
 import argparse
-import csv
 from collections import Counter
+import csv
 from datetime import datetime, timezone
 import gzip
 import json
