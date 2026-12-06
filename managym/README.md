@@ -768,6 +768,10 @@ use half the cap.
   it at the source, a friendly creature, or the opponent.
   A follow-up can aim Lightning Bolt at the opponent to trigger life loss or
   noncombat damage, or to satisfy a life-loss condition before the end step.
+  It can sacrifice Food to trigger life gain on the wanted face or meet a
+  life-gain threshold before the end step. To reach a back-face ability, it
+  can also satisfy a transform trigger or stage the tokens a transform
+  activation needs.
   For triggers that watch a spell being cast or another permanent entering,
   follow-ups can cast a matching card after the source is in play. For
   example, they can cast a Shrine, a legendary Elf, or a creature with

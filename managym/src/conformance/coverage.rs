@@ -156,7 +156,9 @@ const GATE_LAND: &str = "Azorius Guildgate";
 const PLANESWALKER: &str = "Vivien Reid";
 const STAGED_LOYALTY: i32 = 12;
 const SACRIFICE_OUTLET: &str = "Vampiric Rites";
-const SUPPORT_TOKENS: [&str; 4] = ["token.food", "token.clue", "token.blood", "token.treasure"];
+const FOOD_TOKEN: &str = "token.food";
+const BLOOD_TOKEN: &str = "token.blood";
+const SUPPORT_TOKENS: [&str; 4] = [FOOD_TOKEN, "token.clue", BLOOD_TOKEN, "token.treasure"];
 const SACRIFICE_CREATURE: &str = "token.bear_2_2_g";
 
 fn seat(
@@ -322,6 +324,7 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
     if let Some((ZoneType::Battlefield, wanted)) = followup {
         let mut fodder = false;
         let mut creature_deaths = 0;
+        let mut tokens = BTreeMap::new();
         let mut life = 20;
         let mut counters = BTreeMap::new();
         let mut first_lore = None;
@@ -349,6 +352,15 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
             }
             Need::Fodder => fodder = true,
             Need::CreatureDeaths(count) => creature_deaths = creature_deaths.max(count),
+            Need::GainLife { .. } => {
+                tokens.entry(FOOD_TOKEN).or_insert(1);
+            }
+            Need::SacrificeTokens { token, count } => {
+                tokens
+                    .entry(token)
+                    .and_modify(|n: &mut usize| *n = (*n).max(count))
+                    .or_insert(count);
+            }
             Need::TappedBlockers => tapped_blockers = true,
             _ => {}
         };
@@ -393,10 +405,17 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         if fodder || creature_deaths > 0 {
             battlefield.extend(support(&[SACRIFICE_OUTLET]));
         }
+        if fodder {
+            for token in SUPPORT_TOKENS {
+                tokens.entry(token).or_insert(1);
+            }
+        }
         edits.extend(
             SUPPORT_TOKENS
                 .into_iter()
-                .filter(|_| fodder)
+                .flat_map(|token| {
+                    std::iter::repeat_n(token, tokens.get(token).copied().unwrap_or(0))
+                })
                 .chain((0..creature_deaths).map(|_| SACRIFICE_CREATURE))
                 .map(|key| GameStateEdit::CreateToken {
                     key: key.into(),
@@ -560,7 +579,6 @@ fn fodder_event(condition: &TriggerCondition) -> bool {
         TriggerCondition::Dies { .. }
             | TriggerCondition::LeavesTheBattlefield { .. }
             | TriggerCondition::Sacrificed { .. }
-            | TriggerCondition::GainsLife { .. }
             | TriggerCondition::Discards { .. }
             | TriggerCondition::LosesLife { who: Actor::You }
             | TriggerCondition::PutIntoGraveyard { .. }
@@ -841,17 +859,77 @@ impl BurnTiming {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LifeGainTiming {
+    WithSource,
+    BeforeEndStep(u32),
+}
+
+impl LifeGainTiming {
+    fn for_history(event: &TriggerCondition, condition: &Condition) -> Option<Self> {
+        if !matches!(
+            event,
+            TriggerCondition::BeginningOf {
+                step: TurnStep::End,
+                whose: Actor::You | Actor::AnyPlayer,
+            }
+        ) {
+            return None;
+        }
+        match condition {
+            Condition::Compare {
+                left,
+                op: CompareOp::Ge,
+                right,
+            } if matches!(
+                **left,
+                EffectValue::TurnHistory {
+                    who: PlayerSelector::You,
+                    count: TurnCount::LifeGained,
+                    turn: HistoryTurn::ThisTurn,
+                    aggregate: Aggregate::Sum,
+                }
+            ) =>
+            {
+                // One Food gains three life.
+                match **right {
+                    EffectValue::Fixed(minimum @ 1..=3) => {
+                        Some(Self::BeforeEndStep(minimum as u32))
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn ready(self, game: &Game) -> bool {
+        match self {
+            Self::WithSource => true,
+            Self::BeforeEndStep(minimum) => {
+                game.state.turn.history[0].life_gained < minimum
+                    && game.state.turn.active_player == PlayerId(0)
+                    && game.state.turn.current_step_kind() < StepKind::End
+            }
+        }
+    }
+}
+
 #[derive(PartialEq, Eq)]
 enum Need {
     StartInHand,
     StartInGraveyard,
     CastInset,
-    PrepareWith(CoverageKey),
+    ReachWith(CoverageKey),
     NonChangelingTarget,
     Cast(CastProp),
     TargetedCast(CastAim),
     CharacteristicCast(&'static str),
     BurnOpponent(BurnTiming),
+    GainLife {
+        face: CardDefId,
+        timing: LifeGainTiming,
+    },
     LibraryEvent {
         who: Actor,
         event: LibraryEvent,
@@ -880,6 +958,10 @@ enum Need {
     SacrificeSource,
     Fodder,
     CreatureDeaths(u32),
+    SacrificeTokens {
+        token: &'static str,
+        count: usize,
+    },
     TappedBlockers,
     PermanentEntry {
         predicate: Box<CardPredicate>,
@@ -1091,9 +1173,48 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             .back_face_row(front)
             .is_some_and(|(back, _)| face == back)
     {
-        let front = pack.definition(front).unwrap();
-        if let Some(chapter) = transforming_chapter(front) {
+        let card = pack.definition(front).unwrap();
+        if let Some(chapter) = transforming_chapter(card) {
             needs.push(Need::BeforeChapter(chapter));
+        }
+        let trigger = card
+            .abilities
+            .iter()
+            .enumerate()
+            .filter_map(|(index, ability)| {
+                ability
+                    .trigger_rule()
+                    .program
+                    .all_effects()
+                    .any(|effect| *effect == Effect::TransformSource)
+                    .then_some((AbilityKind::Triggered, index))
+            });
+        let activation =
+            card.activated_abilities
+                .iter()
+                .enumerate()
+                .filter_map(|(index, ability)| {
+                    ability
+                        .effects
+                        .contains(&Effect::TransformSource)
+                        .then_some((AbilityKind::Activated, index))
+                });
+        for (kind, index) in trigger.chain(activation) {
+            let route = CoverageKey(front, kind, index);
+            let setup = self::needs(front, route);
+            if setup.iter().any(|need| {
+                matches!(
+                    need,
+                    Need::GainLife {
+                        timing: LifeGainTiming::BeforeEndStep(_),
+                        ..
+                    } | Need::SacrificeTokens { .. }
+                )
+            }) {
+                needs.push(Need::ReachWith(route));
+                needs.extend(setup);
+                break;
+            }
         }
     }
     let planeswalker = CardPredicate::card_type(CardType::Planeswalker);
@@ -1135,7 +1256,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                         ))
                 {
                     let preparation = CoverageKey(face, kind, index);
-                    needs.push(Need::PrepareWith(preparation));
+                    needs.push(Need::ReachWith(preparation));
                     needs.extend(self::needs(front, preparation));
                 }
             }
@@ -1210,13 +1331,29 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             });
         }
         for cost in &ability.costs {
-            if let PaymentCost::RemoveCounters {
-                from: ObjectSelector::This,
-                kind: Some(kind),
-                count,
-            } = cost
-            {
-                needs.push(Need::CounterAtLeast(*kind, i32::from(*count)));
+            match cost {
+                PaymentCost::RemoveCounters {
+                    from: ObjectSelector::This,
+                    kind: Some(kind),
+                    count,
+                } => needs.push(Need::CounterAtLeast(*kind, i32::from(*count))),
+                PaymentCost::Sacrifice(cost) if cost.predicate.token => {
+                    for (subtype, token) in [("Food", FOOD_TOKEN), ("Blood", BLOOD_TOKEN)] {
+                        if cost.predicate
+                            == (CardPredicate {
+                                subtype: Some(subtype.into()),
+                                token: true,
+                                ..Default::default()
+                            })
+                        {
+                            needs.push(Need::SacrificeTokens {
+                                token,
+                                count: cost.count,
+                            });
+                        }
+                    }
+                }
+                _ => {}
             }
         }
     }
@@ -1395,6 +1532,15 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 TriggerCondition::LosesLife { who } if !who.is_you() => {
                     needs.push(Need::BurnOpponent(BurnTiming::WithSource));
                 }
+                TriggerCondition::GainsLife {
+                    who,
+                    nth: None | Some(1),
+                } if !who.is_opponent() => {
+                    needs.push(Need::GainLife {
+                        face,
+                        timing: LifeGainTiming::WithSource,
+                    });
+                }
                 TriggerCondition::DealsDamage {
                     kind: DamageKind::Noncombat,
                     source:
@@ -1551,6 +1697,9 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                     }));
                     if let Some(timing) = BurnTiming::for_history(trigger_event, condition) {
                         needs.push(Need::BurnOpponent(timing));
+                    }
+                    if let Some(timing) = LifeGainTiming::for_history(trigger_event, condition) {
+                        needs.push(Need::GainLife { face, timing });
                     }
                 }
                 if face != front {
@@ -1727,7 +1876,7 @@ fn choose(
     let active_needs = || keyed_needs().map(|(_, need)| need);
     let needs = |need| active_needs().any(|active| *active == need);
     let wants = |key| wanted.contains_key(&key) && unresolved(&key);
-    let prepares = |key| followup.is_some() && needs(Need::PrepareWith(key));
+    let reaches_with = |key| followup.is_some() && needs(Need::ReachWith(key));
     let is_card = |object: ObjectId| {
         let row = &game.state[object];
         row.owner == PlayerId(0)
@@ -1742,7 +1891,7 @@ fn choose(
         && game.state.stack_objects.iter().any(|stack| {
             coverage
                 .stacked_key(stack)
-                .is_some_and(|key| wants(key) || prepares(key))
+                .is_some_and(|key| wants(key) || reaches_with(key))
         });
     let combat_decision = matches!(
         space.kind,
@@ -1810,6 +1959,14 @@ fn choose(
     let source_for = |key: &CoverageKey| {
         on_board.filter(|&(_, object)| game.state[object].definition_id == key.0)
     };
+    let wants_food = followup.is_some()
+        && player
+        && priority
+        && active_needs().any(|need| {
+            matches!(*need, Need::GainLife { face, timing }
+                if on_board.is_some_and(|(_, object)| game.state[object].definition_id == face)
+                    && timing.ready(game))
+        });
     let aiming_cast = if choose_target && player && followup.is_some() {
         match &game.pending_choice {
             Some(PendingChoice::ChooseTargets { targeting, .. })
@@ -1996,8 +2153,10 @@ fn choose(
         && pack
             .back_face_row(card)
             .is_some_and(|(back, _)| active().any(|key| key.0 == back));
-    let wants_fodder =
-        followup == Some(ZoneType::Battlefield) && priority && player && needs(Need::Fodder);
+    let wants_fodder = followup == Some(ZoneType::Battlefield)
+        && priority
+        && player
+        && keyed_needs().any(|(key, need)| *need == Need::Fodder && source_for(key).is_some());
     let wants_creature_deaths = followup == Some(ZoneType::Battlefield) && player && {
         let deaths = game.state.turn.history[0].creatures_died;
         active_needs().any(|need| matches!(need, Need::CreatureDeaths(count) if deaths < *count))
@@ -2188,6 +2347,14 @@ fn choose(
                 if can_sacrifice_host && sacrifice_outlet(permanent) {
                     return 7;
                 }
+                if wants_food
+                    && game.permanent_object(permanent).is_some_and(|object| {
+                        pack.definition(game.state[object].definition_id)
+                            .is_some_and(|row| row.key == FOOD_TOKEN)
+                    })
+                {
+                    return 7;
+                }
                 if game
                     .permanent_object(permanent)
                     .is_some_and(|object| wants_exiler(&game.state[object].name))
@@ -2227,7 +2394,7 @@ fn choose(
         }
         if player
             && matches!(action, Action::ActivateAbility { .. })
-            && game.coverage_offer_matches(action, prepares)
+            && game.coverage_offer_matches(action, reaches_with)
         {
             return 7;
         }
@@ -3145,6 +3312,12 @@ mod tests {
             ("Edgar's Awakening", false, Triggered, 0, Hand),
             ("Stormchaser Drake", false, Triggered, 0, Battlefield),
             ("Courier Bat", false, Triggered, 0, Hand),
+            ("Unflinching Hortimancer", false, Triggered, 0, Battlefield),
+            ("Panicked Bystander", false, Triggered, 1, Battlefield),
+            ("Panicked Bystander", true, Activated, 0, Battlefield),
+            ("Panicked Bystander", true, Triggered, 0, Battlefield),
+            ("Restless Bloodseeker", false, Activated, 0, Battlefield),
+            ("Restless Bloodseeker", true, Triggered, 0, Battlefield),
             ("Freya Crescent", false, Activated, 0, Battlefield),
             ("Capital City", false, Activated, 0, Battlefield),
             ("Gideon's Memorial", false, Activated, 0, Battlefield),
