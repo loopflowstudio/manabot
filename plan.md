@@ -116,31 +116,10 @@
 
 ## Implementation Slices (Riskiest Primitive First)
 
-### Slice 1 — Exile-self mana ability & delayed-trigger mana suffix (`Ether`)
-- **Engine files:** `managym/state/src/card.rs`, `managym/src/flow/decision.rs`, `managym/src/flow/mana.rs`, `managym/src/flow/mana/coupled.rs`, `managym/src/flow/mana/matcher.rs`, `managym/src/flow/mana/tests.rs`, `managym/src/flow/mana/matcher/tests.rs`.
-- **Card & test files:** `managym/cards/src/fin.rs`, `managym/cards/tests/cards/fin.rs` (1 card: `Ether`).
-- **Focused checks:**
-  - `(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-engine --lib mana -p managym-cards --test fin -E 'test(ether)')`
-
-### Slice 2 — Entry-time dynamic `Modification::EntersWithCounters` (`Torgal, A Fine Hound`)
-- **Engine files:** `managym/state/src/effect.rs`, `managym/src/flow/proposed_event.rs`, `managym/src/flow/resolution.rs`, `managym/src/agent/observation.rs`, `managym/src/agent/ability_description.rs`, `managym/src/agent/record_vocabulary.rs`.
-- **Card & test files:** `managym/cards/src/fin.rs` (`Summon: Fenrir` update + `Torgal, A Fine Hound`), `managym/cards/tests/cards/fin.rs` (1 card).
-- **Focused checks:**
-  - `(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-engine --lib proposed_event -p managym-cards --test fin -E 'test(torgal) | test(fenrir)' --test observability)`
-
-### Slice 3 — `StaticScope::AttachedToThis` for trigger doubling (`Cloud, Midgar Mercenary`)
-- **Engine files:** `managym/state/src/card.rs`, `managym/src/flow/statics.rs`, `managym/src/flow/triggers.rs`, `managym/src/flow/mana/profile.rs`, `managym/src/agent/ability_description.rs`, `managym/src/agent/record_vocabulary.rs`.
-- **Card & test files:** `managym/cards/src/fin.rs`, `managym/cards/tests/cards/fin.rs` (1 card: `Cloud, Midgar Mercenary`).
-- **Focused checks:**
-  - `(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-engine --lib record_vocabulary -p managym-cards --test fin -E 'test(cloud_midgar_mercenary)' --test observability)`
-
-### Slice 4 — Multi-source `Effect::DealDamage` unification & damage-query spells (5 FIN cards + 6 migrated cards)
-- **Engine files:** `managym/state/src/ability.rs`, `managym/src/flow/resolution.rs`, `managym/src/agent/ability_description.rs`, `managym/src/agent/heuristic/knowledge.rs`, `managym/src/flow/resolution_tests.rs`.
-- **Deleted symbol:** `Effect::TargetCreaturesDealPowerDamageToLastTarget`.
-- **Migrated cards:** `managym/cards/src/{tla,fdn,vow,dmu,hob}.rs` + `managym/cards/tests/cards/{observability,definitions,vow}.rs`.
-- **New FIN cards (5):** `Bartz and Boko`, `Self-Destruct`, `Nibelheim Aflame`, `Judgment Bolt` (5 to target creature via `Effect::deal_damage` + Equipment-count to `PlayerSelector::TargetController` via `Effect::DealDamageToPlayer`, matching `vow::rending_flame`; retains LKI controller provenance if the creature leaves during a damage replacement and fizzles completely if target is illegal before resolution), `Slash of Light` (creatures + Equipment; animated Equipment creature counts twice).
-- **Focused checks:**
-  - `(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test fin --test tla --test fdn --test vow --test d_g --test hob --test catalog --test observability -E 'test(bartz_and_boko) | test(self_destruct) | test(nibelheim_aflame) | test(judgment_bolt) | test(slash_of_light) | test(allies_at_last) | test(rocky_rebuke) | test(felling_blow) | test(quarrel) | test(bite_down) | test(wolf_strike) | test(every_effect_variant)')`
+- **Slice 1 (done: `655eb775b`, `34abd9401`):** Exile-self mana ability (`source_departure: Option<How>`), `CreateDelayedTrigger` mana suffix, and `Ether` with 4 passing ruling witness tests (finding: priority float tests require `ManaFloats::Usable` or `All`, and keeping original copy targets uses `Action::Decline`).
+- **Slice 2 (done: `dd39c7db5`):** Entry-time `Modification::EntersWithCounters { kind, count: Box<EffectValue> }`, `ReplacementCandidate.effect_controller`, `Summon: Fenrir` update, and `Torgal, A Fine Hound` with passing entry-time Dog/Wolf, first-Human, `record_vocabulary`, and `observability` tests.
+- **Slice 3 (done: `85dcba270`):** `StaticScope::AttachedToThis(Box<CardPredicate>)` wired through `statics.rs`, `layers.rs`, and `record_vocabulary.rs`, plus `Cloud, Midgar Mercenary` with 4 passing tests (ETB tutor/decline, equipped/unequipped/opponent-Equipment doubling, LKI dies doubling with non-doubled Aura, linked-exile aggregation).
+- **Slice 4 (done: `d389276e7`):** Multi-source `Effect::DealDamage` unification with `GameValueEnv.affected_object`, deletion of `Effect::TargetCreaturesDealPowerDamageToLastTarget` (retired in `token_renames.rs`), migration of all 6 callers (`dmu`, `fdn`, `hob`, `tla`, `vow`) and `heuristic/knowledge.rs` bite scoring, `definitions.rs` `Needs::SOURCE` for `TriggersAdditionalTime` and `Needs::AFFECTED` for `DealDamage.amount`, and 5 new FIN cards (`Bartz and Boko`, `Self-Destruct`, `Nibelheim Aflame`, `Judgment Bolt`, `Slash of Light`) with all migrated, `definitions`, `observability`, `token_renames`, and `resolution_tests` passing. Note for next pass: `cargo-nextest` is not installed on this host — use `CARGO_BUILD_JOBS=2 cargo test ... -- --test-threads=2`; all remaining Slices 5–7 are pure card authoring + tests (no `managym-state` changes, so rebuilds will be fast ~5–10s).
 
 ### Slice 5 — Paid-mana & cast/action history triggers (11 FIN cards)
 - **Cards (11):** `The Prima Vista`, `Sahagin`, `Ultros, Obnoxious Octopus`, `Blazing Bomb`, `Prompto Argentum`, `Shantotto, Tactician Magician`, `Tellah, Great Sage`, `Shambling Cie'th`, `Black Waltz No. 3`, `Queen Brahne`, `Matoya, Archon Elder`.
