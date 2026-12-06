@@ -9292,7 +9292,10 @@ fn phantom_train_sacrifices_for_a_counter_and_animates() {
     let _ = ogre;
     let c = s.game().characteristics(train);
     assert_eq!(c.pt(), (5, 5));
-    assert!(c.types.types.contains(&managym::state::card::CardType::Creature));
+    assert!(c
+        .types
+        .types
+        .contains(&managym::state::card::CardType::Creature));
     assert_eq!(counters_of(&s, train, CounterKind::PlusOnePlusOne), 1);
 }
 
@@ -9472,7 +9475,9 @@ fn the_wandering_minstrel_ballad_creates_all_colors_elemental_with_five_towns() 
         s.force_permanent_on_battlefield(0, "Starting Town");
     }
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    assert!(s.battlefield_permanents_named(0, "Elemental Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Elemental Token")
+        .is_empty());
 
     let mut s = five_color_setup(&["The Wandering Minstrel", "Starting Town", "Capital City"]);
     s.force_permanent_on_battlefield(0, "The Wandering Minstrel");
@@ -9486,7 +9491,13 @@ fn the_wandering_minstrel_ballad_creates_all_colors_elemental_with_five_towns() 
         "Elemental",
         1,
         (2, 2),
-        &[Color::White, Color::Blue, Color::Black, Color::Red, Color::Green],
+        &[
+            Color::White,
+            Color::Blue,
+            Color::Black,
+            Color::Red,
+            Color::Green,
+        ],
         &[],
     );
 }

@@ -1863,12 +1863,14 @@ impl Game {
                         }
                         if link.linked {
                             let ability_set = self.linked_to_printed(link.source).set;
-                            self.state.exile_links.push(crate::flow::trigger::ExileLink {
-                                source: link.source,
-                                ability_set,
-                                exiled_object: object,
-                                returns: false,
-                            });
+                            self.state
+                                .exile_links
+                                .push(crate::flow::trigger::ExileLink {
+                                    source: link.source,
+                                    ability_set,
+                                    exiled_object: object,
+                                    returns: false,
+                                });
                         }
                         if link.gain_life > 0 {
                             life_gains.push((link.controller, link.gain_life));
@@ -2843,10 +2845,11 @@ impl Game {
             } if *count > 0 => self
                 .matching_replacements(Some(*controller), |source, _, effect| match effect {
                     ReplacementEffect::MultiplyTokens { .. } => true,
-                    ReplacementEffect::AddTokens { predicate, .. } => self
-                        .with_predicate_source(Asker::Source(source), predicate, |source| {
+                    ReplacementEffect::AddTokens { predicate, .. } => {
+                        self.with_predicate_source(Asker::Source(source), predicate, |source| {
                             definition.matches(predicate, source)
-                        }),
+                        })
+                    }
                     ReplacementEffect::ReplaceTokenCreation { predicate, .. } => self
                         .with_predicate_source(Asker::Source(source), predicate, |source| {
                             definition.matches(predicate, source)
@@ -3495,7 +3498,9 @@ impl Game {
                     ..
                 },
             ) => {
-                *delta = delta.saturating_mul(*multiplier).saturating_add(*additional);
+                *delta = delta
+                    .saturating_mul(*multiplier)
+                    .saturating_add(*additional);
             }
             (
                 ProposedEvent::ZoneMove {
@@ -4328,6 +4333,8 @@ mod tests {
                 controlled_by: Actor::You,
                 predicate: CardPredicate::creature(),
                 then: Vec::new(),
+                linked: false,
+                gain_life: 0,
             };
             2
         ];
@@ -4700,6 +4707,8 @@ mod tests {
             controlled_by: Actor::Opponent,
             predicate: CardPredicate::creature(),
             then: Vec::new(),
+            linked: false,
+            gain_life: 0,
         }];
         let arrivals = |game: &Game| [ogre, mountain].map(game.sacrifice_feeds_graveyard(payer));
         assert_eq!(arrivals(&game), [false, true]);
@@ -4780,6 +4789,8 @@ mod tests {
             controlled_by: Actor::Opponent,
             predicate: CardPredicate::creature(),
             then: Vec::new(),
+            linked: false,
+            gain_life: 0,
         }];
         let mut batch = game.event_batch(
             EventBinding::Deaths,
