@@ -4774,6 +4774,119 @@ fn circle_of_confinement_ignores_other_names_and_non_vampires() {
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 2);
 }
 
+#[test]
+fn circle_of_confinement_returns_a_fresh_object_without_counters_or_attachments() {
+    let mut s = five_color_setup(&[
+        "Circle of Confinement",
+        "Gray Ogre",
+        "Pacifism",
+        "Bramble Armor",
+        "Disenchant",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let old = card_of(&s, ogre);
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    let aura = cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        permanent(&s, permanent_of(&s, aura).unwrap()).attached_to,
+        Some(AttachmentTarget::Permanent(old))
+    );
+    let equipment = s.force_permanent_on_battlefield(1, "Bramble Armor");
+    let armor = card_of(&s, equipment);
+    s.game_mut().state.permanents[equipment]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(old));
+
+    let circle = play::enter_until_target(&mut s, "Circle of Confinement");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, old), Some(ZoneType::Exile));
+    let exiled = now(&s, old);
+    assert_ne!(old, exiled);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, equipment).attached_to, None);
+
+    let circle = permanent_of(&s, circle).unwrap();
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(circle)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    let returned = now(&s, old);
+    assert_ne!(returned, old);
+    assert_ne!(returned, exiled);
+    let returned = only(&s, 1, "Gray Ogre");
+    assert_eq!(counters(&s, returned), 0);
+    assert_eq!(s.game().characteristics(returned).pt(), (2, 2));
+    assert_eq!(card_of(&s, equipment), armor);
+    assert_eq!(permanent(&s, equipment).attached_to, None);
+}
+
+#[test]
+fn circle_of_confinement_does_not_exile_when_destroyed_in_response() {
+    let mut s = five_color_setup(&["Circle of Confinement", "Gray Ogre", "Disenchant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let victim = card_of(&s, ogre);
+    let circle = play::enter_until_target(&mut s, "Circle of Confinement");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let circle_id = permanent_of(&s, circle).unwrap();
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(circle_id)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, circle), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert_eq!(now(&s, victim), victim, "the creature never changed zones");
+    assert_eq!(zone_of(&s, victim), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn circle_of_confinement_exiles_a_token_but_cannot_return_it() {
+    let mut s = five_color_setup(&[
+        "Circle of Confinement",
+        "Resolute Reinforcements",
+        "Disenchant",
+    ]);
+    move_from_library(&mut s, 1, "Resolute Reinforcements", ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    settle(&mut s);
+    let soldier = only(&s, 1, "Soldier Token");
+    let token = card_of(&s, soldier);
+    assert!(observed(&s, soldier).is_token);
+
+    let circle = play::enter_until_target(&mut s, "Circle of Confinement");
+    assert!(s.choose_target(Target::Permanent(soldier)));
+    resolve_top(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+    assert!(s.game().state.permanents[soldier].is_none());
+    assert!(s.drain_events().iter().any(|event| matches!(
+        event,
+        GameEvent::CardMoved {
+            departed: Some(departed),
+            from: Some(ZoneType::Battlefield),
+            to: ZoneType::Exile,
+            ..
+        } if *departed == token
+    )));
+
+    let circle_id = permanent_of(&s, circle).unwrap();
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(circle_id)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, circle), Some(ZoneType::Graveyard));
+    assert!(s
+        .battlefield_permanents_named(1, "Soldier Token")
+        .is_empty());
+}
+
 /// Each Circle answers only for the card it exiled (CR 607.2a).
 #[test]
 fn two_circles_each_watch_their_own_exiled_vampire() {
@@ -8179,6 +8292,33 @@ fn cradle_of_safety_grants_hexproof_until_end_of_turn() {
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
 }
 
+#[test]
+fn cradle_of_safety_grants_hexproof_to_its_last_attachment_after_leaving() {
+    let mut s = five_color_setup(&["Cradle of Safety", "Gray Ogre", "Disenchant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let aura = cast(&mut s, "Cradle of Safety");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let cradle = permanent_of(&s, aura).unwrap();
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    assert!(!keywords(&s, ogre).has(Keyword::Hexproof));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(cradle)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    assert!(!keywords(&s, ogre).has(Keyword::Hexproof));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!keywords(&s, ogre).has(Keyword::Hexproof));
+}
+
 /// Fear of Death mills two as it enters, and its creature's power falls by
 /// the number of cards in the Aura controller's graveyard as that changes.
 #[test]
@@ -8649,6 +8789,39 @@ fn cruel_witness_surveils_on_noncreature_spells() {
     assert_eq!(surveils(&mut s), 1);
 }
 
+#[test]
+fn sheltering_boughs_does_not_enter_or_draw_if_its_target_dies_in_response() {
+    for target_dies in [false, true] {
+        let mut s = five_color_setup(&["Sheltering Boughs", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let top = pin_top(&mut s, &["Forest"])[0];
+        let aura = cast(&mut s, "Sheltering Boughs");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        s.drain_events();
+        if target_dies {
+            bolt(&mut s, ogre);
+            assert!(s.game().state.permanents[ogre].is_none());
+            assert_eq!(zone_of(&s, aura), Some(ZoneType::Stack));
+        }
+        settle(&mut s);
+        if target_dies {
+            assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+            assert_eq!(library_top(&s, 0), top);
+            assert!(!s.drain_events().iter().any(|event| matches!(
+                event,
+                GameEvent::CardMoved {
+                    to: ZoneType::Battlefield,
+                    ..
+                }
+            )));
+        } else {
+            assert_eq!(zone_of(&s, aura), Some(ZoneType::Battlefield));
+            assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
+        }
+    }
+}
+
 /// Resistance Squad draws only with another Human, checked as it enters
 /// and again on resolution (CR 603.4): a Human leaving in response stops
 /// the draw.
@@ -8690,20 +8863,37 @@ fn freezes(s: &Scenario) -> usize {
         .count()
 }
 
-/// Chill of the Grave costs {1} less with a Zombie. Its target misses only
-/// its controller's next untap step (CR 502.3), and two freezes cast in one
-/// turn end together after that one step.
 #[test]
-fn chill_of_the_grave_skips_only_controllers_next_untap_step() {
-    let mut s = five_color_unfunded_setup(&["Chill of the Grave", "Catapult Fodder", "Gray Ogre"]);
+fn chill_of_the_grave_costs_one_less_regardless_of_zombie_count() {
+    let mut s = five_color_unfunded_setup(&[
+        "Chill of the Grave",
+        "Catapult Fodder",
+        "Undead Butler",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Undead Butler");
     let card = force_new_card_in_hand(&mut s, 0, "Chill of the Grave");
     s.set_player_mana_pool(0, "1U");
-    assert!(!castable(&mut s, card), "{{2}}{{U}} without a Zombie");
+    assert!(!castable(&mut s, card), "an opponent's Zombie isn't yours");
     s.force_permanent_on_battlefield(0, "Catapult Fodder");
-    assert!(castable(&mut s, card), "{{1}}{{U}} with a Zombie");
+    assert!(castable(&mut s, card));
+    s.force_permanent_on_battlefield(0, "Undead Butler");
+    assert!(castable(&mut s, card));
+    s.set_player_mana_pool(0, "U");
+    assert!(
+        !castable(&mut s, card),
+        "two Zombies still reduce by only one"
+    );
+}
 
+/// The target misses only its controller's next untap step (CR 502.3).
+/// Two freezes cast in one turn end together after that one step.
+#[test]
+fn chill_of_the_grave_skips_only_controllers_next_untap_step() {
+    let mut s = five_color_setup(&["Chill of the Grave", "Gray Ogre"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Chill of the Grave");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    s.set_player_mana_pool(0, "20UUUU");
     cast_card(&mut s, card);
     drive(&mut s, Target::Permanent(ogre));
     assert!(inspect::tapped(&s, ogre));
@@ -10349,6 +10539,40 @@ fn cemetery_gatekeeper_and_protector_trigger_on_a_land_play_sharing_the_exiled_t
     assert_eq!(permanents(&s), before + 4, "only the Forest");
 }
 
+/// The Cemetery links compare card types, not supertypes or subtypes.
+/// Enchanting or equipping isn't necessary for an Aura or Equipment card
+/// in the graveyard to share enchantment or artifact, respectively.
+#[test]
+fn cemetery_gatekeeper_matches_card_types_not_supertypes_or_subtypes() {
+    for (buried, played) in [
+        ("Embercleave", "Honored Heirloom"),
+        ("Cemetery Protector", "Gray Ogre"),
+        ("Pacifism", "Howling Moon"),
+        ("Island", "Forest"),
+        ("Sorin the Mirthless", "Chandra, Dressed to Kill"),
+        ("Giant Growth", "Thirst for Discovery"),
+        ("Arm the Cathars", "Mulch"),
+    ] {
+        let legendary_creature = "Halana and Alena, Partners";
+        let mut s = five_color_setup(&["Cemetery Gatekeeper", buried, played, legendary_creature]);
+        let exiled = plant_in_graveyard(&mut s, 1, buried);
+        play::enter_and_settle(&mut s, "Cemetery Gatekeeper");
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile), "{buried}");
+        if buried == "Embercleave" {
+            cast_paid(&mut s, legendary_creature);
+            settle(&mut s);
+            assert_eq!(s.life(0), 20, "sharing legendary doesn't count");
+        }
+        if played == "Forest" {
+            play::play_land(&mut s, played);
+        } else {
+            cast_paid(&mut s, played);
+        }
+        settle(&mut s);
+        assert_eq!(s.life(0), 18, "{buried} and {played} share a card type");
+    }
+}
+
 /// Prowler counts each card type once: an exiled artifact creature card
 /// takes {2} from an artifact creature spell and {1} from a creature
 /// spell, and nothing from an instant.
@@ -10445,45 +10669,52 @@ fn cemetery_illuminator_tests_the_cast_face_against_the_exiled_card_type() {
 /// across kinds.
 #[test]
 fn cemetery_desecrator_dies_exiling_another_card_and_removes_x_counters() {
-    let mut s = five_color_setup(&["Cemetery Desecrator", "Juggernaut", "Serra Angel"]);
-    let juggernaut = plant_in_graveyard(&mut s, 1, "Juggernaut");
-    let desecrator = s.force_permanent_on_battlefield(0, "Cemetery Desecrator");
-    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
-    set_counters(&mut s, angel, CounterKind::PlusOnePlusOne, 3);
-    set_counters(&mut s, angel, CounterKind::Stun, 2);
-    let object = s.game().state.permanents[desecrator]
-        .as_ref()
-        .unwrap()
-        .object;
-    move_card(&mut s, object, ZoneType::Graveyard);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    while s.action_space().kind != ActionSpaceKind::Modal {
-        let pass = s
-            .action_space()
-            .actions
-            .iter()
-            .position(|action| matches!(action, Action::PassPriority { .. }));
-        s.step_action(pass.unwrap_or(0));
+    for (plus, stun, left) in [(3, 3, 1), (2, 1, 0)] {
+        let mut s = five_color_setup(&["Cemetery Desecrator", "Juggernaut", "Serra Angel"]);
+        let juggernaut = plant_in_graveyard(&mut s, 1, "Juggernaut");
+        let desecrator = s.force_permanent_on_battlefield(0, "Cemetery Desecrator");
+        let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+        set_counters(&mut s, angel, CounterKind::PlusOnePlusOne, plus);
+        set_counters(&mut s, angel, CounterKind::Stun, stun);
+        let object = card_of(&s, desecrator);
+        move_card(&mut s, object, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(zone_of(&s, juggernaut), Some(ZoneType::Graveyard));
+        resolve_top(&mut s);
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            select_card(&mut s, juggernaut);
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        assert_eq!(
+            zone_of(&s, juggernaut),
+            Some(ZoneType::Exile),
+            "already exiled before choosing a mode"
+        );
+        choose_mode(&mut s, 0);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(angel)));
+        }
+        resolve_top(&mut s);
+        assert_eq!(
+            s.action_space().player,
+            Some(PlayerId(0)),
+            "the Desecrator's controller chooses"
+        );
+        if left > 0 {
+            choose_mode(&mut s, 1);
+            assert_eq!(counters_of(&s, angel, CounterKind::Stun), stun - 1);
+            assert_eq!(counters_of(&s, angel, CounterKind::PlusOnePlusOne), plus);
+            choose_mode(&mut s, 1);
+            choose_mode(&mut s, 0);
+            choose_mode(&mut s, 0);
+        }
+        settle(&mut s);
+        assert_eq!(counters_of(&s, angel, CounterKind::PlusOnePlusOne), left);
+        assert_eq!(counters_of(&s, angel, CounterKind::Stun), left);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
     }
-    assert_eq!(
-        zone_of(&s, juggernaut),
-        Some(ZoneType::Exile),
-        "already exiled before choosing a mode"
-    );
-    choose_mode(&mut s, 0);
-    // The Angel is the only permanent, so its target needs no choice.
-    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
-        assert!(s.choose_target(Target::Permanent(angel)));
-    }
-    settle(&mut s);
-    let left = counters_of(&s, angel, CounterKind::PlusOnePlusOne)
-        + counters_of(&s, angel, CounterKind::Stun);
-    assert_eq!(left, 1, "Juggernaut's mana value 4 removes four of five");
-    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
-    assert_eq!(
-        s.game().state.zones.size(ZoneType::Graveyard, PlayerId(1)),
-        0
-    );
 }
 
 fn hauken_exiles_from_hand(
