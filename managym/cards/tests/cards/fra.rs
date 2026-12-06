@@ -7318,7 +7318,7 @@ fn draconic_visitor_checks_token_types_before_battlefield_layers() {
             name: "Artifact type witness".into(),
             types: CardTypes::new([CardType::Artifact]),
             statics: vec![StaticAbility::continuous(
-                StaticScope::All(CardPredicate::default()),
+                StaticScope::all(CardPredicate::default()),
                 None,
                 vec![Modification::AddTypes(vec![CardType::Artifact])],
             )],
@@ -7454,7 +7454,7 @@ fn karn_checks_enchantment_entry_after_continuous_animation() {
                     name: "Enchantment animation witness".into(),
                     types: CardTypes::new([CardType::Enchantment]),
                     statics: vec![StaticAbility::continuous(
-                        StaticScope::Other(
+                        StaticScope::other(
                             CardPredicate::card_type(CardType::Enchantment)
                                 .and_not(CardPredicate::subtype("Aura")),
                         ),
