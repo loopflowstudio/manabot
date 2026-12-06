@@ -1953,32 +1953,62 @@ fn part_in_friendship_counts_x_as_zero_in_the_library() {
     }
 }
 
-/// Riddles in the Dark is Curator of Destinies' private split of four.
 #[test]
 fn riddles_in_the_dark_splits_four_privately_for_the_opponent_to_choose() {
     use crate::support::{
         game::pin_top,
-        inspect::zone_of,
+        inspect::{now, offer_labels, zone_of},
         play::{cast, choose_mode, spend_colorless},
     };
-    use managym::state::zone::ZoneType;
+    use managym::{flow::event::GameEvent, state::zone::ZoneType};
 
     let mut s = five_color_setup(&["Riddles in the Dark"]);
-    let top = pin_top(&mut s, &["Island", "Swamp", "Forest", "Mountain"]);
+    let names = ["Island", "Swamp", "Forest", "Mountain"];
+    let top = pin_top(&mut s, &names);
     cast(&mut s, "Riddles in the Dark");
     spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::Modal);
-    // Island face up, the rest face down.
-    for i in 0..4 {
-        assert_eq!(s.action_space().player, Some(PlayerId(0)));
-        s.step_action(usize::from(i > 0));
-    }
-    assert_eq!(s.action_space().player, Some(PlayerId(1)));
-    choose_mode(&mut s, 1);
-    settle(&mut s);
-    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Graveyard));
-    for card in &top[1..] {
-        assert_eq!(zone_of(&s, *card), Some(ZoneType::Hand));
+    for up in [0, 1, 4] {
+        let mut s = s.clone();
+        s.drain_events();
+        for i in 0..4 {
+            assert_eq!(s.action_space().player, Some(PlayerId(0)));
+            choose_mode(&mut s, usize::from(i >= up));
+        }
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        let offers = offer_labels(&s);
+        assert_eq!(offers.len(), 2);
+        let visible = Observation::for_player(s.game(), PlayerId(1));
+        for (i, name) in names.iter().enumerate() {
+            assert_eq!(
+                visible
+                    .opponent_cards
+                    .iter()
+                    .any(|row| row.zone == ZoneType::Library && row.characteristics.name == *name),
+                i < up
+            );
+            assert_eq!(offers.iter().any(|label| label.contains(name)), i < up);
+        }
+
+        choose_mode(&mut s, usize::from(up != 4));
+        settle(&mut s);
+        let visible = Observation::for_player(s.game(), PlayerId(1));
+        let events = s.drain_events();
+        for (i, card) in top.iter().enumerate() {
+            let to = if up == 4 || i >= up {
+                ZoneType::Hand
+            } else {
+                ZoneType::Graveyard
+            };
+            assert_eq!(zone_of(&s, *card), Some(to));
+            if i >= up {
+                let definition = s.game().state[now(&s, *card)].definition_id;
+                assert!(!events.iter().any(|event| matches!(
+                    event, GameEvent::CardRevealed { definition: id, .. } if *id == definition
+                )));
+                assert!(!visible.opponent.known_hand.contains_key(&definition.0));
+            }
+        }
     }
 }
 
@@ -2034,9 +2064,9 @@ fn troop_of_ponies_puts_one_found_basic_onto_the_battlefield_tapped_and_the_othe
     use crate::support::{
         game::clear_summoning_sickness,
         inspect::{offered_cards, permanent_of, tapped, zone_of},
-        play::{activate, select_card},
+        play::{activate, choose, select_card},
     };
-    use managym::state::zone::ZoneType;
+    use managym::{agent::action::Action, state::zone::ZoneType};
 
     let mut s = five_color_setup(&["Troop of Ponies"]);
     let troop = s.force_permanent_on_battlefield(0, "Troop of Ponies");
@@ -2056,9 +2086,15 @@ fn troop_of_ponies_puts_one_found_basic_onto_the_battlefield_tapped_and_the_othe
 
     let mut one = s.clone();
     select_card(&mut one, plains);
+    assert!(
+        offered_cards(&one).contains(&island),
+        "a second basic is available"
+    );
+    choose(&mut one, |action| matches!(action, Action::Decline { .. }));
     settle(&mut one);
     let land = permanent_of(&one, plains).expect("on the battlefield");
     assert!(tapped(&one, land));
+    assert_eq!(zone_of(&one, island), Some(ZoneType::Library));
 
     select_card(&mut s, plains);
     select_card(&mut s, island);
@@ -2155,22 +2191,62 @@ fn roads_go_ever_ever_on_exiles_plains_returns_them_and_pumps_attackers() {
 fn elven_passage_fetches_a_tapped_basic_and_untaps_it_when_an_elf_is_beheld() {
     use crate::support::{
         game::force_new_card_in_hand,
-        inspect::{card_of, offered_cards, permanent_of, tapped},
+        inspect::{card_of, now, offered_cards, permanent_of, tapped},
         play::{activate, choose, select_card},
     };
-    use managym::{agent::action::Action, flow::event::GameEvent};
+    use managym::{
+        agent::action::Action,
+        flow::event::GameEvent,
+        state::{
+            ability::{Effect, ObjectSelector},
+            effect::Modification,
+            predicate::CardPredicate,
+            zone::ZoneType,
+        },
+    };
 
-    for elf in ["battlefield", "hand", "none"] {
-        let mut s = five_color_setup(&["Elven Passage", "Llanowar Elves"]);
+    for elf in ["battlefield", "hand", "revealed", "changes type", "none"] {
+        let mut s = five_color_setup(&["Elven Passage", "Llanowar Elves", "Telepathy"]);
         let passage = s.force_permanent_on_battlefield(0, "Elven Passage");
+        let decoy = force_new_card_in_hand(&mut s, 0, "Elven Passage");
+        assert!(!s.game().state[decoy].has_subtype("Elf"));
+        s.force_permanent_on_battlefield(1, "Llanowar Elves");
         let beheld = match elf {
-            "battlefield" => {
+            "battlefield" | "changes type" => {
                 let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
                 Some(card_of(&s, elves))
             }
-            "hand" => Some(force_new_card_in_hand(&mut s, 0, "Llanowar Elves")),
+            "hand" | "revealed" => Some(force_new_card_in_hand(&mut s, 0, "Llanowar Elves")),
             _ => None,
         };
+        if elf == "revealed" {
+            s.force_permanent_on_battlefield(1, "Telepathy");
+            assert!(Observation::for_player(s.game(), PlayerId(1))
+                .opponent_cards
+                .iter()
+                .any(|row| row.zone == ZoneType::Hand
+                    && row.characteristics.name == "Llanowar Elves"));
+        }
+        if elf == "changes type" {
+            // The printed ability has no response window after beholding.
+            // Insert a type change before its untap to exercise CR 701.4b.
+            let source = card_of(&s, passage);
+            let Effect::SelectCards { effects, .. } =
+                &mut s.game_mut().state[source].activated_abilities[0].effects[0]
+            else {
+                panic!("expected the land search");
+            };
+            let Some(Effect::OptionalPayment { if_paid, .. }) = effects.last_mut() else {
+                panic!("expected the choice to behold");
+            };
+            if_paid.insert(
+                0,
+                Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Elf")),
+                    Modification::SetCreatureTypes(vec!["Goblin".into()]),
+                ),
+            );
+        }
         let life = s.life(0);
         activate(&mut s, passage, 0);
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
@@ -2194,18 +2270,28 @@ fn elven_passage_fetches_a_tapped_basic_and_untaps_it_when_an_elf_is_beheld() {
             .find(|card| s.game().state[**card].name == "Forest")
             .unwrap();
         select_card(&mut s, forest);
+        let land = permanent_of(&s, forest).expect("on the battlefield");
+        assert!(tapped(&s, land), "{elf}: before beholding");
         match beheld {
             Some(object) => {
-                let object = crate::support::inspect::now(&s, object);
-                choose(
-                    &mut s,
-                    |a| matches!(a, Action::SelectCard { object: chosen, .. } if *chosen == object),
-                );
+                assert_eq!(offered_cards(&s), [now(&s, object)], "{elf}");
+                s.drain_events();
+                select_card(&mut s, object);
+                if elf == "revealed" {
+                    let definition = s.game().state[object].definition_id;
+                    assert!(s.drain_events().iter().any(|event| matches!(
+                        event,
+                        GameEvent::CardRevealed { definition: id, .. } if *id == definition
+                    )));
+                }
+                if elf == "changes type" {
+                    let changed = s.game().characteristics(permanent_of(&s, object).unwrap());
+                    assert!(changed.has_subtype("Goblin") && !changed.has_subtype("Elf"));
+                }
             }
-            None => {}
+            None => assert!(offered_cards(&s).is_empty(), "no Elf the player can behold"),
         }
         settle(&mut s);
-        let land = permanent_of(&s, forest).expect("on the battlefield");
         assert_eq!(tapped(&s, land), beheld.is_none(), "{elf}");
     }
 }
@@ -9762,8 +9848,15 @@ fn an_unexpected_party_makes_x_dwarves_then_pumps_the_chosen_type() {
     cast_card(&mut s, current);
     spend_colorless(&mut s);
     resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_ne!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    for &dwarf in &dwarves {
+        assert_eq!(s.game().characteristics(dwarf).pt(), (2, 2));
+    }
     choose_entry_value(&mut s, "Dwarf");
-    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     for dwarf in dwarves {
         assert_eq!(s.game().characteristics(dwarf).pt(), (4, 4));
     }
