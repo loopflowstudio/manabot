@@ -1514,3 +1514,21 @@ fn super_adaptoid_copies_missing_keywords_as_counters_and_counts_legends() {
     assert!(view.has(Keyword::Reach) && view.has(Keyword::Trample));
     assert_eq!(s.game().characteristics(adaptoid).power, 2);
 }
+
+/// Black Panther prevents all damage dealt to him; Lightning Strike leaves
+/// no damage marked.
+#[test]
+fn black_panther_prevents_all_damage_dealt_to_him() {
+    use crate::support::{game::five_color_setup, inspect::permanent, play::cast};
+    use managym::{flow::zones::TransformCause, state::game_object::Target};
+
+    let mut s = five_color_setup(&["King T'Challa", "Lightning Strike"]);
+    let panther = s.force_permanent_on_battlefield(0, "King T'Challa");
+    s.game_mut()
+        .transform_permanent(panther, TransformCause::Instruction);
+    assert_eq!(s.game().state[card_of(&s, panther)].name, "Black Panther, Hope Enduring");
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(panther)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, panther).damage, 0);
+}
