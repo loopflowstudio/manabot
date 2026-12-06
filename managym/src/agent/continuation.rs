@@ -338,6 +338,32 @@ impl ProgramProjection {
     }
 }
 
+/// The last captured effect program in this viewer's append-only frame list.
+#[derive(Default)]
+struct FramePrograms<'a> {
+    previous: Option<(&'a [Effect], usize)>,
+}
+
+impl<'a> FramePrograms<'a> {
+    fn write(
+        &mut self,
+        effects: &'a [Effect],
+        frames: &[ContinuationFrame],
+        next: &mut ContinuationFrame,
+    ) {
+        if effects.is_empty() {
+            return;
+        }
+        if let Some((_, index)) = self.previous.filter(|(previous, _)| *previous == effects) {
+            next.program = frames[index].program.clone();
+            next.program_description = frames[index].program_description.clone();
+        } else {
+            next.program(effects);
+            self.previous = Some((effects, frames.len()));
+        }
+    }
+}
+
 impl ContinuationFrame {
     pub(super) fn ability_definition(&self) -> Option<i32> {
         self.inherited_from
@@ -662,14 +688,15 @@ impl Game {
     ) -> Result<Vec<ContinuationFrame>, AgentError> {
         // Same top-to-bottom ordering as Observation.stack_objects.
         let mut frames = Vec::new();
+        let mut programs = FramePrograms::default();
         if let Some(opening) = self.state.opening() {
             frames.extend(opening.frames());
         }
         for object in self.state.stack_objects.iter().rev() {
-            frames.push(self.stack_frame(object, viewer));
+            frames.push(self.stack_frame(object, viewer, &frames, &mut programs));
         }
         if self.action_space().and_then(|s| s.player) == Some(viewer) && !self.is_game_over() {
-            self.append_private_frames(viewer, &mut frames)?;
+            self.append_private_frames(viewer, &mut frames, &mut programs)?;
         }
         frames.extend(
             self.state
@@ -847,14 +874,15 @@ impl Game {
     }
 
     /// The acting viewer's announcement, resolution and placement frames.
-    fn append_private_frames(
-        &self,
+    fn append_private_frames<'a>(
+        &'a self,
         viewer: PlayerId,
         frames: &mut Vec<ContinuationFrame>,
+        programs: &mut FramePrograms<'a>,
     ) -> Result<(), AgentError> {
         let mut parent = None;
         if let Some(caller) = &self.state.cast_caller {
-            self.append_suspended_frames(caller, viewer, frames, None);
+            self.append_suspended_frames(caller, viewer, frames, programs, None);
             parent = frames.len().checked_sub(1);
         }
         if let Some(pending) = &self.pending_choice {
@@ -864,7 +892,7 @@ impl Game {
             parent = frames.len().checked_sub(1);
         }
         if let Some(suspended) = &self.state.suspended_decision {
-            self.append_suspended_frames(suspended, viewer, frames, parent);
+            self.append_suspended_frames(suspended, viewer, frames, programs, parent);
         }
         if let Some(placement) = &self.state.trigger_placement {
             let parent = frames.len();
@@ -971,7 +999,13 @@ impl Game {
         )
     }
 
-    fn stack_frame(&self, object: &StackObject, viewer: PlayerId) -> ContinuationFrame {
+    fn stack_frame<'a>(
+        &self,
+        object: &'a StackObject,
+        viewer: PlayerId,
+        frames: &[ContinuationFrame],
+        programs: &mut FramePrograms<'a>,
+    ) -> ContinuationFrame {
         let mut frame = ContinuationFrame {
             controller: object.controller().0,
             ability: object.ability_index(),
@@ -992,7 +1026,7 @@ impl Game {
             StackObject::ActivatedAbility(ability) => {
                 frame.kind = kind::ACTIVATED_ABILITY;
                 if ability.program {
-                    frame.program(&ability.effects);
+                    programs.write(&ability.effects, frames, &mut frame);
                 }
                 frame.source = self.visible_reference(ability.source_object(), viewer);
                 frame.inherited_from = ability.inherited_from.map(|id| VisibleReference {
@@ -1202,29 +1236,19 @@ impl Game {
         Ok(frame)
     }
 
-    fn append_suspended_frames(
+    fn append_suspended_frames<'a>(
         &self,
-        suspended: &SuspendedResolution,
+        suspended: &'a SuspendedResolution,
         viewer: PlayerId,
         frames: &mut Vec<ContinuationFrame>,
+        programs: &mut FramePrograms<'a>,
         mut parent: Option<usize>,
     ) {
-        let mut previous_program: Option<(&[Effect], usize)> = None;
         for part in suspended.continuation() {
             let mut frame = match part {
                 ResolutionRef::Frame(effect) => {
                     let mut frame = self.effect_frame(effect, viewer);
-                    if !effect.program.is_empty() {
-                        if let Some((_, index)) =
-                            previous_program.filter(|(program, _)| *program == effect.program)
-                        {
-                            frame.program = frames[index].program.clone();
-                            frame.program_description = frames[index].program_description.clone();
-                        } else {
-                            frame.program(&effect.program);
-                            previous_program = Some((&effect.program, frames.len()));
-                        }
-                    }
+                    programs.write(&effect.program, frames, &mut frame);
                     frame
                 }
                 ResolutionRef::Decision(decision) => {
