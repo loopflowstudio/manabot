@@ -1,51 +1,46 @@
-<h1>MTG-714 FIN 4: Equipment, Attachments &amp; Replacements — Card Review (Decision Pass 1)</h1>
+<h1>MTG-714 FIN 4: Equipment, Attachments &amp; Replacements — Card Review (Decision Pass 2)</h1>
 
 <p><strong>Area &amp; setup:</strong> <code>MTG-714</code> adds 51 Final Fantasy (<code>fin</code>) cards in the <code>attachments</code> (35) and <code>replacements</code> (16) cohorts plus 9 shared engine mechanisms across <code>managym/state/</code>, <code>managym/src/flow/</code>, <code>managym/src/agent/</code>, <code>managym/src/scene/</code>, <code>manabot/semantic/</code>, and <code>academy/ui/</code>. It serves Managym's single-authority rules engine shared by local Academy browser play, deterministic replay/search forks, LLM text players, and v11/Scene self-play training.</p>
 
 <h2>Verdict</h2>
 
-<p><strong>Decision: <code>iterate</code>.</strong> Following the steer to build both Decision A and Decision B, Passes 49–52 made major progress: <code>4830786584</code> moved <code>Modification::MultiplyTokens</code> into CR 616.1 replacement candidates, <code>adbf856dc5</code> + <code>486ac31f9f</code> implemented <code>Target::ExiledCard</code> + <code>TargetSpec.exiled_with_source</code> for The Darkness Crystal with 4 directed tests, and <code>a510d05763</code> rebuilt the native extension and refreshed conformance receipts and Academy fixtures (all 23 <code>semantic_conformance_tests</code>, all Rust handoff checks, all 313 <code>fin</code> tests, and all 225 Python cross-consumer tests now pass). Three concrete issues still block advancing:</p>
+<p><strong>Decision: <code>iterate</code> (one final test + extension-rebuild pass).</strong> Pass 53 closed <strong>both</strong> production-code defects from Decision Pass 1: <code>b0c34300d6</code> wired all 5 missed <code>Target::ExiledCard</code> / <code>exiled_with_source</code> consumers, fixed <code>cargo fmt</code>, and added the Darkness Crystal offer-subject &amp; CR 608.2b fizzle test; <code>99c0b01fe7</code> fixed <code>ReplaceTokenCreation</code> &amp; <code>AddTokens</code> <code>added</code> handling in <code>proposed_event.rs</code>; and <code>820c2bcaba</code> added Summoner's Grimoire's non-enchantment test. Every Rust handoff check is green on <code>820c2bcaba</code> (<code>cargo fmt</code>, <code>conformance_tests</code> 3/3, <code>semantic_conformance_tests</code> 23/23, <code>catalog scryfall::</code> 12/12, <code>oracle_rulings</code> 1/1, <code>mechanic_rulings</code> 2/2 with <code>fin job-select</code> 4/4/0/0/0, <code>state_edit</code> 25/25, <code>record_vocabulary</code>/<code>effect_execution</code>/<code>observability</code>, <code>fin</code> 315/315, <code>vow</code> 434/434, <code>fra</code> 306/306, <code>card_tests.py</code>, <code>public_api.py check</code>, and <code>coverage.py report --set fin</code> with 0 missing in <code>attachments</code>/<code>replacements</code> and 0 <code>admitted_untested</code> for FIN 4).</p>
+
+<p>Two bounded obligations remain before advancing:</p>
 <ol>
-  <li><strong>5 missed <code>Target::ExiledCard</code> / <code>exiled_with_source</code> consumers hidden by wildcard <code>_ =&gt;</code> arms</strong> (plus <code>cargo fmt --all --check</code> failing on 6 files from <code>adbf856dc5</code>): Scene graphs emit blank dummy nodes for exiled targets, Academy's <code>decision_target</code> drops exiled targets to <code>None</code>, <code>ability_description</code> renders <code>"target "</code>, and <code>target_mana_value</code> / <code>target_property</code> / <code>select_triggering</code> return zero/empty.</li>
-  <li><strong><code>ReplaceTokenCreation</code> &amp; <code>AddTokens</code> <code>added</code> bug in <code>proposed_event.rs</code>:</strong> <code>collect_replacements</code> ignores <code>added</code>, and applying <code>ReplaceTokenCreation</code> unconditionally overwrites <code>**definition</code> without checking <code>definition.matches(predicate, p)</code>.</li>
-  <li><strong>Pass 3's Target 4 untested live code paths remain unwritten</strong> (Summoner's Grimoire has 0 behavioral tests; Diamond Weapon combat prevention, Absolute Virtue opponent damage prevention / CR 615.12 / SBA Curse falloff, Ancient Adamantoise CR 615.12 &amp; distinguishable CR 616.1 choice, Lightning first-strike Stagger + lifelink / 4x, Zack Fair 2-Equipment / departed Equipment, Sanctum mana ability rejection / enchant artifact, Wind Crystal CR 616.1 order, Masamune Layer 6 loss / non-death / simultaneous wipe, and Quina tapped Frog).</li>
+  <li><strong>7 zero-coverage live code paths added in <code>MTG-714</code></strong> (trimmed from Pass 1's list to exclude redundant scenarios): Summoner's Grimoire enchantment <code>then</code> branch, Absolute Virtue opponent damage prevention &amp; SBA Curse falloff, Diamond Weapon combat damage prevention, Ancient Adamantoise CR 615.12 survival, The Masamune simultaneous wipe look-back &amp; Layer 6 loss, Zack Fair 2-Equipment choice, and Quina tapped Frog (correcting the erroneous CR 614.6 note in <code>.lf/scratch/questions.md</code> against Wizards' 2025-06-06 ruling) + a <code>proposed_event.rs</code> unit test pinning <code>99c0b01fe7</code>.</li>
+  <li><strong>Stale native Python extension:</strong> <code>managym/_managym.cpython-313-darwin.so</code> dates from <code>a510d05763</code> (predating Pass 53's <code>managym/src/</code> edits). Rebuild/atomically install it and re-run the Python cross-consumer suite.</li>
 </ol>
 
-<h2>Prior Review Targets — Status</h2>
+<h2>Decision Pass 1 Review Targets — Status</h2>
 
 <table>
   <thead>
     <tr>
       <th>#</th>
-      <th>Prior Target</th>
+      <th>Decision Pass 1 Target</th>
       <th>Status</th>
-      <th>Evidence</th>
+      <th>Evidence on <code>820c2bcaba</code></th>
     </tr>
   </thead>
   <tbody>
     <tr>
       <td>1</td>
-      <td>Conformance receipts, Academy fixtures &amp; native Python extension rebuild</td>
+      <td>Close 5 missed <code>Target::ExiledCard</code> / <code>exiled_with_source</code> consumers + <code>cargo fmt</code> + fizzle test</td>
       <td><strong>MET</strong></td>
-      <td><code>a510d05763</code> + installed <code>managym/_managym.cpython-313-darwin.so</code>. Freshly verified on <code>486ac31f9f</code>: <code>semantic_conformance_tests</code>, <code>conformance_tests</code>, <code>catalog scryfall::</code>, <code>oracle_rulings</code>, <code>mechanic_rulings</code> (<code>fin job-select</code> 4/4/0/0/0), <code>state_edit</code>, <code>record_vocabulary</code>/<code>effect_execution</code>/<code>observability</code>, <code>fin</code>, <code>card_tests.py</code>, <code>public_api.py check</code>, and Python cross-consumer pytest suite all green.</td>
+      <td><code>b0c34300d6</code> wired <code>scene/mod.rs:818,833</code>, <code>decision_context.rs:90</code>, <code>ability_description.rs:1622</code>, <code>targeting.rs:989</code>, and <code>resolution.rs:881,4916</code>; <code>cargo fmt --all -- --check</code> passes; <code>the_darkness_crystal_fizzles_when_its_target_leaves_exile</code> verifies target offer subjects and CR 608.2b fizzle.</td>
     </tr>
     <tr>
       <td>2</td>
-      <td>Decision B — Quina + Kaya (<code>Modification::MultiplyTokens</code>) CR 616.1 &amp; <code>ReplaceTokenCreation</code> on <code>added</code></td>
-      <td><strong>PARTIAL</strong></td>
-      <td><code>4830786584</code> + <code>ea05b18c3d</code> routed <code>MultiplyTokens</code> through CR 616.1 candidates and added <code>quina_and_kayas_doubling_record_offer_both_replacement_orders</code>. Still broken: <code>proposed_event.rs:2829-2837</code> only matches <code>definition</code> (never <code>added</code>), and <code>proposed_event.rs:3595</code> unconditionally overwrites <code>**definition = replacement</code>. Missing: Quina tapped-Frog test (CR 614.6) and a unit/rules test for <code>ReplaceTokenCreation</code> on <code>added</code> without corrupting a non-matching primary token.</td>
+      <td>Fix <code>ReplaceTokenCreation</code> &amp; <code>AddTokens</code> <code>added</code> handling in <code>proposed_event.rs</code> + tests</td>
+      <td><strong>CODE MET; TESTS UNMET</strong></td>
+      <td><code>99c0b01fe7</code> fixed both <code>collect_replacements</code> (checks <code>definition</code> and <code>added</code>) and <code>apply_replacement</code> (guards <code>**definition = replacement</code>). Both tests were declined; the CR 614.6 note in <code>questions.md</code> claiming Quina's Frog does not enter tapped contradicts Wizards' 2025-06-06 ruling (and <code>proposed_event.rs:1360</code> already taps it correctly).</td>
     </tr>
     <tr>
       <td>3</td>
-      <td>Decision A — The Darkness Crystal <code>Target::ExiledCard</code> + <code>TargetSpec.exiled_with_source</code></td>
-      <td><strong>PARTIAL (5 cross-consumer misses)</strong></td>
-      <td><code>adbf856dc5</code> + <code>486ac31f9f</code> implemented core targeting and 4 Darkness Crystal tests (0-exiled, choose-one-of-two, opposing token ignored, blink unlinks). Wildcard <code>_ =&gt;</code> arms hid 5 misses: <code>scene/mod.rs:818,833</code>, <code>decision_context.rs:85-89</code>, <code>ability_description.rs:1579-1624</code>, <code>targeting.rs:989</code>, <code>resolution.rs:881,4914</code>. Also <code>cargo fmt --all --check</code> fails on 6 files.</td>
-    </tr>
-    <tr>
-      <td>4</td>
-      <td>High-signal untested live code paths &amp; Masamune follow-up tests</td>
-      <td><strong>UNMET</strong></td>
-      <td>Not worked on in Passes 49–52. Summoner's Grimoire still has 0 behavioral tests; Diamond Weapon combat prevention, Absolute Virtue damage/SBA, Adamantoise CR 615.12/616.1, Lightning first-strike/lifelink/4x, Zack Fair 2-Equipment/departed, Sanctum mana ability/artifact, Wind Crystal CR 616.1, and 3 Masamune tests remain unwritten.</td>
+      <td>High-signal untested live code paths &amp; Masamune follow-up tests + extension rebuild &amp; handoff re-verification</td>
+      <td><strong>PARTIAL</strong></td>
+      <td><code>820c2bcaba</code> added Summoner's Grimoire's non-enchantment test (<code>fin</code> 315/315), and all Rust handoff checks are green on <code>820c2bcaba</code>. 7 zero-coverage live branches remain untested (secondary/duplicate cases moved to <code>## Deferred findings</code>), and <code>managym/_managym*.so</code> was not rebuilt after Pass 53's <code>managym/src/</code> edits.</td>
     </tr>
   </tbody>
 </table>
@@ -62,88 +57,64 @@
   </thead>
   <tbody>
     <tr>
-      <td><strong>Linked-exile targeting across all consumers</strong> (CR 607.2a, 601.2c, 608.2b): exiled targets are real public cards visible to Scene policies, Academy UI, ability text, and target-property helpers</td>
-      <td>Core targeting + v11 <code>StackTargetKindData::Card</code> wired in <code>adbf856dc5</code>, but <code>scene/mod.rs:818,833</code>, <code>decision_context.rs:87</code>, <code>ability_description.rs:1579-1624</code>, <code>targeting.rs:989</code>, and <code>resolution.rs:881,4914</code> omit <code>Target::ExiledCard</code></td>
-      <td><strong>Cross-consumer mismatch</strong> — Scene policies see blank <code>ObjectNode::default()</code> for every exiled target; Academy drops offer target views to <code>None</code>; ability text prints <code>"target "</code>; <code>target_mana_value</code> returns <code>0</code> despite being called by <code>resolution.rs:5357</code>.</td>
+      <td><strong>All 51 FIN 4 cards, 9 shared engine mechanisms &amp; <code>job-select</code> mechanic closure</strong></td>
+      <td>Single authorities across <code>state/</code>, <code>flow/</code>, <code>agent/</code>, <code>scene/</code>, <code>text_observation.py</code>, and <code>academy/ui/</code>; <code>Target::ExiledCard</code> wired through every consumer; <code>fin job-select</code> closed (4/4/0/0/0)</td>
+      <td><strong>Aligned</strong> — zero remaining production-code conceptual mismatches.</td>
     </tr>
     <tr>
-      <td><strong>Token-creation replacement predicates over primary + added tokens</strong> (CR 614.6, 616.1): <code>ReplaceTokenCreation</code> and <code>AddTokens</code> inspect every token in the event and replace only matching entries</td>
-      <td><code>proposed_event.rs:2829-2837</code> inspects only <code>definition</code>; <code>proposed_event.rs:3588-3595</code> checks <code>predicate</code> on <code>added</code> but overwrites <code>**definition</code> unconditionally</td>
-      <td><strong>Partial mismatch</strong> — fails to fire when only an <code>added</code> token matches, and would overwrite a non-matching primary token once collection checks <code>added</code>.</td>
+      <td><strong>Quina CR 614.6 modified-event inheritance (Wizards 2025-06-06 ruling)</strong>: "Anything else specified in the effect creating the token (such as tapped...) applies to both the original tokens and the Frog"</td>
+      <td><code>managym/src/flow/proposed_event.rs:1358-1361</code> passes <code>entry</code> to <code>allocate_tokens</code> for both primary and <code>added</code> tokens, matching CR 614.6 — but <code>.lf/scratch/questions.md</code> claims CR 614.6 does not tap the Frog and no test pins it</td>
+      <td><strong>Code aligned; witness &amp; note inverted</strong> — add the tapped-Frog test and remove the incorrect note in <code>questions.md</code>.</td>
     </tr>
     <tr>
-      <td><strong>All 51 FIN 4 cards, 9 shared mechanisms &amp; <code>job-select</code> mechanic closure</strong></td>
-      <td>Unified single authorities across <code>state/</code>, <code>flow/</code>, <code>agent/</code>, <code>scene/</code>, <code>text_observation.py</code>, and <code>academy/ui/</code>; <code>fin job-select</code> closed (4/4/0/0/0)</td>
-      <td><strong>Aligned</strong> — remaining work is closing the 2 localized fixes above, formatting, and testing the untested live card paths.</td>
+      <td><strong>External-engine edge-case witnesses for newly added live branches</strong></td>
+      <td>7 newly introduced branches in <code>MTG-714</code> have zero test executions (Summoner's Grimoire enchantment <code>then</code> arm, Absolute Virtue damage prevention/SBA Curse falloff, Diamond Weapon combat prevention, Adamantoise CR 615.12, Masamune wipe look-back/Layer 6 loss, Zack Fair 2-Equipment choice, and <code>ReplaceTokenCreation</code> on <code>added</code>)</td>
+      <td><strong>Witness gap</strong> — narrow, zero-production-churn test pass closes this cleanly before <code>card-perf</code> / <code>compress</code>.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest Mismatches &amp; Recommendations</h2>
+<h2>Evidence &amp; Remaining Gap</h2>
 
-<p><strong>1. <code>Target::ExiledCard</code> silently falls into <code>_ =&gt;</code> wildcards in Scene, Academy decision context, ability text, and target helpers.</strong></p>
+<lf-file path="managym/src/flow/proposed_event.rs" lines="1347-1369"></lf-file>
 
-<lf-file path="managym/src/scene/mod.rs" lines="814-845"></lf-file>
-
-<lf-file path="managym/src/decision_context.rs" lines="76-91"></lf-file>
-
-<lf-file path="managym/src/agent/ability_description.rs" lines="1579-1624"></lf-file>
+<lf-file path="managym/cards/src/fin.rs" lines="739-755"></lf-file>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Current (wildcards drop <code>Target::ExiledCard</code>)</h4>
-<pre><code>// scene/mod.rs:818, 833 — allocates blank ObjectNode::default()
-if let Target::GraveyardCard(object) = target { ... }
-Target::StackSpell(object) | Target::GraveyardCard(object) =&gt; ...
+    <h4>Current state (<code>820c2bcaba</code>)</h4>
+<pre><code>// Production code: clean &amp; CR-faithful across all 9 mechanisms
+// - Target::ExiledCard wired in Scene, decision_context, ability_description, targeting, resolution
+// - ReplaceTokenCreation / AddTokens check both definition and added
+// - proposed_event.rs:1360 propagates entry (tapped/attacking) to added tokens
 
-// decision_context.rs:87 — returns None for Academy offer subjects
-Target::GraveyardCard(object) =&gt; self.decision_object(object),
-
-// ability_description.rs:1579-1624 — choices is empty -&gt; "target "
-// targeting.rs:989 — target_mana_value returns 0</code></pre>
+// Gaps remaining:
+// 1. 7 newly added live branches have 0 test executions
+// 2. questions.md states CR 614.6 does not tap Quina's Frog (contradicts 2025-06-06 ruling)
+// 3. managym/_managym.cpython-313-darwin.so is stale from a510d05763</code></pre>
   </div>
   <div slot="after">
-    <h4>Consistent public-card targeting across all consumers</h4>
-<pre><code>// scene/mod.rs:818, 833 — reuse self.cards node &amp; reference_frame
-if let Target::GraveyardCard(object) | Target::ExiledCard(object) = target { ... }
-Target::StackSpell(object) | Target::GraveyardCard(object) | Target::ExiledCard(object) =&gt; ...
-
-// decision_context.rs:87 — render DecisionObjectView in Academy
-Target::GraveyardCard(object) | Target::ExiledCard(object) =&gt; self.decision_object(object),
-
-// ability_description.rs — format ZoneType::Exile / spec.exiled_with_source
-// targeting.rs:989 &amp; resolution.rs:881,4914 — match ExiledCard beside GraveyardCard</code></pre>
+    <h4>Target state for Decision Pass 3 (<code>advance</code>)</h4>
+<pre><code>// 1. 7 focused tests added (fin.rs + 1 unit test in proposed_event.rs) covering every untested live branch
+// 2. Erroneous CR 614.6 note removed from questions.md; tapped-Frog test passes
+// 3. Native Python extension rebuilt/installed atomically and 224+ Python cross-consumer tests re-verified</code></pre>
   </div>
 </lf-component>
-
-<p><strong>2. <code>ReplaceTokenCreation</code> ignores <code>added</code> during candidate collection and overwrites <code>definition</code> without checking <code>predicate</code>.</strong></p>
-
-<lf-file path="managym/src/flow/proposed_event.rs" lines="2821-2854"></lf-file>
-
-<lf-diff path="managym/src/flow/proposed_event.rs" lines="3577-3597">
-  <lf-note line="3595">Unconditionally overwrites <code>**definition</code> without checking <code>definition.matches(predicate, p)</code>; paired with line 2834 only checking <code>definition</code>, an <code>added</code> matching token is never collected or would corrupt a non-matching primary token.</lf-note>
-</lf-diff>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Wire Target::ExiledCard &amp; exiled_with_source across Scene, Academy, text, and target helpers + rustfmt" recommendation="Fix here">
-  <p><strong>This work (blocking, small).</strong> Match <code>Target::ExiledCard(object)</code> beside <code>Target::GraveyardCard(object)</code> in <code>managym/src/scene/mod.rs:818,833</code>, <code>managym/src/decision_context.rs:87</code>, <code>managym/src/flow/targeting.rs:989</code>, and <code>managym/src/flow/resolution.rs:881,4914</code>; format exile/<code>exiled_with_source</code> branches in <code>managym/src/agent/ability_description.rs:1579-1624</code>; run <code>cargo fmt --all</code> (fixes 6 formatting diffs from <code>adbf856dc5</code>); and add a directed test verifying Scene node binding, <code>decision_context</code> subject view, non-empty target description, and CR 608.2b fizzle if the targeted exiled creature leaves exile before resolution.</p>
+<lf-component name="decision" id="f1" title="1. Add the 7 zero-coverage live-branch tests &amp; fix the Quina CR 614.6 note" recommendation="Fix here">
+  <p><strong>This work (blocking, bounded test-only pass).</strong> Add focused tests for Summoner's Grimoire (<code>"Summon: Brynhildr"</code> enters tapped &amp; attacking), Absolute Virtue (opponent Bolt prevented, CR 615.12 override, SBA drops attached opponent <code>Curse of Hospitality</code>), Diamond Weapon (combat damage prevented), Ancient Adamantoise (CR 615.12 survival), The Masamune (<code>Day of Judgment</code> simultaneous wipe look-back on Sephiroth + emblem; Layer 6 <code>LoseAllAbilities</code> stops emblem doubling), Zack Fair (2-Equipment <code>SelectCards</code> choice), Quina tapped Frog (e.g. with Ancient Adamantoise dying; remove erroneous note in <code>.lf/scratch/questions.md</code>), and a <code>proposed_event.rs</code> unit test pinning <code>ReplaceTokenCreation</code> on <code>added</code> without overwriting a non-matching primary token.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Guard ReplaceTokenCreation &amp; AddTokens across both definition and added + tests" recommendation="Fix here">
-  <p><strong>This work (blocking, small).</strong> In <code>managym/src/flow/proposed_event.rs:2829-2838</code>, match <code>definition</code> or any entry in <code>added</code> for <code>AddTokens</code> and <code>ReplaceTokenCreation</code>; in <code>proposed_event.rs:3588-3595</code>, replace <code>**definition</code> only when <code>definition.matches(predicate, p)</code>. Add a Quina + tapped-token-creator test (CR 614.6) and a unit/rules test proving <code>ReplaceTokenCreation</code> replaces a matching <code>added</code> token without overwriting a non-matching primary token.</p>
+<lf-component name="decision" id="f2" title="2. Rebuild native Python extension &amp; re-run cross-consumer suite" recommendation="Fix here">
+  <p><strong>This work (blocking, small).</strong> Rebuild and atomically replace <code>managym/_managym*.so</code> so the installed extension reflects <code>b0c34300d6</code> and <code>99c0b01fe7</code>, then re-run <code>cargo fmt --all -- --check</code>, <code>fin</code>, <code>proposed_event</code> tests, and the Python cross-consumer pytest suite.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Add the remaining untested live code paths (Pass 3 Target 4) &amp; re-verify handoff" recommendation="Fix here">
-  <p><strong>This work (blocking, bounded test batch).</strong> Add directed tests in <code>managym/cards/tests/cards/fin.rs</code> for Summoner's Grimoire (non-enchantment, enchantment tapped &amp; attacking, decline), Diamond Weapon (combat damage prevented), Absolute Virtue (opponent damage prevented, CR 615.12 override, SBA Curse falloff), Ancient Adamantoise (CR 615.12 survival, two distinguishable Adamantoises CR 616.1 choice), Lightning (first-strike Stagger + lifelink in same combat, double Stagger 4x), Zack Fair (2 Equipment choice, departed Equipment excluded), Stuck in Summoner's Sanctum (mana ability rejected, enchants artifact), The Wind Crystal (CR 616.1 order with additive life gain), and The Masamune (Layer 6 ability loss on bearer, non-death trigger fires once, simultaneous wipe with bearer + emblem). Rebuild/install the extension and re-run handoff checks if any engine/catalog digest moves.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="Notes (deferred to compress / ship-review / separate work)" recommendation="Drop">
+<lf-component name="decision" id="f3" title="Notes (deferred to compress / ship-review / CI)" recommendation="Drop">
   <ul>
-    <li><strong>Player protection in <code>damage.rs::damage_is_prevented</code> (pre-existing mechanism):</strong> Player protection (<code>ProtectionFromEverything</code> / <code>ProtectionFromOpponents</code>) runs at <code>commit_damage</code> instead of as a CR 616.1 prevention candidate in <code>damage_replacements</code> (unlike creature protection at <code>proposed_event.rs:3105</code>), so a player with both Absolute Virtue and Ancient Adamantoise cannot choose to prevent instead of redirect. Pre-existing design — file or unify separately if needed.</li>
-    <li><strong><code>triggers.rs:1954</code> scope guard:</strong> Safe for Masamune (Layer 6 <code>GrantStatic</code> with <code>StaticScope::This</code>), but guarding <code>StaticScope::Attached</code> on Command-zone emblems prevents a future direct-caller footgun.</li>
-    <li><strong><code>interchangeable.rs:3082</code>:</strong> Leaving <code>Target::ExiledCard(_) =&gt; None</code> is conservative and sound; optional exile-zone bucketing can wait.</li>
-    <li><strong>The Water Crystal (<code>ProposedEvent::Mill</code>), <code>Effect::Attach.optional</code> dead field, Beatrix <code>Fixed(100)</code> cap, Edgar multi-coin helper:</strong> Deferred to <code>compress</code> / separate tasks.</li>
+    <li><strong>Secondary/duplicate card tests deferred:</strong> Lightning double Stagger (4x) &amp; lifelink, Sanctum artifact enchant &amp; mana-activation rejection, Wind Crystal additive order, Masamune non-death trigger, Summoner's Grimoire decline, Zack Fair departed-Equipment filter, and two distinguishable Adamantoises CR 616.1 order.</li>
+    <li><strong>Pre-existing / polish items for <code>compress</code> or separate Tasks:</strong> player protection in <code>damage.rs::damage_is_prevented</code> vs CR 616.1 candidates, <code>triggers.rs:1954</code> / <code>interchangeable.rs:3082</code> / <code>ability_description.rs:1622</code> hardening, Water Crystal <code>ProposedEvent::Mill</code>, <code>Effect::Attach.optional</code> dead field, Beatrix <code>Fixed(100)</code> cap, Edgar multi-coin helper, and <code>card-perf</code> stress shapes.</li>
     <li><strong>Checks deferred to CI / local cache:</strong> <code>scripts/judge_qa_census.py check</code> (incomplete local <code>.cache/judge_qa/cranial_insertion/archive_2021.html</code>) and <code>academy/ui</code> <code>npm run check</code> (<code>node_modules</code> unpopulated in worktree).</li>
   </ul>
 </lf-component>
