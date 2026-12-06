@@ -1,14 +1,16 @@
 //! Marvel Super Heroes.
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, Effect, EffectValue, Except, LibraryEnd,
-        Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, WhenKicked,
+        Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, Effect, EffectValue, Except,
+        LibraryEnd, Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per,
+        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+        WhenKicked,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost, CardDefinition,
-        CardType, CardTypes, EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility,
-        PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+        CardDefinition, CardType, CardTypes, EntryChoiceKind, EntryScope, Keyword, Keywords,
+        ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticKeywordGrant,
+        StaticScope,
     },
     cost_modification::{CostModification, CostSubject},
     effect::{EffectDuration, Modification},
@@ -2533,8 +2535,14 @@ fn ghost_spectral_saboteur() -> CardDefinition {
 fn guerrilla_gorilla() -> CardDefinition {
     let target = TargetSpec::from(ObjectClause::permanent(CardPredicate {
         any_of: vec![
-            CardPredicate { card_type: Some(CardType::Artifact), ..CardPredicate::noncreature() },
-            CardPredicate { card_type: Some(CardType::Enchantment), ..CardPredicate::noncreature() },
+            CardPredicate {
+                card_type: Some(CardType::Artifact),
+                ..CardPredicate::noncreature()
+            },
+            CardPredicate {
+                card_type: Some(CardType::Enchantment),
+                ..CardPredicate::noncreature()
+            },
         ],
         ..Default::default()
     }));
@@ -2565,7 +2573,7 @@ fn guerrilla_gorilla() -> CardDefinition {
 fn hero_in_training() -> CardDefinition {
     creature_card(
         "msh.hero_in_training",
-        "927cbdf6-987d-44c7-bafa-b2adee672ac2",
+        "105a937b-289c-47b5-96a4-654c697bbb7d",
         "Hero in Training",
         "{2}{W}",
         &["Human", "Hero"],
@@ -3095,7 +3103,9 @@ fn shield_deployment_drone() -> CardDefinition {
                 "token.soldier_1_1_w",
                 1,
             )])],
-            text_box: "Flying\nWhen this creature enters, create a 1/1 white Soldier creature token.".into(),
+            text_box:
+                "Flying\nWhen this creature enters, create a 1/1 white Soldier creature token."
+                    .into(),
             ..Default::default()
         },
         ..Default::default()
@@ -3189,7 +3199,7 @@ fn flash_attach_equipment(
     text_box: &str,
 ) -> CardDefinition {
     let creature = || ObjectSelector::Target(TargetSpec::creature_you_control());
-    let mut card = equipment_card(
+    let card = equipment_card(
         key,
         scryfall_id,
         name,

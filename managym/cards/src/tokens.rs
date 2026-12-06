@@ -1255,7 +1255,12 @@ fn villain() -> TokenDefinition {
 
 fn redwing() -> TokenDefinition {
     let text_box = "Flying\nWhenever Redwing attacks, surveil 1.";
-    let base = named_face("Redwing", [CardType::Creature], &["Bird", "Scout"], text_box);
+    let base = named_face(
+        "Redwing",
+        [CardType::Creature],
+        &["Bird", "Scout"],
+        text_box,
+    );
     token(
         "token.redwing",
         "905bbfdf-17c4-4493-a842-3112947d8e13",
@@ -1274,7 +1279,12 @@ fn redwing() -> TokenDefinition {
 
 fn galactus() -> TokenDefinition {
     let text_box = "Flying, trample\nWhenever Galactus attacks, destroy target land.";
-    let base = named_face("Galactus", [CardType::Creature], &["Elder", "Alien"], text_box);
+    let base = named_face(
+        "Galactus",
+        [CardType::Creature],
+        &["Elder", "Alien"],
+        text_box,
+    );
     token(
         "token.galactus",
         "d911f8c6-88a5-4f66-a400-4df72b49c351",
@@ -1284,12 +1294,12 @@ fn galactus() -> TokenDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                program: vec![Effect::destroy(ObjectSelector::Target(TargetSpec::permanent(
-                    CardPredicate {
+                program: vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::permanent(CardPredicate {
                         card_type: Some(CardType::Land),
                         ..Default::default()
-                    },
-                )))]
+                    }),
+                ))]
                 .into(),
             }],
             ..creature(base, 16, 16, [Color::Black])
@@ -1349,12 +1359,7 @@ fn wall_0_4_defender() -> TokenDefinition {
         "82d35a61-3c87-405d-b857-cf43067cb1c4",
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Defender]),
-            ..creature(
-                face([CardType::Creature], &["Wall"], "Defender"),
-                0,
-                4,
-                [],
-            )
+            ..creature(face([CardType::Creature], &["Wall"], "Defender"), 0, 4, [])
         },
     )
 }

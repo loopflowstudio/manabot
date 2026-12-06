@@ -2484,16 +2484,16 @@ impl Game {
                         .unwrap_or(false),
                     _ => false,
                 }),
-            Condition::TargetIsSource => frame
-                .and_then(EffectFrame::primary_target)
-                .is_some_and(|target| match (target, source) {
-                    (Target::Permanent(id), Some(source)) => self
-                        .state
-                        .permanents[id]
-                        .as_ref()
-                        .is_some_and(|permanent| permanent.object == source),
-                    _ => false,
-                }),
+            Condition::TargetIsSource => {
+                frame
+                    .and_then(EffectFrame::primary_target)
+                    .is_some_and(|target| match (target, source) {
+                        (Target::Permanent(id), Some(source)) => self.state.permanents[id]
+                            .as_ref()
+                            .is_some_and(|permanent| permanent.object == source),
+                        _ => false,
+                    })
+            }
             Condition::AttachedMatches(predicate) => source_id()
                 .and_then(|id| self.attached_permanent(id))
                 .is_some_and(|id| self.permanent_matches_predicate(id, predicate, asker)),
@@ -2515,13 +2515,17 @@ impl Game {
             Condition::SourceMatches(predicate) => asker.object().is_some_and(|object| {
                 self.recorded_object_matches_predicate(object, predicate, asker)
             }),
-            Condition::SourceHarnessed => source_permanent().is_some_and(|p| self.is_harnessed(p.object)),
+            Condition::SourceHarnessed => {
+                source_permanent().is_some_and(|p| self.is_harnessed(p.object))
+            }
             Condition::SourceUnprepared => {
                 source_permanent().is_some_and(|p| !self.is_prepared(p.object))
             }
             // A departed attacker's row stays in `attack_targets`; only
             // creatures still in combat count (CR 506.4).
-            Condition::SourceAttackingAlone => source_id().is_some_and(|id| self.is_attacking_alone(id)),
+            Condition::SourceAttackingAlone => {
+                source_id().is_some_and(|id| self.is_attacking_alone(id))
+            }
             Condition::SourceTapped => source_permanent()
                 .map(|permanent| permanent.tapped)
                 .or_else(|| {

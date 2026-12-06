@@ -3028,7 +3028,8 @@ fn two_leaders_order_one_connive_and_both_apply_once() {
     assert!(s.choose_target(Target::Permanent(leader)));
     settle(&mut s);
     assert_eq!(
-        s.battlefield_permanents_named(0, "Leader, Super-Genius").len(),
+        s.battlefield_permanents_named(0, "Leader, Super-Genius")
+            .len(),
         2,
         "the Sakashima copy keeps the legend-rule exemption"
     );
@@ -3039,7 +3040,13 @@ fn two_leaders_order_one_connive_and_both_apply_once() {
     s.pass_priority();
     let mut orderings = 0;
     for _ in 0..60 {
-        match s.game().state.suspended_decision.as_ref().map(|d| &d.decision) {
+        match s
+            .game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|d| &d.decision)
+        {
             Some(Decision::OrderReplacement { .. }) => {
                 orderings += 1;
                 assert_eq!(
@@ -3062,7 +3069,10 @@ fn two_leaders_order_one_connive_and_both_apply_once() {
             _ => s.step_action(0),
         }
     }
-    assert_eq!(orderings, 1, "one ordering choice; the second Leader is then alone");
+    assert_eq!(
+        orderings, 1,
+        "one ordering choice; the second Leader is then alone"
+    );
     // Two Leader draws, then the connive's own draw, minus its one discard.
     assert_eq!(hand(&s, 0).len(), 2);
     s.assert_zone_size(0, ZoneType::Graveyard, 1);
@@ -3105,7 +3115,10 @@ fn leader_ignores_an_opponents_conniver() {
     move_card(&mut s, recruit, ZoneType::Battlefield);
     s.game_mut().scenario_refresh_priority().unwrap();
     settle_accepting(&mut s, &[]);
-    assert!(hand(&s, 0).is_empty(), "no Leader draw for your opponent's connive");
+    assert!(
+        hand(&s, 0).is_empty(),
+        "no Leader draw for your opponent's connive"
+    );
     s.assert_zone_size(1, ZoneType::Graveyard, 1);
 }
 
@@ -3118,7 +3131,8 @@ fn leader_draws_for_a_departed_conniver() {
         inspect::hand,
     };
     use managym::state::zone::ZoneType;
-    let mut s = five_color_unfunded_setup(&["Leader, Super-Genius", "Red Room Recruit", "Gray Ogre"]);
+    let mut s =
+        five_color_unfunded_setup(&["Leader, Super-Genius", "Red Room Recruit", "Gray Ogre"]);
     pin_top(&mut s, &["Gray Ogre", "Island", "Island", "Island"]);
     s.force_permanent_on_battlefield(0, "Leader, Super-Genius");
     let recruit = move_from_library(&mut s, 0, "Red Room Recruit", ZoneType::Battlefield);
