@@ -1,0 +1,3133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concept &amp;amp; Card-Coverage Review — SOS 1: Secrets of Strixhaven Foundations</title>
+<style>
+/* Default review page theme tokens (light and dark).
+ * Override per repository in `.lf/theme.css` (CSS custom properties only). */
+:root {
+  --lf-bg: #faf8f5;
+  --lf-surface: #fffdf9;
+  --lf-surface-muted: #f3eee7;
+  --lf-surface-element: #ece6dd;
+  --lf-border: #e6dfd6;
+  --lf-border-strong: #d6ccc0;
+  --lf-text: #2a2624;
+  --lf-text-secondary: #5f5752;
+  --lf-text-tertiary: #65605d;
+  --lf-accent: #722f37;
+  --lf-accent-hover: #5e2630;
+  --lf-accent-text: #faf8f5;
+  --lf-working-ink: #2f629f;
+  --lf-working-fill: #d5dde6;
+  --lf-warning-ink: #7f5a19;
+  --lf-warning-fill: #e4dccd;
+  --lf-failure-ink: #a64038;
+  --lf-failure-fill: #ecd9d5;
+  --lf-success-ink: #386c48;
+  --lf-success-fill: #d7dfd6;
+  --lf-highlight: rgba(114, 47, 55, 0.14);
+  --lf-highlight-active: rgba(114, 47, 55, 0.28);
+  --lf-highlight-line: rgba(114, 47, 55, 0.45);
+  --lf-shadow: 0 8px 26px rgba(42, 38, 36, 0.14);
+  --lf-shadow-sm: 0 3px 12px rgba(42, 38, 36, 0.08);
+  --lf-bubble-bg: #24201e;
+  --lf-bubble-text: #faf8f5;
+  --lf-bubble-border: #3a3430;
+  --lf-font-serif: "Old Standard TT", Georgia, "Times New Roman", serif;
+  --lf-font-sans: "Atkinson Hyperlegible Next", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --lf-font-mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --lf-bg: #181615;
+    --lf-surface: #201d1b;
+    --lf-surface-muted: #282422;
+    --lf-surface-element: #312c29;
+    --lf-border: #38322e;
+    --lf-border-strong: #4a423d;
+    --lf-text: #efeae4;
+    --lf-text-secondary: #b9afa6;
+    --lf-text-tertiary: #8f857d;
+    --lf-accent: #c96b76;
+    --lf-accent-hover: #d8838d;
+    --lf-accent-text: #181615;
+    --lf-working-ink: #7eb2f0;
+    --lf-working-fill: #203147;
+    --lf-warning-ink: #e0b25c;
+    --lf-warning-fill: #3d311c;
+    --lf-failure-ink: #e67c73;
+    --lf-failure-fill: #452422;
+    --lf-success-ink: #7cc490;
+    --lf-success-fill: #213828;
+    --lf-highlight: rgba(201, 107, 118, 0.22);
+    --lf-highlight-active: rgba(201, 107, 118, 0.38);
+    --lf-highlight-line: rgba(201, 107, 118, 0.65);
+    --lf-shadow: 0 10px 30px rgba(0, 0, 0, 0.44);
+    --lf-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.30);
+    --lf-bubble-bg: #efeae4;
+    --lf-bubble-text: #181615;
+    --lf-bubble-border: #d6ccc0;
+  }
+}
+
+/* Base layout and component styles for compiled Loopflow review pages. */
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--lf-bg);
+  color: var(--lf-text);
+  font-family: var(--lf-font-sans);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+main.lf-page {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 44px 24px max(168px, var(--lf-dock-room, 0px));
+}
+
+h1 {
+  font-family: var(--lf-font-serif);
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  font-variant-ligatures: no-common-ligatures;
+  margin: 0 0 12px;
+}
+
+h2 {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 32px 0 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--lf-border);
+}
+
+h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 20px 0 8px;
+}
+
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 12px; padding-left: 22px; }
+li { margin-bottom: 4px; }
+
+code, pre {
+  font-family: var(--lf-font-mono);
+  font-size: 12.5px;
+}
+
+code {
+  background: var(--lf-surface-muted);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+pre {
+  background: var(--lf-surface);
+  border: 1px solid var(--lf-border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 12px 0;
+}
+
+pre code {
+  background: none;
+  padding: 0;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0 16px;
+  font-size: 14px;
+}
+
+th, td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--lf-border);
+  vertical-align: top;
+}
+
+th {
+  color: var(--lf-text-secondary);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+/* Meta bar & server status banner */
+.lf-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  color: var(--lf-text-secondary);
+  font-size: 12.5px;
+  margin-bottom: 24px;
+}
+
+.lf-meta code { font-size: 12px; }
+
+.lf-banner {
+  background: var(--lf-warning-fill);
+  color: var(--lf-warning-ink);
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  font-size: 13.5px;
+}
+
+/* Diff and File blocks */
+.lf-codeblock {
+  border: 1px solid var(--lf-border);
+  border-radius: 8px;
+  background: var(--lf-surface);
+  margin: 14px 0;
+  overflow: hidden;
+}
+
+.lf-codeblock-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  background: var(--lf-surface-muted);
+  border-bottom: 1px solid var(--lf-border);
+  font-size: 12.5px;
+}
+
+.lf-codeblock-path {
+  font-family: var(--lf-font-mono);
+  color: var(--lf-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lf-codeblock-scroll { overflow-x: auto; }
+
+.lf-code-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0;
+  font-family: var(--lf-font-mono);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.lf-code-table td {
+  border: 0;
+  padding: 0 8px;
+  white-space: pre;
+}
+
+.lf-code-table td.lf-ln {
+  width: 1%;
+  min-width: 38px;
+  text-align: right;
+  color: var(--lf-text-tertiary);
+  user-select: none;
+  border-right: 1px solid var(--lf-border);
+  font-variant-numeric: tabular-nums;
+  position: relative;
+}
+
+.lf-code-table tr.lf-code-row td.lf-ln { cursor: pointer; }
+
+.lf-code-table tr.lf-code-row td.lf-ln-old,
+.lf-code-table tr.lf-code-row td.lf-ln-single {
+  min-width: 52px;
+  padding-left: 24px;
+}
+
+.lf-code-table .lf-gutter-plus {
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border-radius: 4px;
+  border: none;
+  background: var(--lf-accent);
+  color: var(--lf-accent-text);
+  font-family: var(--lf-font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.lf-code-table tr.lf-code-row:hover .lf-gutter-plus,
+.lf-code-table .lf-gutter-plus:focus-visible {
+  opacity: 1;
+}
+
+/* A noted row keeps its diff tint; only the gutter carries the note. */
+.lf-code-table tr.lf-code-row.lf-row-has-note td.lf-ln { background: var(--lf-highlight-active); }
+
+.lf-code-table tr.lf-code-row.lf-row-has-note td.lf-ln:first-child {
+  box-shadow: inset 3px 0 0 var(--lf-accent);
+}
+
+.lf-code-table tr.lf-code-row.lf-row-selecting td { background: var(--lf-working-fill); }
+
+.lf-code-table td.lf-sign {
+  width: 18px;
+  text-align: center;
+  user-select: none;
+  padding: 0 2px;
+}
+
+.lf-code-table tr.lf-add { background: var(--lf-success-fill); }
+.lf-code-table tr.lf-add td.lf-sign { color: var(--lf-success-ink); }
+.lf-code-table tr.lf-del { background: var(--lf-failure-fill); }
+.lf-code-table tr.lf-del td.lf-sign { color: var(--lf-failure-ink); }
+.lf-code-table tr.lf-hunk td {
+  background: var(--lf-surface-muted);
+  color: var(--lf-text-secondary);
+  padding: 3px 10px;
+}
+
+.lf-code-table tr.lf-line-note td {
+  white-space: normal;
+  font-family: var(--lf-font-sans);
+  font-size: 13px;
+  background: var(--lf-surface-element);
+  color: var(--lf-text);
+  padding: 6px 12px;
+  border-top: 1px solid var(--lf-border);
+  border-bottom: 1px solid var(--lf-border);
+}
+
+.lf-codeblock.lf-notes-hidden tr.lf-line-note { display: none; }
+
+/* Builtin components */
+.lf-decision {
+  border: 1px solid var(--lf-border);
+  border-radius: 8px;
+  background: var(--lf-surface);
+  padding: 14px 16px;
+  margin: 14px 0;
+}
+
+.lf-decision-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.lf-decision-title {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.lf-decision-rec {
+  font-size: 12px;
+  color: var(--lf-text-secondary);
+}
+
+.lf-before-after {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.lf-before-after-pane {
+  border: 1px solid var(--lf-border);
+  border-radius: 8px;
+  background: var(--lf-surface);
+  padding: 12px 14px;
+}
+
+.lf-before-after-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--lf-text-secondary);
+  margin-bottom: 8px;
+}
+
+/* Controls: choices, questions, direct actions */
+[data-choice], [data-multiselect] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* Draw `data-label` as a heading only when the control has no selectable prompt child;
+   a decision card shows its title instead. */
+:is([data-choice], [data-multiselect], [data-question])[data-label]:not(:has(> p, > label, > h3, > h4, > legend))::before {
+  content: attr(data-label);
+  display: block;
+  flex-basis: 100%;
+  margin: 10px 0 2px;
+  font-weight: 600;
+}
+
+:is([data-choice], [data-multiselect]) > :is(p, label, h3, h4, legend) {
+  flex-basis: 100%;
+  margin: 10px 0 2px;
+}
+
+.lf-decision [data-choice][data-label]::before { content: none; }
+
+button {
+  appearance: none;
+  font-family: var(--lf-font-sans);
+  font-size: 13px;
+  line-height: 1.2;
+  padding: 6px 11px;
+  border-radius: 4px;
+  border: 1px solid var(--lf-border-strong);
+  background: var(--lf-surface);
+  color: var(--lf-text);
+  cursor: pointer;
+}
+
+button:hover { background: var(--lf-surface-muted); }
+
+button.is-selected,
+button[aria-pressed="true"],
+button.lf-btn-accent {
+  background: var(--lf-accent);
+  border-color: var(--lf-accent);
+  color: var(--lf-accent-text);
+}
+
+button.lf-btn-accent:hover {
+  background: var(--lf-accent-hover);
+  border-color: var(--lf-accent-hover);
+}
+
+button.lf-btn-quiet {
+  font-size: 12px;
+  padding: 3px 8px;
+  border-color: var(--lf-border);
+  color: var(--lf-text-secondary);
+}
+
+button.lf-btn-quiet.is-selected,
+button.lf-btn-quiet[aria-pressed="true"] {
+  background: var(--lf-accent);
+  border-color: var(--lf-accent);
+  color: var(--lf-accent-text);
+}
+
+[data-question] { margin: 14px 0; }
+
+[data-question] textarea, [data-question] input[type="text"] {
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 10px;
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 4px;
+  background: var(--lf-surface);
+  color: var(--lf-text);
+  font-family: var(--lf-font-sans);
+  font-size: 14px;
+  resize: vertical;
+}
+
+/* Direct action confirmation & receipt */
+.lf-action-confirm,
+.lf-action-receipt,
+.lf-action-error {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  border-radius: 4px;
+}
+
+.lf-action-confirm,
+.lf-action-error {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lf-action-confirm {
+  padding: 6px 10px;
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 6px;
+  background: var(--lf-surface-muted);
+}
+
+.lf-action-summary {
+  font-family: var(--lf-font-mono);
+  font-size: 12px;
+  color: var(--lf-text-secondary);
+}
+
+.lf-action-receipt {
+  gap: 6px;
+  padding: 5px 10px;
+  background: var(--lf-success-fill);
+  color: var(--lf-success-ink);
+  font-weight: 600;
+}
+
+.lf-action-error {
+  padding: 5px 10px;
+  background: var(--lf-failure-fill);
+  color: var(--lf-failure-ink);
+}
+
+/* Warm-underlined cross-element note highlights */
+.lf-hl {
+  background: var(--lf-highlight);
+  border-bottom: 2px solid var(--lf-highlight-line, var(--lf-accent));
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.lf-hl:hover { background: var(--lf-highlight-active, var(--lf-highlight)); }
+
+.lf-pulse-ring {
+  outline: 2px solid var(--lf-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* Notion-style floating selection bubble */
+.lf-float-pill {
+  position: fixed;
+  z-index: 960;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px;
+  border-radius: 8px;
+  background: var(--lf-bubble-bg, var(--lf-text));
+  color: var(--lf-bubble-text, var(--lf-bg));
+  border: 1px solid var(--lf-bubble-border, var(--lf-border-strong));
+  box-shadow: var(--lf-shadow, 0 8px 26px rgba(0, 0, 0, 0.2));
+  font-size: 12px;
+}
+
+.lf-float-pill button {
+  background: transparent;
+  border: none;
+  color: var(--lf-bubble-text, var(--lf-bg));
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.lf-float-pill button:hover { background: rgba(128, 128, 128, 0.24); }
+
+.lf-float-pill-sep {
+  width: 1px;
+  height: 14px;
+  background: rgba(128, 128, 128, 0.35);
+}
+
+/* Floating comment composer & hover cards */
+.lf-float-composer,
+.lf-hover-card {
+  position: fixed;
+  background: var(--lf-surface);
+  border: 1px solid var(--lf-border-strong);
+  box-shadow: var(--lf-shadow, 0 8px 26px rgba(0, 0, 0, 0.18));
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.lf-float-composer {
+  z-index: 970;
+  width: min(320px, calc(100vw - 16px));
+  padding: 10px;
+  border-radius: 9px;
+}
+
+.lf-hover-card {
+  z-index: 950;
+  width: min(290px, calc(100vw - 16px));
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+
+.lf-anchor-quote {
+  font-size: 11.5px;
+  color: var(--lf-text-secondary);
+  border-left: 2px solid var(--lf-border-strong);
+  padding-left: 7px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lf-card-body {
+  color: var(--lf-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.lf-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.lf-float-composer textarea,
+.lf-sidebar-item textarea {
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 8px;
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 5px;
+  background: var(--lf-bg);
+  color: var(--lf-text);
+  font-family: var(--lf-font-sans);
+  font-size: 13px;
+  resize: vertical;
+}
+
+.lf-sidebar-item textarea { background: var(--lf-surface); }
+
+/* Top-right Comments toggle + collapsible slide-over sidebar */
+.lf-comments-toggle {
+  position: fixed;
+  top: 12px;
+  right: 16px;
+  z-index: 920;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--lf-border-strong);
+  background: var(--lf-surface);
+  color: var(--lf-text);
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: var(--lf-shadow-sm, 0 3px 12px rgba(0, 0, 0, 0.08));
+}
+
+.lf-comments-toggle.has-notes { border-color: var(--lf-accent); }
+
+.lf-comments-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--lf-accent);
+  color: var(--lf-accent-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.lf-comments-count[hidden] { display: none; }
+
+.lf-sidebar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(340px, 92vw);
+  z-index: 940;
+  background: var(--lf-surface);
+  border-left: 1px solid var(--lf-border-strong);
+  box-shadow: var(--lf-shadow, 0 8px 26px rgba(0, 0, 0, 0.18));
+  display: flex;
+  flex-direction: column;
+  transform: translateX(104%);
+  transition: transform 0.18s ease;
+}
+
+.lf-sidebar.is-open { transform: translateX(0); }
+
+.lf-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--lf-border);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.lf-sidebar-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lf-sidebar-empty {
+  font-size: 13px;
+  color: var(--lf-text-tertiary);
+  padding: 6px 2px;
+}
+
+.lf-sidebar-item {
+  padding: 9px 11px;
+  border: 1px solid var(--lf-border);
+  border-radius: 7px;
+  background: var(--lf-bg);
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lf-sidebar-item:hover { border-color: var(--lf-accent); }
+
+/* Fixed T3 Code-style attached-chip composer dock (hidden in Loopflow Desktop) */
+.lf-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 1000;
+  width: min(820px, calc(100vw - 24px));
+  padding: 9px 12px;
+  background: var(--lf-surface);
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 11px;
+  box-shadow: var(--lf-shadow, 0 8px 28px rgba(0, 0, 0, 0.16));
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lf-dock-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-height: 92px;
+  overflow-y: auto;
+}
+
+.lf-dock[hidden],
+.lf-dock-chips[hidden] { display: none; }
+
+.lf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--lf-border-strong);
+  background: var(--lf-bg);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.lf-chip:hover { border-color: var(--lf-accent); }
+
+.lf-chip-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--lf-surface-element);
+  color: var(--lf-text-secondary);
+  flex-shrink: 0;
+}
+
+.lf-chip-tag.tag-note { background: var(--lf-highlight); color: var(--lf-accent); }
+.lf-chip-tag.tag-lines { background: var(--lf-working-fill); color: var(--lf-working-ink); }
+.lf-chip-tag.tag-choice { background: var(--lf-success-fill); color: var(--lf-success-ink); }
+.lf-chip-tag.tag-answer { background: var(--lf-warning-fill); color: var(--lf-warning-ink); }
+.lf-chip-tag.tag-run { background: var(--lf-failure-fill); color: var(--lf-failure-ink); }
+
+.lf-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+
+.lf-chip-x {
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--lf-text-tertiary);
+}
+
+.lf-chip-x:hover {
+  background: transparent;
+  color: var(--lf-failure-ink);
+}
+
+.lf-dock-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lf-dock-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 6px;
+  background: var(--lf-bg);
+  color: var(--lf-text);
+  font-family: var(--lf-font-sans);
+  font-size: 13.5px;
+}
+
+.lf-dock-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.lf-dock-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.lf-dock-preview {
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: var(--lf-bg);
+  border: 1px solid var(--lf-border);
+  font-family: var(--lf-font-mono);
+  font-size: 11.5px;
+  color: var(--lf-text-secondary);
+  word-break: break-word;
+  max-height: 84px;
+  overflow-y: auto;
+}
+
+.lf-dock-status {
+  font-size: 12.5px;
+  color: var(--lf-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lf-dock-status.is-error { color: var(--lf-failure-ink); }
+.lf-dock-status.is-ok { color: var(--lf-success-ink); }
+
+</style>
+</head>
+<body>
+<main class="lf-page">
+<h1>Concept &amp; Card-Coverage Review — SOS 1: Secrets of Strixhaven Foundations</h1>
+
+<p><strong>Area &amp; setup:</strong> <code>managym</code> rules engine, observation/Scene projection, and <code>sos</code> card catalog (60 new SOS cards closing all 6 signature SOS mechanics: Prepared 36/36, Converge 9/9, Increment 9/9, Opus 10/10, Repartee 12/12, Infusion 12/12), serving one shared native rules/projection authority consumed by local Academy human play, v11/Scene policy training, and deterministic semantic conformance replay.</p>
+
+<h2>Domain vs. Code Concepts</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Domain Concept</th>
+      <th>Code Representation</th>
+      <th>Alignment</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Per-permanent counter turn history</strong> (CR 122.6, 400.7 — "if you put a [kind/any] counter on this permanent this turn")</td>
+      <td><code>TurnState.counters_put_this_turn</code> (unified), <code>Condition::PutLoreCounterOnSourceThisTurn</code> + <code>Condition::PutCounterOnSourceThisTurn { kind }</code> (split), projected <em>only</em> into <code>CastPermissionData.put_lore_counter_on_source</code></td>
+      <td><strong>Mismatch (this work):</strong> State was unified, but <code>Condition</code> stays split across two variants and battlefield permanents (<code>Fractal Tender</code>) project zero turn-counter facts to Observation, v11, Scene, or text.</td>
+    </tr>
+    <tr>
+      <td><strong>Selector resolution</strong> (one <code>Game::select</code> for every verb)</td>
+      <td><code>Effect::AddSpellEntryCounters</code> hand-matches <code>ObjectSelector::Triggering</code> for <code>Target::StackSpell</code> because <code>Game::select_triggering</code> omits <code>StackSpell</code></td>
+      <td><strong>Mismatch (this work):</strong> One-off bypass around <code>Game::select</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>Converge payment receipt &amp; spell-bound entry counters</strong> (CR 601.2h, 614.1c, 707.10)</td>
+      <td><code>PaymentReceipt</code> threaded into <code>ZoneEntry::replacement_frame</code> &amp; <code>TargetContext</code>; <code>ObjectProperty::ColorsSpent</code>; boxed cold <code>SpellOnStack.extra_entry_counters</code> dropped on copy &amp; departure; dynamic <code>Effect::Discard.count: EffectValue</code></td>
+      <td><strong>Aligned:</strong> Compact, non-copiable, routes through <code>entry.counters</code> replacements, and <code>payment_reads_spent_colors</code> checks <code>SpellCast</code> watchers via <code>observed_source_definition</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>Simultaneous entry batch triggers</strong> (CR 603.2c, 603.6a)</td>
+      <td><code>TriggerCondition::EntersTheBattlefield { subject, per: Per }</code> (<code>Per::Object</code> omitted in serde) + trigger-only <code>GameEvent::EnterBatch</code> with per-entrant <code>SuppressEntersTriggers</code> filtering</td>
+      <td><strong>Aligned:</strong> Mirrors <code>Dies { per }</code> / <code>DeathBatch</code> cleanly with zero learning-token drift for existing cards.</td>
+    </tr>
+    <tr>
+      <td><strong>Second main phase triggers</strong> (CR 505.1a)</td>
+      <td><code>TurnStep::SecondMain</code> mapped from existing <code>StepKind::PostcombatMain</code></td>
+      <td><strong>Aligned.</strong></td>
+    </tr>
+    <tr>
+      <td><strong>Departed graveyard-card target LKI</strong> (CR 608.2h, 202.3e — <code>Reanimate</code>)</td>
+      <td><code>Game::target_property</code> falls back to <code>retained_base(object)</code> when a prior instruction already moved a <code>GraveyardCard</code> target</td>
+      <td><strong>Aligned</strong> for mana value (minor deferred note: uses printed power rather than CDA if a future card queries power of a departed <code>*/*</code> target).</td>
+    </tr>
+    <tr>
+      <td><strong>Moving counters</strong> (CR 122.5, 609.3 — <code>Tester of the Tangential</code>)</td>
+      <td><code>Effect::MoveCounters</code> clamps to available, no-ops on same/missing permanents, emits removal + placement <code>ProposedEvent::CounterChange</code> batch</td>
+      <td><strong>Aligned</strong> against current engine replacements (deferred note: recheck if a <code>Solemnity</code>-style prohibition static is added later).</td>
+    </tr>
+    <tr>
+      <td><strong><code>YouCastThis</code> triggering-spell context</strong> (CR 603.2, 707.10 — <code>Lumaret's Favor</code>)</td>
+      <td><code>Game::cast_triggers</code> binds <code>PendingTrigger.context = Some(Target::StackSpell(object))</code> when <code>ContextRead::TriggeringObject</code> is read and copies <code>spell.spent</code></td>
+      <td><strong>Aligned.</strong></td>
+    </tr>
+    <tr>
+      <td><strong>Release-note &amp; Oracle rulings ledgers + CI conformance gates</strong></td>
+      <td><code>oracle_rulings.jsonl</code> (729 rows, several mapped to non-witnessing tests); <code>mechanic_rulings.jsonl</code> missing <code>sos</code>; <code>EFFECT_VARIANTS</code> stale (112 vs 114); <code>semantic_conformance_tests</code> 15/24 drifted</td>
+      <td><strong>Mismatch (this work):</strong> Two required CI gates fail today, the release-note mechanic ledger is omitted despite closing 6 mechanics, and ~15 Oracle rulings cite tests that do not exercise the ruled edge case.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Biggest Mismatch &amp; Recommendation</h2>
+
+<p><strong>1. Split counter-history condition &amp; missing policy/Scene observation for <code>Fractal Tender</code>.</strong></p>
+
+<p><strong>Two-decision viewer proof (missing public fact):</strong></p>
+<ol>
+  <li><strong>Decision 1 (Turn N, Precombat Main, priority to Player 0):</strong> <code>Fractal Tender</code> is on the battlefield with one <code>+1/+1</code> counter that Player 0 put on it <em>this turn</em> (e.g. via Increment). At the beginning of the end step, <code>Fractal Tender</code> <strong>will</strong> trigger and create a 3/3 Fractal token.</li>
+  <li><strong>Decision 2 (Turn N+2, Precombat Main, priority to Player 0):</strong> identical board, hands, mana, and counters, except that <code>+1/+1</code> counter was put on <code>Fractal Tender</code> on an earlier turn (none this turn). At the beginning of the end step, <code>Fractal Tender</code> will <strong>not</strong> trigger.</li>
+</ol>
+<p>Between Decision 1 and Decision 2, only <code>TurnState.counters_put_this_turn</code> differs. Yet <code>Observation</code>, v11 facts, <code>Scene</code>, and text observations only consult <code>counters_put_this_turn</code> inside <code>managym/src/agent/play_grant.rs</code> for Brynhildr's <code>put_lore_counter_on_source</code> play-grant term. For a battlefield permanent with <code>Condition::PutCounterOnSourceThisTurn</code>, zero fields or facts expose whether a counter was put on it this turn—making the updated <code>Seen::Via</code> claim in <code>observability.rs</code> untrue. Meanwhile, <code>Condition</code> still duplicates <code>PutLoreCounterOnSourceThisTurn</code> beside <code>PutCounterOnSourceThisTurn { kind: Option&lt;CounterKind&gt; }</code> even though <code>TurnState</code> already unified them.</p>
+
+<div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/ability.rs:960-980</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -960,9 +964,23 @@ pub enum Condition {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="960" data-line="964"><td class="lf-ln lf-ln-old">960</td><td class="lf-ln lf-ln-new">964</td><td class="lf-sign"> </td><td>    /// resolving player controls, or last controlled once it has left (&quot;If</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="961" data-line="965"><td class="lf-ln lf-ln-old">961</td><td class="lf-ln lf-ln-new">965</td><td class="lf-sign"> </td><td>    /// you controlled it&quot;).</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="962" data-line="966"><td class="lf-ln lf-ln-old">962</td><td class="lf-ln lf-ln-new">966</td><td class="lf-sign"> </td><td>    TargetControlledByYou,</td></tr>
+<tr class="lf-add lf-code-row" data-line="967"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">967</td><td class="lf-sign">+</td><td>    /// You put a counter (of `kind`, or any kind when `None`) on this</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Duplicates PutLoreCounterOnSourceThisTurn (whose sole card caller is fin.rs Brynhildr) instead of folding Lore into kind: Some(CounterKind::Lore).</td></tr>
+<tr class="lf-add lf-code-row" data-line="968"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">968</td><td class="lf-sign">+</td><td>    /// permanent&#39;s current battlefield appearance this turn (CR 122.6, 400.7).</td></tr>
+<tr class="lf-add lf-code-row" data-line="969"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">969</td><td class="lf-sign">+</td><td>    PutCounterOnSourceThisTurn {</td></tr>
+<tr class="lf-add lf-code-row" data-line="970"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">970</td><td class="lf-sign">+</td><td>        #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="971"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">971</td><td class="lf-sign">+</td><td>        kind: Option&lt;CounterKind&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="972"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">972</td><td class="lf-sign">+</td><td>    },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="963" data-line="973"><td class="lf-ln lf-ln-old">963</td><td class="lf-ln lf-ln-new">973</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="964" data-line="974"><td class="lf-ln lf-ln-old">964</td><td class="lf-ln lf-ln-new">974</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="965" data-line="975"><td class="lf-ln lf-ln-old">965</td><td class="lf-ln lf-ln-new">975</td><td class="lf-sign"> </td><td>impl TriggerCondition {</td></tr>
+<tr class="lf-add lf-code-row" data-line="976"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">976</td><td class="lf-sign">+</td><td>    /// &quot;When [subject] enters the battlefield&quot;, once for each matching permanent.</td></tr>
+<tr class="lf-add lf-code-row" data-line="977"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">977</td><td class="lf-sign">+</td><td>    pub fn enters(subject: TriggerSubject) -&gt; Self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="978"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">978</td><td class="lf-sign">+</td><td>        Self::EntersTheBattlefield {</td></tr>
+<tr class="lf-add lf-code-row" data-line="979"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">979</td><td class="lf-sign">+</td><td>            subject,</td></tr>
+<tr class="lf-add lf-code-row" data-line="980"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">980</td><td class="lf-sign">+</td><td>            per: Per::Object,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="966" data-line="984"><td class="lf-ln lf-ln-old">966</td><td class="lf-ln lf-ln-new">984</td><td class="lf-sign"> </td><td>    /// &quot;When [subject] dies&quot;, once for each matching permanent.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="967" data-line="985"><td class="lf-ln lf-ln-old">967</td><td class="lf-ln lf-ln-new">985</td><td class="lf-sign"> </td><td>    pub fn dies(subject: TriggerSubject) -&gt; Self {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="968" data-line="986"><td class="lf-ln lf-ln-old">968</td><td class="lf-ln lf-ln-new">986</td><td class="lf-sign"> </td><td>        Self::Dies {</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/cards/tests/cards/observability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/observability.rs:978-990</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -981,8 +981,8 @@ fn turn_fields(turn: &amp;TurnState) -&gt; [(&amp;&#39;static str, Seen); 57] {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="981" data-line="981"><td class="lf-ln lf-ln-old">981</td><td class="lf-ln lf-ln-new">981</td><td class="lf-sign"> </td><td>            &quot;damage_pairs&quot;, Seen::Via(&quot;damage source and recipient relation&quot;),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="982" data-line="982"><td class="lf-ln lf-ln-old">982</td><td class="lf-ln lf-ln-new">982</td><td class="lf-sign"> </td><td>        ),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="983" data-line="983"><td class="lf-ln lf-ln-old">983</td><td class="lf-ln lf-ln-new">983</td><td class="lf-sign"> </td><td>        (</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="984"><td class="lf-ln lf-ln-old">984</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &quot;lore_counters_put_this_turn&quot;,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="985"><td class="lf-ln lf-ln-old">985</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            Seen::Via(&quot;the put_lore_counter_on_source term of each play grant it links&quot;),</td></tr>
+<tr class="lf-add lf-code-row" data-line="984"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">984</td><td class="lf-sign">+</td><td>            &quot;counters_put_this_turn&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="985"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">985</td><td class="lf-sign">+</td><td>            Seen::Via(&quot;the put_lore_counter_on_source term of each play grant and counter-placement turn checks&quot;),</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Claims counters_put_this_turn is seen via "counter-placement turn checks", but no observation/v11/Scene path projects it for battlefield permanents.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="986" data-line="986"><td class="lf-ln lf-ln-old">986</td><td class="lf-ln lf-ln-new">986</td><td class="lf-sign"> </td><td>        ),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="987" data-line="987"><td class="lf-ln lf-ln-old">987</td><td class="lf-ln lf-ln-new">987</td><td class="lf-sign"> </td><td>        (</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="988" data-line="988"><td class="lf-ln lf-ln-old">988</td><td class="lf-ln lf-ln-new">988</td><td class="lf-sign"> </td><td>            &quot;crewed_this_turn&quot;,</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-before-after">
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">Before</div>
+    
+    <h4>Current (split Condition, blind policy/Scene)</h4>
+    <pre><code>// ability.rs — two variants for one turn-history table
+Condition::PutLoreCounterOnSourceThisTurn
+Condition::PutCounterOnSourceThisTurn { kind: Option&lt;CounterKind&gt; }
+
+// observation.rs / scene/mod.rs
+// Only CastPermissionData.put_lore_counter_on_source reads counters_put_this_turn.
+// Fractal Tender's end-step state is invisible in Observation, v11, and Scene.</code></pre>
+  
+  </div>
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">After</div>
+    
+    <h4>Recommended (single Condition, append-only permanent projection)</h4>
+    <pre><code>// ability.rs — one variant; fin.rs uses kind: Some(CounterKind::Lore)
+Condition::PutCounterOnSourceThisTurn { kind: Option&lt;CounterKind&gt; }
+// (Keep wire CastPermissionData.put_lore_counter_on_source intact; add
+//  token_renames.rs entry if needed so pinned_pilot/v11 stays green.)
+
+// observation.rs / observation_encoder.rs / scene/mod.rs
+// Project counters_put_this_turn onto battlefield permanents as an append-only
+// fact/Scene program (without widening fixed v11 columns) and assert
+// Decision 1 vs Decision 2 differ in observability.rs + scene/tests.rs.</code></pre>
+  
+  </div>
+</div>
+
+
+<p><strong>2. Single-owner bypass in <code>Effect::AddSpellEntryCounters</code>.</strong> <code>AddSpellEntryCounters</code> special-cases <code>ObjectSelector::Triggering</code> for <code>Target::StackSpell</code> because <code>Game::select_triggering</code> omits <code>Target::StackSpell</code>.</p>
+
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:2193-2222</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -2174,6 +2193,36 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2174" data-line="2193"><td class="lf-ln lf-ln-old">2174</td><td class="lf-ln lf-ln-new">2193</td><td class="lf-sign"> </td><td>                frame.batch = Some(batch);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2175" data-line="2194"><td class="lf-ln lf-ln-old">2175</td><td class="lf-ln lf-ln-new">2194</td><td class="lf-sign"> </td><td>                None</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2176" data-line="2195"><td class="lf-ln lf-ln-old">2176</td><td class="lf-ln lf-ln-new">2195</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="2196"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2196</td><td class="lf-sign">+</td><td>            Effect::AddSpellEntryCounters {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2197"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2197</td><td class="lf-sign">+</td><td>                spell,</td></tr>
+<tr class="lf-add lf-code-row" data-line="2198"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2198</td><td class="lf-sign">+</td><td>                kind,</td></tr>
+<tr class="lf-add lf-code-row" data-line="2199"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2199</td><td class="lf-sign">+</td><td>                amount,</td></tr>
+<tr class="lf-add lf-code-row" data-line="2200"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2200</td><td class="lf-sign">+</td><td>            } =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2201"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2201</td><td class="lf-sign">+</td><td>                let count = self.effect_value(amount, frame);</td></tr>
+<tr class="lf-add lf-code-row" data-line="2202"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2202</td><td class="lf-sign">+</td><td>                if count &lt;= 0 {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2203"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2203</td><td class="lf-sign">+</td><td>                    return None;</td></tr>
+<tr class="lf-add lf-code-row" data-line="2204"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2204</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="2205"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2205</td><td class="lf-sign">+</td><td>                let objects: Vec&lt;ObjectId&gt; = match spell {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2206"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2206</td><td class="lf-sign">+</td><td>                    ObjectSelector::Triggering =&gt; match frame.context {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Bypass around self.select(spell, frame). Add Target::StackSpell(object) =&gt; self.state.live(object).into_iter().collect() to select_triggering and call self.select directly.</td></tr>
+<tr class="lf-add lf-code-row" data-line="2207"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2207</td><td class="lf-sign">+</td><td>                        Some(Target::StackSpell(object)) =&gt; vec![object],</td></tr>
+<tr class="lf-add lf-code-row" data-line="2208"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2208</td><td class="lf-sign">+</td><td>                        _ =&gt; Vec::new(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="2209"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2209</td><td class="lf-sign">+</td><td>                    },</td></tr>
+<tr class="lf-add lf-code-row" data-line="2210"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2210</td><td class="lf-sign">+</td><td>                    _ =&gt; self.select(spell, frame),</td></tr>
+<tr class="lf-add lf-code-row" data-line="2211"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2211</td><td class="lf-sign">+</td><td>                };</td></tr>
+<tr class="lf-add lf-code-row" data-line="2212"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2212</td><td class="lf-sign">+</td><td>                for object in objects {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2213"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2213</td><td class="lf-sign">+</td><td>                    if let Some(index) = self.stack_index_of(Target::StackSpell(object)) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2214</td><td class="lf-sign">+</td><td>                        if let StackObject::Spell(stacked) =</td></tr>
+<tr class="lf-add lf-code-row" data-line="2215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2215</td><td class="lf-sign">+</td><td>                            &amp;mut self.state.stack_objects_mut()[index]</td></tr>
+<tr class="lf-add lf-code-row" data-line="2216"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2216</td><td class="lf-sign">+</td><td>                        {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2217"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2217</td><td class="lf-sign">+</td><td>                            stacked</td></tr>
+<tr class="lf-add lf-code-row" data-line="2218"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2218</td><td class="lf-sign">+</td><td>                                .extra_entry_counters</td></tr>
+<tr class="lf-add lf-code-row" data-line="2219"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2219</td><td class="lf-sign">+</td><td>                                .get_or_insert_with(Default::default)</td></tr>
+<tr class="lf-add lf-code-row" data-line="2220"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2220</td><td class="lf-sign">+</td><td>                                .change(*kind, count);</td></tr>
+<tr class="lf-add lf-code-row" data-line="2221"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2221</td><td class="lf-sign">+</td><td>                        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="2222"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2222</td><td class="lf-sign">+</td><td>                    }</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -2197,6 +2246,62 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2197" data-line="2246"><td class="lf-ln lf-ln-old">2197</td><td class="lf-ln lf-ln-new">2246</td><td class="lf-sign"> </td><td>                frame.batch = Some(self.event_batch(EventBinding::None, events));</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2198" data-line="2247"><td class="lf-ln lf-ln-old">2198</td><td class="lf-ln lf-ln-new">2247</td><td class="lf-sign"> </td><td>                None</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2199" data-line="2248"><td class="lf-ln lf-ln-old">2199</td><td class="lf-ln lf-ln-new">2248</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2200" data-line="2305"><td class="lf-ln lf-ln-old">2200</td><td class="lf-ln lf-ln-new">2305</td><td class="lf-sign"> </td><td>            Effect::Sacrifice {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2201" data-line="2306"><td class="lf-ln lf-ln-old">2201</td><td class="lf-ln lf-ln-new">2306</td><td class="lf-sign"> </td><td>                who,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2202" data-line="2307"><td class="lf-ln lf-ln-old">2202</td><td class="lf-ln lf-ln-new">2307</td><td class="lf-sign"> </td><td>                what,</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:5070-5086</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="5070"><td class="lf-ln lf-ln-single">5070</td><td>    fn select_triggering(&amp;self, triggering: Option&lt;Target&gt;) -&gt; Vec&lt;ObjectId&gt; {</td></tr>
+<tr class="lf-code-row" data-line="5071"><td class="lf-ln lf-ln-single">5071</td><td>        match triggering {</td></tr>
+<tr class="lf-code-row" data-line="5072"><td class="lf-ln lf-ln-single">5072</td><td>            Some(Target::Permanent(id)) =&gt; self.permanent_object(id).map_or_else(</td></tr>
+<tr class="lf-code-row" data-line="5073"><td class="lf-ln lf-ln-single">5073</td><td>                || {</td></tr>
+<tr class="lf-code-row" data-line="5074"><td class="lf-ln lf-ln-single">5074</td><td>                    self.departed_permanent_lki(id)</td></tr>
+<tr class="lf-code-row" data-line="5075"><td class="lf-ln lf-ln-single">5075</td><td>                        .map_or_else(Vec::new, |lki| {</td></tr>
+<tr class="lf-code-row" data-line="5076"><td class="lf-ln lf-ln-single">5076</td><td>                            self.departure_arrivals(lki.object).collect()</td></tr>
+<tr class="lf-code-row" data-line="5077"><td class="lf-ln lf-ln-single">5077</td><td>                        })</td></tr>
+<tr class="lf-code-row" data-line="5078"><td class="lf-ln lf-ln-single">5078</td><td>                },</td></tr>
+<tr class="lf-code-row" data-line="5079"><td class="lf-ln lf-ln-single">5079</td><td>                |object| vec![object],</td></tr>
+<tr class="lf-code-row" data-line="5080"><td class="lf-ln lf-ln-single">5080</td><td>            ),</td></tr>
+<tr class="lf-code-row" data-line="5081"><td class="lf-ln lf-ln-single">5081</td><td>            Some(Target::GraveyardCard(object) | Target::ExiledCard(object)) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="5082"><td class="lf-ln lf-ln-single">5082</td><td>                self.state.live(object).into_iter().collect()</td></tr>
+<tr class="lf-code-row" data-line="5083"><td class="lf-ln lf-ln-single">5083</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="5084"><td class="lf-ln lf-ln-single">5084</td><td>            _ =&gt; Vec::new(),</td></tr>
+<tr class="lf-code-row" data-line="5085"><td class="lf-ln lf-ln-single">5085</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="5086"><td class="lf-ln lf-ln-single">5086</td><td>    }</td></tr>
+</tbody></table></div></div>
+
+<h2>Cross-Consumer &amp; Handoff Check Failures</h2>
+
+<p><strong>Passing checks run during this review:</strong> <code>catalog</code> (35/35), <code>conformance_tests</code> (5/5), <code>rules_tests oracle_rulings</code> (1/1), <code>record_vocabulary</code> (4/4), <code>effect_execution</code> (19/19), <code>cargo check -p managym --features python</code>, <code>scripts/public_api.py check</code>, <code>scripts/rulings_census.py --set sos</code> (726 tested, 3 out-of-scope, 0 missing), <code>tests/infra/test_check_scryfall.py</code> + <code>test_card_coverage_audit.py</code> (50/50), <code>tests/semantic/test_text_observation.py -k "label or every_observed_field"</code> (18/18), <code>tests/model/test_{input_scales,effect_vocabulary,admission,pinned_pilot,record_coverage}.py</code> (64/64), and <code>tests/academy/test_{choice_navigation,learn_setup}.py</code> (21/21).</p>
+
+<p><strong>Failing / missing required checks:</strong></p>
+
+<pre><code>$ (cd managym &amp;&amp; cargo test -p managym-cards --test observability every_effect_variant_reaches_the_learning_tokens)
+thread 'observability::every_effect_variant_reaches_the_learning_tokens' panicked at cards/tests/cards/observability.rs:2843:5:
+assertion `left == right` failed: one witness per variant
+  left: 114
+ right: 112
+
+$ (cd managym &amp;&amp; cargo test --test semantic_conformance_tests)
+test result: FAILED. 9 passed; 15 failed
+  (frozen_case_inventory_covers_the_complete_manifest_and_evidence + all 14 frozen_* traces drifted;
+   ./scripts/record-conformance was not run)
+
+$ uv run --no-project python scripts/judge_qa_census.py check
+incomplete cache (.../.cache/judge_qa/cranial_insertion/archive_2021.html); run fetch</code></pre>
+
+<div class="lf-codeblock" data-path="managym/cards/tests/cards/observability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/observability.rs:1135-1141</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1135"><td class="lf-ln lf-ln-single">1135</td><td></td></tr>
+<tr class="lf-code-row" data-line="1136"><td class="lf-ln lf-ln-single">1136</td><td>/// Number of `Effect` variants named in [`effect_token`].</td></tr>
+<tr class="lf-code-row" data-line="1137"><td class="lf-ln lf-ln-single">1137</td><td>const EFFECT_VARIANTS: usize = 112;</td></tr>
+<tr class="lf-code-row" data-line="1138"><td class="lf-ln lf-ln-single">1138</td><td></td></tr>
+<tr class="lf-code-row" data-line="1139"><td class="lf-ln lf-ln-single">1139</td><td>/// One value of every `Effect` variant.</td></tr>
+<tr class="lf-code-row" data-line="1140"><td class="lf-ln lf-ln-single">1140</td><td>fn effect_witnesses() -&gt; Vec&lt;Effect&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1141"><td class="lf-ln lf-ln-single">1141</td><td>    let creature = CardPredicate::creature;</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/tests/rules/mechanic_rulings_ledger.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/tests/rules/mechanic_rulings_ledger.rs:10-46</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="10"><td class="lf-ln lf-ln-single">10</td><td>const SETS: &amp;[(&amp;str, &amp;str, usize)] = &amp;[</td></tr>
+<tr class="lf-code-row" data-line="11"><td class="lf-ln lf-ln-single">11</td><td>    (</td></tr>
+<tr class="lf-code-row" data-line="12"><td class="lf-ln lf-ln-single">12</td><td>        &quot;fdn&quot;,</td></tr>
+<tr class="lf-code-row" data-line="13"><td class="lf-ln lf-ln-single">13</td><td>        &quot;https://magic.wizards.com/en/news/feature/foundations-release-notes&quot;,</td></tr>
+<tr class="lf-code-row" data-line="14"><td class="lf-ln lf-ln-single">14</td><td>        26,</td></tr>
+<tr class="lf-code-row" data-line="15"><td class="lf-ln lf-ln-single">15</td><td>    ),</td></tr>
+<tr class="lf-code-row" data-line="16"><td class="lf-ln lf-ln-single">16</td><td>    (</td></tr>
+<tr class="lf-code-row" data-line="17"><td class="lf-ln lf-ln-single">17</td><td>        &quot;fin&quot;,</td></tr>
+<tr class="lf-code-row" data-line="18"><td class="lf-ln lf-ln-single">18</td><td>        &quot;https://magic.wizards.com/en/news/feature/final-fantasy-release-notes&quot;,</td></tr>
+<tr class="lf-code-row" data-line="19"><td class="lf-ln lf-ln-single">19</td><td>        68,</td></tr>
+<tr class="lf-code-row" data-line="20"><td class="lf-ln lf-ln-single">20</td><td>    ),</td></tr>
+<tr class="lf-code-row" data-line="21"><td class="lf-ln lf-ln-single">21</td><td>    (</td></tr>
+<tr class="lf-code-row" data-line="22"><td class="lf-ln lf-ln-single">22</td><td>        &quot;fra&quot;,</td></tr>
+<tr class="lf-code-row" data-line="23"><td class="lf-ln lf-ln-single">23</td><td>        &quot;https://magic.wizards.com/en/news/feature/reality-fracture-release-notes&quot;,</td></tr>
+<tr class="lf-code-row" data-line="24"><td class="lf-ln lf-ln-single">24</td><td>        26,</td></tr>
+<tr class="lf-code-row" data-line="25"><td class="lf-ln lf-ln-single">25</td><td>    ),</td></tr>
+<tr class="lf-code-row" data-line="26"><td class="lf-ln lf-ln-single">26</td><td>    (</td></tr>
+<tr class="lf-code-row" data-line="27"><td class="lf-ln lf-ln-single">27</td><td>        &quot;hob&quot;,</td></tr>
+<tr class="lf-code-row" data-line="28"><td class="lf-ln lf-ln-single">28</td><td>        &quot;https://magic.wizards.com/en/news/feature/the-hobbit-release-notes&quot;,</td></tr>
+<tr class="lf-code-row" data-line="29"><td class="lf-ln lf-ln-single">29</td><td>        31,</td></tr>
+<tr class="lf-code-row" data-line="30"><td class="lf-ln lf-ln-single">30</td><td>    ),</td></tr>
+<tr class="lf-code-row" data-line="31"><td class="lf-ln lf-ln-single">31</td><td>    (</td></tr>
+<tr class="lf-code-row" data-line="32"><td class="lf-ln lf-ln-single">32</td><td>        &quot;msh&quot;,</td></tr>
+<tr class="lf-code-row" data-line="33"><td class="lf-ln lf-ln-single">33</td><td>        &quot;https://magic.wizards.com/en/news/feature/marvel-super-heroes-release-notes&quot;,</td></tr>
+<tr class="lf-code-row" data-line="34"><td class="lf-ln lf-ln-single">34</td><td>        30,</td></tr>
+<tr class="lf-code-row" data-line="35"><td class="lf-ln lf-ln-single">35</td><td>    ),</td></tr>
+<tr class="lf-code-row" data-line="36"><td class="lf-ln lf-ln-single">36</td><td>    (</td></tr>
+<tr class="lf-code-row" data-line="37"><td class="lf-ln lf-ln-single">37</td><td>        &quot;tla&quot;,</td></tr>
+<tr class="lf-code-row" data-line="38"><td class="lf-ln lf-ln-single">38</td><td>        &quot;https://magic.wizards.com/en/news/feature/avatar-the-last-airbender-release-notes&quot;,</td></tr>
+<tr class="lf-code-row" data-line="39"><td class="lf-ln lf-ln-single">39</td><td>        36,</td></tr>
+<tr class="lf-code-row" data-line="40"><td class="lf-ln lf-ln-single">40</td><td>    ),</td></tr>
+<tr class="lf-code-row" data-line="41"><td class="lf-ln lf-ln-single">41</td><td>    (</td></tr>
+<tr class="lf-code-row" data-line="42"><td class="lf-ln lf-ln-single">42</td><td>        &quot;vow&quot;,</td></tr>
+<tr class="lf-code-row" data-line="43"><td class="lf-ln lf-ln-single">43</td><td>        &quot;https://magic.wizards.com/en/news/feature/innistrad-crimson-vow-release-notes-2021-11-10&quot;,</td></tr>
+<tr class="lf-code-row" data-line="44"><td class="lf-ln lf-ln-single">44</td><td>        54,</td></tr>
+<tr class="lf-code-row" data-line="45"><td class="lf-ln lf-ln-single">45</td><td>    ),</td></tr>
+<tr class="lf-code-row" data-line="46"><td class="lf-ln lf-ln-single">46</td><td>];</td></tr>
+</tbody></table></div></div>
+
+<h2>Findings &amp; Open Questions</h2>
+
+<div class="lf-decision" data-decision-id="f1">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Fix broken EFFECT_VARIANTS (112 -&gt; 114) and re-record canonical conformance receipts</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+  <p><strong>Scope:</strong> <em>This work (blocker).</em> Two required CI targets fail on HEAD:</p>
+  <ul>
+    <li><code>managym/cards/tests/cards/observability.rs:1137</code> pins <code>EFFECT_VARIANTS = 112</code> while <code>effect_witnesses()</code> has 114 variants (after adding <code>AddSpellEntryCounters</code> and <code>MoveCounters</code>).</li>
+    <li><code>semantic_conformance_tests</code> fails 15/24 tests because adding 60 SOS cards shifted catalog definition IDs/content digest and <code>CanonicalTurn.counters_put_this_turn</code> moved state hashes. Verify the drifted cases reflect only those intended changes, then run <code>./scripts/record-conformance</code> in place (never add suffixed copies).</li>
+  </ul>
+</div>
+  <div data-choice="f1" data-label="Fix broken EFFECT_VARIANTS (112 -&gt; 114) and re-record canonical conformance receipts">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f2">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Add SOS release-note mechanic rulings to mechanic_rulings.jsonl and SETS</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+  <p><strong>Scope:</strong> <em>This work (blocker).</em> SOS 1 closes all 6 signature SOS mechanics (<code>prepare</code>, <code>converge</code>, <code>increment</code>, <code>opus</code>, <code>repartee</code>, <code>infusion</code>), and both the Task brief and <code>plan.md</code> require pinning SOS release-note rulings. Fetch official SOS release notes, populate <code>managym/tests/fixtures/mechanic_rulings.jsonl</code> (all 6 mechanics <code>tested</code>/<code>out-of-scope</code>; <code>paradigm</code> as <code>needs: ["paradigm"]</code>), add <code>("sos", url, count)</code> to <code>SETS</code> in <code>managym/tests/rules/mechanic_rulings_ledger.rs</code>, and capture the per-<code>(set, mechanic)</code> count table for the PR body.</p>
+</div>
+  <div data-choice="f2" data-label="Add SOS release-note mechanic rulings to mechanic_rulings.jsonl and SETS">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f3">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Unify PutCounterOnSourceThisTurn and project counters_put_this_turn to Observation/Scene</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+  <p><strong>Scope:</strong> <em>This work (blocker).</em> Fold <code>Condition::PutLoreCounterOnSourceThisTurn</code> into <code>Condition::PutCounterOnSourceThisTurn { kind: Some(CounterKind::Lore) }</code> (preserving wire field <code>CastPermissionData.put_lore_counter_on_source</code> and adding a <code>token_renames.rs</code> entry if needed), and project per-permanent counter-put-this-turn history into Observation/v11 facts/Scene/text without widening fixed columns so <code>Fractal Tender</code>'s end-step state is observable. Add directed witnesses in <code>observability.rs</code> and <code>scene/tests.rs</code>.</p>
+</div>
+  <div data-choice="f3" data-label="Unify PutCounterOnSourceThisTurn and project counters_put_this_turn to Observation/Scene">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f4">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Route AddSpellEntryCounters through Game::select by teaching select_triggering about StackSpell</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+  <p><strong>Scope:</strong> <em>This work (blocker).</em> Add <code>Some(Target::StackSpell(object)) =&gt; self.state.live(object).into_iter().collect()</code> to <code>Game::select_triggering</code> (<code>managym/src/flow/resolution.rs:5070</code>) and replace the manual <code>ObjectSelector::Triggering</code> match in <code>AddSpellEntryCounters</code> with <code>self.select(spell, frame)</code>.</p>
+</div>
+  <div data-choice="f4" data-label="Route AddSpellEntryCounters through Game::select by teaching select_triggering about StackSpell">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f5">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Repair mismatched Oracle ruling witnesses and missing edge-case scenarios in sos.rs</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+  <p><strong>Scope:</strong> <em>This work (blocker).</em> Auditing all 88 unique SOS ruling hashes against test bodies in <code>managym/cards/tests/cards/sos.rs</code> found ~15 rulings mapped to tests that do not exercise the ruled scenario:</p>
+  <ul>
+    <li><strong>Skycoach Waypoint (<code data-no-check>61fb7d7e59b2</code>):</strong> mapped to <code>glasswright_can_prepare_again_after_losing_abilities</code>, which tests neither a creature without a prepare spell nor an already-prepared creature (remap to <code>tomekeeper_prepares_once_unprepares_and_cannot_prepare_without_an_inset</code> or add a direct Waypoint case).</li>
+    <li><strong>Repartee (<code data-no-check>29f1e6ed96ca</code>, <code data-no-check>4d30988a8221</code>):</strong> mapped to <code>repartee_triggers_only_when_spell_targets_a_creature</code>, which never counters the spell, never checks pre-spell resolution order, never removes or changes the type of the targeted creature before resolution, never tests a two-creature-targeting spell triggering once, and never tests a stack copy not triggering Repartee.</li>
+    <li><strong>Scolding Administrator (<code data-no-check>3133174d36e3</code>, <code data-no-check>924f2432cd88</code>, <code data-no-check>9b961c50b3a3</code>, <code data-no-check>785007375298</code>):</strong> mapped to <code>scolding_administrator_death_puts_its_counters_on_a_chosen_creature</code>, which only puts two <code>+1/+1</code> counters on Administrator and kills it with Downfall—no <code>-1/-1</code> counters, no non-<code>+1/+1</code> counters, no simultaneous lethal <code>-1/-1</code> + <code>+1/+1</code> LKI check.</li>
+    <li><strong>Conciliator's Duelist &amp; Skycoach Conductor (<code data-no-check>08cb2aae9576</code>):</strong> mapped to <code>conciliators_duelist_repartee_exiles_a_creature_until_the_next_end_step</code>, which blinks a bare Bear with no Aura, Equipment, counters, or new-object identity assertion.</li>
+    <li><strong>Converge (<code data-no-check>1519ae085925</code>, <code data-no-check>8da39b548b02</code>, <code data-no-check>f83828396d0e</code>):</strong> mapped to <code>rancorous_archaic_...</code> and <code>arcane_omens_...</code>, which never test cost reductions, additional/alternative costs, or free casts (<code>WithoutPayingManaCost</code> = 0 colors).</li>
+    <li><strong>Abigale (<code data-no-check>ce76acb29db9</code>), Emeritus of Conflict (<code data-no-check>319e83679aeb</code>, <code data-no-check>44d9869c9882</code>, <code data-no-check>84452f753f31</code>), Emeritus of Abundance (<code data-no-check>b626e9893dd2</code>):</strong> existing tests do not exercise countered triggering spells, counting Emeritus of Conflict itself / re-preparing off its own Bolt copy as spell #3, or resolution-time land count recheck.</li>
+    <li><strong>Summary accuracy (<code data-no-check>a75a6b6c41b0</code>):</strong> update ledger summary to match the ruling ("Preparation cards can only be cast with their base characteristics").</li>
+  </ul>
+  <div class="lf-codeblock" data-path="managym/cards/tests/cards/sos.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/sos.rs:3957-4027</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1175,3 +1208,2963 @@ fn emeritus_of_truce_prepares_only_when_outnumbered_and_swords_exiles() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3957"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3957</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="3958"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3958</td><td class="lf-sign">+</td><td>fn repartee_triggers_only_when_spell_targets_a_creature() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3959"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3959</td><td class="lf-sign">+</td><td>    use crate::support::{</td></tr>
+<tr class="lf-add lf-code-row" data-line="3960"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3960</td><td class="lf-sign">+</td><td>        game::move_to_hand,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3961"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3961</td><td class="lf-sign">+</td><td>        inspect::{counters_of, keywords},</td></tr>
+<tr class="lf-add lf-code-row" data-line="3962"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3962</td><td class="lf-sign">+</td><td>    };</td></tr>
+<tr class="lf-add lf-code-row" data-line="3963"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3963</td><td class="lf-sign">+</td><td>    use managym::state::permanent::CounterKind;</td></tr>
+<tr class="lf-add lf-code-row" data-line="3964"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3964</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="3965"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3965</td><td class="lf-sign">+</td><td>    let mut s = response_priority_setup(&amp;[</td></tr>
+<tr class="lf-add lf-code-row" data-line="3966"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3966</td><td class="lf-sign">+</td><td>        &quot;Stirring Hopesinger&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3967"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3967</td><td class="lf-sign">+</td><td>        &quot;Lecturing Scornmage&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3968"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3968</td><td class="lf-sign">+</td><td>        &quot;Melancholic Poet&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3969"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3969</td><td class="lf-sign">+</td><td>        &quot;Inkshape Demonstrator&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3970"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3970</td><td class="lf-sign">+</td><td>        &quot;Runeclaw Bear&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3971"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3971</td><td class="lf-sign">+</td><td>        &quot;Lightning Bolt&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3972"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3972</td><td class="lf-sign">+</td><td>    ]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3973"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3973</td><td class="lf-sign">+</td><td>    let hope = s.force_permanent_on_battlefield(0, &quot;Stirring Hopesinger&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3974"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3974</td><td class="lf-sign">+</td><td>    let scorn = s.force_permanent_on_battlefield(0, &quot;Lecturing Scornmage&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3975"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3975</td><td class="lf-sign">+</td><td>    let _poet = s.force_permanent_on_battlefield(0, &quot;Melancholic Poet&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3976"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3976</td><td class="lf-sign">+</td><td>    let demo = s.force_permanent_on_battlefield(0, &quot;Inkshape Demonstrator&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3977"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3977</td><td class="lf-sign">+</td><td>    let bear = s.force_permanent_on_battlefield(1, &quot;Runeclaw Bear&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3978"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3978</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="3979"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3979</td><td class="lf-sign">+</td><td>    // A spell aimed at a player is not Repartee.</td></tr>
+<tr class="lf-add lf-code-row" data-line="3980"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3980</td><td class="lf-sign">+</td><td>    let bolt = move_to_hand(&amp;mut s, &quot;Lightning Bolt&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3981"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3981</td><td class="lf-sign">+</td><td>    cast_card(&amp;mut s, bolt);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3982"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3982</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Player(PlayerId(1))));</td></tr>
+<tr class="lf-add lf-code-row" data-line="3983"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3983</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.stack_objects.len(), 1);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3984"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3984</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3985"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3985</td><td class="lf-sign">+</td><td>    assert_eq!(counters_of(&amp;s, scorn, CounterKind::PlusOnePlusOne), 0);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3986"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3986</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="3987"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3987</td><td class="lf-sign">+</td><td>    // A spell aimed at any creature, even an opponent&#39;s, is.</td></tr>
+<tr class="lf-add lf-code-row" data-line="3988"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3988</td><td class="lf-sign">+</td><td>    let bolt = move_to_hand(&amp;mut s, &quot;Lightning Bolt&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3989"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3989</td><td class="lf-sign">+</td><td>    cast_card(&amp;mut s, bolt);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3990"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3990</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(bear)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="3991"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3991</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Only checks basic trigger firing; misses countered spell, target departure/type change, two-target single trigger, and stack copy.</td></tr>
+<tr class="lf-add lf-code-row" data-line="3992"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3992</td><td class="lf-sign">+</td><td>    // Hopesinger and Scornmage each end with one counter, Hopesinger&#39;s hits both.</td></tr>
+<tr class="lf-add lf-code-row" data-line="3993"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3993</td><td class="lf-sign">+</td><td>    assert_eq!(counters_of(&amp;s, scorn, CounterKind::PlusOnePlusOne), 2);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3994"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3994</td><td class="lf-sign">+</td><td>    assert_eq!(counters_of(&amp;s, hope, CounterKind::PlusOnePlusOne), 1);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3995"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3995</td><td class="lf-sign">+</td><td>    assert_eq!(pt(&amp;s, demo), (5, 5)); // Hopesinger counter plus its own +1/+0</td></tr>
+<tr class="lf-add lf-code-row" data-line="3996"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3996</td><td class="lf-sign">+</td><td>    s.assert_life(0, 21);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3997"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3997</td><td class="lf-sign">+</td><td>    s.assert_life(1, 20 - 3 - 1);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3998"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3998</td><td class="lf-sign">+</td><td>    let _ = keywords(&amp;s, demo);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3999"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3999</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="4000"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4000</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="4001"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4001</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="4002"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4002</td><td class="lf-sign">+</td><td>fn scolding_administrator_death_puts_its_counters_on_a_chosen_creature() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4003"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4003</td><td class="lf-sign">+</td><td>    use crate::support::{game::move_from_library, inspect::counters_of, play::spend_colorless};</td></tr>
+<tr class="lf-add lf-code-row" data-line="4004"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4004</td><td class="lf-sign">+</td><td>    use managym::state::permanent::CounterKind;</td></tr>
+<tr class="lf-add lf-code-row" data-line="4005"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4005</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="4006"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4006</td><td class="lf-sign">+</td><td>    let mut s =</td></tr>
+<tr class="lf-add lf-code-row" data-line="4007"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4007</td><td class="lf-sign">+</td><td>        response_priority_setup(&amp;[&quot;Scolding Administrator&quot;, &quot;Hero&#39;s Downfall&quot;, &quot;Gray Ogre&quot;]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="4008"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4008</td><td class="lf-sign">+</td><td>    let adm = s.force_permanent_on_battlefield(0, &quot;Scolding Administrator&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="4009"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4009</td><td class="lf-sign">+</td><td>    let ogre = s.force_permanent_on_battlefield(0, &quot;Gray Ogre&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="4010"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4010</td><td class="lf-sign">+</td><td>    s.game_mut().state.permanents[adm]</td></tr>
+<tr class="lf-add lf-code-row" data-line="4011"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4011</td><td class="lf-sign">+</td><td>        .as_mut()</td></tr>
+<tr class="lf-add lf-code-row" data-line="4012"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4012</td><td class="lf-sign">+</td><td>        .unwrap()</td></tr>
+<tr class="lf-add lf-code-row" data-line="4013"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4013</td><td class="lf-sign">+</td><td>        .change_counters(CounterKind::PlusOnePlusOne, 2);</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Only puts +1/+1 counters; misses -1/-1 counters, non-+1/+1 counters, and simultaneous lethal -1/-1 LKI.</td></tr>
+<tr class="lf-add lf-code-row" data-line="4014"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4014</td><td class="lf-sign">+</td><td>    s.game_mut().scenario_refresh_priority().unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="4015"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4015</td><td class="lf-sign">+</td><td>    s.pass_priority();</td></tr>
+<tr class="lf-add lf-code-row" data-line="4016"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4016</td><td class="lf-sign">+</td><td>    let downfall = move_from_library(&amp;mut s, 1, &quot;Hero&#39;s Downfall&quot;, ZoneType::Hand);</td></tr>
+<tr class="lf-add lf-code-row" data-line="4017"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4017</td><td class="lf-sign">+</td><td>    cast_card(&amp;mut s, downfall);</td></tr>
+<tr class="lf-add lf-code-row" data-line="4018"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4018</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(adm)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="4019"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4019</td><td class="lf-sign">+</td><td>    spend_colorless(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="4020"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4020</td><td class="lf-sign">+</td><td>    // Resolve Downfall; the death trigger then asks for its up-to-one target.</td></tr>
+<tr class="lf-add lf-code-row" data-line="4021"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4021</td><td class="lf-sign">+</td><td>    s.pass_priority();</td></tr>
+<tr class="lf-add lf-code-row" data-line="4022"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4022</td><td class="lf-sign">+</td><td>    s.pass_priority();</td></tr>
+<tr class="lf-add lf-code-row" data-line="4023"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4023</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(ogre)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="4024"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4024</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="4025"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4025</td><td class="lf-sign">+</td><td>    assert_eq!(counters_of(&amp;s, ogre, CounterKind::PlusOnePlusOne), 2);</td></tr>
+<tr class="lf-add lf-code-row" data-line="4026"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4026</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="4027"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4027</td><td class="lf-sign">+</td><td></td></tr>
+</tbody></table></div></div>
+</div>
+  <div data-choice="f5" data-label="Repair mismatched Oracle ruling witnesses and missing edge-case scenarios in sos.rs">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f6">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Run judge_qa_census fetch+check and refresh handoff record</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+  <p><strong>Scope:</strong> <em>This work (blocker).</em> Fetch the local Cranial Insertion cache and run <code>uv run --no-project python scripts/judge_qa_census.py check</code> to add any rows newly qualified by SOS 1 (e.g. inset spell names), rebuild and atomically install the native <code>.so</code> after engine fixes, refresh Academy fixtures if needed, and record all passing Rust and Python handoff checks against the final commit hash in <code>plan.md</code>.</p>
+</div>
+  <div data-choice="f6" data-label="Run judge_qa_census fetch+check and refresh handoff record">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f7">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Deferred / separate-outcome notes (not blocking SOS 1)</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+  <ul>
+    <li><strong><code>missing_booster_index: sos-soa</code> (7 reprints):</strong> Pre-existing uncollated Mystical Archive bonus sheet metadata (<code>coverage.py report --set sos</code>); belongs to SOS collation closure once MTGJSON v5 ships <code>SOS.json.gz</code> (<em>separate outcome</em>).</li>
+    <li><strong><code>Conciliator's Duelist</code> 0-target delayed trigger:</strong> Choosing 0 targets on <code>up_to(1, ...)</code> still creates a no-op end-step delayed trigger with empty <code>remembered</code>, matching existing <code>fdn.rs</code>/<code>hob.rs</code> cards (<em>separate outcome</em> — small cross-set cleanup).</li>
+    <li><strong>Departed graveyard-card CDA power (<code>resolution.rs:898</code>):</strong> <code>retained_base</code> fallback reads <code>printed.power.unwrap_or(0)</code> rather than contextual CDA power; irrelevant for <code>Reanimate</code> (<code>ManaValue</code>), note only for future graveyard-power cards (<em>note</em>).</li>
+    <li><strong><code>MoveCounters</code> vs. counter-prohibition statics (CR 122.5):</strong> Managym has <code>ModifyCounters</code> replacements (where reducing placed count to 0 still removes counters per CR 122.5) and no <code>Solemnity</code>-style prohibition static yet; add the check when such a static lands (<em>note</em>).</li>
+  </ul>
+</div>
+  <div data-choice="f7" data-label="Deferred / separate-outcome notes (not blocking SOS 1)">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+</main>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"d518ea"},"directory":"/Users/jack/.lf/workspaces/manabot-02381722/d518ea-sos-1-secrets","base":"38a991afd2c4e6a9c1ec8c9bccba16dc2bbd4398","head":"f6d2eabd4","path":".lf/scratch/concept-review.html","build_id":"84e76d702496d25a","protocol":{"revision":18,"min_revision":18}}</script>
+<script>
+(function () {
+  "use strict";
+
+  const stampEl = document.getElementById("lf-page");
+  if (!stampEl) return;
+  let stamp;
+  try {
+    stamp = JSON.parse(stampEl.textContent || "{}");
+  } catch (_) {
+    return;
+  }
+
+  const pagePath = String(stamp.path || ".lf/scratch/page.html");
+  const buildId = String(stamp.build_id || "0");
+  const work = stamp.work || { kind: "repository" };
+  const directory = String(stamp.directory || "");
+  const protocol =
+    stamp.protocol && typeof stamp.protocol === "object" ? stamp.protocol : null;
+  const protocolRevision = Number(protocol && protocol.revision);
+  const protocolMinRevision = Number(protocol && protocol.min_revision);
+  const storageKey = "lf-page:" + pagePath + ":" + buildId;
+  const mainEl =
+    document.querySelector("main.lf-page") || document.querySelector("main") || document.body;
+
+  const desktopHandler =
+    window.webkit &&
+    window.webkit.messageHandlers &&
+    window.webkit.messageHandlers.loopflow;
+
+  let hostMode = desktopHandler ? "desktop" : "clipboard";
+  let socket = null;
+  let nextReqId = 1;
+  const pending = new Map();
+  const cancelledAction = Symbol("cancelled action");
+  let serverDisconnected = false;
+  let sendingReply = false;
+
+  // Draft & receipt state.
+  // Notes (prose & diff/file lines), choices, multiselects, questions, offline actions,
+  // and optional browser overall direction enter the reply queue.
+  // Executed direct `data-lf` receipts stay separate and only ride as a suffix on ⌘↩.
+  function emptyState() {
+    return {
+      notes: [],
+      choices: {},
+      multiselects: {},
+      questions: {},
+      offlineActions: [],
+      overall: "",
+      receipts: [],
+    };
+  }
+
+  let state = emptyState();
+
+  function oneLine(text) {
+    return String(text || "")
+      .replace(/[\r\n\t\x00-\x1f]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function buttonValue(btn) {
+    return btn.getAttribute("data-value") || oneLine(btn.textContent);
+  }
+
+  function resultTaskId(result) {
+    return result && ((result.task && result.task.identifier) || result.identifier);
+  }
+
+  function errorMessage(err) {
+    return String(err && err.message ? err.message : err);
+  }
+
+  function el(tag, opts, ...children) {
+    const node = document.createElement(tag);
+    if (typeof opts === "string") {
+      if (opts) node.className = opts;
+    } else if (opts) {
+      for (const [k, v] of Object.entries(opts)) {
+        if (v == null || v === false) continue;
+        if (k === "cls") node.className = v;
+        else if (k === "text") node.textContent = v;
+        else if (k === "on") {
+          for (const [ev, fn] of Object.entries(v)) node.addEventListener(ev, fn);
+        } else if (k === "attrs") {
+          for (const [ak, av] of Object.entries(v)) node.setAttribute(ak, av);
+        } else {
+          node[k] = v;
+        }
+      }
+    }
+    for (const child of children) {
+      if (child != null && child !== false) node.append(child);
+    }
+    return node;
+  }
+
+  function makeButton(label, onClick, className) {
+    return el("button", { type: "button", cls: className || "", text: label, on: { click: onClick } });
+  }
+
+  function setPressed(btn, active) {
+    btn.classList.toggle("is-selected", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  }
+
+  function focusEnd(ta) {
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+
+  function clearSelection() {
+    try {
+      window.getSelection().removeAllRanges();
+    } catch (_) {}
+  }
+
+  function randomId() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return window.crypto.randomUUID();
+    }
+    return "lf-" + Math.random().toString(16).slice(2) + "-" + Date.now().toString(16);
+  }
+
+  function shortPath(path) {
+    const parts = String(path || "").split("/");
+    return parts[parts.length - 1] || path;
+  }
+
+  function truncate(text, max) {
+    const s = oneLine(text);
+    return s.length > max ? s.slice(0, max - 1) + "…" : s;
+  }
+
+  function nearestSection(node) {
+    let cur = node && node.nodeType === 1 ? node : node && node.parentElement;
+    while (cur && cur !== document.body) {
+      let prev = cur.previousElementSibling;
+      while (prev) {
+        if (/^H[1-4]$/.test(prev.tagName)) return oneLine(prev.textContent);
+        prev = prev.previousElementSibling;
+      }
+      cur = cur.parentElement;
+    }
+    const h1 = document.querySelector("h1");
+    return h1 ? oneLine(h1.textContent) : "Top";
+  }
+
+  function formatLineSpan(note) {
+    const start = Number(note.lineStart);
+    const end = Number(note.lineEnd || note.lineStart);
+    const span = start === end ? String(start) : start + "–" + end;
+    return note.side === "old" ? "old:" + span : span;
+  }
+
+  function formatLineAnchor(note) {
+    return oneLine(note.path) + ":" + formatLineSpan(note);
+  }
+
+  function formatNoteAnchorLabel(note) {
+    if (note.kind === "line") return formatLineAnchor(note);
+    return "§ " + oneLine(note.section) + ' · "' + truncate(note.quote, 46) + '"';
+  }
+
+  function pulseElement(target) {
+    if (!target) return;
+    try {
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+    } catch (_) {}
+    target.classList.add("lf-pulse-ring");
+    setTimeout(() => target.classList.remove("lf-pulse-ring"), 950);
+  }
+
+  function rowsForLineNote(note) {
+    const matched = [];
+    const attr = note.side === "old" ? "data-old-line" : "data-line";
+    const start = Number(note.lineStart);
+    const end = Number(note.lineEnd || note.lineStart);
+    for (const block of mainEl.querySelectorAll(".lf-codeblock[data-path]")) {
+      if (block.getAttribute("data-path") !== note.path) continue;
+      block.querySelectorAll("tr.lf-code-row[" + attr + "]").forEach((tr) => {
+        const ln = Number(tr.getAttribute(attr));
+        if (ln >= start && ln <= end) matched.push(tr);
+      });
+    }
+    return matched;
+  }
+
+  function noteAnchorElement(note) {
+    if (note.kind === "line") return rowsForLineNote(note)[0] || null;
+    return mainEl.querySelector('.lf-hl[data-lf-note-id="' + CSS.escape(note.id) + '"]');
+  }
+
+  function notesInDocumentOrder() {
+    if (state.notes.length <= 1) return state.notes.slice();
+    return state.notes
+      .map((note, idx) => ({ note, idx, el: noteAnchorElement(note) }))
+      .sort((a, b) => {
+        if (a.el && b.el && a.el !== b.el) {
+          const pos = a.el.compareDocumentPosition(b.el);
+          if (pos & Node.DOCUMENT_POSITION_FOLLOWING) return -1;
+          if (pos & Node.DOCUMENT_POSITION_PRECEDING) return 1;
+        }
+        if (a.el !== b.el) return a.el ? -1 : 1;
+        return a.idx - b.idx;
+      })
+      .map((entry) => entry.note);
+  }
+
+  function deleteNote(id) {
+    state.notes = state.notes.filter((n) => n.id !== id);
+    if (sidebarEditingId === id) sidebarEditingId = null;
+    hideHoverCard();
+    refresh(true);
+  }
+
+  function editNote(id, text) {
+    state.notes = state.notes.map((note) => note.id === id ? { ...note, text } : note);
+    sidebarEditingId = null;
+    refresh(true);
+  }
+
+  function queueEntries() {
+    const entries = [];
+    for (const note of notesInDocumentOrder()) {
+      const text = oneLine(note.text);
+      const jump = () => pulseElement(noteAnchorElement(note));
+      const remove = () => deleteNote(note.id);
+      if (note.kind === "line") {
+        const anchor = formatLineAnchor(note);
+        entries.push({
+          tag: "lines",
+          summary: shortPath(note.path) + ":" + formatLineSpan(note) + " — " + text,
+          title: anchor + " — " + text,
+          ref: "`" + pagePath + "` § " + anchor + " — " + text,
+          jump,
+          remove,
+        });
+      } else {
+        const section = oneLine(note.section);
+        const quote = oneLine(note.quote);
+        entries.push({
+          tag: "note",
+          summary: '"' + truncate(quote, 26) + '" — ' + text,
+          title: section + ' › "' + quote + '" — ' + text,
+          ref: "`" + pagePath + "` § " + section + ' › "' + quote + '" ' + text,
+          jump,
+          remove,
+        });
+      }
+    }
+
+    function pushControl(tag, attr, key, label, val, remove) {
+      const summary = label + ": " + val;
+      entries.push({
+        tag,
+        summary,
+        title: summary,
+        ref: "`" + pagePath + "` § " + summary,
+        jump: () => pulseElement(document.querySelector("[" + attr + '="' + CSS.escape(key) + '"]')),
+        remove: () => {
+          remove();
+          refresh(true);
+        },
+      });
+    }
+
+    for (const [group, entry] of Object.entries(state.choices)) {
+      if (!entry || !entry.value) continue;
+      pushControl(
+        "choice",
+        "data-choice",
+        group,
+        oneLine(entry.label || group),
+        oneLine(entry.value),
+        () => delete state.choices[group]
+      );
+    }
+    for (const [group, entry] of Object.entries(state.multiselects)) {
+      if (!entry || !Array.isArray(entry.values) || entry.values.length === 0) continue;
+      pushControl(
+        "choice",
+        "data-multiselect",
+        group,
+        oneLine(entry.label || group),
+        entry.values.map(oneLine).join(", "),
+        () => delete state.multiselects[group]
+      );
+    }
+    for (const [qid, entry] of Object.entries(state.questions)) {
+      const ans = entry && oneLine(entry.answer);
+      if (!ans) continue;
+      pushControl(
+        "answer",
+        "data-question",
+        qid,
+        oneLine(entry.label || qid),
+        ans,
+        () => delete state.questions[qid]
+      );
+    }
+    for (const act of state.offlineActions) {
+      const summary = oneLine(act.summary);
+      entries.push({
+        tag: "run",
+        summary,
+        title: "Run: " + summary,
+        ref: "`" + pagePath + "` Run: " + summary,
+        jump: () => {
+          const found = actions.find((a) => a.key === act.key);
+          if (found) pulseElement(found.slot);
+        },
+        remove: () => {
+          state.offlineActions = state.offlineActions.filter((a) => a.id !== act.id);
+          refresh(true);
+        },
+      });
+    }
+    return entries;
+  }
+
+  function queueItems(entries) {
+    const items = (entries || queueEntries()).map((e) => e.ref);
+    const overall = oneLine(state.overall);
+    if (!desktopHandler && overall) {
+      items.push("`" + pagePath + "` Overall: " + overall);
+    }
+    return items;
+  }
+
+  function formatReplyMessage(items) {
+    if (!items.length) return "";
+    let message = items.map((ref, idx) => "(" + (idx + 1) + ") " + oneLine(ref)).join(" ");
+    const unreported = state.receipts.filter((r) => !r.reported);
+    if (unreported.length > 0) {
+      const ran = unreported
+        .map((r) => oneLine(r.kind + (r.summary ? " → " + r.summary : "")))
+        .join("; ");
+      message += " [already ran: " + ran + "]";
+    }
+    return oneLine(message);
+  }
+
+  function saveState() {
+    if (desktopHandler) {
+      try {
+        desktopHandler.postMessage({
+          type: "sync",
+          build_id: buildId,
+          state,
+          items: queueItems(),
+        });
+      } catch (_) {}
+      return;
+    }
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(state));
+    } catch (_) {}
+  }
+
+  function loadBrowserState() {
+    if (desktopHandler) return;
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") applyState(parsed);
+    } catch (_) {}
+  }
+
+  // `persist` marks an edit: the last send's sentence no longer describes the queue.
+  function refresh(persist) {
+    if (persist) setStatus("", "");
+    syncControlsFromState();
+    renderHighlights();
+    renderSidebar();
+    if (persist) saveState();
+    renderDock();
+  }
+
+  function applyState(loaded) {
+    if (!loaded || typeof loaded !== "object") {
+      state = emptyState();
+    } else {
+      state = {
+        notes: Array.isArray(loaded.notes) ? loaded.notes : [],
+        choices: loaded.choices && typeof loaded.choices === "object" ? loaded.choices : {},
+        multiselects:
+          loaded.multiselects && typeof loaded.multiselects === "object" ? loaded.multiselects : {},
+        questions: loaded.questions && typeof loaded.questions === "object" ? loaded.questions : {},
+        offlineActions: Array.isArray(loaded.offlineActions) ? loaded.offlineActions : [],
+        overall: typeof loaded.overall === "string" ? loaded.overall : "",
+        receipts: Array.isArray(loaded.receipts) ? loaded.receipts : [],
+      };
+    }
+    refresh(false);
+  }
+
+  // Desktop calls this with `null` after `ReviewComments.insert(into:)` sends the page's items;
+  // Swift has already updated its stored page state, so don't echo a redundant `sync` back.
+  window.__lfDesktopApplyState = function (loaded) {
+    if (loaded) applyState(loaded);
+    else clearDrafts({ markReported: true, persist: false });
+  };
+
+  // --- Loopback WebSocket carrier ---
+
+  function loopbackWsUrl() {
+    if (window.location.protocol !== "http:" || window.location.hostname !== "127.0.0.1") return null;
+    const parts = window.location.pathname.split("/").filter(Boolean);
+    if (parts.length < 3 || parts[1] !== "f" || !/^[A-Za-z0-9_-]{43}$/.test(parts[0])) return null;
+    return "ws://" + window.location.host + "/" + parts[0] + "/machine";
+  }
+
+  function markDisconnected(reason) {
+    hostMode = "clipboard";
+    serverDisconnected = true;
+    showBanner(reason || "Loopflow server disconnected — run lf page open " + pagePath);
+    renderDock();
+  }
+
+  function connectLoopback() {
+    if (desktopHandler) return;
+    const url = loopbackWsUrl();
+    if (!url) return;
+    if (!Number.isInteger(protocolRevision) || !Number.isInteger(protocolMinRevision)) {
+      markDisconnected("Review page is missing server protocol version — rebuild with lf page build");
+      return;
+    }
+    let ws;
+    try {
+      ws = new WebSocket(url);
+    } catch (_) {
+      markDisconnected("");
+      return;
+    }
+    let handshakeError = "";
+    let closingForUnload = false;
+    ws.addEventListener("open", () => {
+      ws.send(
+        JSON.stringify({
+          type: "hello",
+          revision: protocolRevision,
+          min_revision: protocolMinRevision,
+          client: { kind: "page", platform: "browser", name: "review-page", version: "1" },
+        })
+      );
+    });
+    ws.addEventListener("message", (event) => {
+      let msg;
+      try {
+        msg = JSON.parse(event.data);
+      } catch (_) {
+        return;
+      }
+      if (msg.type === "welcome") {
+        socket = ws;
+        hostMode = "loopback";
+        serverDisconnected = false;
+        hideBanner();
+        renderDock();
+        return;
+      }
+      if (msg.type === "error" && !msg.id) {
+        handshakeError = msg.message || msg.code || "Loopflow server rejected connection";
+        showBanner(handshakeError);
+        return;
+      }
+      if ((msg.type === "response" || msg.type === "error") && msg.id && pending.has(msg.id)) {
+        const entry = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.type === "response") entry.resolve(msg.result);
+        else entry.reject(new Error(msg.message || msg.code || "Server error"));
+      }
+    });
+    ws.addEventListener("close", () => {
+      if (socket === ws) socket = null;
+      for (const [, entry] of pending) entry.reject(new Error("Connection closed"));
+      pending.clear();
+      if (!closingForUnload) markDisconnected(handshakeError);
+    });
+    window.addEventListener("pagehide", () => {
+      closingForUnload = true;
+      try {
+        ws.close();
+      } catch (_) {}
+    });
+  }
+
+  function sendOperation(operation, requestId) {
+    if (desktopHandler) {
+      try {
+        return Promise.resolve(
+          desktopHandler.postMessage({
+            type: "operation",
+            operation,
+            request_id: requestId || null,
+          })
+        ).then((result) => {
+          if (result && result.error) throw new Error(result.error);
+          if (result && result.cancelled) return cancelledAction;
+          return result && result.result !== undefined ? result.result : result;
+        });
+      } catch (err) {
+        return Promise.reject(err);
+      }
+    }
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new Error("Loopflow server is not connected"));
+    }
+    return new Promise((resolve, reject) => {
+      const id = "req-" + nextReqId++;
+      pending.set(id, { resolve, reject });
+      try {
+        socket.send(JSON.stringify({
+          type: "request",
+          id,
+          operation,
+          select: null,
+          sender: null,
+          request_id: requestId || null,
+        }));
+      } catch (error) {
+        pending.delete(id);
+        reject(error);
+      }
+    });
+  }
+
+  // --- Banner ---
+
+  let bannerEl = null;
+  function showBanner(text) {
+    if (!bannerEl) {
+      bannerEl = el("div", "lf-banner");
+      mainEl.insertBefore(bannerEl, mainEl.firstChild);
+    }
+    bannerEl.textContent = text;
+    bannerEl.hidden = false;
+  }
+
+  function hideBanner() {
+    if (bannerEl) bannerEl.hidden = true;
+  }
+
+  // --- Controls & direct `data-lf` actions ---
+
+  // Each `data-lf` button and the element now standing in its place.
+  const actions = [];
+
+  function showInSlot(action, node) {
+    if (action.slot !== node) action.slot.replaceWith(node);
+    action.slot = node;
+  }
+
+  function wireControls() {
+    document.querySelectorAll("[data-notes-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const block = btn.closest(".lf-codeblock");
+        if (!block) return;
+        const hidden = block.classList.toggle("lf-notes-hidden");
+        btn.textContent = hidden ? "Show line notes" : "Hide line notes";
+      });
+    });
+
+    document.querySelectorAll("[data-choice]").forEach((groupEl) => {
+      const group = groupEl.getAttribute("data-choice");
+      const label = groupEl.getAttribute("data-label") || group;
+      groupEl.querySelectorAll("button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const value = buttonValue(btn);
+          if (state.choices[group] && state.choices[group].value === value) {
+            delete state.choices[group];
+          } else {
+            state.choices[group] = { label, value };
+          }
+          refresh(true);
+        });
+      });
+    });
+
+    document.querySelectorAll("[data-multiselect]").forEach((groupEl) => {
+      const group = groupEl.getAttribute("data-multiselect");
+      const label = groupEl.getAttribute("data-label") || group;
+      groupEl.querySelectorAll("button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const value = buttonValue(btn);
+          const current = (state.multiselects[group] && state.multiselects[group].values) || [];
+          const next = current.includes(value)
+            ? current.filter((v) => v !== value)
+            : current.concat([value]);
+          if (next.length === 0) delete state.multiselects[group];
+          else state.multiselects[group] = { label, values: next };
+          refresh(true);
+        });
+      });
+    });
+
+    document.querySelectorAll("[data-question]").forEach((box) => {
+      const qid = box.getAttribute("data-question");
+      const label = box.getAttribute("data-label") || qid;
+      let input = box.querySelector("textarea, input");
+      if (!input) {
+        input = el("textarea", { rows: 2 });
+        box.append(input);
+      }
+      input.addEventListener("input", () => {
+        const answer = input.value;
+        if (!oneLine(answer)) delete state.questions[qid];
+        else state.questions[qid] = { label, answer };
+        setStatus("", "");
+        saveState();
+        renderDock();
+      });
+    });
+
+    document.querySelectorAll("[data-lf]").forEach((btn, idx) => {
+      let template;
+      try {
+        template = JSON.parse(btn.getAttribute("data-lf") || "{}");
+      } catch (_) {
+        return;
+      }
+      const action = {
+        key: btn.getAttribute("data-lf-id") || "action-" + idx,
+        btn,
+        template,
+        slot: btn,
+      };
+      actions.push(action);
+      btn.addEventListener("click", (event) => {
+        if (event.isTrusted) openActionConfirm(action);
+      });
+    });
+  }
+
+  // Receipts and offline-queued actions outlive reloads; an action with neither shows its button.
+  function syncActionsFromState() {
+    for (const action of actions) {
+      const receipt = state.receipts.find((r) => r.key === action.key);
+      const offline = state.offlineActions.find((a) => a.key === action.key);
+      if (receipt) {
+        showInSlot(action, el("span", { cls: "lf-action-receipt", text: receipt.text || receipt.summary }));
+      } else if (offline) {
+        showInSlot(action, el("span", { cls: "lf-action-summary", text: "Offline — added to reply" }));
+      } else if (
+        action.slot.classList.contains("lf-action-receipt") ||
+        action.slot.classList.contains("lf-action-summary")
+      ) {
+        showInSlot(action, action.btn);
+      }
+    }
+  }
+
+  function syncControlsFromState() {
+    syncActionsFromState();
+    document.querySelectorAll("[data-choice]").forEach((groupEl) => {
+      const selected =
+        state.choices[groupEl.getAttribute("data-choice")] &&
+        state.choices[groupEl.getAttribute("data-choice")].value;
+      groupEl.querySelectorAll("button").forEach((btn) => setPressed(btn, selected === buttonValue(btn)));
+    });
+    document.querySelectorAll("[data-multiselect]").forEach((groupEl) => {
+      const entry = state.multiselects[groupEl.getAttribute("data-multiselect")];
+      const values = (entry && entry.values) || [];
+      groupEl.querySelectorAll("button").forEach((btn) => setPressed(btn, values.includes(buttonValue(btn))));
+    });
+    document.querySelectorAll("[data-question]").forEach((box) => {
+      let input = box.querySelector("textarea, input");
+      if (!input) {
+        input = el("textarea", { rows: 2 });
+        box.append(input);
+      }
+      const entry = state.questions[box.getAttribute("data-question")];
+      const saved = entry ? entry.answer : "";
+      if (input.value !== saved) input.value = saved;
+    });
+  }
+
+  function summarizeOperation(op) {
+    const parts = [op.kind || "operation"];
+    for (const [k, v] of Object.entries(op)) {
+      if (k === "kind" || k === "directory" || k === "request_id" || v === null || v === false || v === "") {
+        continue;
+      }
+      if (Array.isArray(v) && v.length === 0) continue;
+      parts.push(k + "=" + (typeof v === "string" ? v : JSON.stringify(v)));
+    }
+    return parts.join(" ");
+  }
+
+  function materializeOperation(template, requestId) {
+    const copy = JSON.parse(JSON.stringify(template));
+    if (copy.request_id === "__LF_REQUEST_ID__") copy.request_id = requestId;
+    return copy;
+  }
+
+  function formatReceipt(kind, result) {
+    if (result && typeof result === "object") {
+      const taskId = resultTaskId(result);
+      if (kind === "task.create" && taskId) return "Filed " + taskId;
+      if (result.delivery && result.delivery.sentence) return result.delivery.sentence;
+      if (taskId) return kind + " → " + taskId;
+      if (result.sentence) return result.sentence;
+    }
+    return "Ran " + kind;
+  }
+
+  function openActionConfirm(action) {
+    const template = action.template;
+    if (hostMode === "clipboard") {
+      state.offlineActions.push({ id: randomId(), key: action.key, summary: summarizeOperation(template) });
+      refresh(true);
+      return;
+    }
+
+    const requestId = randomId();
+    if (desktopHandler) execute();
+    else {
+      showInSlot(action, el(
+        "span",
+        "lf-action-confirm",
+        el("span", { cls: "lf-action-summary", text: summarizeOperation(template) }),
+        makeButton("Run", execute, "lf-btn-accent"),
+        makeButton("Cancel", () => showInSlot(action, action.btn))
+      ));
+    }
+
+    function execute(event) {
+      if (event && !event.isTrusted) return;
+      showInSlot(action, el("span", { cls: "lf-action-confirm", text: "Running…" }));
+      const op = materializeOperation(template, requestId);
+      sendOperation(op, requestId).then(
+        (result) => {
+          if (result === cancelledAction) {
+            showInSlot(action, action.btn);
+            return;
+          }
+          const text = formatReceipt(op.kind, result);
+          state.receipts.push({ key: action.key, kind: op.kind, summary: resultTaskId(result) || text, text });
+          refresh(true);
+        },
+        (err) => {
+          showInSlot(
+            action,
+            el("span", "lf-action-error", el("span", { text: errorMessage(err) }), makeButton("Retry", execute))
+          );
+        }
+      );
+    }
+  }
+
+  // --- Cross-element prose highlight anchoring ---
+
+  const EXCLUDED_TEXT_SELECTOR =
+    "button, textarea, input, script, style, .lf-gutter-plus, .lf-ln, .lf-sign, " +
+    ".lf-float-pill, .lf-float-composer, .lf-hover-card, .lf-sidebar, .lf-dock, " +
+    ".lf-comments-toggle, .lf-banner, .lf-action-confirm, .lf-action-receipt, .lf-action-error";
+
+  const BLOCK_TAGS = new Set([
+    "P", "DIV", "LI", "TR", "TD", "TH", "H1", "H2", "H3", "H4", "H5", "H6",
+    "PRE", "BLOCKQUOTE", "SECTION", "ARTICLE", "ASIDE", "HEADER", "FOOTER", "DT", "DD",
+  ]);
+
+  function nearestBlock(node) {
+    let cur = node && node.nodeType === 1 ? node : node && node.parentElement;
+    while (cur && cur !== mainEl) {
+      if (BLOCK_TAGS.has(cur.tagName)) return cur;
+      cur = cur.parentElement;
+    }
+    return mainEl;
+  }
+
+  function isExcludedTextNode(node) {
+    const parent = node.parentElement;
+    return (
+      !parent ||
+      Boolean(parent.closest(EXCLUDED_TEXT_SELECTOR)) ||
+      Boolean(parent.closest("[hidden]")) ||
+      Boolean(parent.closest(".lf-notes-hidden .lf-line-note"))
+    );
+  }
+
+  function buildNormalizedIndex(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let flat = "";
+    const positions = [];
+    let lastWasSpace = true;
+    let lastBlock = null;
+    let node;
+    while ((node = walker.nextNode())) {
+      if (!node.nodeValue || isExcludedTextNode(node)) continue;
+      const block = nearestBlock(node);
+      if (lastBlock && block !== lastBlock && !lastWasSpace) {
+        flat += " ";
+        positions.push(null);
+        lastWasSpace = true;
+      }
+      lastBlock = block;
+      const val = node.nodeValue;
+      for (let i = 0; i < val.length; i++) {
+        const ch = val[i];
+        if (/\s/.test(ch)) {
+          if (!lastWasSpace) {
+            flat += " ";
+            positions.push({ node, offset: i });
+            lastWasSpace = true;
+          }
+        } else {
+          flat += ch;
+          positions.push({ node, offset: i });
+          lastWasSpace = false;
+        }
+      }
+    }
+    if (flat.endsWith(" ")) {
+      flat = flat.slice(0, -1);
+      positions.pop();
+    }
+    return { flat, positions };
+  }
+
+  function findOccurrenceForRange(range, needle) {
+    if (!needle) return 0;
+    const index = buildNormalizedIndex(mainEl);
+    let rangeFlatPos = -1;
+    for (let i = 0; i < index.positions.length; i++) {
+      const p = index.positions[i];
+      if (!p) continue;
+      try {
+        if (range.comparePoint(p.node, p.offset) === 0) {
+          rangeFlatPos = i;
+          break;
+        }
+      } catch (_) {}
+    }
+    if (rangeFlatPos < 0) return 0;
+    let count = 0;
+    let from = 0;
+    while (from < rangeFlatPos) {
+      const hit = index.flat.indexOf(needle, from);
+      if (hit < 0 || hit >= rangeFlatPos) break;
+      count++;
+      from = hit + 1;
+    }
+    return count;
+  }
+
+  function findNormalizedRange(needle, occurrence) {
+    if (!needle) return null;
+    const index = buildNormalizedIndex(mainEl);
+    let hit = -1;
+    let from = 0;
+    const targetOcc = Math.max(0, Number(occurrence) || 0);
+    for (let occ = 0; occ <= targetOcc; occ++) {
+      const next = index.flat.indexOf(needle, from);
+      if (next < 0) break;
+      hit = next;
+      from = next + 1;
+    }
+    if (hit < 0) return null;
+    let s = hit;
+    let e = hit + needle.length - 1;
+    while (s <= e && !index.positions[s]) s++;
+    while (e >= s && !index.positions[e]) e--;
+    if (s > e || !index.positions[s] || !index.positions[e]) return null;
+    try {
+      const range = document.createRange();
+      range.setStart(index.positions[s].node, index.positions[s].offset);
+      range.setEnd(index.positions[e].node, index.positions[e].offset + 1);
+      return range;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function wrapRange(range, noteId) {
+    const walker = document.createTreeWalker(mainEl, NodeFilter.SHOW_TEXT);
+    const hits = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      if (!node.nodeValue || isExcludedTextNode(node)) continue;
+      try {
+        if (!range.intersectsNode(node)) continue;
+      } catch (_) {
+        continue;
+      }
+      const start = node === range.startContainer ? range.startOffset : 0;
+      const end = node === range.endContainer ? range.endOffset : node.nodeValue.length;
+      if (end > start && node.nodeValue.slice(start, end).trim()) {
+        hits.push({ node, start, end });
+      }
+    }
+    for (let i = hits.length - 1; i >= 0; i--) {
+      const { node: tn, start, end } = hits[i];
+      const text = tn.nodeValue;
+      const frag = document.createDocumentFragment();
+      if (start > 0) frag.append(text.slice(0, start));
+      frag.append(el("span", { cls: "lf-hl", text: text.slice(start, end), attrs: { "data-lf-note-id": noteId } }));
+      if (end < text.length) frag.append(text.slice(end));
+      if (tn.parentNode) tn.parentNode.replaceChild(frag, tn);
+    }
+  }
+
+  function unwrapAllHighlights() {
+    const spans = Array.from(mainEl.querySelectorAll("span.lf-hl[data-lf-note-id]"));
+    const parents = new Set();
+    for (let i = spans.length - 1; i >= 0; i--) {
+      const span = spans[i];
+      const parent = span.parentNode;
+      if (!parent) continue;
+      parents.add(parent);
+      while (span.firstChild) parent.insertBefore(span.firstChild, span);
+      parent.removeChild(span);
+    }
+    for (const parent of parents) {
+      if (parent.isConnected) parent.normalize();
+    }
+  }
+
+  let lastHighlightSig = "";
+
+  function renderHighlights() {
+    const sig = JSON.stringify(
+      state.notes.map((n) =>
+        n.kind === "line"
+          ? [n.id, "line", n.path, n.side, n.lineStart, n.lineEnd]
+          : [n.id, "prose", n.match || n.quote, n.occurrence || 0]
+      )
+    );
+    if (sig === lastHighlightSig) return;
+    lastHighlightSig = sig;
+
+    unwrapAllHighlights();
+    mainEl.querySelectorAll("tr.lf-code-row.lf-row-has-note").forEach((tr) => {
+      tr.classList.remove("lf-row-has-note");
+      tr.removeAttribute("data-lf-line-note-ids");
+    });
+
+    for (const note of state.notes) {
+      if (note.kind === "line") {
+        for (const tr of rowsForLineNote(note)) {
+          tr.classList.add("lf-row-has-note");
+          const existing = tr.getAttribute("data-lf-line-note-ids");
+          const list = existing ? existing.split(",") : [];
+          if (!list.includes(note.id)) list.push(note.id);
+          tr.setAttribute("data-lf-line-note-ids", list.join(","));
+        }
+      } else {
+        const range = findNormalizedRange(oneLine(note.match || note.quote), note.occurrence || 0);
+        if (range) wrapRange(range, note.id);
+      }
+    }
+  }
+
+  // --- Floating selection pill, composer, and hover cards (1c) ---
+
+  let floatPill = null;
+  let floatComposer = null;
+  let pendingSelection = null; // { range, rect, section, quote, match }
+  let hoverCardEl = null;
+  let hoverHideTimer = null;
+
+  function dismissFloatPill() {
+    if (floatPill) {
+      floatPill.remove();
+      floatPill = null;
+    }
+  }
+
+  function clearPendingSelection() {
+    pendingSelection = null;
+    dismissFloatPill();
+  }
+
+  function dismissFloatComposer() {
+    if (floatComposer) {
+      floatComposer.remove();
+      floatComposer = null;
+    }
+    mainEl.querySelectorAll("tr.lf-code-row.lf-row-selecting").forEach((tr) => {
+      tr.classList.remove("lf-row-selecting");
+    });
+  }
+
+  function dismissFloats() {
+    dismissFloatPill();
+    dismissFloatComposer();
+  }
+
+  function hideHoverCard() {
+    clearTimeout(hoverHideTimer);
+    if (hoverCardEl) {
+      hoverCardEl.remove();
+      hoverCardEl = null;
+    }
+  }
+
+  function clampFixedBox(box, rect, preferAbove) {
+    const w = box.offsetWidth;
+    const h = box.offsetHeight;
+    const dockAllowance = desktopHandler ? 12 : 96;
+    let top;
+    if (preferAbove) {
+      top = rect.top - h - 8;
+      if (top < 8) top = Math.min(window.innerHeight - h - dockAllowance, rect.bottom + 8);
+    } else {
+      top = rect.bottom + 8;
+      if (top + h > window.innerHeight - dockAllowance) {
+        top = Math.max(8, rect.top - h - 8);
+      }
+    }
+    top = Math.max(8, Math.min(window.innerHeight - h - 8, top));
+    const centered = preferAbove ? rect.left + rect.width / 2 - w / 2 : rect.left;
+    const left = Math.max(8, Math.min(window.innerWidth - w - 8, centered));
+    box.style.top = top + "px";
+    box.style.left = left + "px";
+  }
+
+  function buildNoteEditor({ initialText, placeholder, rows, onSave, onCancel, stopProp }) {
+    const ta = el("textarea", { rows: rows || 2, placeholder, value: initialText || "" });
+    const commit = () => {
+      const val = oneLine(ta.value);
+      if (val) onSave(val);
+    };
+    ta.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        commit();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+      }
+    });
+    const wrap = (fn) => (e) => {
+      if (stopProp) e.stopPropagation();
+      fn();
+    };
+    const actionsEl = el(
+      "div",
+      "lf-card-actions",
+      makeButton("Cancel", wrap(onCancel), "lf-btn-quiet"),
+      makeButton("Save ⌘↩", wrap(commit), "lf-btn-accent")
+    );
+    return { ta, actionsEl };
+  }
+
+  function showFloatPill(rect, buttons) {
+    dismissFloatPill();
+    floatPill = el("div", "lf-float-pill");
+    buttons.forEach((b, idx) => {
+      if (idx > 0) floatPill.append(el("span", "lf-float-pill-sep"));
+      floatPill.append(
+        el("button", {
+          type: "button",
+          text: b.label,
+          on: {
+            mousedown: (e) => e.preventDefault(),
+            click: () => {
+              dismissFloatPill();
+              b.onClick();
+            },
+          },
+        })
+      );
+    });
+    document.body.append(floatPill);
+    clampFixedBox(floatPill, rect, true);
+  }
+
+  function saveProseNote(selInfo, text) {
+    const needle = selInfo.match;
+    state.notes.push({
+      id: randomId(),
+      kind: "prose",
+      section: selInfo.section,
+      quote: selInfo.quote.slice(0, 140),
+      match: needle,
+      occurrence: findOccurrenceForRange(selInfo.range, needle),
+      text: oneLine(text),
+    });
+    pendingSelection = null;
+    clearSelection();
+    refresh(true);
+  }
+
+  function openProseComposer(selInfo) {
+    openFloatingComposer(selInfo.rect, {
+      anchorLabel: formatNoteAnchorLabel({ kind: "prose", section: selInfo.section, quote: selInfo.quote }),
+      onSave: (val) => saveProseNote(selInfo, val),
+    });
+  }
+
+  function openFloatingComposer(rect, opts) {
+    dismissFloats();
+    hideHoverCard();
+
+    if (opts.selectedRows) {
+      for (const tr of opts.selectedRows) tr.classList.add("lf-row-selecting");
+    }
+
+    const { ta, actionsEl } = buildNoteEditor({
+      initialText: opts.initialText,
+      placeholder: opts.placeholder || "Add comment… (⌘↩ to save)",
+      onSave: (val) => {
+        dismissFloatComposer();
+        opts.onSave(val);
+      },
+      onCancel: dismissFloatComposer,
+    });
+
+    floatComposer = el(
+      "div",
+      "lf-float-composer",
+      el("div", { cls: "lf-anchor-quote", text: opts.anchorLabel }),
+      ta,
+      actionsEl
+    );
+    document.body.append(floatComposer);
+    clampFixedBox(floatComposer, rect, false);
+    focusEnd(ta);
+  }
+
+  function showHoverCard(targetEl, note) {
+    if (floatComposer) return;
+    hideHoverCard();
+
+    const editBtn = makeButton("Edit", () => {
+      const r = targetEl.getBoundingClientRect();
+      hideHoverCard();
+      openFloatingComposer(r, {
+        anchorLabel: formatNoteAnchorLabel(note),
+        initialText: note.text,
+        onSave: (val) => editNote(note.id, val),
+      });
+    }, "lf-btn-quiet");
+
+    hoverCardEl = el(
+      "div",
+      {
+        cls: "lf-hover-card",
+        on: {
+          mouseenter: () => clearTimeout(hoverHideTimer),
+          mouseleave: () => {
+            hoverHideTimer = setTimeout(hideHoverCard, 200);
+          },
+        },
+      },
+      el("div", { cls: "lf-anchor-quote", text: formatNoteAnchorLabel(note) }),
+      el("div", { cls: "lf-card-body", text: note.text }),
+      el("div", "lf-card-actions", editBtn, makeButton("Delete", () => deleteNote(note.id), "lf-btn-quiet"))
+    );
+    document.body.append(hoverCardEl);
+    clampFixedBox(hoverCardEl, targetEl.getBoundingClientRect(), false);
+  }
+
+  function wireSelectionNotes() {
+    document.addEventListener("mouseup", (event) => {
+      if (
+        event.target.closest(
+          ".lf-float-pill, .lf-float-composer, .lf-hover-card, .lf-sidebar, .lf-dock, .lf-comments-toggle, button, textarea, input, .lf-action-confirm, td.lf-ln"
+        )
+      ) {
+        return;
+      }
+
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) return clearPendingSelection();
+      const quote = oneLine(sel.toString());
+      if (!quote) return clearPendingSelection();
+
+      const range = sel.getRangeAt(0).cloneRange();
+      const containerEl =
+        range.commonAncestorContainer.nodeType === 1
+          ? range.commonAncestorContainer
+          : range.commonAncestorContainer.parentElement;
+      if (!containerEl || !mainEl.contains(containerEl)) return clearPendingSelection();
+
+      const selInfo = {
+        range,
+        rect: range.getBoundingClientRect(),
+        section: nearestSection(containerEl),
+        quote: quote.slice(0, 140),
+        match: quote.slice(0, 240),
+      };
+      pendingSelection = selInfo;
+
+      showFloatPill(selInfo.rect, [
+        { label: "Comment (c)", onClick: () => openProseComposer(selInfo) },
+        { label: "Flag", onClick: () => saveProseNote(selInfo, "Flagged for follow-up") },
+        {
+          label: "Copy",
+          onClick: () => {
+            copyText(quote).catch(() => {});
+            pendingSelection = null;
+            clearSelection();
+          },
+        },
+      ]);
+    });
+
+    document.addEventListener("mousedown", (event) => {
+      if (
+        floatComposer &&
+        !floatComposer.contains(event.target) &&
+        !event.target.closest(".lf-float-pill, .lf-gutter-plus, td.lf-ln")
+      ) {
+        dismissFloatComposer();
+      }
+    });
+
+    mainEl.addEventListener("mouseover", (event) => {
+      const hl = event.target.closest(".lf-hl[data-lf-note-id]");
+      if (hl) {
+        const note = state.notes.find((n) => n.id === hl.getAttribute("data-lf-note-id"));
+        if (note) showHoverCard(hl, note);
+        return;
+      }
+      const lnCell = event.target.closest("tr.lf-code-row.lf-row-has-note td.lf-ln");
+      if (lnCell) {
+        const tr = lnCell.closest("tr.lf-code-row");
+        const firstId = (tr.getAttribute("data-lf-line-note-ids") || "").split(",")[0];
+        const note = firstId ? state.notes.find((n) => n.id === firstId) : null;
+        if (note) showHoverCard(lnCell, note);
+      }
+    });
+
+    mainEl.addEventListener("mouseout", (event) => {
+      if (event.target.closest(".lf-hl[data-lf-note-id], tr.lf-code-row.lf-row-has-note td.lf-ln")) {
+        hoverHideTimer = setTimeout(hideHoverCard, 220);
+      }
+    });
+
+    mainEl.addEventListener("click", (event) => {
+      const hl = event.target.closest(".lf-hl[data-lf-note-id]");
+      if (!hl) return;
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed) return;
+      openSidebar(hl.getAttribute("data-lf-note-id"));
+    });
+  }
+
+  // --- Diff & file gutter `+` and Shift+click line ranges (2a) ---
+
+  let lastGutterAnchor = null; // { block, newLine, oldLine }
+
+  function rowLineInfo(tr) {
+    const n = tr.getAttribute("data-line");
+    const o = tr.getAttribute("data-old-line");
+    const newLine = n !== null && n !== "" ? Number(n) : null;
+    const oldLine = o !== null && o !== "" ? Number(o) : null;
+    return newLine !== null || oldLine !== null ? { newLine, oldLine } : null;
+  }
+
+  function wireCodeBlocks() {
+    mainEl.querySelectorAll(".lf-codeblock[data-path]").forEach((block) => {
+      const path = block.getAttribute("data-path") || "";
+      if (!path) return;
+
+      block.querySelectorAll("tr.lf-code-row").forEach((tr) => {
+        const info = rowLineInfo(tr);
+        if (!info) return;
+        const firstLn = tr.querySelector("td.lf-ln");
+        if (!firstLn || firstLn.querySelector(".lf-gutter-plus")) return;
+        const label = info.newLine !== null ? "line " + info.newLine : "old line " + info.oldLine;
+        firstLn.insertBefore(
+          el("button", {
+            type: "button",
+            cls: "lf-gutter-plus",
+            text: "+",
+            title: "Comment on " + label + " (Shift+click for range)",
+            attrs: { "aria-label": "Comment on " + path + " " + label },
+          }),
+          firstLn.firstChild
+        );
+      });
+
+      block.addEventListener("mousedown", (event) => {
+        if (event.shiftKey && event.target.closest("td.lf-ln")) event.preventDefault();
+      });
+
+      block.addEventListener("click", (event) => {
+        const trigger = event.target.closest(".lf-gutter-plus, td.lf-ln");
+        if (!trigger) return;
+        const tr = trigger.closest("tr.lf-code-row");
+        const info = tr && rowLineInfo(tr);
+        if (!info) return;
+        event.preventDefault();
+        dismissFloatPill();
+        hideHoverCard();
+
+        let rangeSide = info.newLine !== null ? "new" : "old";
+        let lineStart = info.newLine !== null ? info.newLine : info.oldLine;
+        let lineEnd = lineStart;
+
+        if (event.shiftKey && lastGutterAnchor && lastGutterAnchor.block === block) {
+          if (lastGutterAnchor.newLine !== null && info.newLine !== null) {
+            rangeSide = "new";
+            lineStart = Math.min(lastGutterAnchor.newLine, info.newLine);
+            lineEnd = Math.max(lastGutterAnchor.newLine, info.newLine);
+          } else if (lastGutterAnchor.oldLine !== null && info.oldLine !== null) {
+            rangeSide = "old";
+            lineStart = Math.min(lastGutterAnchor.oldLine, info.oldLine);
+            lineEnd = Math.max(lastGutterAnchor.oldLine, info.oldLine);
+          }
+        }
+        lastGutterAnchor = { block, newLine: info.newLine, oldLine: info.oldLine };
+
+        const previewNote = { kind: "line", path, side: rangeSide, lineStart, lineEnd };
+        const selectedRows = rowsForLineNote(previewNote);
+        // Span the whole range so a composer that flips above it never covers it.
+        const firstRect = (selectedRows[0] || tr).getBoundingClientRect();
+        const anchorRow = selectedRows[selectedRows.length - 1] || tr;
+        const rowRect = anchorRow.getBoundingClientRect();
+        const codeCell = anchorRow.lastElementChild;
+        const codeLeft = codeCell ? codeCell.getBoundingClientRect().left : rowRect.left + 110;
+        const composerRect = {
+          top: firstRect.top,
+          bottom: rowRect.bottom,
+          left: codeLeft + 12,
+          right: rowRect.right,
+          width: Math.max(0, rowRect.right - codeLeft - 12),
+        };
+
+        openFloatingComposer(composerRect, {
+          anchorLabel: formatLineAnchor(previewNote),
+          placeholder:
+            lineStart === lineEnd
+              ? "Add comment… (Shift+click another line for range, ⌘↩ to save)"
+              : "Add comment… (⌘↩ to save)",
+          selectedRows: selectedRows.length ? selectedRows : [tr],
+          onSave: (val) => {
+            state.notes.push({
+              id: randomId(),
+              kind: "line",
+              path,
+              side: rangeSide,
+              lineStart,
+              lineEnd,
+              text: val,
+            });
+            refresh(true);
+          },
+        });
+      });
+    });
+  }
+
+  // --- Collapsible slide-over Comments sidebar (1c) ---
+
+  let commentsToggleBtn = null;
+  let commentsCountEl = null;
+  let sidebarEl = null;
+  let sidebarTitleEl = null;
+  let sidebarListEl = null;
+  let sidebarOpen = false;
+  let sidebarEditingId = null;
+
+  function closeSidebar() {
+    sidebarOpen = false;
+    sidebarEditingId = null;
+    renderSidebar();
+  }
+
+  function ensureSidebar() {
+    if (sidebarEl) return;
+
+    commentsCountEl = el("span", { cls: "lf-comments-count", hidden: true });
+    commentsToggleBtn = el(
+      "button",
+      {
+        type: "button",
+        cls: "lf-comments-toggle",
+        on: {
+          click: () => {
+            sidebarOpen = !sidebarOpen;
+            renderSidebar();
+          },
+        },
+      },
+      el("span", { text: "Comments" }),
+      commentsCountEl
+    );
+
+    sidebarTitleEl = el("span");
+    sidebarListEl = el("div", "lf-sidebar-list");
+    sidebarEl = el(
+      "aside",
+      { cls: "lf-sidebar", attrs: { "aria-label": "Comments sidebar" } },
+      el("div", "lf-sidebar-head", sidebarTitleEl, makeButton("Close", closeSidebar, "lf-btn-quiet")),
+      sidebarListEl
+    );
+    document.body.append(commentsToggleBtn, sidebarEl);
+  }
+
+  function openSidebar(focusNoteId) {
+    ensureSidebar();
+    sidebarOpen = true;
+    renderSidebar();
+    if (focusNoteId && sidebarListEl) {
+      const card = sidebarListEl.querySelector('[data-lf-sidebar-note="' + CSS.escape(focusNoteId) + '"]');
+      if (card) pulseElement(card);
+    }
+  }
+
+  function renderSidebar() {
+    ensureSidebar();
+    const ordered = notesInDocumentOrder();
+    const count = ordered.length;
+
+    commentsCountEl.textContent = String(count);
+    commentsCountEl.hidden = count === 0;
+    commentsToggleBtn.classList.toggle("has-notes", count > 0);
+    commentsToggleBtn.setAttribute("aria-expanded", sidebarOpen ? "true" : "false");
+
+    sidebarEl.classList.toggle("is-open", sidebarOpen);
+    sidebarTitleEl.textContent = count > 0 ? "Comments (" + count + ")" : "Comments";
+
+    sidebarListEl.innerHTML = "";
+    if (!count) {
+      sidebarListEl.append(
+        el("div", {
+          cls: "lf-sidebar-empty",
+          text: "No comments yet. Drag across text or click + on a code line to leave one.",
+        })
+      );
+      return;
+    }
+
+    for (const note of ordered) {
+      const item = el(
+        "div",
+        {
+          cls: "lf-sidebar-item",
+          attrs: { "data-lf-sidebar-note": note.id },
+          on: {
+            click: (e) => {
+              if (!e.target.closest("button, textarea")) pulseElement(noteAnchorElement(note));
+            },
+          },
+        },
+        el("div", { cls: "lf-anchor-quote", text: formatNoteAnchorLabel(note) })
+      );
+
+      if (sidebarEditingId === note.id) {
+        const { ta, actionsEl } = buildNoteEditor({
+          initialText: note.text,
+          placeholder: "Edit comment… (⌘↩ to save)",
+          stopProp: true,
+          onSave: (val) => editNote(note.id, val),
+          onCancel: () => {
+            sidebarEditingId = null;
+            renderSidebar();
+          },
+        });
+        item.append(ta, actionsEl);
+        setTimeout(() => focusEnd(ta), 0);
+      } else {
+        item.append(
+          el("div", { cls: "lf-card-body", text: note.text }),
+          el(
+            "div",
+            "lf-card-actions",
+            makeButton(
+              "Edit",
+              (e) => {
+                e.stopPropagation();
+                sidebarEditingId = note.id;
+                renderSidebar();
+              },
+              "lf-btn-quiet"
+            ),
+            makeButton(
+              "Delete",
+              (e) => {
+                e.stopPropagation();
+                deleteNote(note.id);
+              },
+              "lf-btn-quiet"
+            )
+          )
+        );
+      }
+      sidebarListEl.append(item);
+    }
+  }
+
+  // --- Browser T3 Code attached-chip composer dock (3b; hidden in Desktop) ---
+
+  let dockEl = null;
+  let dockChipsEl = null;
+  let dockPreviewEl = null;
+  let dockStatusEl = null;
+  let dockOverallInput = null;
+  let dockPreviewBtn = null;
+  let dockClearBtn = null;
+  let dockSendBtn = null;
+  let dockPreviewOpen = false;
+  let statusText = "";
+  let statusKind = "";
+
+  function setStatus(text, kind) {
+    statusText = text;
+    statusKind = kind || "";
+  }
+
+  function steerTargetLabel() {
+    if (work.kind === "task" && work.issue) return work.issue;
+    if (work.kind === "wave" && work.wave) return "wave " + work.wave;
+    if (work.kind === "session" && work.session) return "session";
+    return "repository";
+  }
+
+  function buildSteerOperation(message) {
+    if (work.kind === "task" && work.issue) {
+      return { kind: "task.steer", directory, issue: work.issue, message };
+    }
+    return {
+      kind: "session.steer",
+      directory,
+      session: work.kind === "session" ? work.session || null : null,
+      wave: work.kind === "wave" ? work.wave || null : null,
+      task: null,
+      message,
+    };
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise((resolve, reject) => {
+      const ta = el("textarea", { value: text });
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.append(ta);
+      ta.select();
+      try {
+        if (document.execCommand("copy")) resolve();
+        else reject(new Error("Clipboard is unavailable"));
+      } catch (err) {
+        reject(err);
+      } finally {
+        ta.remove();
+      }
+    });
+  }
+
+  // Drop unsent drafts while keeping rendered receipts; mark receipts reported only after a reply is sent.
+  function clearDrafts(options) {
+    const markReported = Boolean(options && options.markReported);
+    const persist = !options || options.persist !== false;
+    const receipts = markReported
+      ? state.receipts.map((r) => Object.assign({}, r, { reported: true }))
+      : state.receipts.slice();
+    state = emptyState();
+    state.receipts = receipts;
+    sidebarEditingId = null;
+    hideHoverCard();
+    refresh(persist);
+  }
+
+  function submitReply() {
+    if (desktopHandler || sendingReply) return;
+    const items = queueItems();
+    if (!items.length) return;
+    const message = formatReplyMessage(items);
+
+    if (hostMode === "loopback") {
+      // Retain edits made after the send, including receipts from actions
+      // that finish while the steer is in flight.
+      const sent = {
+        notes: new Set(state.notes),
+        choices: { ...state.choices },
+        multiselects: { ...state.multiselects },
+        questions: { ...state.questions },
+        offlineActions: new Set(state.offlineActions),
+        overall: state.overall,
+        receipts: new Set(state.receipts),
+      };
+      sendingReply = true;
+      setStatus("Sending…", "");
+      renderDock();
+      const operation = buildSteerOperation(message);
+      sendOperation(operation, randomId()).then(
+        (result) => {
+          sendingReply = false;
+          state.notes = state.notes.filter((note) => !sent.notes.has(note));
+          state.offlineActions = state.offlineActions.filter((action) => !sent.offlineActions.has(action));
+          for (const group of ["choices", "multiselects", "questions"]) {
+            for (const [key, value] of Object.entries(sent[group])) {
+              if (state[group][key] === value) delete state[group][key];
+            }
+          }
+          if (state.overall === sent.overall) state.overall = "";
+          for (const receipt of state.receipts) {
+            if (sent.receipts.has(receipt)) receipt.reported = true;
+          }
+          setStatus(formatReceipt(operation.kind, result), "ok");
+          saveState();
+          refresh(false);
+        },
+        (err) => {
+          sendingReply = false;
+          setStatus(errorMessage(err), "error");
+          renderDock();
+        }
+      );
+      return;
+    }
+
+    copyText(message).then(
+      () => {
+        setStatus(serverDisconnected ? "Copied reply (server disconnected)" : "Copied reply", "ok");
+        renderDock();
+      },
+      (err) => {
+        setStatus("Copy failed: " + errorMessage(err), "error");
+        renderDock();
+      }
+    );
+  }
+
+  function ensureDock() {
+    if (desktopHandler || dockEl) return;
+
+    dockChipsEl = el("div", "lf-dock-chips");
+    dockPreviewEl = el("div", { cls: "lf-dock-preview", hidden: true });
+    dockStatusEl = el("div", { cls: "lf-dock-status", hidden: true });
+
+    dockOverallInput = el("input", {
+      type: "text",
+      cls: "lf-dock-input",
+      placeholder: "Overall direction (optional)…",
+      attrs: { "aria-label": "Overall direction" },
+      on: {
+        input: () => {
+          state.overall = dockOverallInput.value;
+          setStatus("", "");
+          saveState();
+          updateDockMeta();
+        },
+      },
+    });
+
+    dockPreviewBtn = makeButton("Preview", () => {
+      dockPreviewOpen = !dockPreviewOpen;
+      updateDockMeta();
+    }, "lf-btn-quiet");
+    dockClearBtn = makeButton("Clear", () => clearDrafts({ markReported: false }), "lf-btn-quiet");
+    dockSendBtn = makeButton("", submitReply, "lf-btn-accent");
+
+    dockEl = el(
+      "div",
+      "lf-dock",
+      dockChipsEl,
+      dockPreviewEl,
+      dockStatusEl,
+      el("div", "lf-dock-row", dockOverallInput, el("div", "lf-dock-actions", dockPreviewBtn, dockClearBtn, dockSendBtn))
+    );
+    document.body.append(dockEl);
+    // Reserve the dock's height below the page so the last control stays reachable.
+    new ResizeObserver(() => {
+      document.documentElement.style.setProperty("--lf-dock-room", dockEl.offsetHeight + 40 + "px");
+    }).observe(dockEl);
+  }
+
+  function updateDockMeta(entries) {
+    if (desktopHandler || !dockEl) return;
+    const items = queueItems(entries);
+    const hasItems = items.length > 0;
+
+    if (dockOverallInput.value !== state.overall) dockOverallInput.value = state.overall;
+
+    dockPreviewBtn.hidden = !hasItems;
+    setPressed(dockPreviewBtn, dockPreviewOpen && hasItems);
+    dockClearBtn.hidden = !hasItems;
+
+    dockSendBtn.disabled = !hasItems || sendingReply;
+    dockSendBtn.textContent =
+      hostMode === "loopback" ? "Steer " + steerTargetLabel() + " ⌘↩" : "Copy reply ⌘↩";
+
+    dockPreviewEl.hidden = !(dockPreviewOpen && hasItems);
+    if (dockPreviewOpen && hasItems) dockPreviewEl.textContent = formatReplyMessage(items);
+
+    dockStatusEl.hidden = !statusText;
+    if (statusText) {
+      dockStatusEl.textContent = statusText;
+      dockStatusEl.className =
+        "lf-dock-status" + (statusKind === "error" ? " is-error" : statusKind === "ok" ? " is-ok" : "");
+    }
+  }
+
+  function renderDock() {
+    if (desktopHandler) return;
+    ensureDock();
+
+    const entries = queueEntries();
+    dockChipsEl.innerHTML = "";
+    dockChipsEl.hidden = entries.length === 0;
+    for (const entry of entries) {
+      dockChipsEl.append(
+        el(
+          "span",
+          { cls: "lf-chip", title: entry.title, on: { click: () => entry.jump() } },
+          el("span", { cls: "lf-chip-tag tag-" + entry.tag, text: entry.tag[0].toUpperCase() + entry.tag.slice(1) }),
+          el("span", { cls: "lf-chip-text", text: entry.summary }),
+          el("button", {
+            type: "button",
+            cls: "lf-chip-x",
+            text: "×",
+            title: "Remove",
+            attrs: { "aria-label": "Remove " + entry.tag },
+            on: {
+              click: (e) => {
+                e.stopPropagation();
+                entry.remove();
+              },
+            },
+          })
+        )
+      );
+    }
+
+    updateDockMeta(entries);
+  }
+
+  // --- Global keyboard shortcuts ---
+
+  document.addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      if (floatComposer && floatComposer.contains(document.activeElement)) return;
+      if (sidebarEl && sidebarEl.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA") {
+        return;
+      }
+      if (!desktopHandler && queueItems().length > 0) {
+        event.preventDefault();
+        submitReply();
+      }
+      return;
+    }
+
+    if (event.key === "Escape") {
+      if (floatComposer || floatPill || hoverCardEl) {
+        dismissFloats();
+        hideHoverCard();
+      } else if (sidebarOpen) {
+        closeSidebar();
+      }
+      return;
+    }
+
+    if (
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      event.key.toLowerCase() === "c" &&
+      pendingSelection &&
+      !(document.activeElement && document.activeElement.closest("input, textarea"))
+    ) {
+      event.preventDefault();
+      const selInfo = pendingSelection;
+      dismissFloatPill();
+      openProseComposer(selInfo);
+    }
+  });
+
+  wireControls();
+  wireCodeBlocks();
+  wireSelectionNotes();
+  renderSidebar();
+
+  if (desktopHandler) {
+    try {
+      const reply = desktopHandler.postMessage({
+        type: "ready",
+        build_id: buildId,
+      });
+      if (reply && typeof reply.then === "function") {
+        reply.then((loaded) => applyState(loaded), () => {});
+      }
+    } catch (_) {}
+  } else {
+    renderDock();
+    loadBrowserState();
+    connectLoopback();
+  }
+})();
+
+</script>
+</body>
+</html>
