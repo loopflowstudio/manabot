@@ -3000,6 +3000,74 @@ fn leader_draws_before_a_creature_connives() {
     }
 }
 
+/// Two Leaders (the second a Sakashima copy, exempt from the legend rule)
+/// both replace one connive. The controller orders them (CR 616.1f), each
+/// applies once (CR 614.5), so both draws land before the connive.
+#[test]
+fn two_leaders_order_one_connive_and_both_apply_once() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, pin_top},
+        inspect::{hand, library_card},
+        play::{cast_card, settle, spend_colorless},
+    };
+    use managym::flow::decision::Decision;
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Leader, Super-Genius",
+        "Sakashima of a Thousand Faces",
+        "Red Room Recruit",
+        "Gray Ogre",
+        "Island",
+    ]);
+    let leader = s.force_permanent_on_battlefield(0, "Leader, Super-Genius");
+    let sakashima = move_to_hand(&mut s, "Sakashima of a Thousand Faces");
+    cast_card(&mut s, sakashima);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.choose_target(Target::Permanent(leader)));
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Leader, Super-Genius").len(),
+        2,
+        "the Sakashima copy keeps the legend-rule exemption"
+    );
+    pin_top(&mut s, &["Gray Ogre", "Island", "Island", "Island"]);
+    let recruit = library_card(&s, 0, "Red Room Recruit");
+    crate::support::game::move_card(&mut s, recruit, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    let mut orderings = 0;
+    for _ in 0..60 {
+        match s.game().state.suspended_decision.as_ref().map(|d| &d.decision) {
+            Some(Decision::OrderReplacement { .. }) => {
+                orderings += 1;
+                assert_eq!(
+                    s.action_space().actions.len(),
+                    2,
+                    "both Leaders are offered"
+                );
+                let observation = managym::agent::observation::Observation::for_player(
+                    s.game(),
+                    managym::state::game_object::PlayerId(0),
+                );
+                managym::agent::observation_rows::InputRows::read(
+                    &observation,
+                    &managym::agent::observation_encoder::ObservationEncoderConfig::default(),
+                )
+                .expect("the pending connive encodes");
+                s.step_action(0);
+            }
+            _ if s.game().state.stack_objects.is_empty() => break,
+            _ => s.step_action(0),
+        }
+    }
+    assert_eq!(orderings, 1, "one ordering choice; the second Leader is then alone");
+    // Two Leader draws, then the connive's own draw, minus its one discard.
+    assert_eq!(hand(&s, 0).len(), 2);
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+}
+
 /// A creature that left the battlefield before its connive resolved still
 /// connives for its last controller, and gets no counter (CR 701.50b).
 #[test]
