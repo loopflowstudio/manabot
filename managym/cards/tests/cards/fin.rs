@@ -27,13 +27,14 @@ use managym::{
     flow::{decision::Decision, event::GameEvent, turn::StepKind},
     state::{
         ability::{CopyTargets, Effect, ObjectSelector, TargetRequirement, TargetSpec},
-        card::Keyword,
+        card::{Keyword, Keywords},
         effect::{EffectDuration, Modification},
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::{Color, Colors, Mana, SpendingContext},
         permanent::CounterKind,
         player::ManaFloats,
         predicate::CardPredicate,
+        stack_object::StackObject,
         zone::ZoneType,
     },
 };
@@ -8648,14 +8649,10 @@ fn advance_to_next_first_main(s: &mut Scenario) {
     s.advance_to_active_step(0, StepKind::Main);
 }
 
-// Release notes: fin/saga-creatures #3 (CR 715.3), #4–5 (CR 715.2b),
-// #6 (CR 113.7a), #9 (CR 715.4)
+// Release notes: fin/saga-creatures #3 (CR 715.3), #4–5 (CR 715.2b), #6 (CR 113.7a).
 #[test]
-fn esper_maduin_stacks_only_new_chapters_and_sacrifices_after_the_last_leaves() {
-    use crate::support::play::counter_stacked_ability;
-    use managym::state::stack_object::StackObject;
-
-    let mut s = five_color_setup(&["Esper Origins", "Gray Ogre", "Unsummon"]);
+fn esper_maduin_only_stacks_new_chapters_and_they_survive_changes_to_the_source() {
+    let mut s = five_color_setup(&["Esper Origins", "Gray Ogre", "Unsummon", "Lightning Bolt"]);
     let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let (object, saga) = esper_maduin(&mut s);
     for chapter in 1u8..=3 {
@@ -8667,70 +8664,139 @@ fn esper_maduin_stacks_only_new_chapters_and_sacrifices_after_the_last_leaves() 
         assert_eq!(ability.ability_index, usize::from(chapter - 1));
         if chapter < 3 {
             settle(&mut s);
-            advance_to_next_first_main(&mut s);
+            s.advance_to_active_step(1, StepKind::Main);
+            s.advance_to_active_step(0, StepKind::Draw);
+            assert_eq!(counters_of(&s, saga, CounterKind::Lore), i32::from(chapter));
+            s.advance_to_active_step(0, StepKind::Main);
         }
     }
 
-    let mut countered = s.clone();
-    counter_stacked_ability(&mut countered);
-    assert_eq!(zone_of(&countered, object), Some(ZoneType::Graveyard));
-    assert_eq!(countered.game().characteristics(ally).pt(), (2, 2));
+    let chapter_three = s.game().state.stack_objects[0].id();
+    for delta in [1, -1] {
+        let mut branch = s.clone();
+        cast_test_instant(
+            &mut branch,
+            0,
+            TargetSpec::permanent(CardPredicate::default()),
+            Target::Permanent(saga),
+            |on| {
+                if delta > 0 {
+                    Effect::put_counters(on, CounterKind::Lore, delta)
+                } else {
+                    Effect::remove_counter(on, CounterKind::Lore)
+                }
+            },
+        );
+        assert_eq!(counters_of(&branch, saga, CounterKind::Lore), 3 + delta);
+        assert_eq!(branch.game().state.stack_objects.len(), 1);
+        assert_eq!(branch.game().state.stack_objects[0].id(), chapter_three);
+        resolve_top(&mut branch);
+        assert_eq!(branch.game().characteristics(ally).pt(), (4, 4));
+        assert_eq!(
+            zone_of(&branch, object),
+            Some(if delta > 0 {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Battlefield
+            })
+        );
+    }
 
-    let mut bounced = s.clone();
-    set_counters(&mut bounced, saga, CounterKind::Lore, 1);
-    bounced.set_player_mana_pool(0, "U");
-    cast(&mut bounced, "Unsummon");
-    assert!(bounced.choose_target(Target::Permanent(saga)));
-    settle(&mut bounced);
-    assert_eq!(zone_of(&bounced, object), Some(ZoneType::Hand));
-    assert_eq!(bounced.game().characteristics(ally).pt(), (4, 4));
-
-    settle(&mut s);
-    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(saga)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Hand));
+    assert_eq!(s.game().state.stack_objects[0].id(), chapter_three);
+    resolve_top(&mut s);
     assert_eq!(s.game().characteristics(ally).pt(), (4, 4));
 }
 
-// Release notes: fin/saga-creatures #1 (CR 715.2), #2 (CR 715.3c, 715.4),
-// fin/sagas-update #1 (CR 715.3c, 715.4)
+// Release notes: fin/saga-creatures #1 (CR 715.2).
 #[test]
-fn esper_maduin_without_chapters_neither_advances_nor_is_sacrificed() {
-    use crate::support::game::until_end_of_turn;
-    use managym::state::{
-        card::Keywords,
-        effect::{EffectDuration, Modification},
-    };
-
-    let mut s = five_color_setup(&["Esper Origins"]);
-    let (object, saga) = esper_maduin(&mut s);
-    settle(&mut s);
-    // Esper Maduin has only chapters; give this fixture a printed nonchapter keyword.
-    s.game_mut().state[object].keywords = Keywords::of(&[Keyword::Menace]);
-    for lore in [0, 1, 3] {
-        let mut branch = s.clone();
-        set_counters(&mut branch, saga, CounterKind::Lore, lore);
-        assert!(keywords(&branch, saga).has(Keyword::Menace));
+fn fin_saga_creatures_printed_nonchapter_abilities_do_not_depend_on_lore() {
+    for (name, printed, ward) in [
+        ("Summon: Anima", &[Keyword::Menace][..], None),
+        ("Summon: Bahamut", &[Keyword::Flying][..], None),
+        ("Summon: Brynhildr", &[][..], None),
+        ("Summon: Choco/Mog", &[][..], None),
+        ("Summon: Esper Ramuh", &[][..], None),
+        ("Summon: Fat Chocobo", &[][..], None),
+        ("Summon: Fenrir", &[][..], None),
+        ("Summon: G.F. Cerberus", &[][..], None),
+        ("Summon: G.F. Ifrit", &[][..], None),
+        (
+            "Summon: Knights of Round",
+            &[Keyword::Indestructible][..],
+            None,
+        ),
+        ("Summon: Leviathan", &[][..], Some(2)),
+        ("Summon: Primal Garuda", &[Keyword::Flying][..], None),
+        ("Summon: Primal Odin", &[][..], None),
+        ("Summon: Shiva", &[][..], None),
+        (
+            "Summon: Titan",
+            &[Keyword::Reach, Keyword::Trample][..],
+            None,
+        ),
+    ] {
+        let mut s = five_color_setup(&[name]);
+        let saga = s.force_permanent_on_battlefield(0, name);
+        for lore in 0..=5 {
+            set_counters(&mut s, saga, CounterKind::Lore, lore);
+            let view = s.game().characteristics(saga);
+            assert_eq!(
+                view.keywords,
+                Keywords::of(printed),
+                "{name} at {lore} lore"
+            );
+            assert_eq!(
+                view.ward
+                    .as_ref()
+                    .map(|cost| cost.mana().unwrap().mana_value),
+                ward,
+                "{name} at {lore} lore"
+            );
+        }
     }
+}
 
-    let mut stripped = s.clone();
-    let affected = stripped.game().affected_permanent(saga).unwrap();
-    stripped.game_mut().apply_continuous(
-        None,
-        PlayerId(0),
-        [affected],
-        Modification::LoseAllAbilities,
-        EffectDuration::Indefinite,
-    );
-    set_counters(&mut stripped, saga, CounterKind::Lore, 3);
-    advance_to_next_first_main(&mut stripped);
-    assert_eq!(zone_of(&stripped, object), Some(ZoneType::Battlefield));
-    assert_eq!(counters_of(&stripped, saga, CounterKind::Lore), 3);
-    assert!(stripped.game().state.stack_objects.is_empty());
-    assert!(stripped
-        .game()
-        .characteristics(saga)
-        .subtypes
-        .iter()
-        .any(|t| t == "Saga"));
+// Release notes: fin/saga-creatures #2 and fin/sagas-update #1 (CR 715.3c, 715.4).
+#[test]
+fn fin_saga_without_chapters_neither_advances_nor_is_sacrificed() {
+    use crate::support::game::until_end_of_turn;
+
+    let mut s = five_color_setup(&["Summon: Anima"]);
+    let object = enter_and_settle(&mut s, "Summon: Anima");
+    let saga = permanent_of(&s, object).unwrap();
+    for (lore, other_ability) in [(0, false), (5, true)] {
+        let mut branch = s.clone();
+        let affected = branch.game().affected_permanent(saga).unwrap();
+        branch.game_mut().apply_continuous(
+            None,
+            PlayerId(0),
+            [affected],
+            Modification::LoseAllAbilities,
+            EffectDuration::Indefinite,
+        );
+        if other_ability {
+            branch.game_mut().apply_continuous(
+                None,
+                PlayerId(0),
+                [affected],
+                Modification::AddKeywords(Keywords::of(&[Keyword::Menace])),
+                EffectDuration::Indefinite,
+            );
+        }
+        set_counters(&mut branch, saga, CounterKind::Lore, lore);
+        advance_to_next_first_main(&mut branch);
+        assert_eq!(zone_of(&branch, object), Some(ZoneType::Battlefield));
+        assert_eq!(counters_of(&branch, saga, CounterKind::Lore), lore);
+        assert!(branch.game().state.stack_objects.is_empty());
+        let view = branch.game().characteristics(saga);
+        assert!(view.subtypes.iter().any(|t| t == "Saga"));
+        assert_eq!(view.keywords.has(Keyword::Menace), other_ability);
+    }
 
     until_end_of_turn(&mut s, saga, Modification::LoseAllAbilities);
     assert!(!keywords(&s, saga).has(Keyword::Menace));
@@ -8739,68 +8805,60 @@ fn esper_maduin_without_chapters_neither_advances_nor_is_sacrificed() {
     assert!(keywords(&s, saga).has(Keyword::Menace));
 }
 
-// Release notes: fin/saga-creatures #7 (CR 603.3b, 603.3d), #8 (CR 715.2b)
+// Release notes: fin/saga-creatures #7 (CR 603.3b, 603.3d), #8 (CR 715.2b), #9 (CR 715.4).
 #[test]
-fn esper_maduin_retriggers_after_lore_is_removed_and_orders_skipped_chapters() {
-    use managym::state::{
-        ability::{Ability, Effect, ObjectSelector, TargetSpec, TriggerProgram},
-        card::ActivatedAbilityDefinition,
-        effect::Modification,
-        stack_object::StackObject,
-    };
+fn shiva_retriggers_and_stays_until_every_pending_chapter_leaves_the_stack() {
+    use crate::support::play::enter_until_target;
 
-    let mut s = five_color_setup(&["Esper Origins", "Gray Ogre"]);
-    let victim = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let (object, saga) = esper_maduin(&mut s);
-    settle(&mut s);
-    // A targeted clause lets us observe target announcement as well as chapter order.
-    let Ability::Triggered {
-        program: TriggerProgram::Effects(effects),
-        ..
-    } = &mut s.game_mut().state[object].abilities[2]
-    else {
-        panic!("Esper Maduin chapter III");
-    };
-    effects.push(Effect::until_end_of_turn(
-        ObjectSelector::Target(TargetSpec::creature()),
-        Modification::pump(1, 1),
-    ));
-    for effect in [
-        Effect::remove_counter(ObjectSelector::This, CounterKind::Lore),
-        Effect::put_counters(ObjectSelector::This, CounterKind::Lore, 1),
-        Effect::put_counters(ObjectSelector::This, CounterKind::Lore, 2),
-    ] {
-        s.game_mut().state[object]
-            .activated_abilities
-            .push(ActivatedAbilityDefinition {
-                effects: vec![effect],
-                ..Default::default()
-            });
-    }
-    s.game_mut().scenario_refresh_priority().unwrap();
-
-    activate(&mut s, saga, 0);
+    let mut s = five_color_setup(&["Summon: Shiva", "Gray Ogre", "Lightning Bolt"]);
+    let first_victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let second_victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let object = enter_until_target(&mut s, "Summon: Shiva");
+    let object = now(&s, object);
+    let saga = permanent_of(&s, object).unwrap();
+    assert!(s.choose_target(Target::Permanent(first_victim)));
     resolve_top(&mut s);
+    assert!(permanent(&s, first_victim).tapped);
+
+    let saga_spec = || TargetSpec::permanent(CardPredicate::default());
+    cast_test_instant(&mut s, 0, saga_spec(), Target::Permanent(saga), |on| {
+        Effect::remove_counter(on, CounterKind::Lore)
+    });
     assert_eq!(counters_of(&s, saga, CounterKind::Lore), 0);
     assert!(s.game().state.stack_objects.is_empty());
-    activate(&mut s, saga, 1);
-    pin_top(&mut s, &["Plains"]);
-    resolve_top(&mut s);
+
+    cast_test_instant(&mut s, 0, saga_spec(), Target::Permanent(saga), |on| {
+        Effect::put_counters(on, CounterKind::Lore, 1)
+    });
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(first_victim)));
     let [StackObject::TriggeredAbility(first)] = &s.game().state.stack_objects[..] else {
         panic!("chapter I should trigger again");
     };
+    assert_eq!(first.source_object(), object);
     assert_eq!(first.ability_index, 0);
-    settle(&mut s);
-
-    activate(&mut s, saga, 2);
     resolve_top(&mut s);
+    assert_eq!(counters_of(&s, first_victim, CounterKind::Stun), 2);
+
+    cast_test_instant(&mut s, 0, saga_spec(), Target::Permanent(saga), |on| {
+        Effect::put_counters(on, CounterKind::Lore, 2)
+    });
+    assert_eq!(counters_of(&s, saga, CounterKind::Lore), 3);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
     assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(s.action_space().actions.len(), 2);
     let mut tops = Vec::new();
     for order in 0..2 {
         let mut branch = s.clone();
+        let before = hand(&branch, 0).len();
         branch.step_action(order);
         assert_eq!(branch.action_space().kind, ActionSpaceKind::ChooseTarget);
-        assert!(branch.choose_target(Target::Permanent(victim)));
+        assert_eq!(branch.action_space().player, Some(PlayerId(0)));
+        assert_eq!(zone_of(&branch, object), Some(ZoneType::Battlefield));
+        assert_eq!(hand(&branch, 0).len(), before);
+        assert!(!permanent(&branch, second_victim).tapped);
+        assert!(branch.choose_target(Target::Permanent(second_victim)));
         let stack = &branch.game().state.stack_objects;
         let [StackObject::TriggeredAbility(bottom), StackObject::TriggeredAbility(top)] =
             &stack[..]
@@ -8809,22 +8867,56 @@ fn esper_maduin_retriggers_after_lore_is_removed_and_orders_skipped_chapters() {
         };
         tops.push(top.ability_index);
         for ability in [bottom, top] {
-            if ability.ability_index == 2 {
-                assert_eq!(ability.targets, [Target::Permanent(victim)]);
+            assert_eq!(ability.source_object(), object);
+            if ability.ability_index == 1 {
+                assert_eq!(ability.targets, [Target::Permanent(second_victim)]);
             }
         }
-        assert_eq!(branch.game().characteristics(victim).pt(), (2, 2));
         let chapter_three_first = top.ability_index == 2;
+        if chapter_three_first {
+            let mut countered = branch.clone();
+            cast_test_instant(
+                &mut countered,
+                0,
+                TargetSpec::ability(),
+                Target::StackAbility(stack[1].id()),
+                |on| Effect::Counter {
+                    what: on,
+                    exile_if: None,
+                },
+            );
+            assert_eq!(zone_of(&countered, object), Some(ZoneType::Battlefield));
+            assert_eq!(countered.game().state.stack_objects.len(), 1);
+            resolve_top(&mut countered);
+            assert!(permanent(&countered, second_victim).tapped);
+            assert_eq!(zone_of(&countered, object), Some(ZoneType::Graveyard));
+        }
+        resolve_top(&mut branch);
+        assert_eq!(zone_of(&branch, object), Some(ZoneType::Battlefield));
+        assert_eq!(
+            hand(&branch, 0).len(),
+            before + usize::from(chapter_three_first)
+        );
+        assert_eq!(
+            permanent(&branch, second_victim).tapped,
+            !chapter_three_first
+        );
         resolve_top(&mut branch);
         assert_eq!(
-            branch.game().characteristics(victim).pt(),
-            if chapter_three_first { (5, 5) } else { (2, 2) }
+            hand(&branch, 0).len(),
+            before + if chapter_three_first { 1 } else { 2 }
         );
-        settle(&mut branch);
-        assert_eq!(branch.game().characteristics(victim).pt(), (5, 5));
         assert_eq!(zone_of(&branch, object), Some(ZoneType::Graveyard));
+        assert!(branch.game().state.stack_objects.is_empty());
+        assert!(branch
+            .game()
+            .state
+            .events
+            .iter()
+            .any(|event| matches!(event,
+            GameEvent::PermanentSacrificed { object_id, controller: PlayerId(0), .. }
+            if *object_id == object)));
     }
-    // Check order via ability indices, not only effects (the pumps commute).
     tops.sort_unstable();
     assert_eq!(tops, [1, 2]);
 }
