@@ -1527,7 +1527,11 @@ fn all_colors_elemental() -> TokenDefinition {
         "token.all_colors_elemental",
         "fe592a5c-5e6e-40ed-8818-f4651bcf2fe8",
         creature(
-            face([CardType::Creature], &["Elemental"], ""),
+            face(
+                [CardType::Creature],
+                &["Elemental"],
+                "This token is all colors.",
+            ),
             2,
             2,
             [

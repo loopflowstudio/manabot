@@ -6934,21 +6934,29 @@ fn beatrix_loyal_general() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                 intervening_if: None,
-                program: vec![Effect::SelectCards {
-                    from: ObjectSelector::each_you_control(equipment.clone()),
-                    predicate: equipment,
-                    max_mana_value: None,
-                    min: 0,
-                    max: EffectValue::Fixed(100),
-                    may: true,
-                    distinct_names: false,
-                    random: false,
-                    effects: vec![Effect::Attach {
-                        attachment: ObjectSelector::Selected,
-                        what: ObjectSelector::Target(TargetSpec::creature_you_control()),
-                        optional: false,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::creature_you_control()),
+                    effects: vec![Effect::SelectCards {
+                        from: ObjectSelector::CanEquip {
+                            equipment: Box::new(ObjectSelector::each_you_control(
+                                equipment.clone(),
+                            )),
+                            hosts: Box::new(ObjectSelector::ClauseTarget(0)),
+                        },
+                        predicate: equipment,
+                        max_mana_value: None,
+                        min: 0,
+                        max: EffectValue::Fixed(100),
+                        may: true,
+                        distinct_names: false,
+                        random: false,
+                        effects: vec![Effect::Attach {
+                            attachment: ObjectSelector::Selected,
+                            what: ObjectSelector::ClauseTarget(0),
+                            optional: false,
+                        }],
+                        if_declined: vec![],
                     }],
-                    if_declined: vec![],
                 }]
                 .into(),
             }],

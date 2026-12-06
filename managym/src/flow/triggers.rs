@@ -978,6 +978,14 @@ impl Game {
                     }
                 }
             }
+            let mut prior_controllers: Vec<(ObjectId, PlayerId)> = Vec::new();
+            for event in &events {
+                if let GameEvent::ControlChanged { object, from, .. } = event {
+                    if !prior_controllers.iter().any(|&(id, _)| id == *object) {
+                        prior_controllers.push((*object, *from));
+                    }
+                }
+            }
             for event in events {
                 let waiting = self.state.pending_triggers.len();
                 match (&event, before) {
@@ -996,6 +1004,25 @@ impl Game {
                         Some(before),
                     ) => {
                         self.check_triggers_for_event(&event, before, None);
+                    }
+                    (GameEvent::ControlChanged { .. }, _) if !prior_controllers.is_empty() => {
+                        // CR 603.10d: abilities that trigger when a player loses control of
+                        // a permanent look back to the board immediately before the change.
+                        let after = self.trigger_ability_sources(&event);
+                        let before_control: Vec<_> = after
+                            .iter()
+                            .cloned()
+                            .map(|mut source| {
+                                if let Some(&(_, prior)) = prior_controllers
+                                    .iter()
+                                    .find(|&&(object, _)| object == source.object)
+                                {
+                                    source.controller = prior;
+                                }
+                                source
+                            })
+                            .collect();
+                        self.check_triggers_for_event(&event, &after, Some(&before_control));
                     }
                     _ => {
                         let sources = self.trigger_ability_sources(&event);
@@ -1237,16 +1264,26 @@ impl Game {
         self.cast_triggers(event);
         self.delayed_triggers_for_event(event, &mut training_attackers);
         let fired = if let Some(before_move) = before_move {
+            let looks_back = |leaf: &TriggerCondition| match event {
+                GameEvent::ControlChanged { .. } => matches!(
+                    leaf,
+                    TriggerCondition::ControlChanged {
+                        from: Actor::You,
+                        ..
+                    }
+                ),
+                _ => leaf.is_battlefield_departure(),
+            };
             let mut fired = self.firing_triggers(
                 event,
                 before_move,
-                TriggerCondition::is_battlefield_departure,
+                looks_back,
                 &mut training_attackers,
             );
             fired.extend(self.firing_triggers(
                 event,
                 sources,
-                |leaf| !leaf.is_battlefield_departure(),
+                |leaf| !looks_back(leaf),
                 &mut training_attackers,
             ));
             // Keep occurrence IDs in source and ability order across both views.
