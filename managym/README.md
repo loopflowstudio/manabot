@@ -736,7 +736,7 @@ Inspect one section or find every ruling waiting on a mechanic.
 
 ```bash
 jq 'select(.set=="vow" and .mechanic=="cleave")' managym/tests/fixtures/mechanic_rulings.jsonl
-jq 'select(.needs | index("soulbond")?)' managym/tests/fixtures/{cr_examples,external_scenarios,mechanic_rulings}.jsonl
+jq 'select(.needs | index("job-select")?)' managym/tests/fixtures/{cr_examples,external_scenarios,mechanic_rulings}.jsonl
 ```
 
 ### Ability coverage fuzzing
