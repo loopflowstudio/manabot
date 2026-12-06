@@ -1,0 +1,206 @@
+<h1>MTG-714 FIN 4: Equipment, Attachments &amp; Replacements — Card Review</h1>
+
+<p><strong>Area &amp; setup:</strong> <code>MTG-714</code> adds 51 Final Fantasy (<code>fin</code>) cards in the <code>attachments</code> (35) and <code>replacements</code> (16) cohorts plus 9 shared engine mechanisms across <code>managym/state/</code>, <code>managym/src/flow/</code>, <code>managym/src/agent/</code>, <code>managym/src/scene/</code>, <code>manabot/semantic/</code>, and <code>academy/ui/</code>. It serves Managym's single-authority rules engine shared by local Academy browser play, deterministic replay/search forks, LLM text players, and v11/Scene self-play training.</p>
+
+<h2>Verdict</h2>
+
+<p><strong>Decision: <code>iterate</code> (Pass 1).</strong> All 51 cards are registered and pass Scryfall text validation, and several shared unifications landed cleanly (<code>player_protected_from</code>, <code>TriggeredManaOutput::FixedIfProduced</code>, <code>ModifyLifeGain.multiplier</code>, <code>activations_prohibited</code>/<code>block_requirements</code> reading static restrictions, <code>ObjectLki.attachments</code>, and <code>WhileAffectedHasCounter</code> counter-removal expiry). However, the review uncovered <strong>9 rules/model bugs</strong> (including an unequipped Masamune doubling emblems, Ninja's Blades dealing 0 life loss, Starting Town entering untapped on opponent's turns, Wandering Minstrel failing on effect-tapped lands, non-targeting Darkness Crystal, split Quina token creation, and illegal cleanup priority on Stolen Uniform), <strong>live LLM text crashes</strong> (<code>TextEncodingError</code> on 3 new modifications), <strong>27 failing cross-consumer tests</strong> (15 stale conformance receipts, 11 archive compatibility tests, 1 input-scale width check), <strong>an incomplete <code>job-select</code> mechanic closure</strong> (3/4), <strong>47 missing <code>fin-boosters</code> rows</strong>, and a <strong>deleted assertion + leftover <code>eprintln!</code></strong> in an existing FIN test.</p>
+
+<h2>Domain vs Code Concepts</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Domain Concept (CR / Oracle)</th>
+      <th>Current Code</th>
+      <th>Alignment</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>The Masamune</strong>: Equipment grants a static ability to the equipped creature in Layer 6 (CR 613.1f, 603.2d); unequipped Masamune grants nothing</td>
+      <td><code>StaticAbility::TriggersAdditionalTime</code> placed directly on The Masamune with <code>StaticScope::Attached</code>; <code>triggers.rs</code> ignores <code>scope</code> for Command-zone emblems</td>
+      <td><strong>Broken (3 bugs)</strong> — unequipped Masamune doubles emblems; Layer 6 ability loss doesn't remove it; stolen bearer checks wrong controller's emblems</td>
+    </tr>
+    <tr>
+      <td><strong>Ninja's Blades</strong>: "draw a card, then discard a card. That player loses life equal to the discarded card's mana value"</td>
+      <td><code>ObjectSelector::Moved.property(ManaValue)</code> after <code>Effect::discard()</code></td>
+      <td><strong>Broken</strong> — <code>Effect::discard()</code> binds <code>frame.this_way</code> (<code>CardsThisWay</code>), never <code>frame.moved</code>; always deals 0 life loss</td>
+    </tr>
+    <tr>
+      <td><strong>Starting Town</strong>: enters tapped unless it's <em>your</em> first, second, or third turn of the game</td>
+      <td><code>Condition::at_least(3, Player(You, TurnsTaken))</code> without <code>Condition::YourTurn</code></td>
+      <td><strong>Broken</strong> — enters untapped when put onto the battlefield during an opponent's turn 1–3</td>
+    </tr>
+    <tr>
+      <td><strong>The Wandering Minstrel</strong>: "Lands you control enter untapped" (CR 614.1c, 616.1 replacement)</td>
+      <td><code>StaticAbility::EntersUntapped</code> strips <code>ReplacementEffect::EntersTapped</code> from <code>entries</code></td>
+      <td><strong>Broken</strong> — misses effect-tapped lands (<code>ZoneEntry { tapped: true }</code> like Evolving Wilds / Rampant Growth) and drops CR 616.1 ordering vs opposing <code>EntersTapped</code> / Shocklands</td>
+    </tr>
+    <tr>
+      <td><strong>The Darkness Crystal</strong>: "Put <em>target</em> creature card exiled with The Darkness Crystal onto the battlefield..." (CR 601.2c, 602.2b)</td>
+      <td>Non-targeting <code>Effect::select_cards(ExiledWithSource, ...)</code></td>
+      <td><strong>Mismatch</strong> — legal to activate with 0 exiled cards, hides reanimation choice from opponent priority, skips target legality / fizzle</td>
+    </tr>
+    <tr>
+      <td><strong>Quina, Qu Gourmet</strong>: multi-spec token replacement composing under CR 616.1 with multipliers &amp; substitutions</td>
+      <td>Split <code>definition</code> + <code>added: Vec</code>; <code>ReplaceTokenCreation</code> skips <code>added</code>; <code>Modification::MultiplyTokens</code> runs eagerly before <code>AddTokens</code>; <code>effect_execution.rs</code> ignores <code>added: _</code></td>
+      <td><strong>Broken</strong> — wrong CR 616.1 interaction with <code>ReplaceTokenCreation</code> and <code>Modification::MultiplyTokens</code>; incomplete execution projection</td>
+    </tr>
+    <tr>
+      <td><strong>Stolen Uniform</strong>: "When you lose control of that Equipment this turn, <em>if it's attached to a creature you control</em>, unattach it" (CR 603.4, 514.3a)</td>
+      <td>Resolution-only <code>Effect::If</code> inside <code>DelayedFrequency::Once</code> delayed trigger</td>
+      <td><strong>Broken</strong> — stacks a doomed trigger in cleanup when unattached/on opponent's creature, opening an illegal cleanup priority window (CR 514.3a) and consuming <code>Once</code></td>
+    </tr>
+    <tr>
+      <td><strong>Coral Sword</strong>: "attach it to target creature you control. That creature gains first strike until end of turn" (CR 608.2c)</td>
+      <td>Grants first strike to <code>ObjectSelector::Attached</code> instead of <code>ClauseTarget(0)</code></td>
+      <td><strong>Broken</strong> — if Coral Sword leaves before ETB resolves, target creature fails to gain first strike</td>
+    </tr>
+    <tr>
+      <td><strong>The Water Crystal</strong>: mill replacement participating in CR 616.1</td>
+      <td><code>Game::modified_mill_count</code> folds <code>ModifyMill</code> in permanent order outside <code>ProposedEvent</code></td>
+      <td><strong>Split authority</strong> — only <code>ReplacementEffect</code> bypassing <code>ProposedEvent</code>; cannot order multiplier + adder under CR 616.1</td>
+    </tr>
+    <tr>
+      <td><strong>Cross-consumer observation &amp; UI</strong>: every new <code>Modification</code>, <code>EffectDuration</code>, and <code>PlayerTurnHistory</code> column renders cleanly across v11, Scene, LLM text, archive, and Academy</td>
+      <td><code>text_observation.py</code> raises <code>TextEncodingError</code> on <code>ProtectionFromOpponents</code>, <code>DoubleDamageReceived</code>, <code>LoseLandTypes</code> and drops <code>WhileAffectedHasCounter</code>; Academy badges/inspect omit them; <code>test_input_scales.py</code> (1) and <code>test_observation_batch_archive.py</code> (11) fail on <code>flipped_coin</code></td>
+      <td><strong>Broken</strong> — crashes live LLM text path and fails 12 Python tests + 15 stale conformance tests</td>
+    </tr>
+    <tr>
+      <td><strong>Ultima triggered mana &amp; land blight</strong>, <strong>Ancient Adamantoise redirection</strong>, <strong>Zack Fair LKI</strong>, <strong>Player protection authority</strong>, <strong>Static restrictions</strong></td>
+      <td><code>TriggeredManaOutput::FixedIfProduced</code>, <code>DamageTransform::RedirectToSource</code>, <code>ObjectLki.attachments</code>, <code>player_protected_from</code>, <code>activations_prohibited</code>/<code>block_requirements</code></td>
+      <td><strong>Aligned</strong> — clean single authorities (need external-engine edge-case tests listed below)</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Biggest Mismatch &amp; Recommendation</h2>
+
+<p><strong>1. The Masamune's static lives on the Equipment instead of being granted to the equipped creature — causing an unequipped Masamune to double emblems.</strong></p>
+
+<lf-diff path="managym/cards/src/fin.rs" lines="6920-6949">
+  <lf-note line="6941">Direct static on The Masamune with <code>StaticScope::Attached</code>: survives Layer 6 ability loss on the bearer and evaluates emblems for The Masamune's controller.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/triggers.rs" lines="1890-1925">
+  <lf-note line="1911">When <code>source</code> is a Command-zone emblem (<code>permanent == None</code>), <code>additional.scope</code> is never checked — an unequipped Masamune still has <code>include_own_emblems == true</code> and doubles your emblems.</lf-note>
+</lf-diff>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <h4>Current (direct static on Equipment)</h4>
+<pre><code>// On The Masamune:
+StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
+    on: Some(AdditionalTriggerEvent::CreatureDies),
+    include_own_emblems: true,
+    ..AdditionalTriggers::of(StaticScope::Attached)
+})
+// triggers.rs:
+None =&gt; additional.include_own_emblems
+    &amp;&amp; source.controller == grantor.controller</code></pre>
+    <p>Unequipped Masamune doubles emblems; Dress Down on bearer leaves doubling active; stolen bearer checks wrong controller's emblems.</p>
+  </div>
+  <div slot="after">
+    <h4>Recommended (Layer 6 <code>GrantStatic</code> on bearer)</h4>
+<pre><code>// On The Masamune (StaticScope::Attached):
+StaticAbility::continuous(
+    StaticScope::Attached,
+    None,
+    vec![Modification::GrantStatic(Box::new(
+        StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
+            on: Some(AdditionalTriggerEvent::CreatureDies),
+            include_own_emblems: true,
+            ..AdditionalTriggers::of(StaticScope::This)
+        }),
+    ))],
+)
+// triggers.rs: also require attached permanent when scope is Attached</code></pre>
+    <p>Unequipped Masamune grants nothing; Layer 6 ability loss removes the granted static (CR 613.1f); stolen bearer checks bearer's controller's emblems; look-back snapshot captures both creature and emblem counts before a simultaneous wipe.</p>
+  </div>
+</lf-component>
+
+<p><strong>2. Entry &amp; token replacements bypassing <code>ProposedEvent</code> / splitting specs (The Wandering Minstrel &amp; Quina).</strong></p>
+
+<lf-diff path="managym/src/flow/proposed_event.rs" lines="3352-3366">
+  <lf-note line="3363">Only drops <code>ReplacementEffect::EntersTapped</code>: a land entering via <code>Effect::Move { tapped: true }</code> (Rampant Growth / Evolving Wilds) has <code>entry.tapped == true</code> with no candidate to strip, so it still enters tapped, and opposing <code>EntersTapped</code> loses CR 616.1 ordering.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/agent/effect_execution.rs" lines="1363-1372">
+  <lf-note line="1367"><code>added: _</code> silently drops Quina's added tokens from retained execution projection.</lf-note>
+</lf-diff>
+
+<p><strong>3. Silent card-definition bugs &amp; live LLM text crash.</strong></p>
+
+<lf-diff path="managym/cards/src/fin.rs" lines="702-719">
+  <lf-note line="714"><code>Effect::discard()</code> writes <code>frame.this_way</code> (<code>ObjectSelector::CardsThisWay</code>), not <code>frame.moved</code> — Ninja's Blades always deals 0 life loss.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/cards/src/fin.rs" lines="7488-7505">
+  <lf-note line="7496">Missing <code>Condition::YourTurn</code> inside <code>Condition::AllOf</code> — Starting Town enters untapped on opponent's turns 1–3.</lf-note>
+</lf-diff>
+
+<lf-file path="manabot/semantic/text_observation.py" lines="560-577"></lf-file>
+
+<lf-diff path="managym/cards/tests/cards/fin.rs" lines="6900-6918">
+  <lf-note line="6906">Commit <code>cb7183d426</code> deleted <code>assert_eq!(hand(&amp;s, 0).len(), hand_before + 1);</code> and left a debug <code>eprintln!</code>.</lf-note>
+</lf-diff>
+
+<h2>Findings &amp; Disposition</h2>
+
+<lf-component name="decision" id="f1" title="1. The Masamune: grant TriggersAdditionalTime via Layer 6 GrantStatic + scope guard" recommendation="Fix here">
+  <p><strong>This work (blocking).</strong> Move The Masamune's trigger-doubling static into <code>Modification::GrantStatic</code> on <code>StaticScope::Attached</code> (with inner <code>StaticScope::This</code>), guard <code>triggers.rs</code> emblem matching against unattached <code>StaticScope::Attached</code>, and add tests for unequipped Masamune, Layer 6 ability loss (CR 613.1f), non-death trigger, and simultaneous board wipe (<code>TeysaKarlovTest</code>).</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Ninja's Blades, Starting Town, Coral Sword: three silent card bugs" recommendation="Fix here">
+  <p><strong>This work (blocking).</strong></p>
+  <ul>
+    <li><strong>Ninja's Blades</strong> (<code>fin.rs:714</code>): change <code>ObjectSelector::Moved</code> to <code>ObjectSelector::CardsThisWay</code>; add behavioral loot/life-loss tests (normal discard, Rest in Peace LKI, empty hand).</li>
+    <li><strong>Starting Town</strong> (<code>fin.rs:7496</code>): add <code>Condition::YourTurn</code> alongside <code>TurnsTaken &lt;= 3</code>; test entering tapped on opponent's turn 1–3.</li>
+    <li><strong>Coral Sword</strong> (<code>fin.rs:6673</code>): use <code>Effect::TargetClause</code> + <code>ObjectSelector::ClauseTarget(0)</code> so target creature still gains first strike if Coral Sword leaves before ETB resolves (CR 608.2c).</li>
+  </ul>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. The Wandering Minstrel &amp; The Water Crystal: route through ProposedEvent replacement pipeline" recommendation="Fix here">
+  <p><strong>This work (blocking).</strong></p>
+  <ul>
+    <li><strong>The Wandering Minstrel</strong> (<code>proposed_event.rs:3355</code>): emit <code>ReplacementEffect::EntersUntapped</code> setting <code>entry.tapped = false</code> in <code>apply_replacement</code> so effect-tapped lands (Evolving Wilds / Rampant Growth) enter untapped and opposing <code>EntersTapped</code> keeps CR 616.1 ordering.</li>
+    <li><strong>The Water Crystal</strong> (<code>proposed_event.rs:2765</code>, <code>resolution.rs:2548</code>): propose <code>ProposedEvent::Mill { player, count }</code> so <code>ModifyMill</code> composes under CR 616.1 alongside every other replacement effect.</li>
+  </ul>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. The Darkness Crystal: real Target::ExiledCard + exiled_with_source" recommendation="Fix here">
+  <p><strong>This work (blocking).</strong> Replace non-targeting <code>Effect::select_cards(ExiledWithSource, ...)</code> with <code>Target::ExiledCard(ObjectId)</code> and <code>TargetSpec.exiled_with_source</code> (skipping face-down exiled cards per CR 406.3 / viewer privacy). Verifies illegal 0-exiled activation, target announcement on stack, reanimation under <code>PlayerId(0)</code>, token non-replacement, Rest in Peace CR 616.1 choice, flicker unlinking (CR 607.2a), and Wind Crystal doubling the 2 life gained.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Quina &amp; ProposedEvent::CreateTokens: unify specs across ReplaceTokenCreation, MultiplyTokens, and effect_execution" recommendation="Fix here">
+  <p><strong>This work (blocking).</strong> Make <code>ReplaceTokenCreation</code> transform matching entries in <code>added</code> (or unify <code>specs</code>), move <code>Modification::MultiplyTokens</code> into replacement candidates so CR 616.1 orders it with <code>AddTokens</code>, and project <code>added</code> in <code>managym/src/agent/effect_execution.rs:1367</code>. Add tests for Quina + Anointed Procession CR 616.1 order, opponent tokens, tapped token creation (CR 614.6), and Frog sacrifice.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. Stolen Uniform: trigger-time intervening-if (CR 603.4, 514.3a)" recommendation="Fix here">
+  <p><strong>This work (blocking).</strong> Support <code>intervening_if</code> on delayed triggers (checked before firing and before consuming <code>Once</code>, and rechecked on resolution per CR 603.4) so Stolen Uniform does not open an illegal cleanup priority window when the Equipment is no longer attached to a creature you control.</p>
+</lf-component>
+
+<lf-component name="decision" id="f7" title="7. Cross-consumer contracts: LLM text crash, Academy badges, input_scales, archive compat, conformance receipts, boosters.tsv, and cargo fmt" recommendation="Fix here">
+  <p><strong>This work (blocking).</strong></p>
+  <ul>
+    <li>Add <code>ProtectionFromOpponents</code>, <code>DoubleDamageReceived</code>, <code>LoseLandTypes</code>, and <code>WhileAffectedHasCounter</code> duration to <code>manabot/semantic/text_observation.py</code> (eliminating live <code>TextEncodingError</code>), <code>academy/ui/src/lib/board/badges.ts</code>, and <code>academy/ui/src/lib/board/inspect.ts</code>, with directed Python text tests.</li>
+    <li>Fix <code>tests/model/test_input_scales.py</code> (<code>player_turn_state</code> width <code>41 -&gt; 42</code>) and <code>tests/env/test_observation_batch_archive.py</code> (all 11 failures + pre-<code>flipped_coin</code> historical schema case).</li>
+    <li>Re-record canonical conformance receipts in place with <code>./scripts/record-conformance</code> (15/23 failing in <code>semantic_conformance_tests</code>).</li>
+    <li>Add the 47 missing <code>fin-boosters</code> rows to <code>managym/cards/src/boosters.tsv</code>, restore the deleted assertion / remove <code>eprintln!</code> in <code>summon_anima</code> and stray <code>pass_priority()</code> in <code>coliseum_behemoth</code>, and run <code>cargo fmt --all</code>.</li>
+  </ul>
+</lf-component>
+
+<lf-component name="decision" id="f8" title="8. Close job-select ruling 1 and missing external-engine edge-case tests" recommendation="Fix here">
+  <p><strong>This work (blocking).</strong> Mark <code>fin / job-select</code> ruling 1 (<code>702.182a</code>: entry trigger sees unmodified 1/1 Hero before Equipment attaches) <code>tested</code> so the table reaches <code>4 / 4 / 0 / 0 / 0</code>, and add the missing Phase/Forge/XMage scenarios named in <code>plan.md</code> (Summoner's Grimoire, Planisphere 3rd draw, Diamond Weapon combat prevention, granted Job triggers, Adamantoise under "damage can't be prevented" &amp; two Adamantoises, Lightning first-strike Stagger + lifelink + 4x, Zidane self-theft non-trigger, Unexpected Request / Magitek Scythe CR 701.3b already-attached, Zack Fair 0/2/other-counters/departed/opponent Equipment, Absolute Virtue damage prevention / SBA Curse falloff / CR 615.12, Ultima tapping a blighted land &amp; Starting Town modes, Wind Crystal additive+multiplicative order, Sanctum mana lockout + artifact enchant).</p>
+</lf-component>
+
+<lf-component name="decision" id="f9" title="Notes (deferred to ship-review / separate work)" recommendation="Drop">
+  <ul>
+    <li><strong><code>Effect::Attach.optional</code> dead field / Magitek Scythe wrapper:</strong> <code>resolution.rs:3818</code> ignores <code>optional</code>, so Magitek Scythe wraps <code>Attach</code> in <code>SelectCards(This)</code>. Low-cost cleanup during <code>compress</code> or a separate cleanup task.</li>
+    <li><strong>Beatrix arbitrary cap:</strong> <code>max: EffectValue::Fixed(100)</code> in <code>beatrix_loyal_general</code> can be replaced with <code>ObjectSelector::each_you_control(equipment).count()</code>.</li>
+    <li><strong>Multi-coin simultaneous flips for Edgar:</strong> No catalog card currently flips multiple coins in one simultaneous batch; keep single-coin <code>Game::flip_coin</code> until a multi-coin card arrives.</li>
+    <li><strong><code>scripts/judge_qa_census.py</code> &amp; <code>scripts/cards/refresh_printings.py</code>:</strong> <code>.cache/judge_qa</code> is uncached locally and <code>SETS</code> currently covers <code>fdn/tla/fra/hob</code>; <code>refresh_printings.py</code> requires the local Scryfall bulk file for cross-set <code>reprints.tsv</code>.</li>
+    <li><strong>Stress shapes (<code>managym/examples/bench_states/fin_equipment.rs</code>):</strong> Owned by the downstream <code>card-perf</code> step.</li>
+  </ul>
+</lf-component>
