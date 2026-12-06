@@ -1,6 +1,6 @@
 //! Magic 2010.
 use managym_state::ability::{
-    Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec, TriggerCondition,
+    Ability, Actor, Effect, ObjectSelector, PaymentCost, TargetSpec, TriggerCondition,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
@@ -55,7 +55,7 @@ fn elvish_archdruid() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddMana {
                     mana: Mana::parse("G"),
-                    amount: EffectValue::BattlefieldMatching { predicate: elf },
+                    amount: ObjectSelector::each_you_control(elf).count(),
                     until_end_of_combat: false,
                 }],
                 ..Default::default()
@@ -88,7 +88,7 @@ fn mold_adder() -> CardDefinition {
                     },
                 ),
                 intervening_if: None,
-                effects: vec![Effect::OptionalPayment {
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::default()),
                     if_paid: vec![Effect::put_counters(
                         ObjectSelector::This,
@@ -96,7 +96,8 @@ fn mold_adder() -> CardDefinition {
                         1,
                     )],
                     if_declined: vec![],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -113,11 +114,9 @@ fn essence_scatter() -> CardDefinition {
             name: "Essence Scatter".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::CounterSpell {
-                what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                    predicate: CardPredicate::creature(),
-                }),
-                exile: false,
+            spell_effects: vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate::creature())),
+                exile_if: None,
             }],
             text_box: "Counter target creature spell.".into(),
             ..Default::default()

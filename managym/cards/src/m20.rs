@@ -1,8 +1,9 @@
 //! Core Set 2020.
 use managym_state::ability::{
     Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
-    PlayerSelector, SpellTargetFilter, SpellTargetQuantifier, TargetRelation, TargetRequirement,
-    TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+    PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier,
+    TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+    Whose,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -78,18 +79,29 @@ fn agent_of_treachery() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::GainControl {
+                    program: vec![Effect::GainControl {
                         player: PlayerSelector::You,
-                        what: ObjectSelector::Target(TargetSpec::Permanent {
-                            predicate: CardPredicate::default(),
-                        }),
+                        what: ObjectSelector::Target(TargetSpec::permanent(
+                            CardPredicate::default(),
+                        )),
                         duration: EffectDuration::Indefinite,
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
-                    intervening_if: Some(Condition::ControlsUnownedAtLeast { count: 3 }),
+                    intervening_if: Some(Condition::at_least(
+                        ObjectSelector::each(
+                            Scope::Permanents(Whose {
+                                controlled_by: Actor::You,
+                                owned_by: Actor::Opponent,
+                            }),
+                            CardPredicate::default(),
+                        )
+                        .count(),
+                        3,
+                    )),
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                    effects: vec![Effect::draw_cards(EffectValue::Fixed(3))],
+                    program: vec![Effect::draw_cards(EffectValue::Fixed(3))].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -101,12 +113,10 @@ fn agent_of_treachery() -> CardDefinition {
 
 fn brought_back() -> CardDefinition {
     let text_box = "Choose up to two target permanent cards in your graveyard that were put there from the battlefield this turn. Return them to the battlefield tapped.";
-    let spec = TargetSpec::GraveyardCardYouOwn {
-        predicate: CardPredicate {
-            from_battlefield_this_turn: true,
-            ..CardPredicate::permanent()
-        },
-    };
+    let spec = TargetSpec::graveyard_card_you_own(CardPredicate {
+        from_battlefield_this_turn: true,
+        ..CardPredicate::permanent()
+    });
     CardDefinition {
         key: "m20.brought_back",
         scryfall_id: "aecdc315-95e5-450c-bedc-998eea46cf8c",
@@ -148,11 +158,12 @@ fn brineborn_cutthroat() -> CardDefinition {
                     )),
                 },
                 intervening_if: None,
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -186,7 +197,7 @@ fn gnarlback_rhino() -> CardDefinition {
                     },
                 },
                 intervening_if: None,
-                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -213,14 +224,11 @@ fn cryptic_caves() -> CardDefinition {
                     PaymentCost::source(How::Sacrificed),
                 ],
                 restrictions: ActivationRestrictions {
-                    condition: Some(Condition::ControlsAtLeast {
-                        count: 5,
-                        predicate: CardPredicate {
-                            card_type: Some(CardType::Land),
-                            ..Default::default()
-                        },
-                        distinct_names: false,
-                    }),
+                    condition: Some(Condition::at_least(
+                        ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                            .count(),
+                        5,
+                    )),
                     ..Default::default()
                 },
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
@@ -294,12 +302,12 @@ fn devout_decree() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
-                Effect::exile(ObjectSelector::Target(TargetSpec::Permanent {
-                    predicate: CardPredicate {
+                Effect::exile(ObjectSelector::Target(TargetSpec::permanent(
+                    CardPredicate {
                         colors_any: vec![Color::Black, Color::Red],
                         ..CardPredicate::creature_or_planeswalker()
                     },
-                })),
+                ))),
                 Effect::Scry { count: 1 },
             ],
             text_box: text_box.into(),
@@ -311,13 +319,11 @@ fn devout_decree() -> CardDefinition {
 
 fn goblin_smuggler() -> CardDefinition {
     let text_box = "Haste (This creature can attack and {T} as soon as it comes under your control.)\n{T}: Another target creature with power 2 or less can't be blocked this turn.";
-    let target = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            card_type: Some(CardType::Creature),
-            max_power: Some(2),
-            ..Default::default()
-        },
-    };
+    let target = TargetSpec::permanent(CardPredicate {
+        card_type: Some(CardType::Creature),
+        max_power: Some(2),
+        ..Default::default()
+    });
     CardDefinition {
         key: "m20.goblin_smuggler",
         scryfall_id: "95dc1a65-271c-455a-ae0c-f652444a53ac",
@@ -365,7 +371,10 @@ fn twinblade_paladin() -> CardDefinition {
             ))],
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
-                Some(Condition::LifeAtLeast { amount: 25 }),
+                Some(Condition::at_least(
+                    EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal),
+                    25,
+                )),
                 vec![Modification::AddKeywords(Keywords::of(&[
                     Keyword::DoubleStrike,
                 ]))],
@@ -394,15 +403,15 @@ fn drakuseth_maw_of_flames() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![
+                program: vec![
                     Effect::TargetClause {
-                        requirement: TargetRequirement::one(TargetSpec::AnyTarget),
+                        requirement: TargetRequirement::one(TargetSpec::any_target()),
                         effects: vec![],
                     },
                     Effect::TargetClause {
                         requirement: TargetRequirement {
                             relation: Some(TargetRelation::DistinctFromEarlier),
-                            ..TargetRequirement::up_to(2, TargetSpec::AnyTarget)
+                            ..TargetRequirement::up_to(2, TargetSpec::any_target())
                         },
                         effects: vec![Effect::Simultaneously {
                             effects: vec![
@@ -411,7 +420,8 @@ fn drakuseth_maw_of_flames() -> CardDefinition {
                             ],
                         }],
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -440,7 +450,10 @@ fn angel_of_vitality() -> CardDefinition {
             }],
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
-                Some(Condition::LifeAtLeast { amount: 25 }),
+                Some(Condition::at_least(
+                    EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal),
+                    25,
+                )),
                 vec![Modification::pump(2, 2)],
             )],
             text_box: text_box.into(),

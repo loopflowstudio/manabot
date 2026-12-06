@@ -1,15 +1,18 @@
 //! Board facts that determine whether a frozen payment model is sufficient.
 
 use super::*;
-use crate::flow::layers::StateReads;
-use crate::state::{ability::EffectValue, card::StaticAbility};
-use crate::state::{effect::Modification, predicate::CardPredicate};
+use crate::flow::layers::{mana_ability_reads, ReadSet, StateReads};
+use crate::state::card::{DamageTransform, Keyword, StaticAbility};
+use crate::state::{
+    cost_modification::{CostChange, CostSubject},
+    effect::Modification,
+    predicate::CardPredicate,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::flow) struct BoardArithmeticProfile {
     pub(super) triggers: bool,
     pub(super) stateful_triggers: bool,
-    stateful_statics: bool,
     pub(super) writes_non_pt: bool,
     stateful_abilities: bool,
     damage_replacements: bool,
@@ -32,11 +35,9 @@ impl BoardArithmeticProfile {
             ..Default::default()
         };
         for ability in &view.activated_abilities {
-            if ability.is_mana_ability() && ability_reads_board(ability) {
-                profile.stateful_abilities = true;
-                profile
-                    .reads
-                    .merge(crate::flow::layers::mana_ability_reads(ability));
+            if let Some(reads) = mana_ability_reads(ability) {
+                profile.stateful_abilities |= ability_reads_board(ability);
+                profile.reads.merge(reads);
             }
         }
         for ability in &view.static_abilities {
@@ -49,51 +50,209 @@ impl BoardArithmeticProfile {
     }
 
     pub(in crate::flow) fn add_static(&mut self, ability: &StaticAbility) {
-        match ability {
-            StaticAbility::Continuous(effect) => {
-                let pure_pt = effect.modifications.iter().all(|part| {
-                    matches!(
-                        part,
-                        Modification::ModifyPt {
-                            power: EffectValue::Fixed(_),
-                            toughness: EffectValue::Fixed(_)
-                        } | Modification::SetBasePt {
-                            power: None | Some(EffectValue::Fixed(_)),
-                            toughness: None | Some(EffectValue::Fixed(_)),
-                        } | Modification::SwitchPt
-                    )
-                });
-                self.stateful_statics |= effect.condition.is_some() || !pure_pt;
-                self.writes_non_pt |= effect.modifications.iter().any(|part| {
-                    !matches!(
-                        part,
-                        Modification::ModifyPt { .. }
-                            | Modification::SetBasePt { .. }
-                            | Modification::SwitchPt
-                    )
-                });
-            }
-            StaticAbility::ActivatedAbilitiesCostLess { predicate, .. } => {
-                self.stateful_statics = true;
-                self.writes_non_pt = true;
-                self.reads.tapped |= crate::flow::layers::payment_predicate_reads(predicate).tapped;
-            }
-            StaticAbility::Ward(_)
-            | StaticAbility::HexproofFrom(_)
-            | StaticAbility::Protection(_)
-            | StaticAbility::CostsLessByGreatestPower(_)
-            | StaticAbility::AdditionalLandPlay
-            | StaticAbility::AdditionalLandPlayEachPlayer => {}
-            _ => {
-                self.stateful_statics = true;
-                self.writes_non_pt = true;
-            }
+        if let Some(profile) = Self::for_static(ability) {
+            self.merge(profile);
         }
+    }
+
+    fn for_static(ability: &StaticAbility) -> Option<Self> {
+        use StaticAbility::*;
+
+        let mut profile = Self::default();
+        let mut reads = ReadSet::default();
+        match ability {
+            Continuous(effect) => {
+                reads.scope(&effect.scope, effect.condition.as_ref());
+                for modification in &effect.modifications {
+                    reads.modification(modification);
+                    profile.add_static_modification(modification);
+                }
+            }
+            ControllerHas { modification, .. } => profile.add_static_modification(modification),
+            KeywordGrant(grant) => {
+                reads.scope(&grant.scope, grant.condition.as_ref());
+                profile.writes_non_pt = grant.keywords.has(Keyword::Haste);
+            }
+            TypeGrant(grant) => {
+                reads.scope(&grant.scope, grant.condition.as_ref());
+                profile.writes_non_pt = true;
+            }
+            SetsLandType(set) => {
+                reads.predicate(&set.predicate);
+                reads.condition(&set.condition);
+                profile.writes_non_pt = true;
+            }
+            StateBasedActionDoesntApply { scope, .. } => {
+                reads.scope(scope, None);
+                profile.writes_non_pt = true;
+            }
+            GrantsAnyColorManaAbility(predicate) => {
+                reads.predicate(predicate);
+                profile.writes_non_pt = true;
+            }
+            CostModification(modifier) => {
+                let CostSubject::Activated { source, equip } = &modifier.subject else {
+                    return None;
+                };
+                if matches!(modifier.change, CostChange::Loyalty(_)) {
+                    return None;
+                }
+                // An equip ability is never a mana ability, so no payment
+                // step reads its price or the state that gates it.
+                if !equip {
+                    reads.predicate(source);
+                    reads.cost_modification(modifier);
+                }
+                profile.writes_non_pt = true;
+            }
+            HasActivatedAbilitiesOf { predicate, .. } => {
+                reads.inherited_abilities(predicate);
+                profile.writes_non_pt = true;
+            }
+            AttachedHas(ability) => {
+                reads.state = mana_ability_reads(ability).unwrap_or_default();
+                profile.writes_non_pt = true;
+            }
+            PlayersCantGainLife => profile.life_replacements = true,
+            ReuseExhaustOnceEachTurn | HasChosenCreatureType | AttachedSetsCharacteristics(_) => {
+                profile.writes_non_pt = true;
+            }
+            // Cast prices and permissions are settled before the first mana
+            // payment. Combat, untap and ordinary triggers wait for priority.
+            BeginOnBattlefield
+            | AnyNumberInDeck
+            | HexproofFrom(_)
+            | Protection(_)
+            | SpellsCantBeCountered(_)
+            | PlayPermission(_)
+            | CastSpellsAsThoughFlash { .. }
+            | CantBeBlockedIf(_)
+            | CantAttackOrBlockUnlessYouControlAnother(_)
+            | BlockRestriction(_)
+            | Prohibit { .. }
+            | CantBeCountered
+            | FlashIf(_)
+            | Flashback { .. }
+            | Foretell(_)
+            | SkipStep(_)
+            | OpponentsCastOnlyFromHand
+            | AdditionalLandPlayEachPlayer
+            | CantLoseAndOpponentsCantWin
+            | Ward(_)
+            | Vanishing(_)
+            | LookAtLibraryTop
+            | RevealLibraryTop
+            | OpponentsRevealHands
+            | CantCast { .. }
+            | SpendAnyManaToCast(_)
+            | Restriction(_)
+            | CombatRule { .. }
+            | AttackTax { .. }
+            | SuppressEntersTriggers(_)
+            | EntersTapped { .. }
+            | TriggersAdditionalTime(_)
+            | TriggeredGrant(_)
+            | UntapsDuringOtherUntapSteps
+            | SpellsHave { .. }
+            | Disturb(_) => return None,
+        }
+        profile.reads = reads.state;
+        Some(profile)
+    }
+
+    pub(in crate::flow) fn payment_reads(ability: &StaticAbility) -> Option<StateReads> {
+        Self::for_static(ability).map(|profile| profile.reads)
+    }
+
+    fn add_static_modification<N>(&mut self, modification: &Modification<N>) {
+        use Modification::*;
+
+        match modification {
+            AddKeywords(keywords) | LoseKeywords(keywords) => {
+                self.writes_non_pt |= keywords.has(Keyword::Haste);
+            }
+            LifeTotalCantChange => self.life_replacements = true,
+            DamageCantBePrevented
+            | ProtectionFromEverything
+            | PreventCombatDamage
+            | PreventDamageDealtBy => {
+                self.damage_replacements = true;
+            }
+            ExileIfWouldDie | ExileIfWouldLeave => self.counter_or_zone_replacements = true,
+            Copy(_)
+            | CantCast(_)
+            | StateBasedActionDoesntApply(_)
+            | SetName(_)
+            | SetCreatureTypes(_)
+            | AddTypes(_)
+            | SetTypes { .. }
+            | SetColors(_)
+            | AddColors(_)
+            | GrantActivated(_)
+            | GrantStatic(_)
+            | AddSubtypes(_)
+            | BecomeCreature
+            | Nonlegendary
+            | LoseAllAbilities
+            | LoseNonManaAbilities
+            | CantActivateAbilities
+            | PhasedOut
+            | Control
+            | HasAbilitiesOfSource
+            | AllCreatureTypes => self.writes_non_pt = true,
+            GrantTriggered(_)
+            | SwitchPt
+            | Firebending(_)
+            | SetBasePt { .. }
+            | ModifyPt { .. }
+            | CantBeBlocked
+            | CantBlock
+            | DoesntUntap
+            | Saddled
+            | Prepared
+            | MustBeBlockedByAllAble
+            | MustBeBlocked
+            | KeepUnspentMana(_)
+            | MaxHandSize(_)
+            | AdditionalLandPlay
+            | LoyaltyAtInstantSpeed(_)
+            | NextCreatureCastFlash
+            | CantBeCountered
+            | SkipsCombatPhasesNextTurn
+            | Hexproof
+            | ModeChosen { .. }
+            | MultiplyTokens(_) => {}
+        }
+    }
+
+    /// The shortcut callers also rule out mana abilities that read board
+    /// characteristics. Ordinary P/T and keyword effects leave their taps fixed.
+    pub(super) fn static_allows_independent_taps(ability: &StaticAbility) -> bool {
+        let profile = Self::for_static(ability).unwrap_or_default();
+        !profile.writes_non_pt
+            && !profile.damage_replacements
+            && !profile.life_replacements
+            && !profile.counter_or_zone_replacements
     }
 
     pub(in crate::flow) fn add_replacement(&mut self, replacement: &ReplacementEffect) {
         match replacement {
-            ReplacementEffect::ModifyDamage { .. } => self.damage_replacements = true,
+            ReplacementEffect::ModifyDamage {
+                source,
+                recipient,
+                transform,
+                ..
+            } => {
+                self.damage_replacements = true;
+                let mut reads = ReadSet::default();
+                for predicate in source.predicate.iter().chain(&recipient.permanents) {
+                    reads.predicate(predicate);
+                }
+                if let DamageTransform::Add(value) = transform {
+                    reads.value(value);
+                }
+                self.reads.merge(reads.state);
+            }
             ReplacementEffect::ModifyLifeGain { .. } => self.life_replacements = true,
             ReplacementEffect::ExileIfWouldDie { .. }
             | ReplacementEffect::GraveyardInstead { .. }
@@ -101,6 +260,7 @@ impl BoardArithmeticProfile {
             ReplacementEffect::AsEntersChoose { .. }
             | ReplacementEffect::AdventureExile
             | ReplacementEffect::DiscardedInstead { .. }
+            | ReplacementEffect::DrawInstead { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::PreventCombatDamage
             | ReplacementEffect::EntersTapped
@@ -123,7 +283,6 @@ impl BoardArithmeticProfile {
     pub(in crate::flow) fn merge(&mut self, other: Self) {
         self.triggers |= other.triggers;
         self.stateful_triggers |= other.stateful_triggers;
-        self.stateful_statics |= other.stateful_statics;
         self.writes_non_pt |= other.writes_non_pt;
         self.stateful_abilities |= other.stateful_abilities;
         self.damage_replacements |= other.damage_replacements;
@@ -141,7 +300,7 @@ impl BoardArithmeticProfile {
     }
 
     pub(super) fn stateful_delve(self) -> bool {
-        self.stateful_abilities || self.stateful_statics || self.stateful_triggers
+        self.reads.graveyard.any
     }
 
     /// The profile covers every layered mana ability before output and cost finalization.
@@ -157,15 +316,15 @@ impl BoardArithmeticProfile {
             || facts.unverified_suffix
             || facts.life
                 && (self.reads.life
-                    || self.stateful_statics
+                    || self.reads.history
                     || self.stateful_triggers
                     || self.damage_replacements
                     || self.life_replacements)
             || facts.sacrifices
                 && (facts.rule_source
                     || self.stateful_abilities
-                    || self.stateful_statics
-                    || self.stateful_triggers
+                    || self.reads.graveyard.any
+                    || self.sensitive_tap()
                     || self.counter_or_zone_replacements
                     || help.delve.is_some())
     }
@@ -188,8 +347,8 @@ pub(super) fn ability_reads_board(ability: &ActivatedAbilityDefinition) -> bool 
     ability.has_dynamic_mana_output()
         || ability.restrictions.condition.is_some()
         || ability.tap_cost().is_some()
-        || ability.cost_reduction_per.is_some()
-        || ability.reduce_by_source_power
+        || ability.sacrifice().is_some()
+        || !ability.cost_modifications.is_empty()
 }
 
 impl Game {
@@ -203,4 +362,68 @@ impl Game {
                 .iter()
                 .any(|link| link.source == object)
     }
+}
+
+#[cfg(test)]
+#[test]
+fn catalog_payment_rules_report_graveyard_and_exile_reads() {
+    fn mentions_zone(value: &serde_json::Value) -> bool {
+        use serde_json::Value;
+        match value {
+            Value::String(value) => matches!(value.as_str(), "Graveyard" | "Exile"),
+            Value::Array(values) => values.iter().any(mentions_zone),
+            Value::Object(fields) => fields.iter().any(|(key, value)| {
+                if let ("Move", Value::Object(movement)) = (key.as_str(), value) {
+                    // A destination is a write. Selectors may still read zones.
+                    return movement
+                        .iter()
+                        .any(|(field, value)| field != "to" && mentions_zone(value));
+                }
+                matches!(key.as_str(), "Graveyard" | "Exile" | "AnyGraveyardAtLeast")
+                    || mentions_zone(value)
+            }),
+            _ => false,
+        }
+    }
+
+    fn check(
+        name: &str,
+        ability: &impl serde::Serialize,
+        reads: Option<StateReads>,
+        missed: &mut Vec<String>,
+    ) {
+        if reads.is_some_and(|reads| !reads.graveyard.any) {
+            let definition = serde_json::to_value(ability).unwrap();
+            if mentions_zone(&definition) {
+                missed.push(format!("{name}: {definition}"));
+            }
+        }
+    }
+
+    let mut missed = Vec::new();
+    for row in crate::cards::content_pack::default_content_pack().definitions() {
+        for printing in std::iter::once(row.printed.as_ref()).chain(
+            row.inset
+                .iter()
+                .map(|inset| inset.characteristics().as_ref()),
+        ) {
+            for ability in &printing.statics {
+                let reads = BoardArithmeticProfile::payment_reads(ability);
+                check(&printing.name, ability, reads, &mut missed);
+            }
+            for ability in &printing.activated_abilities {
+                check(
+                    &printing.name,
+                    ability,
+                    mana_ability_reads(ability),
+                    &mut missed,
+                );
+            }
+        }
+    }
+    assert!(
+        missed.is_empty(),
+        "untracked payment reads:\n{}",
+        missed.join("\n")
+    );
 }

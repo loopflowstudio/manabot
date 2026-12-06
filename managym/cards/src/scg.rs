@@ -35,7 +35,7 @@ fn dragon_mage() -> CardDefinition {
                     per: Per::Object,
                 },
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::ForPlayer {
                         player: PlayerSelector::EachPlayer,
                         effects: vec![Effect::move_to(
@@ -47,7 +47,8 @@ fn dragon_mage() -> CardDefinition {
                         who: PlayerSelector::EachPlayer,
                         count: 7.into(),
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -70,19 +71,17 @@ fn fierce_empath() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::Modal {
-                    modes: vec![
-                        vec![Effect::search_library(
-                            CardPredicate {
-                                min_mana_value: Some(6),
-                                ..CardPredicate::creature()
-                            },
-                            1.into(),
-                            vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                        )],
-                        vec![],
-                    ],
-                }],
+                vec![Effect::choose_one(vec![
+                    vec![Effect::search_library(
+                        CardPredicate {
+                            min_mana_value: Some(6),
+                            ..CardPredicate::creature()
+                        },
+                        1.into(),
+                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    )],
+                    vec![],
+                ])],
             )],
             text_box: text_box.into(),
             ..Default::default()

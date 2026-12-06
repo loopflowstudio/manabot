@@ -196,6 +196,7 @@ impl Game {
             permissions,
             self.payment_life_owed(player),
             None,
+            None,
         )
     }
 
@@ -209,31 +210,33 @@ impl Game {
         permissions: CostPermissionContext,
         life: u32,
         sacrifice: Option<(&[PermanentId], usize)>,
+        graveyard: Option<GraveyardExile>,
     ) -> bool {
         let help = permissions.help.for_remaining_cost(cost);
-        let mut model = self.payment_model_with_help(player, None, help, None);
+        let mut model = self.payment_model_with_help(player, None, help, graveyard);
         if let Some(permanent) = permissions.reserved_tap {
             model.reserve(SourceReservation::tap(permanent));
         }
-        let coupled = model.coupled.is_some();
-        let payable = |model: &PaymentModel<'_>, arrivals: usize| {
-            let cost = permissions.help.cost_after_arrivals(cost, arrivals);
-            let obligations = self.cost_obligations(player, &cost, permissions, life, coupled);
+        let payable = |model: &PaymentModel<'_>, arrivals| {
+            let cost = help.cost_after_arrivals(cost, arrivals);
+            let obligations =
+                self.cost_obligations(player, &cost, permissions, life, model.coupled.is_some());
             model.payable(pool.clone(), obligations, SourcePolicy::All)
         };
         match sacrifice {
-            None => payable(&model, 0),
-            Some((candidates, count)) => Self::sacrifices_payable(
+            Some((candidates, count)) if help.delve.is_some() => Self::sacrifices_payable(
                 &model,
                 candidates,
                 count,
-                permissions
-                    .help
-                    .delve
-                    .map(|_| self.sacrifice_feeds_graveyard(player))
-                    .as_ref(),
+                Some(&self.sacrifice_feeds_graveyard(player)),
                 payable,
             ),
+            Some((candidates, count)) => {
+                model.sacrifice_choice_exists(candidates.iter().copied(), count, |model| {
+                    payable(model, 0)
+                })
+            }
+            None => payable(&model, 0),
         }
     }
 
@@ -286,17 +289,14 @@ impl Game {
                         )
                         .is_some()
                 };
-                if candidates.len() > 1 && coupled.interchangeable_delve_cards(self) {
-                    let allowed = payable(candidates[0]);
-                    debug_assert!(candidates[1..]
-                        .iter()
-                        .all(|&object| payable(object) == allowed));
-                    if !allowed {
-                        candidates.clear();
-                    }
-                } else {
-                    candidates.retain(|&object| payable(object));
-                }
+                let reads = self.with_layer_board(|board| board.arithmetic.reads.graveyard);
+                let mut answers = FastHashMap::default();
+                candidates = reads
+                    .payment_keys(self, &candidates)
+                    .filter_map(|(object, key)| {
+                        (*answers.entry(key).or_insert_with(|| payable(object))).then_some(object)
+                    })
+                    .collect();
             } else if payment.stage.mana_abilities_open() {
                 // Uncoupled, the graveyard's cards pay alike: ask once.
                 model.close_mana_abilities(self.with_layer_board(|board| board.arithmetic));
@@ -414,7 +414,6 @@ impl Game {
         permissions: CostPermissionContext,
         candidates: &[PermanentId],
     ) -> Vec<(PermanentId, Vec<TapPayment>)> {
-        let _scan = self.board_scan();
         let help = permissions.help.for_remaining_cost(cost);
         let profile = self.with_layer_board(|board| board.arithmetic);
         // The tap pays part of the cost (CR 601.2h), so mana abilities

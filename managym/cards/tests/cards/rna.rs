@@ -86,13 +86,13 @@ fn archway_angel_gains_two_life_per_gate_in_one_event() {
 #[test]
 fn biogenic_upgrade_announces_shares_and_loses_only_an_illegal_targets_share() {
     use crate::support::{
-        game::move_card,
+        game::{move_card, set_counters},
         inspect::{card_of, counters, mode_labels, top_spell},
         play::{cast, choose_mode, settle},
     };
     use managym::{
         agent::action::ActionType,
-        state::{game_object::Target, player::ManaPayment, zone::ZoneType},
+        state::{game_object::Target, permanent::CounterKind, player::ManaPayment, zone::ZoneType},
     };
     for (shares, remove) in [
         (&[3][..], false),
@@ -107,6 +107,9 @@ fn biogenic_upgrade_announces_shares_and_loses_only_an_illegal_targets_share() {
             s.force_permanent_on_battlefield(1, "Hill Giant"),
             s.force_permanent_on_battlefield(0, "Hill Giant"),
         ];
+        for (i, &id) in creatures.iter().enumerate() {
+            set_counters(&mut s, id, CounterKind::PlusOnePlusOne, i as i32 + 1);
+        }
         cast(&mut s, "Biogenic Upgrade");
         for id in &creatures[..shares.len()] {
             assert!(s.choose_target(Target::Permanent(*id)));
@@ -141,7 +144,10 @@ fn biogenic_upgrade_announces_shares_and_loses_only_an_illegal_targets_share() {
         }
         settle(&mut s);
         for (i, share) in shares.iter().enumerate().skip(usize::from(remove)) {
-            assert_eq!(counters(&s, creatures[i]), 2 * i32::from(*share));
+            assert_eq!(
+                counters(&s, creatures[i]),
+                2 * (i32::from(*share) + i as i32 + 1)
+            );
         }
     }
 }

@@ -276,6 +276,35 @@ fn demonic_pact_resolves_each_resource_mode() {
 }
 
 #[test]
+fn demonic_pact_uses_three_different_modes_on_successive_upkeeps() {
+    use crate::support::{
+        game::combat_priority_setup,
+        play::{cast, choose_mode, settle, spend_colorless, target_opponent},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+
+    let mut s = combat_priority_setup(&["Demonic Pact"]);
+    cast(&mut s, "Demonic Pact");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for (turn, mode) in [2, 1, 0].into_iter().enumerate() {
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert_eq!(s.action_space().actions.len(), 4 - turn);
+        choose_mode(&mut s, mode);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            target_opponent(&mut s);
+        }
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::Main);
+    }
+    assert_eq!(s.battlefield_permanents_named(0, "Demonic Pact").len(), 1);
+    s.assert_life(0, 24);
+    s.assert_life(1, 16);
+    s.assert_zone_size(0, ZoneType::Hand, 5);
+    s.assert_zone_size(1, ZoneType::Hand, 1);
+}
+
+#[test]
 fn exhausted_pact_keeps_its_history_until_it_leaves() {
     use crate::support::{
         inspect::card_of,

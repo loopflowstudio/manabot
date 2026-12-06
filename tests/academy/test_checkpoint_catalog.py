@@ -14,7 +14,7 @@ from managym.academy import server, trace as trace_store
 from managym.academy.opponent import Opponent, opponent_catalog, policy_registry
 from managym.academy.server import app
 from managym.policy import PolicyRegistry, PolicySpec
-from tests.academy.socket_messages import settled_message
+from tests.academy.socket_messages import play_frame, send_offer, settled_message
 from tests.academy.test_play_modes import _recorded_traces, _write_tiny_checkpoint
 from tests.model.checkpoint_fixture import read_checkpoint, write_checkpoint
 
@@ -173,12 +173,11 @@ def test_chosen_checkpoint_plays_either_deck_and_is_recorded(
             payload = settled_message(websocket)
             # Enough hero decisions for the bot to act from its own seat.
             for _ in range(40):
-                if payload["type"] == "game_over":
+                if play_frame(payload)["projection"]["game_over"]:
                     break
-                assert payload["type"] == "observation", payload
-                actions = payload["actions"]
+                actions = play_frame(payload)["offers"]
                 choice = actions[rng.randrange(len(actions))]
-                websocket.send_json({"type": "action", "index": choice["index"]})
+                send_offer(websocket, payload, choice["id"])
                 payload = settled_message(websocket)
     assert payload["opponent"]["sha256"] == sha256
 
@@ -250,12 +249,11 @@ def test_imported_decks_play_world_checkpoints_and_refuse_setup_bindings(
             )
             payload = settled_message(websocket)
             for _ in range(40):
-                if payload["type"] == "game_over":
+                if play_frame(payload)["projection"]["game_over"]:
                     break
-                assert payload["type"] == "observation", payload
-                actions = payload["actions"]
+                actions = play_frame(payload)["offers"]
                 choice = actions[rng.randrange(len(actions))]
-                websocket.send_json({"type": "action", "index": choice["index"]})
+                send_offer(websocket, payload, choice["id"])
                 payload = settled_message(websocket)
     [(_, trace)] = _recorded_traces(trace_store.TRACES_DIR)
     assert trace["config"]["opponent"]["sha256"] == _id(world)

@@ -10,7 +10,7 @@ use crate::agent::{
     observation_layout::{
         action, decision_member, decision_record, decision_reference, decision_reference_detail,
         detail, effect, fact, history, member, name, permanent, player, relation, turn_state,
-        ArrayLayout, ObservationLayoutConfig, Storage,
+        ArrayLayout, ObservationLayoutConfig, Storage, ValueKind,
     },
     observation_limits::ObservationLimits,
 };
@@ -123,7 +123,88 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
-    let mut before_proliferate = layout.clone();
+    // Every earlier writer predates the additional end step player column,
+    // the combat phase and end step turn columns, crew relations and combat
+    // damage source facts.
+    let mut before_occurrences = layout.clone();
+    let relations = before_occurrences.arrays.get_mut("relations").unwrap();
+    relations.row_kinds.remove(&12);
+    let kind = &mut relations.columns[relation::KIND].value;
+    kind.kind = ValueKind::Category { size: 11 };
+    kind.range = "1..11; 0 padding";
+    let facts = before_occurrences.arrays.get_mut("facts").unwrap();
+    facts
+        .row_kinds
+        .remove(&(FactKind::CombatDamageSource as u8));
+    facts.row_kind_names.remove("combat_damage_source");
+    facts.columns[fact::KIND].value.kind = ValueKind::Category {
+        size: FactKind::ChosenParity as u16,
+    };
+    for key in ["agent_player", "opponent_player"] {
+        truncate_columns(&mut before_occurrences, key, player::ADDITIONAL_END_STEPS)?;
+    }
+    truncate_columns(
+        &mut before_occurrences,
+        "player_turn_state",
+        turn_state::COMBAT_PHASES,
+    )?;
+    if writer_schema == schema(&before_occurrences) {
+        return Ok(before_occurrences);
+    }
+    // Every writer before that predates the enduring story player column, the
+    // equip activation and attack power turn columns and chosen parity facts.
+    let mut before_story = before_occurrences;
+    let facts = before_story.arrays.get_mut("facts").unwrap();
+    facts.row_kinds.remove(&(FactKind::ChosenParity as u8));
+    facts.row_kind_names.remove("chosen_parity");
+    for key in ["agent_player", "opponent_player"] {
+        truncate_columns(&mut before_story, key, player::ENDURING_STORY)?;
+    }
+    truncate_columns(
+        &mut before_story,
+        "player_turn_state",
+        turn_state::EQUIP_ABILITIES_ACTIVATED,
+    )?;
+    if writer_schema == schema(&before_story) {
+        return Ok(before_story);
+    }
+    let layout = &before_story;
+    // The two VOW batches each appended fields to a different table.
+    let mut before_combat_damage = layout.clone();
+    truncate_columns(
+        &mut before_combat_damage,
+        "player_turn_state",
+        turn_state::COMBAT_DAMAGE_TAKEN,
+    )?;
+    if writer_schema == schema(&before_combat_damage) {
+        return Ok(before_combat_damage);
+    }
+    let mut saved = layout.clone();
+    for key in ["agent_permanents", "opponent_permanents"] {
+        truncate_columns(&mut saved, key, permanent::ATTACHED_TO_ME)?;
+    }
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+    truncate_columns(
+        &mut saved,
+        "player_turn_state",
+        turn_state::COMBAT_DAMAGE_TAKEN,
+    )?;
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+    truncate_columns(
+        &mut saved,
+        "player_turn_state",
+        turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES,
+    )?;
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+    // Writers shipped day/night and proliferate independently. Try the
+    // day/night-only layout before removing day/night from the older layouts.
+    let mut before_proliferate = saved.clone();
     truncate_columns(
         &mut before_proliferate,
         "player_turn_state",
@@ -133,7 +214,6 @@ fn earlier_archive_layout(
         return Ok(before_proliferate);
     }
 
-    let mut saved = layout.clone();
     for key in ["agent_player", "opponent_player"] {
         truncate_columns(&mut saved, key, player::IS_DAY)?;
     }

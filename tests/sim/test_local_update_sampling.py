@@ -23,7 +23,6 @@ from manabot.policy.spans import observation_spans
 from manabot.sim.search.branch import BranchSession
 from manabot.sim.search.local_update import LocalUpdatePlayer, LocalUpdateTeacher
 from manabot.sim.search.local_update_receipt import (
-    FloatArray,
     LocalSearchConfig,
     LocalUpdateReceipt,
     SamplerArtifact,
@@ -40,6 +39,7 @@ from managym.decision import (
     Observation,
 )
 from managym.possible_worlds import PossibleWorldSpace, WorldQuery
+from managym.search import FloatArray
 from tests.fixtures.observation_rows import observation_arrays
 from tests.model.prepared_routes import device_input
 from tests.sim import test_local_update as fixtures
@@ -438,18 +438,18 @@ def test_batched_search_checks_deadline_after_forward(
         )
     )
     clock = [100.0]
-    predict_batch = teacher.predict_batch
+    evaluate = teacher.evaluate
 
-    def predict(engines: Sequence[managym.Env]) -> list[tuple[FloatArray, float]]:
-        result = predict_batch(engines)
-        if len(engines) > 1:
+    def predict(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
+        result = evaluate(batch)
+        if batch.batch_size > 1:
             clock[0] += 20
         return result
 
     monkeypatch.setattr(
         "manabot.sim.search.local_update.time.perf_counter", lambda: clock[0]
     )
-    monkeypatch.setattr(teacher, "predict_batch", predict)
+    monkeypatch.setattr(teacher, "evaluate", predict)
     with pytest.raises(TimeoutError, match="target unavailable"):
         teacher.search(env._engine, history, seed=17)
 

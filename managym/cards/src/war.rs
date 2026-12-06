@@ -1,16 +1,17 @@
 //! War of the Spark.
 use managym_state::ability::PaymentCost;
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, CompareOp, Condition, Effect, EffectValue, Except, ObjectSelector, PlayerSelector,
-        Scope, TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, Actor, CompareOp, Condition, Effect, EffectValue, Except, ObjectSelector,
+        PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, StaticAbility, StaticKeywordGrant, StaticScope,
     },
-    effect::Modification,
+    effect::{MaxHandSize, Modification},
     mana::{Mana, ManaCost},
     predicate::CardPredicate,
 };
@@ -65,13 +66,14 @@ fn liliana_dreadhorde_general() -> CardDefinition {
         .chain([Effect::Sacrifice {
             who: PlayerSelector::You,
             what: ObjectSelector::Each {
-                of: Scope::YouControl,
+                of: Scope::controlled_by(Actor::You),
                 predicate: CardPredicate::permanent(),
                 except: Some(Except::Remembered),
                 max_mana_value: None,
                 exact_mana_value: None,
             },
             optional: false,
+            exploit: false,
         }])
         .collect();
     CardDefinition {
@@ -85,11 +87,11 @@ fn liliana_dreadhorde_general() -> CardDefinition {
             subtypes: vec!["Liliana".into()],
             loyalty: Some(6),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(CardPredicate::creature()),
-                },
+                condition: TriggerCondition::dies(TriggerSubject::you_control(
+                    CardPredicate::creature(),
+                )),
                 intervening_if: None,
-                effects: vec![Effect::draw_cards(1.into())],
+                program: vec![Effect::draw_cards(1.into())].into(),
             }],
             activated_abilities: vec![
                 loyalty(1, vec![Effect::create_tokens("token.zombie_2_2_b", 1)]),
@@ -135,20 +137,20 @@ fn finale_of_revelation() -> CardDefinition {
                     then: vec![
                         Effect::ShuffleGraveyardIntoLibrary,
                         Effect::draw_cards(EffectValue::X),
-                        Effect::SelectCards {
-                            may: false,
-                            distinct_names: false,
-                            from: ObjectSelector::each(Scope::Battlefield, land),
-                            predicate: CardPredicate::default(),
-                            max_mana_value: None,
-                            min: 0,
-                            max: 5.into(),
-                            effects: vec![Effect::Untap {
+                        Effect::select_cards(
+                            ObjectSelector::each(Scope::BATTLEFIELD, land),
+                            CardPredicate::default(),
+                            0,
+                            5.into(),
+                            vec![Effect::Untap {
                                 what: ObjectSelector::Selected,
                             }],
-                            if_declined: vec![],
-                        },
-                        Effect::indefinitely(ObjectSelector::You, Modification::NoMaximumHandSize),
+                            vec![],
+                        ),
+                        Effect::indefinitely(
+                            ObjectSelector::You,
+                            Modification::MaxHandSize(MaxHandSize::Unlimited),
+                        ),
                     ],
                     otherwise: vec![Effect::draw_cards(EffectValue::X)],
                 },
@@ -180,10 +182,11 @@ fn mayhem_devil() -> CardDefinition {
                 condition: TriggerCondition::Sacrificed {
                     subject: TriggerSubject::any(CardPredicate::default()),
                 },
-                effects: vec![Effect::deal_damage(
+                program: vec![Effect::deal_damage(
                     1,
-                    ObjectSelector::Target(TargetSpec::AnyTarget),
-                )],
+                    ObjectSelector::Target(TargetSpec::any_target()),
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -200,15 +203,17 @@ fn bolt_bend() -> CardDefinition {
             name: "Bolt Bend".into(),
             mana_cost: Some(ManaCost::parse("{3}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            statics: vec![StaticAbility::CostsLess {
-                amount: 3.into(),
-                condition: Some(Condition::ControlsAtLeast {
-                    count: 1,
-                    distinct_names: false,
-                    predicate: CardPredicate { min_power: Some(4), ..CardPredicate::creature() },
-                }),
-            }],
-            spell_effects: vec![Effect::ChangeTarget { may_keep: false, target: TargetSpec::SpellOrAbilityWithSingleTarget }],
+            statics: vec![CostModification::reduce(CostSubject::This, 3)
+                .when(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
+                        min_power: Some(4),
+                        ..CardPredicate::creature()
+                    })
+                    .count(),
+                    1,
+                ))
+                .into()],
+            spell_effects: vec![Effect::ChangeTarget { may_keep: false, target: TargetSpec::spell_or_ability_with_single_target() }],
             text_box: "This spell costs {3} less to cast if you control a creature with power 4 or greater.\nChange the target of target spell or ability with a single target.".into(),
             ..Default::default()
         },

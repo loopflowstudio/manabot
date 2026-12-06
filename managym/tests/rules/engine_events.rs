@@ -125,12 +125,14 @@ fn attack_trigger_creates_tapped_and_attacking_token() {
         Ability::Triggered {
             intervening_if: None,
             condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-            effects: vec![Effect::CreateToken {
+            program: vec![Effect::CreateToken {
                 token: "token.ally".to_string(),
                 count: EffectValue::Fixed(1),
                 tapped_and_attacking: true,
                 tapped: false,
-            }],
+                base_pt: None,
+            }]
+            .into(),
         },
     );
 
@@ -173,7 +175,7 @@ fn combat_damage_to_a_creature_triggers_deals_damage() {
                 to: DamageRecipientFilter::Any,
             },
             intervening_if: None,
-            effects: vec![Effect::gain_life(EffectValue::TriggeringAmount)],
+            program: vec![Effect::gain_life(EffectValue::TriggeringAmount)].into(),
         },
     );
 
@@ -214,11 +216,12 @@ fn deals_damage_binds_source_as_triggering_object() {
                 to: DamageRecipientFilter::Any,
             },
             intervening_if: None,
-            effects: vec![Effect::put_counters(
+            program: vec![Effect::put_counters(
                 ObjectSelector::Triggering,
                 CounterKind::PlusOnePlusOne,
                 1,
-            )],
+            )]
+            .into(),
         },
     );
 
@@ -254,7 +257,7 @@ fn one_or_more_attack_trigger_fires_once() {
                 TriggerSubject::you_control(CardPredicate::creature()),
                 Per::Batch,
             ),
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         },
     );
 
@@ -285,7 +288,7 @@ fn haste_attacker_fires_attack_trigger_on_entry_turn() {
         Ability::Triggered {
             intervening_if: None,
             condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         },
     );
 
@@ -316,7 +319,7 @@ fn becomes_tapped_fires_when_attacker_taps() {
             condition: TriggerCondition::BecomesTapped {
                 subject: TriggerSubject::This,
             },
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         },
     );
 
@@ -350,7 +353,7 @@ fn vigilance_attacker_does_not_become_tapped() {
             condition: TriggerCondition::BecomesTapped {
                 subject: TriggerSubject::This,
             },
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         },
     );
 
@@ -388,7 +391,7 @@ fn tapped_for_mana_trigger() {
             condition: TriggerCondition::TappedForMana {
                 subject: TriggerSubject::This,
             },
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         },
     );
 
@@ -421,7 +424,7 @@ fn attack_tap_is_not_tapped_for_mana() {
             condition: TriggerCondition::TappedForMana {
                 subject: TriggerSubject::This,
             },
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         },
     );
 
@@ -444,10 +447,8 @@ fn dies_trigger_fires_on_death() {
         ogre_card,
         Ability::Triggered {
             intervening_if: None,
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::This,
-            },
-            effects: vec![Effect::gain_life(1)],
+            condition: TriggerCondition::dies(TriggerSubject::This),
+            program: vec![Effect::gain_life(1)].into(),
         },
     );
 
@@ -470,10 +471,8 @@ fn bounce_is_not_death() {
         ogre_card,
         Ability::Triggered {
             intervening_if: None,
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::This,
-            },
-            effects: vec![Effect::gain_life(1)],
+            condition: TriggerCondition::dies(TriggerSubject::This),
+            program: vec![Effect::gain_life(1)].into(),
         },
     );
 

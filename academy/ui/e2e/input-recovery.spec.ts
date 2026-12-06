@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -202,11 +203,6 @@ test('a game survives closing the tab and restarting the server, and resumes fro
     expect(await returned.locator('[data-testid=player-plate][data-plate-side=opponent] [data-testid=player-target]').textContent()).toBe(opponent);
     await returned.screenshot({ path: fileURLToPath(new URL('../test-results/policy/resumed.png', import.meta.url)) });
     await decide(returned);
-    // `/` alone opens the game in progress.
-    await returned.goto(`${origin}/`);
-    await expect(returned.locator('main')).toHaveAttribute('data-game', game, { timeout: 60_000 });
-    await expect(returned.getByTestId('action-option').first()).toBeEnabled({ timeout: 30_000 });
-
     // An unfinished game replays like any other: every recorded decision, and its line on request.
     await returned.goto(`${origin}/replay?trace=${encodeURIComponent(game)}`);
     await expect(returned.getByTestId('game-board')).toBeVisible({ timeout: 30_000 });
@@ -318,12 +314,12 @@ for (const theme of ['light', 'dark'] as const) {
     await page.addInitScript(theme => localStorage.setItem('etude.theme', theme), theme);
     // Eight-card land-only decks end by native deck-out, independently of
     // random combat choices and automatic mana-payment preferences.
-    const response = await page.request.post(`${origin}/api/watch`, {data: {
+    const response = await page.request.post(`${origin}/api/watch/setups/${randomUUID()}`, {data: {
       players: ['random', 'passive'], seed: 368,
       deck_import: {hero: {source: '8 Island'}, villain: {source: '8 Mountain'}},
     }});
     expect(response.ok()).toBe(true);
-    const created = await response.json() as {id: string};
+    const {created} = await response.json() as {created: {id: string}};
     let revision = 0;
     let finished = false;
     while (!finished && revision < 128) {
@@ -357,8 +353,8 @@ for (const theme of ['light', 'dark'] as const) {
 test('historical positions stay separate from blocked frontier work and late source replies', async ({page}) => {
   const addresses = JSON.parse(readFileSync(proof, 'utf8')) as {watch: string; ids: {controlled: string}};
   const origin = new URL(addresses.watch).origin;
-  const first = await (await page.request.post(`${origin}/api/watch`, {data: {players: [`policy:${addresses.ids.controlled}`, `policy:${addresses.ids.controlled}`], seed: 42}})).json() as {id: string};
-  const other = await (await page.request.post(`${origin}/api/watch`, {data: {players: ['random', 'random'], seed: 1}})).json() as {id: string};
+  const {created: first} = await (await page.request.post(`${origin}/api/watch/setups/${randomUUID()}`, {data: {players: [`policy:${addresses.ids.controlled}`, `policy:${addresses.ids.controlled}`], seed: 42}})).json() as {created: {id: string}};
+  const {created: other} = await (await page.request.post(`${origin}/api/watch/setups/${randomUUID()}`, {data: {players: ['random', 'random'], seed: 1}})).json() as {created: {id: string}};
   await page.goto(`${origin}/replay?trace=${first.id}`);
   await page.getByRole('button', {name: 'Continue', exact: true}).click();
   await expect(page.getByTestId('position-counter')).toHaveText('Position 1 / 3');

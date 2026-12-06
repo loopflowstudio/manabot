@@ -250,11 +250,10 @@ fn card_names_are_compatibility_data_not_state_identity() {
 
 #[test]
 fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
-    let spell = SpellOnStack {
+    let mut spell = SpellOnStack {
         profile: Default::default(),
-        exile_instead_of_graveyard: false,
+        leave_stack: managym::state::permission::LeaveStack::Normal,
         cast_from: managym::state::zone::ZoneType::Hand,
-        flashback: false,
         from_prepared: false,
         id: PublicId(101),
         object: make_game(23).state.zones.latest().nth(3).unwrap(),
@@ -267,7 +266,7 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
         kicked: false,
         x: 0,
         spent: Default::default(),
-        mode: None,
+        chosen_modes: Vec::new(),
     };
     let stack_object = StackObject::Spell(spell.clone());
 
@@ -276,7 +275,14 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
     assert_eq!(stack_object.source_definition_id(), CardDefId(7));
     assert_eq!(stack_object.source_card_registry_key(), PublicId(7));
 
-    let serialized = serde_json::to_value(spell).expect("stack spell serializes");
+    let serialized = serde_json::to_value(&spell).expect("stack spell serializes");
+    assert_eq!(serialized.get("mode"), Some(&serde_json::Value::Null));
+    spell.chosen_modes.push(2);
+    assert_eq!(serde_json::to_value(&spell).unwrap()["mode"], 2);
+    spell.chosen_modes.push(4);
+    let multiple = serde_json::to_value(&spell).unwrap();
+    assert!(multiple.get("mode").is_none());
+    assert_eq!(multiple["chosen_modes"], serde_json::json!([2, 4]));
     assert_eq!(serialized["source_card_registry_key"], 7);
     assert!(serialized.get("source_definition_id").is_none());
 }
@@ -300,7 +306,10 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
     let baseline = make_game(17);
     let hash = baseline.state.deterministic_hash();
     let mut first = baseline.clone();
-    first.state.turn.extra_turns = vec![PlayerId(0), PlayerId(1)];
+    first.state.turn.extra_turns = vec![
+        managym::flow::turn::ExtraTurn::plain(PlayerId(0)),
+        managym::flow::turn::ExtraTurn::plain(PlayerId(1)),
+    ];
     assert_ne!(first.state.deterministic_hash(), hash);
     let mut reordered = first.clone();
     reordered.state.turn.extra_turns.reverse();
@@ -357,12 +366,12 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
 }
 
 #[test]
-fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() {
+fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     use managym::{
         flow::trigger::{PendingTrigger, TriggerId},
         state::{
             ability::{
-                Ability, AbilityOrigin, EffectiveTrigger, GrantClock, GrantKey, TriggerCondition,
+                Ability, AbilityOrigin, EffectiveTrigger, GrantKey, TriggerCondition,
                 TriggerSubject,
             },
             game_object::{AbilitySource, PermanentId},
@@ -404,6 +413,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
         .is_some());
 
     let mut triggered = TriggeredAbilityOnStack {
+        inherited_from: None,
         source_face: None,
         program: false,
         triggering_amount: 0,
@@ -417,20 +427,22 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
         ability_index: 0,
         targets: Vec::new(),
         target_req_indices: Vec::new(),
+        target_divisions: Vec::new(),
         context: None,
+        departed_spell: None,
         player: None,
         kicked: false,
         x: 0,
         spent: Default::default(),
         chosen_modes: Vec::new(),
-        inline_effects: None,
-        intervening_if: None,
+        inline: None,
         acquired: None,
     };
     let printed_trig = serde_json::to_value(&triggered).unwrap();
     assert!(printed_trig.get("acquired").is_none());
     assert!(printed_trig.get("ability_set").is_none());
     assert!(printed_trig.get("intervening_if").is_none());
+    assert!(printed_trig.get("departed_spell").is_none());
     triggered.acquired = Some(key);
     assert!(serde_json::to_value(&triggered)
         .unwrap()
@@ -447,6 +459,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
     assert!(printed_pending.get("acquired").is_none());
     assert!(printed_pending.get("ability_set").is_none());
     assert!(printed_pending.get("intervening_if").is_none());
+    assert!(printed_pending.get("departed_spell").is_none());
     pending.acquired = Some(key);
     assert!(serde_json::to_value(&pending)
         .unwrap()
@@ -460,32 +473,17 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
             }),
         },
         intervening_if: None,
-        effects: Vec::new(),
+        program: Vec::new().into(),
     };
-    let printed_eff = EffectiveTrigger {
-        origin: AbilityOrigin::Own,
-        acquired: None,
-        ability_index: 2,
-        ability: once_ability.clone(),
-        program: false,
-    };
-    assert_eq!(printed_eff.clock(), None);
     let acquired_eff = EffectiveTrigger {
+        inherited_from: None,
         origin: AbilityOrigin::Permanent(PermanentId(2)),
         acquired: Some(key),
         ability_index: 3,
         ability: once_ability,
         program: false,
     };
-    assert_eq!(
-        acquired_eff.clock(),
-        Some(GrantClock {
-            grant: key,
-            ability_index: 3,
-        })
-    );
     let eff_json = serde_json::to_value(&acquired_eff).unwrap();
     assert!(eff_json.get("acquired").is_none());
     assert!(eff_json.get("ability_index").is_none());
-    assert!(eff_json.get("clock").is_none());
 }

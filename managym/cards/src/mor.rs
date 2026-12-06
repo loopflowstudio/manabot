@@ -1,12 +1,13 @@
 //! Morningtide.
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::{
     ability::{
-        Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
-        TargetSpec, TriggerCondition,
+        Ability, Actor, Aggregate, CompareOp, Condition, Effect, ObjectProperty, ObjectSelector,
+        PaymentCost, TargetSpec, TriggerCondition,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, SourceQuality, SpellCostReduction, StaticAbility,
+        PrintedCharacteristics, SourceQuality, StaticAbility,
     },
     effect::Modification,
     mana::{Color, ManaCost},
@@ -32,11 +33,11 @@ fn negate() -> CardDefinition {
             name: "Negate".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::CounterSpell {
-                what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                    predicate: CardPredicate::noncreature(),
-                }),
-                exile: false,
+            spell_effects: vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::spell_matching(
+                    CardPredicate::noncreature(),
+                )),
+                exile_if: None,
             }],
             text_box: "Counter target noncreature spell.".into(),
             ..Default::default()
@@ -55,7 +56,7 @@ fn kindled_fury() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{R}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: Effect::pump_and_grant_until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 1,
                 0,
                 Keyword::FirstStrike,
@@ -78,15 +79,14 @@ fn ballyrush_banneret() -> CardDefinition {
             subtypes: vec!["Kithkin".into(), "Soldier".into()],
             power: Some(2),
             toughness: Some(1),
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                predicate: CardPredicate {
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate {
                     subtypes_any: vec!["Kithkin".into(), "Soldier".into()],
                     ..Default::default()
-                },
-                condition: Condition::Always,
-                generic: 1.into(),
-                first_on_own_turn: false,
-            })],
+                }),
+                1,
+            )
+            .into()],
             text_box: "Kithkin spells and Soldier spells you cast cost {1} less to cast.".into(),
             ..Default::default()
         },
@@ -110,7 +110,7 @@ fn taurean_mauler() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::Opponent, CardPredicate::default()),
                 intervening_if: None,
-                effects: vec![Effect::OptionalPayment {
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::default()),
                     if_paid: vec![Effect::put_counters(
                         ObjectSelector::This,
@@ -118,7 +118,8 @@ fn taurean_mauler() -> CardDefinition {
                         1,
                     )],
                     if_declined: vec![],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -145,12 +146,12 @@ fn chameleon_colossus() -> CardDefinition {
                 mana_cost: ManaCost::parse("{2}{G}{G}"),
                 effects: vec![Effect::If {
                     // CR 107.1b floors the bonus, not the creature's power.
-                    condition: Condition::compare(EffectValue::SourcePower, CompareOp::Gt, 0),
+                    condition: Condition::compare(ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum), CompareOp::Gt, 0),
                     then: vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
                         Modification::ModifyPt {
-                            power: EffectValue::SourcePower,
-                            toughness: EffectValue::SourcePower,
+                            power: ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                            toughness: ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
                         },
                     )],
                     otherwise: vec![],

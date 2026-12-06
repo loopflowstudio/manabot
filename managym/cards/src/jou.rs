@@ -47,10 +47,11 @@ fn dictate_of_kruphix() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Draw, Actor::AnyPlayer),
                 intervening_if: None,
-                effects: vec![Effect::DrawCards {
+                program: vec![Effect::DrawCards {
                     who: PlayerSelector::TriggeringPlayer,
                     count: 1.into(),
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -69,9 +70,7 @@ fn banishing_light() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{W}")),
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![Ability::enters(vec![Effect::exile_until_source_leaves(
-                TargetSpec::PermanentOpponentControls {
-                    predicate: CardPredicate::nonland(),
-                },
+                TargetSpec::permanent_opponent_controls(CardPredicate::nonland()),
                 1,
             )])],
             text_box: text_box.into(),

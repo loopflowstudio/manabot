@@ -25,6 +25,8 @@ const restrictions: Record<PermanentRestriction, string> = {
   cant_attack_or_block: "Can't attack or block",
   doesnt_untap: "Doesn't untap",
   must_attack: 'Must attack',
+  cant_attack_alone: "Can't attack alone",
+  cant_attack: "Can't attack",
 };
 
 const shortStatuses: Record<string, string> = {
@@ -42,6 +44,7 @@ const recordStatuses: Record<string, string> = {
   MustBeBlockedByAllAble: 'Must be blocked by all able',
   ProtectionFromEverything: 'Protection from everything',
   PreventCombatDamage: 'Prevent combat damage to this',
+  PreventDamageDealtBy: 'Prevent damage dealt by this',
   ExileIfWouldDie: 'Exile if it would die',
   ExileIfWouldLeave: 'Exile if it would leave',
 };

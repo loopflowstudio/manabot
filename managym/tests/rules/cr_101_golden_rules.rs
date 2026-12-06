@@ -30,11 +30,11 @@ fn cr_101_4_each_player_chooses_before_either_sacrifice() {
             &mut s,
             chosen,
             Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::another(CardPredicate::creature()),
-                },
+                condition: TriggerCondition::dies(TriggerSubject::another(
+                    CardPredicate::creature(),
+                )),
                 intervening_if: None,
-                effects: vec![Effect::gain_life(1)],
+                program: vec![Effect::gain_life(1)].into(),
             },
         );
     }

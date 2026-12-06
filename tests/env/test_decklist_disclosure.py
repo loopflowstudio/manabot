@@ -22,7 +22,6 @@ from manabot.policy.prepare import Prepared
 from manabot.semantic.text_observation import capture_text_decision
 from manabot.sim.registration import (
     OBSERVATION_ONLY_KINDS,
-    PlayerRegistration,
     require_open_decklists,
 )
 from manabot.verify.text_observation import keep_opening_hands
@@ -129,17 +128,12 @@ def test_closed_decklists_refuse_hidden_card_sampling() -> None:
 
 
 def test_closed_match_rejects_search_players_when_built() -> None:
-    def registration(kind: str) -> PlayerRegistration:
-        return PlayerRegistration.model_construct(
-            player_id=f"{kind.replace('_', '-')}-player", player_spec={"kind": kind}
-        )
-
-    observation_only = [registration(kind) for kind in sorted(OBSERVATION_ONLY_KINDS)]
+    observation_only = {f"{kind}-player": kind for kind in OBSERVATION_ONLY_KINDS}
     require_open_decklists("closed", observation_only)
-    search = registration("determinized_puct")
-    require_open_decklists("open", [search])
+    search = {"search-player": "determinized_puct"}
+    require_open_decklists("open", search)
     with pytest.raises(ValueError, match="closed-decklist match"):
-        require_open_decklists("closed", [*observation_only, search])
+        require_open_decklists("closed", {**observation_only, **search})
 
 
 def test_open_is_the_default_and_omitted_from_serialized_configuration() -> None:

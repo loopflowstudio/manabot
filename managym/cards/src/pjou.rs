@@ -1,6 +1,6 @@
 //! Journey into Nyx promos.
 use managym_state::{
-    ability::{Effect, EffectValue, ObjectSelector},
+    ability::{Aggregate, Effect, ObjectProperty, ObjectSelector},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope,
         PrintedCharacteristics, ReplacementEffect,
@@ -36,7 +36,7 @@ fn heroes_bane() -> CardDefinition {
                 effects: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
-                    EffectValue::SourcePower,
+                    ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
                 )],
                 ..Default::default()
             }],

@@ -15,7 +15,7 @@ use crate::{
     flow::{
         decision::{
             CastOffer, Decision, EffectFrame, FrameCompletion, OfferedCards, ResolutionRef,
-            SpendCompletion, SuspendedResolution,
+            SelectionDomain, SpendCompletion, SuspendedResolution,
         },
         game::{Game, GameState},
         proposed_event::{EventBatch, ProposedEvent},
@@ -36,10 +36,11 @@ use crate::{
 /// Exact objects exposed in otherwise hidden zones. The immutable game borrow
 /// limits sharing to one position; individual zone reads need only their own evidence.
 pub(crate) struct VisibleObjects<'a> {
-    game: &'a Game,
+    pub(crate) game: &'a Game,
     pub(crate) viewer: PlayerId,
     public: OnceCell<Vec<ObjectId>>,
     opponent_hand: OnceCell<Vec<ObjectId>>,
+    libraries: [OnceCell<Vec<ObjectId>>; 2],
     pinned: OnceCell<Vec<ObjectId>>,
 }
 
@@ -88,7 +89,11 @@ impl VisibleObjects<'_> {
 
     /// Exact library objects visible now. Remembered positions provide a
     /// definition, while a current inspection exposes the object itself.
-    pub(crate) fn library(&self, owner: PlayerId) -> Vec<ObjectId> {
+    pub(crate) fn library(&self, owner: PlayerId) -> &[ObjectId] {
+        self.libraries[owner.0].get_or_init(|| self.read_library(owner))
+    }
+
+    fn read_library(&self, owner: PlayerId) -> Vec<ObjectId> {
         let game = self.game;
         let viewer = self.viewer;
         let library = game.state.zones.zone_objects(ZoneType::Library, owner);
@@ -127,7 +132,7 @@ impl VisibleObjects<'_> {
         pinned.extend(self.game.known_captures(self.viewer));
         pinned.extend_from_slice(self.opponent_hand());
         for owner in [self.viewer, PlayerId(1 - self.viewer.0)] {
-            pinned.extend(self.library(owner));
+            pinned.extend_from_slice(self.library(owner));
         }
         pinned.sort_unstable();
         pinned.dedup();
@@ -289,10 +294,20 @@ impl HiddenSlots {
             .filter(|(old, new)| old != new)
             .collect();
         game.state.zones.exchange_face_down_exile(owner, &exchange);
-        for grant in &mut game.state.cast_permissions.grants {
-            if let Some((_, new)) = exchange.iter().find(|(old, _)| *old == grant.object) {
-                grant.object = *new;
+        let rebound = |object: &mut ObjectId| {
+            if let Some((_, new)) = exchange.iter().find(|(old, _)| old == object) {
+                *object = *new;
             }
+        };
+        let permissions = &mut game.state.cast_permissions;
+        for grant in &mut permissions.grants {
+            rebound(&mut grant.object);
+        }
+        for record in &mut permissions.face_down {
+            rebound(&mut record.object);
+        }
+        for link in &mut game.state.exile_links {
+            rebound(&mut link.exiled_object);
         }
     }
 }
@@ -444,24 +459,17 @@ impl GameState {
     /// continuation: waiting, queued, in the detached placement round, and
     /// on the stack.
     fn trigger_bindings(&self) -> impl Iterator<Item = &ObjectBinding> {
-        let placing = self
-            .trigger_placement
-            .iter()
-            .flat_map(|placement| placement.remaining.iter().chain(placement.placing.iter()));
-        let stacked = self.stack_objects.iter().filter_map(|object| match object {
-            StackObject::TriggeredAbility(trigger) => Some(trigger),
-            _ => None,
-        });
         self.delayed_triggers
             .iter()
             .flat_map(|trigger| &trigger.remembered)
             .chain(
-                self.pending_triggers
-                    .iter()
+                self.unplaced_triggers()
                     .flat_map(|trigger| &trigger.remembered),
             )
-            .chain(placing.flat_map(|trigger| &trigger.remembered))
-            .chain(stacked.flat_map(|trigger| &trigger.remembered))
+            .chain(
+                self.stacked_triggers()
+                    .flat_map(|trigger| &trigger.remembered),
+            )
     }
 
     fn trigger_bindings_mut(&mut self) -> impl Iterator<Item = &mut ObjectBinding> {
@@ -503,7 +511,7 @@ impl Game {
                     .as_ref()
                     .is_some_and(|suspended| {
                         suspended.decisions().any(|decision| {
-                            matches!(decision, Decision::SelectCards { player, from: Some(source), .. }
+                            matches!(decision, Decision::SelectCards { player, from: Some(SelectionDomain::Zone(source)), .. }
                                 if source.owner == owner && source.zone == zone
                                     && self.shares_information(viewer, *player))
                         })
@@ -753,15 +761,13 @@ impl Game {
     /// Every retained capture: trigger occurrences first, then the frames of
     /// the suspended continuation, outermost first.
     pub(crate) fn captured_bindings(&self) -> impl Iterator<Item = &ObjectBinding> {
-        let frames = self.state.suspended_decision.iter().flat_map(|suspended| {
-            suspended
-                .continuation()
-                .into_iter()
-                .filter_map(|part| match part {
-                    ResolutionRef::Frame(frame) => Some(&frame.remembered),
-                    ResolutionRef::Decision(_) => None,
-                })
-        });
+        let frames = self
+            .resolution_continuation()
+            .into_iter()
+            .filter_map(|part| match part {
+                ResolutionRef::Frame(frame) => Some(&frame.remembered),
+                ResolutionRef::Decision(_) => None,
+            });
         self.state.trigger_bindings().chain(frames.flatten())
     }
 
@@ -781,6 +787,7 @@ impl Game {
             viewer,
             public: OnceCell::new(),
             opponent_hand: OnceCell::new(),
+            libraries: Default::default(),
             pinned: OnceCell::new(),
         }
     }
@@ -906,7 +913,8 @@ impl Game {
                         min,
                         ..
                     }) => {
-                        retain(from.as_deref(), selected);
+                        let from = from.as_ref().and_then(SelectionDomain::whole_zone);
+                        retain(from.map(|source| source.as_ref()), selected);
                         if let Some(source) = from {
                             minimums.push(SelectionMinimum {
                                 source: source.as_ref().clone(),
@@ -933,7 +941,7 @@ impl Game {
                     .filter_map(|object_id| self.state.live(*object_id))
                     .collect();
                 retain(Some(&source), &objects);
-                // A private LookAndSelect can decline when no card qualifies.
+                // A private inspection can decline when no card qualifies.
                 // The inspection's positions survive without a match quota.
             }
         }
@@ -1449,6 +1457,10 @@ impl Game {
                 .map(|binding| &mut binding.object),
             &rebinding.objects,
         );
+        if let Some(mut caller) = self.state.cast_caller_mut().take() {
+            self.rebind_suspended_selection(&mut caller, &rebinding);
+            *self.state.cast_caller_mut() = Some(caller);
+        }
         if let Some(mut suspended) = self.state.suspended_decision_mut().take() {
             self.rebind_suspended_selection(&mut suspended, &rebinding);
             *self.state.suspended_decision_mut() = Some(suspended);
@@ -1488,7 +1500,21 @@ impl Game {
             objects,
         );
         rebind(frame.moved.iter_mut(), objects);
-        rebind(frame.moved_from.iter_mut(), objects);
+        if frame
+            .moved_from
+            .iter()
+            .any(|d| objects.get(&d.object).is_some_and(|&id| id != d.object))
+        {
+            frame.moved_from = frame
+                .moved_from
+                .iter()
+                .map(|departure| {
+                    super::decision::RetainedDeparture::new(
+                        *objects.get(&departure.object).unwrap_or(&departure.object),
+                    )
+                })
+                .collect();
+        }
         rebind(frame.this_way.iter_mut(), objects);
         rebind(frame.damaged.iter_mut(), objects);
         rebind(frame.created.iter_mut(), objects);
@@ -1502,6 +1528,8 @@ impl Game {
     ) {
         match completion {
             FrameCompletion::Frame(parent)
+            | FrameCompletion::Selection(parent)
+            | FrameCompletion::Pass(parent)
             | FrameCompletion::ResolutionPayment(parent)
             | FrameCompletion::Event { frame: parent, .. } => {
                 self.rebind_frame_selection(parent, rebinding)
@@ -1530,25 +1558,12 @@ impl Game {
                 pool,
                 candidates,
                 selected,
+                min,
                 ..
             } => {
                 rebind(selected.iter_mut(), &rebinding.objects);
-                if let Some(source) = from.as_ref().filter(|source| {
-                    hidden_from(self, source, rebinding.commitments.viewer)
-                        && self
-                            .state
-                            .zones
-                            .zone_objects(source.zone, source.owner)
-                            .iter()
-                            .any(|object| !rebinding.commitments.pins(*object))
-                }) {
-                    *pool = self
-                        .selection_zone_objects(source.owner, source.zone)
-                        .into_iter()
-                        .filter(|&object| self.state.card_of(object).is_some())
-                        .collect();
-                    *candidates = pool
-                        .iter()
+                let eligible = |pool: &[ObjectId], source: &ZoneSelection| {
+                    pool.iter()
                         .copied()
                         .filter(|&object| {
                             self.object_matches_predicate(
@@ -1557,10 +1572,36 @@ impl Game {
                                 Asker::SourceNotKept,
                             )
                         })
-                        .collect();
-                } else {
-                    rebind(pool.iter_mut(), &rebinding.objects);
-                    rebind(candidates.iter_mut(), &rebinding.objects);
+                        .collect()
+                };
+                match from.as_ref() {
+                    Some(SelectionDomain::Zone(source))
+                        if hidden_from(self, source, rebinding.commitments.viewer)
+                            && self
+                                .state
+                                .zones
+                                .zone_objects(source.zone, source.owner)
+                                .iter()
+                                .any(|object| !rebinding.commitments.pins(*object)) =>
+                    {
+                        *pool = self
+                            .selection_zone_objects(source.owner, source.zone)
+                            .into_iter()
+                            .filter(|&object| self.state.card_of(object).is_some())
+                            .collect();
+                        *candidates = eligible(pool, source);
+                    }
+                    Some(SelectionDomain::LibraryTop(source)) => {
+                        // A resampled inspected prefix holds different cards:
+                        // re-read which qualify, declining when none does.
+                        rebind(pool.iter_mut(), &rebinding.objects);
+                        *candidates = eligible(pool, source);
+                        *min = (*min).min(candidates.len());
+                    }
+                    _ => {
+                        rebind(pool.iter_mut(), &rebinding.objects);
+                        rebind(candidates.iter_mut(), &rebinding.objects);
+                    }
                 }
             }
             Decision::Scry {
@@ -1589,9 +1630,7 @@ impl Game {
                 rebind(looked.iter_mut(), &rebinding.objects);
                 rebind(face_up.iter_mut(), &rebinding.objects);
             }
-            Decision::ManifestDread { looked, .. } | Decision::LookAndSelect { looked, .. } => {
-                rebind(looked.iter_mut(), &rebinding.objects)
-            }
+            Decision::ManifestDread { looked, .. } => rebind(looked.iter_mut(), &rebinding.objects),
             Decision::CastDuringResolution {
                 offer:
                     CastOffer {

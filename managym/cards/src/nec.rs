@@ -1,6 +1,6 @@
 //! Neon Dynasty Commander.
 use managym_state::{
-    ability::{Effect, EffectValue, ObjectSelector, TargetSpec},
+    ability::{Effect, ObjectSelector, TargetSpec},
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
     mana::ManaCost,
     predicate::CardPredicate,
@@ -22,16 +22,14 @@ fn release_to_memory() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::exile(ObjectSelector::TargetPlayersZone {
-                    spec: Box::new(TargetSpec::Opponent),
+                    spec: Box::new(TargetSpec::opponent()),
                     zone: ZoneType::Graveyard,
                 }),
                 Effect::create_tokens(
                     "token.plain_spirit",
-                    EffectValue::Objects {
-                        of: Box::new(ObjectSelector::Moved),
-                        predicate: Some(CardPredicate::creature()),
-                        in_zone: None,
-                    },
+                    ObjectSelector::Moved
+                        .matching(CardPredicate::creature())
+                        .count(),
                 ),
             ],
             text_box: text_box.into(),

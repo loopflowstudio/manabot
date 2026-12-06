@@ -128,3 +128,27 @@ fn cr_107_1b_viridian_joiner_negative_power_adds_no_mana() {
     );
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
 }
+
+/// Viridian Joiner's mana reads its power as the ability resolves: a Giant
+/// Growth makes it tap for four green (CR 605.3).
+#[test]
+fn viridian_joiner_adds_green_equal_to_its_pumped_power() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, until_end_of_turn},
+        play::tap_for_mana,
+    };
+    use managym::state::{effect::Modification, mana::Mana};
+
+    let mut s = five_color_unfunded_setup(&["Viridian Joiner"]);
+    let joiner = s.force_permanent_on_battlefield(0, "Viridian Joiner");
+    clear_summoning_sickness(&mut s, joiner);
+    s.allow_priority_floats();
+    until_end_of_turn(&mut s, joiner, Modification::pump(3, 3));
+    assert_eq!(s.game().characteristics(joiner).pt(), (4, 5));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, joiner);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("GGGG")
+    );
+}

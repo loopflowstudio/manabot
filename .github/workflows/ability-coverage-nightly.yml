@@ -1,0 +1,47 @@
+name: Ability Coverage
+
+on:
+  schedule:
+    - cron: '43 9 * * *'
+  workflow_dispatch:
+
+# Keep one active nightly/manual run and at most one pending replacement.
+concurrency:
+  group: ability-coverage-nightly
+  cancel-in-progress: false
+
+jobs:
+  full-catalog:
+    name: Full-catalog ability coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            managym -> target
+
+      # Debug build: the coverage runner's derived-state validation only runs
+      # with debug assertions.
+      - name: Run ability coverage over every catalog card
+        run: |
+          cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+            coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000 \
+            --report target/semantic-conformance/ability-coverage-nightly.json \
+            --failure-dir target/semantic-conformance/coverage-failures
+
+      - name: Preserve ability coverage report and replay seeds
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ability-coverage-nightly
+          path: |
+            target/semantic-conformance/ability-coverage-nightly.json
+            target/semantic-conformance/coverage-failures/*.json
+          if-no-files-found: ignore

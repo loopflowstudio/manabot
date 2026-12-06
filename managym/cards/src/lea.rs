@@ -12,6 +12,7 @@ use managym_state::{
     effect::{CopyException, Modification},
     mana::{Color, Mana, ManaCost},
     predicate::CardPredicate,
+    zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -44,7 +45,30 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         howling_mine(),
         fork(),
         copy_artifact(),
+        mind_twist(),
     ]
+}
+
+fn mind_twist() -> CardDefinition {
+    CardDefinition {
+        key: "lea.mind_twist",
+        scryfall_id: "eee9e106-a248-49d2-b8c8-6bbcd56ce739",
+        printed: PrintedCharacteristics {
+            name: "Mind Twist".into(),
+            mana_cost: Some(ManaCost::parse("{X}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::discard_at_random(
+                ObjectSelector::TargetPlayersZone {
+                    spec: Box::new(TargetSpec::player()),
+                    zone: ZoneType::Hand,
+                },
+                EffectValue::X,
+            )],
+            text_box: "Target player discards X cards at random.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn fork() -> CardDefinition {
@@ -56,9 +80,7 @@ fn fork() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{R}{R}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::CopySpell {
-                what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                    predicate: CardPredicate::instant_or_sorcery(),
-                }),
+                what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate::instant_or_sorcery())),
                 exceptions: vec![CopyException::SetColors([Color::Red].into_iter().collect())],
                 targets: CopyTargets::MayChooseNew,
             }],
@@ -79,7 +101,7 @@ fn copy_artifact() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
                 on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::Battlefield,
+                    scope: Scope::BATTLEFIELD,
                     predicate: CardPredicate::card_type(CardType::Artifact),
                 },
                 exceptions: vec![CopyException::AddTypes(vec![CardType::Enchantment])],
@@ -103,7 +125,7 @@ fn ancestral_recall() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::DrawCards {
-                who: PlayerSelector::Target(Box::new(TargetSpec::Player)),
+                who: PlayerSelector::Target(Box::new(TargetSpec::player())),
                 count: 3.into(),
             }],
             text_box: text_box.into(),
@@ -123,9 +145,9 @@ fn counterspell() -> CardDefinition {
             name: "Counterspell".into(),
             mana_cost: Some(ManaCost::parse("{U}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::CounterSpell {
-                what: ObjectSelector::Target(TargetSpec::Spell),
-                exile: false,
+            spell_effects: vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::spell()),
+                exile_if: None,
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -497,7 +519,7 @@ fn clone() -> CardDefinition {
             toughness: Some(0),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
                 on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::Battlefield,
+                    scope: Scope::BATTLEFIELD,
                     predicate: CardPredicate::creature(),
                 },
                 exceptions: vec![],
@@ -536,12 +558,10 @@ fn disenchant() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                    ..Default::default()
+                }),
             ))],
             text_box: "Destroy target artifact or enchantment.".into(),
             ..Default::default()
@@ -559,7 +579,7 @@ fn giant_growth() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{G}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 Modification::pump(3, 3),
             )],
             text_box: "Target creature gets +3/+3 until end of turn.".into(),
@@ -579,7 +599,7 @@ fn unsummon() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::return_to_hand(ObjectSelector::Target(
-                TargetSpec::Creature,
+                TargetSpec::creature(),
             ))],
             text_box: text_box.into(),
             ..Default::default()
@@ -634,10 +654,11 @@ fn howling_mine() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Draw, Actor::AnyPlayer),
                 intervening_if: Some(Condition::Not(Box::new(Condition::SourceTapped))),
-                effects: vec![Effect::ForPlayer {
+                program: vec![Effect::ForPlayer {
                     player: PlayerSelector::TriggeringPlayer,
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

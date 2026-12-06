@@ -11,7 +11,11 @@ from etude.records import ArtifactRef
 from etude.train.read import read_all
 import pytest
 
-from manabot.eval.tla_control import ENDPOINT_DEALS, control_evaluations
+from manabot.eval.tla_control import (
+    ENDPOINT_DEALS,
+    control_evaluations,
+    equal_update_target,
+)
 from manabot.recipes import tla_trophy, tla_trophy_cohort
 from manabot.recipes.tla_trophy_cohort import (
     COHORTS,
@@ -25,6 +29,7 @@ from manabot.recipes.tla_trophy_cohort import (
     cohort,
     heuristic_archive,
 )
+from tests.eval.tla_trial_fixture import control_on_grid
 from tests.fixtures.training_records import recording
 
 LEDGER = Path(tla_trophy_cohort.__file__).with_name("tla_trophy.md")
@@ -38,13 +43,9 @@ def assert_cohort_pins(cohorts: dict[str, Cohort]) -> None:
             assert controls
             assert len({control.seed for control in controls}) == len(controls)
             for control in controls:
-                assert [pin.updates for pin in control.checkpoints] == list(
-                    range(
-                        preset.checkpoint_every,
-                        preset.updates + 1,
-                        preset.checkpoint_every,
-                    )
-                )
+                updates = [pin.updates for pin in control.checkpoints]
+                assert updates == list(range(updates[0], updates[-1] + 1, updates[0]))
+                assert equal_update_target(preset, control) is not None
                 times = [pin.training_seconds for pin in control.checkpoints]
                 assert times[0] > 0 and all(a < b for a, b in zip(times, times[1:]))
                 for pin in control.checkpoints:
@@ -73,6 +74,13 @@ def test_cohort_pins_are_ordered_outside_checkpoints() -> None:
     v1 = cohort("tla-v1")
     assert (v1.saturation_ceiling.attack, v1.saturation_ceiling.block) == (0.151, 0.111)
     v2 = cohort("tla-v2")
+    for selected in (v1, v2):
+        for preset, stop, cadence in ((MEDIUM, 400, 50), (LARGE, 2000, 100)):
+            for control in selected.controls(preset):
+                assert [pin.updates for pin in control.checkpoints] == list(
+                    range(cadence, stop + 1, cadence)
+                )
+                assert equal_update_target(preset, control) == stop
     assert (v2.saturation_ceiling.attack, v2.saturation_ceiling.block) == (0.093, 0.046)
     assert v1.large[0] is v2.large[0]
     assert v2.large[0].heuristic_evaluations[0].version == "native-v3"
@@ -156,7 +164,7 @@ def test_three_control_seeds_schedule_without_a_recipe_promotion(
     retained = cohort("tla-v2")
     controls = tuple(
         replace(
-            retained.medium[0],
+            control_on_grid(retained.medium[0], MEDIUM),
             experiment="synthetic_controls",
             run=f"w384l8@{seed}",
             commit="0123456789ab",
@@ -198,7 +206,7 @@ def test_three_control_seeds_schedule_without_a_recipe_promotion(
         ) as training:
             training.checkpoint(
                 ArtifactRef(
-                    uri=f"r2://manabot/jobs/{experiment}/{run}/out/policies/u400.safetensors",
+                    uri=f"r2://manabot/jobs/{experiment}/{run}/out/policies/u{MEDIUM.updates}.safetensors",
                     sha256="1" * 64,
                     size_bytes=1,
                 ),

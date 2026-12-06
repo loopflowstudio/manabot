@@ -3,6 +3,8 @@ requires: a working engine change and the workloads that exercise it
 produces: a measured optimization plan in `scratch/plan.md`
 action_style: procedural
 ---
+Read `managym/AGENTS.md` before planning.
+
 Measure where the engine spends time on this change's workloads, and plan only improvements backed by a profile.
 
 1. Compare candidate and base on the same build CI times: uninstrumented

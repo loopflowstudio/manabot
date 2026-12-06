@@ -6,8 +6,9 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType,
-    CardTypes, Keyword, Keywords, PrintedCharacteristics, SpellCostReduction, StaticAbility,
+    CardTypes, Keyword, Keywords, PrintedCharacteristics,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::Modification;
 use managym_state::mana::{Mana, ManaCost};
 use managym_state::payment::How;
@@ -26,11 +27,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 fn stroke_of_midnight() -> CardDefinition {
     let text_box = "Destroy target nonland permanent. Its controller creates a 1/1 white Human creature token.";
-    let nonland = || {
-        ObjectSelector::Target(TargetSpec::Permanent {
-            predicate: CardPredicate::nonland(),
-        })
-    };
+    let nonland = || ObjectSelector::Target(TargetSpec::permanent(CardPredicate::nonland()));
     CardDefinition {
         key: "woe.stroke_of_midnight",
         scryfall_id: "289ba7ec-e30e-436f-b8d4-c88b65ecd137",
@@ -81,7 +78,7 @@ fn scarecrow_guide() -> CardDefinition {
 
 fn archons_glory() -> CardDefinition {
     let text_box = "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nTarget creature gets +2/+2 until end of turn. If this spell was bargained, that creature also gains flying and lifelink until end of turn.";
-    let creature = || ObjectSelector::Target(TargetSpec::Creature);
+    let creature = || ObjectSelector::Target(TargetSpec::creature());
     CardDefinition {
         key: "woe.archons_glory",
         scryfall_id: "e71768e7-4ef7-4fb2-838b-eb3a7f662d38",
@@ -124,12 +121,11 @@ fn mocking_sprite() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
-                predicate: CardPredicate::instant_or_sorcery(),
-                condition: Condition::Always,
-                generic: EffectValue::Fixed(1),
-            })],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate::instant_or_sorcery()),
+                EffectValue::Fixed(1),
+            )
+            .into()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -168,10 +164,11 @@ fn ruby_daring_tracker() -> CardDefinition {
                     )),
                 },
                 intervening_if: None,
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::pump(2, 2),
-                )],
+                )]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],

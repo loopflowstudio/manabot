@@ -15,6 +15,7 @@ use crate::{
     cards::content_pack::{default_content_pack, ContentPack},
     flow::{combat::CombatState, game::GameState, turn::TurnState},
     state::{
+        ability::{AbilityKey, AbilitySet},
         card::CardDefId,
         game_object::{
             ObjectId, ObjectLki, ObjectVec, PermanentId, PermanentVec, PlayerId, PublicId,
@@ -24,9 +25,10 @@ use crate::{
 
 /// Canonical encoding and identity contract used by [`GameState::deterministic_hash`].
 ///
-/// Increment this before changing field inclusion, field order, ordering rules,
-/// serialization, digest algorithm, or the meaning of an encoded identity.
-pub const MATCH_STATE_HASH_VERSION: u32 = 41;
+/// Increment this when changing the encoding of existing state values or the
+/// digest algorithm. Adding or removing state can keep the version when the
+/// encoding is byte-identical for states that do not use that state.
+pub const MATCH_STATE_HASH_VERSION: u32 = 42;
 
 /// A versioned BLAKE3 digest of canonical mutable match state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -88,11 +90,18 @@ struct CanonicalTurn<'a> {
     casts: &'a crate::flow::turn::TurnCasts,
     #[serde(skip_serializing_if = "crate::flow::turn::DamageHistory::is_empty")]
     damage_pairs: &'a crate::flow::turn::DamageHistory,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    combat_hit_sources: &'a [crate::flow::turn::CombatHitSource],
     #[serde(
         skip_serializing_if = "Vec::is_empty",
         serialize_with = "crate::state::game_object::exact"
     )]
     attacks_this_turn: &'a Vec<(ObjectId, u32)>,
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    crewed_this_turn: &'a Vec<(ObjectId, ObjectId)>,
 
     history: [crate::flow::turn::PlayerTurnHistory; 2],
     #[serde(
@@ -103,16 +112,22 @@ struct CanonicalTurn<'a> {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     ability_triggers_this_turn: Vec<(ObjectId, (CardDefId, usize), u32)>,
-    #[serde(skip_serializing_if = "crate::flow::turn::UsedTriggerGrants::is_empty")]
-    used_trigger_grants: &'a crate::flow::turn::UsedTriggerGrants,
     #[serde(serialize_with = "crate::state::game_object::exact")]
     ability_resolutions_this_turn: Vec<(ObjectId, (CardDefId, usize), u32)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    extra_turns: Vec<PlayerId>,
+    acquired_ability_triggers: Vec<(AbilityKey, u32)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    acquired_ability_resolutions: Vec<(AbilityKey, u32)>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    extra_turns: &'a [crate::flow::turn::ExtraTurn],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    beginning: Option<&'a crate::flow::turn::ExtraTurn>,
     #[serde(skip_serializing_if = "Option::is_none")]
     resume_with: Option<PlayerId>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     additional_combats: Vec<crate::flow::turn::AdditionalCombat>,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    additional_end_steps: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     combat_attackers: Option<crate::state::predicate::CardPredicate>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -122,10 +137,29 @@ struct CanonicalTurn<'a> {
     step_initialized: bool,
     turn_based_actions_complete: bool,
     cleanup_priority: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    active_drew_this_step: bool,
 }
 
 impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
     fn from(turn: &'a TurnState) -> Self {
+        let counts = |map: &std::collections::BTreeMap<AbilityKey, u32>| {
+            let mut printed = Vec::new();
+            let mut acquired = Vec::new();
+            for (&key, &count) in map {
+                match key.set {
+                    AbilitySet::Printed(face) => {
+                        printed.push((key.source, (face, key.index), count))
+                    }
+                    AbilitySet::Acquired(_) => acquired.push((key, count)),
+                }
+            }
+            (printed, acquired)
+        };
+        let (ability_triggers_this_turn, acquired_ability_triggers) =
+            counts(&turn.ability_triggers_this_turn);
+        let (ability_resolutions_this_turn, acquired_ability_resolutions) =
+            counts(&turn.ability_resolutions_this_turn);
         Self {
             player_controls: turn.player_controls.clone(),
             active_player: turn.active_player,
@@ -133,24 +167,21 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             lands_played: turn.lands_played,
             casts: &turn.casts,
             damage_pairs: &turn.damage_pairs,
+            combat_hit_sources: &turn.combat_hit_sources,
             attacks_this_turn: &turn.attacks_this_turn,
+            crewed_this_turn: &turn.crewed_this_turn,
 
             history: turn.history,
             graveyard_arrivals: turn.graveyard_arrivals.clone(),
-            used_trigger_grants: &turn.used_trigger_grants,
-            ability_triggers_this_turn: turn
-                .ability_triggers_this_turn
-                .iter()
-                .map(|(&(source, face, index), &count)| (source, (face, index), count))
-                .collect(),
-            ability_resolutions_this_turn: turn
-                .ability_resolutions_this_turn
-                .iter()
-                .map(|(&(object, face, ability), &count)| (object, (face, ability), count))
-                .collect(),
-            extra_turns: turn.extra_turns.clone(),
+            ability_triggers_this_turn,
+            ability_resolutions_this_turn,
+            acquired_ability_triggers,
+            acquired_ability_resolutions,
+            extra_turns: &turn.extra_turns,
+            beginning: turn.beginning.as_deref(),
             resume_with: turn.resume_with,
             additional_combats: turn.additional_combats.clone(),
+            additional_end_steps: turn.additional_end_steps,
             combat_attackers: turn.combat_attackers.as_deref().cloned(),
             day_night: turn.day_night,
             current_phase: turn.current_phase,
@@ -158,6 +189,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             step_initialized: turn.step_initialized,
             turn_based_actions_complete: turn.turn_based_actions_complete,
             cleanup_priority: turn.cleanup_priority,
+            active_drew_this_step: turn.active_drew_this_step,
         }
     }
 }
@@ -169,6 +201,10 @@ struct CanonicalCombat {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     regular_damage_step: bool,
     attackers: Vec<PermanentId>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    attacker_removed: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    orphaned_blockers: Vec<PermanentId>,
     /// Omitted when every attacker attacks a player, preserving v31 player-only hashes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     non_player_defenders: Vec<(PermanentId, Option<crate::flow::combat::AttackTarget>)>,
@@ -185,6 +221,8 @@ struct CanonicalCombat {
     declined_blockers: Vec<PermanentId>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     detached_declarers: BTreeSet<PermanentId>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    attack_tax_charged: bool,
 }
 
 impl From<&CombatState> for CanonicalCombat {
@@ -193,6 +231,8 @@ impl From<&CombatState> for CanonicalCombat {
             first_strikers: combat.first_strikers.clone(),
             regular_damage_step: combat.regular_damage_step,
             attackers: combat.attackers().collect(),
+            attacker_removed: combat.attacker_removed,
+            orphaned_blockers: combat.orphaned_blockers.clone(),
             non_player_defenders: combat
                 .attack_targets
                 .iter()
@@ -211,6 +251,7 @@ impl From<&CombatState> for CanonicalCombat {
             declined_attackers: combat.declined_attackers.clone(),
             declined_blockers: combat.declined_blockers.clone(),
             detached_declarers: combat.detached_declarers.clone(),
+            attack_tax_charged: combat.attack_tax_charged,
         }
     }
 }
@@ -240,7 +281,7 @@ struct CanonicalMatchState<'a> {
     players: &'a [crate::state::player::Player; 2],
     zones: &'a crate::state::zone::ZoneManager,
     #[serde(skip_serializing_if = "Option::is_none")]
-    library_top_exposure: Option<&'a [super::knowledge::LibraryTopExposure; 2]>,
+    library_top_exposure: Option<&'a [super::knowledge::LibraryExposure; 2]>,
     // The pending operation and current tops already encode the unchanged
     // case. Only the seats whose new top must stay hidden add state.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -254,8 +295,6 @@ struct CanonicalMatchState<'a> {
     observation_events: &'a [crate::flow::event::GameEvent],
     pending_triggers: &'a [crate::flow::trigger::PendingTrigger],
     trigger_placement: Option<&'a crate::flow::trigger::TriggerPlacement>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    resolving_state_trigger: Option<&'a crate::state::stack_object::TriggeredAbilityOnStack>,
     delayed_triggers: &'a [crate::flow::trigger::DelayedTrigger],
     exile_links: &'a [crate::flow::trigger::ExileLink],
     /// Omitted when empty, keeping hashes of states without them unchanged.
@@ -303,7 +342,6 @@ impl<'a> CanonicalMatchState<'a> {
             observation_events,
             pending_triggers,
             trigger_placement,
-            resolving_state_trigger,
             delayed_triggers,
             exile_links,
             object_counters,
@@ -376,7 +414,6 @@ impl<'a> CanonicalMatchState<'a> {
             observation_events,
             pending_triggers,
             trigger_placement: trigger_placement.as_deref(),
-            resolving_state_trigger: resolving_state_trigger.as_deref(),
             delayed_triggers,
             exile_links,
             object_counters: object_counters
@@ -501,15 +538,17 @@ impl GameState {
             if let Some(history) = turn.get_mut("history") {
                 saturate(history);
             }
-            // Entries are `[object, [definition, ability], count]`: only the
-            // count saturates, so distinct sources never compare alike.
-            for key in [
-                "ability_triggers_this_turn",
-                "ability_resolutions_this_turn",
+            // Printed entries store the source and slot separately; acquired
+            // entries store a key. Only the trailing count saturates.
+            for (key, count_index) in [
+                ("ability_triggers_this_turn", 2),
+                ("ability_resolutions_this_turn", 2),
+                ("acquired_ability_triggers", 1),
+                ("acquired_ability_resolutions", 1),
             ] {
                 if let Some(Value::Array(entries)) = turn.get_mut(key) {
                     for entry in entries {
-                        if let Some(count) = entry.get_mut(2) {
+                        if let Some(count) = entry.get_mut(count_index) {
                             saturate(count);
                         }
                     }

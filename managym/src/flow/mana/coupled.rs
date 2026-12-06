@@ -36,7 +36,8 @@ impl HelpedCost {
 #[derive(Clone)]
 pub(super) enum PaymentCandidate {
     Produce(PermanentId, ManaActivationKind),
-    CountedTap(PermanentId),
+    /// A permanent selected for a tap or sacrifice cost.
+    Chosen(PermanentId),
     HelpTap(PermanentId, TapPayment),
     DelveExile(ObjectId),
     Mode(usize),
@@ -87,7 +88,7 @@ impl PaymentModel<'_> {
             coupled: None,
             cache: None,
         };
-        let mut obligations = Self::activation_obligations(ability);
+        let mut obligations = ability.obligations();
         obligations.extend_from_slice(pending);
         remainder
             .search(pool.clone(), obligations, SourcePolicy::All)
@@ -137,7 +138,12 @@ fn coupling(
 ) -> PaymentCoupling {
     if profile.reads.mana
         || reads_graveyard && ability.facts.sacrifices
-        || profile.stateful_tap() && (ability.tap_source || ability.tap_count > 0)
+        || profile.stateful_tap()
+            && (ability.tap_source
+                || ability
+                    .chosen
+                    .as_ref()
+                    .is_some_and(|c| c.how == How::Tapped && c.remaining > 0))
         || profile.activation_mutates(ability.facts, help)
     {
         PaymentCoupling::Mutator
@@ -235,8 +241,7 @@ impl<'a> CoupledPayment<'a> {
     }
 
     /// Count ordinary mana pips only when each tap consumes itself and
-    /// produces one of its current outputs. A hexproof grant can change on
-    /// tap, but no mana ability may read it.
+    /// produces one of its current outputs.
     pub(super) fn independent_tap_pips(&self, obligations: &[Obligation]) -> Option<usize> {
         if self.graveyard.is_some() {
             return None;
@@ -255,20 +260,6 @@ impl<'a> CoupledPayment<'a> {
             })
         });
         fixed.then_some(pips)
-    }
-
-    /// After one delve exile, fixed sources and unconditional spell grants
-    /// see the same remaining cost whichever graveyard card paid the pip.
-    pub(super) fn interchangeable_delve_cards(&self, game: &Game) -> bool {
-        self.graveyard.is_none()
-            && game.state.exile_links.is_empty()
-            && game.fixed_mana_sources(|object| {
-                object.replacement_effects.is_empty()
-                    && object.statics.iter().all(|ability| {
-                        matches!(ability, StaticAbility::SpellsHave { predicate, .. }
-                            if predicate == &CardPredicate::default())
-                    })
-            })
     }
 
     pub(super) fn new(
@@ -351,7 +342,6 @@ impl<'a> CoupledPayment<'a> {
         {
             return false;
         }
-        let allowed_keywords = Keywords::of(&[Keyword::Flying, Keyword::Indestructible]);
         game.state.permanents.iter().flatten().all(|permanent| {
             let object = &game.state[permanent.object];
             object.triggered_mana_abilities.is_empty()
@@ -359,14 +349,10 @@ impl<'a> CoupledPayment<'a> {
                     .activated_abilities
                     .iter()
                     .any(ActivatedAbilityDefinition::is_mana_ability)
-                && object.statics.iter().all(|ability| match ability {
-                    // The cost is already priced and no blockers are declared during payment.
-                    StaticAbility::BlockRestriction(_) | StaticAbility::SpellsCostLess(_) => true,
-                    StaticAbility::KeywordGrant(grant) => {
-                        grant.keywords.without(allowed_keywords) == Keywords::default()
-                    }
-                    _ => false,
-                })
+                && object
+                    .statics
+                    .iter()
+                    .all(BoardArithmeticProfile::static_allows_independent_taps)
         })
     }
 
@@ -509,9 +495,11 @@ fn upfront_mutates(
     let facts = ActivationFacts {
         counters: activation.add_counters.is_some() || activation.remove_counters.is_some(),
         life: activation.life_cost > 0 || !activation.suffix.is_empty(),
-        sacrifices: activation.sacrifice_source,
-        rule_source: activation.sacrifice_source
-            && game.supplies_payment_rules(source.object, &game.layer_view(*permanent)),
+        sacrifices: activation.sacrifice_source || activation.sacrifice.is_some(),
+        // A chosen sacrifice may take any candidate's rules with it.
+        rule_source: activation.sacrifice.is_some()
+            || activation.sacrifice_source
+                && game.supplies_payment_rules(source.object, &game.layer_view(*permanent)),
         ..Default::default()
     };
     profile.activation_mutates(facts, help)
@@ -647,6 +635,27 @@ struct CoupledSearch<'a, 'game> {
     failed: FastHashSet<CoupledMemoKey>,
 }
 
+impl SourceClassCache<'_, (), ()> {
+    /// On a fork the next step can change a land's type or restore a suppressed
+    /// static. Entry turn, summoning sickness and static timestamps still matter.
+    fn first_transition(&mut self, game: &Game, index: usize) -> bool {
+        let seen = self.get_matching(index, (), |other, source| {
+            let a = game.live_permanent(other.permanent);
+            let b = game.live_permanent(source.permanent);
+            let turn = game.state.turn.turn_number;
+            a.summoning_sick == b.summoning_sick
+                && a.entered_this_turn(turn) == b.entered_this_turn(turn)
+                && game.copiable_printed(source.object).statics.is_empty()
+                && game.interchangeable_permanents(other.permanent, source.permanent)
+        });
+        if seen.is_some() {
+            return false;
+        }
+        self.insert(index, (), ());
+        true
+    }
+}
+
 impl CoupledSearch<'_, '_> {
     /// Whether the cost's graveyard exiles, paid after its mana, can be.
     fn graveyard_holds(&self, game: &Game) -> bool {
@@ -674,20 +683,24 @@ impl CoupledSearch<'_, '_> {
             PaymentCandidate::Produce(permanent, ManaActivationKind::FixedTap) => {
                 game.produce_fixed_tap(player, permanent);
             }
-            PaymentCandidate::CountedTap(permanent) => {
+            PaymentCandidate::Chosen(permanent) => {
                 if matches!(
                     game.state.suspended_decision.as_ref().map(|s| &s.decision),
                     Some(Decision::ManaUpfront {
-                        tap_remaining: 1..,
+                        tap_remaining,
+                        sacrifice_remaining,
                         ..
-                    })
+                    }) if *tap_remaining > 0 || *sacrifice_remaining > 0
                 ) {
-                    game.apply_mana_cost_tap(permanent);
+                    game.apply_mana_cost_choice(permanent);
                 } else {
-                    let Some(Obligation::Tap {
+                    // Only a native mana activation owes a chosen sacrifice,
+                    // and its decision records it.
+                    let Some(Obligation::Choose(ChosenObjects {
+                        how: How::Tapped,
                         candidates,
                         remaining,
-                    }) = obligations.to_mut().first_mut()
+                    })) = obligations.to_mut().first_mut()
                     else {
                         return None;
                     };
@@ -799,6 +812,15 @@ impl CoupledSearch<'_, '_> {
         game: &'a Game,
         obligations: &[Obligation],
     ) -> (PaymentModel<'a>, BoardArithmeticProfile) {
+        #[cfg(test)]
+        {
+            self.payment
+                .game
+                .payment_cache
+                .borrow_mut()
+                .coupled
+                .source_models += 1;
+        }
         let mut model = game.pure_payment_model(self.payment.player);
         model.cache = None;
         for &reservation in &self.payment.reservations {
@@ -830,6 +852,7 @@ impl CoupledSearch<'_, '_> {
                     suspended.decision,
                     Decision::ManaUpfront {
                         tap_remaining: 0,
+                        sacrifice_remaining: 0,
                         ..
                     }
                 )
@@ -871,38 +894,29 @@ impl CoupledSearch<'_, '_> {
                     permanent,
                     activation,
                     tap_remaining,
+                    sacrifice_remaining,
                     ..
                 } => {
-                    if *tap_remaining > 0 {
-                        let tap = activation.tap_cost.as_ref().expect("counted tap cost");
-                        let asker = Asker::if_present(game.permanent_object(*permanent));
+                    let choice = game
+                        .upfront_object_costs(
+                            player,
+                            *permanent,
+                            activation,
+                            *tap_remaining,
+                            *sacrifice_remaining,
+                        )
+                        .next();
+                    if let Some(choice) = choice {
                         let (model, _) = self.reserved_model(&game, obligations);
-                        return game
-                            .tap_candidates(player, &tap.predicate, asker)
-                            .into_iter()
-                            .find_map(|candidate| {
-                                let source = model.sources.iter().find(|source| {
-                                    source.permanent == candidate && source.untapped
-                                })?;
-                                self.after(
-                                    game.clone(),
-                                    obligations,
-                                    PaymentCandidate::CountedTap(candidate),
-                                )
-                                .map(|path| prepend(PaymentStep::Tap(source.object), path))
-                            });
+                        return self.choose_object(&game, obligations, &model, &choice);
                     }
-                    // A zero mana fee has no alternative funding path.
-                    if activation.mana_cost.mana_value == 0 {
+                    if activation.mana_cost.mana_value == 0 || self.prefix_taps == Some(0) {
                         return self.fund_upfront(game, obligations, producer);
                     }
                     if pool.can_pay(&activation.mana_cost) {
-                        if let Some(path) = self.fund_upfront(game.clone(), obligations, None) {
+                        if let Some(path) = self.fund_upfront(game.clone(), obligations, producer) {
                             return Some(path);
                         }
-                    }
-                    if self.prefix_taps == Some(0) {
-                        return None;
                     }
                     fee_purpose = std::slice::from_ref(&activation.mana_cost.purpose);
                 }
@@ -959,10 +973,7 @@ impl CoupledSearch<'_, '_> {
 
         // An invariant source only needs a native transition while funding a
         // native activation. Else the pure finish accounts for its supply.
-        let mut purposes = None;
-        let tap_sets =
-            model.tap_candidate_sets(obligations.iter().filter_map(Obligation::tap_candidates));
-        let mut invariant_tried = Vec::new();
+        let mut classes = SourceClassCache::new(&model, obligations, fee_purpose);
         let prefix_taps = self.prefix_taps;
         let all_sources = self.policy == SourcePolicy::All && prefix_taps.is_none();
         let production_allowed = funding
@@ -978,25 +989,6 @@ impl CoupledSearch<'_, '_> {
             .enumerate()
             .filter(|_| production_allowed)
         {
-            let invariant = *fixed == PaymentCoupling::Invariant
-                && roles.iter().all(|role| *role == PaymentCoupling::Invariant);
-            if invariant && funding {
-                if invariant_tried.iter().any(|&previous| {
-                    PurposeProjection::sources_equivalent(
-                        || {
-                            Some(purposes.get_or_insert_with(|| {
-                                PurposeProjection::for_model(&model, obligations, fee_purpose)
-                            }))
-                        },
-                        &model.sources[previous],
-                        source,
-                        &tap_sets,
-                    )
-                }) {
-                    continue;
-                }
-                invariant_tried.push(index);
-            }
             let steps = source
                 .fixed
                 .iter()
@@ -1008,10 +1000,13 @@ impl CoupledSearch<'_, '_> {
                         .zip(roles)
                         .filter_map(|(ability, &role)| all_sources.then_some((role, ability.kind))),
                 );
-            for (role, kind) in steps {
-                if role == PaymentCoupling::Invariant && !funding {
-                    continue;
-                }
+            let mut steps = steps
+                .filter(|(role, _)| *role != PaymentCoupling::Invariant || funding)
+                .peekable();
+            if steps.peek().is_none() || !classes.first_transition(&game, index) {
+                continue;
+            }
+            for (_, kind) in steps {
                 self.prefix_taps = prefix_taps.map(|budget| budget - 1);
                 let path = match kind {
                     ManaActivationKind::Activated(ability) if self.payment.graveyard.is_some() => {
@@ -1056,25 +1051,8 @@ impl CoupledSearch<'_, '_> {
                 .map(|path| prepend(PaymentStep::Spend, path))
             }
             Obligation::Pay { .. } => unreachable!("native search receives unsplit help"),
-            Obligation::Tap {
-                candidates,
-                remaining,
-            } => {
-                if *remaining == 0 {
-                    return self.visit(game, tail, None);
-                }
-                model
-                    .tap_candidates(&model.resources(), candidates)
-                    .find_map(|index| {
-                        let source = &model.sources[index];
-                        self.after(
-                            game.clone(),
-                            obligations,
-                            PaymentCandidate::CountedTap(source.permanent),
-                        )
-                        .map(|path| prepend(PaymentStep::Tap(source.object), path))
-                    })
-            }
+            Obligation::Choose(choice) if choice.remaining == 0 => self.visit(game, tail, None),
+            Obligation::Choose(choice) => self.choose_object(&game, obligations, &model, choice),
             Obligation::PayLife(amount) => {
                 game.life_budget(player).pay(*amount)?;
                 game.change_life(player, -(*amount as i32));
@@ -1189,8 +1167,19 @@ impl CoupledSearch<'_, '_> {
         let player = self.payment.player;
         if profile.stateful_delve() && helped.cost.generic() > 0 {
             if let Some(spell) = helped.permissions.help.delve {
-                if let Some(path) = self.delve_plan(game, spell, obligations) {
-                    return Some(path);
+                let cards = game.graveyard_payers(player, spell);
+                let mut tried = FastHashSet::default();
+                for (object, key) in profile.reads.graveyard.payment_keys(game, &cards) {
+                    if !tried.insert(key) {
+                        continue;
+                    }
+                    if let Some(path) = self.after(
+                        game.clone(),
+                        obligations,
+                        PaymentCandidate::DelveExile(object),
+                    ) {
+                        return Some(prepend(PaymentStep::DelveExile(object), path));
+                    }
                 }
             }
         }
@@ -1208,12 +1197,18 @@ impl CoupledSearch<'_, '_> {
                 return Some(prepend(PaymentStep::Spend, path));
             }
         }
-        for source in model
+        let mut classes = SourceClassCache::new(model, obligations, &[]);
+        for (index, source) in model
             .sources
             .iter()
-            .filter(|source| source.untapped && source.waterbend)
+            .enumerate()
+            .filter(|(_, source)| source.untapped && source.waterbend)
         {
-            for payment in game.tap_payments(&helped.cost, helped.permissions, source.permanent) {
+            let payments = game.tap_payments(&helped.cost, helped.permissions, source.permanent);
+            if payments.is_empty() || !classes.first_transition(game, index) {
+                continue;
+            }
+            for payment in payments {
                 let step = if payment.toward == Toward::Waterbend {
                     PaymentStep::Waterbend(source.permanent)
                 } else {
@@ -1231,34 +1226,26 @@ impl CoupledSearch<'_, '_> {
         None
     }
 
-    /// Find the first payable exile in graveyard order. With only this cost
-    /// left and no rules that distinguish the cards, one failure covers them all.
-    fn delve_plan(
+    fn choose_object(
         &mut self,
         game: &Game,
-        spell: ObjectId,
         obligations: &[Obligation],
+        model: &PaymentModel<'_>,
+        choice: &ChosenObjects,
     ) -> Option<Vec<PaymentStep>> {
-        let cards = game.graveyard_payers(self.payment.player, spell);
-        let (&first, rest) = cards.split_first()?;
-        let payment = self.payment;
-        let mut after_exile = |object| {
-            self.after(
-                game.clone(),
-                obligations,
-                PaymentCandidate::DelveExile(object),
-            )
-            .map(|path| prepend(PaymentStep::DelveExile(object), path))
-        };
-        let path = after_exile(first);
-        if path.is_some() || rest.is_empty() {
-            return path;
-        }
-        if obligations.len() == 1 && payment.interchangeable_delve_cards(game) {
-            debug_assert!(rest.iter().all(|&object| after_exile(object).is_none()));
-            return None;
-        }
-        rest.iter().copied().find_map(after_exile)
+        let mut classes = SourceClassCache::new(model, obligations, &[]);
+        model
+            .chosen_candidates(&model.resources(), choice)
+            .filter(|&index| classes.first_transition(game, index))
+            .find_map(|index| {
+                let source = &model.sources[index];
+                self.after(
+                    game.clone(),
+                    obligations,
+                    PaymentCandidate::Chosen(source.permanent),
+                )
+                .map(|path| prepend(PaymentStep::Choose(source.object), path))
+            })
     }
 
     fn fund_upfront(
@@ -1341,6 +1328,7 @@ fn complete_upfront(game: &mut Game, caller: SuspendedResolution) -> Option<()> 
         permanent,
         activation,
         tap_remaining: 0,
+        sacrifice_remaining: 0,
         ..
     } = &caller.decision
     else {

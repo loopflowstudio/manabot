@@ -172,7 +172,10 @@ fn think_twice_flashback_moves_to_stack_before_mana_and_cannot_self_exile() {
     let spell = now(&s, twice);
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
     assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
-    assert!(top_spell(&s).flashback);
+    assert_eq!(
+        top_spell(&s).leave_stack,
+        managym::state::permission::LeaveStack::Exile,
+    );
     let offered = offered_cards_with_aliases(&s);
     assert_eq!(offered.len(), 2, "{offered:?}");
     assert!(!offered.contains(&spell));

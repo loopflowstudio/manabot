@@ -1,7 +1,9 @@
 //! Amonkhet.
+use std::sync::Arc;
+
 use managym_state::ability::ObjectSelector;
 use managym_state::ability::{
-    Ability, Actor, Effect, TargetRequirement, TargetSpec, TriggerSubject,
+    Ability, Actor, Effect, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
@@ -9,6 +11,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
+use managym_state::permission::{PlayScope, PlayTerms, StaticPlay};
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -18,6 +21,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         vizier_of_the_menagerie(),
         anointed_procession(),
         dispossess(),
+        doomed_dissenter(),
     ]
 }
 
@@ -113,7 +117,7 @@ fn vizier_of_the_menagerie() -> CardDefinition {
             toughness: Some(4),
             statics: vec![
                 StaticAbility::LookAtLibraryTop,
-                StaticAbility::CastFromLibraryTop(CardPredicate::creature()),
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(PlayScope::LibraryTop { owner: Actor::You }, PlayTerms { predicate: CardPredicate::creature(), ..PlayTerms::default() }))),
                 StaticAbility::SpendAnyManaToCast(CardPredicate::creature()),
             ],
             text_box: "You may look at the top card of your library any time.\nYou may cast creature spells from the top of your library.\nYou can spend mana of any type to cast creature spells.".into(),
@@ -136,8 +140,31 @@ fn dispossess() -> CardDefinition {
                 count: None,
                 artifact_only: true,
             }],
-            targeting: vec![TargetRequirement::one(TargetSpec::Opponent)],
+            targeting: vec![TargetRequirement::one(TargetSpec::opponent())],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn doomed_dissenter() -> CardDefinition {
+    CardDefinition {
+        key: "akh.doomed_dissenter",
+        scryfall_id: "a1c0b645-de43-46d0-84c1-03f295def217",
+        printed: PrintedCharacteristics {
+            name: "Doomed Dissenter".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into()],
+            power: Some(1),
+            toughness: Some(1),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::This),
+                intervening_if: None,
+                program: vec![Effect::create_tokens("token.zombie", 1)].into(),
+            }],
+            text_box: "When this creature dies, create a 2/2 black Zombie creature token.".into(),
             ..Default::default()
         },
         ..Default::default()

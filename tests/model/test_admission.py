@@ -9,7 +9,6 @@ import numpy as np
 import pytest
 import torch
 
-import manabot.backends.torch as torch_backend
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
@@ -162,8 +161,7 @@ def test_learning_admits_each_trained_row_once(
         monkeypatch.setattr(admission.Spec, "packed_input", property(counting_input))
         learner = Learner(agent, "cpu", minibatch_rows=2)
         if rule == "ppo":
-            update_iteration(
-                torch_backend,
+            result = update_iteration(
                 learner,
                 batch,
                 Learning(epochs=epochs, minibatches=2),
@@ -171,16 +169,14 @@ def test_learning_admits_each_trained_row_once(
                 np.random.default_rng(3),
             )
         else:
-            update_damped_iteration(
-                torch_backend,
+            result = update_damped_iteration(
                 learner,
                 batch,
                 DampedPolicyLearning(gradient="damped_policy"),
                 1,
             )
-        # Bootstrap rows first, then trained rows in minibatch-sized chunks.
-        assert rows[0] == len(batch.next_done)
-        assert 0 < sum(rows[1:]) <= batch.actions.size
+        # Complete games admit only the rows used for training.
+        assert 0 < sum(rows) == result["numerical"]["critic_rows"]
         return rows
 
     once = admitted_rows(1)

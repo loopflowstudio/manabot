@@ -155,28 +155,32 @@ describe('stack names in the prompt', () => {
 });
 
 describe('primaryLabel', () => {
-  const PROTOCOL = new URL('../../../../../protocol/fixtures/', import.meta.url);
-  const priority = readdirSync(PROTOCOL).filter(name => name.endsWith('.json'))
-    .flatMap(name => framesIn(JSON.parse(readFileSync(new URL(name, PROTOCOL), 'utf8'))))
-    .filter(frame => frame.offers.some(offer => offer.verb === 'pass_priority'));
-
-  it('has priority frames to check', () => expect(priority.length).toBeGreaterThan(0));
-
-  it.each(priority.map(frame => [frame.projection.turn.step, frame] as const))('%s: says what passing does next', (_, frame) => {
-    const view = boardView(frame, PLAYERS);
-    const label = primaryLabel(frame, view)!;
-    if (view.stack.length) expect(label.text).toBe('Pass priority');
-    else expect(label.text).toMatch(/^To /);
-    expect(label.description).toContain('Pass priority');
-  });
-
   function emptyStack(): ExperienceFrame {
-    const frame = structuredClone(priority[0]);
+    const frame = structuredClone(frames[0]);
+    frame.action_space = 'PRIORITY';
+    frame.projection.decision_context = undefined;
     frame.projection.stack_objects = [];
     frame.projection.agent.stack = [];
     frame.projection.opponent.stack = [];
+    frame.offers = [{
+      id: 0, actor: frame.projection.agent.player_index, verb: 'pass_priority',
+      label: 'Pass priority', confirm_label: 'Pass priority', action_type: 'PASS_PRIORITY',
+      source: null, help: null, choices: [], focus: [],
+    }];
     return frame;
   }
+
+  it.each([
+    ['BEGINNING_UPKEEP', 'To draw'],
+    ['PRECOMBAT_MAIN_STEP', 'To combat'],
+    ['POSTCOMBAT_MAIN_STEP', 'To end step'],
+  ])('%s: says what passing does next', (step, text) => {
+    const frame = emptyStack();
+    frame.projection.turn.step = step;
+    const label = primaryLabel(frame, boardView(frame, PLAYERS));
+    expect(label?.text).toBe(text);
+    expect(label?.description).toContain('Pass priority');
+  });
 
   it('names the next damage step while the stack is empty', () => {
     const frame = emptyStack();

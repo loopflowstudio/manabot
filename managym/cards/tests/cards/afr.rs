@@ -289,3 +289,16 @@ fn cr_111_4_minsc_names_the_hamster_boo() {
     assert!(changed.creature_types.contains("Giant"));
     assert_eq!(changed.pt(), (3, 3));
 }
+
+/// A changeling has every creature type, Angel, Demon and Dragon included,
+/// so it is never a legal Power Word Kill target.
+#[test]
+fn power_word_kill_cannot_target_a_changeling() {
+    use crate::support::{game::move_to_hand, play::castable};
+    let mut s = five_color_setup(&["Power Word Kill", "Taurean Mauler", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Taurean Mauler");
+    let kill = move_to_hand(&mut s, "Power Word Kill");
+    assert!(!castable(&mut s, kill));
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert!(castable(&mut s, kill));
+}

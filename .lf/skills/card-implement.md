@@ -3,8 +3,14 @@ extends: implement
 ---
 ## Card coverage
 
+Read `managym/AGENTS.md` and `managym/cards/AGENTS.md` before planning.
+
 **Build one planned slice per session.** Complete the next 30–50 minute
 cohort slice or the batched review fixes. Return `iterate` if slices remain.
+For work on a coverage target, check the planned cohort against
+`uv run python scripts/cards/coverage.py report --set <list> --missing`,
+which prints the full card judgment. Use the reported Oracle ID when editing
+or removing the row in `.lf/wave/coverage/review.jsonl`.
 Build faithful cards and leave each touched rules owner clearer and simpler.
 Engine elegance and performance are goals of every slice. Claim a speedup
 only after measuring it.
@@ -31,12 +37,14 @@ expensive under `## Stress shapes`. Link an affected mechanism to its shape.
 Collapse the finished slice to one line with its commit. Keep both sections
 intact through review and `card-perf`.
 
-**Update ledgers and defer branch-wide refreshes.** Update the set ledger
-(`fdn.jsonl`, `fra.jsonl`, etc.) for the cards built in this slice; mark cards
-waiting on another Task's authority pending rather than adding shortcuts. Run
-the slice's directed interaction tests alongside the affected card roots. Defer
-`scripts/refresh_academy_fixtures.py` and `scratch/tour.yaml` updates until
-the final build slice or review-fix pass.
+**Close review obligations when the tests cover them.** Run the slice's
+directed interaction tests alongside the affected card roots. Once a card is
+admitted and its obligation has a directed test, remove its Oracle ID row from
+`.lf/wave/coverage/review.jsonl`. Keep just `oracle_id` and `defects` when the
+card has an open bug Task. Record cards waiting on another Task's authority in
+the plan with the dependency. The coverage report derives build and test status
+from the catalog and tests. Defer `scripts/refresh_academy_fixtures.py` and
+`scratch/tour.yaml` updates until the final build slice or review-fix pass.
 
 **Run the [handoff checks](../../docs/development.md#card-batch-handoff-checks)
 on the final build slice or review-fix pass.**
