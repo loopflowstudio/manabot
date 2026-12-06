@@ -542,7 +542,7 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
 - **`tested`** — names `test` as `rules::<mod>::<fn>` (`tests/rules/<mod>.rs`)
   or `cards::<set>::<fn>` (`cards/tests/cards/<set>.rs`). The guard checks that
   the module and `#[test]` are unconditional. For a known bug, the test carries
-  `#[ignore = "MTG-<n>: …"]` with the open bug's Task ID and a reason.
+  `#[ignore = "<task ID>: …"]` (six-hex ID or `MTG-<n>`) with a reason.
   Several rows may name one test. Removing the ignore restores default coverage.
 - **`needs`** — carries a nonempty `needs` list of lowercase kebab-case slugs
   naming the missing mechanics, subsystems, or card definitions. For example,
@@ -589,7 +589,7 @@ When adding or updating CR example tests:
   shared primitive; keep the row `needs` if any ability on the card requires a
   whole unimplemented keyword mechanic rather than authoring a partial card.
 - Never weaken an example to make it pass. Fix a small general engine bug in
-  the same change; otherwise leave the faithful test `#[ignore = "MTG-<n>: …"]`
+  the same change; otherwise leave the faithful test `#[ignore = "<task ID>: …"]`
   with a filed bug Task and mark the row `tested`.
 - When updating to a newer Comprehensive Rules edition, update `RULES_EDITION`
   and `EXAMPLE_COUNT` in `tests/rules/cr_examples_ledger.rs` and classify every
@@ -634,7 +634,7 @@ card's rows by `source_file`) and describe the behavior in a one-line
   with an unauthored mechanic. Fix localized bugs in `src/flow/` or a single
   card definition in `cards/src/<set>.rs`. For a larger divergence, file one
   Task per root cause, keep the failing assertion, and mark the witness
-  `#[ignore = "MTG-<n>: <reason>"]`.
+  `#[ignore = "<task ID>: <reason>"]`.
 - **`needs`** — lists one or more missing mechanics, subsystems or substantive
   unauthored card definitions as lowercase kebab-case slugs (use the mechanic's
   slug when a mechanic is missing, or the card's name when only the definition
@@ -679,7 +679,7 @@ jq -r 'select(.needs|index("multi-blocking")?)|.rule' \
   managym/tests/fixtures/{cr_examples,external_scenarios}.jsonl
 
 # Locate filed bugs across both rules and card tests, then run ignored tests.
-git grep -n 'ignore = "MTG-' -- managym/tests/rules managym/cards/tests/cards
+git grep -n 'ignore = "' -- managym/tests/rules managym/cards/tests/cards
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests --run-ignored only --test-threads 2
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
