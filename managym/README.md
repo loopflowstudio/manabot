@@ -762,7 +762,9 @@ use half the cap.
   a wanted tap trigger into combat so attacking taps it. Draw, scry, surveil,
   and search triggers can stage a spell for the player who must perform the action.
   For cast triggers that care about timing, the selector can hold an instant
-  until the source is attacking or until the opponent's turn.
+  until the source is attacking or until the opponent's turn. When the trigger
+  watches a spell's targets, a follow-up can cast a single-target spell and aim
+  it at the source, a friendly creature, or the opponent.
   A follow-up can aim Lightning Bolt at the opponent to trigger life loss or
   noncombat damage, or to satisfy a life-loss condition before the end step.
   For triggers that watch another permanent enter, follow-ups can cast a

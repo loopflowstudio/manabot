@@ -33,7 +33,8 @@ use crate::{
             Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind,
             DamageRecipientFilter, DayNight, Effect, EffectValue, HistoryTurn, KeywordAction,
             ObjectProperty, ObjectSelector, PaymentCost, PlayerQuantity, PlayerSelector,
-            TriggerCondition, TriggerProgram, TriggerSubject, TurnCount, TurnStep,
+            SpellTargetFilter, TriggerCondition, TriggerProgram, TriggerSubject, TurnCount,
+            TurnStep,
         },
         card::{
             AbilityRating, ActivationZone, CardDefId, CardType, EntryChoiceKind, InsetSpell,
@@ -41,7 +42,7 @@ use crate::{
             StaticAbility, StaticScope,
         },
         effect::Modification,
-        game_object::{ObjectId, ObjectKind, PlayerId, Target},
+        game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
         mana::Color,
         payment::Toward,
         permanent::CounterKind,
@@ -247,6 +248,7 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         for need in wanted.values().flat_map(|needs| *needs) {
             let (who, name) = match need {
                 Need::Cast(prop) => (Actor::You, prop.name()),
+                Need::TargetedCast(aim) => (Actor::You, aim.spell()),
                 Need::BurnOpponent(_) => (Actor::You, BURN_SPELL),
                 Need::LibraryEvent { who, event } => (*who, event.spell()),
                 Need::TimedCast(_) => (Actor::You, TIMED_INSTANT),
@@ -654,6 +656,73 @@ impl CastProp {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum CastAim {
+    Source,
+    FriendlyCreature,
+    Opponent,
+}
+
+impl CastAim {
+    fn for_trigger(trigger: &TriggerCondition) -> Option<Self> {
+        let TriggerCondition::Casts {
+            who: Actor::You,
+            predicate,
+            nth: None,
+            targets:
+                SpellTargetFilter::Matches {
+                    player, permanent, ..
+                },
+        } = trigger
+        else {
+            return None;
+        };
+        if *predicate != CardPredicate::default() {
+            return None;
+        }
+        // One target satisfies both quantifiers. Where the trigger allows
+        // either a player or a permanent, the player needs no board setup.
+        if *player == Some(Actor::Opponent) {
+            return Some(Self::Opponent);
+        }
+        match permanent {
+            Some(TriggerSubject::This) => Some(Self::Source),
+            Some(TriggerSubject::Matching {
+                whose,
+                predicate,
+                another: false,
+            }) if whose.controlled_by.is_you()
+                && whose.owned_by.is_any()
+                && **predicate == CardPredicate::creature() =>
+            {
+                Some(Self::FriendlyCreature)
+            }
+            _ => None,
+        }
+    }
+
+    fn spell(self) -> &'static str {
+        match self {
+            Self::Source | Self::FriendlyCreature => FRIENDLY_TARGET_SPELL,
+            Self::Opponent => BURN_SPELL,
+        }
+    }
+
+    fn matches(self, game: &Game, source: PermanentId, target: Target) -> bool {
+        match (self, target) {
+            (Self::Source, Target::Permanent(permanent)) => permanent == source,
+            (Self::FriendlyCreature, Target::Permanent(permanent)) => {
+                game.state.permanents[permanent]
+                    .as_ref()
+                    .is_some_and(|row| row.controller == PlayerId(0))
+                    && game.characteristics(permanent).is_creature()
+            }
+            (Self::Opponent, Target::Player(player)) => player != PlayerId(0),
+            _ => false,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum LibraryEvent {
     Draw(Option<u32>),
     Scry,
@@ -779,6 +848,7 @@ enum Need {
     PrepareWith(CoverageKey),
     NonChangelingTarget,
     Cast(CastProp),
+    TargetedCast(CastAim),
     BurnOpponent(BurnTiming),
     LibraryEvent {
         who: Actor,
@@ -1278,6 +1348,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 Need::TappedBlockers,
             );
             needs.extend(CastWindow::for_trigger(event).map(Need::TimedCast));
+            needs.extend(CastAim::for_trigger(event).map(Need::TargetedCast));
             match event {
                 TriggerCondition::Casts {
                     who,
@@ -1613,12 +1684,13 @@ fn choose(
     if followup.is_some() && active().next().is_none() {
         return None;
     }
-    let active_needs = || {
+    let keyed_needs = || {
         wanted
             .iter()
             .filter(|(key, _)| unresolved(key))
-            .flat_map(|(_, needs)| *needs)
+            .flat_map(|(key, needs)| needs.iter().map(move |need| (key, need)))
     };
+    let active_needs = || keyed_needs().map(|(_, need)| need);
     let needs = |need| active_needs().any(|active| *active == need);
     let wants = |key| wanted.contains_key(&key) && unresolved(&key);
     let prepares = |key| followup.is_some() && needs(Need::PrepareWith(key));
@@ -1701,6 +1773,23 @@ fn choose(
             .filter(|&object| is_card(object))
             .map(|object| (permanent, object))
     });
+    let source_for = |key: &CoverageKey| {
+        on_board.filter(|&(_, object)| game.state[object].definition_id == key.0)
+    };
+    let aiming_cast = if choose_target && player && followup.is_some() {
+        match &game.pending_choice {
+            Some(PendingChoice::ChooseTargets { targeting, .. })
+                if targeting.player == PlayerId(0)
+                    && targeting.cast.profile == SpellProfile::Front =>
+            {
+                let name = game.state[targeting.object].name.as_str();
+                matches!(name, FRIENDLY_TARGET_SPELL | BURN_SPELL).then_some(name)
+            }
+            _ => None,
+        }
+    } else {
+        None
+    };
     let wants_exiler = |name: &str| {
         wanted.iter().any(|(key, needs)| {
             unresolved(key)
@@ -1975,14 +2064,17 @@ fn choose(
     let staged_cast_rank = |caster, object: ObjectId, profile| {
         followup?;
         let name = game.state[object].name.as_str();
-        wanted
-            .iter()
-            .filter(|(key, _)| unresolved(key))
-            .flat_map(|(key, needs)| needs.iter().map(move |need| (key, need)))
+        keyed_needs()
             .filter_map(|(key, need)| {
-                let source =
-                    || on_board.filter(|&(_, object)| game.state[object].definition_id == key.0);
+                let source = || source_for(key);
                 let ready = match *need {
+                    Need::TargetedCast(aim)
+                        if caster == PlayerId(0)
+                            && profile == SpellProfile::Front
+                            && name == aim.spell() =>
+                    {
+                        source().is_some()
+                    }
                     Need::LibraryEvent { who, event }
                         if who.includes(PlayerId(0), caster) && name == event.spell() =>
                     {
@@ -2116,6 +2208,18 @@ fn choose(
             }
         }
         match *action {
+            Action::ChooseTarget { target, .. }
+                if aiming_cast.is_some_and(|name| {
+                    keyed_needs().any(|(key, need)| {
+                        matches!(*need, Need::TargetedCast(aim) if aim.spell() == name
+                        && source_for(key).is_some_and(|(permanent, _)| {
+                            aim.matches(game, permanent, target)
+                        }))
+                    })
+                }) =>
+            {
+                7
+            }
             Action::ChooseMode { mode, .. } if spending_loyalty => {
                 // Choose the smallest positive X to exercise the effect
                 // without spending loyalty reserved for another ability.
@@ -3151,6 +3255,10 @@ mod tests {
     #[test]
     fn coverage_followups_reach_staged_programs() {
         let cards = [
+            ("fra.danitha_sword_of_hope", AbilityKind::Triggered, 0),
+            ("fra.danitha_spear_of_agony", AbilityKind::Triggered, 0),
+            ("m20.gnarlback_rhino", AbilityKind::Triggered, 0),
+            ("j25.frontline_heroism", AbilityKind::Triggered, 1),
             ("tla.avatar_destiny", AbilityKind::Triggered, 0),
             ("m12.angelic_destiny", AbilityKind::Triggered, 0),
             ("ths.ordeal_of_nylea", AbilityKind::Triggered, 1),
