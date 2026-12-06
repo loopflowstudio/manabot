@@ -34,7 +34,7 @@ use crate::{
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::Color,
-        permanent::{EntryChoice, Permanent},
+        permanent::{ActivationLimits, EntryChoice, Permanent},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource},
         subtype::{is_creature_type, CreatureTypes},
         zone::ZoneType,
@@ -398,6 +398,7 @@ pub(super) struct PlayerPlayRules {
     pub cast_prohibitions: Vec<CastProhibition>,
     pub cast_only_from_hand: bool,
     reuse_exhaust: bool,
+    extra_power_up: u8,
     station_rules: Vec<(CardPredicate, ObjectId)>,
     pub play_permissions: Vec<StaticPlaySource>,
     pub spell_cost_modifiers: Vec<CostModifierSource>,
@@ -562,6 +563,8 @@ pub(crate) struct CastProhibition {
     /// The static ability's source, or a rules effect's source object.
     pub source: Option<ObjectId>,
     pub spells: CardPredicate,
+    /// A condition on the source's controller ("during your turn").
+    pub when: Option<(Condition, PlayerId)>,
 }
 
 impl LayerBoard {
@@ -779,6 +782,7 @@ impl Game {
                         .push(CastProhibition {
                             source: effect.source_object,
                             spells: (**spells).clone(),
+                            when: None,
                         });
                 }
             }
@@ -829,12 +833,17 @@ impl Game {
                     StaticAbility::OpponentsRevealHands => {
                         permissions.reveals_opponents_hands = true;
                     }
-                    StaticAbility::CantCast { who, spells } => {
+                    StaticAbility::CantCast {
+                        who,
+                        spells,
+                        condition,
+                    } => {
                         for (seat, rules) in play_rules.iter_mut().enumerate() {
                             if who.includes(controller, PlayerId(seat)) {
                                 rules.cast_prohibitions.push(CastProhibition {
                                     source: Some(object_id),
                                     spells: spells.clone(),
+                                    when: condition.clone().map(|c| (c, controller)),
                                 });
                             }
                         }
@@ -870,6 +879,9 @@ impl Game {
                         condition: condition.clone(),
                     }),
                     StaticAbility::ReuseExhaustOnceEachTurn => permissions.reuse_exhaust = true,
+                    StaticAbility::ExtraPowerUpActivation => {
+                        permissions.extra_power_up = permissions.extra_power_up.saturating_add(1)
+                    }
                     StaticAbility::CombatRule {
                         scope,
                         rule: CombatRule::StationWithToughnessWhenGreater,
@@ -1568,12 +1580,13 @@ impl Game {
                 exiled_name: None,
                 exiled_card_types: None,
                 legendary_name_you_control: None,
+                power: None,
             });
         }
         let object = asker.object()?;
         let permanent = self.state.permanent_of(object);
-        let name = permanent
-            .and_then(view)
+        let view = permanent.and_then(view);
+        let name = view
             .map(|view| view.name.as_str())
             .or_else(|| {
                 self.object_lki(object)
@@ -1592,6 +1605,13 @@ impl Game {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            power: (predicate.source_relation
+                == Some(crate::state::predicate::SourceRelation::ManaValueAtMostSourcePower))
+            .then(|| {
+                view.map(|view| view.power)
+                    .or_else(|| self.object_lki(object).map(|lki| lki.power))
+            })
+            .flatten(),
         })
     }
 
@@ -1723,6 +1743,18 @@ impl Game {
         self.active_player() == player
             && self.state.turn.history[player.0].exhaust_abilities_activated == 0
             && self.with_layer_board(|board| board.play_rules[player.0].reuse_exhaust)
+    }
+
+    /// What stretches `player`'s per-object activation limits right now.
+    pub(crate) fn activation_limits(&self, player: PlayerId) -> ActivationLimits {
+        ActivationLimits {
+            reuse_exhaust: self.exhaust_reuse_available(player),
+            extra_power_up: self
+                .with_layer_board(|board| board.play_rules[player.0].extra_power_up),
+            power_up_barred: self
+                .player_effects(player)
+                .any(|effect| effect.modification == Modification::CantActivatePowerUp),
+        }
     }
 
     /// Read the amount assigned without changing the creature's own power.

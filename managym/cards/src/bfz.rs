@@ -174,6 +174,7 @@ fn void_winnower() -> CardDefinition {
                 StaticAbility::CantCast {
                     who: Actor::Opponent,
                     spells: even.clone(),
+                    condition: None,
                 },
                 StaticAbility::Restriction(StaticRestriction {
                     scope: StaticScope::opponents_control(CardPredicate {

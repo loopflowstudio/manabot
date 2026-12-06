@@ -804,7 +804,8 @@ impl ReadSet {
             Some(SourceRelation::ChosenColor) => COLORS,
             Some(SourceRelation::SharesCardTypeWithExiledWithSource) => CARD_TYPES,
             // Mana value is not a layered field; `reads_mana_value` covers it.
-            Some(SourceRelation::ChosenParity) | None => 0,
+            Some(SourceRelation::ChosenParity | SourceRelation::ManaValueAtMostSourcePower)
+            | None => 0,
             Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
         };
         if p.named.is_some() {
@@ -3351,6 +3352,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 exiled_name: None,
                 exiled_card_types: None,
                 legendary_name_you_control: None,
+                power: None,
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));

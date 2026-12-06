@@ -969,6 +969,7 @@ fn coupled_counted_tap_leaves_the_pre_payment_board_for_mana() {
             crate::flow::event::GameEvent::PermanentTapped {
                 permanent,
                 for_mana,
+                ..
             } => Some((*permanent, *for_mana)),
             _ => None,
         })
@@ -1668,6 +1669,7 @@ fn counted_mana_tap_commits_after_funding_and_before_output() {
             GameEvent::PermanentTapped {
                 permanent,
                 for_mana,
+                ..
             } => Some((*permanent, *for_mana)),
             _ => None,
         })

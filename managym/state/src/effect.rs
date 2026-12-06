@@ -156,6 +156,9 @@ pub enum Modification<N = i32> {
     /// life gain, life loss and damage leave it alone, and they can pay no
     /// life other than 0 (CR 119.8).
     LifeTotalCantChange,
+    /// Rules effect on a player: they can't activate power-up abilities
+    /// (CR 702.193).
+    CantActivatePowerUp,
     /// Rules effect on a player: they can't cast spells the predicate
     /// matches ("players can't cast spells this turn"). "Can't" beats any
     /// permission to cast (CR 101.2).
@@ -298,6 +301,7 @@ impl<N> Modification<N> {
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
+            Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
             Self::PreventDamageTo(permanents) => Modification::PreventDamageTo(permanents.clone()),
             Self::Hexproof => Modification::Hexproof,
@@ -543,6 +547,9 @@ pub enum EffectDuration {
     /// "Until your next turn": ends as the record controller's next turn
     /// begins, before that turn's untap step phases anything in (CR 502.1).
     UntilYourNextTurn,
+    /// "Until the end of your next turn": becomes `EndOfTurn` as the record
+    /// controller's next turn begins, then ends in that turn's cleanup step.
+    UntilEndOfYourNextTurn,
     /// Ends when the exact exiled source is cast (CR 611.2).
     UntilSourceCastFromExile,
     /// "It doesn't untap during its controller's next untap step": ends
@@ -681,6 +688,18 @@ impl EffectRecords {
         self.by_player[player.0]
             .iter()
             .map(|&index| &self.records[index])
+    }
+
+    /// `player`'s turn begins: their "until the end of your next turn" records
+    /// now end in this turn's cleanup step.
+    pub fn begin_end_of_your_next_turn(&mut self, player: PlayerId) {
+        for effect in &mut self.records {
+            if effect.duration == EffectDuration::UntilEndOfYourNextTurn
+                && effect.controller == player
+            {
+                effect.duration = EffectDuration::EndOfTurn;
+            }
+        }
     }
 
     pub fn iter(&self) -> std::slice::Iter<'_, ContinuousEffect> {
