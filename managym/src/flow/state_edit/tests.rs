@@ -1155,13 +1155,7 @@ fn scalar_edits_preserve_turn_facts_and_validate_the_entire_batch() {
     assert_eq!(game.state.turn.history[HERO.0].life_lost, 0);
     assert_eq!(game.policy_history, history);
 
-    game.apply_continuous(
-        None,
-        OPPONENT,
-        [Affected::Object(object)],
-        Modification::PhasedOut,
-        EffectDuration::UntilYourNextTurn,
-    );
+    game.phase_out(None, OPPONENT, [Affected::Object(object)]);
     assert!(game
         .edit_game_state(&[remove])
         .unwrap_err()

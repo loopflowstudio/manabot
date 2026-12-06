@@ -53,6 +53,10 @@ impl Game {
         modification: Modification,
         duration: EffectDuration,
     ) {
+        debug_assert!(
+            modification != Modification::PhasedOut || duration == EffectDuration::Indefinite,
+            "Modification::PhasedOut must use EffectDuration::Indefinite so phase-in runs through Game::phase_in (got {duration:?})"
+        );
         // CR 611.2b: the effect cannot start if its duration has already ended.
         let source_object = if duration == EffectDuration::WhileYouControlSource {
             let Some(source) = source_object.filter(|source| {
@@ -413,6 +417,25 @@ impl Game {
 
     /// The objects a phase-out of `affected` covers: each permanent and,
     /// phasing out indirectly, everything attached to one (CR 702.26g).
+    /// Phases `affected` out until its controller's next untap step
+    /// (CR 702.26a), taking attached permanents along (CR 702.26g).
+    pub fn phase_out(
+        &mut self,
+        source: Option<ObjectId>,
+        controller: PlayerId,
+        affected: impl IntoIterator<Item = Affected>,
+    ) {
+        let set = self.phase_out_set(affected.into_iter().collect());
+        self.record_continuous(
+            source,
+            None,
+            controller,
+            set,
+            Modification::PhasedOut,
+            EffectDuration::Indefinite,
+        );
+    }
+
     pub(crate) fn phase_out_set(&self, affected: Vec<Affected>) -> Vec<Affected> {
         let mut set = affected;
         let mut index = 0;

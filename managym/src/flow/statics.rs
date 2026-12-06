@@ -3902,13 +3902,7 @@ mod cache_tests {
 
         // Phasing out the anthem removes it from the index (CR 702.26b).
         let affected_anthem = game.affected_permanent(anthem).unwrap();
-        game.apply_continuous(
-            None,
-            PlayerId(0),
-            [affected_anthem],
-            Modification::PhasedOut,
-            EffectDuration::EndOfTurn,
-        );
+        game.phase_out(None, PlayerId(0), [affected_anthem]);
         let board = game.layer_board();
         assert!(board.static_sources.battlefield[0].is_empty());
         assert_eq!(game.characteristics(tokens[63]).pt(), (1, 2));

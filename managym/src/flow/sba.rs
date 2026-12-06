@@ -657,13 +657,7 @@ mod tests {
 
         // Phasing out Sanctum Lurker removes its static ability from layers.
         let affected_lurker = game.affected_permanent(lurker).unwrap();
-        game.apply_continuous(
-            None,
-            PlayerId(0),
-            [affected_lurker],
-            Modification::PhasedOut,
-            EffectDuration::EndOfTurn,
-        );
+        game.phase_out(None, PlayerId(0), [affected_lurker]);
         assert!(!game
             .characteristics(walker)
             .exempt_sbas

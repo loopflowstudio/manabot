@@ -1941,12 +1941,16 @@ impl Game {
     fn apply_continuous_in_frame(
         &mut self,
         frame: &EffectFrame,
-        mut affected: Vec<Affected>,
+        affected: Vec<Affected>,
         modification: Modification,
         duration: EffectDuration,
     ) {
         if modification == Modification::PhasedOut {
-            affected = self.phase_out_set(affected);
+            debug_assert!(
+                duration == EffectDuration::Indefinite,
+                "Modification::PhasedOut must use EffectDuration::Indefinite so phase-in runs through Game::phase_in (got {duration:?})"
+            );
+            return self.phase_out(frame.source(), frame.controller, affected);
         }
         let source_object = match duration {
             EffectDuration::UntilSourceCastFromExile => frame
