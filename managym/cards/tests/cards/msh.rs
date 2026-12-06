@@ -1177,6 +1177,38 @@ fn wonder_man_allows_one_more_power_up_activation_per_copy() {
     assert!(wonder != quick);
 }
 
+/// Wonder Man raises only the power-up limit: an exhaust ability is still
+/// activated once per object.
+#[test]
+fn wonder_man_does_not_raise_the_exhaust_limit() {
+    use crate::support::{game::enter_battlefield, play::activate};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Wonder Man, Hollywood Hero", "Elvish Refueler"]);
+    enter_battlefield(&mut s, "Wonder Man, Hollywood Hero");
+    let refueler = enter_battlefield(&mut s, "Elvish Refueler");
+    let can = |s: &Table| {
+        has_action(
+            s,
+            |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == refueler),
+        )
+    };
+    s.set_player_mana_pool(0, "1G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can(&s));
+    activate(&mut s, refueler, 0);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can(&s), "a second exhaust activation stays illegal");
+    assert_eq!(
+        s.game().state.permanents[refueler]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::PlusOnePlusOne),
+        1
+    );
+}
+
 /// Hulk makes other creatures' power-up abilities cost {3} less, not his own.
 #[test]
 fn hulk_discounts_other_creatures_power_up_only() {
