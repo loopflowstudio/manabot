@@ -1198,6 +1198,7 @@ fn coupled_delve_keeps_audience_before_the_threshold_drops() {
 fn coupled_delve_keeps_the_only_creature_for_filtered_mana() {
     let mut game = payment_game(365, [("Forest", 37), ("Swamp", 1), ("Gray Ogre", 2)]);
     game.keep_opening_hands();
+    game.mana_floats[PAYER.0] = ManaFloats::All;
     let source = put(&mut game, "Gray Ogre");
     let object = game.permanent_object(source).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
@@ -1228,6 +1229,7 @@ fn coupled_delve_keeps_the_only_creature_for_filtered_mana() {
     assert!(!offer(&game, &exile(forest)));
     // The graveyard-reading ability must be activated before either exile.
     step_action(&mut game, activate(source, 0)).unwrap();
+    choose_mana(&mut game, "G");
     assert!(offer(&game, &exile(creature)));
     assert!(offer(&game, &exile(forest)));
     step_action(&mut game, exile(creature)).unwrap();

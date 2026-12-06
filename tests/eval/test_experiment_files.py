@@ -1512,3 +1512,42 @@ def test_fra_vow_curriculum_chains_stages_and_evaluates_all_four_sets(
     assert dead_u0.checkpoints[0] not in fra_vow_eval.checkpoints
     assert len(fra_vow_eval.checkpoints) == 5
     assert all(job.play_batch is fra_vow_curriculum.play_batch for job in evals)
+
+
+def test_declared_eval_callbacks_and_seatings_are_canonical(tmp_path: Path) -> None:
+    """EvalJob callbacks come from canonical importable modules and seatings are plain JSON."""
+    import json
+
+    from pydantic import BaseModel
+
+    run = _finished_run(tmp_path, (0, 100, 200), name="train@1", job="train", seed=1)
+    for path in experiment_files(EXPERIMENTS):
+        if path.name in NOT_YET_RUNNABLE or path.stem in NOT_YET_RUNNABLE:
+            continue
+        experiment = read_experiment(path)
+        if experiment.eval is None:
+            continue
+        state = ExperimentState(experiment=path.stem, runs=(run,))
+        for job in asked(experiment.eval, state):
+            for attr in ("play", "play_batch"):
+                cb = getattr(job, attr, None)
+                if cb is None:
+                    continue
+                assert cb.__module__ not in {"<run_path>", "__main__"}, (
+                    f"{path.name}: {job.name}.{attr} defined in {cb.__module__}"
+                )
+                mod = import_module(cb.__module__)
+                assert getattr(mod, cb.__qualname__) is cb
+            for seating in job.tournament.seatings:
+                if seating.config is not None:
+                    if isinstance(seating.config, BaseModel):
+                        # A BaseModel with exclude_if fields whose values differ
+                        # between Python dump and JSON dump breaks resume equality.
+                        assert json.loads(
+                            json.dumps(seating.config.model_dump(mode="json"))
+                        ) == json.loads(json.dumps(seating.config.model_dump())), (
+                            f"{path.name}: {job.name} seating {seating.name} has "
+                            "JSON/Python dump drift; pass .model_dump(mode='json')"
+                        )
+                    else:
+                        assert json.loads(json.dumps(seating.config)) == seating.config
