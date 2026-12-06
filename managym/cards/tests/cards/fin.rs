@@ -10615,3 +10615,16 @@ fn diamond_weapon_takes_no_combat_damage() {
     assert!(s.game().state.permanents[wurm].is_none());
     assert_eq!(damage_marked(&s, weapon), 0);
 }
+
+/// Damage redirected onto Ancient Adamantoise stays marked through the
+/// cleanup step (KeepMarkedDamage), so it does not heal at end of turn.
+#[test]
+fn adamantoise_keeps_redirected_damage_through_cleanup() {
+    let mut s = five_color_setup(&["Ancient Adamantoise", "Lightning Bolt"]);
+    let toad = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
+    bolt_at(&mut s, Target::Player(PlayerId(0)));
+    s.assert_life(0, 20);
+    assert_eq!(permanent(&s, toad).damage, 3);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(permanent(&s, toad).damage, 3);
+}
