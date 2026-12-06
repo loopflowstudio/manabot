@@ -40,3 +40,12 @@
     `rp-pro6000-s8`. Do not treat provider availability as an existing shared
     slot. Keep the USD 0.50 probe cap and USD 4 scoring reserve. No `mini-r2`
     scoring is selected. If it is needed, split it one checkpoint per `EvalJob`.
+
+20. **Replacement startup.** The separate parity probe is skipped. Retain its
+    checks in each arm's setup, and use the already committed replacement
+    declaration as the paid source. Keep the 3.9-hour window if the new quote
+    still fits the seven slot caps and USD 4 scoring reserve.
+21. **Freeze once for the cohort.** The first Etude source-preparation lease
+    expired while fetching origin history per arm. The retry shared one
+    verified `SourcePosition` for the unchanged revision across all seven
+    requests. It did not change the job definitions or run addresses.

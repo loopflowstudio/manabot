@@ -214,11 +214,10 @@ USD 20 limit. The seven fresh `-critic-fix@40902` learners keep their original
 seed and use the repaired card world. Their addresses do not resume or
 overwrite the original runs.
 
-Reserve up to USD 0.50 for the fixed-weight Blackwell probe, USD 11.55 for
-replacement training and at least USD 4 for scoring (USD 19.86 including the
-reported USD 3.81). A CPU pass does not establish CUDA parity. Run the
-15-minute probe in an existing shared Blackwell slot before admitting the
-replacement cohort. Keep every training arm's own setup gate unchanged.
+The original replacement plan reserved USD 0.50 for a standalone Blackwell
+probe. The replacement now uses only the unchanged per-arm CUDA BF16 setup
+gates. At the reported USD 3.81 already committed, seven USD 1.65 job caps
+leave USD 4.64 of the USD 20 ceiling for scoring.
 
 Etude confirmed deletion of the two original G4 leases. The newer G4
 allocations stayed in startup or ended unavailable. The probe and 10-hour
@@ -240,14 +239,31 @@ including startup. The latter is a dry calculation from the provider offer,
 not an admission. The one ready Colab G4 was full. The study still has no
 post-repair CUDA parity result or replacement training admission.
 
-Quote the probe on an existing shared Blackwell slot against the same frozen
-revision as the replacement. All seven fixed-weight gates must pass before
-submitting the training cohort to `rp-pro6000-s8`. Keep the result and the
-cohort placement separate. If scoring later uses `mini-r2`, keep one checkpoint
-per evaluation job.
+On December 6 at 06:07 UTC, the live launcher quote selected exactly the
+seven `-critic-fix@40902` arms for a single new `rp-pro6000-s8` host. It
+quoted USD 2.69/hour, USD 1.59 per arm rounded and USD 11.16 total, including
+startup. The declared cap is USD 11.55. Each arm must pass its unchanged
+fixed-weight CUDA BF16 gate before it starts training. If scoring later uses
+`mini-r2`, keep one checkpoint per evaluation job.
 
 ```sh
 PYTHONPATH="$PWD" uv run --extra artifacts --extra evaluation --with etude-sdk==0.5.3 etude launch \
-  experiments/tla_scene_allocation.py --quote --parity-probe --job blackwell-parity \
+  experiments/tla_scene_allocation.py --quote --training-hours 3.9 \
+  --revision efec347c4326204240a71abeb5a6e2451c3ef6a6 \
   --rent rp-pro6000-s8 --source r2://manabot/jobs/tla_scene_allocation
 ```
+
+The first queue preparation expired before admission because Etude fetched
+the same origin history separately for each arm. It acquired no rental.
+The retry verified the published revision once, shared that receipt across
+all seven requests, and queued all seven at 06:18 UTC. Etude retained source
+`efec347c4326` for every address and reported about USD 15.36 committed
+against the USD 20 study ceiling. Queue admission alone does not establish
+placement, CUDA parity, or training progress.
+
+At 06:19:36 UTC the launcher confirmed `rp-pro6000-s8-963915a63b69`.
+All seven landed on that Blackwell and entered setup on attempt 1 of 4.
+Etude lists the rental deadline as 10:28 UTC. The requested 3.9-hour
+per-arm limit corresponds to 17.55 seconds per update for u800 before setup
+overhead. Use observed warm update times and the actual time remaining before
+recommending a longer window. No cap was raised.
