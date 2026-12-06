@@ -231,13 +231,23 @@ fn construct_a_cosmic_cube_requires_the_plan_to_be_sacrificed() {
     s.advance_to_active_step(1, StepKind::Main);
     let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
     let mountain = s.force_permanent_on_battlefield(1, "Mountain");
-    s.force_permanent_on_battlefield(1, "Mountain");
-    s.game_mut().mana_payment[1] = ManaPayment::Manual;
+    s.game_mut().skip_trivial = false;
+    // The chooser's payment setting applies, but the controlled seat pays.
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
     s.set_player_mana_pool(1, "2");
     s.set_player_mana_pool(0, "RRR");
+    s.allow_priority_floats();
     cast_card(&mut s, ogre);
     let frame = s.game().semantic_decision_frame().unwrap();
     assert_eq!(frame.actor, 0);
+    let progress = s
+        .game()
+        .decision_context(PlayerId(0))
+        .unwrap()
+        .mana_progress
+        .unwrap();
+    assert_eq!(progress.remaining, "{R}");
+    assert_eq!(progress.floating, "{C}{C}");
     let victim = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
     assert!(victim.action_space.actions.is_empty());
     let tap = Action::TapForMana {
@@ -249,7 +259,12 @@ fn construct_a_cosmic_cube_requires_the_plan_to_be_sacrificed() {
         .actions
         .iter()
         .position(|a| a == &tap)
-        .unwrap();
+        .unwrap_or_else(|| {
+            panic!(
+                "expected a tap by the controlled payer: {:?}",
+                s.action_space().actions
+            )
+        });
     let command = managym::decision::Command {
         command_id: "controlled-payment".into(),
         expected_revision: frame.revision,
