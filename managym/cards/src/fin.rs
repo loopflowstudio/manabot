@@ -2,8 +2,8 @@
 use managym_state::ability::AbilityTarget;
 use managym_state::ability::{
     Aggregate, ArithmeticOp, CastFrom, CastManaValue, CastWindow, CompareOp, DamageKind,
-    DamageRecipientFilter, EntryCounters, HistoryTurn, LinkedExile, Modes, ObjectProperty, PlayerQuantity,
-    TargetsTogether, TriggerProgram, TurnCount,
+    DamageRecipientFilter, EntryCounters, HistoryTurn, LinkedExile, Modes, ObjectProperty,
+    PlayerQuantity, TargetsTogether, TriggerProgram, TurnCount,
 };
 use managym_state::card::{AdditionalCost, AdditionalTriggerEvent, AdditionalTriggers};
 use managym_state::cost_modification::{ActivatedKind, CostModification, CostSubject, CostTarget};
@@ -8678,8 +8678,16 @@ fn vaan_street_thief() -> CardDefinition {
 }
 
 /// "You may cast target [predicate] card from a graveyard" during resolution.
-fn cast_graveyard_target(predicate: CardPredicate, window: CastWindow) -> Vec<Effect> {
-    let target = TargetSpec::graveyard_card(predicate);
+fn cast_graveyard_target(
+    predicate: CardPredicate,
+    window: CastWindow,
+    own_graveyard_only: bool,
+) -> Vec<Effect> {
+    let target = if own_graveyard_only {
+        TargetSpec::graveyard_card_you_own(predicate)
+    } else {
+        TargetSpec::graveyard_card(predicate)
+    };
     vec![Effect::TargetClause {
         requirement: TargetRequirement::one(target.clone()),
         effects: vec![Effect::MayCast(CastWindow {
@@ -8707,6 +8715,7 @@ fn quistis_trepe() -> CardDefinition {
                     spending: Some(managym_state::mana::ManaSpending::AnyType),
                     ..CastWindow::new(CastFrom::Graveyard)
                 },
+                false,
             ))],
             text_box: "Blue Magic \u{2014} When Quistis Trepe enters, you may cast target instant or sorcery card from a graveyard, and mana of any type can be spent to cast that spell. If that spell would be put into a graveyard, exile it instead.".into(),
             ..Default::default()
@@ -8749,6 +8758,7 @@ fn seifer_almasy() -> CardDefinition {
                         ..CardPredicate::instant_or_sorcery()
                     },
                     CastWindow::new(CastFrom::Graveyard).free(),
+                    true,
                 )),
             ],
             text_box: "Whenever a creature you control attacks alone, it gains double strike until end of turn.\nFire Cross \u{2014} Whenever Seifer Almasy deals combat damage to a player, you may cast target instant or sorcery card with mana value 3 or less from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead.".into(),
@@ -9671,10 +9681,8 @@ fn white_auracite() -> CardDefinition {
                 ObjectSelector::Target(target),
                 LinkedExile::UntilSourceLeaves,
             )])],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: tap_source(),
-                effects: vec![Effect::add_mana(Mana::parse("W"))],
-                ..Default::default()
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::parse("W"),
             }],
             text_box: "When this artifact enters, exile target nonland permanent an opponent controls until this artifact leaves the battlefield.\n{T}: Add {W}.".into(),
             ..Default::default()
@@ -9694,7 +9702,10 @@ fn haste_magic() -> CardDefinition {
             Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
         ),
     ];
-    effects.extend(Effect::exile_top_to_play(1, PlayDuration::UntilYourNextEndStep));
+    effects.extend(Effect::exile_top_to_play(
+        1,
+        PlayDuration::UntilYourNextEndStep,
+    ));
     typed_card(
         "fin.haste_magic",
         "3af9d100-70ee-4c6c-a762-11a0c4f3ef6f",
@@ -9805,8 +9816,8 @@ fn squall_seed_mercenary() -> CardDefinition {
 fn yuna_hope_of_spira() -> CardDefinition {
     let enchantment = CardPredicate {
         card_type: Some(CardType::Creature),
-        card_types_any: Vec::new(),
-        ..CardPredicate::card_type(CardType::Enchantment)
+        card_types_any: vec![CardType::Enchantment],
+        ..CardPredicate::default()
     };
     let grants = || {
         vec![

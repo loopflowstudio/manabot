@@ -15182,8 +15182,8 @@ fn a_copied_adventure_exiles_and_vanishes_before_the_land_can_be_played() {
         game::response_priority_setup,
         play::{cast, cast_profile, resolve_top},
     };
-    use managym::{flow::event::GameEvent, state::game_object::ObjectKind};
     use managym::state::card::SpellProfile;
+    use managym::{flow::event::GameEvent, state::game_object::ObjectKind};
     let mut s = response_priority_setup(&["Jidoor, Aristocratic Capital", "Fork"]);
     s.game_mut().skip_trivial = false;
     let card = force_new_card_in_hand(&mut s, 0, "Jidoor, Aristocratic Capital");
@@ -16031,7 +16031,10 @@ fn fate_of_the_sun_cryst_costs_two_less_only_against_a_tapped_creature() {
     );
     s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(castable(&mut s, fate), "tapped creature: {{2}}{{W}} suffices");
+    assert!(
+        castable(&mut s, fate),
+        "tapped creature: {{2}}{{W}} suffices"
+    );
 }
 
 #[test]
@@ -16045,10 +16048,16 @@ fn valkyrie_costs_one_less_per_artifact_you_control() {
     let valkyrie = force_new_card_in_hand(&mut s, 0, "Valkyrie Aerial Unit");
     s.set_player_mana_pool(0, "3UU");
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!castable(&mut s, valkyrie), "no artifacts: full {{5}}{{U}}{{U}}");
+    assert!(
+        !castable(&mut s, valkyrie),
+        "no artifacts: full {{5}}{{U}}{{U}}"
+    );
     s.force_permanent_on_battlefield(0, "Elixir");
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!castable(&mut s, valkyrie), "one artifact still leaves {{4}}{{U}}{{U}}");
+    assert!(
+        !castable(&mut s, valkyrie),
+        "one artifact still leaves {{4}}{{U}}{{U}}"
+    );
     s.set_player_mana_pool(0, "4UU");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(castable(&mut s, valkyrie), "one artifact: {{4}}{{U}}{{U}}");
@@ -16116,7 +16125,11 @@ fn search_vehicle(from_graveyard: bool) -> (Scenario, ObjectId) {
     }
     spend_colorless(&mut s);
     resolve_top(&mut s);
-    if s.action_space().actions.iter().any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. })) {
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }))
+    {
         select_card(&mut s, vehicle);
     }
     settle(&mut s);
@@ -16161,7 +16174,10 @@ fn louisoixs_sacrifice_counters_noncreature_spells_but_not_creature_spells() {
     s.pass_priority();
     s.set_player_mana_pool(1, "2U");
     let _ = ogre;
-    assert!(!castable(&mut s, sacrifice), "a lone creature spell is no legal target");
+    assert!(
+        !castable(&mut s, sacrifice),
+        "a lone creature spell is no legal target"
+    );
     // A noncreature spell is.
     let mut s = five_color_setup(&["Louisoix's Sacrifice", "Lightning Bolt"]);
     let sacrifice = force_new_card_in_hand(&mut s, 1, "Louisoix's Sacrifice");
@@ -16206,7 +16222,10 @@ fn squall_returns_a_cheap_permanent_card_after_combat_damage() {
     attack_with(&mut s, squall);
     resolve_top(&mut s);
     crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(!s.choose_target(Target::GraveyardCard(giant)), "mana value 6");
+    assert!(
+        !s.choose_target(Target::GraveyardCard(giant)),
+        "mana value 6"
+    );
     assert!(s.choose_target(Target::GraveyardCard(ogre)));
     resolve_everything(&mut s);
     assert!(zone_of(&s, now(&s, ogre)) == Some(ZoneType::Battlefield));
@@ -16243,6 +16262,45 @@ fn yuna_grants_trample_lifelink_and_ward_only_on_your_turn() {
 }
 
 #[test]
+fn yuna_grants_keywords_only_to_herself_and_enchantment_creatures() {
+    let mut s = five_color_setup(&["Yuna, Hope of Spira", "Gray Ogre", "Summon: Fenrir"]);
+    ready(&mut s, 0, "Yuna, Hope of Spira");
+    let ogre = ready(&mut s, 0, "Gray Ogre");
+    let ram = ready(&mut s, 0, "Summon: Fenrir");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(
+        !keywords(&s, ogre).has(Keyword::Trample) && !keywords(&s, ogre).has(Keyword::Lifelink),
+        "a plain creature gets nothing"
+    );
+    assert!(keywords(&s, ram).has(Keyword::Trample));
+    assert!(keywords(&s, ram).has(Keyword::Lifelink));
+}
+
+#[test]
+fn seifer_almasy_cannot_target_an_opponents_graveyard() {
+    let mut s = five_color_setup(&["Seifer Almasy", "Lightning Bolt"]);
+    let bolt = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    let seifer = ready(&mut s, 0, "Seifer Almasy");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, seifer);
+    resolve_everything(&mut s);
+    assert_eq!(
+        zone_of(&s, now(&s, bolt)),
+        Some(ZoneType::Graveyard),
+        "Fire Cross only reaches your own graveyard"
+    );
+}
+
+#[test]
+fn white_auracite_taps_for_mana_off_the_stack() {
+    let mut s = five_color_setup(&["White Auracite"]);
+    let aura = s.force_permanent_on_battlefield(0, "White Auracite");
+    let characteristics = s.game().characteristics(aura);
+    assert_eq!(characteristics.mana_abilities.len(), 1, "CR 605.1a");
+    assert!(characteristics.activated_abilities.is_empty());
+}
+
+#[test]
 fn yuna_returns_an_enchantment_with_a_finality_counter_that_exiles_it_on_death() {
     let mut s = five_color_setup(&["Yuna, Hope of Spira", "Pacifism"]);
     s.force_permanent_on_battlefield(0, "Yuna, Hope of Spira");
@@ -16255,7 +16313,11 @@ fn yuna_returns_an_enchantment_with_a_finality_counter_that_exiles_it_on_death()
     let now_aura = now(&s, aura);
     match zone_of(&s, now_aura) {
         Some(ZoneType::Battlefield) => {
-            let perm = s.game().state.permanent_of(now_aura).expect("on battlefield");
+            let perm = s
+                .game()
+                .state
+                .permanent_of(now_aura)
+                .expect("on battlefield");
             assert_eq!(counters_of(&s, perm, CounterKind::Finality), 1);
         }
         other => panic!("expected battlefield, got {other:?}"),
