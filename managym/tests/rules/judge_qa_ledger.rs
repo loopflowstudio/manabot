@@ -2,7 +2,9 @@ use std::collections::HashSet;
 
 use serde::Deserialize;
 
-use super::ledger_guard::{registered_modules, rule_number, valid_summary, Status};
+use super::ledger_guard::{
+    registered_modules, rule_number, valid_publication_date, valid_summary, Status,
+};
 
 const LEDGER: &str = include_str!("../fixtures/judge_qa.jsonl");
 const PREFIX: &str = "https://www.cranial-insertion.com/article/";
@@ -31,36 +33,6 @@ fn question_url(url: &str) -> bool {
         .is_some_and(|(id, anchor)| positive_decimal(id) && positive_decimal(anchor))
 }
 
-fn publication_date(value: &str) -> bool {
-    let [year, month, day]: [&str; 3] = match value.split('-').collect::<Vec<_>>().try_into() {
-        Ok(parts) => parts,
-        Err(_) => return false,
-    };
-    if year.len() != 4
-        || month.len() != 2
-        || day.len() != 2
-        || ![year, month, day]
-            .iter()
-            .all(|part| part.bytes().all(|c| c.is_ascii_digit()))
-    {
-        return false;
-    }
-    let year: u16 = year.parse().unwrap();
-    let month: u8 = month.parse().unwrap();
-    let day: u8 = day.parse().unwrap();
-    let days = match month {
-        2 => {
-            28 + u8::from(
-                year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400)),
-            )
-        }
-        4 | 6 | 9 | 11 => 30,
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        _ => return false,
-    };
-    year >= 2021 && (1..=days).contains(&day)
-}
-
 #[test]
 fn judge_qa_ledger_is_valid() {
     assert!(!LEDGER.is_empty(), "expected at least one judge Q&A row");
@@ -81,7 +53,7 @@ fn judge_qa_ledger_is_valid() {
             "{label}: duplicate question URL"
         );
         assert!(
-            publication_date(&row.date),
+            valid_publication_date(&row.date, 2021),
             "{label}: invalid publication date"
         );
         assert!(

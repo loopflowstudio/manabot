@@ -542,7 +542,7 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
 - **`tested`** — names `test` as `rules::<mod>::<fn>` (`tests/rules/<mod>.rs`)
   or `cards::<set>::<fn>` (`cards/tests/cards/<set>.rs`). The guard checks that
   the module and `#[test]` are unconditional. For a known bug, the test carries
-  `#[ignore = "MTG-<n>: …"]` with the open bug's Task ID and a reason.
+  `#[ignore = "<task ID>: …"]` (six-hex ID or `MTG-<n>`) with a reason.
   Several rows may name one test. Removing the ignore restores default coverage.
 - **`needs`** — carries a nonempty `needs` list of lowercase kebab-case slugs
   naming the missing mechanics, subsystems, or card definitions. For example,
@@ -589,7 +589,7 @@ When adding or updating CR example tests:
   shared primitive; keep the row `needs` if any ability on the card requires a
   whole unimplemented keyword mechanic rather than authoring a partial card.
 - Never weaken an example to make it pass. Fix a small general engine bug in
-  the same change; otherwise leave the faithful test `#[ignore = "MTG-<n>: …"]`
+  the same change; otherwise leave the faithful test `#[ignore = "<task ID>: …"]`
   with a filed bug Task and mark the row `tested`.
 - When updating to a newer Comprehensive Rules edition, update `RULES_EDITION`
   and `EXAMPLE_COUNT` in `tests/rules/cr_examples_ledger.rs` and classify every
@@ -634,7 +634,7 @@ card's rows by `source_file`) and describe the behavior in a one-line
   with an unauthored mechanic. Fix localized bugs in `src/flow/` or a single
   card definition in `cards/src/<set>.rs`. For a larger divergence, file one
   Task per root cause, keep the failing assertion, and mark the witness
-  `#[ignore = "MTG-<n>: <reason>"]`.
+  `#[ignore = "<task ID>: <reason>"]`.
 - **`needs`** — lists one or more missing mechanics, subsystems or substantive
   unauthored card definitions as lowercase kebab-case slugs (use the mechanic's
   slug when a mechanic is missing, or the card's name when only the definition
@@ -679,7 +679,7 @@ jq -r 'select(.needs|index("multi-blocking")?)|.rule' \
   managym/tests/fixtures/{cr_examples,external_scenarios}.jsonl
 
 # Locate filed bugs across both rules and card tests, then run ignored tests.
-git grep -n 'ignore = "MTG-' -- managym/tests/rules managym/cards/tests/cards
+git grep -n 'ignore = "' -- managym/tests/rules managym/cards/tests/cards
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests --run-ignored only --test-threads 2
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
@@ -697,6 +697,72 @@ whole-file ledger rows: 59 needs, 51 out-of-scope, 281 tested
 missing ledger rows: 0
 stale ledger rows: 0
 ```
+
+### Oracle rulings ledger
+
+The ledger records Wizards rulings attached to deck-entry cards in
+`managym_cards::catalog()`. VOW and FRA are closed, including reprints.
+Meld rulings appear on the component cards. General release-note rulings have
+their own ledger below. [Oracle rulings](tests/fixtures/oracle_rulings.jsonl) ·
+[Audited cards with zero rulings](tests/fixtures/oracle_rulings_none.txt) ·
+[Scryfall bulk data](https://scryfall.com/docs/api/bulk-data)
+
+When adding cards, rebuild the extension and refresh the printing tables.
+The census joins each card's Oracle ID to Wizards' ruling text and prints
+JSONL stubs for missing rulings on stdout. The report and missing zero-ruling
+keys go to stderr. [Card-batch handoff checks](../docs/development.md#card-batch-handoff-checks)
+
+```bash
+uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>
+uv run --no-project python scripts/rulings_census.py --set <set> --dump-missing
+```
+
+Review each stub against the ruling and the Comprehensive Rules. Replace the
+authoring-only `comment` with a one-line `summary` and verify any prefilled
+classification. Use one of the following dispositions.
+
+| Status | Required evidence |
+| --- | --- |
+| `tested` | A registered Rust `#[test]` named by `test` as `cards::<set>::<fn>` or `rules::<module>::<fn>`. Fix a divergence or file it and mark the reproducer `#[ignore = "<bug task ID>: <reason>"]`. IDs may be six lowercase hex digits or `MTG-<n>`. |
+| `needs` | One or more missing card or mechanic slugs in `needs`. Reuse the lowercase kebab-case slugs from the other rules ledgers. |
+| `out-of-scope` | A specific `reason`, such as multiplayer, table procedure, or an informational note. |
+
+Each row has a unique `(card, ruling_hash)` and sorts by
+`(card, published_at, ruling_hash)`. The hash is the first 12 lowercase hex
+digits of SHA-256 over the text after straightening curly quotation marks,
+collapsing whitespace to single spaces, and trimming. Keep the earliest
+publication date in `YYYY-MM-DD` form. Identical text across cards shares
+its summary and disposition, including the reason or missing slugs.
+Tested rows may name different witnesses. For a card with zero rulings,
+add its definition key to `oracle_rulings_none.txt` in sorted order.
+
+To read all rulings for a card, select its definition key.
+
+```bash
+jq 'select(.card == "vow.arm_the_cathars")' managym/tests/fixtures/oracle_rulings.jsonl
+```
+
+Run both checks from the repository root.
+
+```bash
+(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci \
+  --ignore-default-filter --test rules_tests -E 'test(oracle_rulings)' --test-threads 2)
+uv run --no-project python scripts/rulings_census.py --set vow --set fra
+```
+
+The offline guard checks row schema, identities, ordering, shared classifications,
+test references, and the Oracle ID map against the catalog. For each set in
+`CLOSED_SETS` it checks the pinned ruling count and that every card appears
+in exactly one of the two ruling fixtures. [Ledger guard](tests/rules/oracle_rulings_ledger.rs) ·
+[Oracle ID map](cards/src/oracle_ids.tsv)
+
+The census fetches a fresh Scryfall rulings snapshot, or reads a local JSONL
+or gzip file with `--rulings <path>`. Repeat `--set` to check a union of sets
+or omit it for the whole catalog. Close a set when missing rulings, missing
+zero-ruling cards, and stale rows all reach zero. A changed date or a
+`needs` card now in the catalog counts as stale. Pin the verified ruling count
+in `CLOSED_SETS` and report the snapshot, status counts, ignored witnesses,
+and fixed or filed divergences in the PR.
 
 ### Release-note mechanic rulings ledger
 
@@ -732,11 +798,10 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests -E 'test(mechanic_rulings)' --no-capture
 ```
 
-Inspect one section or find every ruling waiting on a mechanic.
+Inspect one section.
 
 ```bash
 jq 'select(.set=="vow" and .mechanic=="cleave")' managym/tests/fixtures/mechanic_rulings.jsonl
-jq 'select(.needs | index("job-select")?)' managym/tests/fixtures/{cr_examples,external_scenarios,mechanic_rulings}.jsonl
 ```
 
 ### Judge rules Q&A ledger

@@ -174,12 +174,6 @@ impl Game {
     }
 
     fn perform_state_based_batch(&mut self, legend_losers: &[ObjectId]) -> SbaProgress {
-        let mut performed = false;
-        // CR 704.5q — +1/+1 and -1/-1 counters on one permanent annihilate
-        // in pairs. Power and toughness are unchanged, so the simultaneous
-        // checks below read the same characteristics either way.
-        performed |= self.annihilate_opposing_counters();
-
         // Candidate discovery uses exact object identities. The mutable
         // storage slot is resolved only while inspecting the current object;
         // no later commit can accidentally follow a re-entered card.
@@ -279,17 +273,17 @@ impl Game {
                 SbaProgress::Changed
             };
         }
-        if self.finish_state_based_batch() {
-            performed = true;
-        }
-        if performed {
+        let canceled_counters = self.annihilate_opposing_counters();
+        if self.finish_state_based_batch() || canceled_counters {
             SbaProgress::Changed
         } else {
             SbaProgress::Stable
         }
     }
 
-    fn annihilate_opposing_counters(&mut self) -> bool {
+    /// CR 704.5q. A batch with departures calls this at commit, after
+    /// capturing the pre-batch battlefield (CR 704.8).
+    pub(super) fn annihilate_opposing_counters(&mut self) -> bool {
         let pairs: Vec<(PermanentId, i32)> = self
             .state
             .permanents

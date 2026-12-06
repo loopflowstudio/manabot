@@ -75,7 +75,7 @@ impl FiredDelayedTrigger {
 }
 
 /// A slot in the source's printed abilities or its ordered list of grants.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum TriggerAbility {
     Printed(usize),
     Granted(usize),
@@ -893,8 +893,8 @@ impl Game {
         self.snapshot_lookback_sources(EventKinds::of(EventKind::CardsLeftGraveyard))
     }
 
-    /// Departures look back to the whole pre-batch battlefield. Entry and
-    /// counter events see the completed battlefield, including every entrant.
+    /// Leaves-the-battlefield triggers look back to the whole pre-batch
+    /// battlefield. Other triggers see the completed battlefield.
     pub(crate) fn process_event_batch(
         &mut self,
         before: &[TriggerSourceSnapshot],
@@ -942,27 +942,34 @@ impl Game {
                                 cards,
                             },
                             graveyard_sources,
+                            None,
                         );
                     }
                 }
             }
             for event in events {
-                let use_before = before.filter(|_| {
-                    matches!(
-                        event,
+                let waiting = self.state.pending_triggers.len();
+                match (&event, before) {
+                    (
                         GameEvent::CardMoved {
                             from: Some(ZoneType::Battlefield),
                             ..
-                        } | GameEvent::PermanentSacrificed { .. }
-                            | GameEvent::DeathBatch { .. }
-                    )
-                });
-                let waiting = self.state.pending_triggers.len();
-                if let Some(sources) = use_before {
-                    self.check_triggers_for_event(&event, sources);
-                } else {
-                    let sources = self.trigger_ability_sources(&event);
-                    self.check_triggers_for_event(&event, &sources);
+                        },
+                        Some(before),
+                    ) => {
+                        let after = self.indexed_sources(EventKinds::of(event.kind()));
+                        self.check_triggers_for_event(&event, &after, Some(before));
+                    }
+                    (
+                        GameEvent::PermanentSacrificed { .. } | GameEvent::DeathBatch { .. },
+                        Some(before),
+                    ) => {
+                        self.check_triggers_for_event(&event, before, None);
+                    }
+                    _ => {
+                        let sources = self.trigger_ability_sources(&event);
+                        self.check_triggers_for_event(&event, &sources, None);
+                    }
                 }
                 self.presentation_triggers(&event, waiting);
             }
@@ -1004,7 +1011,7 @@ impl Game {
                     amount,
                     combat,
                 };
-                self.check_triggers_for_event(&event, std::slice::from_ref(&source));
+                self.check_triggers_for_event(&event, std::slice::from_ref(&source), None);
             }
         }
     }
@@ -1059,15 +1066,16 @@ impl Game {
                 amount,
                 combat,
             };
-            self.check_triggers_for_event(&event, &sources);
+            self.check_triggers_for_event(&event, &sources, None);
         }
     }
 
-    /// Resolve printed and granted trigger matches before committing the event.
+    /// Match printed and granted triggers against the selected source snapshot.
     fn firing_triggers<'a>(
         &self,
         event: &GameEvent,
         sources: &'a [TriggerSourceSnapshot],
+        accepts: impl Fn(&TriggerCondition) -> bool,
         training_attackers: &mut Option<BTreeSet<PermanentId>>,
     ) -> Vec<FiredTrigger<'a>> {
         let mut fired = Vec::new();
@@ -1120,7 +1128,7 @@ impl Game {
                     },
                     training_attackers,
                     &mut |leaf, member| {
-                        if once && emitted {
+                        if !accepts(leaf) || once && emitted {
                             return;
                         }
                         let context = self.trigger_context(
@@ -1165,7 +1173,12 @@ impl Game {
         fired
     }
 
-    fn check_triggers_for_event(&mut self, event: &GameEvent, sources: &[TriggerSourceSnapshot]) {
+    fn check_triggers_for_event(
+        &mut self,
+        event: &GameEvent,
+        sources: &[TriggerSourceSnapshot],
+        before_move: Option<&[TriggerSourceSnapshot]>,
+    ) {
         if let GameEvent::CardMoved {
             object_id,
             to: ZoneType::Battlefield,
@@ -1191,7 +1204,25 @@ impl Game {
         self.graveyard_triggers(event, &mut training_attackers);
         self.cast_triggers(event);
         self.delayed_triggers_for_event(event, &mut training_attackers);
-        let fired = self.firing_triggers(event, sources, &mut training_attackers);
+        let fired = if let Some(before_move) = before_move {
+            let mut fired = self.firing_triggers(
+                event,
+                before_move,
+                TriggerCondition::is_battlefield_departure,
+                &mut training_attackers,
+            );
+            fired.extend(self.firing_triggers(
+                event,
+                sources,
+                |leaf| !leaf.is_battlefield_departure(),
+                &mut training_attackers,
+            ));
+            // Keep occurrence IDs in source and ability order across both views.
+            fired.sort_by_key(|trigger| (trigger.source.object, trigger.ability));
+            fired
+        } else {
+            self.firing_triggers(event, sources, |_| true, &mut training_attackers)
+        };
 
         #[cfg(feature = "benchmark")]
         crate::benchmark_layers::record(|m| m.triggers_found += fired.len() as u64);
@@ -1214,7 +1245,16 @@ impl Game {
                 _ => None,
             };
             if once {
-                self.spend_once_each_turn(ability.key(source));
+                let key = ability.key(source);
+                if self
+                    .state
+                    .turn
+                    .ability_triggers_this_turn
+                    .contains_key(&key)
+                {
+                    continue;
+                }
+                self.spend_once_each_turn(key);
             }
             let mut trigger = PendingTrigger {
                 triggering_amount: amount,
@@ -1747,12 +1787,8 @@ impl Game {
             } => Some(*player),
             GameEvent::PermanentSacrificed { controller, .. } => Some(*controller),
             GameEvent::CardMoved { controller, .. }
-                if matches!(
-                    leaf,
-                    TriggerCondition::Dies { .. }
-                        | TriggerCondition::LeavesTheBattlefield { .. }
-                        | TriggerCondition::EntersTheBattlefield { .. }
-                ) =>
+                if leaf.is_battlefield_departure()
+                    || matches!(leaf, TriggerCondition::EntersTheBattlefield { .. }) =>
             {
                 Some(*controller)
             }
@@ -2358,6 +2394,7 @@ impl Game {
                             toward: None,
                         },
                         &listeners,
+                        |_| true,
                         &mut None,
                     )
                     .is_empty()

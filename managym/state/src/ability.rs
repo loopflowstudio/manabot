@@ -5989,6 +5989,12 @@ impl TriggerCondition {
         condition
     }
 
+    /// Leaves-the-battlefield triggers look back to the pre-move battlefield
+    /// (CR 603.6c, 603.10a). Called on a leaf after matching wrappers.
+    pub fn is_battlefield_departure(&self) -> bool {
+        matches!(self, Self::Dies { .. } | Self::LeavesTheBattlefield { .. })
+    }
+
     /// Whether this condition is checked against the game state (CR 603.8).
     pub fn is_state(&self) -> bool {
         matches!(self, Self::NoCounters { .. } | Self::State(_))

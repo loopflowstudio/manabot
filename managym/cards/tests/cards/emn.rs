@@ -448,10 +448,19 @@ fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
 fn splendid_reclamation_returns_all_your_lands_tapped() {
     use crate::support::game::plant_in_graveyard;
     use crate::support::inspect::{permanent_of, tapped, zone_of};
-    let mut s = crate::support::game::five_color_setup(&["Splendid Reclamation", "Gray Ogre"]);
-    let forests = [
+    let mut s = crate::support::game::five_color_setup(&[
+        "Splendid Reclamation",
+        "Gray Ogre",
+        "Deathcap Glade",
+    ]);
+    for basic in ["Swamp", "Forest"] {
+        s.force_permanent_on_battlefield(0, basic);
+    }
+    let lands = [
         plant_in_graveyard(&mut s, 0, "Forest"),
         plant_in_graveyard(&mut s, 0, "Forest"),
+        // The two preexisting lands normally let Deathcap Glade enter untapped.
+        plant_in_graveyard(&mut s, 0, "Deathcap Glade"),
     ];
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     let theirs = plant_in_graveyard(&mut s, 1, "Island");
@@ -459,8 +468,8 @@ fn splendid_reclamation_returns_all_your_lands_tapped() {
     crate::support::play::spend_colorless(&mut s);
     crate::support::play::resolve_top(&mut s);
     crate::support::play::settle(&mut s);
-    for forest in forests {
-        let land = permanent_of(&s, forest).expect("returned");
+    for card in lands {
+        let land = permanent_of(&s, card).expect("returned");
         assert!(tapped(&s, land));
     }
     assert_eq!(

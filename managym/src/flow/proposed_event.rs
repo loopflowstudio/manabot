@@ -1004,6 +1004,7 @@ pub(crate) enum EventBinding {
     Damage {
         result: Option<usize>,
     },
+    /// State-based departures, simultaneous with opposing counter removal.
     Deaths,
     Combat,
     Shuffle {
@@ -1652,6 +1653,11 @@ impl Game {
             if sacrifices {
                 self.process_event_batch(&sources, &[]);
             }
+        }
+        // CR 704.8: deaths and opposing-counter removal are simultaneous.
+        // Departure LKI and look-back sources still see both kinds of counters.
+        if matches!(batch.binding, EventBinding::Deaths) {
+            self.annihilate_opposing_counters();
         }
         for (pending, departing_lki) in batch.events.iter().zip(departing) {
             let event = &pending.event;
