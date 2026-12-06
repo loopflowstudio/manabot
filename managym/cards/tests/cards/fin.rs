@@ -8375,38 +8375,43 @@ fn gladiolus_and_sabotender_see_land_entry_not_type_changes() {
 // Release notes: fin/town #1 (CR 305.6)
 #[test]
 fn town_subtype_has_no_intrinsic_mana_ability() {
-    use crate::support::play::{play_land, tap_for_mana};
-
-    let mut s = five_color_unfunded_setup(&["Adventurer's Inn"]);
-    let inn = play_land(&mut s, "Adventurer's Inn");
-    settle(&mut s);
-    s.allow_priority_floats();
-    let mut without_mana_text = s.clone();
-    tap_for_mana(&mut s, inn);
-    assert_eq!(
-        s.game().state.players[0].mana_pool.mana,
-        Mana::parse("C").mana
-    );
-
-    let object = card_of(&without_mana_text, inn);
-    without_mana_text.game_mut().state[object]
-        .mana_abilities
-        .clear();
-    without_mana_text
-        .game_mut()
-        .scenario_refresh_priority()
-        .unwrap();
-    let view = without_mana_text.game().characteristics(inn);
-    assert!(view.types.is_land());
-    assert!(view.subtypes.iter().any(|t| t == "Town"));
-    assert!(!without_mana_text
-        .action_space()
-        .actions
+    let towns = managym_cards::catalog()
         .iter()
-        .any(|action| matches!(action,
-            Action::ActivateAbility { permanent, .. } | Action::TapForMana { permanent, .. }
-            if *permanent == inn
-        )));
+        .filter(|card| card.key.starts_with("fin.") && card.printed.has_subtype("Town"));
+    assert_eq!(towns.clone().count(), 16);
+    for definition in towns {
+        let name = &definition.printed.name;
+        let mut s = five_color_setup(&[name, "PuPu UFO"]);
+        let town = s.force_permanent_on_battlefield(0, name);
+        s.force_permanent_on_battlefield(0, "Forest");
+        let ufo = s.force_permanent_on_battlefield(0, "PuPu UFO");
+
+        // Remove the printed mana abilities before layers add intrinsic ones.
+        let object = now(&s, card_of(&s, town));
+        s.game_mut().state[object].mana_abilities.clear();
+        s.allow_priority_floats();
+        let view = s.game().characteristics(town);
+        assert!(view.types.is_land() && view.has_subtype("Town"), "{name}");
+        assert!(
+            view.mana_abilities.is_empty(),
+            "{name} has no intrinsic mana"
+        );
+        assert!(
+            !s.action_space().actions.iter().any(|action| matches!(
+                action, Action::TapForMana { permanent, .. } if *permanent == town
+            )),
+            "{name} offers no mana tap"
+        );
+
+        activate(&mut s, ufo, 1);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.game().characteristics(ufo).pt(),
+            (1, 4),
+            "counts {name}, not Forest"
+        );
+    }
 }
 
 // Release notes: fin/transforming-dfc #1–4 (CR 712.8, 202.3b, 204.2)

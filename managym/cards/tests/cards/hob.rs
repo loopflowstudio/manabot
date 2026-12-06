@@ -3932,7 +3932,6 @@ fn enter_with_triggers(s: &mut crate::support::game::Scenario, name: &str) {
 /// discard. Under Bard the draw is two cards and the token is doubled; a
 /// nonland card a replacement exiles instead of discarding to the graveyard
 /// was still discarded (CR 701.9a), so it still makes the token.
-// Release notes: hob/recruit #1 (CR 701.70a, 117.2e)
 #[test]
 fn recruit_under_bard_counts_the_discarded_card_wherever_it_went() {
     use crate::support::{
@@ -3988,6 +3987,66 @@ fn recruit_under_bard_counts_the_discarded_card_wherever_it_went() {
         };
         assert_eq!(zone_of(&s, discarded), Some(expected));
     }
+}
+
+// Release notes: hob/recruit #1 (CR 117.2e, 701.70a)
+#[test]
+fn recruit_allows_responses_before_the_draw_and_after_the_soldier() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_top, response_priority_setup},
+        inspect::{can_cast, hand},
+        play::{cast_card, resolve_top},
+    };
+    use managym::agent::action::Action;
+
+    let mut s = response_priority_setup(&["Patient Instructor", "Gray Ogre", "Giant Growth"]);
+    s.game_mut().skip_trivial = false;
+    let response = force_new_card_in_hand(&mut s, 1, "Giant Growth");
+    let later = force_new_card_in_hand(&mut s, 1, "Giant Growth");
+    force_new_card_in_hand(&mut s, 0, "Plains");
+    pin_top(&mut s, &["Gray Ogre"]);
+    enter_with_triggers(&mut s, "Patient Instructor");
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let instructor = permanent_named(&s, "Patient Instructor");
+
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(hand(&s, 0).len(), 1, "recruit has not drawn yet");
+    assert!(can_cast(&s, response));
+    cast_card(&mut s, response);
+    assert!(s.choose_target(Target::Permanent(instructor)));
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(instructor).pt(), (5, 5));
+    assert_eq!(hand(&s, 0).len(), 1, "the response resolved first");
+
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(hand(&s, 0).len(), 2);
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .all(|a| matches!(a, Action::SelectCard { .. })));
+    assert!(s
+        .battlefield_permanents_named(0, "Human Soldier Token")
+        .is_empty());
+    discard_named(&mut s, "Gray Ogre");
+
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(hand(&s, 0).len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Human Soldier Token")
+            .len(),
+        1
+    );
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert!(
+        can_cast(&s, later),
+        "another instant can be cast after recruit"
+    );
 }
 
 /// Dwarven Shortsword attaches to the Dwarf it created. Under Bard two
@@ -6135,6 +6194,53 @@ fn uncover_draws_mana_spent_and_the_second_draw_pays_off() {
 }
 
 #[test]
+fn bard_the_bowman_can_target_the_soldier_created_by_his_second_draw() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{counters, keywords},
+    };
+
+    const BARD: &str = "Bard the Bowman";
+    for arrives_after in 0..=2 {
+        let mut s = five_color_setup(&[BARD, "Patient Instructor", "Gray Ogre"]);
+        if arrives_after == 0 {
+            s.force_permanent_on_battlefield(0, BARD);
+        }
+        pin_top(&mut s, &["Forest"]);
+        s.game_mut().draw_cards(PlayerId(0), 1);
+        assert!(s.game().state.pending_triggers.is_empty(), "first draw");
+        if arrives_after == 1 {
+            s.force_permanent_on_battlefield(0, BARD);
+        }
+
+        pin_top(&mut s, &["Gray Ogre"]);
+        enter_with_triggers(&mut s, "Patient Instructor");
+        discard_named(&mut s, "Gray Ogre");
+        assert_eq!(s.game().state.turn.history[0].cards_drawn, 2);
+        let soldier = permanent_named(&s, "Human Soldier Token");
+        if arrives_after < 2 {
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::Permanent(soldier)));
+            settle(&mut s);
+            assert_eq!(counters(&s, soldier), 1);
+            assert!(keywords(&s, soldier).has(Keyword::Lifelink));
+        } else {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            assert!(s.game().state.pending_triggers.is_empty());
+            assert!(s.game().state.stack_objects.is_empty());
+            s.force_permanent_on_battlefield(0, BARD);
+        }
+
+        s.game_mut().draw_cards(PlayerId(0), 2);
+        assert_eq!(s.game().state.turn.history[0].cards_drawn, 4);
+        assert!(
+            s.game().state.pending_triggers.is_empty(),
+            "no third or fourth draw trigger"
+        );
+    }
+}
+
+#[test]
 fn uncover_discards_on_acceptance_even_when_no_mana_was_spent() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},
@@ -7399,7 +7505,7 @@ fn thorin_actual_attachment_reflexive_trigger_and_vow_to_erebor_optional_attach(
 /// follow it to a new creature, and survive the Equipment losing all
 /// abilities. Sting counts the target opponent's creatures, and Dwalin's
 /// entry hones every Equipment its controller has.
-// Release notes: hob/hone #1–2 (CR 122.1j)
+// Release notes: hob/hone #1 (CR 122.1j)
 #[test]
 fn dwalin_hone_counters_survive_ability_loss_and_follow_reattachment() {
     use crate::support::{
@@ -9144,11 +9250,11 @@ fn thorin_counts_distinct_permanents_and_finishes_the_story_before_the_legend_ru
 #[test]
 fn dwalin_hones_a_plain_shortsword_and_its_bonus_leaves_with_it() {
     use crate::support::{
-        game::set_counters,
-        inspect::{card_of, permanent},
+        game::{set_counters, until_end_of_turn},
+        inspect::{card_of, counters_of, permanent},
         play::move_and_settle,
     };
-    use managym::state::zone::ZoneType;
+    use managym::state::{effect::Modification, zone::ZoneType};
     let mut s = five_color_setup(&["Dwarven Shortsword", "Dwalin, Weaponmaster"]);
     enter_and_settle(&mut s, "Dwarven Shortsword");
     let sword = permanent_named(&s, "Dwarven Shortsword");
@@ -9164,12 +9270,25 @@ fn dwalin_hones_a_plain_shortsword_and_its_bonus_leaves_with_it() {
     set_counters(&mut removed, sword, CounterKind::Hone, 0);
     assert_eq!(removed.game().characteristics(dwarf).pt(), base);
 
+    let unequipped = (base.0 - 1, base.1 - 2);
+    let mut detached = s.clone();
+    until_end_of_turn(&mut detached, sword, Modification::BecomeCreature);
+    until_end_of_turn(
+        &mut detached,
+        sword,
+        Modification::SetBasePt {
+            power: Some(1),
+            toughness: Some(1),
+        },
+    );
+    detached.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert_eq!(permanent(&detached, sword).attached_object(), None);
+    assert_eq!(counters_of(&detached, sword, CounterKind::Hone), 1);
+    assert_eq!(detached.game().characteristics(dwarf).pt(), unequipped);
+
     let card = card_of(&s, sword);
     move_and_settle(&mut s, card, ZoneType::Graveyard);
-    assert_eq!(
-        s.game().characteristics(dwarf).pt(),
-        (base.0 - 1, base.1 - 2)
-    );
+    assert_eq!(s.game().characteristics(dwarf).pt(), unequipped);
 }
 
 fn hob_adventurers() -> impl Iterator<Item = &'static managym::state::card::CardDefinition> {
