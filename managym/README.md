@@ -381,11 +381,12 @@ in one event batch. `ForEachTarget` instead runs a separate child program per
 slot, retaining its position across choices. Leaves from the Vine's simultaneous
 counter placement uses the former.
 A clause with `TargetRequirement.division` assigns its total among the chosen
-targets before moving to the next clause or paying costs, and reads each legal
-slot's share through `EffectValue::TargetDivision`. The stack retains the
-shares in target order. Biogenic Upgrade keeps its printed spell-level
-`division` and reads each slot's `EffectValue::TargetShare`. It places the
-announced counters in one batch, then reads the new counts for doubling.
+targets before moving to the next clause or paying costs (auto-assigning when
+only one legal split remains), and reads each legal slot's share through
+`EffectValue::TargetDivision`. The stack retains the shares in target order.
+Biogenic Upgrade uses that same clause division for its three +1/+1 counters:
+it places the announced shares in one batch, then reads the new counts for
+doubling.
 Graveyard targets
 carry an exact `ObjectId`, so continuations cannot follow a physical card into
 the object it later becomes. Mutate permanents at their event authority;

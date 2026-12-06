@@ -1525,7 +1525,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     selected players. `EffectValue::TurnHistory` aggregates a `TurnCount`
     (such as cards drawn, life gained, or creatures that died) over the
     selected players in the current or preceding turn. Resolution-frame reads
-    (`X`, `TargetShare`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
+    (`X`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
     `LifeLostThisWay`, `CardsDrawnThisWay`, `StationAmount`, `ManaSpentToCast`,
     `ColorsSpentToCast`, `SpellsCastBeforeTriggering(predicate)`) remain flat
     variants. Morbid checks whether `TurnCount::CreaturesDied` summed over
@@ -1763,11 +1763,35 @@ let clause = Effect::another_target(target, |spec| {
 
 Use `TargetRequirement.division` to announce a divided amount (CR 601.2d,
 602.2b). Assign at least one to each chosen target before advancing to the
-next clause or paying costs. Copies retain the allocations in slot order.
-At resolution, `EffectValue::TargetDivision` reads each legal recipient's
-allocation. An illegal target loses its share. Biogenic Upgrade uses the
-spell-level `division` and `TargetShare` for its first instruction, then
-reads each creature's current counter count for doubling.
+next clause or paying costs; when only one legal split remains (one target,
+one share per remaining target, or the last target), the engine assigns it
+automatically. Copies and retargeted stack objects retain the allocations in
+slot order. At resolution, `EffectValue::TargetDivision` reads each legal
+recipient's allocation, and an illegal target loses its share.
+
+```rust
+// Biogenic Upgrade: distribute three +1/+1 counters among 1-3 target
+// creatures, then double the +1/+1 counters on each of those creatures.
+let counters = CounterKind::PlusOnePlusOne;
+let targets = ObjectSelector::Targets(TargetSpec::creature());
+let counters_on_target = ObjectSelector::Target(TargetSpec::creature())
+    .property(ObjectProperty::Counters(counters), Aggregate::Sum);
+let targeting = vec![TargetRequirement {
+    max: 3,
+    division: Some(EffectValue::Fixed(3)),
+    ..TargetRequirement::one(TargetSpec::creature())
+}];
+let spell_effects = vec![
+    Effect::put_counters(targets.clone(), counters, EffectValue::TargetDivision),
+    Effect::put_counters(targets, counters, counters_on_target),
+];
+```
+
+Targeting two creatures with Biogenic Upgrade prompts once for the first
+creature's share (`1` or `2`), assigns the remainder to the second creature,
+places those counters in one batch, and then doubles each legal target's
+resulting +1/+1 counters. Targeting one or three creatures skips the prompt
+because only `[3]` or `[1, 1, 1]` is legal.
 [Biogenic Upgrade definition](../managym/cards/src/rna.rs)
 
 | Object selector | Legal announced slots it reads |
