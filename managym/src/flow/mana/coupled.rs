@@ -899,11 +899,42 @@ impl CoupledSearch<'_, '_> {
             }
         }
 
-        // An invariant source only needs a native transition while funding a
-        // native activation. Else the pure finish accounts for its supply.
+        // Invariant steps — and sensitive steps when nothing left can mutate the
+        // board — only need native transitions while funding a native activation.
+        // Else the pure finish already accounted for their supply.
         let mut classes = SourceClassCache::new(&model, obligations, fee_purpose);
         let prefix_taps = self.prefix_taps;
         let all_sources = self.policy == SourcePolicy::All && prefix_taps.is_none();
+        let life_mutates = profile.activation_mutates(
+            ActivationFacts {
+                life: true,
+                ..Default::default()
+            },
+            Help::default(),
+        );
+        let can_mutate = model
+            .sources
+            .iter()
+            .zip(&roles)
+            .any(|(source, (fixed, abilities))| {
+                source.fixed.is_some() && *fixed == PaymentCoupling::Mutator
+                    || all_sources
+                        && abilities
+                            .iter()
+                            .any(|&role| role == PaymentCoupling::Mutator)
+            })
+            || obligations.iter().any(|obligation| match obligation {
+                Obligation::Helped(helped) => {
+                    profile.stateful_delve()
+                        && helped.permissions.help.delve.is_some()
+                        && helped.cost.generic() > 0
+                        || profile.stateful_tap()
+                            && (helped.permissions.help.convoke || helped.permissions.waterbend > 0)
+                        || helped.life > 0 && life_mutates
+                }
+                Obligation::PayLife(amount) => *amount > 0 && life_mutates,
+                _ => false,
+            });
         let production_allowed = funding
             || match obligations.first() {
                 Some(Obligation::Pay { cost, .. }) => cost.mana_value > 0,
@@ -929,7 +960,11 @@ impl CoupledSearch<'_, '_> {
                         .filter_map(|(ability, &role)| all_sources.then_some((role, ability.kind))),
                 );
             let mut steps = steps
-                .filter(|(role, _)| *role != PaymentCoupling::Invariant || funding)
+                .filter(|(role, _)| {
+                    funding
+                        || *role == PaymentCoupling::Mutator
+                        || (*role == PaymentCoupling::Sensitive && can_mutate)
+                })
                 .peekable();
             if steps.peek().is_none() || !classes.first_transition(&game, index) {
                 continue;

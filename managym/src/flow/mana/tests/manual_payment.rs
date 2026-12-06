@@ -703,6 +703,46 @@ fn coupled_payment_bounds_rejection_with_ten_forests() {
 }
 
 #[test]
+fn coupled_payment_skips_sensitive_sources_without_mutators_on_graveyard_shortfall() {
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        352,
+        [
+            ("Forest", 34),
+            ("A Realm Reborn", 1),
+            ("Three Tree Mascot", 2),
+            ("Kessig Wolfrider", 1),
+            ("Gray Ogre", 2),
+        ],
+    );
+    game.keep_opening_hands();
+    for name in [
+        "A Realm Reborn",
+        "Three Tree Mascot",
+        "Three Tree Mascot",
+        "Gray Ogre",
+        "Gray Ogre",
+    ] {
+        game.scenario_force_battlefield(player, name, true).unwrap();
+    }
+    let wolfrider = game
+        .scenario_force_battlefield(player, "Kessig Wolfrider", true)
+        .unwrap();
+    let ability = game.characteristics(wolfrider).activated_abilities[0].clone();
+    game.payment_cache.borrow_mut().coupled = Default::default();
+    assert!(!game.activation_payable(
+        player,
+        crate::flow::game::ActivationSource::Permanent(wolfrider),
+        0,
+        &ability,
+        0,
+    ));
+    let cache = game.payment_cache.borrow();
+    assert_eq!(cache.coupled.searches, 1);
+    assert!(cache.coupled.states <= 4, "{} states", cache.coupled.states);
+}
+
+#[test]
 fn ordinary_mana_boards_stay_on_the_pure_solver() {
     let player = PlayerId(0);
     for (first, second, cost) in [
