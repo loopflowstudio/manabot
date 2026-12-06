@@ -1441,8 +1441,9 @@ beside its reconstruction-control gap.
   `fallback_rate`).
 - **Pairing, timeouts, and intervals.** Forge draws shuffles and AI choices from
   one `MyRandom` stream, so reusing a seed across swapped seats does not
-  automatically guarantee mirrored hands. The runner checks whether both legs of
-  a pair open on mirrored hands (`pairs_verified_mirrored`) and computes Wilson
+  automatically guarantee mirrored deals. Forge checks the post-mulligan hands,
+  library orders, and starting player across both legs without sending hidden
+  identities. The runner reports `pairs_verified_mirrored` and computes Wilson
   95% confidence intervals (adding paired-deal bootstrap intervals only when
   mirrored deals are verified). Terminal draws score `0.5`; games hitting the
   `120s` per-game timeout are recorded as `timeout_draws` and excluded from

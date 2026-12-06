@@ -1,0 +1,249 @@
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import forge.GuiDesktop;
+import forge.ai.LobbyPlayerAi;
+import forge.deck.Deck;
+import forge.game.Game;
+import forge.game.GameRules;
+import forge.game.GameType;
+import forge.game.Match;
+import forge.game.player.Player;
+import forge.game.player.RegisteredPlayer;
+import forge.game.zone.ZoneType;
+import forge.gui.GuiBase;
+import forge.model.FModel;
+import forge.util.MyRandom;
+import forge.view.TimeLimitedCodeBlock;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Random;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
+
+public final class BridgeRunner {
+    private static final int VERSION = 1;
+    private static final int MAX_LINE = 4 * 1024 * 1024;
+    private static final int DECISION_TIMEOUT_MS = 30_000;
+    private static final int GAME_TIMEOUT_SECONDS = 120;
+    private static final Gson JSON = new GsonBuilder().serializeNulls().create();
+
+    record Hello(String type, int version, String token) {}
+    record DeckCard(String name, int count) {}
+    record Request(String type, long seed, int seat, List<List<DeckCard>> decks, String forge_mc) {}
+    record Prompt(String type, String method, PositionSerializer.Position position,
+                  List<PositionSerializer.Option> options, int min, int max) {}
+    record Reply(String type, String action, List<Integer> choices, List<PositionSerializer.Ref> targets) {}
+    record Fallback(String method, String card, String phase, String reason) {}
+    record Result(String type, String outcome, int turns, int bridged_decisions, int auto_pass_no_options,
+                  List<Fallback> fallbacks, int translation_errors, Boolean opening_deal_mirrored) {}
+    record OpeningDeal(long seed, int seat, int first, List<List<String>> hands, List<List<String>> libraries) {
+        boolean mirrors(OpeningDeal other) {
+            return other != null && seed == other.seed && seat != other.seat && first != other.first
+                && hands.get(0).equals(other.hands.get(1)) && hands.get(1).equals(other.hands.get(0))
+                && libraries.get(0).equals(other.libraries.get(1)) && libraries.get(1).equals(other.libraries.get(0));
+        }
+    }
+
+    private final Socket socket;
+    private final BufferedInputStream in;
+    private final BufferedOutputStream out;
+
+    private BridgeRunner(Socket socket) throws IOException {
+        this.socket = socket;
+        in = new BufferedInputStream(socket.getInputStream());
+        out = new BufferedOutputStream(socket.getOutputStream());
+    }
+
+    private <T> T read(Class<T> type) throws IOException {
+        var line = new ByteArrayOutputStream();
+        for (int next; (next = in.read()) != '\n';) {
+            if (next == -1) {
+                if (line.size() == 0) {
+                    return null;
+                }
+                throw new EOFException("Truncated Forge protocol message");
+            }
+            if (line.size() >= MAX_LINE) {
+                throw new IOException("Forge protocol line too long");
+            }
+            line.write(next);
+        }
+        T message = JSON.fromJson(line.toString(StandardCharsets.UTF_8), type);
+        if (message == null) {
+            throw new IOException("Null Forge protocol message");
+        }
+        return message;
+    }
+
+    private synchronized void send(Object message) throws IOException {
+        byte[] line = JSON.toJson(message).getBytes(StandardCharsets.UTF_8);
+        if (line.length > MAX_LINE) {
+            throw new IOException("Forge protocol line too long");
+        }
+        out.write(line);
+        out.write('\n');
+        out.flush();
+    }
+
+    final class Decisions {
+        private final List<Fallback> fallbacks = new ArrayList<>();
+        private int bridged;
+        private int autoPasses;
+        private int errors;
+
+        Reply ask(Player viewer, String method, List<PositionSerializer.Option> options, int min, int max) {
+            try {
+                socket.setSoTimeout(DECISION_TIMEOUT_MS);
+                send(new Prompt("decision", method, PositionSerializer.capture(viewer), options, min, max));
+                var reply = read(Reply.class);
+                if (reply == null || !"reply".equals(reply.type()) || reply.action() == null
+                        || reply.choices() == null || reply.targets() == null) {
+                    throw new IOException("Invalid reply to Forge decision");
+                }
+                return reply;
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+
+        synchronized void accepted() {
+            bridged++;
+        }
+
+        synchronized void autoPass() {
+            autoPasses++;
+        }
+
+        synchronized void fallback(Player player, String method, String card, String reason) {
+            var phase = player.getGame().getPhaseHandler().getPhase();
+            fallbacks.add(new Fallback(method, card, phase == null ? null : phase.name(), reason));
+        }
+
+        synchronized void rejected() {
+            errors++;
+        }
+
+        synchronized Result result(String outcome, int turns, Boolean mirrored) {
+            return new Result("result", outcome, turns, bridged, autoPasses, List.copyOf(fallbacks), errors, mirrored);
+        }
+    }
+
+    private static Deck deck(List<DeckCard> cards) {
+        var deck = new Deck();
+        for (var card : cards) {
+            int before = deck.getMain().countByName(card.name());
+            deck.getMain().add(card.name(), card.count());
+            if (deck.getMain().countByName(card.name()) != before + card.count()) {
+                throw new IllegalArgumentException("Forge could not load card: " + card.name());
+            }
+        }
+        return deck;
+    }
+
+    private static OpeningDeal openingDeal(Request request, Game game) {
+        var hands = new ArrayList<List<String>>();
+        var libraries = new ArrayList<List<String>>();
+        for (var player : game.getRegisteredPlayers()) {
+            hands.add(player.getCardsIn(ZoneType.Hand).stream().map(c -> c.getPaperCard().getName()).toList());
+            libraries.add(player.getCardsIn(ZoneType.Library).stream().map(c -> c.getPaperCard().getName()).toList());
+        }
+        return new OpeningDeal(request.seed(), request.seat(), game.getStartingPlayer().getId(), hands, libraries);
+    }
+
+    private void run() throws Exception {
+        OpeningDeal previous = null;
+        for (;;) {
+            socket.setSoTimeout(0);
+            Request request = read(Request.class);
+            if (request == null) {
+                return;
+            }
+            if (!"game".equals(request.type()) || request.seat() < 0 || request.seat() > 1
+                    || request.decks().size() != 2 || !List.of("off", "on", "max").contains(request.forge_mc())) {
+                throw new IOException("Invalid Forge game request");
+            }
+
+            MyRandom.setRandom(new Random(request.seed()));
+            var decisions = new Decisions();
+            var opponent = new LobbyPlayerAi("Forge", null);
+            opponent.setAiProfile("Default");
+            var players = new ArrayList<RegisteredPlayer>();
+            for (int seat = 0; seat < 2; seat++) {
+                players.add(new RegisteredPlayer(deck(request.decks().get(seat)))
+                    .setPlayer(seat == request.seat() ? new LobbyPlayerBridge(decisions) : opponent));
+            }
+            var rules = new GameRules(GameType.Constructed);
+            rules.setAppliedVariants(EnumSet.of(GameType.Constructed));
+            rules.setGamesPerMatch(1);
+            var match = new Match(rules, players, "Manabot");
+            var game = match.createGame();
+            game.setNoGUIUser();
+            game.AI_FLAT_MONTE_CARLO = !"off".equals(request.forge_mc());
+            game.AI_FLAT_MONTE_CARLO_MAX = "max".equals(request.forge_mc());
+
+            var opening = new AtomicReference<OpeningDeal>();
+            try {
+                TimeLimitedCodeBlock.runWithTimeout(
+                    () -> match.startGame(game, () -> opening.set(openingDeal(request, game))),
+                    GAME_TIMEOUT_SECONDS, TimeUnit.SECONDS
+                );
+            } catch (TimeoutException timeout) {
+                // Forge's interrupted thread need not have stopped. Do not reuse this worker.
+                send(decisions.result("timeout_draw", 0, null));
+                return;
+            }
+            if (!game.isGameOver()) {
+                throw new IllegalStateException("Forge returned without a terminal outcome");
+            }
+            var result = game.getOutcome();
+            String outcome = result.isDraw() ? "draw"
+                : result.isWinner(players.get(request.seat())) ? "win" : "loss";
+            var current = opening.get();
+            Boolean mirrored = current == null || previous == null || previous.seed() != current.seed()
+                || previous.seat() == current.seat() ? null : current.mirrors(previous);
+            send(decisions.result(outcome, result.getLastTurnNumber(), mirrored));
+            previous = mirrored == null ? current : null;
+        }
+    }
+
+    private static void connect(String port) throws Exception {
+        String token = System.getenv("MANABOT_BRIDGE_TOKEN");
+        if (token == null || token.isEmpty()) {
+            throw new IllegalStateException("Missing MANABOT_BRIDGE_TOKEN");
+        }
+
+        System.setProperty("java.awt.headless", "true");
+        GuiBase.setInterface(new GuiDesktop());
+        FModel.initialize(null, null);
+        try (var socket = new Socket("127.0.0.1", Integer.parseInt(port))) {
+            socket.setTcpNoDelay(true);
+            var runner = new BridgeRunner(socket);
+            runner.send(new Hello("hello", VERSION, token));
+            runner.run();
+        }
+    }
+
+    public static void main(String[] args) {
+        int exit = 0;
+        try {
+            connect(args[0]);
+        } catch (Exception | Error failure) {
+            failure.printStackTrace(System.err);
+            exit = 1;
+        } finally {
+            // The desktop model owns non-daemon executors, including a possible timed-out game.
+            System.exit(exit);
+        }
+    }
+}
