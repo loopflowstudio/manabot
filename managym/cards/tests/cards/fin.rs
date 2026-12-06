@@ -14947,6 +14947,27 @@ fn vincents_limit_break_sets_base_power_and_returns_the_creature() {
 }
 
 #[test]
+fn vincents_limit_break_returns_the_dead_creature_tapped_under_its_owner() {
+    let mut s = five_color_setup(&["Vincent's Limit Break", "Craw Wurm", "Lightning Bolt"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast(&mut s, "Vincent's Limit Break");
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let c = s.game().characteristics(wurm);
+    assert_eq!((c.power, c.toughness), (3, 2));
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(0, "Craw Wurm");
+    assert_eq!(back.len(), 1, "the creature returned");
+    assert!(permanent(&s, back[0]).tapped);
+}
+
+#[test]
 fn restoration_magic_cura_shields_a_permanent_and_gains_three() {
     let mut s = five_color_setup(&["Restoration Magic", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
