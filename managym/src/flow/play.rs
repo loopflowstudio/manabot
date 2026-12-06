@@ -1034,17 +1034,37 @@ impl Game {
         targets: Option<&[Target]>,
     ) -> Option<ManaCost> {
         // CR 601.2f: the total cost is determined with the spell already on
-        // the stack (CR 601.2a). Before it is announced, a reduction that
-        // reads the game (a graveyard count, say) is read on a fork where it
-        // has moved; the spell no longer counts toward its own reduction.
-        if cast.origin.is_none()
-            && self.state.zones.zone_of(object) != Some(ZoneType::Stack)
-            && self.spell_cost_reads_the_game(player, object)
-        {
+        // the stack (CR 601.2a). Before it is announced, a modifier that
+        // reads what its move changes (a graveyard count for a flashback
+        // spell, say) is read on a fork where it has moved; the spell no
+        // longer counts toward its own reduction.
+        let announced = || {
             let mut announced = self.clone();
             let (spell, cast) = announced.announce_spell_on_stack(player, object, cast);
-            return announced.payable_spell_cost(player, spell, cast, targets);
+            announced.payable_spell_cost(player, spell, cast, targets)
+        };
+        let moves = cast
+            .origin
+            .is_none()
+            .then(|| self.spell_cost_reads_cast_move(player, object));
+        if moves == Some(Some(true)) {
+            return announced();
         }
+        let cost = self.payable_spell_cost_where_it_is(player, object, cast, targets);
+        debug_assert!(
+            moves != Some(Some(false)) || cost == announced(),
+            "a cost modifier read the spell's move to the stack"
+        );
+        cost
+    }
+
+    fn payable_spell_cost_where_it_is(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        targets: Option<&[Target]>,
+    ) -> Option<ManaCost> {
         // The alternatives are compiled once per query; each branch is
         // tried in printed order and passed through affordability and
         // pricing without being recomputed.
@@ -1070,13 +1090,30 @@ impl Game {
         self.payable_spell_branch(player, object, cast, targets, &extra)
     }
 
-    /// Whether a reduction of `object`'s cost reads the game, so its amount
-    /// can change when the spell moves to the stack (CR 601.2a, f).
-    fn spell_cost_reads_the_game(&self, player: PlayerId, object: ObjectId) -> bool {
-        self.with_layer_board(|board| !board.play_rules[player.0].spell_cost_modifiers.is_empty())
-            || self
-                .functioning_object_statics(object)
-                .any(|ability| matches!(ability, StaticAbility::CostModification(_)))
+    /// Whether a modifier of `object`'s cost reads something the spell's move
+    /// to the stack changes (CR 601.2a, f); `None` when no modifier applies
+    /// or the spell is already there. A count of graveyard cards or of
+    /// permanents does not change when the spell leaves a hand.
+    fn spell_cost_reads_cast_move(&self, player: PlayerId, object: ObjectId) -> Option<bool> {
+        let from = self
+            .state
+            .zones
+            .zone_of(object)
+            .filter(|zone| *zone != ZoneType::Stack)?;
+        let mut modified = false;
+        let mut reads = |modifier: &crate::state::cost_modification::CostModification| {
+            modified = true;
+            modifier.reads_cast_move(from)
+        };
+        let reads = self.with_layer_board(|board| {
+            board.play_rules[player.0]
+                .spell_cost_modifiers
+                .iter()
+                .any(|source| reads(&source.modifier))
+        }) || self.functioning_object_statics(object).any(|ability| {
+            matches!(ability, StaticAbility::CostModification(modifier) if reads(modifier))
+        });
+        modified.then_some(reads)
     }
 
     /// [`Game::payable_spell_cost`] for `cast` with its selected additional
