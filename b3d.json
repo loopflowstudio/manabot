@@ -1,0 +1,6 @@
+[
+{"card":"fin.emet_selch_unsundered","ruling_hash":"59250966994e","test":"fin_graveyard_and_meld_triggers_recheck_their_condition_on_resolution","summary":"With fourteen cards at upkeep it triggers, but one leaving in response makes it do nothing."},
+{"card":"fin.fang_fearless_lcie","ruling_hash":"ca81a730deb5","test":"fin_graveyard_and_meld_triggers_recheck_their_condition_on_resolution","summary":"If Fang leaves before the trigger resolves, Vanille does not meld."},
+{"card":"fin.sidequest_card_collection","ruling_hash":"506befcb536a","test":"fin_graveyard_and_meld_triggers_recheck_their_condition_on_resolution","summary":"With eight cards it triggers; one leaving in response stops the transform."},
+{"card":"fin.sidequest_hunt_the_mark","ruling_hash":"6b03700f8a4b","test":"fin_graveyard_and_meld_triggers_recheck_their_condition_on_resolution","summary":"With no opposing death the stack stays empty, and a death during the end step is too late."}
+]
