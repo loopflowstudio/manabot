@@ -4,7 +4,7 @@ import SearchControl from './SearchControl.svelte';
 import { parseSearchConfigs, type SearchConfig } from '$lib/search';
 
 const spec: SearchConfig = { algorithm: 'local_update', belief: 'physical_deal',
-  worlds: 16, depth: 12, alpha: 0.02, beta: 1, decision_seconds: 30, prior_floor: 0.01 };
+  worlds: 16, depth: 12, alpha: 0.02, beta: 0.02, decision_seconds: 30, prior_floor: 0.01 };
 
 describe('search setup and thinking', () => {
   it('shows missing capability without synthesizing a searchable choice', () => {
@@ -26,7 +26,7 @@ describe('search setup and thinking', () => {
     expect(presetBody).toContain(label);
     expect(presetBody).toContain(`${worlds} rollouts per searched offer at depth 12`);
     expect(presetBody).toContain('Uniform belief (physical deal)');
-    expect(presetBody).toContain('α = 0.02 · β = 1');
+    expect(presetBody).toContain('α = 0.02 · β = 0.02');
     expect(presetBody).toContain('uses the finished probe or offers a retry');
   });
 
