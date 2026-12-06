@@ -1,13 +1,29 @@
-at: e4eb8a773a658cdf845116228a27757c5ee7798c
+at: b43fa46cd3bae844fe04abaa3c56de91382def4a
 first:
-  - path: managym/tests/fixtures/oracle_rulings.jsonl
-    why: ledger of every HOB/FIN ruling's disposition
+  - path: managym/README.md
+    why: updated closed-set policy covering built cards
+  - path: docs/development.md
+    why: batch handoff guidance for closed sets
   - path: managym/tests/rules/oracle_rulings_ledger.rs
-    why: gate; HOB and FIN added to closed sets
-  - path: managym/tests/
-    why: new witnesses for the rulings
+    why: CI gate pinning HOB (553) and built FIN (615)
+  - path: managym/state/src/effect.rs
+    why: CopyException::SetTypes for CR 205.1a/707.9b type replacement
+  - path: managym/src/agent/record_vocabulary.rs
+    why: runtime token registration for CopyException::SetTypes
+  - path: managym/cards/src/fin.rs
+    why: Ardyn copy type replacement and Dion own-flying static fix
+  - path: scripts/verify_plan.py
+    why: package-qualified rules_tests JUnit key for ledger check
+  - path: managym/tests/fixtures/oracle_rulings.jsonl
+    why: 1,168 new HOB and FIN ruling dispositions
+  - path: managym/tests/fixtures/oracle_rulings_none.txt
+    why: 119 audited zero-ruling HOB and FIN cards
+  - path: managym/tests/fixtures/mechanic_rulings.jsonl
+    why: updated mechanic witness links and Amass Orcs gap
+  - path: managym/cards/tests/cards/
+    why: new and strengthened HOB, FIN, and reprint witnesses
 hide:
   - path: conformance/
-    why: regenerated receipts
+    why: regenerated receipts after Ardyn and Dion definition edits
   - path: managym/academy/fixtures/
-    why: regenerated digests
+    why: regenerated opening fixture digests after definition edits

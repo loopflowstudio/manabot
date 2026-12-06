@@ -1,0 +1,222 @@
+<h1>Ship review: Close The Hobbit (HOB) and built FIN Oracle rulings</h1>
+
+<p>
+  <strong>Outcome:</strong> Accepted and ready to deliver. Every built card in <strong>The Hobbit (HOB)</strong>
+  (193 cards, 553 Wizards rulings) and built <strong>Final Fantasy (FIN 1–3)</strong> (156 cards, 615 rulings) is now
+  audited in the Oracle rulings ledger and pinned in the offline CI gate (<code>CLOSED_SETS</code> — the table in
+  <code>oracle_rulings_ledger.rs</code> that fails CI if any built card printed in a closed set lacks a ledger entry or
+  its ruling count drifts). PR #839's title and body have been corrected so HOB is named as <em>The Hobbit</em> rather
+  than <em>Hour of Devastation</em> (<code>HOU</code>).
+</p>
+
+<h2>What changes</h2>
+
+<p>
+  Verified live census output across all four closed sets (Scryfall snapshot <code>2026-12-06T10:00:32.711+00:00</code>)
+  with zero missing rulings, zero missing zero-ruling cards, and zero stale rows:
+</p>
+
+<pre><code>$ uv run --no-project python scripts/rulings_census.py --set vow --set fra --set hob --set fin
+rulings snapshot: 2026-12-06T10:00:32.711+00:00
+scope: vow, fra, hob, fin (890 cards: 505 with 2234 rulings, 385 with none)
+ledger rows: 2160 tested, 1 ignored, 26 needs, 47 out-of-scope
+missing rulings: 0
+missing zero-ruling cards: 0
+stale rows: 0</code></pre>
+
+<table>
+  <thead>
+    <tr>
+      <th>Set</th>
+      <th>Built cards</th>
+      <th>Rulings</th>
+      <th>Zero-ruling cards</th>
+      <th>Active <code>tested</code></th>
+      <th>Ignored bug witness</th>
+      <th><code>needs</code></th>
+      <th><code>out-of-scope</code></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>HOB</strong> (The Hobbit)</td>
+      <td>193</td>
+      <td>553</td>
+      <td>78</td>
+      <td>532</td>
+      <td>1 (<code>3acdbe</code>)</td>
+      <td>14 (<code>amass-orcs</code>)</td>
+      <td>6 (informational/multiplayer/flavor)</td>
+    </tr>
+    <tr>
+      <td><strong>FIN</strong> (Final Fantasy 1–3)</td>
+      <td>156</td>
+      <td>615</td>
+      <td>52</td>
+      <td>573</td>
+      <td>0</td>
+      <td>8 (<code>clives-hideaway</code> ×7, <code>job-select</code> ×1)</td>
+      <td>34 (Commander ×31, informational ×3)</td>
+    </tr>
+    <tr>
+      <td><strong>Four-set union</strong> (VOW, FRA, HOB, FIN)</td>
+      <td>890</td>
+      <td>2,234</td>
+      <td>385</td>
+      <td>2,160</td>
+      <td>1</td>
+      <td>26</td>
+      <td>47</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>HOB ledger identity check</h3>
+<p>
+  Confirmed directly against <code>managym/cards/src/hob.rs</code> (<em>The Hobbit</em>):
+</p>
+<ul>
+  <li>All 548 native <code>hob.*</code> rows in <code>managym/tests/fixtures/oracle_rulings.jsonl</code> (113 distinct cards) and all 73 <code>hob.*</code> entries in <code>managym/tests/fixtures/oracle_rulings_none.txt</code> match functions in <code>managym/cards/src/hob.rs</code> 1-to-1 (0 unmatched).</li>
+  <li>The remaining 5 HOB rulings are reprints (<code>por.wood_elves</code> ×1, <code>xln.settle_the_wreckage</code> ×4), and the remaining 5 zero-ruling HOB cards are the five <code>lea.*</code> basic lands (113 + 73 + 2 + 5 = 193 built HOB cards).</li>
+  <li>Zero <code>hou.*</code> (<em>Hour of Devastation</em>) rows were added to either fixture.</li>
+</ul>
+
+<p>Run the offline ledger gate locally in one line:</p>
+<pre><code>(cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test rules_tests -E 'test(oracle_rulings)' --test-threads 2)</code></pre>
+
+<h2>How it works</h2>
+
+<h3>1. Closed-set CI gate</h3>
+<lf-diff path="managym/tests/rules/oracle_rulings_ledger.rs" lines="1-20">
+  <lf-note line="12">
+    Pins HOB (553) and built FIN (615) alongside FRA (703) and VOW (363). Any later card batch adding cards to FIN (MTG-714, MTG-710, MTG-715, MTG-713) fails offline CI until those cards' rulings are audited and the count is bumped.
+  </lf-note>
+</lf-diff>
+
+<h3>2. Rules divergences found and resolved</h3>
+<p>Three rules divergences surfaced across the 1,168 audited rulings:</p>
+<ul>
+  <li><strong>Fixed — Ardyn, the Usurper (<code>fin.ardyn_the_usurper</code>):</strong> Ardyn's copy token replaces all card types with Creature (Demon), not just creature subtypes. Previously it used <code>CopyException::SetCreatureTypes</code>, which left Artifact on copied artifact creatures. Added <code>CopyException::SetTypes { types, subtypes }</code> following CR 205.1a and 205.3d (preserving Instant/Sorcery, dropping inapplicable subtypes, Changeling, and superseded type-setting CDAs — characteristic-defining abilities) and registered it in the runtime observation token vocabulary.</li>
+  <li><strong>Fixed — Dion, Bahamut's Dominant (<code>fin.dion_bahamuts_dominant</code>):</strong> Oracle grants flying to "Dion and other Knights you control" during your turn. Previously a single Knight-subtype static meant Dion lost its own flying if it lost the Knight creature type. Split into <code>StaticScope::This</code> and <code>StaticScope::other_you_control(Knight)</code>.</li>
+  <li><strong>Filed — Bilbo's Gambit spell-copy Gift payout (<code>hob.bilbos_gambit</code>):</strong> When an opponent copies a Gift spell with <code>Fork</code>, the engine awards the promised Treasure to the copy controller's opponent instead of the original Gift recipient (CR 702.174). Tracked in child Task <code>3acdbe</code> with an ignored reproducer (<code>cards::hob::bilbos_gambit_copied_by_opponent_gives_to_the_original_recipient</code>).</li>
+</ul>
+
+<lf-diff path="managym/state/src/effect.rs" lines="440-490">
+  <lf-note line="444">
+    New public variant on <code>CopyException</code>: replaces permanent card types at copy time while retaining spell types, surviving-type subtypes whose category was not overwritten, and supertypes. Drops Changeling and overwritten type/subtype CDAs.
+  </lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/agent/record_vocabulary.rs" lines="570-582">
+  <lf-note line="577">
+    Registers <code>CopyException::SetTypes</code> in the runtime observation vocabulary so policy and text encoders observe the new exception without unknown-token fallback.
+  </lf-note>
+</lf-diff>
+
+<lf-diff path="managym/cards/src/fin.rs" lines="4648-4666">
+  <lf-note line="4652">
+    Dion now grants flying to itself unconditionally on your turn (<code>StaticScope::This</code>) plus other Knights you control, matching its Oracle wording even after creature-type loss.
+  </lf-note>
+</lf-diff>
+
+<lf-diff path="managym/cards/src/fin.rs" lines="5945-5960">
+  <lf-note line="5952">
+    Ardyn's token copy uses <code>CopyException::SetTypes</code> so copied artifact creatures become black 5/5 Demon creatures without retaining Artifact.
+  </lf-note>
+</lf-diff>
+
+<h3>3. Engine Budget (no regression)</h3>
+<p>
+  Because this branch edits <code>managym/state/src/effect.rs</code>, <code>managym/src/agent/record_vocabulary.rs</code>,
+  and <code>managym/cards/src/fin.rs</code>, CI ran the full release <code>Engine Budget</code> comparison on
+  <code data-no-check>b43fa46cd3</code> against reference <code data-no-check>780deb7b4</code> (run
+  <code>47656176741</code>, GitHub-hosted <code>ubuntu-24.04</code>, 4 vCPU, 10% budget):
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Metric</th>
+      <th>Reference (<code data-no-check>780deb7b4</code>)</th>
+      <th>Candidate (<code data-no-check>b43fa46cd3</code>)</th>
+      <th>Delta / Result</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Steps throughput (512 games, 113,735 steps)</td>
+      <td>19,451.5 / s</td>
+      <td>19,504.7 / s</td>
+      <td>+0.27% (ok)</td>
+    </tr>
+    <tr>
+      <td>Search total (seeds 1–3)</td>
+      <td>131.977 s</td>
+      <td>132.350 s</td>
+      <td>+0.28% (ok)</td>
+    </tr>
+    <tr>
+      <td>Search worst reply</td>
+      <td>2.792 s</td>
+      <td>2.796 s</td>
+      <td>+0.14% (ok)</td>
+    </tr>
+    <tr>
+      <td>Steps &amp; search digests (all 4)</td>
+      <td>exact match</td>
+      <td>exact match</td>
+      <td>unchanged (ok)</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>
+  Hot paths did not move: <code>CopyException::SetTypes</code> executes only when applying a type-replacing copy
+  exception (currently Ardyn only), and Dion's extra static applies only when Dion is on the battlefield.
+</p>
+
+<h2>Trade-offs &amp; security</h2>
+
+<ul>
+  <li><strong>Settled default — Pinning <code>("fin", 615)</code> before FIN 4–7 land:</strong> <code>CLOSED_SETS</code> gates every <em>built</em> card printed in a set. Pinning FIN now forces incoming FIN batch Tasks (<code>MTG-714</code>, <code>MTG-710</code>, <code>MTG-715</code>, <code>MTG-713</code>) to audit their new cards and bump the single count instead of merging unaudited cards. Reversible by removing the <code>("fin", 615)</code> tuple and filing a FIN 4–7 closure Task.</li>
+  <li><strong>Settled default — Keeping per-card ledger rows in this PR:</strong> Shared rulings remain stored once per carrying card (2,234 rows across ~700 unique hashes). Normalizing the schema is already scoped to Task <code>81d2a5</code> ("Join <code>mechanic_rulings.jsonl</code> and <code>oracle_rulings.jsonl</code> by <code>ruling_hash</code>"), avoiding a churn-heavy rewrite inside a content-closure PR.</li>
+  <li><strong>Settled default — Filing Gift spell-copy payout as <code>3acdbe</code>:</strong> Preserving the promised Gift recipient across an opponent's spell copy requires stack-object metadata plumbing outside card definitions. Leaving the reproducer ignored under <code>3acdbe</code> keeps this closure PR focused and unblocked.</li>
+  <li><strong>Public API note:</strong> <code>CopyException</code> in <code>managym-state</code> gained a <code>SetTypes</code> variant; any exhaustive external <code>match</code> needs an arm. Regenerated conformance receipts (<code>conformance/</code>) and Academy opening fixtures (<code>managym/academy/fixtures/</code>) moved only from the Ardyn/Dion definition edits and main sync.</li>
+  <li><strong>Security:</strong> Pure rules tests, fixtures, and local card/copy-exception definitions; no auth, secrets, untrusted external ingestion, or outbound user data. <code>lf security-review</code> is not needed.</li>
+</ul>
+
+<h2>Outside findings</h2>
+
+<lf-component name="decision" id="f1" title="Normalize per-card ledger rows and validate needs slugs (already tracked in 81d2a5)" recommendation="File Task">
+  <p>
+    <strong>Already filed as Task <code>81d2a5</code></strong> (<em>Join mechanic_rulings.jsonl and oracle_rulings.jsonl by ruling_hash</em>, unstarted in Wave <code>coverage</code>).
+    After this PR the ledger holds 2,234 rows over ~700 unique rulings with repeated summaries/classifications enforced by duplicate Rust/Python guards, and <code>needs</code> slugs are checked only against catalog card keys.
+    Practical effect: widening <code>81d2a5</code> before <code>610f86</code> (TLA), <code>f90b3f</code> (FDN), and <code>795ee9</code> (remaining sets) run cuts boilerplate and prevents false <code>needs</code> slugs (~300 LOC + mechanical fixture rewrite). No new Task needed.
+  </p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="Preserve Gift promised recipient on opponent spell copy (already tracked in 3acdbe)" recommendation="File Task">
+  <p>
+    <strong>Already filed as child Task <code>3acdbe</code></strong> (<em>Preserve Gift's promised recipient when an opponent copies the spell</em>, unstarted in Wave <code>coverage</code>).
+    Reproducer <code>cards::hob::bilbos_gambit_copied_by_opponent_gives_to_the_original_recipient</code> is checked in with <code>#[ignore = "3acdbe: ..."]</code> and passes the ledger guard. No new Task needed.
+  </p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="CR 205.1a subtype survival written in both CopyException::SetTypes and Modification::SetTypes" recommendation="Drop">
+  <p>
+    <code>CopyException::SetTypes</code> (<code>managym/state/src/effect.rs</code>, operating on <code>PrintedCharacteristics</code>) and
+    <code>Modification::SetTypes</code> (<code>managym/src/flow/layers.rs</code>, operating on layered <code>Characteristics</code>) share the same ~20-line subtype-survival predicate logic.
+    Practical effect: both are covered by unit and card witnesses, and unifying across two different carrier types is too small for its own Task. Drop here; extract a shared helper if a third caller appears.
+  </p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="Temporary scratch files in .lf/scratch/ and minor ledger notes" recommendation="Drop">
+  <p>
+    <code>.lf/scratch/</code> holds ~70 untracked pass JSONL/census files (never tracked by git, so they will not ship in the PR).
+    Two informational notes from review also need no code change: Kuja's prevention-order witness (<code data-no-check>e4b1da5da2cd</code>) covers the permanent half of CR 616.1 because no built card prevents player damage yet, and offline <code>CLOSED_SETS</code> counts catch deleted/missing rows while upstream WotC edits are caught by live <code>scripts/rulings_census.py</code>.
+  </p>
+</lf-component>
+
+<p>
+  <small>Phone review host (Tailscale): <code>mbpro-heart.tail0eda02.ts.net</code> (replace <code>127.0.0.1</code> in the local page URL printed by <code>lf page open</code>).</small>
+</p>
