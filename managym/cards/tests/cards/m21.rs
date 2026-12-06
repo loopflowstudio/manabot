@@ -151,11 +151,14 @@ fn mazemind_tome_exiles_itself_once_its_fourth_page_counter_is_paid() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     assert_eq!(s.life(0), life + 4);
 
-    // Exiled in response, "if you do" gains nothing.
-    *s.game_mut() = pending;
-    move_card(&mut s, card, ZoneType::Exile);
-    settle(&mut s);
-    assert_eq!(s.life(0), life);
+    // Removed in response, "if you do" cannot exile it or gain life.
+    for destination in [ZoneType::Hand, ZoneType::Exile, ZoneType::Graveyard] {
+        *s.game_mut() = pending.clone();
+        move_card(&mut s, card, destination);
+        settle(&mut s);
+        assert_eq!(s.life(0), life);
+        assert_eq!(zone_of(&s, card), Some(destination));
+    }
 }
 
 /// Only the printed state trigger waits for itself (CR 603.8): a granted or
