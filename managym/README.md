@@ -1484,9 +1484,9 @@ resolution. Split second and combat-wide prohibitions leave mana abilities
 and trigger placement available. A free cast still owes cost increases and
 additional costs.
 
-Spending restrictions (CR 106.6) are typed: `ManaRestriction::Only` holds
-`SpendPredicate`s naming a spell's subtype or card predicate, an
-activation source's subtype or card type, or equip abilities;
+A `ManaRestriction::Only` matches spells or activated abilities by predicate.
+Activation predicates can restrict the source's card types and subtypes or
+require an equip ability. [Authoring spending restrictions](../docs/engine.md#mana-spending-restrictions)
 `ExceptNonartifactSpells` is a Powerstone's exclusion and
 `ExceptSpellsFromHand` is Heartwood Crafter's. Every cost carries a
 `SpendingContext`: `Cast` with the spell's announced subtypes and types and

@@ -422,7 +422,7 @@ fn heraldic_banner() -> CardDefinition {
                 ..Default::default()
             }],
             statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::YouControl(
+                scope: StaticScope::you_control(
                     CardPredicate::creature().with_source(SourceRelation::ChosenColor),
                 ),
                 condition: None,

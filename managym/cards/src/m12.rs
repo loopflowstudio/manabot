@@ -247,7 +247,7 @@ fn adaptive_automaton() -> CardDefinition {
             statics: vec![
                 StaticAbility::HasChosenCreatureType,
                 StaticAbility::Continuous(StaticContinuous {
-                    scope: StaticScope::OtherYouControl(
+                    scope: StaticScope::other_you_control(
                         CardPredicate::creature().with_source(SourceRelation::ChosenSubtype),
                     ),
                     condition: None,

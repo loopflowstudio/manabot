@@ -172,7 +172,7 @@ fn cr_603_6b_entry_uses_continuous_types_and_abilities() {
     animate.game_mut().state[source]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::All(CardPredicate {
+            StaticScope::all(CardPredicate {
                 card_type: Some(CardType::Land),
                 ..Default::default()
             }),
@@ -198,7 +198,7 @@ fn cr_603_6b_entry_uses_continuous_types_and_abilities() {
             s.game_mut().state[source]
                 .statics
                 .push(StaticAbility::continuous(
-                    StaticScope::All(CardPredicate::creature()),
+                    StaticScope::all(CardPredicate::creature()),
                     None,
                     vec![Modification::LoseAllAbilities],
                 ));
@@ -422,7 +422,7 @@ fn cr_603_6b_land_uses_type_granted_by_simultaneous_entrant() {
     s.game_mut().state[forest]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::All(CardPredicate::card_type(CardType::Land)),
+            StaticScope::all(CardPredicate::card_type(CardType::Land)),
             None,
             vec![Modification::AddSubtypes(vec!["Forest".into()])],
         ));
@@ -552,7 +552,7 @@ fn double_triggers_you_control(s: &mut Scenario, card: ObjectId, condition: Opti
     s.game_mut().state[card]
         .statics
         .push(StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
-            scope: StaticScope::YouControl(CardPredicate::default()),
+            scope: StaticScope::you_control(CardPredicate::default()),
             condition,
         }));
 }
@@ -663,7 +663,7 @@ fn cr_603_10a_doubler_without_abilities_before_the_batch_does_not_double() {
     s.game_mut().state[card]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::All(CardPredicate::card_type(CardType::Artifact)),
+            StaticScope::all(CardPredicate::card_type(CardType::Artifact)),
             None,
             vec![Modification::LoseAllAbilities],
         ));

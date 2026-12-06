@@ -55,7 +55,7 @@ fn cr_725_1f_death_during_end_the_turn_opens_cleanup_priority() {
     s.game_mut().state[ring]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::All(CardPredicate::creature()),
+            StaticScope::all(CardPredicate::creature()),
             None,
             vec![Modification::AddKeywords(Keywords::of(&[
                 Keyword::Indestructible,
@@ -108,7 +108,7 @@ fn cr_725_1d_ending_the_turn_during_cleanup_starts_a_new_cleanup() {
     s.game_mut().state[ring]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::All(CardPredicate::creature()),
+            StaticScope::all(CardPredicate::creature()),
             None,
             vec![Modification::AddKeywords(Keywords::of(&[
                 Keyword::Indestructible,

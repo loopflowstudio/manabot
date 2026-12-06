@@ -807,9 +807,9 @@ fn empower_reuses_existing_tokens_and_chooses_only_one() {
             let object = card_of(&branch, oath);
             branch.game_mut().state[object].replacement_effects =
                 vec![ReplacementEffect::EntersWithCounters {
-                    on: EntryScope::OtherYouControl(Box::new(CardPredicate::card_type(
+                    on: EntryScope::other_you_control(CardPredicate::card_type(
                         CardType::Planeswalker,
-                    ))),
+                    )),
                     kind: CounterKind::Loyalty,
                     count: 1.into(),
                     condition: None,

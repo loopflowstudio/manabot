@@ -227,8 +227,8 @@ fn cargo_ship() -> CardDefinition {
     let text_box = "Flying, vigilance\n{T}: Add {C}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)";
     let restriction = ManaRestriction::only_predicates(
         [
-            SpendPredicate::CastSpell(CardPredicate::card_type(CardType::Artifact)),
-            SpendPredicate::ActivateCardType(CardType::Artifact),
+            SpendPredicate::Spell(CardPredicate::card_type(CardType::Artifact)),
+            SpendPredicate::activated(CardPredicate::card_type(CardType::Artifact)),
         ]
         .into(),
     );
@@ -272,8 +272,8 @@ fn freya_crescent() -> CardDefinition {
     let text_box = "Jump — During your turn, Freya Crescent has flying.\n{T}: Add {R}. Spend this mana only to cast an Equipment spell or activate an equip ability.";
     let restriction = ManaRestriction::only_predicates(
         [
-            SpendPredicate::CastSubtype("Equipment".into()),
-            SpendPredicate::ActivateEquip,
+            SpendPredicate::Spell(CardPredicate::subtype("Equipment")),
+            SpendPredicate::equip(),
         ]
         .into(),
     );
@@ -323,7 +323,7 @@ fn balthier_and_fran() -> CardDefinition {
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Reach]),
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate::subtype("Vehicle")),
+                StaticScope::you_control(CardPredicate::subtype("Vehicle")),
                 None,
                 vec![
                     Modification::ModifyPt {
@@ -1304,7 +1304,7 @@ fn firion_wild_rose_warrior() -> CardDefinition {
             power: Some(3),
             toughness: Some(3),
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::YouControl(CardPredicate {
+                scope: StaticScope::you_control(CardPredicate {
                     equipped: true,
                     ..CardPredicate::creature()
                 }),
@@ -1500,7 +1500,7 @@ fn the_emperor_of_palamecia() -> CardDefinition {
     let text_box = "{T}: Add {U} or {R}. Spend this mana only to cast a noncreature spell.\nWhenever you cast a noncreature spell, if at least four mana was spent to cast it, put a +1/+1 counter on The Emperor of Palamecia. Then if it has three or more +1/+1 counters on it, transform it.";
     let back_text = "Starfall \u{2014} Whenever The Lord Master of Hell attacks, it deals X damage to each opponent, where X is the number of noncreature, nonland cards in your graveyard.";
     let restriction = ManaRestriction::only_predicates(
-        [SpendPredicate::CastSpell(CardPredicate::noncreature())].into(),
+        [SpendPredicate::Spell(CardPredicate::noncreature())].into(),
     );
     let counters = || {
         ObjectSelector::This.property(
@@ -1591,7 +1591,7 @@ fn the_fire_crystal() -> CardDefinition {
                 )
                 .into(),
                 StaticAbility::KeywordGrant(StaticKeywordGrant {
-                    scope: StaticScope::YouControl(CardPredicate::creature()),
+                    scope: StaticScope::you_control(CardPredicate::creature()),
                     condition: None,
                     keywords: Keywords::of(&[Keyword::Haste]),
                 }),
@@ -2110,7 +2110,7 @@ fn a_realm_reborn() -> CardDefinition {
             name: "A Realm Reborn".into(),
             mana_cost: Some(ManaCost::parse("{4}{G}{G}")),
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate::permanent()),
+                StaticScope::other_you_control(CardPredicate::permanent()),
                 None,
                 vec![Modification::GrantActivated(Box::new(tap_any_color))],
             )],
@@ -4658,7 +4658,7 @@ fn dion_bahamuts_dominant() -> CardDefinition {
             power: Some(3),
             toughness: Some(3),
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate::subtype("Knight")),
+                StaticScope::you_control(CardPredicate::subtype("Knight")),
                 Some(Condition::YourTurn),
                 vec![Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))],
             )],
@@ -5836,7 +5836,7 @@ fn serah_farron() -> CardDefinition {
             statics: vec![
                 discount().into(),
                 StaticAbility::Continuous(StaticContinuous {
-                    scope: StaticScope::YouControl(legendary_creature()),
+                    scope: StaticScope::you_control(legendary_creature()),
                     condition: None,
                     characteristic_defining: false,
                     modifications: vec![Modification::pump(2, 2)],
@@ -5931,7 +5931,7 @@ fn ardyn_the_usurper() -> CardDefinition {
             power: Some(4),
             toughness: Some(4),
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate::subtype("Demon")),
+                StaticScope::you_control(CardPredicate::subtype("Demon")),
                 None,
                 vec![Modification::AddKeywords(Keywords::of(&[
                     Keyword::Menace,

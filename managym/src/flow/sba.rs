@@ -600,7 +600,7 @@ mod tests {
         printed.name = "Emblem — Test".into();
         printed.statics = vec![StaticAbility::StateBasedActionDoesntApply {
             action: StateBasedAction::ZeroLoyalty,
-            scope: StaticScope::YouControl(CardPredicate::card_type(CardType::Planeswalker)),
+            scope: StaticScope::you_control(CardPredicate::card_type(CardType::Planeswalker)),
         }];
         let emblem = Object::from_definition(
             id,

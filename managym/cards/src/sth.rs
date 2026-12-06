@@ -56,7 +56,7 @@ fn intruder_alarm() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![StaticAbility::Restriction(StaticRestriction {
-                scope: StaticScope::All(CardPredicate::creature()),
+                scope: StaticScope::all(CardPredicate::creature()),
                 kind: Restriction::DoesntUntap,
                 unless: None,
             })],

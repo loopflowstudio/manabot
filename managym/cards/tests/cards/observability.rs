@@ -2563,7 +2563,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         },
         StaticAbility::StateBasedActionDoesntApply {
             action: managym::state::card::StateBasedAction::ZeroLoyalty,
-            scope: StaticScope::YouControl(CardPredicate::default()),
+            scope: StaticScope::you_control(CardPredicate::default()),
         },
         StaticAbility::Prohibit {
             who: Actor::You,
@@ -2591,11 +2591,11 @@ fn static_witnesses() -> Vec<StaticAbility> {
             condition: Some(Condition::HasEnduringStory),
         },
         StaticAbility::SuppressEntersTriggers(CardPredicate::creature()),
-        StaticAbility::TriggersAdditionalTime(AdditionalTriggers::of(StaticScope::YouControl(
+        StaticAbility::TriggersAdditionalTime(AdditionalTriggers::of(StaticScope::you_control(
             CardPredicate::subtype("Ally"),
         ))),
         StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
-            scope: StaticScope::YouControl(CardPredicate::subtype("Dwarf")),
+            scope: StaticScope::you_control(CardPredicate::subtype("Dwarf")),
             condition: Some(Condition::HasEnduringStory),
         }),
         StaticAbility::EntersTapped {
@@ -7799,7 +7799,7 @@ fn counted_bonuses_read_counters_on_the_source() {
     s.game_mut().state[card]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::OtherYouControl(CardPredicate::creature()),
+            StaticScope::other_you_control(CardPredicate::creature()),
             None,
             vec![Modification::ModifyPt {
                 power: bonus.clone(),
@@ -7866,7 +7866,7 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
         (
             "Giada, Font of Hope",
             &[
-                "EntryScope::OtherYouControl",
+                "EntryScope::Matching",
                 "EffectValue::Objects",
                 "ObjectSelector::Each",
                 "Scope::Permanents",
