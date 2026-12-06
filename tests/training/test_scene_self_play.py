@@ -29,7 +29,7 @@ from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.rl import policy_logs
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.backends.torch.runtime import create_scene_policy
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
 from manabot.infra.config import ModelConfig, RewardConfig
@@ -402,6 +402,39 @@ def test_critic_roundoff_logs_float32_distances_on_real_scene_rows(
                 label="fixture",
             )
     assert "fixture critic vs float32: full=" in capsys.readouterr().out
+
+
+def test_bf16_scene_gate_checks_regrouping_without_float32_reference(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Use CPU autocast for this fixture without advertising BF16 CPU training.
+    with (
+        TorchBackend().runtime.scoped(1, "bf16", "cpu"),
+        patch("manabot.backends.torch.learner.validate_precision"),
+        patch("manabot.backends.torch.precision.validate_precision"),
+    ):
+        torch.manual_seed(609)
+        model = create_scene_policy(SceneSpace(), SceneConfig(64, 4, 2))
+        forward = model.forward_distribution
+
+        def without_reference(
+            inputs: PreparedScene,
+            *,
+            inference: SceneInference | None = None,
+        ) -> tuple[torch.Tensor, torch.Tensor]:
+            if not torch.is_autocast_enabled("cpu"):
+                raise RuntimeError("float32 math attention failed")
+            return forward(inputs, inference=inference)
+
+        with patch.object(model, "forward_distribution", side_effect=without_reference):
+            assert_scene_parity(
+                model, "cpu", "bf16", 2e-3, tmp_path, regroup=PARITY_REGROUP
+            )
+
+    output = capsys.readouterr().out
+    assert "critic float32 reference unavailable:" in output
+    assert "RuntimeError: float32 math attention failed" in output
+    assert "fused Adam steps=1 cache=warm regrouped learner_rows=5" in output
 
 
 def check_printing_gradients(

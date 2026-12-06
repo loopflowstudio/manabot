@@ -328,8 +328,10 @@ positive raw milestone for this cohort.
 
 The candidate gate retains `2e-3` for CUDA BF16 log-probabilities and
 same-grouping critic agreement. Only the regrouped BF16 critic has a `1e-2`
-bound. The gate logs both groupings against float32 at the same weights and
-uses the same rule for v11. The CPU float32 limit is unchanged. This bound
+bound. The gate uses the same rule for v11. When available, a float32
+forward at the same weights measures drift for both groupings. If the
+reference fails, the gate logs the error and still checks BF16 parity.
+The CPU float32 limit is unchanged. This bound
 rejects swapped critic rows in the local test. No paid Blackwell job has used
 the new bound.
 

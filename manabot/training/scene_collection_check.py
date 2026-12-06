@@ -99,7 +99,7 @@ def report_critic_roundoff[T](
     *,
     label: str,
 ) -> None:
-    """Measure BF16 drift at the same weights and row grouping as each reference."""
+    """Report BF16 drift when a float32 reference is available."""
     # CUDA FlashAttention is BF16 here. Use math SDPA for the float32 reference.
     matmul_precision = torch.get_float32_matmul_precision()
     try:
@@ -111,12 +111,19 @@ def report_critic_roundoff[T](
         ):
             _, full_reference = forward(full)
             _, subset_reference = forward(subset)
+        full_error = (full_values.detach().float() - full_reference).abs().max().item()
+        subset_error = (
+            (subset_values.detach().float() - subset_reference).abs().max().item()
+        )
+    except Exception as error:
+        # The reference is diagnostic. The BF16 parity assertions still decide the gate.
+        print(
+            f"{label} critic float32 reference unavailable: {type(error).__name__}: {error}",
+            flush=True,
+        )
+        return
     finally:
         torch.set_float32_matmul_precision(matmul_precision)
-    full_error = (full_values.detach().float() - full_reference).abs().max().item()
-    subset_error = (
-        (subset_values.detach().float() - subset_reference).abs().max().item()
-    )
     print(
         f"{label} critic vs float32: full={full_error:.8g} regrouped={subset_error:.8g}",
         flush=True,
