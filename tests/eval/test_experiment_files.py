@@ -89,7 +89,18 @@ FRONTIER_JOBS = {"tla-frontier-c5fba4-w64": 1, "tla-frontier-c5fba4-w160l8": 1}
 # Each file, the flags its declaration needs, and its runs per job.
 DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     (batched_baseline, (), {"batched_baseline": 1}),
-    (cross_set_deck_belief, (), {"e0-tla": 1, "e0-rotate": 1}),
+    (
+        cross_set_deck_belief,
+        (),
+        {
+            "e0-tla-s0": 1,
+            "e0-tla-s1": 1,
+            "e0-tla-s2": 1,
+            "e0-tla-s3": 1,
+            "e0-rotate-s0": 1,
+            "e0-rotate-s1": 1,
+        },
+    ),
     (
         collection_overlap,
         (),
