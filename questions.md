@@ -5,3 +5,4 @@
 - Stolen Uniform 'no-cleanup-window' test dropped: the two existing tests already cover the revert-unattach and still-attached-to-opposing branches; the third had no distinct rule to pin. Reversible.
 - Rest in Peace ordering and Draconic Visitor added-token tests not written: no Rest in Peace card exists in the catalog, and the only token-adding replacement (Quina) adds a non-artifact Frog, so Visitor's ReplaceTokenCreation on `added` entries has no card to exercise it. Reversible.
 - Quina tapped-Frog test: Wizards' 2025-06-06 ruling makes it valid (added Frog enters tapped if the creation says tapped); the earlier CR 614.6 note was wrong. Still unwritten.
+- Pass 56: Grimoire tapped-and-attacking test committed. Remaining: Absolute Virtue CR 615.12/Curse falloff, Diamond Weapon combat prevention, Adamantoise 615.12, Masamune DoJ, Quina tapped Frog; then rebuild .so, pytest, review.jsonl.
