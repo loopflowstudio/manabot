@@ -390,6 +390,14 @@ pub enum GameEvent {
     PermanentTransformed {
         permanent: PermanentId,
     },
+    /// A permanent's controller changed (CR 108.4, 110.2); emitted after the
+    /// new controller is installed, so `from` and `to` are never equal.
+    ControlChanged {
+        object: ObjectId,
+        permanent: PermanentId,
+        from: PlayerId,
+        to: PlayerId,
+    },
     TurnStarted {
         player: PlayerId,
         turn_number: u32,
@@ -461,6 +469,7 @@ pub enum EventKind {
     BlocksAssigned,
     CardCycled,
     PermanentTransformed,
+    ControlChanged,
     DayNightChanged,
     Crews,
     LastCounterRemoved,
@@ -502,6 +511,7 @@ impl GameEvent {
             GameEvent::PermanentTapped { .. } => EventKind::PermanentTapped,
             GameEvent::PermanentUntapped { .. } => EventKind::PermanentUntapped,
             GameEvent::PermanentTransformed { .. } => EventKind::PermanentTransformed,
+            GameEvent::ControlChanged { .. } => EventKind::ControlChanged,
             GameEvent::DayNightChanged { .. } => EventKind::DayNightChanged,
             GameEvent::PermanentTargeted { .. } => EventKind::PermanentTargeted,
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,

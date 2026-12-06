@@ -555,8 +555,8 @@ fn double_triggers_you_control(s: &mut Scenario, card: ObjectId, condition: Opti
     s.game_mut().state[card]
         .statics
         .push(StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
-            scope: StaticScope::you_control(CardPredicate::default()),
             condition,
+            ..AdditionalTriggers::of(StaticScope::you_control(CardPredicate::default()))
         }));
 }
 

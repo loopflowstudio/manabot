@@ -1832,6 +1832,7 @@ fn way_of_the_cryomancer() -> CardDefinition {
             ActivatedAbilityDefinition::loyalty(
                 -3,
                 vec![Effect::CreateDelayedTrigger {
+                    intervening_if: None,
                     x: None,
                     remember: None,
                     event: DelayedEvent::YouCastSpell(Box::new(CardPredicate::instant_or_sorcery())),
@@ -2302,6 +2303,7 @@ fn garruk_curse_breaker() -> CardDefinition {
                 loyalty(
                     -4,
                     vec![Effect::CreateDelayedTrigger {
+                        intervening_if: None,
                         x: None,
                         event: DelayedEvent::Whenever(Box::new(TriggerCondition::Attacks {
                             subject: TriggerSubject::any(CardPredicate::creature()),
@@ -2348,6 +2350,8 @@ fn garruk_veiled_butcher() -> CardDefinition {
                 controlled_by: Actor::Opponent,
                 predicate: CardPredicate::creature(),
                 then: Vec::new(),
+                linked: false,
+                gain_life: 0,
             }],
             activated_abilities: vec![
                 loyalty(
@@ -2426,6 +2430,7 @@ fn jace_reality_sculptor() -> CardDefinition {
                 loyalty(
                     -3,
                     vec![Effect::CreateDelayedTrigger {
+                        intervening_if: None,
                         x: None,
                         event: DelayedEvent::Whenever(Box::new(TriggerCondition::Attacks {
                             subject: TriggerSubject::any(CardPredicate::creature()),
@@ -4070,6 +4075,7 @@ fn pyre_rhymer() -> CardDefinition {
                 mana_cost: Some(ManaCost::parse("{R}")),
                 types: CardTypes::new([CardType::Instant]),
                 spell_effects: vec![Effect::CreateDelayedTrigger {
+                    intervening_if: None,
                     x: None,
                     event: DelayedEvent::TappedForMana(Box::new(CardPredicate {
                         card_type: Some(CardType::Land),
@@ -7038,6 +7044,7 @@ fn lyra_tolarian_archangel() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{U}{U}"),
                 effects: vec![Effect::CreateDelayedTrigger {
+                    intervening_if: None,
                     x: None,
                     event: DelayedEvent::Whenever(Box::new(TriggerCondition::DealsCombatDamage {
                         subject: TriggerSubject::This,

@@ -333,7 +333,7 @@ fn single_target_graveyard_branch_admits_nothing() {
         single_target: true,
         ..graveyard
     };
-    assert!(game.target_candidates(&spec, you).next().is_none());
+    assert!(game.target_candidates(&spec, you, None).next().is_none());
     assert!(game.legal_targets_for_spec(&spec, you).is_empty());
     assert!(!game.test_target_is_legal(target, &spec, you));
 }
@@ -1774,7 +1774,7 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
             ),
         ));
     let printed = TriggerSourceSnapshot::from(game.snapshot_current_permanent(object).unwrap());
-    assert_eq!(game.additional_trigger_times(&printed), 0);
+    assert_eq!(game.additional_trigger_counts(&printed).for_event(false), 0);
 
     let template = game.state[grantor].clone();
     game.state[object].become_copy_of(&template, &[]);
@@ -1789,13 +1789,13 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
         .find(|source| source.object == object)
         .unwrap();
     // The land doubles it, and so does the departing copy itself (CR 603.10a).
-    assert_eq!(game.additional_trigger_times(&source), 2);
+    assert_eq!(game.additional_trigger_counts(&source).for_event(false), 2);
     let graveyard = game.move_object(object, ZoneType::Graveyard);
-    assert_eq!(game.additional_trigger_times(&source), 2);
+    assert_eq!(game.additional_trigger_counts(&source).for_event(false), 2);
     let reentered = game.move_object(graveyard, ZoneType::Battlefield);
     let template = game.state[bolt].clone();
     game.state[reentered].become_copy_of(&template, &[]);
-    assert_eq!(game.additional_trigger_times(&source), 2);
+    assert_eq!(game.additional_trigger_counts(&source).for_event(false), 2);
     assert_eq!(game.state.source_base(object).1.name, "Gray Ogre");
     assert!(
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| &game.state[object])).is_err()
@@ -1823,14 +1823,23 @@ fn other_you_control_doubles_another_permanents_trigger_not_its_own() {
     let snapshot = |game: &Game, object| {
         TriggerSourceSnapshot::from(game.snapshot_current_permanent(object).unwrap())
     };
-    assert_eq!(game.additional_trigger_times(&snapshot(&game, other)), 1);
-    assert_eq!(game.additional_trigger_times(&snapshot(&game, grantor)), 0);
+    assert_eq!(
+        game.additional_trigger_counts(&snapshot(&game, other))
+            .for_event(false),
+        1
+    );
+    assert_eq!(
+        game.additional_trigger_counts(&snapshot(&game, grantor))
+            .for_event(false),
+        0
+    );
     let opponents = game
         .scenario_force_battlefield(PlayerId(1), "Mountain", true)
         .unwrap();
     let opponents = game.state.permanents[opponents].as_ref().unwrap().object;
     assert_eq!(
-        game.additional_trigger_times(&snapshot(&game, opponents)),
+        game.additional_trigger_counts(&snapshot(&game, opponents))
+            .for_event(false),
         0
     );
 }

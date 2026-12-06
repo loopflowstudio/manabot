@@ -5115,6 +5115,45 @@ fn wolverine_heals_prior_damage_when_dealt_new_damage() {
     assert_eq!(s.game().state.permanents[wolverine].as_ref().unwrap().damage, 3);
 }
 
+#[test]
+fn wolverine_healing_stays_on_wolverine_when_adamantoise_redirects_damage() {
+    use crate::support::{inspect::permanent, play::spend_colorless};
+
+    for (first, wolverine_damage) in [
+        ("Heal the permanent first", 0),
+        ("Redirect the damage to this", 2),
+    ] {
+        let mut s = five_color_unfunded_setup(&[
+            "Wolverine, Fierce Fighter",
+            "Ancient Adamantoise",
+            "Lightning Bolt",
+        ]);
+        let wolverine = s.force_permanent_on_battlefield(0, "Wolverine, Fierce Fighter");
+        let turtle = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
+        for id in [wolverine, turtle] {
+            s.game_mut().state.permanents[id].as_mut().unwrap().damage = 2;
+        }
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(wolverine)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+
+        let frame = s.game().semantic_decision_frame().unwrap();
+        let choice = frame
+            .offers
+            .iter()
+            .position(|offer| offer.label.ends_with(first))
+            .unwrap();
+        s.step_action(choice);
+        settle(&mut s);
+        assert_eq!(permanent(&s, wolverine).damage, wolverine_damage, "{first}");
+        assert_eq!(permanent(&s, turtle).damage, 5, "{first}");
+    }
+}
+
 /// Equip worthy accepts a legendary red creature and offers nothing else.
 #[test]
 fn mjolnir_equips_only_worthy_creatures() {
