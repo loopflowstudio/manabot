@@ -2375,10 +2375,10 @@ impl Observation {
         }
     }
 
-    /// Viewer-safe event rows. A source that is or was face down on the
-    /// battlefield is named by its permanent, never by the storage slot of
-    /// the physical card it hides (CR 708.2), and a face-down permanent that
-    /// moves to a hidden zone names no object.
+    /// Viewer-safe event rows. Hidden-to-hidden moves retain the zones and
+    /// controller but omit the card slot for viewers who cannot see it.
+    /// A face-down battlefield source is named by its permanent (CR 708.2)
+    /// and names no object when it moves to a hidden zone.
     pub(crate) fn event_data(game: &Game, event: &GameEvent, viewer: PlayerId) -> Vec<EventData> {
         use crate::flow::event::DamageTarget;
         use EventEntity::{Card, Object, Player};
@@ -2400,17 +2400,16 @@ impl Observation {
                 to,
                 controller,
                 face_down,
+                public_source,
                 ..
             } => {
                 let hidden = *face_down
-                    || (*from == Some(ZoneType::Library)
-                        && *to == ZoneType::Hand
-                        && !game.shares_information(viewer, *controller))
                     || (from.is_none() && *to == ZoneType::Hand)
-                    || (matches!(to, ZoneType::Hand | ZoneType::Library)
-                        && departed
-                            .and_then(|object| game.hidden_card_alias(object))
-                            .is_some());
+                    || (!to.is_public()
+                        && ((!*public_source && !game.shares_information(viewer, *controller))
+                            || departed
+                                .and_then(|object| game.hidden_card_alias(object))
+                                .is_some()));
                 let mut data = Self::build_event_data(
                     EventType::CardMoved,
                     (!hidden).then_some(Card(*object_id)),
@@ -3495,9 +3494,124 @@ pub(crate) fn visit_visible_cards(
 
 #[cfg(test)]
 mod tests {
-    use super::{KeywordData, KEYWORD_COUNT};
-    use crate::state::card::{Keyword, Keywords};
+    use super::{
+        EventData, EventEntityKind, Game, GameEvent, KeywordData, Observation, PlayerId, ZoneType,
+        KEYWORD_COUNT,
+    };
+    use crate::{
+        flow::{proposed_event::ZoneEntry, turn::PlayerControl},
+        state::{
+            ability::PlayerControlDuration,
+            card::{Keyword, Keywords},
+        },
+        PlayerConfig,
+    };
     use serde_json::json;
+    use std::collections::BTreeMap;
+
+    fn event_game() -> Game {
+        let players = vec![
+            PlayerConfig::new("viewer", BTreeMap::from([("Island".into(), 20)])),
+            PlayerConfig::new("owner", BTreeMap::from([("Mountain".into(), 20)])),
+        ];
+        Game::new(players, 7, true)
+    }
+
+    fn source(row: &EventData) -> (i32, i32, i32) {
+        (row.source_kind, row.source_id, row.source_incarnation)
+    }
+
+    #[test]
+    fn hidden_moves_name_slots_only_for_entitled_viewers() {
+        let (viewer, owner) = (PlayerId(0), PlayerId(1));
+        let mut game = event_game();
+        let object_id = game.state.zones.zone_objects(ZoneType::Hand, owner)[0];
+        let absent = (EventEntityKind::None as i32, -1, -1);
+        let card = (EventEntityKind::Card as i32, object_id.slot() as i32, -1);
+
+        for controlled in [false, true] {
+            if controlled {
+                game.state.turn.player_controls.push(PlayerControl {
+                    player: owner,
+                    controller: viewer,
+                    duration: PlayerControlDuration::NextTurn,
+                    active: true,
+                });
+            }
+            let hidden = if controlled { card } else { absent };
+            for (from, to, face_down, expected) in [
+                (Some(ZoneType::Hand), ZoneType::Library, false, hidden),
+                (Some(ZoneType::Library), ZoneType::Hand, false, hidden),
+                (None, ZoneType::Hand, false, absent),
+                (Some(ZoneType::Hand), ZoneType::Exile, true, absent),
+            ] {
+                let event = GameEvent::CardMoved {
+                    object_id,
+                    departed: None,
+                    from,
+                    to,
+                    controller: owner,
+                    discarded: false,
+                    face_down,
+                    public_source: false,
+                    visible: false,
+                };
+                let rows = Observation::event_data(&game, &event, viewer);
+                let [row] = rows.as_slice() else {
+                    panic!("expected one row for {event:?}");
+                };
+                assert_eq!(source(row), expected, "{event:?}, controlled: {controlled}");
+                assert_eq!(
+                    (row.from_zone, row.to_zone, row.controller_id),
+                    (
+                        from.map_or(-1, |zone| zone as i32),
+                        to as i32,
+                        owner.0 as i32
+                    )
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn exile_departures_keep_move_time_visibility() {
+        let (viewer, owner) = (PlayerId(0), PlayerId(1));
+        let mut game = event_game();
+        let mut object = game.state.zones.zone_objects(ZoneType::Hand, owner)[0];
+        for to in [ZoneType::Hand, ZoneType::Library] {
+            for face_down in [false, true] {
+                let exiled = game.move_object_with_entry(
+                    object,
+                    ZoneType::Exile,
+                    ZoneEntry {
+                        face_down,
+                        ..ZoneEntry::default()
+                    },
+                );
+                game.take_observation_events();
+                object = game.move_object(exiled, to);
+                let events = game.take_observation_events();
+                let [event @ GameEvent::CardMoved { public_source, .. }] = events.as_slice() else {
+                    panic!("expected one committed exile departure, got {events:?}");
+                };
+                assert_eq!(*public_source, !face_down);
+                let card = (EventEntityKind::Card as i32, object.slot() as i32, -1);
+                let expected = if face_down {
+                    (EventEntityKind::None as i32, -1, -1)
+                } else {
+                    card
+                };
+                assert_eq!(
+                    source(&Observation::event_data(&game, event, viewer)[0]),
+                    expected
+                );
+                assert_eq!(
+                    source(&Observation::event_data(&game, event, owner)[0]),
+                    card
+                );
+            }
+        }
+    }
 
     #[test]
     fn keyword_data_writes_every_evergreen_flag_and_held_open_keywords() {
