@@ -1997,3 +1997,50 @@ fn ninja_legionnaire_and_jade_defender_power_ups_resolve() {
     assert!(gone(&s, staff));
     assert_eq!(counter_count(&s, she_hulk, CounterKind::PlusOnePlusOne), 1);
 }
+
+/// CR 608.2b: a power-up ability whose only target became illegal does
+/// nothing, yet its once-per-object use is spent.
+#[test]
+fn abomination_power_up_fizzles_on_an_illegal_target_and_stays_spent() {
+    use crate::support::{
+        game::{enter_battlefield, move_card},
+        play::activate,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Abomination, Terrifying Titan", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let abomination = enter_battlefield(&mut s, "Abomination, Terrifying Titan");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_object = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "RRGG5");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, abomination, 0);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == ogre),
+    );
+    move_card(&mut s, ogre_object, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(s.game().state.permanents[abomination].as_ref().unwrap().damage, 0);
+    s.set_player_mana_pool(0, "RRGG5");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(
+        &s,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == abomination)
+    ));
+}
+
+/// CR 702.194a: teamwork is paid once per spell, and a creature that entered
+/// this turn may be tapped for it.
+#[test]
+fn teamwork_is_paid_once_with_a_summoning_sick_creature() {
+    let mut s = five_color_unfunded_setup(&["Team Tactics", "Hill Giant", "Gray Ogre"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    hand_card(&mut s, "Team Tactics", "1R");
+    let giant_object = card_of(&s, giant);
+    cast_with_teamwork(&mut s, &[giant], &[giant_object]);
+    assert!(tapped(&s, giant), "summoning-sick creatures can pay");
+    assert!(!tapped(&s, ogre), "paid once: no second payment");
+    assert!(!offers_teamwork(&s));
+}
