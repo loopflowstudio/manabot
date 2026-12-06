@@ -68,3 +68,13 @@
     local notes under main's scratch policy. Keep main's independent printing
     encoder and Scene-only recipe, with the allocation dimensions and parity
     gate carried forward. Historical run identities and receipts are unchanged.
+
+25. **Use a grouped window after the current attempts close.** The 06:57 UTC
+    deadline was per attempt, not per cohort. The existing six learners
+    re-entered setup on the same rental, with no positive raw checkpoint at
+    07:00 UTC. Leave them running. The candidate uses a three-hour ceiling
+    and caps derived from the seven-way share at USD 2.75/hour plus startup,
+    so shortening the window also lowers the declared budget. Etude refused
+    the three-hour quote with about USD 13.95 still committed. Requote after
+    settlement, retaining USD 4 for scoring. The USD 20 ceiling and the
+    approval gate in assumption 22 are unchanged.
