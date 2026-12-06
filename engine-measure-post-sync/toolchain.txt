@@ -1,0 +1,2 @@
+rustc 1.96.1 (31fca3adb 2026-06-26)
+Darwin mini-heart.local 24.5.0 Darwin Kernel Version 24.5.0: Tue Apr 22 19:48:46 PDT 2025; root:xnu-11417.121.6~2/RELEASE_ARM64_T8103 arm64

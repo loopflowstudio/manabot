@@ -462,6 +462,60 @@ The final committed recipes were rerun on the mini. All 627 deterministic rows a
 
 ## Engine measurement and next slice
 
+### Performance review — Decision pass 1 (`6f2907d618`, `iterate`)
+
+**Verdict: `iterate` — no optimization diff landed yet, and post-sync remeasurement confirms the superlinear Cloud Equip-availability bottleneck is completely intact.**
+
+The preceding `engine-implement` pass made no code edits because `sync` merged `f9511b1709` (`main`, bringing in `8e9010fefb` deferred mana spending / linear payment matcher), which invalidated the pre-sync curated digests and added four payment-work counters to `bench_states`. To unblock `engine-implement` with an honest same-machine baseline on `6f2907d618`, this review remeasured unmodified merge base `f9511b1709` vs unmodified `HEAD` `6f2907d618` on `mini-heart.local` (Apple M1, Darwin 24.5.0, `rustc 1.96.1`, locked workspace-default release, `RAYON_NUM_THREADS=1`, `/usr/bin/time -l`, separate 1 ms `sample` runs). Raw evidence and hashes are stored in `.lf/scratch/engine-measure-post-sync/` (`evidence.sha256`, 122 entries), separate from the pre-sync archive in `.lf/scratch/engine-measure/`.
+
+**Post-sync curated comparison (`f9511b1709` vs `6f2907d618`, uninstrumented):**
+
+| Curated workload | Base (`f9511b1709`) instructions | Head (`6f2907d618`) instructions | Change | Base → head wall time |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 38,002,718,039 | 38,218,097,572 | +0.567% | 3.76 → 3.70 s |
+| `bench_search` | 723,953,765,633 | 732,390,205,529 | +1.165% | 63.39 → 62.53 s |
+
+- **Behavior digests hold 100%:** `bench_steps` ran 115,326 steps in 512 uncapped games with digest `11917411422967211440`; `bench_search` ran 120 decisions, 8,832 / 6,656 / 6,464 simulations (21,952 total, 0 cap hits) with matching action counts, full BLAKE3 score digests, and seed digests `14961808819894569790` / `7166459260172071542` / `3123251953196826373`. Base, timed head, sampled head, and `managym/perf/baseline.json` all agree identically. Both instruction deltas stay well under the 2% floor (no curated regression to chase).
+
+**Post-sync Cloud equip-target search (`6f2907d618`, uninstrumented `fin714_profile`, 40 repeats, retired instructions per reply):**
+
+| Hammers (plus N other creatures) | Cloud (M) | Undiscounted Cloud (M) | Yargle (M) | Dwarven Mauler (M) | Cloud discount excess (M) |
+|---:|---:|---:|---:|---:|---:|
+| 4 | 22.13 | 14.30 | 13.98 | 21.58 | +7.84 (+54.8%) |
+| 8 | 73.21 | 34.16 | 34.00 | 70.92 | +39.06 (+114.3%) |
+| 16 | 349.13 | 100.17 | 101.05 | 340.29 | +248.96 (+248.5%) |
+
+- **Post-sync CPU profile at N=16 (`sample` 1 ms, inclusive stack shares):**
+  - `cloud.profile.sample` (4,497 samples): `priority_action_space` **80.3%**, `activation_targets_available` **77.6%**, `clause_available` **76.0%**, `price_activation_targets` **28.6%**, `can_pay_announced_activation` **11.7%**, `evaluate_board` 5.9%. Inside `clause_available`, `target_clause_filter` (`target_is_legal` + `permanent_matches_clause_on_board`) accounts for another **16.6%** because every unfunded Hammer still scans all N+1 battlefield hosts.
+  - `undiscounted.profile.sample` (1,783 samples): `priority_action_space` 37.7%, `activation_targets_available` 20.4%, `clause_available` 16.3%, `price_activation_targets` **0.0%**, `can_pay_announced_activation` 5.3%, `evaluate_board` 20.2%.
+  - `yargle.profile.sample` (1,781 samples): `priority_action_space` 39.3%, `activation_targets_available` 23.8%, `clause_available` 18.5%, `price_activation_targets` **0.1%**, `can_pay_announced_activation` 5.4%, `evaluate_board` 18.5%.
+  - Curated `bench_steps` / `bench_search` profiles: `activation_targets_available` is 0.3% / 0.3% and `price_activation_targets` is 0.0% / 0.0%.
+
+**Post-sync priority refresh probe (`(512 - 64) / 448` retired instructions per refresh):**
+
+| Hammers | Pool 0, Cloud (0 hammers) | Pool 0, undiscounted (0 hammers) | Pool 5, Cloud | Pool 5, undiscounted | Pool 8, Cloud (N hammers) | Pool 8, undiscounted (N hammers) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 4 | 106,252 | 52,550 | 63,941 (h=4) | 52,329 (h=0) | 62,652 | 56,759 |
+| 8 | 282,219 | 93,115 | 116,918 (h=8) | 104,320 (h=8) | 113,591 | 100,669 |
+| 16 | 875,971 | 176,821 | 223,885 (h=16) | 198,145 (h=16) | 217,893 | 191,409 |
+
+- Empty-pool excess scales superlinearly (`+53,702` → `+189,104` → `+699,150` instructions/refresh; **4.95×** at N=16 for identical 2-action offers).
+- Instrumented post-sync `bench_states cloud-equip-discount --sizes 4,8,16` (`cloud.states.jsonl`): 48 deterministic rows + digest `251af1082fef90b22afb599fe2dc75d076c6912e55f67d106af43a87d723c906`; `equip-target` search allocations (`cloud.allocations.jsonl`): `2,636,739` / `6,898,192` / `21,511,821` bytes (`10,813` / `26,953` / `76,436` allocations; digest `f376496dc7cb359658f976d95cef789aa04940c38b0cb6b7afa6014d05b69100`).
+
+**Next action for `engine-implement`:**
+- Implement the `managym/src/flow/targeting.rs` slice below directly against the post-sync baseline in `.lf/scratch/engine-measure-post-sync/` (unmodified `6f2907d618`).
+- For single-host Equip availability where all active target-dependent modifiers are `CostTarget::This` generic reductions and no free alternative exists: (1) check payability of the ordinary cost and each matching grantor's discounted cost once per activation — if none is payable, return empty immediately without scanning hosts; (2) if only discounted grantor(s) are payable, check legality only for those grantor permanent(s) instead of all N+1 hosts; (3) if the ordinary cost is payable (and no target-dependent cost increases exist), skip per-host `price_activation_targets` during availability so the scan stops at the first legal host. Keep full enumeration for other modifier shapes, multi-target clauses, and target-announcement offers.
+- Prove on `mini-heart.local` against `.lf/scratch/engine-measure-post-sync/`: matching curated `bench_steps`/`bench_search` digests (and non-regressing retired instructions vs `base` `f9511b1709`), matching Cloud/undiscounted/Yargle/Mauler `score_digest` and priority `offers_digest`, sharp reduction in empty-pool priority refresh and Cloud search instructions at 4/8/16, matching instrumented `cloud.states.jsonl` behavior outputs (inspecting any payment-work witness delta against constituent rows), and green debug Rust tests (`fin`, `cr_602_activated_abilities`, FIN benchmark checkpoints).
+- **Ruled out / already tracked elsewhere:** Curated `bench_steps` (+0.567%) and `bench_search` (+1.165%) are below threshold with zero hot frames from FIN 4. Ordinary equip widening, layer evaluation, and trigger-order allocation are already tracked in Engine Tasks `46145c`, `MTG-490`, `MTG-664`, and `eb2fc9`.
+
+---
+
+#### Historical pre-sync notes (`55c0484b8f` / `8f8eb34678` / `6f2907d618` pass 1)
+
+**Decision pass 1 after sync (`6f2907d618`) — advance to remeasurement.** The proposed Equip rejection assumed a behavior-preserving patch could reproduce the saved curated digests. Sync brought in deferred mana spending (`8e9010fefb`). The saved `candidate.steps.jsonl` and three seed rows of `candidate.search.jsonl` agree with the pre-sync reference. The synced `managym/perf/baseline.json` records 115,326 steps instead of 115,786 and different digests for all three search seeds. The synced `bench_states` also emits four new payment-work counters, so the saved whole-row check cannot pass on the unmodified source. The profile below predates this change to the payment matcher.
+
+At the next measurement step, use unmodified `6f2907d618` as the before side on the mini. Use the driver in `.lf/scratch/engine-measure/` to capture empty and funded priority, Cloud and discount-removed replies at 4/8/16, the Cloud state rows, and the two curated runs. Keep these outputs separately from the pre-sync evidence. Check the curated gameplay against the synced reference and confirm the unavailable-Equip scan still drives the Cloud excess before editing `managym/src/flow/targeting.rs`. This pass changed only the scratch plan.
+
 **Measurement scope.** Merge base `55c0484b8f` and candidate `8f8eb34678` on mini-heart.local, Apple M1, rustc 1.96.1, locked workspace-default release, one Rayon worker. The earlier card-perf baseline is the comparator. The prior branch run used `1869aa9b20`; the intervening commit changes only the constructed benchmark examples. Timings below use retired instructions from unsampled processes. The separate macOS `sample` runs use a 1 ms interval.
 
 | Curated workload | Base instructions | Candidate instructions | Change |
