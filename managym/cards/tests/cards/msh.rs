@@ -1833,6 +1833,39 @@ fn captain_america_shield_replaces_damage_then_destruction_and_grants_hexproof()
     assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
 }
 
+/// Each damage event or destruction removes one shield counter (CR 122.1c):
+/// two shields survive two lethal hits, and the third kills.
+#[test]
+fn captain_america_two_shields_spend_one_per_event() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{permanent, zone_of},
+        play::cast,
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Captain America, Super-Soldier", "Lightning Strike"]);
+    let captain = enter_battlefield(&mut s, "Captain America, Super-Soldier");
+    let object = card_of(&s, captain);
+    crate::support::game::set_counters(&mut s, captain, CounterKind::Shield, 2);
+    for expected in [1, 0] {
+        cast(&mut s, "Lightning Strike");
+        assert!(s.choose_target(Target::Permanent(captain)));
+        settle(&mut s);
+        assert_eq!(
+            permanent(&s, captain).counter_count(CounterKind::Shield),
+            expected
+        );
+        assert_eq!(permanent(&s, captain).damage, 0);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
+    }
+
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(captain)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+}
+
 #[test]
 fn alien_invasion_makes_growing_hasty_aliens_that_must_attack() {
     use crate::support::{
