@@ -284,3 +284,22 @@ fn foundations_5d_micromancer() {
         &["Ghitu Lavarunner", "Day of Judgment"],
     );
 }
+
+#[test]
+fn take_up_the_shield_adds_counter_lifelink_and_indestructible() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, pay_rest, resolve_top},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Take Up the Shield", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Take Up the Shield");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let chars = s.game().characteristics(ogre);
+    assert_eq!(chars.pt(), (3, 3));
+    assert!(chars.keywords.has(Keyword::Lifelink));
+    assert!(chars.keywords.has(Keyword::Indestructible));
+}
