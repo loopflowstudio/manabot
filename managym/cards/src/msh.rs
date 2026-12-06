@@ -2642,7 +2642,7 @@ fn hydra_infiltration() -> CardDefinition {
                         player: PlayerSelector::Target(Box::new(opponent.clone())),
                         effects: vec![Effect::Discard {
                             what: ObjectSelector::You,
-                            count: 2,
+                            count: EffectValue::Fixed(2),
                         }],
                     }],
                 )]),
@@ -2836,9 +2836,7 @@ fn machinesmith_automaton() -> CardDefinition {
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Trample]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(artifact()),
-                },
+                condition: TriggerCondition::enters(TriggerSubject::another_you_control(artifact())),
                 intervening_if: None,
                 program: vec![Effect::put_counters(
                     ObjectSelector::This,
@@ -3359,9 +3357,7 @@ fn the_unbeatable_squirrel_girl() -> CardDefinition {
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::AnyOf(vec![
-                    TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
+                    TriggerCondition::enters(TriggerSubject::This),
                     TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 ]),
                 intervening_if: None,
@@ -3432,9 +3428,7 @@ fn yellowjacket_heartless_marauder() -> CardDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(CardPredicate::subtype("Villain")),
-                },
+                condition: TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate::subtype("Villain"))),
                 intervening_if: None,
                 program: vec![
                     Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 0)),
