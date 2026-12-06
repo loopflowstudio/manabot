@@ -8884,3 +8884,53 @@ fn job_select_with_doubled_heroes_equips_only_one() {
         .collect();
     assert_eq!(sizes, [(2, 1), (1, 1)]);
 }
+
+/// Machinist's Arsenal grows by +2/+2 per artifact you control, counting
+/// itself and later arrivals (layer 7c, evaluated continuously).
+#[test]
+fn machinists_arsenal_scales_with_artifacts_you_control() {
+    let mut s = five_color_setup(&["Machinist's Arsenal", "Sol Ring"]);
+    enter_and_settle(&mut s, "Machinist's Arsenal");
+    let hero = s.battlefield_permanents_named(0, "Hero Token")[0];
+    assert_eq!(s.game().characteristics(hero).pt(), (3, 3));
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    assert_eq!(s.game().characteristics(hero).pt(), (5, 5));
+}
+
+/// Dark Knight's Greatsword: equip costs 3 life instead of mana and may be
+/// activated only once each turn, however it resolves.
+#[test]
+fn greatsword_equip_pays_three_life_once_each_turn() {
+    let mut s = five_color_setup(&["Dark Knight's Greatsword", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let sword = enter_and_settle(&mut s, "Dark Knight's Greatsword");
+    let sword_perm = permanent_of(&s, now(&s, sword)).unwrap();
+    let before = s.life(0);
+    activate(&mut s, sword_perm, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.life(0), before - 3);
+    assert_eq!(s.game().characteristics(ogre).pt(), (5, 2));
+    assert!(
+        !offers_ability(&mut s, sword_perm, 0),
+        "equip is once each turn"
+    );
+}
+
+/// Planisphere's granted trigger puts a +1/+1 counter on the equipped
+/// creature whenever its controller casts a noncreature spell.
+#[test]
+fn planisphere_counts_noncreature_casts_but_not_creature_casts() {
+    let mut s = five_color_setup(&["Astrologian's Planisphere", "Lightning Bolt", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Astrologian's Planisphere");
+    let hero = s.battlefield_permanents_named(0, "Hero Token")[0];
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, hero, CounterKind::PlusOnePlusOne), 0);
+    cast(&mut s, "Lightning Bolt");
+    spend_colorless(&mut s);
+    let _ = target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, hero, CounterKind::PlusOnePlusOne), 1);
+}
