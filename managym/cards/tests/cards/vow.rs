@@ -484,6 +484,35 @@ fn ill_tempered_loner_triggers_once_for_simultaneous_damage() {
     assert!(s.game().state.permanents[loner].is_none());
 }
 
+#[test]
+fn ill_tempered_loner_on_either_face_deals_damage_with_its_last_keywords() {
+    for night in [false, true] {
+        let mut s = five_color_setup(&["Ill-Tempered Loner", "Lightning Bolt", "Hill Giant"]);
+        let loner = s.force_permanent_on_battlefield(0, "Ill-Tempered Loner");
+        if night {
+            s.game_mut().scenario_set_day_night(DayNight::Night);
+            assert_eq!(name(&s, loner), "Howlpack Avenger");
+            until_end_of_turn(&mut s, loner, Modification::pump(0, -1));
+        }
+        until_end_of_turn(
+            &mut s,
+            loner,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Deathtouch, Keyword::Lifelink])),
+        );
+        let source = card_of(&s, loner);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let target = card_of(&s, giant);
+        until_end_of_turn(&mut s, giant, Modification::pump(0, 2));
+        bolt(&mut s, loner);
+        assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        s.assert_life(0, 20);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, target), Some(ZoneType::Graveyard));
+        s.assert_life(0, 23);
+    }
+}
+
 /// Prevented damage is not dealt (CR 615.1), so Ill-Tempered Loner whose
 /// combat damage is prevented does not trigger.
 #[test]
@@ -1195,6 +1224,31 @@ fn ascendant_packleader_grows_with_big_permanents_and_spells() {
         spend_colorless(&mut s);
         settle(&mut s);
         assert_eq!(counters(&s, packleader), i32::from(big) + 1);
+    }
+}
+
+#[test]
+fn ascendant_packleader_does_not_count_a_permanent_entering_with_it() {
+    for already_there in [false, true] {
+        let mut s = five_color_setup(&[
+            "Ascendant Packleader",
+            "Hill Giant",
+            "Rise of the Dark Realms",
+        ]);
+        let packleader = plant_in_graveyard(&mut s, 0, "Ascendant Packleader");
+        let giant = if already_there {
+            let id = s.force_permanent_on_battlefield(0, "Hill Giant");
+            card_of(&s, id)
+        } else {
+            plant_in_graveyard(&mut s, 0, "Hill Giant")
+        };
+        cast_paid(&mut s, "Rise of the Dark Realms");
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Battlefield));
+        assert_eq!(
+            counters(&s, permanent_of(&s, packleader).unwrap()),
+            i32::from(already_there)
+        );
     }
 }
 
@@ -3048,6 +3102,24 @@ fn geralf_makes_a_copiable_x_x_zombie_from_the_sacrificed_toughness() {
     let object = s.game().permanent_object(zombie).unwrap();
     let copiable = s.game().state[object].copiable_definition();
     assert_eq!((copiable.power, copiable.toughness), (Some(7), Some(7)));
+}
+
+#[test]
+fn geralf_cannot_sacrifice_his_copy_before_the_legend_rule() {
+    let mut s = five_color_setup(&["Geralf, Visionary Stitcher", "Mirrorhall Mimic"]);
+    let geralf = s.force_permanent_on_battlefield(0, "Geralf, Visionary Stitcher");
+    let original = card_of(&s, geralf);
+    clear_summoning_sickness(&mut s, geralf);
+    let copy = choose_mirrorhall_copy(&mut s, geralf);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    assert_eq!(zone_of(&s, copy), Some(ZoneType::Battlefield));
+    select_card(&mut s, original);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(zone_of(&s, copy), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, original), Some(ZoneType::Battlefield));
+    assert!(!inspect::tapped(&s, geralf));
+    assert!(!can_activate(&s, geralf));
+    assert_eq!(tokens_named(&s, 0, "Zombie Token"), 0);
 }
 
 fn geralf_token(s: &mut Scenario) -> PermanentId {
@@ -5232,6 +5304,34 @@ fn voldaren_bloodcaster_bleeds_for_nontoken_deaths_and_flips_at_five_blood() {
     );
 }
 
+#[test]
+fn voldaren_bloodcaster_checks_five_blood_at_trigger_and_resolution() {
+    let mut s = five_color_setup(&["Voldaren Bloodcaster", "Voldaren Epicure"]);
+    let caster = s.force_permanent_on_battlefield(0, "Voldaren Bloodcaster");
+    let blood_to_spend = blood(&mut s, 0);
+    blood(&mut s, 0);
+    blood(&mut s, 0);
+    for count in [4, 5] {
+        cast_paid(&mut s, "Voldaren Epicure");
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(blood_count(&s, 0), count);
+        assert_eq!(stack_len(&s), usize::from(count == 5));
+        assert_eq!(name(&s, caster), "Voldaren Bloodcaster");
+    }
+    // Pay for a Blood activation while the transform trigger is waiting.
+    let discard = force_new_card_in_hand(&mut s, 0, "Island");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, blood_to_spend, 0);
+    select_card(&mut s, discard);
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, discard), Some(ZoneType::Graveyard));
+    assert_eq!(blood_count(&s, 0), 4);
+    assert_eq!(stack_len(&s), 2);
+    settle(&mut s);
+    assert_eq!(name(&s, caster), "Voldaren Bloodcaster");
+}
+
 /// A copied permanent spell that resolves as a Blood token was not created
 /// (CR 111.12, 608.3f), so it leaves Bloodcaster alone; a Blood that Vampire's
 /// Kiss creates then flips it. The probe gives Fire Lord Azula's copy of
@@ -5519,6 +5619,34 @@ fn anje_bleeds_once_a_turn_and_drains_by_sacrificing_another() {
 }
 
 #[test]
+fn anje_makes_one_blood_when_she_enters_with_other_vampires() {
+    let mut s = five_color_setup(&[
+        "Anje, Maid of Dishonor",
+        "Falkenrath Forebear",
+        "Vampire Interloper",
+        "Rise of the Dark Realms",
+    ]);
+    let vampires = [
+        plant_in_graveyard(&mut s, 0, "Anje, Maid of Dishonor"),
+        plant_in_graveyard(&mut s, 0, "Falkenrath Forebear"),
+        plant_in_graveyard(&mut s, 1, "Vampire Interloper"),
+    ];
+    cast_paid(&mut s, "Rise of the Dark Realms");
+    resolve_top(&mut s);
+    for vampire in vampires {
+        let id = permanent_of(&s, vampire).expect("entered in the same batch");
+        assert_eq!(permanent(&s, id).controller, PlayerId(0));
+    }
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(trigger)] if trigger.source_ref() == Some(now(&s, vampires[0]))
+    ));
+    assert_eq!(blood_count(&s, 0), 0);
+    settle(&mut s);
+    assert_eq!(blood_count(&s, 0), 1);
+}
+
+#[test]
 fn bloodtithe_harvester_shrinks_by_twice_your_blood_at_sorcery_speed() {
     let mut s = five_color_setup(&["Bloodtithe Harvester", "Hill Giant"]);
     play::enter_and_settle(&mut s, "Bloodtithe Harvester");
@@ -5769,23 +5897,89 @@ fn welcoming_vampire_draws_once_for_small_creatures_entering_together() {
         "Savannah Lions",
         "Llanowar Elves",
         "Hill Giant",
+        "Raise the Past",
     ]);
     s.force_permanent_on_battlefield(0, "Welcoming Vampire");
     let hand = s.zone_size(0, ZoneType::Hand);
     play::enter_and_settle(&mut s, "Hill Giant");
     s.assert_zone_size(0, ZoneType::Hand, hand);
 
-    move_from_library(&mut s, 0, "Savannah Lions", ZoneType::Battlefield);
-    move_from_library(&mut s, 0, "Llanowar Elves", ZoneType::Battlefield);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    if !s.game().state.pending_triggers.is_empty() {
-        s.pass_priority();
+    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    cast_paid(&mut s, "Raise the Past");
+    resolve_top(&mut s);
+    for entrant in [lions, elves] {
+        assert_eq!(zone_of(&s, entrant), Some(ZoneType::Battlefield));
     }
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Hand, hand + 1);
 
     play::enter_and_settle(&mut s, "Savannah Lions");
     s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+}
+
+#[test]
+fn welcoming_vampire_sees_entry_counters_and_wedding_festivity() {
+    for (wedding, counter) in [(false, false), (false, true), (true, false)] {
+        let mut s = five_color_setup(&[
+            "Welcoming Vampire",
+            "Ascendant Packleader",
+            "Wedding Announcement",
+            "Hill Giant",
+        ]);
+        s.force_permanent_on_battlefield(0, "Welcoming Vampire");
+        if wedding {
+            let announcement = s.force_permanent_on_battlefield(0, "Wedding Announcement");
+            s.game_mut()
+                .transform_permanent(announcement, TransformCause::Instruction);
+            assert_eq!(name(&s, announcement), "Wedding Festivity");
+        }
+        if counter {
+            s.force_permanent_on_battlefield(0, "Hill Giant");
+        }
+        let card = cast_paid(&mut s, "Ascendant Packleader");
+        resolve_top(&mut s);
+        let wolf = permanent_of(&s, card).unwrap();
+        assert_eq!(counters(&s, wolf), i32::from(counter));
+        assert_eq!(
+            s.game().characteristics(wolf).power,
+            2 + i32::from(wedding || counter)
+        );
+        assert_eq!(stack_len(&s), usize::from(!wedding && !counter));
+        settle(&mut s);
+        s.assert_zone_size(0, ZoneType::Hand, usize::from(!wedding && !counter));
+    }
+}
+
+#[test]
+fn welcoming_vampire_only_checks_power_at_entry() {
+    for small_at_entry in [false, true] {
+        let mut s = five_color_setup(&["Welcoming Vampire", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Welcoming Vampire");
+        let creature = cast_paid(
+            &mut s,
+            if small_at_entry {
+                "Gray Ogre"
+            } else {
+                "Hill Giant"
+            },
+        );
+        resolve_top(&mut s);
+        assert_eq!(stack_len(&s), usize::from(small_at_entry));
+        let id = permanent_of(&s, creature).unwrap();
+        let delta = if small_at_entry { 1 } else { -1 };
+        until_end_of_turn(&mut s, id, Modification::pump(delta, 0));
+        assert_eq!(
+            s.game().characteristics(id).power,
+            if small_at_entry { 3 } else { 2 }
+        );
+        settle(&mut s);
+        s.assert_zone_size(0, ZoneType::Hand, usize::from(small_at_entry));
+    }
 }
 
 #[test]
@@ -6998,6 +7192,45 @@ fn soulcipher_board_counts_creature_cards_down_to_cipherbound_spirit() {
     assert_eq!(name(&s, spirit), "Cipherbound Spirit");
     assert_eq!(s.game().characteristics(spirit).pt(), (3, 2));
     assert!(keywords(&s, spirit).has(Keyword::Flying));
+}
+
+#[test]
+fn soulcipher_board_uses_graveyard_card_types_not_battlefield_creature_types() {
+    let mut s = five_color_setup(&["Soulcipher Board", "Gray Ogre"]);
+    let card = play::enter_and_settle(&mut s, "Soulcipher Board");
+    let board = permanent_of(&s, card).unwrap();
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    for modification in [
+        Modification::BecomeCreature,
+        Modification::SetBasePt {
+            power: Some(2),
+            toughness: Some(2),
+        },
+    ] {
+        until_end_of_turn(&mut s, forest, modification);
+    }
+    assert!(s.game().characteristics(forest).is_creature());
+    let land = card_of(&s, forest);
+    move_card(&mut s, land, ZoneType::Graveyard);
+    settle_triggers(&mut s);
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Graveyard));
+    assert_eq!(counters_of(&s, board, CounterKind::Omen), 3);
+
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::SetTypes {
+            types: vec![CardType::Artifact],
+            subtypes: Vec::new(),
+        },
+    );
+    assert!(!s.game().characteristics(ogre).is_creature());
+    let creature = card_of(&s, ogre);
+    move_card(&mut s, creature, ZoneType::Graveyard);
+    settle_triggers(&mut s);
+    assert_eq!(zone_of(&s, creature), Some(ZoneType::Graveyard));
+    assert_eq!(counters_of(&s, board, CounterKind::Omen), 2);
 }
 
 // Protection from Vampires and becoming the target ---------------------------
@@ -9156,6 +9389,38 @@ fn archghoul_of_thraben_takes_a_zombie_or_mills_the_top_card() {
     }
 }
 
+#[test]
+fn archghoul_triggers_for_itself_and_each_other_zombie_in_the_death_batch() {
+    let mut s = five_color_setup(&[
+        "Archghoul of Thraben",
+        "Diregraf Scavenger",
+        "Headless Rider",
+        "Fumigate",
+    ]);
+    let ours = [
+        s.force_permanent_on_battlefield(0, "Archghoul of Thraben"),
+        s.force_permanent_on_battlefield(0, "Diregraf Scavenger"),
+    ];
+    let theirs = s.force_permanent_on_battlefield(1, "Diregraf Scavenger");
+    let dead = [ours[0], ours[1], theirs].map(|id| card_of(&s, id));
+    let cards = pin_top(&mut s, &["Headless Rider", "Archghoul of Thraben"]);
+    cast_paid(&mut s, "Fumigate");
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    for card in dead {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(first), StackObject::TriggeredAbility(second)]
+            if first.source_ref() == Some(dead[0]) && second.source_ref() == Some(dead[0])
+    ));
+    settle_accepting(&mut s);
+    for card in cards {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+    }
+}
+
 /// Diregraf Scavenger drains 2 only when it exiles a creature card.
 #[test]
 fn diregraf_scavenger_drains_only_for_a_creature_card() {
@@ -10711,6 +10976,48 @@ fn cultivator_colossus_repeats_land_and_draw_until_declined() {
     assert_eq!(hand(&s, 0).len(), 3);
 }
 
+#[test]
+fn cultivator_colossus_finishes_repeating_before_land_triggers_are_stacked() {
+    let mut s = five_color_setup(&["Cultivator Colossus", "Thornwood Falls", "Rugged Highlands"]);
+    s.force_permanent_on_battlefield(0, "Plains");
+    let falls = force_new_card_in_hand(&mut s, 0, "Thornwood Falls");
+    let drawn = pin_top(&mut s, &["Rugged Highlands", "Forest"]);
+    cast_paid(&mut s, "Cultivator Colossus");
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    for (land, next) in [(falls, drawn[0]), (drawn[0], drawn[1])] {
+        let land = now(&s, land);
+        select_card(&mut s, land);
+        assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        assert_eq!(offered_cards(&s), [now(&s, next)]);
+        assert!(s.game().state.stack_objects.iter().all(|object| !matches!(
+            object,
+            StackObject::TriggeredAbility(trigger)
+                if [Some(now(&s, falls)), Some(now(&s, drawn[0]))].contains(&trigger.source_ref())
+        )));
+        s.assert_life(0, 20);
+    }
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    let sources: Vec<_> = s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .filter_map(|object| match object {
+            StackObject::TriggeredAbility(trigger) => trigger.source_ref(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(stack_len(&s), 2);
+    assert!(sources.contains(&now(&s, falls)) && sources.contains(&now(&s, drawn[0])));
+    s.assert_life(0, 20);
+    settle(&mut s);
+    s.assert_life(0, 22);
+    assert_eq!(zone_of(&s, drawn[1]), Some(ZoneType::Hand));
+}
+
 /// Each end step puts a slime counter on each creature Toxrill's controller
 /// doesn't control, and each shrinks it by -1/-1 (layer 7c). A creature that
 /// dies of them still had them as it last existed (CR 603.10a), so it makes
@@ -10734,6 +11041,25 @@ fn toxrill_slime_counters_shrink_and_trigger_slugs_via_lki() {
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     assert_eq!(s.battlefield_permanents_named(0, "Slug Token").len(), 1);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+#[test]
+fn toxrill_uses_slime_counters_it_did_not_place_and_sees_a_bolted_creature_die() {
+    let mut s = five_color_setup(&["Toxrill, the Corrosive", "Hill Giant", "Lightning Bolt"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = card_of(&s, giant);
+    set_counters(&mut s, giant, CounterKind::Slime, 1);
+    assert_eq!(s.game().characteristics(giant).pt(), (3, 3));
+    let toxrill = s.force_permanent_on_battlefield(0, "Toxrill, the Corrosive");
+    assert_eq!(s.game().characteristics(giant).pt(), (2, 2));
+    bolt(&mut s, giant);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(trigger)] if trigger.source_ref() == Some(card_of(&s, toxrill))
+    ));
+    settle(&mut s);
+    assert_eq!(tokens_named(&s, 0, "Slug Token"), 1);
 }
 
 /// Grolnok exiles each permanent card milled from its controller's library
@@ -11565,8 +11891,7 @@ fn stensia_uprising_deals_seven_at_exactly_thirteen_permanents() {
     }
 }
 
-/// Glorious Sunrise's land mode grants "{T}: Add {G}{G}{G}" until end of
-/// turn; its draw mode needs a creature with power 3 or greater.
+/// Glorious Sunrise's land mode grants "{T}: Add {G}{G}{G}" until end of turn.
 #[test]
 fn glorious_sunrise_grants_a_land_three_green_until_end_of_turn() {
     let mut s = five_color_unfunded_setup(&["Glorious Sunrise", "Hill Giant"]);
@@ -11582,11 +11907,31 @@ fn glorious_sunrise_grants_a_land_three_green_until_end_of_turn() {
     assert_eq!(abilities(&s), 1, "the granted {{G}}{{G}}{{G}}");
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert_eq!(abilities(&s), 0, "the grant ends with the turn");
-    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-    let cards = hand(&s, 0).len();
-    choose_mode(&mut s, 2);
-    settle(&mut s);
-    assert_eq!(hand(&s, 0).len(), cards, "no creature with power 3");
+}
+
+#[test]
+fn glorious_sunrise_draw_mode_checks_power_only_at_resolution() {
+    for pump in [false, true] {
+        let mut s = five_color_setup(&["Glorious Sunrise", "Gray Ogre", "Giant Growth"]);
+        let sunrise = s.force_permanent_on_battlefield(0, "Glorious Sunrise");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        assert_eq!(s.game().characteristics(ogre).power, 2);
+        choose_mode(&mut s, 2);
+        assert!(matches!(
+            s.game().state.stack_objects.as_slice(),
+            [StackObject::TriggeredAbility(trigger)] if trigger.source_ref() == Some(card_of(&s, sunrise))
+        ));
+        if pump {
+            s.set_player_mana_pool(0, "G");
+            cast(&mut s, "Giant Growth");
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            resolve_top(&mut s);
+            assert_eq!(s.game().characteristics(ogre).power, 5);
+        }
+        settle(&mut s);
+        s.assert_zone_size(0, ZoneType::Hand, usize::from(pump));
+    }
 }
 
 /// Consuming Tide returns every nonland permanent except one each player
@@ -12548,6 +12893,52 @@ fn crawling_infestation_triggers_once_each_of_your_turns() {
         s.game().state.pending_triggers.is_empty(),
         "opponent's turn"
     );
+}
+
+#[test]
+fn crawling_infestation_does_not_see_creatures_destroyed_with_it() {
+    for destroyed_with_creatures in [false, true] {
+        let mut s = five_color_setup(&[
+            "Crawling Infestation",
+            "Gray Ogre",
+            "Hill Giant",
+            "Fumigate",
+        ]);
+        let infestation = s.force_permanent_on_battlefield(0, "Crawling Infestation");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let [source, ogre, giant] = [infestation, ogre, giant].map(|id| card_of(&s, id));
+        if destroyed_with_creatures {
+            for modification in [
+                Modification::BecomeCreature,
+                Modification::SetBasePt {
+                    power: Some(2),
+                    toughness: Some(2),
+                },
+            ] {
+                until_end_of_turn(&mut s, infestation, modification);
+            }
+        }
+        cast_paid(&mut s, "Fumigate");
+        resolve_top(&mut s);
+        for card in [ogre, giant] {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        }
+        assert_eq!(
+            zone_of(&s, source),
+            Some(if destroyed_with_creatures {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Battlefield
+            })
+        );
+        assert_eq!(stack_len(&s), usize::from(!destroyed_with_creatures));
+        settle(&mut s);
+        assert_eq!(
+            tokens_named(&s, 0, "Insect Token"),
+            usize::from(!destroyed_with_creatures)
+        );
+    }
 }
 
 /// At its controller's upkeep Crawling Infestation may mill two; milling
