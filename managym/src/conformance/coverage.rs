@@ -810,87 +810,67 @@ enum BurnTiming {
     NoncombatDamage,
 }
 
-impl BurnTiming {
-    fn for_history(event: &TriggerCondition, condition: &Condition) -> Option<Self> {
-        let Condition::Compare {
-            left,
-            op: CompareOp::Ge,
-            right,
-        } = condition
-        else {
-            return None;
-        };
-        let EffectValue::TurnHistory {
-            who: PlayerSelector::EachOpponent,
-            count: TurnCount::LifeLost,
-            turn: HistoryTurn::ThisTurn,
-            aggregate: Aggregate::Sum,
-        } = **left
-        else {
-            return None;
-        };
-        // One Bolt can supply at most three life loss.
-        let EffectValue::Fixed(minimum @ 1..=3) = **right else {
-            return None;
-        };
-        let minimum = minimum as u32;
-        match event {
-            TriggerCondition::EntersTheBattlefield {
-                subject: TriggerSubject::This,
-            } => Some(Self::BeforeEntry(minimum)),
-            TriggerCondition::BeginningOf {
-                step: TurnStep::End,
-                whose: Actor::You | Actor::AnyPlayer,
-            } => Some(Self::BeforeEndStep(minimum)),
-            _ => None,
-        }
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum LifeGainTiming {
     WithSource,
     BeforeEndStep(u32),
 }
 
-impl LifeGainTiming {
-    fn for_history(event: &TriggerCondition, condition: &Condition) -> Option<Self> {
-        if !matches!(
-            event,
-            TriggerCondition::BeginningOf {
-                step: TurnStep::End,
-                whose: Actor::You | Actor::AnyPlayer,
-            }
-        ) {
-            return None;
+fn life_history_need(
+    face: CardDefId,
+    event: &TriggerCondition,
+    condition: &Condition,
+) -> Option<Need> {
+    let Condition::Compare {
+        left,
+        op: CompareOp::Ge,
+        right,
+    } = condition
+    else {
+        return None;
+    };
+    let EffectValue::TurnHistory {
+        who,
+        count,
+        turn: HistoryTurn::ThisTurn,
+        aggregate: Aggregate::Sum,
+    } = left.as_ref()
+    else {
+        return None;
+    };
+    // One Food or Lightning Bolt supplies at most three life gained or lost.
+    let EffectValue::Fixed(minimum @ 1..=3) = **right else {
+        return None;
+    };
+    let minimum = minimum as u32;
+    match event {
+        TriggerCondition::EntersTheBattlefield {
+            subject: TriggerSubject::This,
+        } if matches!(
+            (who, count),
+            (PlayerSelector::EachOpponent, TurnCount::LifeLost)
+        ) =>
+        {
+            Some(Need::BurnOpponent(BurnTiming::BeforeEntry(minimum)))
         }
-        match condition {
-            Condition::Compare {
-                left,
-                op: CompareOp::Ge,
-                right,
-            } if matches!(
-                **left,
-                EffectValue::TurnHistory {
-                    who: PlayerSelector::You,
-                    count: TurnCount::LifeGained,
-                    turn: HistoryTurn::ThisTurn,
-                    aggregate: Aggregate::Sum,
-                }
-            ) =>
-            {
-                // One Food gains three life.
-                match **right {
-                    EffectValue::Fixed(minimum @ 1..=3) => {
-                        Some(Self::BeforeEndStep(minimum as u32))
-                    }
-                    _ => None,
-                }
+        TriggerCondition::BeginningOf {
+            step: TurnStep::End,
+            whose: Actor::You | Actor::AnyPlayer,
+        } => match (who, count) {
+            (PlayerSelector::EachOpponent, TurnCount::LifeLost) => {
+                Some(Need::BurnOpponent(BurnTiming::BeforeEndStep(minimum)))
             }
+            (PlayerSelector::You, TurnCount::LifeGained) => Some(Need::GainLife {
+                face,
+                timing: LifeGainTiming::BeforeEndStep(minimum),
+            }),
             _ => None,
-        }
+        },
+        _ => None,
     }
+}
 
+impl LifeGainTiming {
     fn ready(self, game: &Game) -> bool {
         match self {
             Self::WithSource => true,
@@ -1802,12 +1782,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                     if matches!(left.as_ref(), EffectValue::TurnHistory {
                         who: PlayerSelector::You, count: TurnCount::LifeGained, ..
                     }));
-                    if let Some(timing) = BurnTiming::for_history(trigger_event, condition) {
-                        needs.push(Need::BurnOpponent(timing));
-                    }
-                    if let Some(timing) = LifeGainTiming::for_history(trigger_event, condition) {
-                        needs.push(Need::GainLife { face, timing });
-                    }
+                    needs.extend(life_history_need(face, trigger_event, condition));
                 }
                 if face != front {
                     return;
@@ -3776,16 +3751,19 @@ mod tests {
             ("tla.northern_air_temple", AbilityKind::Triggered, 1),
             ("tla.southern_air_temple", AbilityKind::Triggered, 1),
             ("tla.the_spirit_oasis", AbilityKind::Triggered, 1),
+            ("tdm.dirgur_island_dragon", AbilityKind::Omen, 0),
+            ("tdm.purging_stormbrood", AbilityKind::Omen, 0),
+            ("tdm.runescale_stormbrood", AbilityKind::Omen, 0),
+            ("tdm.scavenger_regent", AbilityKind::Omen, 0),
+            ("hob.laketown_mariners", AbilityKind::Adventure, 0),
+            ("fra.bloodline_recollector", AbilityKind::Prepared, 0),
+            ("sos.harmonized_trio", AbilityKind::Prepared, 0),
+            ("sos.skycoach_conductor", AbilityKind::Prepared, 0),
+            ("sos.tam_observant_sequencer", AbilityKind::Prepared, 0),
         ];
         let root = std::env::temp_dir().join(format!("coverage-followups-{}", std::process::id()));
         let report = root.join("coverage.json");
-        let keys = cards
-            .iter()
-            .map(|&(definition, _, _)| definition)
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect::<Vec<_>>()
-            .join(",");
+        let keys = cards.map(|(definition, _, _)| definition).join(",");
         coverage(
             CoverageScope::Cards(&keys),
             24301,
@@ -3811,55 +3789,8 @@ mod tests {
                         })
                 })
             })
-            .map(|(definition, _, index)| (definition, index))
             .collect();
         assert!(missing.is_empty(), "{missing:?}");
-    }
-
-    #[test]
-    fn coverage_resolves_inset_spells_and_their_preparation() {
-        let cards = [
-            ("tdm.dirgur_island_dragon", AbilityKind::Omen),
-            ("tdm.purging_stormbrood", AbilityKind::Omen),
-            ("tdm.runescale_stormbrood", AbilityKind::Omen),
-            ("tdm.scavenger_regent", AbilityKind::Omen),
-            ("hob.laketown_mariners", AbilityKind::Adventure),
-            ("fra.bloodline_recollector", AbilityKind::Prepared),
-            ("sos.harmonized_trio", AbilityKind::Prepared),
-            ("sos.skycoach_conductor", AbilityKind::Prepared),
-            ("sos.tam_observant_sequencer", AbilityKind::Prepared),
-        ];
-        let root = std::env::temp_dir().join(format!("coverage-insets-{}", std::process::id()));
-        let report = root.join("coverage.json");
-        let keys = cards.map(|(definition, _)| definition).join(",");
-        coverage(
-            CoverageScope::Cards(&keys),
-            24301,
-            128,
-            DEFAULT_CASE_TIMEOUT_MS,
-            &report,
-            &root,
-        )
-        .unwrap();
-        let report: serde_json::Value = super::super::load_json(&report).unwrap();
-        std::fs::remove_dir_all(root).unwrap();
-        assert_eq!(report["failures"], serde_json::json!([]));
-        for (definition, kind) in cards {
-            let row = report["cards"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|row| row["definition"] == definition)
-                .unwrap();
-            let kind = serde_json::to_value(kind).unwrap();
-            let ability = row["abilities"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|ability| ability["kind"] == kind)
-                .unwrap();
-            assert_eq!(ability["status"], "resolved", "{definition}");
-        }
     }
 
     #[test]

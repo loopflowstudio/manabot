@@ -742,85 +742,37 @@ abilities on the card's front, back and meld faces. For example, it taps a
 wanted mana source to pay for a spell and passes priority to let a wanted
 activation resolve. The catalog key and `--seed` determine tie-breaking.
 
-The first game runs for up to `--max-commands` steps. If the cap is at least
-two and rated abilities remain unresolved, each unresolved ability's rules
-structure determines its staging and play needs, and the card earns shared
-follow-up games grouped by starting zone, with a separate inset-spell game.
-Each follow-up has its own seed, runs within the command cap, and ends early
-once its wanted abilities have resolved. Battlefield follow-ups for three or
-more activations of the same planeswalker or for a transforming Saga's back
-face can use the full cap to reach the extra turns. Other shared follow-ups
-use half the cap.
+The first game runs for up to `--max-commands` steps. With a cap of at
+least two, unresolved abilities get a shared follow-up for each starting
+zone they need. Their printed rules determine which cards, tokens and counters
+to stage and which legal actions to prefer.
 
-- **Battlefield.** The card starts ready. Its unresolved abilities determine
-  what to stage, such as loyalty for planeswalkers, lore counters for Sagas
-  (one below the earliest wanted chapter, counting a chapter that turns
-  the Saga over when a back-face ability is wanted), or creatures, tokens, and
-  other permanents. A shared start budgets enough loyalty for the remaining
-  activations and can stage another planeswalker as a target or to exercise
-  a trigger that needs a loyalty activation or a planeswalker death.
-  Turn-dependent follow-ups pass on unrelated support spells so play
-  reaches the next step or turn sooner. The selector can send a creature with
-  a wanted tap trigger into combat so attacking taps it. Draw, scry, surveil,
-  and search triggers can stage a spell for the player who must perform the action.
-  For cast triggers that care about timing, the selector can hold an instant
-  until the source is attacking or until the opponent's turn. When the trigger
-  watches a spell's targets, a follow-up can cast a single-target spell and aim
-  it at the source, a friendly creature, or the opponent.
-  A follow-up can aim Lightning Bolt at the opponent to trigger life loss or
-  noncombat damage, or to satisfy a life-loss condition before the end step.
-  It can sacrifice Food to trigger life gain on the wanted face or meet a
-  life-gain threshold before the end step. To reach a back-face ability, it
-  can also satisfy a transform trigger or stage the tokens a transform
-  activation needs. For an upkeep transform that reads the previous turn's
-  spell count, the selector either passes with both players or casts two
-  instants with the same player, as the printed condition requires.
-  For triggers that watch a spell being cast or another permanent entering,
-  follow-ups can cast a matching card after the source is in play. For
-  example, they can cast a Shrine, a legendary Elf, or a creature with
-  enough power to trigger the ability on entry.
-  An Adventure supplies a cast from exile, while a return directly to the
-  battlefield supplies an entry from exile. A staged Lantern of the Lost
-  can move cards out of the graveyard to exercise zone-dependent abilities.
-  Follow-ups can saddle a Mount before attacking, crew a Vehicle before
-  attacking or sacrificing it, or tap the tested creature to crew a staged
-  Vehicle when the trigger cares which creature paid the cost.
-- **Graveyard.** The card can activate abilities, trigger from the graveyard
-  (such as playing a land for graveyard landfall), or take a legal cast route
-  such as Disturb or Flashback, including routes to a transformed back face.
-  Follow-ups can supply printed prerequisites without moving the card out of
-  the graveyard. They can stage sacrifice fodder for a creature-death count,
-  Blood for a sacrifice cost, or a spell to scry, surveil, or deal noncombat
-  damage to the opponent.
-- **Hand.** Extra opposing mana and cheap spells create opportunities for
-  counterspells, Ward and `as it enters` choices. Prerequisites such as raid
-  or opponent life loss before a creature enters are staged from the
-  unresolved abilities' needs. An Aura that watches its host die can enchant
-  a friendly creature and sacrifice it. If the Aura sacrifices itself as a
-  result of the host attacking, the selector keeps attacking with that host.
-  To exercise a Nightbound face's entry trigger, a staged Daybound permanent
-  establishes day. The selector lets a spell-free turn make it night before
-  casting the tested card so it enters on its back face.
-- **Omen and Adventure.** The card starts in hand and the selector saves it
-  for the inset spell. The regular hand game can still cast the front face.
+- **Battlefield.** The card starts ready. A planeswalker gets loyalty for
+  its wanted activations. A Saga starts one lore counter below the earliest
+  wanted chapter, including the chapter that transforms it for a back-face
+  ability. The player who needs to scry gets a scry spell. A Werewolf can
+  transform at upkeep after a spell-free turn or two spells cast by one player.
+- **Graveyard.** The card can activate or trigger here, or use a cast route
+  such as Disturb or Flashback. A follow-up can stage a land for graveyard
+  landfall or Blood tokens for a sacrifice cost.
+- **Hand.** Casting the card can exercise entry choices, Ward or a
+  counterspell. The selector can satisfy raid before casting or wait for
+  night so a Daybound card enters on its back face.
+- **Omen and Adventure.** A separate hand game reserves the card for its
+  inset spell. Prepared spells follow their printed route instead. The card
+  starts in hand if it enters prepared, or on the battlefield if an ability
+  there prepares it.
 
-Prepared spells follow the printed preparation route. Cards that enter prepared
-start in hand so entry can create the copy. Cards with a battlefield preparation
-ability can start ready on the battlefield and exercise that ability before
-casting the linked copy.
+A follow-up for a mana ability allows either player to float mana at
+priority. This also lets an opponent use a mana ability granted by the
+tested card.
 
-Follow-ups for wanted mana abilities let both seats use mana abilities at
-priority without a pending payment. Mana sources with an `as it enters`
-choice start in hand so the choice happens through normal play. If a wanted
-static grants mana to an opposing permanent, the selector can use that grant
-when the opponent has priority.
-
-After the shared follow-ups, each still-unresolved ability gets at most one
-solo attempt at the full command cap. Its own needs determine staging and
-play, and the card key and ability key determine its seed. This avoids
-conflicting needs on the same card, such as attacking alone versus attacking
-with three creatures. If an attempt also resolves another ability, that
-ability no longer needs its own attempt.
+Shared games use half the command cap, rounded down. A battlefield game
+can use the full cap for three or more loyalty activations or to transform
+a Saga and use its back face. After the shared games, each remaining ability
+gets a solo attempt at the full cap unless an earlier attempt resolves it.
+The ability determines its staging. Its seed combines the run seed, card key
+and ability key. Every follow-up ends early when its wanted abilities resolve.
 
 Counts accumulate across a card's games, and each card and its back face are
 measured only in that card's games, so their rows agree across `--sets all`,
@@ -860,14 +812,12 @@ An in-scope count without a rated printed row fails the run and names the key.
 Every distinct failure writes one `FailureReceipt` JSON under `--failure-dir`
 (deduplicated by error string, keeping the shortest action tape). Coverage
 receipt filenames include the card key. Each schema-v3 receipt records the
-decks, `GameStateEdit`s, optional `post_counters` (counters placed on
-permanents created by `edits`) and optional `mana_floats` (`false` when
-omitted; when `true`, enables floating mana at priority for both seats) in
-`start`, along with the seeds, action tape up to the failing step, last
-checkpoint and error string. Empty `start.edits`, empty `start.post_counters`
-and omitted/`false` `start.mana_floats` identify an ordinary turn-one start
-(`post_counters` is omitted when empty, `mana_floats` is omitted when `false`,
-and both are rejected on paired `fuzz` receipts).
+start, seeds, action tape up to the failing step, last checkpoint and error
+string. The start contains the decks and `GameStateEdit`s. Two optional fields
+record counters placed after the edits (`post_counters`, default empty) and
+whether both seats can float mana at priority (`mana_floats`, default
+`false`). The writer omits both fields at their defaults. Paired `fuzz`
+receipts require those defaults and empty edits for an ordinary turn-one start.
 
 The watchdog bounds each step and the initial setup by `--case-timeout-ms`
 (default `30000`). On Unix it measures process CPU time. Other platforms use
