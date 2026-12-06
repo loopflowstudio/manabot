@@ -9,7 +9,7 @@ for n in new:
     assert key not in have, key
     r = {"card": n["card"], "published_at": "2025-06-06", "ruling_hash": n["ruling_hash"], "status": n.get("status", "tested")}
     if r["status"] == "tested":
-        r["test"] = "cards::fin::" + n["test"]
+        r["test"] = n["test"] if "::" in n["test"] else "cards::fin::" + n["test"]
     elif r["status"] == "needs":
         r["needs"] = n["needs"]
     else:
