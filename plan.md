@@ -386,3 +386,4 @@ Concrete, checkable fixes from `card-review` Pass 1 (all must hold before advanc
 - `scripts/cards/refresh_printings.py`: needs the local Scryfall `default-cards.jsonl.gz` bulk file for cross-set `reprints.tsv` metadata (`boosters.tsv` for `fin` can be updated directly from `fin-boosters`).
 - `managym/examples/bench_states/fin_equipment.rs` (`## Stress Shapes`): belongs to the downstream `card-perf` step.
 - Pass 27: test_input_scales width 41->42 fixed (14 pass), committed. Next: engine items 5,6,7,1,4,9; then 10, rest of 11, 12.
+- Pass 28: only added `water_crystal_with_an_empty_hand_mills_nothing` (item 9 test half; Crystal is legendary so the two-Crystal +8 case is impossible, drop it). Engine items 5,6,7,1,4,9-route and Starting Town opponent-turn test (force_permanent bypasses replacements; needs real play_land on opponent turn) still open, plus 10, rest of 11, 12.
