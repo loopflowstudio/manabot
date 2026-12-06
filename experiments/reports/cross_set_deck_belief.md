@@ -44,10 +44,24 @@ or other, and mana values ≤1, 2, 3, 4, 5, or ≥6. Multicolor spells split
 their mass by pip fraction. Nonbasic lands occupy a separate slot, and
 basics participate in neither slot supervision nor logit adjustment. The
 slot loss is KL against the full deck's count-weighted nonbasic slots, in
-addition to the original auxiliary loss. Each bridge adds a bonus centered
-over legal member nonbasics, with a learned positive scale initialized at
-0.5. B2-slot can transfer both color and spell composition. B1-slot tests
-whether the factorization beats learning their joint distribution directly.
+addition to the original auxiliary loss. B2-slot can transfer both color and
+spell composition. B1-slot tests whether the factorization beats learning
+their joint distribution directly.
+
+The first two TLA seeds at `8c85d9909f` used a mean-centered bonus and a
+single learned scale. Their held-out results cover 873 pools and showed that
+B2-slot improved nonbasic NLL relative to the color bridge (5.6311 vs. 5.6507)
+but worsened basic NLL (1.9940 vs. 1.8877). Mean-centering a logit bonus does
+not preserve the probability of the cards it reweights.
+
+For fresh fits, each bridge preserves the total probability of its eligible
+cards by subtracting the change in their log partition. The color bridge
+only reweights legal nonbasics with pips, while slot bridges reweight all
+legal nonbasics. B2-slot learns separate positive scales for color and
+type/mana value, both starting at 0.5. The slot KL still uses the unweighted
+joint distribution. This conserves basic mass at the logit bridge, not
+across independently trained models. The earlier results do not measure
+the new bridge.
 
 ## Selection and final scoring
 
@@ -86,7 +100,9 @@ at steps 10 and 20, and two sampled orders. It checks the workflow, not
 model quality or GPU runtime. To reuse results locally, pass `--out PATH`
 and rerun with the same config. A complete final-step checkpoint skips the
 fit, saved dev matrices are reused, and a missing dev matrix is rescored
-from its checkpoint.
+from its checkpoint. Use a fresh output directory for the mass-conserving
+bridge. To reproduce the original fits or load their single-scale B2-slot
+checkpoints, use their source revision.
 
 Etude declares four `e0-tla-s0` through `e0-tla-s3` jobs (1.8 hours each)
 and two `e0-rotate-s0` through `e0-rotate-s1` jobs (2 hours each), with
