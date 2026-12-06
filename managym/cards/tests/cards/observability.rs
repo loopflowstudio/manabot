@@ -587,6 +587,8 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::TargetAndSameName(_) => "ObjectSelector::TargetAndSameName",
         ObjectSelector::Triggering => "ObjectSelector::Triggering",
         ObjectSelector::Attached => "ObjectSelector::Attached",
+        ObjectSelector::AttachedTo(_) => "ObjectSelector::AttachedTo",
+        ObjectSelector::CanEquip { .. } => "ObjectSelector::CanEquip",
         ObjectSelector::CreatedThisWay => "ObjectSelector::CreatedThisWay",
         ObjectSelector::Amassed => "ObjectSelector::Amassed",
         ObjectSelector::LibraryTop(_) => "ObjectSelector::LibraryTop",
@@ -612,7 +614,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
     }
 }
 
-fn selector_witnesses() -> [ObjectSelector; 32] {
+fn selector_witnesses() -> [ObjectSelector; 34] {
     [
         ObjectSelector::Affected,
         ObjectSelector::ExactSource,
@@ -624,6 +626,13 @@ fn selector_witnesses() -> [ObjectSelector; 32] {
         ObjectSelector::TargetAndSameName(TargetSpec::creature()),
         ObjectSelector::Triggering,
         ObjectSelector::Attached,
+        ObjectSelector::AttachedTo(Box::new(ObjectSelector::Target(TargetSpec::creature()))),
+        ObjectSelector::CanEquip {
+            equipment: Box::new(ObjectSelector::Remembered),
+            hosts: Box::new(ObjectSelector::each_you_control(CardPredicate::subtype(
+                "Samurai",
+            ))),
+        },
         ObjectSelector::CreatedThisWay,
         ObjectSelector::Amassed,
         ObjectSelector::Remembered,
@@ -1040,6 +1049,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::ManifestDread => "Effect::ManifestDread",
         Effect::SeparatePiles { .. } => "Effect::SeparatePiles",
         Effect::Proliferate => "Effect::Proliferate",
+        Effect::FlipCoin => "Effect::FlipCoin",
         Effect::Surveil { .. } => "Effect::Surveil",
         Effect::RevealLibraryTop => "Effect::RevealLibraryTop",
         Effect::PutTopCardsInHand { .. } => "Effect::PutTopCardsInHand",
@@ -1090,7 +1100,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 107;
+const EFFECT_VARIANTS: usize = 108;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1303,11 +1313,13 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Surveil { count: 1 },
         Effect::Proliferate,
+        Effect::FlipCoin,
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },
         Effect::Learn,
         Effect::choose_one(vec![draw(), vec![Effect::discard()]]),
         Effect::CounterUnlessPays {
+            x: None,
             cost: PaymentCost::Mana(ManaCost::parse("{2}")),
             exile_if: Some(CardPredicate::default()),
         },
@@ -1437,6 +1449,7 @@ fn effect_witnesses() -> Vec<Effect> {
             from: ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
             own: true,
             starting_with_you: true,
+            per_chooser: false,
             min: 0.into(),
             max: Some(1.into()),
             max_total_power: Some(4),
@@ -1902,6 +1915,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::TriggeringSpellMatches(_) => "Condition::TriggeringSpellMatches",
         Condition::TriggeringSpellManaFrom(_) => "Condition::TriggeringSpellManaFrom",
         Condition::Moved => "Condition::Moved",
+        Condition::WonFlip => "Condition::WonFlip",
         Condition::TargetControlledByYou => "Condition::TargetControlledByYou",
     }
 }
@@ -1992,6 +2006,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::TriggeringSpellMatches(CardPredicate::subtype("Lesson")),
         Condition::TriggeringSpellManaFrom(CardPredicate::subtype("Treasure")),
         Condition::Moved,
+        Condition::WonFlip,
         Condition::TargetControlledByYou,
     ]
 }
@@ -3368,7 +3383,9 @@ fn each_permanent_status_moves_its_named_column() {
         "summoning_sick" => permanent.summoning_sick = !permanent.summoning_sick,
         "damage" => permanent.damage = 1,
         "entered_this_turn" => permanent.entry_turn = base_game.state.turn.turn_number,
-        "dealt_damage_this_turn" => permanent.damage_history.record_taken(),
+        "dealt_damage_this_turn" => {
+            permanent.damage_history.record_taken();
+        }
         "dealt_combat_damage" => {
             permanent.damage_history.record_dealt_combat();
         }
@@ -4225,6 +4242,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         face_down => [FactOccurrence(FactKind::EffectProgram)],
         play_lands => [FactOccurrence(FactKind::EffectProgram)],
         pay_life => [FactOccurrence(FactKind::EffectProgram)],
+        until_your_next_end_step => [FactOccurrence(FactKind::EffectProgram)],
         condition => [FactOccurrence(FactKind::EffectProgram)],
         foretold => [column(Card, card::PERMISSION_FORETOLD)],
         through_next_turn => [column(Card, card::PERMISSION_THROUGH_NEXT_TURN)],

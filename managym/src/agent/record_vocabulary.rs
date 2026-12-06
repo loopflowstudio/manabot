@@ -422,7 +422,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         PreventAndRemoveCounters { kind: counter, then: vec![] },
     );
     witnesses!(out, PlayDuration;
-        ThisTurn, ThroughYourNextTurn, WhileInZone, WhileControllingSource,
+        ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, WhileControllingSource,
         WhileSourceOnBattlefield, WhileSourceFunctions,
     );
     witnesses!(out, PlayFace; Any, FrontOnly, TransformedBack);
@@ -655,6 +655,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             condition: Some(&condition_text("permanent", &Condition::YourTurn)),
             play_lands: true,
             pay_life: true,
+            until_your_next_end_step: true,
         },
     );
     register_rules(

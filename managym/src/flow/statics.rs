@@ -2473,6 +2473,7 @@ impl Game {
                 ).unwrap_or(false))
             }
             Condition::Moved => frame.is_some_and(|frame| !frame.moved.is_empty()),
+            Condition::WonFlip => frame.is_some_and(|frame| frame.won_flip),
             Condition::TargetControlledByYou => {
                 let Some(Target::Permanent(permanent_id)) =
                     frame.and_then(EffectFrame::primary_target)

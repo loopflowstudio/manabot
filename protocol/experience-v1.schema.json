@@ -1329,6 +1329,10 @@
           "description": "Ends in the cleanup step of the permitted player's next turn.",
           "type": "boolean"
         },
+        "until_your_next_end_step": {
+          "description": "Ends as the permitted player's next end step begins.",
+          "type": "boolean"
+        },
         "waterbend": {
           "type": "boolean"
         }

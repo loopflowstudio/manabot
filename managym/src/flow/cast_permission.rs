@@ -545,6 +545,23 @@ impl Game {
             });
     }
 
+    /// "Until your next end step" grants end as the permitted player's end
+    /// step begins (CR 513.1), before its triggers. A grant made during that
+    /// step was not yet present, so it lasts until the player's next one,
+    /// including an additional end step. Checked before writing, since a
+    /// write advances every state revision.
+    pub(crate) fn expire_end_step_cast_grants(&mut self, active: PlayerId) {
+        let expires = |grant: &PlayGrant| {
+            grant.until == PlayDuration::UntilYourNextEndStep && grant.player == active
+        };
+        if self.state.cast_permissions.grants.iter().any(expires) {
+            self.state
+                .cast_permissions
+                .grants
+                .retain(|grant| !expires(grant));
+        }
+    }
+
     /// "Until your next turn, your opponents can't cast spells from anywhere
     /// other than their hands."
     pub(crate) fn restrict_opponent_to_hand(&mut self, controller: PlayerId) {
@@ -606,6 +623,7 @@ impl Game {
         match grant.until {
             PlayDuration::ThisTurn
             | PlayDuration::ThroughYourNextTurn
+            | PlayDuration::UntilYourNextEndStep
             | PlayDuration::WhileInZone => Some(grant.player),
             PlayDuration::WhileControllingSource
             | PlayDuration::WhileSourceOnBattlefield

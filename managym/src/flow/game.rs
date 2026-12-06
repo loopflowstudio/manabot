@@ -1152,9 +1152,13 @@ impl TrackedState {
     pub(crate) fn mark_damage(&mut self, permanent_id: PermanentId, amount: i32, deathtouch: bool) {
         self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
+            let first = amount > 0 && !permanent.damage_history.taken_this_turn();
             permanent.take_damage(amount);
             if deathtouch && amount > 0 {
                 permanent.deathtouch_damage = true;
+            }
+            if first {
+                self.revisions.history += 1;
             }
         }
     }
@@ -1176,7 +1180,9 @@ impl TrackedState {
     pub(crate) fn mark_dealt_damage(&mut self, permanent_id: PermanentId) {
         self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
-            permanent.damage_history.record_taken();
+            if permanent.damage_history.record_taken() {
+                self.revisions.history += 1;
+            }
         }
     }
 

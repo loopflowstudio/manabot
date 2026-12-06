@@ -4,7 +4,7 @@ Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
   traces must match the per-case `trace_sha256` in
-  `evidence-cast-order.json`.
+  `evidence-fin-2-cast-order.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing and
   [ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing)).
@@ -30,21 +30,20 @@ recorded them, with no active verifier script):
 - `public-commitment-parity-w17-v1/` and `public-commitment-parity-w17-v2/` —
   historical Academy public-commitment parity receipts.
 
-The active `cast-order` receipt records spells entering the stack at
-announcement (CR 601.2a), before targets and payment. That move changes
-state hashes and trace digests. The 14 cases keep their 2,810 commands and
-terminal outcomes. In the authored match, live play, headless play, and
-persisted replay agree across 174 Commands and 1,050 viewer comparisons.
-The earlier receipts remain bound to their recordings.
+The active `fin-2-cast-order` receipts bind the second Final Fantasy cohort
+(48 cards and three tokens) with spells entering the stack at announcement
+(CR 601.2a), before targets and payment. The earlier stack move changes state
+and trace digests. The 14 semantic cases retain their 2,810 commands and
+outcomes. The authored Academy match retains its 174 Commands and winner,
+and live, headless and persisted replay agree across 1,050 viewer comparisons.
+The historical `fin-2-structured-choices-trigger-identity` receipts bind the
+same cohort before the cast-order change.
 
-The trigger-identity semantic receipt covers modal triggers moving to
+The historical `trigger-identity` receipts cover modal triggers moving to
 `TriggerProgram::Modes` and triggers retaining their event, acquired slot
-and departed-spell copy choices. It also records the focus change in
-`elemental-163`: after command 76, focus names Eyetwitch's resolving Learn
-trigger instead of the departed Eyetwitch. The 14 cases retain their 2,810
-commands and outcomes. The authored Academy match retains its 174 Commands,
-offers, events and winner, and live, headless and persisted replay agree
-across 1,050 viewer comparisons.
+and departed-spell copy choices. The semantic receipt also records the focus
+change in `elemental-163`: after command 76, focus names Eyetwitch's
+resolving Learn trigger instead of the departed Eyetwitch.
 
 The historical `pending-ability-focus` semantic receipt isolates the focus
 change. Compared with `fin-1-core-prepared-phase-in`, only that checkpoint's

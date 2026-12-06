@@ -170,6 +170,7 @@ fn syncopate() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{X}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::CounterUnlessPays {
+                x: None,
                 cost: PaymentCost::Mana(ManaCost::parse("{X}")),
                 exile_if: Some(CardPredicate::default()),
             }],

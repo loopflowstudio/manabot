@@ -256,3 +256,21 @@ def test_training_templates_prefer_l40s_or_g4_over_l4() -> None:
         assert "--rent l4\n" not in text and "--rent l4 " not in text, (
             f"{rel} still recommends `--rent l4`; use L40S or RTX PRO 6000 (G4)"
         )
+
+
+def test_knowledge_index_paths_and_triggers_are_valid() -> None:
+    """Every entry in docs/knowledge_index.yaml points to a live file with a use_when trigger."""
+    from scripts.repo_index import load_entries, search_entries
+
+    entries = load_entries()
+    assert len(entries) >= 10
+    seen: set[str] = set()
+    for entry in entries:
+        eid = str(entry["id"])
+        assert eid not in seen, f"duplicate knowledge_index id: {eid}"
+        seen.add(eid)
+        assert str(entry.get("use_when", "")).strip(), f"{eid}: missing use_when"
+        assert str(entry.get("summary", "")).strip(), f"{eid}: missing summary"
+        assert (ROOT / str(entry["path"])).exists(), f"{eid}: missing {entry['path']}"
+    hits = search_entries("checkpoint safetensors torch-free", entries)
+    assert hits and hits[0]["id"] == "checkpoint-metadata-torch-free"

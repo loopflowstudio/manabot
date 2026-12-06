@@ -43,6 +43,7 @@ impl CastPermissionData {
                 && game.is_face_down_in_exile(grant.object),
             play_lands: grant.terms.play_lands,
             pay_life: grant.terms.cost == PlayCost::PayLifeManaValue,
+            until_your_next_end_step: grant.until == PlayDuration::UntilYourNextEndStep,
             condition: grant.terms.condition.as_ref().map(|condition| {
                 crate::agent::ability_description::condition_text("permanent", condition)
             }),
@@ -90,6 +91,8 @@ pub(crate) struct PlayGrantExtension<'a> {
     pub(crate) play_lands: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) pay_life: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) until_your_next_end_step: bool,
 }
 
 impl<'a> PlayGrantTerms<'a> {
@@ -100,6 +103,7 @@ impl<'a> PlayGrantTerms<'a> {
             condition: grant.condition.as_deref(),
             play_lands: grant.play_lands,
             pay_life: grant.pay_life,
+            until_your_next_end_step: grant.until_your_next_end_step,
         };
         Self {
             terms: (
