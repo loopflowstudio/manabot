@@ -45,7 +45,7 @@ The stacked MTG-737 study establishes the rotary Transformer with `card_frames=F
   - Rollout & checkpoints: `streams=256`, `transitions=64` (`1` on CPU smoke), `updates=800`, `checkpoint_every=100`, `checkpoint_weights="raw"`, `seed=40902`, `workers=1`, `threads=1`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `batch_closure="complete-games"`, `precision="bf16"` on CUDA (`"float32"` on CPU).
   - Row limits: `rows=256` for Scene (`collection_rows=256, bootstrap_rows=256, learner_rows=256`); `rows=512` for v11 (`bootstrap_rows=512, learner_rows=512, collection_rows=None`, delegating directly to `manabot.recipes.tla_trophy.settings`).
   - Error guards: `GameErrorPolicy(threshold=0.25, window=100, warmup=100, max_game_actions=40_000, recover_capacity=True, unreadable_threshold=0.01 if scene else 0)`.
-  - Budget & rental: one stored USD 20 ceiling for training **and** scoring; per-job caps and lease-derived `max_hours` (≤ 15) under *Cost and placement* below; one attempt.
+  - Budget & rental: one stored USD 20 ceiling for training **and** scoring. Replacement jobs have four attempts with cumulative per-job cap and lease-derived `max_hours` (≤ 15).
 - **7 arms** (all Scene arms use `encoder="transformer"`, `card_frames=False`, and `validate_training_model` head-width alignment):
   1. `scene-w160l8-p2`: width=160, heads=5 (d=32), depth=8, program_depth=2, mlp_mult=None (FFN 800)
   2. `scene-w160l8-p6`: width=160, heads=5 (d=32), depth=8, program_depth=6, mlp_mult=None (FFN 800)
@@ -72,7 +72,7 @@ The stacked MTG-737 study establishes the rotary Transformer with `card_frames=F
 - **Development host memory**: keep local work to focused tests and a 2-stream, 16-row, 1-transition CPU smoke (measured peak RSS 8.23 GiB at u1 and 3.99 GiB on the u2 resume). No multi-worker local eval sweeps after the MacBook load incident. Full 256-stream training runs on rented Colab G4 Blackwell, which is also the first choice for scoring. If heavy CPU scoring is needed after training, use mini or one worker.
 - **Remote GPU memory & lease**: Colab G4 Blackwell (`colab-g4-s8-1fbbb017ce74`, 95 GiB VRAM, lease until `2026-12-06 13:43 UTC`). Projected total VRAM across all 6 Scene arms (~3–11 GiB each) + `v11-w384l8-control` (~7.3 GiB) + 1 existing G4 slot (~7.3 GiB) is ~44–57 GiB / 95 GiB (planning estimate). To fit a full 15h window on the named lease, startup and training must begin in time. Queue submission does not start the training clock.
 - **Rental procedure**: use the installed Etude 0.5.3 launcher with the project dependencies (e.g. `uv run --extra artifacts --extra evaluation --with etude-sdk==0.5.3 etude` for these commands). First run `limit set tla_scene_allocation --max-usd 20`, then `launch experiments/tla_scene_allocation.py --rent colab-g4-s8 --source r2://manabot/jobs/tla_scene_allocation --quote --training-hours <hours>`. The selected Etude server requires the explicit, experiment-scoped source. Use the same source and hours with `queue` only when the named machine can take the whole cohort. The stored limit uses the experiment label across training, evaluation, and later launches. Inspect `limits` for current commitments.
-- **Cost and placement (decided, reversible)**: split the USD 20 ceiling as **training ≤ USD 16 (7 × USD 2.28 per job) + scoring ≥ USD 4**. The earlier 7 × USD 2.85 left USD 0.05 for the 7,168-game primary panel, so the readout could never run. Derive `max_hours` per job at queue time from the named lease: `max_hours = min(15, hours_until_lease_end − 0.5 h startup − scoring reserve)`, where the scoring reserve is the primary equal-time panel (1,792 four-leg deals) at measured or quoted scoring throughput — if no throughput measurement exists, reserve 3.5 h (≈ 512 deals/h). A queue at 13:00 PST (21:00 UTC) with 16.7 h of lease gives ≈ 12.7 h training. Arms that stop before u800 are handled by equal-time selection; `updates=800` stays the ceiling. Record the quote, both caps and the resulting hours in the report's design section. If the quote prices a slot above USD 2.28 for those hours, shorten `max_hours` rather than raise the ceiling. Stages after `equal-time` may need a second rental; price that before launching it.
+- **Cost and placement.** After USD 3.81 committed for the original cohort, reserve USD 0.50 for the Blackwell probe, USD 11.55 for seven replacement jobs (USD 1.65 each), and at least USD 4 for scoring. Start with a 10 h quote. At admission cap the training window by the lease after reserving 0.5 h for startup and 3.5 h for the 1,792-deal primary panel unless measured scoring throughput supports a shorter reserve. If the quote prices a slot above USD 1.65, shorten `max_hours`. Keep u800 as the update ceiling and preserve trained capped milestones for equal-time selection. Record actual quote, caps, placement, and deadlines in the report. Quote later scoring stages separately.
 - The shared template can serve two G4s. Verify the machine ID and actual co-tenancy before treating results as same-host timing. Queue placement is a scheduler decision. Preserve the original exact-machine constraint and surface any split with the affected timings; do not move other runs. Compare warm windows at matched occupancy where available and distinguish wall time from collection + learning seconds.
 - **Security**: internal model/experiment code only; no auth, secrets, outbound services, or untrusted input changes (`lf security-review` not required).
 
@@ -89,14 +89,20 @@ The CPU critic reduction is repaired and the scoring roster is explicit.
 The Blackwell probe could not be quoted because the Etude launcher was
 unreachable. The four paid-policy headers and three Scene learner-state
 headers establish that the paid and repaired revisions use different card
-worlds and training-input catalogs. The selected study is the four-arm
-partial screen at the paid engine, with no replacements. The 21:29 UTC
-storage read still showed only u0 raw milestones. The exact roster and source
-are pinned in [the scoring selection](../../experiments/tla_scene_allocation_scoring.json).
+worlds and training-input catalogs. A four-arm partial screen at the paid
+engine was selected before the outage ended the
+original cohort. The 21:29 UTC storage read still showed only u0 raw milestones.
 At 22:39 UTC only the control had a positive raw milestone (u100). The scorer
 has been checked locally on the paid source and native engine, but launcher SSH
 timed out and no remote scoring ran. See the
 [availability and runtime receipts](../../experiments/reports/tla_scene_allocation.md#paid-scorer-verification-and-checkpoint-availability).
+
+The recovery pass retired the partial setup and pinned only the seven fresh
+run addresses. Neither the probe nor the replacement has been admitted. Both
+dry quotes proposed a new rental at an unobserved CU rate. A provider listing
+showed rentable capacity, but the launcher showed startup or unavailable
+machines, not an existing ready shared slot. See the
+[replacement receipts](../../experiments/reports/tla_scene_allocation.md#replacement-after-the-launcher-outage).
 
 ## Review targets
 
@@ -119,13 +125,13 @@ Built review at `f97a86a0af`, against the MTG-737 stack parent `31333ef7a9`. The
 4. **Done — CPU critic and cohort selection** (`162c1b95c7`, `3238f5e6f3`): reproduced the scalar GEMM mismatch, passed the original CPU gate, made partial scoring and retry pins explicit, and selected the four paid learners. Blackwell parity is deferred (SSH timeout before a quote). `uv run --no-sync python scripts/verify_plan.py run --base 3b5d5550cb9a441e9504983be1cf4ab4587c4e74` passed 255 tests in 248.161 s, including the setup gates. The independent CPU parity and multiplicity selection passed 18 tests in 97.65 s, and the scoring and package boundary selection passed 55 tests in 52.15 s. The public API check, probe declaration check and Ruff passed.
 5. **Done — paid scorer declaration and local runtime check** (`743269d643`): pinned the four runs to the paid source, verified the source, card and heuristic digests and both 64-deal schedules on an isolated native rebuild, and confirmed the launch declares no new learners. `uv run --no-sync python scripts/verify_plan.py run --base 7eba7e01bdd739f1e5691118fa1a76798ed9cd55` passed 243 tests in 29.918 s, including CPU setup parity. Package boundaries passed 51 tests in 27.94 s. The public API and Ruff checks passed. The paid Blackwell and actual scoring-worker receipts remain unverified.
 
-**Blocked — partial readout** (target 4). The launcher on `mini-heart` is
-unreachable, the Scene runs have no positive raw checkpoints in the store, and
-terminal states are unconfirmed. On recovery, check the four pinned runs,
-remaining cap and available lease. If the closed lines have eligible saves,
-follow the report's quote command and score the four stages against the paid
-archive. Confirm the worker identity receipt, freeze the TLA checkpoints before
-selecting FDN finalists, then put the complete-deal results, cost, health and
-seed-conditional recommendation in the report and `experiments/ledger.tsv`.
-If the runs closed without the needed saves, record which contrasts are
-unavailable. Do not replace or re-mix learners.
+6. **Replacement after the outage (base `ade7e2e4c4`).** Etude confirmed the
+   four original survivors closed `machine_lost` at u79/u88/u87/u108. No Scene
+   delivered a positive milestone. Replace the partial readout with the full
+   repaired-source cohort on `colab-g4-s8`, with distinct `-critic-fix`
+   addresses and four attempts per arm. Keep the seven-arm training, parity
+   probe, prior cost and scoring reserve within the stored USD 20 limit. Run
+   fixed-weight parity on an existing shared Blackwell slot before any new
+   rental, then quote the full cohort for the measured lease and current cap.
+   Score the exact seven new addresses only. The original run and scorer
+   receipts remain evidence, not candidates for the new readout.

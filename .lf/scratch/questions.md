@@ -29,3 +29,9 @@
     pinned runs untouched.
     The original w256l8-p4 prediction and both isolated depth contrasts are
     unavailable. The Blackwell error needs a separate, same-source attribution.
+
+18. **Replacement identity and cap.** Allocate fresh `-critic-fix` job names
+    under the same study and seed because Etude will not admit the old addresses
+    as fresh learners. Budget USD 1.65 per arm across four attempts, USD 0.50
+    for the shared-slot parity probe, and USD 4.00 for scoring. Start with a
+    10-hour training quote and shorten if the live placement costs more per slot.

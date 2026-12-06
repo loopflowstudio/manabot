@@ -29,11 +29,11 @@ allocations.
 
 All arms use the standing LARGE learning schedule (4,000 updates, 10,000
 reference steps), 256 rollout streams, and raw checkpoints every 100 updates
-through u800. Training is capped at USD 2.28 per arm (USD 15.96 total), leaving
-at least USD 4 for scoring. The intended machine is
-`colab-g4-s8-1fbbb017ce74`. The training window is set when quoting and queueing,
-after reserving 30 minutes for startup and 3.5 hours for the primary scoring
-panel. Record actual placement and co-tenancy before comparing timings.
+through u800. The original submission capped training at USD 2.28 per arm.
+The replacement on shared `colab-g4-s8` caps it at USD 1.65 per arm (USD 11.55
+total) across up to four attempts. The training window is set when quoting and
+queueing, after reserving 30 minutes for startup and 3.5 hours for the primary
+scoring panel. Record actual placement and co-tenancy before comparing timings.
 
 The primary screen uses the latest trained checkpoint at or below the
 shortest available active training time. It pairs every arm against native-v4,
@@ -49,18 +49,16 @@ three Scene finalists and v11 on 64 frozen FDN deals. After the primary
 readout, keep the same roster and pin every roster member's checkpoint hash,
 the Scene finalists, and the selection rationale. Etude
 0.5.3 reserves the sum of compatible evaluation jobs, so declare one stage
-per quote. `tla_scene_allocation_scoring.json` pins the four paid run addresses
-and their scoring revision. Change `stage` in that file to `equal-update`,
-`trajectory-native` or `fdn-top`, retaining `runs` and `revision`. For FDN,
+per quote. `tla_scene_allocation_scoring.json` pins the seven replacement run
+addresses, leaving the original learners out of every stage. Change `stage`
+to `equal-update`, `trajectory-native` or `fdn-top`, retaining `runs`. For FDN,
 add `finalists`, `checkpoints` and `rationale`. Use `max_hours` and `max_usd`
 when a later-stage quote needs different limits. Stage changes leave the TLA
 environment identity stable. All scoring uses CUDA BF16 and four replay-verified
 legs per scored deal.
 
-Once the four pinned runs have ended and delivered trained milestones, quote
-the selected stage. The paid selection declares no new training jobs. Use
-the launcher for this cohort. Local `etude eval` does not switch revision or
-execute the scorer's setup check.
+Once the seven pinned runs have ended and delivered trained milestones, quote
+the selected stage. The launcher skips already-admitted training runs.
 
 ```sh
 uv run --extra artifacts --extra evaluation --with etude-sdk==0.5.3 etude launch \
@@ -205,3 +203,36 @@ Those markers are progress, not closure receipts. `etude status` timed out
 connecting to the selected launcher on `mini-heart`, so live state, lease
 closure and cost settlement could not be confirmed. No scoring or replacement
 was submitted. The prediction, rankings and recommendation remain unread.
+
+### Replacement after the launcher outage
+
+On December 6 at 01:16 UTC, Etude confirmed that the four original survivors
+had all closed with `machine_lost` at u79, u88, u87 and u108, each after its
+only attempt. Only v11 delivered a trained policy, so the planned four-arm
+readout cannot run. Etude listed about USD 3.81 committed against the stored
+USD 20 limit. The seven fresh `-critic-fix@40902` learners keep their original
+seed and use the repaired card world. Their addresses do not resume or
+overwrite the original runs.
+
+Reserve up to USD 0.50 for the fixed-weight Blackwell probe, USD 11.55 for
+replacement training and at least USD 4 for scoring (USD 19.86 including the
+reported USD 3.81). A CPU pass does not establish CUDA parity. Run the
+15-minute probe in an existing shared Blackwell slot before admitting the
+replacement cohort. Keep every training arm's own setup gate unchanged.
+
+Etude confirmed deletion of the two original G4 leases. The newer G4
+allocations stayed in startup or ended unavailable. The probe and 10-hour
+cohort dry quotes both proposed a new rental with no observed CU rate, so
+neither proved placement on an existing host or a price within the cap.
+Provider availability showed one of two leases in use and another rentable,
+which did not indicate a ready worker. No probe or replacement was submitted.
+
+When a shared G4 is ready, quote the probe against the same frozen revision
+as the replacement cohort. The probe still has to pass all seven fixed-weight
+gates before the full training quote and submission.
+
+```sh
+uv run --extra artifacts --extra evaluation --with etude-sdk==0.5.3 etude launch \
+  experiments/tla_scene_allocation.py --quote --parity-probe --job blackwell-parity \
+  --rent colab-g4-s8 --source r2://manabot/jobs/tla_scene_allocation
+```

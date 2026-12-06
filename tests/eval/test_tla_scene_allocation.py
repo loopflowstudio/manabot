@@ -6,7 +6,6 @@ from decimal import Decimal
 from hashlib import sha256
 import json
 from pathlib import Path
-from shlex import split
 
 from etude.checkpoints import CheckpointRecord, PolicyKey
 from etude.controller.declarations import read_training_jobs
@@ -16,7 +15,6 @@ from etude.jobs import (
     Checkpoints,
     ExperimentState,
     TrainingRunSummary,
-    evaluation_group,
 )
 from etude.records import ArtifactRef
 import pytest
@@ -32,18 +30,15 @@ FDN_POOLS = "experiments/data/mtg540/pools-v1/corpus.json"
 
 
 @pytest.mark.experiment_data(POOLS)
-def test_paid_grid_resolves_standing_learning_and_safe_update_five(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(study, "SCORING_SELECTION", tmp_path / "scoring.json")
+def test_paid_grid_resolves_standing_learning_and_safe_update_five() -> None:
     jobs = read_training_jobs(
         Path(study.__file__),
-        given=("--training-hours", "11.75"),
+        given=("--training-hours", "9.75"),
         function=study.training_jobs,
         local=True,
     )
-    assert [(request.job.name, request.seed) for request in jobs] == [
-        (arm, 40902) for arm in study.ARMS
+    assert [f"{study.STUDY}/{request.job.name}@{request.seed}" for request in jobs] == [
+        study.scoring_selection().runs[arm] for arm in study.ARMS
     ]
     standing = tla_trophy.settings(tla_trophy.Config()).learning
     assert isinstance(standing, DampedPolicyLearning)
@@ -63,10 +58,10 @@ def test_paid_grid_resolves_standing_learning_and_safe_update_five(
         job = request.job
         assert job.config is not None
         config = study.Config.model_validate_json(job.config)
-        assert config.arm == job.name
+        assert config.arm == study.ARMS[index]
         assert config.updates == 800 and config.checkpoint_every == 100
-        assert job.max_hours == 11.75 and job.max_usd == Decimal("2.28")
-        assert job.max_attempts == 1
+        assert job.max_hours == 9.75 and job.max_usd == Decimal("1.65")
+        assert job.max_attempts == 4
         assert tuple(job.inputs) == (tla_trophy.corpus_input(),)
         assert config.arm in job.setup and "pytest" not in job.setup
         resolved = study.settings(config)
@@ -112,7 +107,13 @@ def test_paid_grid_resolves_standing_learning_and_safe_update_five(
                 resolved.learner_rows,
             ) == (256, 256, 256)
             assert resolved.game_errors.unreadable_threshold == 0.01
-    assert sum(request.job.max_usd for request in jobs) + study.SCORING_USD <= 20
+    assert (
+        Decimal("3.81")
+        + Decimal("0.50")  # Blackwell parity probe
+        + sum(request.job.max_usd for request in jobs)
+        + study.SCORING_USD
+        <= 20
+    )
 
 
 @pytest.mark.parametrize(
@@ -352,50 +353,36 @@ def test_scoring_pins_a_retry_without_splicing_old_learner_milestones(
     )
 
 
-def test_paid_scoring_lowers_to_the_frozen_worker_and_refuses_local_play(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    assert not read_training_jobs(Path(study.__file__), local=True)
-    state = closed_cohort()
-    selection = study.scoring_selection()
-    assert selection.runs is not None
-    assert selection.revision == study.PAID_REVISION
-    assert len(selection.runs) == 4
-    (primary,) = study.eval_jobs(state)
-    assert len(primary.tournament.seatings) == 10 * 64
-    environment = primary.tournament.environment
-    assert environment.files == study.PAID_SCORER_FILES[study.TLA_ARENA]
-    assert environment.config["card_digest"] == study.PAID_CARDS
-    match = next(iter(primary.tournament.seatings[0].matches()))
-    native = match.players[1]
-    assert isinstance(native, study.Code)
-    assert native.version.commit == study.PAID_REVISION
-    assert native.version.source == study.PAID_NATIVE_FILES
-    lowered = primary.lower(state, matches=(match,))
-    assert lowered.revision == study.PAID_REVISION and lowered.setup == primary.setup
-    (evaluation,) = evaluation_group(lowered).evaluations
-    assert (
-        evaluation.play.module == study.__name__ and evaluation.play.name == "play_tla"
-    )
-    with pytest.raises(RuntimeError, match="launcher for the paid scoring cohort"):
-        study.play_tla((match,), lambda *_: None)
+@pytest.mark.experiment_data(POOLS)
+def test_replacement_cohort_never_scores_the_lost_runs() -> None:
+    original = closed_cohort()
+    pins = study.scoring_selection().runs
+    assert pins is not None
+    assert not study.eval_jobs(original)
 
-    calls = []
-    monkeypatch.setattr(study, "certify_tla_panel", lambda: calls.append("certified"))
-    monkeypatch.setattr(study, "trophy_heuristic", lambda _: native)
-    monkeypatch.setattr(
-        study, "scoring_sources", lambda: [Path("not-in-the-archive.rs")]
-    )
-    monkeypatch.setattr(study, "source_bundle_sha256", lambda _: environment.files)
-    check = split(study.paid_scoring_setup(environment))[-1]
-    for card_digest in ("wrong-world", study.PAID_CARDS):
-        monkeypatch.setattr(
-            study.managym, "world_identity", lambda: {"card_digest": card_digest}
+    replacements = []
+    for old in original.runs:
+        name = pins[old.launch].removeprefix(f"{study.STUDY}/")
+        run = TrainingRunSummary.queued(
+            name, study.STUDY, name.split("@")[0], study.SEED
         )
-        if card_digest == study.PAID_CARDS:
-            exec(check, {})
-        else:
-            with pytest.raises(SystemExit, match="paid scoring mismatch"):
-                exec(check, {})
-            assert not calls
-    assert calls == ["certified"]
+        replacements.append(
+            replace(
+                run,
+                state="finished",
+                checkpoints=Checkpoints(
+                    record.model_copy(update={"run": name, "line": name})
+                    for record in old.checkpoints
+                ),
+            )
+        )
+    state = replace(original, runs=(*original.runs, *replacements))
+    lines = study.trained_checkpoints(state, pins)
+    assert list(lines) == list(study.ARMS)
+    assert all(
+        f"{study.STUDY}/{record.run}" == pins[arm]
+        for arm, records in lines.items()
+        for record in records.values()
+    )
+    (job,) = study.eval_jobs(state)
+    assert len(job.tournament.seatings) == 28 * 64
