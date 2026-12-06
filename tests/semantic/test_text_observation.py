@@ -1649,6 +1649,7 @@ _OBSERVATION_TYPE_EXCLUSIONS: dict[type, str] = {
     managym.ManaOutput: "rendered inside continuation mana choices",
     managym.Observation: "top-level container whose sections are checked via its child types",
     managym.StackTarget: "superseded in LLM text by exact ContinuationFrame.targets clauses",
+    managym.UnfundedMana: "the active payment balance is rendered from DecisionContext.mana_progress",
     managym.VisibleReference: "rendered as object/player aliases inside continuation clauses",
 }
 
@@ -3199,7 +3200,7 @@ def test_payment_progress_reaches_text_tensor_and_scene_without_spending(
 ) -> None:
     from manabot.semantic.learning import TOKEN_KINDS
     from managym._managym import _scene
-    from tests.fixtures.scene_nodes import ask_terms, word
+    from tests.fixtures.scene_nodes import ask_terms, mana_remaining, word
 
     env = priority_root(
         ("Lightning Strike",),
@@ -3250,11 +3251,14 @@ def test_payment_progress_reaches_text_tensor_and_scene_without_spending(
             rows[:, column("relations", "mana_remaining")],
             retained_rows[:, column("relations", "mana_remaining")],
         )
-        terms = ask_terms(_scene(env))
-        assert terms[terms.index(word("field", "mana_value")) + 1] == (
-            TOKEN_KINDS["integer"],
-            amount,
-        )
+        for card_frames in (False, True):
+            scene = _scene(env, card_frames=card_frames)
+            terms = ask_terms(scene)
+            assert terms[terms.index(word("field", "mana_value")) + 1] == (
+                TOKEN_KINDS["integer"],
+                2,
+            )
+            assert mana_remaining(scene) == amount
         assert env.state_digest() == digest
 
     check("{1}{R}", "{U}" if restricted else "{0}", 2)

@@ -85,32 +85,22 @@ fn tap_payment(paid: TapPayment) -> Result<Program, SceneReadError> {
     program(&(paid.toward, paid.color))
 }
 
-fn resolution_costs(
-    payment: &PaymentProgress,
-    remaining: Option<ManaCost>,
-) -> Result<Program, SceneReadError> {
-    // Use the printed payment vocabulary. The caller can supply the balance
-    // of the first component, without applying the same pool to later costs.
+fn resolution_costs(payment: &PaymentProgress) -> Result<Program, SceneReadError> {
+    // Use the printed payment vocabulary for the parts still owed.
     let costs = payment
         .owed
         .iter()
-        .enumerate()
-        .map(|(index, component)| {
-            let remaining = remaining.as_ref().filter(|_| index == 0);
-            match component {
-                CostComponent::Mana { cost, help } if help.waterbend > 0 => {
-                    Ok(PaymentCost::waterbend(remaining.unwrap_or(cost).generic()))
-                }
-                CostComponent::Mana { cost, .. } => {
-                    Ok(PaymentCost::Mana(remaining.unwrap_or(cost).clone()))
-                }
-                CostComponent::Discard => Ok(PaymentCost::Discard),
-                CostComponent::DiscardMatching(predicate) => {
-                    Ok(PaymentCost::DiscardMatching(predicate.clone()))
-                }
-                CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
-                _ => Err(SceneReadError::projection("unknown resolving cost")),
+        .map(|component| match component {
+            CostComponent::Mana { cost, help } if help.waterbend > 0 => {
+                Ok(PaymentCost::waterbend(cost.generic()))
             }
+            CostComponent::Mana { cost, .. } => Ok(PaymentCost::Mana(cost.clone())),
+            CostComponent::Discard => Ok(PaymentCost::Discard),
+            CostComponent::DiscardMatching(predicate) => {
+                Ok(PaymentCost::DiscardMatching(predicate.clone()))
+            }
+            CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
+            _ => Err(SceneReadError::projection("unknown resolving cost")),
         })
         .collect::<Result<Vec<_>, _>>()?;
     program(&costs)
@@ -410,6 +400,17 @@ impl<'game> Projection<'game> {
         self.select_cards(actions, vec![TextTerm::Tap.word()], None)
     }
 
+    fn mana_balance(&mut self, payer: PlayerId, cost: &ManaCost) -> Result<(), SceneReadError> {
+        // Keep the full owed cost in the ask. Show the active balance next to
+        // the payer's pool without changing the ask or the offer operands.
+        let mut balance = vec![AnswerLabel::Remaining.word()];
+        balance.extend(pips(&self.game.unfunded_mana(payer, cost))?);
+        self.nodes[self.targets[&Target::Player(payer)]]
+            .programs
+            .push(balance);
+        Ok(())
+    }
+
     fn announced_mana_payment(
         &mut self,
         player: PlayerId,
@@ -417,7 +418,8 @@ impl<'game> Projection<'game> {
         actions: &[Action],
     ) -> Result<(), SceneReadError> {
         let (cost, _) = payment.mana();
-        self.ask_text = pips(&self.game.unfunded_mana(player, cost))?;
+        self.ask_text = pips(cost)?;
+        self.mana_balance(player, cost)?;
         self.payment_subject(player, payment)?;
         if let CostComponent::TapPays { tapped, options } = &payment.owed[0] {
             self.ask_term = Some(AskTerm::TapPays);
@@ -532,13 +534,10 @@ impl<'game> Projection<'game> {
             return self.component_offers(component, actions);
         }
         self.ask_term = Some(AskTerm::MayPay);
-        let remaining = match payment.current() {
-            Some(CostComponent::Mana { cost, .. }) => {
-                Some(self.game.unfunded_mana(payment.player, cost))
-            }
-            _ => None,
-        };
-        self.ask_text = resolution_costs(payment, remaining)?;
+        self.ask_text = resolution_costs(payment)?;
+        if let Some(CostComponent::Mana { cost, .. }) = payment.current() {
+            self.mana_balance(payment.player, cost)?;
+        }
         let paid = effect_program(&payment.if_paid)?;
         let declined = effect_program(&payment.if_declined)?;
         if let Some(target) = payment.counters_on_decline {
@@ -681,7 +680,8 @@ impl<'game> Projection<'game> {
         }
 
         self.ask_term = Some(AskTerm::Mana);
-        self.ask_text = pips(&self.game.unfunded_mana(*player, &activation.mana_cost))?;
+        self.ask_text = pips(&activation.mana_cost)?;
+        self.mana_balance(*player, &activation.mana_cost)?;
         self.offers(actions, |view, action| match action {
             Action::PayCost { .. } => {
                 Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
@@ -716,7 +716,7 @@ impl<'game> Projection<'game> {
                 Decision::Payment(payment) => {
                     let node = self.resolving_node(&suspended.frame, decision)?;
                     self.context.push((answer(AnswerLabel::Resolving), node));
-                    (node, resolution_costs(payment, None)?)
+                    (node, resolution_costs(payment)?)
                 }
                 _ => break,
             };
@@ -1486,12 +1486,7 @@ impl<'game> Projection<'game> {
                 } => {
                     self.ask_term = Some(AskTerm::Mana);
                     self.ask_text = pips(cost)?;
-                    // The spend choice still needs the full owed pips. The
-                    // balance (normally zero) is distinct from those pips.
-                    self.ask_text.push(AnswerLabel::Remaining.word());
-                    self.ask_text.extend(number(i32::from(
-                        game.unfunded_mana(*player, cost).mana_value,
-                    )));
+                    self.mana_balance(*player, cost)?;
                     match completion.as_ref() {
                         SpendCompletion::Announced(payment) => {
                             self.payment_subject(*player, payment)?;

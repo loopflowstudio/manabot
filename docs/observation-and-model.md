@@ -1180,8 +1180,10 @@ frame (decision code 31) carries the unspent cost; its execution program
 joins each offer's mode to the exact unit and retains the partial receipt.
 The appended relation column `mana_remaining` counts pips still unfunded after
 matching the payer's eligible floating mana to the cost. It leaves the existing
-unspent-cost columns intact. Text and Academy show the same balance in pips
-beside the pool. This assignment is a read, not a receipt or a spending choice.
+unspent-cost columns intact. Earlier v11 packed rows zero-fill this column
+on read because they did not record a balance. Text and Academy show the same
+balance in pips beside the pool. This assignment is a read, not a receipt or
+a spending choice.
 Every offer preserves all saved payments, including nested mana-ability fees.
 Equivalent units and permutations of a single forced payment need no choice.
 Submitting a spending Command commits that unit; replay, forks and stale
