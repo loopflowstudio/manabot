@@ -39,7 +39,7 @@ replace the `.so` atomically. [Extension rebuild instructions](../managym/AGENTS
   `--no-frontend`, `--demo learn`.
 - `uv run etude train manabot/recipes/local.py` runs a training smoke.
 
-Use the locked Etude client (`etude-sdk>=0.5.1`, pinned to `0.5.1` in
+Use the locked Etude client (`etude-sdk~=0.5.1`, pinned to `0.5.1` in
 `uv.lock` and `play-runtime`) for synchronous evaluation alongside
 `torch>=2.15.0`.
 
@@ -1151,9 +1151,10 @@ The platform-specific `managym` wheels contain the compiled engine; its sdist
 needs Rust and a C linker (`--only-binary :all:` refuses source builds).
 `manabot` is a pure-Python wheel and gets the engine through its exact dependency.
 The engine's runtime requirements are NumPy and Pydantic. `manabot` retains its
-training requirements, including `torch>=2.15.0` and `etude-sdk>=0.5.1`.
-These minimums allow newer versions to resolve; they do not certify every future
-dependency release. Keep your project's lockfile for reproducibility. If
+training requirements, including `torch>=2.15.0` and `etude-sdk~=0.5.1`.
+The Etude requirement admits 0.5.x updates starting at 0.5.1. Etude 0.6
+removed `RunFiles.run_file`, which training uses for run declarations.
+Keep your project's lockfile for reproducibility. If
 resolution fails, check for an incompatible Python version, an older exact
 Torch/Etude pin in your project, or a missing wheel on the selected backend.
 Do not bypass dependency checks with `--no-deps`.
