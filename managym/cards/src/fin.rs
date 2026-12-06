@@ -9631,17 +9631,20 @@ fn weapons_vendor() -> CardDefinition {
                         cost: PaymentCost::Mana(ManaCost::parse("{1}")),
                         if_paid: vec![Effect::WhenYouDo {
                             x: None,
-                            program: vec![Effect::TargetClause {
-                                requirement: TargetRequirement::one(gear.clone()),
-                                effects: vec![Effect::TargetClause {
-                                    requirement: TargetRequirement::one(wearer.clone()),
+                            program: vec![
+                                Effect::TargetClause {
+                                    requirement: TargetRequirement::one(gear),
+                                    effects: Vec::new(),
+                                },
+                                Effect::TargetClause {
+                                    requirement: TargetRequirement::one(wearer),
                                     effects: vec![Effect::Attach {
-                                        attachment: ObjectSelector::Target(gear),
-                                        what: ObjectSelector::Target(wearer),
+                                        attachment: ObjectSelector::ClauseTarget(0),
+                                        what: ObjectSelector::ClauseTarget(1),
                                         optional: false,
                                     }],
-                                }],
-                            }]
+                                },
+                            ]
                             .into(),
                         }],
                         if_declined: Vec::new(),

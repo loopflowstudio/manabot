@@ -6030,6 +6030,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
         for pay in [true, false, true] {
             resolve_top(&mut s);
             assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        eprintln!("{:?}", s.action_space().actions);
             choose(&mut s, |a| match a {
                 Action::PayCost { .. } => pay,
                 Action::Decline { .. } => !pay,
@@ -16202,5 +16203,35 @@ fn yuna_returns_an_enchantment_with_a_finality_counter_that_exiles_it_on_death()
             assert_eq!(counters_of(&s, perm, CounterKind::Finality), 1);
         }
         other => panic!("expected battlefield, got {other:?}"),
+    }
+}
+
+#[test]
+fn weapons_vendor_pays_one_at_combat_then_attaches_equipment_reflexively() {
+    for pay in [true, false] {
+        let mut s = five_color_setup(&["Weapons Vendor", "Lion Heart", "Gray Ogre", "Mountain"]);
+        s.force_permanent_on_battlefield(0, "Weapons Vendor");
+        let ogre = ready(&mut s, 0, "Gray Ogre");
+        let heart = s.force_permanent_on_battlefield(0, "Lion Heart");
+        s.force_permanent_on_battlefield(0, "Mountain");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        assert!(s.take_action_by_type(if pay {
+            managym::agent::action::ActionType::PayCost
+        } else {
+            managym::agent::action::ActionType::DeclineChoice
+        }));
+        if pay {
+            assert!(s.choose_target(Target::Permanent(heart)));
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        settle(&mut s);
+        let attached = permanent(&s, heart).attached_object();
+        if pay {
+            assert_eq!(attached, Some(permanent(&s, ogre).object));
+        } else {
+            assert_eq!(attached, None);
+        }
     }
 }
