@@ -473,6 +473,62 @@ fn teamwork_is_offered_when_one_of_two_mana_creatures_pays_the_mana() {
     );
 }
 
+/// CR 118.9d: casting a teamwork spell without paying its mana cost still
+/// offers teamwork, which is paid by tapping creatures, not by mana.
+#[test]
+fn a_free_cast_still_offers_teamwork() {
+    use crate::support::inspect::keywords;
+    use managym::state::{
+        ability::Actor,
+        card::{Keyword, StaticAbility},
+        permission::{PlayCost, PlayScope, PlayTerms, StaticPlay},
+        predicate::CardPredicate,
+        zone::ZoneType,
+    };
+    let mut s = five_color_unfunded_setup(&["Team Tactics", "Hill Giant", "Omniscience"]);
+    let omniscience = s.force_permanent_on_battlefield(0, "Omniscience");
+    let source = s.game().permanent_object(omniscience).unwrap();
+    s.game_mut().state[source].statics = vec![StaticAbility::PlayPermission(std::sync::Arc::new(
+        StaticPlay::new(
+            PlayScope::Zone {
+                zone: ZoneType::Hand,
+                owner: Actor::You,
+            },
+            PlayTerms {
+                predicate: CardPredicate::instant_or_sorcery(),
+                max_mana_value: Some(6.into()),
+                cost: PlayCost::WithoutPayingManaCost,
+                ..PlayTerms::default()
+            },
+        ),
+    ))];
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    hand_card(&mut s, "Team Tactics", "");
+    assert!(offers_teamwork(&s), "free casts still offer teamwork");
+    let giant_object = card_of(&s, giant);
+    cast_with_teamwork(&mut s, &[giant], &[giant_object]);
+    settle(&mut s);
+    assert!(tapped(&s, giant));
+    assert!(keywords(&s, giant).has(Keyword::Trample));
+}
+
+/// Past sixteen untapped mana creatures the teamwork tap check falls back to
+/// tapping the weakest first, and still finds the spell payable.
+#[test]
+fn teamwork_is_offered_among_more_than_sixteen_mana_creatures() {
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+    for _ in 0..17 {
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        crate::support::game::clear_summoning_sickness(&mut s, elves);
+    }
+    s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    hand_card(&mut s, "Go Nuts!", "");
+    assert!(
+        offers_teamwork(&s),
+        "three Elves tap for 3 and any other Elves pays {{G}}"
+    );
+}
+
 fn gone(s: &Table, permanent: PermanentId) -> bool {
     s.game().state.permanents[permanent].is_none()
 }
@@ -1189,6 +1245,62 @@ fn loki_laufeyson_copies_the_next_spell_with_mana_value_at_most_his_power() {
         "{:?}",
         frame.offers
     );
+}
+
+/// CR 707.10 + 702.194: Loki's copy of a spell cast using teamwork is also
+/// cast using teamwork, so it keeps both modes without choosing them again.
+#[test]
+fn loki_laufeyson_copy_keeps_teamwork_and_both_modes() {
+    use crate::support::{
+        game::{clear_summoning_sickness, enter_battlefield},
+        play::activate,
+    };
+    use managym::state::stack_object::StackObject;
+    let mut s = five_color_unfunded_setup(&[
+        "Loki Laufeyson",
+        "Widow's Bite",
+        "Hill Giant",
+        "Gray Ogre",
+    ]);
+    let loki = enter_battlefield(&mut s, "Loki Laufeyson");
+    clear_summoning_sickness(&mut s, loki);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, loki, 0);
+    settle(&mut s);
+    hand_card(&mut s, "Widow's Bite", "1B");
+    let giant_object = card_of(&s, giant);
+    cast_with_teamwork(&mut s, &[giant, foe], &[giant_object]);
+    for _ in 0..6 {
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority
+            || s.game()
+                .state
+                .stack_objects
+                .iter()
+                .all(|o| matches!(o, StackObject::Spell(_)))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    // Keep the copy's targets, then it is on the stack above the original.
+    while s.take_action_by_type(managym::agent::action::ActionType::DeclineChoice) {}
+    let spells: Vec<_> = s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .filter_map(|o| match o {
+            StackObject::Spell(spell) => Some(spell),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(spells.len(), 2, "the original and its copy");
+    assert!(spells
+        .iter()
+        .all(|spell| spell.kicked && spell.chosen_modes.len() == 2));
 }
 
 /// CR 608.2h: Loki's delayed copy still reads his last known power after he
