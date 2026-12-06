@@ -438,12 +438,26 @@ fn gone_fishing_returns_both_controlled_objects_as_new_appearances() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let land = s.force_permanent_on_battlefield(0, "Island");
     let enemy = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let token = s
+        .game_mut()
+        .create_token("token.knight_3_3_w", PlayerId(0))
+        .unwrap();
+    let token_card = card_of(&s, token);
     let old = [ogre, land].map(|p| card_of(&s, p));
     let card = move_from_library(&mut s, 0, "Lake-town Mariners", ZoneType::Hand);
     cast_profile(&mut s, card, SpellProfile::Adventure);
     assert!(!s.choose_target(Target::Permanent(enemy)));
     assert!(s.choose_target(Target::Permanent(ogre)));
     assert!(!s.choose_target(Target::Permanent(ogre)));
+
+    let mut flicker_token = s.clone();
+    assert!(flicker_token.choose_target(Target::Permanent(token)));
+    settle(&mut flicker_token);
+    assert!(permanent_of(&flicker_token, token_card).is_none());
+    assert!(flicker_token
+        .battlefield_permanents_named(0, "Knight Token")
+        .is_empty());
+
     assert!(s.choose_target(Target::Permanent(land)));
     settle(&mut s);
     for id in old {
@@ -6861,7 +6875,7 @@ fn bilbos_gambit_gift_order_uncounterable_return_and_prohibition() {
 fn inside_information_exiles_opponent_top_x_plays_lands_and_pays_life_with_taxes() {
     use crate::support::{
         game::{force_new_card_in_hand, pin_library_top},
-        inspect::{can_cast, now, zone_of},
+        inspect::{can_cast, now, top_spell, zone_of},
         play::{cast_card, choose, spend_colorless, target_opponent},
     };
     use managym::{
@@ -6876,18 +6890,25 @@ fn inside_information_exiles_opponent_top_x_plays_lands_and_pays_life_with_taxes
         "Lightning Bolt",
         "Serra Angel",
         "Thalia, Guardian of Thraben",
+        "Choco-Comet",
     ]);
     s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
     let top = pin_library_top(
         &mut s,
         1,
-        &["Island", "Lightning Bolt", "Gray Ogre", "Serra Angel"],
+        &[
+            "Island",
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Serra Angel",
+            "Choco-Comet",
+        ],
     );
     let card = force_new_card_in_hand(&mut s, 0, "Inside Information");
     cast_card(&mut s, card);
     choose(
         &mut s,
-        |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == 4),
+        |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == 5),
     );
     spend_colorless(&mut s);
     settle(&mut s);
@@ -6895,7 +6916,7 @@ fn inside_information_exiles_opponent_top_x_plays_lands_and_pays_life_with_taxes
     for card in &exiled {
         assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
     }
-    let [island, bolt, ogre, angel] = exiled[..] else {
+    let [island, bolt, ogre, angel, comet] = exiled[..] else {
         unreachable!()
     };
 
@@ -6911,6 +6932,19 @@ fn inside_information_exiles_opponent_top_x_plays_lands_and_pays_life_with_taxes
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, ogre), "three life for the Ogre");
     assert!(!can_cast(&s, angel), "five life is more than you have");
+
+    // The life alternative cost has no X (CR 107.3b). Extra mana cannot
+    // increase X, and the tax does not increase mana value or life paid.
+    let mut x_spell = s.clone();
+    cast_card(&mut x_spell, comet);
+    target_opponent(&mut x_spell);
+    spend_colorless(&mut x_spell);
+    let spell = top_spell(&x_spell);
+    assert_eq!(spell.x, 0);
+    assert_eq!(x_spell.life(0), 2);
+    assert_eq!(spell.spent.mana().len(), 1);
+    settle(&mut x_spell);
+    x_spell.assert_life(1, 20);
 
     // The land is played normally.
     choose(
