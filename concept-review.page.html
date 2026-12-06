@@ -1,6 +1,63 @@
-<h1>Concept &amp; Card-Coverage Review — SOS 1: Secrets of Strixhaven Foundations</h1>
+<h1>Concept &amp; Card-Coverage Review (Pass 2) — SOS 1: Secrets of Strixhaven Foundations</h1>
 
-<p><strong>Area &amp; setup:</strong> <code>managym</code> rules engine, observation/Scene projection, and <code>sos</code> card catalog (60 new SOS cards closing all 6 signature SOS mechanics: Prepared 36/36, Converge 9/9, Increment 9/9, Opus 10/10, Repartee 12/12, Infusion 12/12), serving one shared native rules/projection authority consumed by local Academy human play, v11/Scene policy training, and deterministic semantic conformance replay.</p>
+<p><strong>Area &amp; setup:</strong> <code>managym</code> rules engine, observation/Scene/archive projection, and <code>sos</code> card catalog (60 new SOS cards closing all 6 signature SOS mechanics: Prepared 36/36, Converge 9/9, Increment 9/9, Opus 10/10, Repartee 12/12, Infusion 12/12), serving one shared native rules and projection authority consumed by local Academy human play, v11/Scene policy training, historical v11 observation archives, and deterministic semantic conformance replay.</p>
+
+<h2>Pass 1 Review Targets — Status at <code>254f2760b</code></h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>#</th>
+      <th>Target (from Pass 1 at <code>f6d2eabd4</code>)</th>
+      <th>Status</th>
+      <th>Evidence</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1</td>
+      <td>Bump <code>EFFECT_VARIANTS</code> (112 &rarr; 114) and pass <code>observability</code></td>
+      <td><strong>Met</strong> (<code>f7e138349</code>)</td>
+      <td><code>cargo test -p managym-cards --test observability</code> passes 111/111.</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td>Re-record canonical conformance receipts (<code>semantic_conformance_tests</code>)</td>
+      <td><strong>Unmet</strong></td>
+      <td><code>git log -- conformance/</code> shows no commits since <code>main</code> (<code>38a991afd</code>); <code>./scripts/record-conformance</code> has not been run.</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td>Close SOS release-note mechanic rulings ledger (<code>mechanic_rulings.jsonl</code> &amp; <code>SETS</code>)</td>
+      <td><strong>Unmet (3 defects)</strong> (<code>826cf099c</code>, <code>254f2760b</code>)</td>
+      <td>37 <code>sos</code> rows pinned and <code>mechanic_rulings_ledger</code> passes 2/2, but: (a) <code>prepare</code> n=12 is falsely marked <code>needs: ["prepare-spell-name-choice"]</code> even though <code>Decision::NameCard</code> already supports inset names and <code>fra</code> <code>prepare</code> n=12 + <code>oracle_rulings.jsonl</code> already test it; (b) <code>increment</code> n=2 and n=3 summaries say "greater than <em>both</em> power and toughness" instead of "power <em>or</em> toughness"; (c) <code>converge</code> n=2/3/4, <code>repartee</code> n=1/2, and <code>prepare</code> n=1/13 cite tests missing those scenarios.</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <td>Unify <code>PutCounterOnSourceThisTurn</code> and project <code>counters_put_this_turn</code></td>
+      <td><strong>Unmet (cross-consumer gaps)</strong> (<code>bb9fce772</code>)</td>
+      <td>Rust unification &amp; Scene/v11 projection landed cleanly (<code>observability</code> 111/111, <code>a_counter_put_this_turn_is_a_scene_program_on_the_permanent</code> passes), but 4 cross-consumer surfaces were missed: (a) <code>archive.rs::earlier_archive_layout</code> strips <code>CounterPutThisTurn</code> <em>after</em> <code>before_coin</code>/<code>before_balance</code>/<code>before_occurrences</code>, breaking historical v11 archive reads; (b) <code>managym/__init__.pyi</code> and <code>tests/public_api.json</code> omit <code>Permanent.counters_put_this_turn</code>; (c) <code>tests/semantic/test_text_observation.py</code> omits <code>counters_put_this_turn</code> from <code>_TEXT_FIELDS[managym.Permanent]</code>; (d) native <code>.so</code> was not rebuilt (dated 14:10 vs. <code>bb9fce772</code> at 15:05), failing <code>test_named_observation_layout.py</code> 2/2.</td>
+    </tr>
+    <tr>
+      <td>5</td>
+      <td>Remove <code>ObjectSelector::Triggering</code> bypass in <code>AddSpellEntryCounters</code></td>
+      <td><strong>Met</strong> (<code>1e1572437</code>)</td>
+      <td><code>Game::select_triggering</code> handles <code>Target::StackSpell(object)</code> via <code>self.state.live(object)</code>; <code>AddSpellEntryCounters</code> calls <code>self.select(spell, frame)</code>.</td>
+    </tr>
+    <tr>
+      <td>6</td>
+      <td>Repair mismatched Oracle ruling witnesses and missing edge-case scenarios</td>
+      <td><strong>Unmet</strong> (<code>254f2760b</code> only fixed <code data-no-check>a75a6b6c41b0</code> summary + added fizzle test)</td>
+      <td>All 6 witness/scenario gaps remain untouched: <code>skycoach_waypoint</code> (<code data-no-check>61fb7d7e59b2</code>), <code>repartee</code> (<code data-no-check>29f1e6ed96ca</code>, <code data-no-check>4d30988a8221</code>), <code>scolding_administrator</code> (4 hashes), <code>conciliator_s_duelist</code>/<code>skycoach_conductor</code> (<code data-no-check>08cb2aae9576</code>), <code>converge</code> (3 hashes), and <code>abigale</code>/<code>emeritus_of_conflict</code>/<code>emeritus_of_abundance</code> (5 hashes).</td>
+    </tr>
+    <tr>
+      <td>7</td>
+      <td>Run <code>judge_qa_census</code>, rebuild <code>.so</code>, verify Academy fixtures, and refresh handoff record</td>
+      <td><strong>Unmet</strong></td>
+      <td><code>judge_qa_census.py check</code> still exits 1 (incomplete cache), <code>.so</code> is stale, Python/model/archive/public-API checks have not run against <code>bb9fce772</code>, and <code>## Handoff Verification Record</code> still cites Pass 10 (<code>f6d2eabd4</code>).</td>
+    </tr>
+  </tbody>
+</table>
 
 <h2>Domain vs. Code Concepts</h2>
 
@@ -14,176 +71,130 @@
   </thead>
   <tbody>
     <tr>
-      <td><strong>Per-permanent counter turn history</strong> (CR 122.6, 400.7 — "if you put a [kind/any] counter on this permanent this turn")</td>
-      <td><code>TurnState.counters_put_this_turn</code> (unified), <code>Condition::PutLoreCounterOnSourceThisTurn</code> + <code>Condition::PutCounterOnSourceThisTurn { kind }</code> (split), projected <em>only</em> into <code>CastPermissionData.put_lore_counter_on_source</code></td>
-      <td><strong>Mismatch (this work):</strong> State was unified, but <code>Condition</code> stays split across two variants and battlefield permanents (<code>Fractal Tender</code>) project zero turn-counter facts to Observation, v11, Scene, or text.</td>
+      <td><strong>Per-permanent counter turn history</strong> (CR 122.6, 400.7)</td>
+      <td>Single <code>TurnState.counters_put_this_turn</code>, single <code>Condition::PutCounterOnSourceThisTurn { kind }</code> (with <code>token_renames.rs</code> alias), projected to <code>PermanentData.counters_put_this_turn</code>, <code>FactKind::CounterPutThisTurn = 24</code>, <code>TextTerm::CounterPutThisTurn</code>, <code>LegacyPermanentView</code>, and <code>text_observation.py</code></td>
+      <td><strong>Rules &amp; Rust aligned; cross-consumer wiring incomplete (this work):</strong> <code>archive.rs</code> strips fact kind 24 too late in <code>earlier_archive_layout</code>, and <code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>, and <code>tests/semantic/test_text_observation.py</code> were not updated alongside <code>bindings.rs</code>.</td>
     </tr>
     <tr>
       <td><strong>Selector resolution</strong> (one <code>Game::select</code> for every verb)</td>
-      <td><code>Effect::AddSpellEntryCounters</code> hand-matches <code>ObjectSelector::Triggering</code> for <code>Target::StackSpell</code> because <code>Game::select_triggering</code> omits <code>StackSpell</code></td>
-      <td><strong>Mismatch (this work):</strong> One-off bypass around <code>Game::select</code>.</td>
-    </tr>
-    <tr>
-      <td><strong>Converge payment receipt &amp; spell-bound entry counters</strong> (CR 601.2h, 614.1c, 707.10)</td>
-      <td><code>PaymentReceipt</code> threaded into <code>ZoneEntry::replacement_frame</code> &amp; <code>TargetContext</code>; <code>ObjectProperty::ColorsSpent</code>; boxed cold <code>SpellOnStack.extra_entry_counters</code> dropped on copy &amp; departure; dynamic <code>Effect::Discard.count: EffectValue</code></td>
-      <td><strong>Aligned:</strong> Compact, non-copiable, routes through <code>entry.counters</code> replacements, and <code>payment_reads_spent_colors</code> checks <code>SpellCast</code> watchers via <code>observed_source_definition</code>.</td>
-    </tr>
-    <tr>
-      <td><strong>Simultaneous entry batch triggers</strong> (CR 603.2c, 603.6a)</td>
-      <td><code>TriggerCondition::EntersTheBattlefield { subject, per: Per }</code> (<code>Per::Object</code> omitted in serde) + trigger-only <code>GameEvent::EnterBatch</code> with per-entrant <code>SuppressEntersTriggers</code> filtering</td>
-      <td><strong>Aligned:</strong> Mirrors <code>Dies { per }</code> / <code>DeathBatch</code> cleanly with zero learning-token drift for existing cards.</td>
-    </tr>
-    <tr>
-      <td><strong>Second main phase triggers</strong> (CR 505.1a)</td>
-      <td><code>TurnStep::SecondMain</code> mapped from existing <code>StepKind::PostcombatMain</code></td>
+      <td><code>Game::select_triggering</code> resolves <code>Target::StackSpell(object)</code> via <code>self.state.live(object)</code>; <code>Effect::AddSpellEntryCounters</code> calls <code>self.select</code></td>
       <td><strong>Aligned.</strong></td>
     </tr>
     <tr>
-      <td><strong>Departed graveyard-card target LKI</strong> (CR 608.2h, 202.3e — <code>Reanimate</code>)</td>
-      <td><code>Game::target_property</code> falls back to <code>retained_base(object)</code> when a prior instruction already moved a <code>GraveyardCard</code> target</td>
-      <td><strong>Aligned</strong> for mana value (minor deferred note: uses printed power rather than CDA if a future card queries power of a departed <code>*/*</code> target).</td>
-    </tr>
-    <tr>
-      <td><strong>Moving counters</strong> (CR 122.5, 609.3 — <code>Tester of the Tangential</code>)</td>
-      <td><code>Effect::MoveCounters</code> clamps to available, no-ops on same/missing permanents, emits removal + placement <code>ProposedEvent::CounterChange</code> batch</td>
-      <td><strong>Aligned</strong> against current engine replacements (deferred note: recheck if a <code>Solemnity</code>-style prohibition static is added later).</td>
-    </tr>
-    <tr>
-      <td><strong><code>YouCastThis</code> triggering-spell context</strong> (CR 603.2, 707.10 — <code>Lumaret's Favor</code>)</td>
-      <td><code>Game::cast_triggers</code> binds <code>PendingTrigger.context = Some(Target::StackSpell(object))</code> when <code>ContextRead::TriggeringObject</code> is read and copies <code>spell.spent</code></td>
+      <td><strong>Converge, EnterBatch, SecondMain, Departed Graveyard LKI, MoveCounters, YouCastThis</strong></td>
+      <td>Unchanged since Pass 1; all orthogonal shared primitives remain sound</td>
       <td><strong>Aligned.</strong></td>
     </tr>
     <tr>
       <td><strong>Release-note &amp; Oracle rulings ledgers + CI conformance gates</strong></td>
-      <td><code>oracle_rulings.jsonl</code> (729 rows, several mapped to non-witnessing tests); <code>mechanic_rulings.jsonl</code> missing <code>sos</code>; <code>EFFECT_VARIANTS</code> stale (112 vs 114); <code>semantic_conformance_tests</code> 15/24 drifted</td>
-      <td><strong>Mismatch (this work):</strong> Two required CI gates fail today, the release-note mechanic ledger is omitted despite closing 6 mechanics, and ~15 Oracle rulings cite tests that do not exercise the ruled edge case.</td>
+      <td><code>mechanic_rulings.jsonl</code> (37 <code>sos</code> rows) has false <code>needs</code> on <code>prepare</code> n=12 and inverted "both" wording on <code>increment</code> n=2/n=3; <code>oracle_rulings.jsonl</code> (729 rows) still has 6 groups of non-witnessing test mappings; <code>conformance/</code> un-re-recorded</td>
+      <td><strong>Mismatch (this work):</strong> Release-note summaries contradict Increment's CR/Oracle rule ("power or toughness"), <code>prepare</code> n=12 claims a missing mechanic that already exists and passes in <code>fra</code>/<code>tla</code>, and canonical conformance receipts remain stale.</td>
     </tr>
   </tbody>
 </table>
 
 <h2>Biggest Mismatch &amp; Recommendation</h2>
 
-<p><strong>1. Split counter-history condition &amp; missing policy/Scene observation for <code>Fractal Tender</code>.</strong></p>
+<p><strong>1. Historical v11 archive compatibility regression in <code>earlier_archive_layout</code> (<code>bb9fce772</code>).</strong> Appending <code>FactKind::CounterPutThisTurn = 24</code> changed the current v11 layout's <code>facts.row_kinds</code> and bumped <code>facts.columns[fact::KIND].value.kind</code> from <code>Category { size: 23 }</code> to <code>24</code>. Every archive written before SOS 1 — including current <code>main</code> and the three recent schemas <code>pre-flipped-coin</code>, <code>pre-mana-remaining</code>, and <code>pre-coin-and-mana-remaining</code> in <code>tests/env/test_observation_batch_archive.py</code> — had 23 fact kinds. Placing <code>FactKind::CounterPutThisTurn</code> removal down at line 161 (after those three early returns and combined with removing <code>relations</code> 12/13 and <code>CombatDamageSource</code>) breaks decoding for every recent historical v11 archive once the <code>.so</code> is rebuilt.</p>
 
-<p><strong>Two-decision viewer proof (missing public fact):</strong></p>
-<ol>
-  <li><strong>Decision 1 (Turn N, Precombat Main, priority to Player 0):</strong> <code>Fractal Tender</code> is on the battlefield with one <code>+1/+1</code> counter that Player 0 put on it <em>this turn</em> (e.g. via Increment). At the beginning of the end step, <code>Fractal Tender</code> <strong>will</strong> trigger and create a 3/3 Fractal token.</li>
-  <li><strong>Decision 2 (Turn N+2, Precombat Main, priority to Player 0):</strong> identical board, hands, mana, and counters, except that <code>+1/+1</code> counter was put on <code>Fractal Tender</code> on an earlier turn (none this turn). At the beginning of the end step, <code>Fractal Tender</code> will <strong>not</strong> trigger.</li>
-</ol>
-<p>Between Decision 1 and Decision 2, only <code>TurnState.counters_put_this_turn</code> differs. Yet <code>Observation</code>, v11 facts, <code>Scene</code>, and text observations only consult <code>counters_put_this_turn</code> inside <code>managym/src/agent/play_grant.rs</code> for Brynhildr's <code>put_lore_counter_on_source</code> play-grant term. For a battlefield permanent with <code>Condition::PutCounterOnSourceThisTurn</code>, zero fields or facts expose whether a counter was put on it this turn—making the updated <code>Seen::Via</code> claim in <code>observability.rs</code> untrue. Meanwhile, <code>Condition</code> still duplicates <code>PutLoreCounterOnSourceThisTurn</code> beside <code>PutCounterOnSourceThisTurn { kind: Option&lt;CounterKind&gt; }</code> even though <code>TurnState</code> already unified them.</p>
+<lf-file path="managym/src/python/observation_batch/archive.rs" lines="122-155"></lf-file>
 
-<lf-diff path="managym/state/src/ability.rs" lines="960-980">
-  <lf-note line="967">Duplicates PutLoreCounterOnSourceThisTurn (whose sole card caller is fin.rs Brynhildr) instead of folding Lore into kind: Some(CounterKind::Lore).</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/cards/tests/cards/observability.rs" lines="978-990">
-  <lf-note line="985">Claims counters_put_this_turn is seen via "counter-placement turn checks", but no observation/v11/Scene path projects it for battlefield permanents.</lf-note>
+<lf-diff path="managym/src/python/observation_batch/archive.rs" lines="155-179">
+  <lf-note line="161">CounterPutThisTurn is only stripped here (alongside CombatDamageSource and pre-turn-occurrences), after the three early returns for pre-flipped-coin, pre-mana-remaining, and pre-coin-and-mana-remaining above.</lf-note>
 </lf-diff>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Current (split Condition, blind policy/Scene)</h4>
-    <pre><code>// ability.rs — two variants for one turn-history table
-Condition::PutLoreCounterOnSourceThisTurn
-Condition::PutCounterOnSourceThisTurn { kind: Option&lt;CounterKind&gt; }
-
-// observation.rs / scene/mod.rs
-// Only CastPermissionData.put_lore_counter_on_source reads counters_put_this_turn.
-// Fractal Tender's end-step state is invisible in Observation, v11, and Scene.</code></pre>
+    <h4>Current (breaks 4 recent v11 archive schemas)</h4>
+    <pre><code>fn earlier_archive_layout(layout: &amp;ObservationLayout, writer_schema: &amp;str) {
+    // Still carries FactKind::CounterPutThisTurn (size 24)!
+    let mut before_coin = layout.clone();
+    truncate_columns(&amp;mut before_coin, "player_turn_state", FLIPPED_COIN)?;
+    if writer_schema == schema(&amp;before_coin) { return Ok(before_coin); }
+    ...
+    // CounterPutThisTurn only removed later with CombatDamageSource
+}</code></pre>
   </div>
   <div slot="after">
-    <h4>Recommended (single Condition, append-only permanent projection)</h4>
-    <pre><code>// ability.rs — one variant; fin.rs uses kind: Some(CounterKind::Lore)
-Condition::PutCounterOnSourceThisTurn { kind: Option&lt;CounterKind&gt; }
-// (Keep wire CastPermissionData.put_lore_counter_on_source intact; add
-//  token_renames.rs entry if needed so pinned_pilot/v11 stays green.)
-
-// observation.rs / observation_encoder.rs / scene/mod.rs
-// Project counters_put_this_turn onto battlefield permanents as an append-only
-// fact/Scene program (without widening fixed v11 columns) and assert
-// Decision 1 vs Decision 2 differ in observability.rs + scene/tests.rs.</code></pre>
+    <h4>Recommended (strip CounterPutThisTurn first, matching main's 23-kind schema)</h4>
+    <pre><code>fn earlier_archive_layout(layout: &amp;ObservationLayout, writer_schema: &amp;str) {
+    let mut before_counter_put = layout.clone();
+    let facts = before_counter_put.arrays.get_mut("facts").unwrap();
+    facts.row_kinds.remove(&amp;(FactKind::CounterPutThisTurn as u8));
+    facts.row_kind_names.remove("counter_put_this_turn");
+    facts.columns[fact::KIND].value.kind = ValueKind::Category {
+        size: FactKind::CombatDamageSource as u16,
+    };
+    if writer_schema == schema(&amp;before_counter_put) {
+        return Ok(before_counter_put);
+    }
+    // Derive before_coin, before_balance, before_occurrences from before_counter_put
+    let mut before_coin = before_counter_put.clone();
+    ...
+}</code></pre>
   </div>
 </lf-component>
 
-<p><strong>2. Single-owner bypass in <code>Effect::AddSpellEntryCounters</code>.</strong> <code>AddSpellEntryCounters</code> special-cases <code>ObjectSelector::Triggering</code> for <code>Target::StackSpell</code> because <code>Game::select_triggering</code> omits <code>Target::StackSpell</code>.</p>
+<p><strong>2. Release-note ledger errors in <code>managym/tests/fixtures/mechanic_rulings.jsonl</code>.</strong> <code>increment</code> n=2 and n=3 state "greater than <em>both</em> power and toughness" (the opposite of Oracle/CR "power <em>or</em> toughness", implemented as <code>Condition::AnyOf</code> in <code>sos.rs:1977</code>), and <code>prepare</code> n=12 is marked <code>needs: ["prepare-spell-name-choice"]</code> even though <code>fra</code> <code>prepare</code> n=12 (<code>cards::fra::unwind_history_is_a_name_without_a_separate_card</code>) and <code>oracle_rulings.jsonl</code> (<code>cards::tla::the_rise_of_sozin_may_name_a_prepare_inset_but_not_exile_its_base_card</code>) already prove it.</p>
 
-<lf-diff path="managym/src/flow/resolution.rs" lines="2193-2222">
-  <lf-note line="2206">Bypass around self.select(spell, frame). Add Target::StackSpell(object) =&gt; self.state.live(object).into_iter().collect() to select_triggering and call self.select directly.</lf-note>
-</lf-diff>
+<lf-file path="managym/tests/fixtures/mechanic_rulings.jsonl" lines="193-218"></lf-file>
 
-<lf-file path="managym/src/flow/resolution.rs" lines="5070-5086"></lf-file>
+<h2>Cross-Consumer &amp; Handoff Checks (Pass 2 at <code>254f2760b</code>)</h2>
 
-<h2>Cross-Consumer &amp; Handoff Check Failures</h2>
+<p><strong>Passing in Pass 2:</strong> <code>cargo test -p managym-cards --test observability</code> (111/111), <code>cargo test --test rules_tests oracle_rulings</code> (1/1), <code>cargo test --test rules_tests mechanic_rulings -- --nocapture</code> (2/2), <code>cargo test -p managym-engine --lib a_counter_put_this_turn_is_a_scene_program_on_the_permanent</code> (1/1), <code>cargo check -p managym --features python</code>, <code>scripts/rulings_census.py --set sos</code> (726 tested, 3 out-of-scope, 0 missing), <code>scripts/cards/coverage.py report --set sos</code> (100/266 admitted, 100 verified).</p>
 
-<p><strong>Passing checks run during this review:</strong> <code>catalog</code> (35/35), <code>conformance_tests</code> (5/5), <code>rules_tests oracle_rulings</code> (1/1), <code>record_vocabulary</code> (4/4), <code>effect_execution</code> (19/19), <code>cargo check -p managym --features python</code>, <code>scripts/public_api.py check</code>, <code>scripts/rulings_census.py --set sos</code> (726 tested, 3 out-of-scope, 0 missing), <code>tests/infra/test_check_scryfall.py</code> + <code>test_card_coverage_audit.py</code> (50/50), <code>tests/semantic/test_text_observation.py -k "label or every_observed_field"</code> (18/18), <code>tests/model/test_{input_scales,effect_vocabulary,admission,pinned_pilot,record_coverage}.py</code> (64/64), and <code>tests/academy/test_{choice_navigation,learn_setup}.py</code> (21/21).</p>
+<p><strong>Failing / blocked / stale in Pass 2:</strong></p>
+<pre><code>$ ls -la managym/*.so
+-rwxr-xr-x  1 jack  staff  36312288 Dec  6 14:10 managym/_managym.cpython-313-darwin.so  # predates bb9fce772 (15:05)
 
-<p><strong>Failing / missing required checks:</strong></p>
-
-<pre><code>$ (cd managym &amp;&amp; cargo test -p managym-cards --test observability every_effect_variant_reaches_the_learning_tokens)
-thread 'observability::every_effect_variant_reaches_the_learning_tokens' panicked at cards/tests/cards/observability.rs:2843:5:
-assertion `left == right` failed: one witness per variant
-  left: 114
- right: 112
-
-$ (cd managym &amp;&amp; cargo test --test semantic_conformance_tests)
-test result: FAILED. 9 passed; 15 failed
-  (frozen_case_inventory_covers_the_complete_manifest_and_evidence + all 14 frozen_* traces drifted;
-   ./scripts/record-conformance was not run)
+$ uv run --extra dev pytest tests/env/test_named_observation_layout.py -q
+FAILED test_named_layout_describes_tagged_rows_and_history  # missing FactKind 24 in stale .so
+FAILED test_named_layout_reads_effect_programs_by_name      # AttributeError: Permanent has no attribute counters_put_this_turn
 
 $ uv run --no-project python scripts/judge_qa_census.py check
-incomplete cache (.../.cache/judge_qa/cranial_insertion/archive_2021.html); run fetch</code></pre>
+incomplete cache (.../.cache/judge_qa/cranial_insertion/archive_2021.html); run fetch
 
-<lf-file path="managym/cards/tests/cards/observability.rs" lines="1135-1141"></lf-file>
-<lf-file path="managym/tests/rules/mechanic_rulings_ledger.rs" lines="10-46"></lf-file>
+$ git log -n 1 --oneline -- conformance/
+38a991afd (origin/main)  # ./scripts/record-conformance still not run</code></pre>
 
 <h2>Findings &amp; Open Questions</h2>
 
-<lf-component name="decision" id="f1" title="Fix broken EFFECT_VARIANTS (112 -> 114) and re-record canonical conformance receipts" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>This work (blocker).</em> Two required CI targets fail on HEAD:</p>
+<lf-component name="decision" id="f1" title="Fix earlier_archive_layout and Python/stub/public-API surfaces for CounterPutThisTurn" recommendation="Fix here">
+  <p><strong>Scope:</strong> <em>This work (blocker).</em> Completing the cross-consumer contract of <code>bb9fce772</code> requires four small edits before rebuilding the <code>.so</code>:</p>
   <ul>
-    <li><code>managym/cards/tests/cards/observability.rs:1137</code> pins <code>EFFECT_VARIANTS = 112</code> while <code>effect_witnesses()</code> has 114 variants (after adding <code>AddSpellEntryCounters</code> and <code>MoveCounters</code>).</li>
-    <li><code>semantic_conformance_tests</code> fails 15/24 tests because adding 60 SOS cards shifted catalog definition IDs/content digest and <code>CanonicalTurn.counters_put_this_turn</code> moved state hashes. Verify the drifted cases reflect only those intended changes, then run <code>./scripts/record-conformance</code> in place (never add suffixed copies).</li>
+    <li><code>managym/src/python/observation_batch/archive.rs</code>: strip <code>FactKind::CounterPutThisTurn</code> (and set <code>Category { size: FactKind::CombatDamageSource as u16 }</code>) at the top of <code>earlier_archive_layout</code>, return <code>Ok(before_counter_put)</code> when matched, and derive <code>before_coin</code>/<code>before_balance</code>/<code>before_occurrences</code> from <code>before_counter_put</code>. Add the pre-<code>counter_put_this_turn</code> <code>main</code> schema hash to <code>tests/env/test_observation_batch_archive.py</code>.</li>
+    <li><code>managym/__init__.pyi</code>: declare <code>counters_put_this_turn: list[str]</code> on <code>class Permanent</code>, then run <code>uv run python scripts/public_api.py record</code> (additive-only, patch-clean; never <code>--allow-break</code>) and verify <code>scripts/public_api.py check</code> passes against the rebuilt <code>.so</code>.</li>
+    <li><code>tests/semantic/test_text_observation.py</code>: add <code>"counters_put_this_turn"</code> to <code>_TEXT_FIELDS[managym.Permanent]</code> and add a focused rendering check so <code>test_every_observed_field_has_llm_text[Permanent]</code> passes after rebuild.</li>
   </ul>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Add SOS release-note mechanic rulings to mechanic_rulings.jsonl and SETS" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>This work (blocker).</em> SOS 1 closes all 6 signature SOS mechanics (<code>prepare</code>, <code>converge</code>, <code>increment</code>, <code>opus</code>, <code>repartee</code>, <code>infusion</code>), and both the Task brief and <code>plan.md</code> require pinning SOS release-note rulings. Fetch official SOS release notes, populate <code>managym/tests/fixtures/mechanic_rulings.jsonl</code> (all 6 mechanics <code>tested</code>/<code>out-of-scope</code>; <code>paradigm</code> as <code>needs: ["paradigm"]</code>), add <code>("sos", url, count)</code> to <code>SETS</code> in <code>managym/tests/rules/mechanic_rulings_ledger.rs</code>, and capture the per-<code>(set, mechanic)</code> count table for the PR body.</p>
+<lf-component name="decision" id="f2" title="Re-record canonical conformance receipts in place" recommendation="Fix here">
+  <p><strong>Scope:</strong> <em>This work (blocker, carried from Pass 1 Target 2).</em> Confirm drifted cases in <code>semantic_conformance_tests</code> stem only from the catalog definition-ID/digest shift and <code>CanonicalTurn.counters_put_this_turn</code>, then run <code>./scripts/record-conformance</code> in place (no suffixed copies) and verify <code>cargo test --test semantic_conformance_tests</code> passes 24/24.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Unify PutCounterOnSourceThisTurn and project counters_put_this_turn to Observation/Scene" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>This work (blocker).</em> Fold <code>Condition::PutLoreCounterOnSourceThisTurn</code> into <code>Condition::PutCounterOnSourceThisTurn { kind: Some(CounterKind::Lore) }</code> (preserving wire field <code>CastPermissionData.put_lore_counter_on_source</code> and adding a <code>token_renames.rs</code> entry if needed), and project per-permanent counter-put-this-turn history into Observation/v11 facts/Scene/text without widening fixed columns so <code>Fractal Tender</code>'s end-step state is observable. Add directed witnesses in <code>observability.rs</code> and <code>scene/tests.rs</code>.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="Route AddSpellEntryCounters through Game::select by teaching select_triggering about StackSpell" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>This work (blocker).</em> Add <code>Some(Target::StackSpell(object)) =&gt; self.state.live(object).into_iter().collect()</code> to <code>Game::select_triggering</code> (<code>managym/src/flow/resolution.rs:5070</code>) and replace the manual <code>ObjectSelector::Triggering</code> match in <code>AddSpellEntryCounters</code> with <code>self.select(spell, frame)</code>.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="Repair mismatched Oracle ruling witnesses and missing edge-case scenarios in sos.rs" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>This work (blocker).</em> Auditing all 88 unique SOS ruling hashes against test bodies in <code>managym/cards/tests/cards/sos.rs</code> found ~15 rulings mapped to tests that do not exercise the ruled scenario:</p>
+<lf-component name="decision" id="f3" title="Fix SOS release-note mechanic_rulings.jsonl accuracy and false needs" recommendation="Fix here">
+  <p><strong>Scope:</strong> <em>This work (blocker, refined from Pass 1 Target 3).</em></p>
   <ul>
-    <li><strong>Skycoach Waypoint (<code data-no-check>61fb7d7e59b2</code>):</strong> mapped to <code>glasswright_can_prepare_again_after_losing_abilities</code>, which tests neither a creature without a prepare spell nor an already-prepared creature (remap to <code>tomekeeper_prepares_once_unprepares_and_cannot_prepare_without_an_inset</code> or add a direct Waypoint case).</li>
-    <li><strong>Repartee (<code data-no-check>29f1e6ed96ca</code>, <code data-no-check>4d30988a8221</code>):</strong> mapped to <code>repartee_triggers_only_when_spell_targets_a_creature</code>, which never counters the spell, never checks pre-spell resolution order, never removes or changes the type of the targeted creature before resolution, never tests a two-creature-targeting spell triggering once, and never tests a stack copy not triggering Repartee.</li>
-    <li><strong>Scolding Administrator (<code data-no-check>3133174d36e3</code>, <code data-no-check>924f2432cd88</code>, <code data-no-check>9b961c50b3a3</code>, <code data-no-check>785007375298</code>):</strong> mapped to <code>scolding_administrator_death_puts_its_counters_on_a_chosen_creature</code>, which only puts two <code>+1/+1</code> counters on Administrator and kills it with Downfall—no <code>-1/-1</code> counters, no non-<code>+1/+1</code> counters, no simultaneous lethal <code>-1/-1</code> + <code>+1/+1</code> LKI check.</li>
-    <li><strong>Conciliator's Duelist &amp; Skycoach Conductor (<code data-no-check>08cb2aae9576</code>):</strong> mapped to <code>conciliators_duelist_repartee_exiles_a_creature_until_the_next_end_step</code>, which blinks a bare Bear with no Aura, Equipment, counters, or new-object identity assertion.</li>
-    <li><strong>Converge (<code data-no-check>1519ae085925</code>, <code data-no-check>8da39b548b02</code>, <code data-no-check>f83828396d0e</code>):</strong> mapped to <code>rancorous_archaic_...</code> and <code>arcane_omens_...</code>, which never test cost reductions, additional/alternative costs, or free casts (<code>WithoutPayingManaCost</code> = 0 colors).</li>
-    <li><strong>Abigale (<code data-no-check>ce76acb29db9</code>), Emeritus of Conflict (<code data-no-check>319e83679aeb</code>, <code data-no-check>44d9869c9882</code>, <code data-no-check>84452f753f31</code>), Emeritus of Abundance (<code data-no-check>b626e9893dd2</code>):</strong> existing tests do not exercise countered triggering spells, counting Emeritus of Conflict itself / re-preparing off its own Bolt copy as spell #3, or resolution-time land count recheck.</li>
-    <li><strong>Summary accuracy (<code data-no-check>a75a6b6c41b0</code>):</strong> update ledger summary to match the ruling ("Preparation cards can only be cast with their base characteristics").</li>
+    <li>Flip <code>sos</code> <code>prepare</code> n=12 from <code>needs: ["prepare-spell-name-choice"]</code> to <code>tested</code> citing <code>cards::fra::unwind_history_is_a_name_without_a_separate_card</code> (or <code>cards::tla::the_rise_of_sozin_may_name_a_prepare_inset_but_not_exile_its_base_card</code>), closing <code>sos</code> <code>prepare</code> at 15/15 tested.</li>
+    <li>Correct <code>sos</code> <code>increment</code> n=2 and n=3 summaries from "greater than <em>both</em> power and toughness" to "power <em>or</em> toughness" / "neither power nor toughness".</li>
+    <li>Point <code>sos</code> <code>prepare</code> n=1 to <code>cards::sos::glasswright_casts_only_its_creature_from_hand_and_its_sorcery_from_exile</code> and n=13 to <code>cards::fra::prepared_spells_accept_independent_alternative_costs</code> (or extend the SOS test).</li>
+    <li>Paste the verified <code>mechanic_rulings</code> per-<code>(set, mechanic)</code> count table into <code>## Handoff Verification Record</code>.</li>
   </ul>
-  <lf-diff path="managym/cards/tests/cards/sos.rs" lines="3957-4027">
-    <lf-note line="3991">Only checks basic trigger firing; misses countered spell, target departure/type change, two-target single trigger, and stack copy.</lf-note>
-    <lf-note line="4013">Only puts +1/+1 counters; misses -1/-1 counters, non-+1/+1 counters, and simultaneous lethal -1/-1 LKI.</lf-note>
-  </lf-diff>
 </lf-component>
 
-<lf-component name="decision" id="f6" title="Run judge_qa_census fetch+check and refresh handoff record" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>This work (blocker).</em> Fetch the local Cranial Insertion cache and run <code>uv run --no-project python scripts/judge_qa_census.py check</code> to add any rows newly qualified by SOS 1 (e.g. inset spell names), rebuild and atomically install the native <code>.so</code> after engine fixes, refresh Academy fixtures if needed, and record all passing Rust and Python handoff checks against the final commit hash in <code>plan.md</code>.</p>
+<lf-component name="decision" id="f4" title="Repair the 6 remaining Oracle &amp; mechanic witness gaps in sos.rs" recommendation="Fix here">
+  <p><strong>Scope:</strong> <em>This work (blocker, carried from Pass 1 Target 6).</em> Complete the 6 untouched witness items in <code>managym/cards/tests/cards/sos.rs</code>, <code>managym/tests/fixtures/oracle_rulings.jsonl</code>, and matching <code>mechanic_rulings.jsonl</code> rows: <code>skycoach_waypoint</code> (<code data-no-check>61fb7d7e59b2</code>), <code>repartee</code> (countered/order, target departure/type change, two-target single trigger, stack copy), <code>scolding_administrator</code> (non-<code>+1/+1</code> counters and lethal <code>-1/-1</code> + <code>+1/+1</code> LKI), <code>conciliator_s_duelist</code>/<code>skycoach_conductor</code> (Aura/Equipment/counters/new <code>ObjectId</code>), <code>converge</code> (free cast, cost reduction, additional/tax cost in a new color), and <code>abigale</code>/<code>emeritus_of_conflict</code>/<code>emeritus_of_abundance</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f7" title="Deferred / separate-outcome notes (not blocking SOS 1)" recommendation="Drop">
+<lf-component name="decision" id="f5" title="Run judge_qa_census, rebuild .so, and verify all Rust &amp; Python handoff checks" recommendation="Fix here">
+  <p><strong>Scope:</strong> <em>This work (blocker, carried from Pass 1 Target 7).</em> Fetch and run <code>scripts/judge_qa_census.py check</code> (adding any newly qualified rows with witnesses), rebuild and atomically install the native <code>.so</code> after all Rust edits, check/refresh Academy fixtures if needed, and verify every Rust and Python check (<code>observability</code>, <code>semantic_conformance_tests</code>, <code>catalog</code>, <code>conformance_tests</code>, <code>rules_tests</code>, <code>sos</code>, <code>record_vocabulary</code>, <code>effect_execution</code>, <code>scene::tests</code>, <code>cargo check -p managym --features python</code>, <code>public_api.py check</code>, <code>rulings_census.py --set sos</code>, <code>test_named_observation_layout.py</code>, <code>test_observation_batch_archive.py</code>, <code>test_experience_protocol.py</code>, <code>test_text_observation.py</code>, <code>tests/model/test_{input_scales,effect_vocabulary,admission,pinned_pilot,record_coverage}.py</code>, and <code>tests/academy/test_{choice_navigation,learn_setup}.py</code>). Record the tested commit hash and results in <code>## Handoff Verification Record</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="Deferred / separate-outcome notes (unchanged from Pass 1)" recommendation="Drop">
   <ul>
-    <li><strong><code>missing_booster_index: sos-soa</code> (7 reprints):</strong> Pre-existing uncollated Mystical Archive bonus sheet metadata (<code>coverage.py report --set sos</code>); belongs to SOS collation closure once MTGJSON v5 ships <code>SOS.json.gz</code> (<em>separate outcome</em>).</li>
-    <li><strong><code>Conciliator's Duelist</code> 0-target delayed trigger:</strong> Choosing 0 targets on <code>up_to(1, ...)</code> still creates a no-op end-step delayed trigger with empty <code>remembered</code>, matching existing <code>fdn.rs</code>/<code>hob.rs</code> cards (<em>separate outcome</em> — small cross-set cleanup).</li>
-    <li><strong>Departed graveyard-card CDA power (<code>resolution.rs:898</code>):</strong> <code>retained_base</code> fallback reads <code>printed.power.unwrap_or(0)</code> rather than contextual CDA power; irrelevant for <code>Reanimate</code> (<code>ManaValue</code>), note only for future graveyard-power cards (<em>note</em>).</li>
-    <li><strong><code>MoveCounters</code> vs. counter-prohibition statics (CR 122.5):</strong> Managym has <code>ModifyCounters</code> replacements (where reducing placed count to 0 still removes counters per CR 122.5) and no <code>Solemnity</code>-style prohibition static yet; add the check when such a static lands (<em>note</em>).</li>
+    <li><strong><code>missing_booster_index: sos-soa</code> (7 reprints):</strong> Uncollated Mystical Archive sheet metadata; belongs to SOS collation closure once MTGJSON v5 ships <code>SOS.json.gz</code> (<em>separate outcome</em>).</li>
+    <li><strong><code>Conciliator's Duelist</code> 0-target delayed trigger:</strong> Matches existing <code>fdn.rs</code>/<code>hob.rs</code> <code>up_to(1, ...)</code> cards (<em>separate outcome</em>).</li>
+    <li><strong>Departed graveyard-card CDA power (<code>resolution.rs:898</code>):</strong> <code>retained_base</code> reads printed power; irrelevant for <code>Reanimate</code> (<em>note</em>).</li>
+    <li><strong><code>MoveCounters</code> vs. counter-prohibition statics (CR 122.5):</strong> Revisit if a <code>Solemnity</code>-style prohibition static is added later (<em>note</em>).</li>
   </ul>
 </lf-component>
