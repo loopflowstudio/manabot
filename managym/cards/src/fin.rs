@@ -143,6 +143,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         the_lunar_whale(),
         noctis_prince_of_lucis(),
         vaan_street_thief(),
+        quistis_trepe(),
+        seifer_almasy(),
+        triple_triad(),
+        clives_hideaway(),
         zidane_tantalus_thief(),
         unexpected_request(),
         magitek_scythe(),
@@ -8632,6 +8636,222 @@ fn vaan_street_thief() -> CardDefinition {
                 },
             ],
             text_box: "Whenever one or more Scouts, Pirates, and/or Rogues you control deal combat damage to a player, exile the top card of that player's library. You may cast it. If you don't, create a Treasure token.\nWhenever you cast a spell you don't own, put a +1/+1 counter on each Scout, Pirate, and Rogue you control.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+/// "You may cast target [predicate] card from a graveyard" during resolution.
+fn cast_graveyard_target(predicate: CardPredicate, window: CastWindow) -> Vec<Effect> {
+    let target = TargetSpec::graveyard_card(predicate);
+    vec![Effect::TargetClause {
+        requirement: TargetRequirement::one(target.clone()),
+        effects: vec![Effect::MayCast(CastWindow {
+            leave_stack: managym_state::permission::LeaveStack::ExileInsteadOfGraveyard,
+            ..window.with_from(CastFrom::Objects(ObjectSelector::Target(target)))
+        })],
+    }]
+}
+
+fn quistis_trepe() -> CardDefinition {
+    typed_card(
+        "fin.quistis_trepe",
+        "61784cbd-92e9-43c7-a1a8-4004b1bf4dae",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Quistis Trepe".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Human", "Wizard"]),
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::enters(cast_graveyard_target(
+                CardPredicate::instant_or_sorcery(),
+                CastWindow {
+                    spending: Some(managym_state::mana::ManaSpending::AnyType),
+                    ..CastWindow::new(CastFrom::Graveyard)
+                },
+            ))],
+            text_box: "Blue Magic \u{2014} When Quistis Trepe enters, you may cast target instant or sorcery card from a graveyard, and mana of any type can be spent to cast that spell. If that spell would be put into a graveyard, exile it instead.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn seifer_almasy() -> CardDefinition {
+    typed_card(
+        "fin.seifer_almasy",
+        "9c776984-99ea-4181-ac95-78c41ba9d54f",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Seifer Almasy".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Human", "Knight"]),
+            power: Some(3),
+            toughness: Some(4),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::Attacks {
+                        subject: TriggerSubject::you_control(CardPredicate::creature()),
+                        per: Per::Object,
+                        attackers: managym_state::ability::AttackSize::Alone,
+                        attacked: Actor::AnyPlayer,
+                        attacked_kind: Default::default(),
+                        nth: None,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::until_end_of_turn(
+                        ObjectSelector::Triggering,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
+                    )]
+                    .into(),
+                },
+                combat_damage_to_player(cast_graveyard_target(
+                    CardPredicate {
+                        max_mana_value: Some(3),
+                        ..CardPredicate::instant_or_sorcery()
+                    },
+                    CastWindow::new(CastFrom::Graveyard).free(),
+                )),
+            ],
+            text_box: "Whenever a creature you control attacks alone, it gains double strike until end of turn.\nFire Cross \u{2014} Whenever Seifer Almasy deals combat damage to a player, you may cast target instant or sorcery card with mana value 3 or less from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn triple_triad() -> CardDefinition {
+    let free_play = || {
+        Box::new(PlayTerms {
+            play_lands: true,
+            cost: managym_state::permission::PlayCost::WithoutPayingManaCost,
+            ..PlayTerms::default()
+        })
+    };
+    let mana_value = |of: ObjectSelector| of.property(ObjectProperty::ManaValue, Aggregate::Max);
+    typed_card(
+        "fin.triple_triad",
+        "d9a1de36-7f47-4b28-bb56-38d7e5bed82f",
+        [CardType::Enchantment],
+        PrintedCharacteristics {
+            name: "Triple Triad".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}{R}{R}")),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                program: vec![
+                    Effect::ForPlayer {
+                        player: PlayerSelector::You,
+                        effects: vec![
+                            Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
+                            Effect::GrantPlay {
+                                what: ObjectSelector::Moved,
+                                until: PlayDuration::ThisTurn,
+                                terms: free_play(),
+                            },
+                            Effect::Remember {
+                                what: ObjectSelector::Moved,
+                            },
+                        ],
+                    },
+                    each_opponent(vec![
+                        Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
+                        Effect::If {
+                            condition: Condition::compare(
+                                mana_value(ObjectSelector::Moved),
+                                CompareOp::Lt,
+                                mana_value(ObjectSelector::Remembered),
+                            ),
+                            then: vec![Effect::GrantPlay {
+                                what: ObjectSelector::Moved,
+                                until: PlayDuration::ThisTurn,
+                                terms: free_play(),
+                            }],
+                            otherwise: vec![],
+                        },
+                    ]),
+                ]
+                .into(),
+            }],
+            text_box: "At the beginning of your upkeep, each player exiles the top card of their library. Until end of turn, you may play the card you own exiled this way and each other card exiled this way with lesser mana value than it without paying their mana costs.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn clives_hideaway() -> CardDefinition {
+    let exiled = |effects: Vec<Effect>| effects;
+    let legendary_creatures = ObjectSelector::each_you_control(CardPredicate {
+        supertype: Some("Legendary".into()),
+        ..CardPredicate::creature()
+    });
+    town(
+        "fin.clives_hideaway",
+        "5e43c36f-b8a2-4b2b-b2ea-57e6fa97521c",
+        PrintedCharacteristics {
+            name: "Clive's Hideaway".into(),
+            abilities: vec![Ability::enters(vec![Effect::select_cards(
+                ObjectSelector::LibraryTop(Box::new(4.into())),
+                CardPredicate::default(),
+                1,
+                1.into(),
+                exiled(vec![
+                    Effect::Move {
+                        unrevealed: false,
+                        face_down: true,
+                        library_end: None,
+                        what: ObjectSelector::Selected,
+                        to: ZoneType::Exile,
+                        tapped: false,
+                        transformed: false,
+                        attacking: false,
+                        under: None,
+                        with_counter: None,
+                        entry_modifications: Vec::new(),
+                        linked: Some(managym_state::ability::LinkedExile::WithSource),
+                        attach_to: None,
+                    },
+                    Effect::MayLookAtWhileExiled {
+                        what: ObjectSelector::Moved,
+                        condition: None,
+                    },
+                    Effect::Move {
+                        unrevealed: false,
+                        face_down: false,
+                        library_end: Some(LibraryEnd::BottomRandom),
+                        what: ObjectSelector::Unselected,
+                        to: ZoneType::Library,
+                        tapped: false,
+                        transformed: false,
+                        attacking: false,
+                        under: None,
+                        with_counter: None,
+                        entry_modifications: Vec::new(),
+                        linked: None,
+                        attach_to: None,
+                    },
+                ]),
+                vec![],
+            )])],
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::parse("C"),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::If {
+                    condition: Condition::at_least(legendary_creatures.count(), 4),
+                    then: vec![Effect::MayCast(CastWindow {
+                        play_lands: true,
+                        any_number: true,
+                        ..CastWindow::new(CastFrom::ExiledWithSource).free()
+                    })],
+                    otherwise: vec![],
+                }],
+                ..Default::default()
+            }],
+            text_box: "Hideaway 4 (When this land enters, look at the top four cards of your library, exile one face down, then put the rest on the bottom in a random order.)\n{T}: Add {C}.\n{2}, {T}: You may play the exiled card without paying its mana cost if you control four or more legendary creatures.".into(),
             ..Default::default()
         },
     )

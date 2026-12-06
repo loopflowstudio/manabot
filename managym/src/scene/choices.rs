@@ -265,7 +265,7 @@ impl<'game> Projection<'game> {
         let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
         let zone = match &offer.cards {
             OfferedCards::Zone(zone) => *zone,
-            OfferedCards::Exiled(objects) => {
+            OfferedCards::Exiled(objects) | OfferedCards::Objects(objects) => {
                 for object in objects {
                     if let Some(&card) = self.cards.get(object) {
                         self.context.push((answer(AnswerLabel::From), card));

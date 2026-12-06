@@ -684,6 +684,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             tiered_mode: Some(0),
             hybrid: Some(hybrid),
             free: true,
+            spending: Some(ManaSpending::AnyType),
             resolving: true,
             origin: None,
         },

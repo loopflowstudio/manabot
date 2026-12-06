@@ -221,6 +221,7 @@ impl CastOffer {
         Some(CastChoices {
             profile,
             free: self.free,
+            spending: self.spending,
             resolving: true,
             leave_stack: if self.leave_stack == LeaveStack::ExileInsteadOfGraveyard
                 && !spell.types.is_instant_or_sorcery()
@@ -353,8 +354,13 @@ impl Game {
     pub fn can_play_land(&self, player: PlayerId) -> bool {
         // CR 305.1, 305.2 — Land plays use sorcery timing and are limited to
         // one per turn, plus each additional land play granted.
-        self.can_cast_sorceries(player)
-            && self.state.turn.lands_played < 1 + self.additional_land_plays(player)
+        self.can_cast_sorceries(player) && self.land_play_available(player)
+    }
+
+    /// Whether the turn's land-play allowance is unspent (CR 305.2), apart
+    /// from timing: a resolving instruction supplies its own (CR 305.3).
+    pub(crate) fn land_play_available(&self, player: PlayerId) -> bool {
+        self.state.turn.lands_played < 1 + self.additional_land_plays(player)
     }
 
     fn additional_land_plays(&self, player: PlayerId) -> u32 {
@@ -968,6 +974,47 @@ impl Game {
             game.run_frame(frame);
             Ok(())
         })
+    }
+
+    /// Play a land an instruction offered while it resolves (CR 305.2, 608.2g):
+    /// the land play counts against the turn's allowance, the land enters, and
+    /// land-play triggers follow. No stack object or priority is involved.
+    pub(crate) fn play_land_during_resolution(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        profile: SpellProfile,
+    ) {
+        let controller = (self.state[object].owner != player).then_some(player);
+        self.start_public_land_play(player, object);
+        self.state.turn.lands_played += 1;
+        if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
+            self.emit_trigger_event(GameEvent::ExiledCardPlayed {
+                player,
+                exiled: object,
+            });
+        }
+        let mut frame = EffectFrame::new(player, Vec::new());
+        frame.batch = Some(self.event_batch(
+            EventBinding::None,
+            [self.zone_move_proposal(
+                object,
+                ZoneType::Battlefield,
+                ZoneEntry {
+                    controller,
+                    face: EntryFace::played_as(profile, &self.state[object]),
+                    library_top_departure: self.is_library_top(object),
+                    ..Default::default()
+                },
+            )],
+        ));
+        self.run_frame(frame);
+        if let Some(land) = self.state.zones.successor(object) {
+            if self.state.zones.zone_of(land) == Some(ZoneType::Battlefield) {
+                self.emit_trigger_event(GameEvent::LandPlayed { player, land });
+                self.process_game_events();
+            }
+        }
     }
 
     pub(crate) fn cast_spell_action(

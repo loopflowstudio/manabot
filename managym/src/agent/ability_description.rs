@@ -2628,7 +2628,9 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
     let (found, cards) = match &window.from {
         CastFrom::Hand => (String::new(), format!("a {spell} from your hand")),
         CastFrom::Graveyard => (String::new(), format!("a {spell} from your graveyard")),
-        CastFrom::Exiled(what) => (String::new(), selector_description(triggering, what)),
+        CastFrom::Exiled(what) | CastFrom::Objects(what) => {
+            (String::new(), selector_description(triggering, what))
+        }
         CastFrom::CopiesOf(what) => (
             format!("Copy {} in exile. ", selector_description(triggering, what)),
             "a copy".into(),
@@ -2678,6 +2680,12 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
         (true, true) => " without paying their mana costs",
     };
     let mut text = format!("{found}You may cast {cards}{bound}{free}");
+    if window.spending.is_some() {
+        text += ", and mana of any type can be spent to cast that spell";
+    }
+    if window.play_lands {
+        text += ". You may play a land card from among them instead";
+    }
     if window.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard {
         text += ". If an instant or sorcery spell cast this way would be put into your graveyard, exile it instead";
     }

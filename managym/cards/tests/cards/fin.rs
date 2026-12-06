@@ -10,7 +10,7 @@ use crate::support::{
         offered_cards, permanent, permanent_of, top_spell, zone_of,
     },
     play::{
-        activate, activate_card, attack_with, attack_with_group, cast, cast_card, castable, choose,
+        activate, activate_card, attack_with, attack_with_group, cast, cast_card, castable, choose, enter_until_target,
         choose_mode, command, enter_and_settle, flicker_permanent, move_and_settle, offers_ability,
         resolve_everything, resolve_top, select_card, settle, spend_colorless, tap_for_mana,
         target_opponent,
@@ -15334,4 +15334,59 @@ fn vaan_casts_the_exiled_card_or_makes_a_treasure_and_grows_when_casting_what_he
     settle(&mut s);
     assert_eq!(counters_of(&s, vaan, CounterKind::PlusOnePlusOne), 1);
     assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+}
+
+#[test]
+fn quistis_trepe_casts_any_graveyard_spell_spending_any_mana_and_exiles_it() {
+    let mut s = five_color_setup(&["Quistis Trepe", "Lightning Bolt", "Gray Ogre"]);
+    let bolt = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let life = s.life(1);
+    s.set_player_mana_pool(0, "G");
+    enter_until_target(&mut s, "Quistis Trepe");
+    assert!(s.choose_target(Target::GraveyardCard(bolt)));
+    resolve_top(&mut s);
+    command(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == bolt));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none(), "Bolt resolved");
+    let bolt = now(&s, bolt);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    assert_eq!(s.life(1), life);
+
+    // Declining leaves the card in the graveyard.
+    let mut s = five_color_setup(&["Quistis Trepe", "Lightning Bolt"]);
+    let bolt = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(0, "G");
+    enter_until_target(&mut s, "Quistis Trepe");
+    assert!(s.choose_target(Target::GraveyardCard(bolt)));
+    resolve_top(&mut s);
+    command(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn seifer_almasy_gives_a_lone_attacker_double_strike_and_casts_a_cheap_spell_free_on_a_hit() {
+    let mut s = five_color_setup(&["Seifer Almasy", "Lightning Bolt", "Gray Ogre"]);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let seifer = ready(&mut s, 0, "Seifer Almasy");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, seifer);
+    resolve_top(&mut s);
+    assert!(keywords(&s, seifer).has(Keyword::DoubleStrike));
+
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(bolt)));
+    resolve_top(&mut s);
+    command(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == bolt));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let before = s.life(1);
+    resolve_everything(&mut s);
+    assert!(s.life(1) < before, "Bolt cast without paying and resolved");
+    assert_eq!(
+        zone_of(&s, now(&s, bolt)),
+        Some(ZoneType::Exile),
+        "exiled instead of the graveyard"
+    );
 }

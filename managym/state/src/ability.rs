@@ -4,7 +4,7 @@ use std::{borrow::Cow, sync::LazyLock};
 use super::card::{CardType, Keyword, Keywords};
 use super::effect::{CopyException, EffectDuration, Modification};
 use super::game_object::{ObjectId, PermanentId, PlayerId, PublicId};
-use super::mana::{Color, Colors, Mana, ManaCost, ManaRestriction};
+use super::mana::{Color, Colors, Mana, ManaCost, ManaRestriction, ManaSpending};
 use super::payment::{How, Toward};
 use super::permanent::CounterKind;
 use super::predicate::CardPredicate;
@@ -2733,6 +2733,13 @@ pub struct CastWindow {
     /// ("If you don't [cast it], ...").
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub if_none_cast: Vec<Effect>,
+    /// "Mana of any type can be spent to cast that spell" (CR 609.4b).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spending: Option<ManaSpending>,
+    /// Land cards offered may be played instead (CR 305.2): only by their
+    /// controller during their own turn with a land play available.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub play_lands: bool,
 }
 
 impl CastWindow {
@@ -2746,7 +2753,14 @@ impl CastWindow {
             free: false,
             leave_stack: LeaveStack::Normal,
             if_none_cast: Vec::new(),
+            spending: None,
+            play_lands: false,
         }
+    }
+
+    /// The same window finding its cards elsewhere.
+    pub fn with_from(self, from: CastFrom) -> Self {
+        Self { from, ..self }
     }
 
     /// The same window without paying mana costs.
@@ -2762,6 +2776,8 @@ pub enum CastFrom {
     Graveyard,
     /// The exact exiled objects `what` names.
     Exiled(ObjectSelector),
+    /// The exact cards `what` names, still in a graveyard or in exile.
+    Objects(ObjectSelector),
     /// Copies of the exiled cards `what` names, made in exile as the
     /// instruction begins (CR 707.12).
     CopiesOf(ObjectSelector),
@@ -4774,7 +4790,7 @@ impl Effect {
             | Effect::ShuffleIntoLibrary { what: selector, .. }
             | Effect::GrantPlay { what: selector, .. }
             | Effect::MayCast(CastWindow {
-                from: CastFrom::Exiled(selector) | CastFrom::CopiesOf(selector),
+                from: CastFrom::Exiled(selector) | CastFrom::Objects(selector) | CastFrom::CopiesOf(selector),
                 ..
             })
             | Effect::Prepare { what: selector }

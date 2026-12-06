@@ -4610,6 +4610,7 @@ impl Game {
             CastFrom::Hand => OfferedCards::Zone(ZoneType::Hand),
             CastFrom::Graveyard => OfferedCards::Zone(ZoneType::Graveyard),
             CastFrom::Exiled(what) => OfferedCards::Exiled(self.select(what, frame)),
+            CastFrom::Objects(what) => OfferedCards::Objects(self.select(what, frame)),
             CastFrom::CopiesOf(what) => {
                 let mut copies = Vec::new();
                 for object in self.select(what, frame) {
@@ -4691,8 +4692,10 @@ impl Game {
             leave_stack: window.leave_stack,
             if_none_cast: window.if_none_cast.clone(),
             leftover,
+            spending: window.spending,
+            play_lands: window.play_lands,
         };
-        if !self.resolution_cast_candidates(player, &offer).is_empty() {
+        if self.resolution_window_open(player, &offer) {
             return Some(Decision::CastDuringResolution {
                 player,
                 offer,

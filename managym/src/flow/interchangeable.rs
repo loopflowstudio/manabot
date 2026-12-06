@@ -633,6 +633,7 @@ impl<'a> ReferenceCensus<'a> {
             tiered_mode: _,
             hybrid: _,
             free: _,
+            spending: _,
             resolving: _,
             origin: _,
         } = cast;
@@ -1934,6 +1935,8 @@ impl<'a> ReferenceCensus<'a> {
                         leave_stack: _,
                         if_none_cast: _,
                         leftover,
+                        spending: _,
+                        play_lands: _,
                     },
                 spends,
             } => {
@@ -1943,12 +1946,14 @@ impl<'a> ReferenceCensus<'a> {
                     OfferedCards::ExiledWith(source) => self.mark_linked_ability_source(*source),
                     // Cards with somewhere to go afterwards stay marked while
                     // their decision is current; others fold alike copies.
-                    OfferedCards::Exiled(objects) if !is_current || !leftover.is_stay() => {
+                    OfferedCards::Exiled(objects) | OfferedCards::Objects(objects)
+                        if !is_current || !leftover.is_stay() =>
+                    {
                         for &object in objects {
                             self.mark_object(object);
                         }
                     }
-                    OfferedCards::Exiled(_) => {}
+                    OfferedCards::Exiled(_) | OfferedCards::Objects(_) => {}
                 }
                 if let Leftover::Bottom(exiled) = leftover {
                     for &item in exiled {
