@@ -4,6 +4,7 @@ use managym::state::permission::LeaveStack;
 
 use managym::state::{ability::PaymentCost, predicate::CardPredicate};
 
+// Release notes: fra/prepare #3, #5 (CR 723.3c, 704.5e)
 #[test]
 fn prepared_insets_cast_from_exile() {
     cast_prepared_insets(&[
@@ -514,6 +515,7 @@ fn tomik_grants_a_restriction_to_each_planeswalker_and_flying_to_a_countered_cre
     s.declare_attack();
 }
 
+// Release notes: fra/empower-jace #1 (CR 701.71a)
 #[test]
 fn no_admittance_creates_and_empowers_the_same_jace_token() {
     use crate::support::{
@@ -542,6 +544,12 @@ fn no_admittance_creates_and_empowers_the_same_jace_token() {
         panic!("one Jace token after the first empower");
     };
     assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 1);
+    let view = s.game().characteristics(jace);
+    assert!(view.types.is_planeswalker() && view.has_subtype("Jace"));
+    assert_eq!(
+        view.colors,
+        [managym::state::mana::Color::Blue].into_iter().collect()
+    );
     s.assert_life(1, 17);
 
     let mut repeated = s.clone();
@@ -692,6 +700,7 @@ fn empower_measures_exiled_creatures_and_planeswalker_excess() {
     assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 6);
 }
 
+// Release notes: fra/empower-jace #4 (CR 608.2b)
 #[test]
 fn empower_resolves_after_lethal_damage_but_requires_legal_targets() {
     use crate::support::{
@@ -10986,4 +10995,478 @@ fn omniscience_cast_survives_sacrificing_its_permission_source() {
     assert_eq!(top_spell(&s).leave_stack, LeaveStack::Normal);
     settle(&mut s);
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+}
+
+// Release notes: fra/empower-jace #2–3 (CR 701.71a)
+#[test]
+fn no_admittance_chooses_an_existing_copied_jace_not_a_card() {
+    use crate::support::{
+        game::response_priority_setup,
+        inspect::{card_of, counters_of, offered_cards_with_aliases},
+        play::{cast, resolve_top, select_card, settle, target_opponent},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+    let walker = "The Theorist, Jace Beleren";
+    let mut s = response_priority_setup(&[walker, "Extravagant Replication", "No Admittance"]);
+    s.game_mut().skip_trivial = false;
+    let original = crate::support::game::enter_battlefield(&mut s, walker);
+    s.force_permanent_on_battlefield(0, "Extravagant Replication");
+    let loyalty = counters_of(&s, original, CounterKind::Loyalty);
+    cast(&mut s, "No Admittance");
+    target_opponent(&mut s);
+    settle(&mut s);
+    let [jace] = s.battlefield_permanents_named(0, "Jace Token")[..] else {
+        panic!("the Jace card does not prevent token creation");
+    };
+    assert_eq!(counters_of(&s, original, CounterKind::Loyalty), loyalty);
+
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::Permanent(original)));
+    crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::LegendRule);
+    let copied = s
+        .battlefield_permanents_named(0, walker)
+        .into_iter()
+        .find(|id| *id != original)
+        .expect("the copied Jace token");
+    let token = card_of(&s, copied);
+    select_card(&mut s, token);
+    settle(&mut s);
+    assert!(s.game().permanent_object(original).is_none());
+    let copied_loyalty = counters_of(&s, copied, CounterKind::Loyalty);
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "No Admittance");
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    let candidates = offered_cards_with_aliases(&s);
+    assert_eq!(candidates.len(), 2);
+    assert!(candidates.contains(&card_of(&s, jace)));
+    let chosen = card_of(&s, copied);
+    assert!(candidates.contains(&chosen));
+    select_card(&mut s, chosen);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Jace Token"), [jace]);
+    assert_eq!(
+        counters_of(&s, copied, CounterKind::Loyalty),
+        copied_loyalty + 1
+    );
+    assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 1);
+}
+
+// Release notes: fra/heartwood #1 (CR 111.10x)
+#[test]
+fn aerid_konstraris_heartwood_produces_red_or_green_not_both() {
+    use crate::support::{
+        game::response_priority_setup,
+        inspect::card_of,
+        play::{activate, choose_mode, settle},
+    };
+    use managym::state::{
+        game_object::ObjectKind,
+        mana::{Color, Mana},
+    };
+
+    let mut s = response_priority_setup(&["Aerid Konstrari"]);
+    s.set_player_mana_pool(0, "1RGG");
+    crate::support::play::cast(&mut s, "Aerid Konstrari");
+    settle(&mut s);
+    let [wood] = s.battlefield_permanents_named(0, "Heartwood Token")[..] else {
+        panic!("Aerid creates one Heartwood");
+    };
+    let view = s.game().characteristics(wood);
+    assert!(view.types.is_artifact() && view.has_subtype("Heartwood"));
+    assert_eq!(s.game().state[card_of(&s, wood)].kind(), ObjectKind::Token);
+    assert_eq!(
+        view.colors,
+        [Color::Red, Color::Green].into_iter().collect()
+    );
+    let mut produced = vec![];
+    for mode in 0..2 {
+        let mut branch = s.clone();
+        branch.set_player_mana_pool(0, "");
+        activate(&mut branch, wood, 0);
+        choose_mode(&mut branch, mode);
+        settle(&mut branch);
+        produced.push(branch.game().state.players[0].mana_pool.mana().mana);
+    }
+    assert!(produced.contains(&Mana::parse("R").mana));
+    assert!(produced.contains(&Mana::parse("G").mana));
+}
+
+// Release notes: fra/flashback #1, #3–5 (CR 702.34a, 601.2f, 202.3)
+#[test]
+fn bestial_incursion_pays_flashback_and_exiles_on_any_departure() {
+    crate::support::cards::flashback_cast_and_departure("Bestial Incursion", "5G", 4);
+}
+
+// Release notes: fra/flashback #2, #5–6 (CR 117.1a, 702.34a, 117.3b)
+#[test]
+fn bestial_incursion_follows_sorcery_timing_after_mill() {
+    crate::support::cards::flashback_after_mill("Think Twice", "Bestial Incursion");
+}
+
+// Release notes: fra/prepare #1–2 (CR 723.3, 723.4)
+#[test]
+fn diviner_is_only_a_creature_in_hand_on_the_stack_and_in_the_graveyard() {
+    use crate::support::{
+        game::{move_to_hand, plant_in_graveyard, response_priority_setup},
+        inspect::{now, offered_targets},
+        play::{cast, cast_card, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            card::SpellProfile,
+            game_object::{PlayerId, Target},
+        },
+    };
+
+    let mut s = response_priority_setup(&["Diviner of Victory", "Stingcaster Mage", "Think Twice"]);
+    s.game_mut().skip_trivial = false;
+    let diviner = move_to_hand(&mut s, "Diviner of Victory");
+    s.set_player_mana_pool(0, "3UUUR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let profiles: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::CastSpell {
+                object, profile, ..
+            } if *object == diviner => Some(*profile),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(profiles, [SpellProfile::Front]);
+    let mut hand_cast = s.clone();
+    cast_card(&mut hand_cast, diviner);
+    let spell = &hand_cast.game().state[now(&hand_cast, diviner)];
+    assert!(spell.types.is_creature() && spell.name == "Diviner of Victory");
+
+    let in_grave = plant_in_graveyard(&mut s, 0, "Diviner of Victory");
+    let instant = plant_in_graveyard(&mut s, 0, "Think Twice");
+    let grave_card = &s.game().state[in_grave];
+    assert!(grave_card.types.is_creature() && grave_card.mana_value_with_x(0) == 1);
+    cast(&mut s, "Stingcaster Mage");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(offered_targets(&s).contains(&Target::GraveyardCard(instant)));
+    assert!(!offered_targets(&s).contains(&Target::GraveyardCard(in_grave)));
+}
+
+// Release notes: fra/prepare #4 (CR 723.3c)
+#[test]
+fn unwind_history_follows_diviners_current_controller() {
+    use crate::support::{
+        game::{move_from_library, response_priority_setup},
+        inspect::{find_owned_card_off_battlefield, top_spell},
+        play::{cast_card, castable, enter_and_settle, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s = response_priority_setup(&["Diviner of Victory", "Act of Treason", "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    enter_and_settle(&mut s, "Diviner of Victory");
+    let diviner = s.battlefield_permanents_named(0, "Diviner of Victory")[0];
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let history = find_owned_card_off_battlefield(&s, 0, "Unwind History");
+    s.set_player_mana_pool(0, "1U");
+    assert!(
+        !castable(&mut s, history),
+        "the original controller has no opposing target"
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    let treason = move_from_library(&mut s, 1, "Act of Treason", ZoneType::Hand);
+    s.set_player_mana_pool(1, "3UR");
+    cast_card(&mut s, treason);
+    assert!(s.choose_target(Target::Permanent(diviner)));
+    settle(&mut s);
+    s.set_player_mana_pool(1, "1U");
+    cast_card(&mut s, history);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(top_spell(&s).controller, PlayerId(1));
+    settle(&mut s);
+    assert!(s.game().permanent_object(ogre).is_none());
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+}
+
+// Release notes: fra/prepare #6–8 (CR 723.2b, 723.3a, 723.3c)
+#[test]
+fn diviner_keeps_its_spell_through_ability_type_and_copy_changes() {
+    use crate::support::{
+        game::{response_priority_setup, until_end_of_turn},
+        inspect::{card_of, find_owned_card_off_battlefield},
+        play::{cast_card, enter_and_settle, settle},
+    };
+    use managym::state::{
+        card::{CardType, InsetSpell},
+        effect::Modification,
+        game_object::{CopiableValues, Target},
+        zone::ZoneType,
+    };
+    let mut s = response_priority_setup(&["Diviner of Victory", "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    enter_and_settle(&mut s, "Diviner of Victory");
+    let diviner = s.battlefield_permanents_named(0, "Diviner of Victory")[0];
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let island = s.force_permanent_on_battlefield(0, "Island");
+    let history = find_owned_card_off_battlefield(&s, 0, "Unwind History");
+    let copy = |s: &Scenario, source| {
+        let object = &s.game().state[card_of(s, source)];
+        Modification::Copy(std::sync::Arc::new(CopiableValues {
+            definition_id: object.definition_id.catalog_id(),
+            definition: managym::cards::content_pack::default_content_pack().object_row(object),
+            faces: None,
+            copy_overrides_faces: false,
+            copy: None,
+        }))
+    };
+    let receiver = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let diviner_values = copy(&s, diviner);
+    until_end_of_turn(&mut s, receiver, diviner_values);
+    assert_eq!(
+        s.game().characteristics(receiver).name,
+        "Diviner of Victory"
+    );
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+    assert!(!s
+        .game()
+        .state
+        .effects
+        .on(card_of(&s, receiver))
+        .any(|effect| effect.modification == Modification::Prepared));
+
+    let island_values = copy(&s, island);
+    for modification in [
+        Modification::LoseAllAbilities,
+        Modification::SetTypes {
+            types: vec![CardType::Artifact],
+            subtypes: vec![],
+        },
+        island_values,
+    ] {
+        let mut branch = s.clone();
+        until_end_of_turn(&mut branch, diviner, modification.clone());
+        let view = branch.game().characteristics(diviner);
+        if matches!(modification, Modification::LoseAllAbilities) {
+            assert!(view.triggered_abilities.is_empty());
+            assert!(matches!(
+                &branch.game().state[card_of(&branch, diviner)].inset,
+                Some(InsetSpell::Prepared(_))
+            ));
+        } else {
+            assert!(!view.types.is_creature());
+        }
+        assert_eq!(
+            find_owned_card_off_battlefield(&branch, 0, "Unwind History"),
+            history
+        );
+        branch.set_player_mana_pool(0, "1U");
+        cast_card(&mut branch, history);
+        assert!(branch.choose_target(Target::Permanent(ogre)));
+        settle(&mut branch);
+        assert!(branch.game().permanent_object(ogre).is_none());
+    }
+}
+
+// Release notes: fra/prepare #9–10 (CR 723.3a)
+#[test]
+fn codie_cannot_prepare_an_ogre_or_duplicate_a_prepared_diviner() {
+    use crate::support::{
+        game::response_priority_setup,
+        inspect::find_owned_card_off_battlefield,
+        play::{activate, enter_and_settle, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s =
+        response_priority_setup(&["Diviner of Victory", "Codie, Ravenous Codex", "Gray Ogre"]);
+    let codie = s.force_permanent_on_battlefield(0, "Codie, Ravenous Codex");
+    crate::support::game::clear_summoning_sickness(&mut s, codie);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_and_settle(&mut s, "Diviner of Victory");
+    let history = find_owned_card_off_battlefield(&s, 0, "Unwind History");
+    s.set_player_mana_pool(0, "WUBRG");
+    activate(&mut s, codie, 0);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+    assert_eq!(
+        find_owned_card_off_battlefield(&s, 0, "Unwind History"),
+        history
+    );
+}
+
+// Release notes: fra/prepare #11, #15 (CR 723.3b–c, 608.2b)
+#[test]
+fn coursework_removes_the_prepare_copy_and_a_fizzled_cast_still_spends_it() {
+    use crate::support::{
+        game::{move_from_library, response_priority_setup},
+        inspect::{card_of, find_owned_card_off_battlefield, zone_of},
+        play::{cast_card, castable, enter_and_settle, settle},
+    };
+    use managym::state::{effect::Modification, game_object::Target, zone::ZoneType};
+    let mut s =
+        response_priority_setup(&["Diviner of Victory", "Infinite Coursework", "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_and_settle(&mut s, "Diviner of Victory");
+    let diviner = s.battlefield_permanents_named(0, "Diviner of Victory")[0];
+    let history = find_owned_card_off_battlefield(&s, 0, "Unwind History");
+    s.set_player_mana_pool(0, "3UU");
+    let mut coursework = s.clone();
+    let aura = move_from_library(&mut coursework, 0, "Infinite Coursework", ZoneType::Hand);
+    cast_card(&mut coursework, aura);
+    assert!(coursework.choose_target(Target::Permanent(diviner)));
+    settle(&mut coursework);
+    assert_eq!(zone_of(&coursework, history), None);
+    assert!(!castable(&mut coursework, history));
+    assert!(coursework
+        .game()
+        .characteristics(diviner)
+        .triggered_abilities
+        .is_empty());
+
+    cast_card(&mut s, history);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let target = card_of(&s, ogre);
+    s.game_mut().move_object(target, ZoneType::Graveyard);
+    let source = card_of(&s, diviner);
+    assert!(!s
+        .game()
+        .state
+        .effects
+        .on(source)
+        .any(|effect| effect.modification == Modification::Prepared));
+    let library = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Library),
+        library,
+        "no surveil on fizzle"
+    );
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+}
+
+// Release notes: fra/prepare #12 (CR 723.5)
+#[test]
+fn unwind_history_is_a_name_without_a_separate_card() {
+    use managym::cards::content_pack::default_content_pack;
+    let names = default_content_pack().name_candidates();
+    let diviner = names
+        .iter()
+        .find(|row| row.name == "Diviner of Victory")
+        .unwrap();
+    let history = names
+        .iter()
+        .find(|row| row.name == "Unwind History")
+        .unwrap();
+    assert!(diviner.definition.is_some());
+    assert!(history.definition.is_none());
+}
+
+// Release notes: fra/prepare #13 (CR 723.3c, 118.9)
+#[test]
+fn diviners_prepare_copy_can_be_cast_free_and_still_unprepares_it() {
+    use crate::support::{
+        game::response_priority_setup,
+        inspect::{card_of, find_owned_card_off_battlefield, top_spell},
+        play::{cast_card, castable, enter_and_settle, settle},
+    };
+    use managym::{
+        flow::cast_permission::PlayGrant,
+        state::{
+            effect::Modification,
+            game_object::{PlayerId, Target},
+            permission::{PlayCost, PlayDuration, PlayTerms},
+        },
+    };
+    let mut s = response_priority_setup(&["Diviner of Victory", "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_and_settle(&mut s, "Diviner of Victory");
+    let diviner = s.battlefield_permanents_named(0, "Diviner of Victory")[0];
+    let history = find_owned_card_off_battlefield(&s, 0, "Unwind History");
+    s.set_player_mana_pool(0, "");
+    assert!(!castable(&mut s, history));
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        history,
+        PlayerId(0),
+        PlayDuration::WhileInZone,
+        PlayTerms {
+            cost: PlayCost::WithoutPayingManaCost,
+            ..PlayTerms::default()
+        },
+    ));
+    cast_card(&mut s, history);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(top_spell(&s).spent.total(), 0);
+    assert!(top_spell(&s).from_prepared);
+    settle(&mut s);
+    assert!(s.game().permanent_object(ogre).is_none());
+    let source = card_of(&s, diviner);
+    assert!(!s
+        .game()
+        .state
+        .effects
+        .on(source)
+        .any(|effect| effect.modification == Modification::Prepared));
+}
+
+// Release notes: fra/prepare #14 (CR 723.3c)
+#[test]
+fn croaking_counterpart_does_not_make_diviners_unwind_history_a_frog() {
+    use crate::support::{
+        game::response_priority_setup,
+        inspect::find_owned_card_off_battlefield,
+        play::{cast, enter_and_settle, settle},
+    };
+    use managym::state::{game_object::Target, mana::Color, zone::ZoneType};
+    let mut s = response_priority_setup(&["Diviner of Victory", "Croaking Counterpart"]);
+    s.game_mut().skip_trivial = false;
+    enter_and_settle(&mut s, "Diviner of Victory");
+    let [diviner] = s.battlefield_permanents_named(0, "Diviner of Victory")[..] else {
+        panic!("expected an original Diviner");
+    };
+    let original = find_owned_card_off_battlefield(&s, 0, "Unwind History");
+    s.set_player_mana_pool(0, "1GU");
+    cast(&mut s, "Croaking Counterpart");
+    assert!(s.choose_target(Target::Permanent(diviner)));
+    settle(&mut s);
+    let frog = s
+        .battlefield_permanents_named(0, "Diviner of Victory")
+        .into_iter()
+        .find(|id| *id != diviner)
+        .unwrap();
+    let view = s.game().characteristics(frog);
+    assert!(view.has_subtype("Frog"));
+    assert_eq!(view.colors, [Color::Green].into_iter().collect());
+    let exiled = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, managym::state::game_object::PlayerId(0));
+    assert_eq!(exiled.len(), 2);
+    let spell = &s.game().state[*exiled.iter().find(|id| **id != original).unwrap()];
+    assert_eq!(spell.name, "Unwind History");
+    assert!(
+        spell
+            .types
+            .types
+            .contains(&managym::state::card::CardType::Sorcery)
+            && !spell.has_subtype("Frog")
+    );
+    assert_eq!(spell.colors(), [Color::Blue].into_iter().collect());
+    assert_eq!((spell.power, spell.toughness), (None, None));
 }

@@ -14,6 +14,16 @@ const SETS: &[(&str, &str, usize)] = &[
         26,
     ),
     (
+        "fra",
+        "https://magic.wizards.com/en/news/feature/reality-fracture-release-notes",
+        26,
+    ),
+    (
+        "hob",
+        "https://magic.wizards.com/en/news/feature/the-hobbit-release-notes",
+        31,
+    ),
+    (
         "tla",
         "https://magic.wizards.com/en/news/feature/avatar-the-last-airbender-release-notes",
         36,

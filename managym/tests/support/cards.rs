@@ -1177,6 +1177,10 @@ pub fn flashback_after_mill(instant: &str, sorcery: &str) {
     assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Graveyard));
     assert!(can_cast(&s, top[0]));
     assert!(can_cast(&s, top[1]));
+    let mut first_sorcery = s.clone();
+    cast_card(&mut first_sorcery, top[1]);
+    settle(&mut first_sorcery);
+    assert_eq!(zone_of(&first_sorcery, top[1]), Some(ZoneType::Exile));
     cast_card(&mut s, top[0]);
     spend_colorless(&mut s);
     assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
@@ -1255,4 +1259,72 @@ pub fn food_subtype_and_sacrifice(s: &mut Scenario) {
     settle(s);
     assert_eq!(zone_of(s, cookie_card), Some(ZoneType::Graveyard));
     assert!(crate::inspect::permanent_of(s, crate::inspect::card_of(s, token)).is_some());
+}
+
+/// Exercise a pair of landfall triggers, one of which targets a creature.
+pub fn landfall_entry_and_trigger_order(sources: [&str; 2], target_seat: usize) {
+    use crate::{
+        game::{five_color_setup, until_end_of_turn},
+        inspect::{card_of, library_card},
+        play::{activate, pass_until, play_land, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            card::CardType, effect::Modification, game_object::Target, stack_object::StackObject,
+        },
+    };
+    let mut s = five_color_setup(&[sources[0], sources[1], "Evolving Wilds", "Gray Ogre"]);
+    let objects = sources.map(|name| {
+        let source = s.force_permanent_on_battlefield(0, name);
+        card_of(&s, source)
+    });
+    let target = s.force_permanent_on_battlefield(target_seat, "Gray Ogre");
+    let old_permanent = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        old_permanent,
+        Modification::AddTypes(vec![CardType::Land]),
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.pending_triggers.is_empty());
+
+    let mut ordered_sources = vec![];
+    let mut check_both_orders = |s: &mut Scenario| {
+        assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+        ordered_sources.clear();
+        for i in 0..2 {
+            let mut branch = s.clone();
+            branch.step_action(i);
+            assert!(branch.choose_target(Target::Permanent(target)));
+            let stack = &branch.game().state.stack_objects;
+            let [StackObject::TriggeredAbility(bottom), StackObject::TriggeredAbility(top)] =
+                &stack[..]
+            else {
+                panic!("both landfall triggers must be stacked");
+            };
+            let bottom = bottom.source_object();
+            ordered_sources.push(top.source_object());
+            resolve_top(&mut branch);
+            let [StackObject::TriggeredAbility(remaining)] = &branch.game().state.stack_objects[..]
+            else {
+                panic!("only the landfall trigger put on first remains");
+            };
+            assert_eq!(remaining.source_object(), bottom);
+        }
+        assert!(objects
+            .iter()
+            .all(|object| ordered_sources.contains(object)));
+        s.step_action(0);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(s);
+    };
+    let wilds = play_land(&mut s, "Evolving Wilds");
+    check_both_orders(&mut s);
+    activate(&mut s, wilds, 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let forest = library_card(&s, 0, "Forest");
+    select_card(&mut s, forest);
+    check_both_orders(&mut s);
 }

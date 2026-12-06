@@ -10496,77 +10496,10 @@ fn cat_collector_food_is_an_artifact_and_can_only_be_sacrificed_once() {
 // Release notes: fdn/landfall #1–3 (CR 603.6a, 603.3b)
 #[test]
 fn elfsworn_giant_and_grappling_kraken_see_land_entry_not_type_change() {
-    use crate::support::{
-        inspect::{counters_of, tapped},
-        play::{play_land, resolve_top},
-    };
-    use managym::{agent::action::ActionSpaceKind, state::card::CardType};
-    let mut s = five_color_setup(&[
-        "Elfsworn Giant",
-        "Grappling Kraken",
-        "Evolving Wilds",
-        "Gray Ogre",
-    ]);
-    s.force_permanent_on_battlefield(0, "Elfsworn Giant");
-    s.force_permanent_on_battlefield(0, "Grappling Kraken");
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let already_here = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    until_end_of_turn(
-        &mut s,
-        already_here,
-        Modification::AddTypes(vec![CardType::Land]),
+    crate::support::cards::landfall_entry_and_trigger_order(
+        ["Elfsworn Giant", "Grappling Kraken"],
+        1,
     );
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(s.game().state.stack_objects.is_empty());
-    assert!(s.game().state.pending_triggers.is_empty());
-
-    let wilds = play_land(&mut s, "Evolving Wilds");
-    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
-    for first in [0, 1] {
-        let mut branch = s.clone();
-        branch.step_action(first);
-        assert!(branch.choose_target(Target::Permanent(ogre)));
-        resolve_top(&mut branch);
-        assert_eq!(branch.game().state.stack_objects.len(), 1);
-        let giant_resolved = !branch
-            .battlefield_permanents_named(0, "Elf Warrior Token")
-            .is_empty();
-        assert_eq!(tapped(&branch, ogre), !giant_resolved);
-        if first == 0 {
-            assert_eq!(
-                counters_of(&branch, ogre, CounterKind::Stun),
-                i32::from(!giant_resolved)
-            );
-        } else {
-            let mut other = s.clone();
-            other.step_action(0);
-            assert!(other.choose_target(Target::Permanent(ogre)));
-            resolve_top(&mut other);
-            assert_ne!(tapped(&other, ogre), tapped(&branch, ogre));
-        }
-    }
-    assert!(s.action_space().actions.len() >= 2);
-    s.step_action(0);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    settle(&mut s);
-    assert_eq!(
-        s.battlefield_permanents_named(0, "Elf Warrior Token").len(),
-        1
-    );
-    activate(&mut s, wilds, 0);
-    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    let forest = crate::support::inspect::library_card(&s, 0, "Forest");
-    crate::support::play::select_card(&mut s, forest);
-    if s.action_space().kind == ActionSpaceKind::OrderTriggers {
-        s.step_action(0);
-    }
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    settle(&mut s);
-    assert_eq!(
-        s.battlefield_permanents_named(0, "Elf Warrior Token").len(),
-        2
-    );
-    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 2);
 }
 
 // Release notes: fdn/raid #1–3 (CR 508.1, 603.4, 513.1)
