@@ -273,10 +273,106 @@ fn rolling_thunder_divides_x_damage_among_chosen_targets() {
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     assert!(s.choose_target(Target::Permanent(giant)));
     assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    assert_eq!(
+        s.action_space().actions.len(),
+        2,
+        "both targets must receive damage"
+    );
     choose_mode(&mut s, 2);
     settle(&mut s);
     assert_eq!(s.life(1), 18);
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 1);
+}
+
+#[test]
+fn rolling_thunder_at_zero_cannot_choose_targets() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::top_spell,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_unfunded_setup(&["Rolling Thunder"]);
+    s.set_player_mana_pool(0, "1RR");
+    cast(&mut s, "Rolling Thunder");
+    choose_mode(&mut s, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(top_spell(&s).targets.is_empty());
+    assert_eq!(top_spell(&s).x, 0);
+    settle(&mut s);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn rolling_thunder_keeps_its_division_with_copied_or_illegal_targets() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{now, permanent, zone_of},
+        play::{cast, choose, choose_mode, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::event::GameEvent,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Rolling Thunder",
+        "Fork",
+        "Unsummon",
+        "Hill Giant",
+        "Gray Ogre",
+    ]);
+    let first = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "3RR");
+    let thunder = cast(&mut s, "Rolling Thunder");
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Permanent(first)));
+    assert!(s.choose_target(Target::Permanent(second)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose_mode(&mut s, 2);
+
+    let mut copied = s.clone();
+    copied.set_player_mana_pool(0, "RR");
+    cast(&mut copied, "Fork");
+    let original = now(&copied, thunder);
+    assert!(copied.choose_target(Target::StackSpell(original)));
+    resolve_top(&mut copied);
+    assert!(copied.choose_target(Target::Player(PlayerId(1))));
+    choose(&mut copied, |a| matches!(a, Action::Decline { .. }));
+    resolve_top(&mut copied);
+    copied.assert_life(1, 18);
+    assert_eq!(permanent(&copied, first).damage, 0);
+    assert_eq!(permanent(&copied, second).damage, 1);
+
+    s.set_player_mana_pool(0, "UU");
+    for all_illegal in [false, true] {
+        let mut branch = s.clone();
+        for target in [first, second]
+            .into_iter()
+            .take(if all_illegal { 2 } else { 1 })
+        {
+            cast(&mut branch, "Unsummon");
+            assert!(branch.choose_target(Target::Permanent(target)));
+            resolve_top(&mut branch);
+        }
+        let spell = now(&branch, thunder);
+        branch.drain_events();
+        settle(&mut branch);
+        let resolved = branch.drain_events().iter().any(
+            |event| matches!(event, GameEvent::SpellResolved { object_id } if *object_id == spell),
+        );
+        assert_eq!(resolved, !all_illegal);
+        assert_eq!(zone_of(&branch, thunder), Some(ZoneType::Graveyard));
+        if !all_illegal {
+            assert_eq!(permanent(&branch, second).damage, 1);
+        }
+    }
 }
 
 #[test]

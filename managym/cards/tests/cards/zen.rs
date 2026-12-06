@@ -15,6 +15,34 @@ use managym::{
 };
 
 #[test]
+fn lotus_cobra_landfall_gives_opponent_priority_before_producing_mana() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{choose_mode, play_land},
+    };
+    use managym::state::{
+        mana::{Color, Mana},
+        stack_object::StackObject,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Lotus Cobra"]);
+    s.force_permanent_on_battlefield(0, "Lotus Cobra");
+    play_land(&mut s, "Forest");
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    s.pass_priority();
+    choose_mode(&mut s, Color::Blue as usize);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("U"));
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
 fn landfall_creates_resources_and_counters() {
     let mut s = five_color_setup(&[
         "Sazh's Chocobo",

@@ -6,6 +6,45 @@ use managym::agent::action::ActionSpaceKind;
 use managym::state::zone::ZoneType;
 
 #[test]
+fn altar_s_reap_and_fling_each_sacrifice_one_creature_before_opponent_priority() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{card_of, offered_cards, top_spell, zone_of},
+        play::{select_card, target_opponent},
+    };
+    use managym::state::game_object::PlayerId;
+
+    for (name, pool) in [("Altar's Reap", "1B"), ("Fling", "1R")] {
+        let mut s = five_color_unfunded_setup(&[name, "Gray Ogre", "Hill Giant"]);
+        let spell = move_to_hand(&mut s, name);
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, spell));
+
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let [ogre, giant] = [card_of(&s, ogre), card_of(&s, giant)];
+        cast_card(&mut s, spell);
+        if name == "Fling" {
+            target_opponent(&mut s);
+        }
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        let mut offered = offered_cards(&s);
+        offered.sort();
+        let mut expected = [ogre, giant];
+        expected.sort();
+        assert_eq!(offered, expected);
+        select_card(&mut s, ogre);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        s.pass_priority();
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Battlefield));
+        assert_eq!(top_spell(&s).spent.total(), 2);
+    }
+}
+
+#[test]
 fn cr_616_1f_essence_of_the_wild_copies_before_sentinel_enters_tapped() {
     use crate::support::play::play_and_settle;
     use managym::state::card::CardType;

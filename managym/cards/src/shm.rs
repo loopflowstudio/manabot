@@ -2,7 +2,7 @@
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
-    ability::{Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector},
+    ability::{Actor, Effect, EffectValue, ObjectSelector},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
         ReplacementEffect, StaticAbility, StaticScope,
@@ -18,6 +18,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 }
 
 fn dawnglow_infusion() -> CardDefinition {
+    let [green, white] = [Color::Green, Color::White]
+        .map(|color| EffectValue::ManaSpentToCast { color: Some(color) }.at_most(1));
     CardDefinition {
         key: "shm.dawnglow_infusion",
         scryfall_id: "038bec82-24a0-4764-a1a0-671f597ebc35",
@@ -25,18 +27,7 @@ fn dawnglow_infusion() -> CardDefinition {
             name: "Dawnglow Infusion".into(),
             mana_cost: Some(ManaCost::parse("{X}{G/W}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: [Color::Green, Color::White]
-                .into_iter()
-                .map(|color| Effect::If {
-                    condition: Condition::compare(
-                        EffectValue::ManaSpentToCast { color: Some(color) },
-                        CompareOp::Gt,
-                        0,
-                    ),
-                    then: vec![Effect::GainLife { amount: EffectValue::X }],
-                    otherwise: Vec::new(),
-                })
-                .collect(),
+            spell_effects: vec![Effect::gain_life(EffectValue::X.times(green.plus(white)))],
             text_box: "You gain X life if {G} was spent to cast this spell and X life if {W} was spent to cast this spell. (Do both if {G}{W} was spent.)".into(),
             ..Default::default()
         },
