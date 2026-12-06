@@ -98,3 +98,10 @@ The Earth King test attacks with at least one creature below power 4 and has a c
    - Add `("tla", "Avatar: The Last Airbender", 826)` to `CLOSED_SETS` in `managym/tests/rules/oracle_rulings_ledger.rs` (verify `managym/README.md`, already updated in `write-docs`, still matches).
    - Rebuild the Python extension from `managym/`, run `uv run --extra dev python scripts/refresh_academy_fixtures.py`, and re-record conformance receipts in place via `./scripts/record-conformance` (required by the `tla.the_earth_king` definition fix).
    - Run the live census (`--set vow --set fra --set hob --set fin --set tla`), offline guard, `cargo nextest` on all affected binaries (`tla`, `d_g`, `msh`, `rules_tests`, plus `scripts/verify_plan.py run`), `uv run python -m pytest tests/model/test_pinned_pilot.py` (fixes 2–4 change engine behavior; if the recorded game moves, stop — re-recording the pinned pilot is a declared break a person decides), `pytest tests/infra/test_rulings_census.py`, `cargo fmt --check`, and `cargo clippy --all-targets --all-features -- -D warnings`.
+
+## Progress (decision pass 1)
+
+- Done (commits on branch): Bug #1 (Earth King TriggeringAmount + test) and Bug #2 (search_and_exile_named own-library guard + test); ledger rows `e4e1b887746b`, `d6e79232d938` added (TLA rows now 662/826 incl. these two).
+- Helper: `.lf/scratch/addrows.py <card> <hash> tested|needs|out-of-scope <test|slugs|reason> "<summary>"` appends one row from `tla_missing.jsonl`, re-sorting the ledger (output format verified byte-stable).
+- Test-writing tips: `five_color_setup` deck list must include opponent cards (e.g. "Hero's Downfall"); opponent mana needs `set_player_mana_pool(1, ..)` + `scenario_refresh_priority()` before casting; Rise of Sozin chapter I destroys creatures, force permanents after `enter_saga`.
+- Next pass: Bug #3 (tick.rs/turn.rs PlayerControl activation), Bug #4 (MayOnceEachTurn suppression, run `--test msh`), tighten the two partial witnesses, then clusters C1, C2, C3, C4, C6 (remaining rows). Pass 4 must still rebuild extension + refresh Academy fixtures + record-conformance (Earth King definition changed).
