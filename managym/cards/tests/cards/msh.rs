@@ -3090,6 +3090,49 @@ fn departed_conniver_still_draws_and_discards() {
     s.assert_zone_size(0, ZoneType::Graveyard, 2);
 }
 
+/// Leader replaces only connives of creatures you control: an opponent's
+/// conniver draws and discards for them and adds nothing to your hand.
+#[test]
+fn leader_ignores_an_opponents_conniver() {
+    use crate::support::{
+        game::move_card,
+        inspect::{hand, library_card},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Leader, Super-Genius", "Red Room Recruit"]);
+    s.force_permanent_on_battlefield(0, "Leader, Super-Genius");
+    let recruit = library_card(&s, 1, "Red Room Recruit");
+    move_card(&mut s, recruit, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle_accepting(&mut s, &[]);
+    assert!(hand(&s, 0).is_empty(), "no Leader draw for your opponent's connive");
+    s.assert_zone_size(1, ZoneType::Graveyard, 1);
+}
+
+/// A conniver that left before resolution still gets the Leader's draw,
+/// found through its last known controller (CR 701.50b, 400.7).
+#[test]
+fn leader_draws_for_a_departed_conniver() {
+    use crate::support::{
+        game::{move_card, move_from_library, pin_top},
+        inspect::hand,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Leader, Super-Genius", "Red Room Recruit", "Gray Ogre"]);
+    pin_top(&mut s, &["Gray Ogre", "Island", "Island", "Island"]);
+    s.force_permanent_on_battlefield(0, "Leader, Super-Genius");
+    let recruit = move_from_library(&mut s, 0, "Red Room Recruit", ZoneType::Battlefield);
+    s.advance_until(
+        |s| s.game().state.stack_objects.len() == 1,
+        "expected the connive trigger".into(),
+    );
+    move_card(&mut s, recruit, ZoneType::Graveyard);
+    settle_accepting(&mut s, &[]);
+    // Leader draw + connive draw, minus one discard.
+    assert_eq!(hand(&s, 0).len(), 1);
+    s.assert_zone_size(0, ZoneType::Graveyard, 2);
+}
+
 /// With a card to choose, the connive's discard is the only decision: the
 /// counter follows it with no priority window between (CR 701.50a).
 #[test]
