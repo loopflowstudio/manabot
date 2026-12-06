@@ -939,7 +939,7 @@ fn summon_brynhildr() -> CardDefinition {
     };
     typed_card(
         "fin.summon_brynhildr",
-        "bab5e9ce-6d55-4d1e-a9ac-c2b954191be9",
+        "8ab5429a-1075-49aa-9608-0610080fbf7a",
         [CardType::Enchantment, CardType::Creature],
         PrintedCharacteristics {
             name: "Summon: Brynhildr".into(),
@@ -978,7 +978,7 @@ fn summon_fenrir() -> CardDefinition {
     let greatest = |of: ObjectSelector| of.property(ObjectProperty::Power, Aggregate::Max);
     typed_card(
         "fin.summon_fenrir",
-        "3509171e-8d7d-4e9e-97a1-58e6c7d225ed",
+        "93feb9d5-d004-4598-a448-b3488c869c05",
         [CardType::Enchantment, CardType::Creature],
         PrintedCharacteristics {
             name: "Summon: Fenrir".into(),
