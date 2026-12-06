@@ -1,6 +1,7 @@
 """Behavior of the Torch deck hypothesizer on a shared card axis."""
 
 from collections.abc import Iterator
+import math
 from pathlib import Path
 
 import numpy as np
@@ -589,7 +590,7 @@ def test_card_slots_split_colored_spells_and_separate_lands() -> None:
         ArchetypeSettings(color=True, prototypes=4, bridge="slot"),
     ],
 )
-def test_bridge_scores_only_legal_nonbasics_and_round_trips(
+def test_bridge_conserves_mass_and_round_trips(
     settings: ArchetypeSettings, tmp_path: Path
 ) -> None:
     fmt = union_format("Aang, Swift Savior", "Sol Ring", "Wind-Scarred Crag")
@@ -597,15 +598,17 @@ def test_bridge_scores_only_legal_nonbasics_and_round_trips(
         [*MEMBER_CARDS[:2], "Aang, Swift Savior", "Sol Ring", "Wind-Scarred Crag"],
         min_cards=8,
     )
-    model = OpponentDeckHypothesizer(
-        fmt,
-        members=(member_format("unseen", target),),
-        archetypes=settings,
-        sem_dim=8,
-        card_dim=16,
-        hidden_dim=32,
-        context_dim=8,
-    ).eval()
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(4)
+        model = OpponentDeckHypothesizer(
+            fmt,
+            members=(member_format("unseen", target),),
+            archetypes=settings,
+            sem_dim=8,
+            card_dim=16,
+            hidden_dim=32,
+            context_dim=8,
+        ).eval()
     cards = format_cards(fmt)
     head = model.archetype_head
     assert head is not None
@@ -614,6 +617,11 @@ def test_bridge_scores_only_legal_nonbasics_and_round_trips(
             head.color_proj.weight.zero_()
             head.color_proj.bias.copy_(
                 torch.arange(head.color_proj.out_features).float()
+            )
+    if head.slot_head is not None:
+        with torch.no_grad():
+            head.slot_head.bias.copy_(
+                torch.linspace(-3.0, 3.0, head.slot_head.out_features)
             )
     full = torch.tensor(
         np.stack(
@@ -648,7 +656,8 @@ def test_bridge_scores_only_legal_nonbasics_and_round_trips(
     )
     assert readout is not None and off is None
     assert torch.nn.functional.softplus(head.bridge_scale).item() == pytest.approx(0.5)
-    torched_slots = torch.tensor(card_slots(cards).slot_table)
+    slots = card_slots(cards)
+    torched_slots = torch.tensor(slots.slot_table)
     if settings.bridge == "slot":
         assert readout.log_slot_probs is not None
         slot_logits = head.slot_head(readout.prototypes)
@@ -662,13 +671,12 @@ def test_bridge_scores_only_legal_nonbasics_and_round_trips(
         else:
             expected = slot_logits.softmax(dim=-1)
         torch.testing.assert_close(readout.log_slot_probs.exp(), expected)
-        raw = readout.log_slot_probs @ torched_slots.T
     else:
         assert readout.log_slot_probs is None
-        pips = torch.tensor(card_slots(cards).color_channel_table[:, :5])
-        raw = readout.pip_logits.log_softmax(dim=-1) @ pips.T
+        pips = torch.tensor(slots.color_channel_table[:, :5])
     legal = (capacities > 0) & model.member_mask[0]
-    nonbasic = legal & ~model.is_basic.bool()
+    basics = model.is_basic.bool()
+    nonbasic = legal & ~basics
     assert torch.equal(logits[~legal], baseline[~legal])
     torch.testing.assert_close(
         logits[legal & ~nonbasic], baseline[legal & ~nonbasic], atol=0, rtol=0
@@ -678,11 +686,54 @@ def test_bridge_scores_only_legal_nonbasics_and_round_trips(
     else:
         scored = nonbasic & (pips.sum(dim=-1) > 0)[None, :]
         unscored = nonbasic & ~scored
-        assert unscored.any()  # Sol Ring or Wind-Scarred Crag legal in row 0
+        assert unscored[
+            0, [cards.names.index(n) for n in ("Sol Ring", "Wind-Scarred Crag")]
+        ].all()
         torch.testing.assert_close(logits[unscored], baseline[unscored], atol=0, rtol=0)
-    expected_bonus = 0.5 * (raw[scored] - raw[scored].mean())
-    torch.testing.assert_close(logits[scored] - baseline[scored], expected_bonus)
-    assert torch.count_nonzero(expected_bonus) > 0
+    probs, base_probs = logits.softmax(dim=-1), baseline.softmax(dim=-1)
+    assert scored[0].sum() > 1 and not scored[1].any()
+    torch.testing.assert_close(
+        probs[:, basics].sum(dim=-1),
+        base_probs[:, basics].sum(dim=-1),
+        atol=1e-5,
+        rtol=0,
+    )
+    torch.testing.assert_close(probs[~scored], base_probs[~scored], atol=1e-5, rtol=0)
+    torch.testing.assert_close(
+        (probs * scored).sum(dim=-1),
+        (base_probs * scored).sum(dim=-1),
+        atol=1e-5,
+        rtol=0,
+    )
+
+    if settings.bridge == "slot" and settings.color:
+        assert torch.nn.functional.softplus(
+            head.slot_macro_scale
+        ).item() == pytest.approx(0.5)
+        # Unequal scales must affect the two terms separately, never the KL target.
+        with torch.no_grad():
+            head.bridge_scale.fill_(math.log(math.expm1(0.8)))
+            head.slot_macro_scale.fill_(math.log(math.expm1(0.2)))
+        logits, rescaled = model.forward_prediction(*args, member=0)
+        assert torch.equal(rescaled.log_slot_probs, readout.log_slot_probs)
+        colors = torch.tensor(slots.color_channel_table)
+        macros = torch.tensor(slots.type_mv_table)
+        bonus = 0.8 * (torch.arange(6).float().log_softmax(-1) @ colors.T) + 0.2 * (
+            slot_logits.log_softmax(-1) @ macros.T
+        )
+    elif settings.bridge == "slot":
+        assert head.slot_macro_scale is None
+        bonus = 0.5 * (readout.log_slot_probs @ torched_slots.T)
+    else:
+        assert head.slot_macro_scale is None
+        bonus = 0.5 * (readout.pip_logits.log_softmax(dim=-1) @ pips.T)
+    actual = logits[scored] - baseline[scored]
+    expected = bonus[scored]
+    torch.testing.assert_close(actual - actual[0], expected - expected[0])
+    assert not torch.allclose(actual, actual[0].expand_as(actual))
+    torch.testing.assert_close(
+        logits.softmax(dim=-1)[~scored], base_probs[~scored], atol=1e-5, rtol=0
+    )
 
     loss = rao_blackwell_loss(
         model, revealed, sampled, unseen, capacities, remaining, member=0
@@ -707,7 +758,10 @@ def test_bridge_scores_only_legal_nonbasics_and_round_trips(
         loss.deck + 0.05 * loss.freq + 0.25 * loss.stats + 0.01 * loss.balance,
     )
     loss.total.backward()
-    assert head.bridge_scale.grad.abs() > 0
+    for scale in (head.bridge_scale, head.slot_macro_scale):
+        if scale is not None:
+            assert torch.isfinite(scale.grad)
+            assert scale.grad.abs() > 0
 
     with torch.no_grad():
         for projection in (head.color_to_trunk, head.prototype_to_trunk):
@@ -731,6 +785,9 @@ def test_bridge_scores_only_legal_nonbasics_and_round_trips(
     )
     restored = load_deck_hypothesizer(path, fmt)
     assert restored.identity == model.identity
+    resaved = tmp_path / "resaved-bridge.safetensors"
+    save_deck_hypothesizer(restored, resaved)
+    assert resaved.read_bytes() == path.read_bytes()
     assert torch.equal(
         restored.forward_prediction(*args, member=0)[0],
         model.forward_prediction(*args, member=0)[0],
