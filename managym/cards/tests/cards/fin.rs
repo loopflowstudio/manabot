@@ -9242,6 +9242,19 @@ fn stuck_in_summoners_sanctum_locks_a_mana_creature_down() {
     assert!(s.game().doesnt_untap(elves));
 }
 
+/// Absolute Virtue's controller has protection from each opponent (CR
+/// 702.16k): an opponent's Curse cannot target them, while the controller's
+/// own Curse still can.
+#[test]
+fn absolute_virtue_protects_its_controller_from_opponents_only() {
+    let mut s = five_color_unfunded_setup(&["Curse of Hospitality", "Absolute Virtue"]);
+    s.force_permanent_on_battlefield(1, "Absolute Virtue");
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Curse of Hospitality");
+    assert!(!s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+}
+
 /// Tonberry enters tapped with a stun counter and has first strike and
 /// deathtouch only on its controller's turn.
 #[test]

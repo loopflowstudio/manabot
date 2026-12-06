@@ -466,6 +466,10 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::ProtectionFromEverything",
             Seen::Via("its shared-effect row; the action tensor omits targets naming the player"),
         ),
+        Modification::ProtectionFromOpponents => (
+            "Modification::ProtectionFromOpponents",
+            Seen::Via("its shared-effect row; the action tensor omits opposing targets naming the player"),
+        ),
         Modification::PhasedOut => (
             "Modification::PhasedOut",
             Seen::Via(
@@ -561,6 +565,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::LifeTotalCantChange),
         (true, Modification::CantCast(Box::default())),
         (true, Modification::ProtectionFromEverything),
+        (true, Modification::ProtectionFromOpponents),
         (true, Modification::PreventDamageTo(Box::default())),
         (true, Modification::DoubleDamageReceived),
         permanent(Modification::PhasedOut),

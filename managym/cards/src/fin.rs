@@ -111,6 +111,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         evil_reawakened(),
         sleep_magic(),
         stuck_in_summoners_sanctum(),
+        absolute_virtue(),
         tonberry(),
         item_shopkeep(),
         diamond_weapon(),
@@ -6947,6 +6948,32 @@ fn stuck_in_summoners_sanctum() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn absolute_virtue() -> CardDefinition {
+    typed_card(
+        "fin.absolute_virtue",
+        "aa192912-c9ee-403f-8a46-a338c9edb4b9",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Absolute Virtue".into(),
+            mana_cost: Some(ManaCost::parse("{6}{W}{U}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Avatar", "Warrior"]),
+            power: Some(8),
+            toughness: Some(8),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![
+                StaticAbility::CantBeCountered,
+                StaticAbility::ControllerHas {
+                    modification: Box::new(Modification::ProtectionFromOpponents),
+                    condition: None,
+                },
+            ],
+            text_box: "This spell can't be countered.\nFlying\nYou have protection from each of your opponents. (You can't be dealt damage, enchanted, or targeted by anything controlled by your opponents.)".into(),
+            ..Default::default()
+        },
+    )
 }
 
 fn during_your_turn_chef(keywords: &[Keyword]) -> StaticAbility {

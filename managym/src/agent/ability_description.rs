@@ -3348,6 +3348,9 @@ fn continuous_description_in(
         Modification::ProtectionFromEverything => {
             format!("{subject}: protection from everything{until}")
         }
+        Modification::ProtectionFromOpponents => {
+            format!("{subject}: protection from each opponent{until}")
+        }
         Modification::PhasedOut => format!("{subject} phase out{until}"),
         Modification::Control => {
             format!("You control {}{until}", subject.to_lowercase())

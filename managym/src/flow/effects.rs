@@ -365,6 +365,20 @@ impl Game {
     }
 
     /// Player rules granted by records and by effective battlefield abilities.
+    /// Whether `player` is protected from a source `source_controller`
+    /// controls (CR 702.16j-k): from everything, or from their opponents.
+    pub(crate) fn player_protected_from(
+        &self,
+        player: PlayerId,
+        source_controller: Option<PlayerId>,
+    ) -> bool {
+        self.player_has(player, &Modification::ProtectionFromEverything)
+            || source_controller.is_some_and(|controller| {
+                controller != player
+                    && self.player_has(player, &Modification::ProtectionFromOpponents)
+            })
+    }
+
     pub fn player_has(&self, player: PlayerId, modification: &Modification) -> bool {
         self.player_effects(player)
             .any(|effect| &effect.modification == modification)

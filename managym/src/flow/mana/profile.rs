@@ -180,6 +180,7 @@ impl BoardArithmeticProfile {
             LifeTotalCantChange => self.life_replacements = true,
             DamageCantBePrevented
             | ProtectionFromEverything
+            | ProtectionFromOpponents
             | PreventCombatDamage
             | PreventDamageDealtBy
             | PreventDamageTo(_)

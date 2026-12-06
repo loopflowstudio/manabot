@@ -5234,7 +5234,7 @@ impl Game {
             // Protection from everything: no spell or ability can target
             // the player, theirs included (CR 702.16b, 702.16j).
             Target::Player(player)
-                if self.player_has(player, &Modification::ProtectionFromEverything)
+                if self.player_protected_from(player, Some(controller))
                     || (player != controller
                         && self.player_has(player, &Modification::Hexproof)) =>
             {

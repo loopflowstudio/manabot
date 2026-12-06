@@ -163,6 +163,10 @@ pub enum Modification<N = i32> {
     /// Rules effect on a player: protection from everything (CR 702.16j).
     /// Nothing can target them, and all damage to them is prevented.
     ProtectionFromEverything,
+    /// Rules effect on a player: protection from each of their opponents
+    /// (CR 702.16k). Nothing controlled by an opponent can damage, enchant
+    /// or target them; their own sources and untargeted life loss still can.
+    ProtectionFromOpponents,
     /// The affected player has hexproof.
     Hexproof,
     /// Rules effect: the permanent is phased out (CR 702.26). It stays on
@@ -307,6 +311,7 @@ impl<N> Modification<N> {
             Self::DoubleDamageReceived => Modification::DoubleDamageReceived,
             Self::Hexproof => Modification::Hexproof,
             Self::ProtectionFromEverything => Modification::ProtectionFromEverything,
+            Self::ProtectionFromOpponents => Modification::ProtectionFromOpponents,
             Self::PhasedOut => Modification::PhasedOut,
             Self::Control => Modification::Control,
             Self::ModeChosen { mode } => Modification::ModeChosen { mode: *mode },

@@ -12,7 +12,6 @@ use crate::{
     state::{
         ability::{Ability, TargetSpec, TriggerCondition},
         card::{Keyword, StateBasedAction, StaticAbility},
-        effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
         permanent::CounterKind,
         stack_object::StackObject,
@@ -461,7 +460,7 @@ impl Game {
         enchant: &TargetSpec,
         controller: PlayerId,
     ) -> bool {
-        !self.player_has(player, &Modification::ProtectionFromEverything)
+        !self.player_protected_from(player, Some(controller))
             && enchant.matches_player(controller, player)
     }
 

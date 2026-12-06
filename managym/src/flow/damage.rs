@@ -44,7 +44,7 @@ impl Game {
                 continue;
             };
             if amount <= 0
-                || self.damage_is_prevented(target)
+                || self.damage_is_prevented(Some(source), target)
                 || !self.source_keywords(source).has(Keyword::Lifelink)
             {
                 continue;
@@ -65,8 +65,13 @@ impl Game {
         totals
     }
 
-    fn damage_is_prevented(&self, target: ProposedDamageTarget) -> bool {
-        matches!(target, ProposedDamageTarget::Player(player) if self.player_has(player, &crate::state::effect::Modification::ProtectionFromEverything))
+    fn damage_is_prevented(
+        &self,
+        source: Option<ObjectId>,
+        target: ProposedDamageTarget,
+    ) -> bool {
+        matches!(target, ProposedDamageTarget::Player(player)
+            if self.player_protected_from(player, source.and_then(|object| self.source_controller(object))))
             && self.damage_can_be_prevented()
     }
 
@@ -109,7 +114,7 @@ impl Game {
         combat: bool,
     ) -> EventResult {
         let mut result = EventResult::default();
-        if amount <= 0 || self.damage_is_prevented(target) {
+        if amount <= 0 || self.damage_is_prevented(source, target) {
             return result;
         }
         let keywords = source

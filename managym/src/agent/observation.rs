@@ -719,7 +719,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 55] = [
+pub const MODIFICATION_NAMES: [&str; 56] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -775,6 +775,7 @@ pub const MODIFICATION_NAMES: [&str; 55] = [
     "EntersWithCounters",
     "PreventDamageTo",
     "DoubleDamageReceived",
+    "ProtectionFromOpponents",
 ];
 
 impl ContinuousEffectData {
@@ -923,6 +924,7 @@ impl ContinuousEffectData {
             Modification::LifeTotalCantChange => "LifeTotalCantChange",
             Modification::Hexproof => "Hexproof",
             Modification::ProtectionFromEverything => "ProtectionFromEverything",
+            Modification::ProtectionFromOpponents => "ProtectionFromOpponents",
             Modification::PhasedOut => "PhasedOut",
             Modification::Control => "Control",
             Modification::ModeChosen { mode } => {
