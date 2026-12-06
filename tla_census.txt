@@ -1,0 +1,8 @@
+Using CPython 3.13.15
+Creating virtual environment at: .venv
+rulings snapshot: 2026-12-06T10:00:32.711+00:00
+scope: tla (286 cards: 179 with 826 rulings, 107 with none)
+ledger rows: 625 tested, 0 ignored, 21 needs, 14 out-of-scope
+missing rulings: 166
+missing zero-ruling cards: 0
+stale rows: 0

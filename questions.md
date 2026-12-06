@@ -1,0 +1,12 @@
+# Reversible Assumptions (3fba6b kickoff)
+
+1. **Fix the four small probe-discovered divergences inline rather than filing separate bug Tasks** (`tla.the_earth_king` `TriggeringAmount`, `search_and_exile_named` `LibrarySearched` own-library check, `advance_to_next_step` `PlayerControl` activation after skipping combat, and `MayOnceEachTurn` re-trigger suppression).
+   - Rationale: matches `5df356` (which fixed Ardyn and Dion inline and regenerated conformance/Academy fixtures in place) and keeps TLA's closing census at 0 ignored witnesses.
+   - Reversible fallback: if any fix turns out to require broader engine vocabulary or breaks unrelated invariants during Pass 1, revert that fix, file a child bug Task, and keep the failing reproducer with `#[ignore = "<6-hex-id>: <reason>"]`.
+
+2. **Two rulings classified as `needs` due to absent catalog mechanics:**
+   - `tla.avatar_aang` `48a3344dab8e` -> `needs: ["cant-put-counters"]` (no catalog card prevents placing counters on permanents).
+   - `tla.secret_of_bloodbending` `70151223eeea` -> `needs: ["master-warcraft"]` (no catalog card delegates a controlled player's normal decision to another player).
+   - Reversible fallback: if a catalog card is found during Pass 1 that exercises either rule without test-only cards, replace `needs` with a real witness.
+
+3. **Attacking token defender-choice rulings (`tla.fire_navy_trebuchet` `82b981e7cf44`, `tla.suki_kyoshi_warrior` `6fd03b830921`) classified as `tested`** using player-vs-planeswalker defender choice (matching existing `vow.dorothea_vengeful_victim` `f223d1a76f71` precedent; battles remain tracked by `tla.the_walls_of_ba_sing_se` `f912d4f39238` `needs: ["battles"]`).
