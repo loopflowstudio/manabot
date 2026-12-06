@@ -729,7 +729,9 @@ impl Profile {
                         attached_removal = match rule.kind {
                             Restriction::CantAttackOrBlock
                             | Restriction::CantActivateNonmanaAbilities => Some(Removal::Disable),
-                            Restriction::DoesntUntap | Restriction::CantBecomeUntapped => Some(Removal::Freeze),
+                            Restriction::DoesntUntap | Restriction::CantBecomeUntapped => {
+                                Some(Removal::Freeze)
+                            }
                             _ => attached_removal,
                         };
                     }

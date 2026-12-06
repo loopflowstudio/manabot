@@ -1628,22 +1628,26 @@ fn target_description(spec: &TargetSpec) -> String {
         ""
     };
     let nonstack = spec.permanent_clause().is_some();
-    let combine_stack = spec.abilities.is_some_and(|ability| {
+    let combine_stack = spec.abilities.as_ref().is_some_and(|ability| {
         ability.kind.is_none()
             && spec.objects.branch_admits_zone(ZoneType::Stack)
             && spec.objects.any_of.is_empty()
             && spec.objects.predicate.is_default()
+            && ability.source.is_none()
             && spec.objects.whose == Whose::controlled_by(ability.controller)
             && !spec.objects.not_cast_from_owners_hand
     });
-    if let Some(ability) = spec.abilities.filter(|_| !combine_stack) {
+    if let Some(ability) = spec.abilities.as_ref().filter(|_| !combine_stack) {
         let noun = match ability.kind {
             Some(StackAbilityKind::Activated) => "activated ability",
             Some(StackAbilityKind::Triggered) => "triggered ability",
             None => "activated or triggered ability",
         };
         let whose = whose_description(Whose::controlled_by(ability.controller), false);
-        choices.push(format!("{noun}{whose}{count}"));
+        let from = ability.source.as_deref().map_or(String::new(), |source| {
+            format!(" from {}", predicate_description(source, "source"))
+        });
+        choices.push(format!("{noun}{whose}{from}{count}"));
     }
     for branch in spec.objects.branches() {
         let spells = branch.branch_admits_zone(ZoneType::Stack);

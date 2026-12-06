@@ -255,6 +255,7 @@ fn eaten_alive() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::creature(),
                     another: false,
+                    attached_to_source: false,
                 }),
                 PaymentCost::Mana(ManaCost::parse("{3}{B}")),
             ]))],

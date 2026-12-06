@@ -3990,7 +3990,11 @@ impl Game {
                 // A source that lost its abilities offers no zero-mana tap.
                 let can_tap = !source.tapped
                     && (!source.summoning_sick
-                        || !self.summoning_sick_for_activation(&board, permanent, &characteristics));
+                        || !self.summoning_sick_for_activation(
+                            &board,
+                            permanent,
+                            &characteristics,
+                        ));
                 // Only a source with abilities can have them prohibited.
                 let prohibited = (!characteristics.mana_abilities.is_empty()
                     || !characteristics.activated_abilities.is_empty())

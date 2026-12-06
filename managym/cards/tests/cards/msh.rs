@@ -478,10 +478,14 @@ fn maria_hill_ignores_taps_that_are_not_teamwork_and_declined_teamwork() {
 /// A mana creature's tap cannot pay both teamwork and the spell's mana.
 #[test]
 fn teamwork_is_not_offered_when_the_mana_creature_must_pay_the_mana() {
-    let mut s =
-        five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear", "Forest"]);
+    let mut s = five_color_unfunded_setup(&[
+        "Go Nuts!",
+        "Arcanis the Omnipotent",
+        "Runeclaw Bear",
+        "Forest",
+    ]);
     s.force_permanent_on_battlefield(0, "Runeclaw Bear");
-    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let elves = s.force_permanent_on_battlefield(0, "Arcanis the Omnipotent");
     crate::support::game::clear_summoning_sickness(&mut s, elves);
     s.force_permanent_on_battlefield(1, "Runeclaw Bear");
     let before = s.snapshot();
@@ -503,10 +507,10 @@ fn teamwork_is_not_offered_when_the_mana_creature_must_pay_the_mana() {
 /// another still pays the spell's mana.
 #[test]
 fn teamwork_is_offered_when_one_of_two_mana_creatures_pays_the_mana() {
-    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Arcanis the Omnipotent", "Runeclaw Bear"]);
     s.force_permanent_on_battlefield(0, "Runeclaw Bear");
     for _ in 0..2 {
-        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        let elves = s.force_permanent_on_battlefield(0, "Arcanis the Omnipotent");
         crate::support::game::clear_summoning_sickness(&mut s, elves);
     }
     s.force_permanent_on_battlefield(1, "Runeclaw Bear");
@@ -521,11 +525,11 @@ fn teamwork_is_offered_when_one_of_two_mana_creatures_pays_the_mana() {
 /// for free and leaves the ready copy to pay the spell.
 #[test]
 fn teamwork_taps_the_summoning_sick_elves_and_keeps_the_ready_one() {
-    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Arcanis the Omnipotent", "Runeclaw Bear"]);
     s.force_permanent_on_battlefield(0, "Runeclaw Bear");
-    let ready = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let ready = s.force_permanent_on_battlefield(0, "Arcanis the Omnipotent");
     crate::support::game::clear_summoning_sickness(&mut s, ready);
-    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(0, "Arcanis the Omnipotent");
     s.force_permanent_on_battlefield(1, "Runeclaw Bear");
     hand_card(&mut s, "Go Nuts!", "");
     assert!(
@@ -577,9 +581,9 @@ fn a_free_cast_still_offers_teamwork() {
 /// tapping the weakest first, and still finds the spell payable.
 #[test]
 fn teamwork_is_offered_among_more_than_sixteen_mana_creatures() {
-    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Arcanis the Omnipotent", "Runeclaw Bear"]);
     for _ in 0..17 {
-        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        let elves = s.force_permanent_on_battlefield(0, "Arcanis the Omnipotent");
         crate::support::game::clear_summoning_sickness(&mut s, elves);
     }
     s.force_permanent_on_battlefield(1, "Runeclaw Bear");
@@ -622,12 +626,12 @@ fn teamwork_preserves_distinct_mana_creatures_and_reserves_the_last_green() {
 
     let mut s = five_color_unfunded_setup(&[
         "Go Nuts!",
-        "Llanowar Elves",
+        "Arcanis the Omnipotent",
         "Druid of the Cowl",
         "Runeclaw Bear",
     ]);
     let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
-    let [elf, druid] = ["Llanowar Elves", "Druid of the Cowl"].map(|name| {
+    let [elf, druid] = ["Arcanis the Omnipotent", "Druid of the Cowl"].map(|name| {
         let id = s.force_permanent_on_battlefield(0, name);
         clear_summoning_sickness(&mut s, id);
         card_of(&s, id)
@@ -655,14 +659,14 @@ fn teamwork_keeps_folded_elves_selectable_and_reserves_the_last_green_source() {
         play::{pay_rest, selection_command},
     };
 
-    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Arcanis the Omnipotent", "Runeclaw Bear"]);
     let bears = [(); 2].map(|_| s.force_permanent_on_battlefield(0, "Runeclaw Bear"));
     let ready = [(); 3].map(|_| {
-        let elf = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        let elf = s.force_permanent_on_battlefield(0, "Arcanis the Omnipotent");
         clear_summoning_sickness(&mut s, elf);
         card_of(&s, elf)
     });
-    let sick = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let sick = s.force_permanent_on_battlefield(0, "Arcanis the Omnipotent");
     let sick = card_of(&s, sick);
     go_nuts_at_tap_choice(&mut s, bears[0]);
 
@@ -721,11 +725,11 @@ fn teamwork_checks_the_land_type_after_tapping_the_creature() {
 /// still short because the remaining creatures must pay the mana.
 #[test]
 fn teamwork_does_not_offer_a_tap_that_strands_the_remaining_power() {
-    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Arcanis the Omnipotent", "Runeclaw Bear"]);
     let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
     let mut elves = Vec::new();
     for _ in 0..2 {
-        let e = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        let e = s.force_permanent_on_battlefield(0, "Arcanis the Omnipotent");
         crate::support::game::clear_summoning_sickness(&mut s, e);
         elves.push(e);
     }
@@ -759,7 +763,7 @@ fn sixteen_elves_table(names: &[&str]) -> Table {
     for name in names {
         deck.insert((*name).into(), 4);
     }
-    deck.insert("Llanowar Elves".into(), 16);
+    deck.insert("Arcanis the Omnipotent".into(), 16);
     let mut s = Table::new(deck.clone(), deck, 161);
     s.advance_to_active_step(0, StepKind::Main);
     s.game_mut()
@@ -775,7 +779,7 @@ fn sixteen_elves_table(names: &[&str]) -> Table {
 fn sixteen_identical_mana_creatures_check_quickly() {
     let mut s = sixteen_elves_table(&["Go Nuts!", "Runeclaw Bear"]);
     for _ in 0..16 {
-        let e = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        let e = s.force_permanent_on_battlefield(0, "Arcanis the Omnipotent");
         crate::support::game::clear_summoning_sickness(&mut s, e);
     }
     s.force_permanent_on_battlefield(1, "Runeclaw Bear");
@@ -810,14 +814,14 @@ fn an_earthbent_forest_pays_go_nuts_while_hill_giant_covers_teamwork() {
 fn sixteen_elves_cast_earths_mightiest_heroes_quickly_and_five_cannot() {
     let mut s = sixteen_elves_table(&["Earth's Mightiest Heroes"]);
     for _ in 0..5 {
-        let e = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        let e = s.force_permanent_on_battlefield(0, "Arcanis the Omnipotent");
         crate::support::game::clear_summoning_sickness(&mut s, e);
     }
     let card = force_new_card_in_hand(&mut s, 0, "Earth's Mightiest Heroes");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_cast(&s, card), "five {{G}} cannot pay {{4}}{{G}}{{G}}");
     for _ in 0..10 {
-        let e = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        let e = s.force_permanent_on_battlefield(0, "Arcanis the Omnipotent");
         crate::support::game::clear_summoning_sickness(&mut s, e);
     }
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -5112,7 +5116,13 @@ fn wolverine_heals_prior_damage_when_dealt_new_damage() {
         spend_colorless(&mut s);
         resolve_top(&mut s);
     }
-    assert_eq!(s.game().state.permanents[wolverine].as_ref().unwrap().damage, 3);
+    assert_eq!(
+        s.game().state.permanents[wolverine]
+            .as_ref()
+            .unwrap()
+            .damage,
+        3
+    );
 }
 
 #[test]
@@ -5172,7 +5182,10 @@ fn mjolnir_equips_only_worthy_creatures() {
     assert!(s.choose_target(Target::Permanent(host)));
     spend_colorless(&mut s);
     settle(&mut s);
-    let attached = s.game().state.permanents[hammer].as_ref().unwrap().attached_object();
+    let attached = s.game().state.permanents[hammer]
+        .as_ref()
+        .unwrap()
+        .attached_object();
     assert_eq!(attached, s.game().permanent_object(host));
 }
 
@@ -5190,4 +5203,30 @@ fn hawkeye_adds_power_to_noncombat_damage_to_opponents() {
     spend_colorless(&mut s);
     resolve_top(&mut s);
     assert_eq!(s.life(1), 20 - 5);
+}
+
+/// Shang-Chi lets summoning-sick creatures pay {T} costs (Arcanis)
+/// without letting them attack.
+#[test]
+fn shang_chi_lets_summoning_sick_creatures_activate_tap_abilities_but_not_attack() {
+    use crate::support::game::enter_battlefield;
+    let mut s =
+        five_color_unfunded_setup(&["Shang-Chi, Master of Kung Fu", "Arcanis the Omnipotent"]);
+    let elves = enter_battlefield(&mut s, "Arcanis the Omnipotent");
+    let can_tap = |s: &Table, id: PermanentId| {
+        has_action(
+            s,
+            |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == id),
+        )
+    };
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_tap(&s, elves));
+    let shang = enter_battlefield(&mut s, "Shang-Chi, Master of Kung Fu");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_tap(&s, elves));
+    s.advance_to_step(StepKind::DeclareAttackers);
+    assert!(!has_action(&s, |action| matches!(
+        action,
+        Action::DeclareAttacker { permanent, .. } if *permanent == elves || *permanent == shang
+    )));
 }

@@ -2763,6 +2763,7 @@ fn deadly_precision() -> CardDefinition {
                         ..Default::default()
                     },
                     another: false,
+                    attached_to_source: false,
                 }),
                 PaymentCost::Mana(ManaCost::parse("{4}")),
             ]))],
@@ -5770,6 +5771,7 @@ fn june_bounty_hunter() -> CardDefinition {
                         ..Default::default()
                     },
                     another: true,
+                    attached_to_source: false,
                 })],
                 restrictions: ActivationRestrictions {
                     own_turn_only: true,

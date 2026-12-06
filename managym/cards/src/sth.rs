@@ -121,6 +121,7 @@ fn fling() -> CardDefinition {
                 predicate: CardPredicate::creature(),
                 another: false,
                 count: 1,
+                attached_to_source: false,
             }))],
             spell_effects: vec![Effect::deal_damage(
                 ObjectSelector::Paid(How::Sacrificed)

@@ -4,18 +4,17 @@ use managym_state::{
         Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, Effect, EffectValue, Except,
         LibraryEnd, Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per,
         PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        WhenKicked,
+        WhenKicked, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
-        EntryChoiceKind, EntryScope, Keyword, Keywords,
-        ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticKeywordGrant,
-        StaticScope,
+        EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+        ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
     },
     cost_modification::{CostModification, CostSubject},
     effect::{EffectDuration, Modification},
-    mana::{Color, Mana, ManaCost, ManaRestriction},
+    mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
     payment::{How, Toward},
     permanent::CounterKind,
     predicate::{CardPredicate, SourceRelation},
@@ -72,6 +71,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         doc_samson_super_psychiatrist(),
         hawkeye_young_avenger(),
         red_hulk(),
+        shang_chi_master_of_kung_fu(),
         captain_americas_shield(),
         falcons_wing_harness(),
         luke_cage_power_man(),
@@ -3598,7 +3598,8 @@ fn mister_fantastic_reed_richards() -> CardDefinition {
                 ])]
                 .into(),
             }],
-            text_box: "Reach\nWhenever one or more tokens you control enter, you may draw a card.".into(),
+            text_box: "Reach\nWhenever one or more tokens you control enter, you may draw a card."
+                .into(),
             ..Default::default()
         },
     )
@@ -3700,6 +3701,40 @@ fn wolverine_fierce_fighter() -> CardDefinition {
                 transform: DamageTransform::HealPriorDamage,
             }],
             text_box: "Haste\nWhen Wolverine enters, he fights up to one other target creature.\nIf damage would be dealt to Wolverine, instead that damage is dealt, but all other damage already dealt to him is healed.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn shang_chi_master_of_kung_fu() -> CardDefinition {
+    legendary_creature(
+        "msh.shang_chi_master_of_kung_fu",
+        "2edbb62f-ad45-4422-850b-68dcc18b4c73",
+        "Shang-Chi, Master of Kung Fu",
+        "{1}{G}",
+        &["Human", "Warrior", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::ActivateAbilitiesAsThoughHaste(
+                StaticScope::matching(
+                    Whose::controlled_by(Actor::You),
+                    CardPredicate::creature(),
+                    false,
+                ),
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::AddOneColorManaValue {
+                    amount: 2.into(),
+                    chosen_color: false,
+                    creature_purposes: vec![],
+                    restriction: Some(ManaRestriction::only_predicates(
+                        [SpendPredicate::activated(CardPredicate::creature())].into(),
+                    )),
+                }],
+                ..Default::default()
+            }],
+            text_box: "You may activate abilities of creatures you control as though those creatures had haste.\n{T}: Add two mana of any one color. Spend this mana only to activate abilities of creature sources.".into(),
             ..Default::default()
         },
     )
@@ -3886,9 +3921,12 @@ fn plan_enchantment(
     program.push(plan_counter);
     let mut sacrifice = vec![Effect::sacrifice_this()];
     match finale {
-        PlanFinale::WhenYouDo(effects) => sacrifice.push(Effect::if_you_do(vec![
-            Effect::WhenYouDo { x: None, program: effects.into() },
-        ])),
+        PlanFinale::WhenYouDo(effects) => {
+            sacrifice.push(Effect::if_you_do(vec![Effect::WhenYouDo {
+                x: None,
+                program: effects.into(),
+            }]))
+        }
         PlanFinale::Also(effects) => sacrifice.extend(effects),
     }
     CardDefinition {
@@ -3906,7 +3944,10 @@ fn plan_enchantment(
                     program: program.into(),
                 },
                 Ability::Triggered {
-                    condition: TriggerCondition::NthCounter { kind: CounterKind::Plan, nth },
+                    condition: TriggerCondition::NthCounter {
+                        kind: CounterKind::Plan,
+                        nth,
+                    },
                     intervening_if: None,
                     program: sacrifice.into(),
                 },
@@ -4003,7 +4044,11 @@ fn claim_the_kingdom() -> CardDefinition {
         *program = vec![Effect::TargetClause {
             requirement: TargetRequirement::one(mine.clone()),
             effects: vec![
-                Effect::put_counters(ObjectSelector::Targets(mine), CounterKind::PlusOnePlusOne, 1),
+                Effect::put_counters(
+                    ObjectSelector::Targets(mine),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                ),
                 Effect::put_counters(ObjectSelector::This, CounterKind::Plan, 1),
             ],
         }]

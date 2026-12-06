@@ -54,6 +54,7 @@ fn fiend_artisan() -> CardDefinition {
                         count: 1,
                         predicate: CardPredicate::creature(),
                         another: true,
+                        attached_to_source: false,
                     }),
                 ],
                 mana_cost: ManaCost::parse("{X}{B/G}"),
@@ -138,6 +139,7 @@ fn weaponize_the_monsters() -> CardDefinition {
                         ..Default::default()
                     },
                     another: false,
+                    attached_to_source: false,
                 })],
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::deal_damage(

@@ -3926,13 +3926,16 @@ impl ObjectClause {
 }
 
 /// A stack ability has a controller but no owner (CR 112.2).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct AbilityTarget {
     #[serde(skip_serializing_if = "Actor::is_any")]
     pub controller: Actor,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<StackAbilityKind>,
+    /// The ability's source as it is now, or as it last existed (CR 113.7a).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<Box<CardPredicate>>,
 }
 
 /// The admissible players, objects and stack abilities of one targeting clause.
@@ -4193,7 +4196,7 @@ impl TargetSpec {
         targets: usize,
     ) -> bool {
         self.matches_stack_target_count(targets)
-            && self.abilities.is_some_and(|ability| {
+            && self.abilities.as_ref().is_some_and(|ability| {
                 ability.kind.is_none_or(|required| required == kind)
                     && ability.controller.includes(you, controller)
             })
@@ -4220,7 +4223,7 @@ impl TargetSpec {
             .player_selector()
             .into_iter()
             .chain(object_actors)
-            .chain(self.abilities.map(|ability| ability.controller));
+            .chain(self.abilities.as_ref().map(|ability| ability.controller));
         let actor = actors.next()?;
         (!actor.is_any() && actors.all(|other| other == actor)).then_some(actor)
     }

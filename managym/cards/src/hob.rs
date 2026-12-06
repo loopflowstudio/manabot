@@ -1382,6 +1382,7 @@ fn tom_bert_and_william() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::creature(),
                     another: true,
+                    attached_to_source: false,
                 })],
                 effects: vec![
                     Effect::draw_cards(
@@ -1489,6 +1490,7 @@ fn my_precious() -> CardDefinition {
             count: 1,
             predicate: CardPredicate::creature(),
             another: false,
+            attached_to_source: false,
         }))],
         ..Default::default()
     };
@@ -4344,6 +4346,7 @@ fn stone_giant_of_high_pass() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::card_type(CardType::Artifact),
                     another: false,
+                    attached_to_source: false,
                 })],
                 effects: vec![Effect::deal_damage(
                     4,
@@ -5063,6 +5066,7 @@ fn bolgs_company() -> CardDefinition {
                         count: 1,
                         predicate: CardPredicate::subtype("Goblin"),
                         another: true,
+                        attached_to_source: false,
                     }),
                 ],
                 effects: vec![Effect::add_mana(Mana::parse("BR"))],
@@ -5709,6 +5713,7 @@ fn stir_up_trouble() -> CardDefinition {
                         ..Default::default()
                     },
                     another: false,
+                    attached_to_source: false,
                 }),
                 PaymentCost::Mana(ManaCost::parse("{4}")),
             ]))],
@@ -6334,6 +6339,7 @@ fn gollum_the_abandoned() -> CardDefinition {
                     count: 1,
                     predicate: artifact_or_creature(),
                     another: false,
+                    attached_to_source: false,
                 })],
                 effects: vec![Effect::return_to_hand(ObjectSelector::This)],
                 ..Default::default()
@@ -6567,6 +6573,7 @@ fn snowslope_hunter() -> CardDefinition {
                     count: 1,
                     predicate: artifact_or_creature(),
                     another: true,
+                    attached_to_source: false,
                 })],
                 restrictions: ActivationRestrictions {
                     own_turn_only: true,

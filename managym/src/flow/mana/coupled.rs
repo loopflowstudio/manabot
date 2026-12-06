@@ -283,15 +283,12 @@ impl<'a> CoupledPayment<'a> {
     fn fixed_waterbend_sources(&self) -> bool {
         let game = self.game;
         // Payment never reaches the untap step.
-        if game
-            .state
-            .effects
-            .iter()
-            .any(|effect| !matches!(
+        if game.state.effects.iter().any(|effect| {
+            !matches!(
                 effect.modification,
                 Modification::DoesntUntap | Modification::CantBecomeUntapped
-            ))
-            || game.functioning_command_objects(None).next().is_some()
+            )
+        }) || game.functioning_command_objects(None).next().is_some()
         {
             return false;
         }

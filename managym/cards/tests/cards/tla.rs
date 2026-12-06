@@ -21864,6 +21864,7 @@ fn oracle_foretell_combines_with_additional_costs_but_not_cleave() {
             count: 1,
             predicate: CardPredicate::creature(),
             another: false,
+            attached_to_source: false,
         })),
         AdditionalCost::Kicker(ManaCost::parse("{2}")),
     ]);

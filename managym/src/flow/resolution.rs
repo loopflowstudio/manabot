@@ -5309,13 +5309,20 @@ impl Game {
             }),
             Target::StackAbility(_) => self.stack_index_of(target).is_some_and(|index| {
                 let ability = &self.state.stack_objects[index];
+                let source = ability.source_object();
                 ability.ability_kind().is_some_and(|kind| {
                     spec.admits_ability(
                         controller,
                         ability.controller(),
                         kind,
                         ability.targets().len(),
-                    )
+                    ) && spec
+                        .abilities
+                        .as_ref()
+                        .and_then(|ability| ability.source.as_deref())
+                        .is_none_or(|predicate| {
+                            self.object_matches_predicate(source, predicate, asker)
+                        })
                 })
             }),
             Target::GraveyardCard(object) => {

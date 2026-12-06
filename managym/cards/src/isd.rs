@@ -314,6 +314,7 @@ fn altar_s_reap() -> CardDefinition {
                 count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
+                attached_to_source: false,
             }))],
             spell_effects: vec![Effect::draw_cards(2.into())],
             text_box:

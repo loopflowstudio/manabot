@@ -489,6 +489,7 @@ fn cr_603_10a_sacrifice_during_resolution_queues_the_departed_sources_trigger() 
             count: 1,
             predicate: CardPredicate::card_type(CardType::Artifact),
             another: false,
+            attached_to_source: false,
         }),
         if_paid: vec![Effect::destroy(ObjectSelector::Target(
             TargetSpec::creature(),

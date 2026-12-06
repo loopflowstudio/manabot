@@ -1683,6 +1683,9 @@ pub struct SacrificeCost {
     pub count: usize,
     pub predicate: CardPredicate,
     pub another: bool,
+    /// Only permanents attached to the cost's source (CR 301.5c).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attached_to_source: bool,
 }
 
 fn sacrifices_one(count: &usize) -> bool {

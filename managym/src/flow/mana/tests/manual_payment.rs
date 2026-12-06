@@ -207,6 +207,7 @@ fn non_x_activation_can_waterbend_before_committing_multiple_sacrifices() {
             predicate: CardPredicate::creature(),
             another: true,
             count: 2,
+            attached_to_source: false,
         })],
         effects: vec![Effect::gain_life(1)],
         ..Default::default()
@@ -1595,6 +1596,7 @@ fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
             predicate: CardPredicate::namesake(),
             another: true,
             count: 2,
+            attached_to_source: false,
         })],
         effects: vec![Effect::add_mana(Mana::parse("R"))],
         ..Default::default()

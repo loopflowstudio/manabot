@@ -2378,6 +2378,7 @@ fn geralf_visionary_stitcher() -> CardDefinition {
                             ..CardPredicate::nontoken()
                         },
                         another: true,
+                        attached_to_source: false,
                     }),
                 ],
                 effects: vec![Effect::create_sized_token(
@@ -2462,6 +2463,7 @@ fn catapult_fodder() -> CardDefinition {
                         count: 1,
                         predicate: CardPredicate::creature(),
                         another: true,
+                        attached_to_source: false,
                     }),
                 ],
                 effects: vec![Effect::LoseLife {
@@ -2591,6 +2593,7 @@ fn sacrifice_two_blood() -> PaymentCost {
         predicate: blood_token(),
         another: false,
         count: 2,
+        attached_to_source: false,
     })
 }
 
@@ -3859,6 +3862,7 @@ fn anje_maid_of_dishonor() -> CardDefinition {
                     },
                     another: true,
                     count: 1,
+                    attached_to_source: false,
                 })],
                 effects: vec![
                     Effect::LoseLife {
@@ -7736,6 +7740,7 @@ fn toxrill_the_corrosive() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::subtype("Slug"),
                     another: false,
+                    attached_to_source: false,
                 })],
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
@@ -8312,6 +8317,7 @@ fn biolume_egg() -> CardDefinition {
                     predicate: CardPredicate::subtype("Island"),
                     another: false,
                     count: 2,
+                    attached_to_source: false,
                 })],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,

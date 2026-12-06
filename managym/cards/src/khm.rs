@@ -38,6 +38,7 @@ fn koma_cosmos_serpent() -> CardDefinition {
             count: 1,
             predicate: CardPredicate::subtype("Serpent"),
             another: true,
+            attached_to_source: false,
         })],
         effects,
         ..Default::default()
@@ -120,6 +121,7 @@ fn immersturm_predator() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::creature(),
                     another: true,
+                    attached_to_source: false,
                 })],
                 effects: vec![
                     Effect::ApplyContinuous {

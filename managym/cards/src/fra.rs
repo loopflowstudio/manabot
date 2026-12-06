@@ -2764,6 +2764,7 @@ fn silence_the_echo() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::creature_or_planeswalker(),
                     another: false,
+                    attached_to_source: false,
                 }),
                 PaymentCost::Mana(ManaCost::parse("{3}")),
             ]))],
@@ -2966,6 +2967,7 @@ fn edgar_ancient_bloodlord() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::creature_or_planeswalker(),
                     another: true,
+                    attached_to_source: false,
                 })],
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![
@@ -3987,8 +3989,7 @@ fn emrakul_the_exigent_doom() -> CardDefinition {
             statics: vec![StaticAbility::Ward(PaymentCost::Sacrifice(SacrificeCost {
                 predicate: CardPredicate::default(),
                 count: 3,
-                another: false,
-            }))],
+                another: false, attached_to_source: false, }))],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::YouCastThis,
                 intervening_if: None,
@@ -4739,8 +4740,7 @@ fn loot_the_anomaly() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
  costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     count: 1, another: true,
-                    predicate: CardPredicate::creature_or_planeswalker(),
-                })],
+                    predicate: CardPredicate::creature_or_planeswalker(), attached_to_source: false, })],
                 restrictions: ActivationRestrictions {
                     condition: Some(threshold()),
                     ..Default::default()
@@ -5271,6 +5271,7 @@ fn marwyn_the_clearcutter() -> CardDefinition {
                         },
                         count: 1,
                         another: false,
+                        attached_to_source: false,
                     }),
                 ],
                 mana_cost: ManaCost::parse("{2}"),
@@ -5401,6 +5402,7 @@ fn hungering_puppetbeast() -> CardDefinition {
                     predicate: CardPredicate::card_type(CardType::Artifact),
                     count: 1,
                     another: true,
+                    attached_to_source: false,
                 })],
                 mana_cost: ManaCost::parse("{1}"),
                 effects: vec![

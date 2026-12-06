@@ -2723,9 +2723,10 @@ impl Game {
             .activation_haste
             .iter()
             .any(|(predicate, source)| {
-                let source = self.object_predicate_source(Asker::Source(*source), predicate, |id| {
-                    Some(board.view(id))
-                });
+                let source =
+                    self.object_predicate_source(Asker::Source(*source), predicate, |id| {
+                        Some(board.view(id))
+                    });
                 matches_view(self, id, predicate, view, source)
             })
     }

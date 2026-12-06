@@ -1311,6 +1311,7 @@ fn gogo_master_of_mimicry() -> CardDefinition {
         abilities: Some(AbilityTarget {
             controller: Actor::You,
             kind: None,
+            ..AbilityTarget::default()
         }),
         ..TargetSpec::default()
     };
@@ -3189,6 +3190,7 @@ fn the_gold_saucer() -> CardDefinition {
                             predicate: CardPredicate::card_type(CardType::Artifact),
                             another: false,
                             count: 2,
+                            attached_to_source: false,
                         }),
                     ],
                     effects: vec![Effect::draw_cards(1.into())],
@@ -5876,6 +5878,7 @@ fn sidequest_catch_a_fish() -> CardDefinition {
                             predicate: CardPredicate::card_type(CardType::Artifact),
                             another: false,
                             count: 1,
+                            attached_to_source: false,
                         }),
                     ],
                     restrictions: ActivationRestrictions::sorcery(),
@@ -6009,6 +6012,7 @@ fn sidequest_hunt_the_mark() -> CardDefinition {
                     },
                     another: true,
                     count: 1,
+                    attached_to_source: false,
                 })],
                 effects: vec![
                     Effect::until_end_of_turn(
@@ -6702,6 +6706,7 @@ fn quina_qu_gourmet() -> CardDefinition {
                     predicate: CardPredicate::subtype("Frog"),
                     another: false,
                     count: 1,
+                    attached_to_source: false,
                 })],
                 effects: vec![Effect::put_counters(
                     ObjectSelector::This,
@@ -7345,8 +7350,7 @@ fn phantom_train() -> CardDefinition {
                         ],
                         ..Default::default()
                     },
-                    another: true,
-                })],
+                    another: true, attached_to_source: false, })],
                 effects: vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
                     Effect::until_end_of_turn(ObjectSelector::This, Modification::BecomeCreature),

@@ -314,6 +314,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         count: 2,
         predicate: creature(),
         another: true,
+        attached_to_source: false,
     };
     let activated = || Box::new(ActivatedAbilityDefinition::default());
     let triggered = || Box::new(Ability::enters(Vec::new()));
@@ -432,6 +433,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             abilities: Some(AbilityTarget {
                 controller: Actor::Opponent,
                 kind: Some(StackAbilityKind::Triggered),
+                source: None,
             }),
             single_target: true,
             ..Default::default()

@@ -2296,6 +2296,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "stx",
             "ward_asks_spell_controller_and_counters_on_decline",
         ),
+        StaticAbility::ActivateAbilitiesAsThoughHaste(_) => witnessed(
+            "StaticAbility::ActivateAbilitiesAsThoughHaste",
+            Seen::Actions("a {T} ability is offered the turn its creature entered"),
+            "Shang-Chi, Master of Kung Fu",
+            "msh",
+            "shang_chi_lets_summoning_sick_creatures_activate_tap_abilities_but_not_attack",
+        ),
         StaticAbility::OpponentsRevealHands => witnessed(
             "StaticAbility::OpponentsRevealHands",
             Seen::Via("the opposing hand's exact cards appear in the controller's view"),
@@ -2622,6 +2629,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::LookAtLibraryTop,
         StaticAbility::RevealLibraryTop,
         StaticAbility::OpponentsRevealHands,
+        StaticAbility::ActivateAbilitiesAsThoughHaste(StaticScope::This),
         StaticAbility::CantCast {
             who: Actor::Opponent,
             spells: CardPredicate {
@@ -2733,6 +2741,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             count: 1,
             predicate: CardPredicate::creature(),
             another: false,
+            attached_to_source: false,
         })),
         AdditionalCost::Kicker(ManaCost::parse("{4}")),
         AdditionalCost::FlashSurcharge(ManaCost::parse("{2}")),

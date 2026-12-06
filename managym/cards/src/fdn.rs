@@ -434,6 +434,7 @@ fn hungry_ghoul() -> CardDefinition {
                         ..Default::default()
                     },
                     another: true,
+                    attached_to_source: false,
                 })],
                 mana_cost: ManaCost::parse("{1}"),
                 effects: vec![Effect::put_counters(
@@ -733,6 +734,7 @@ fn ravenous_amulet() -> CardDefinition {
                                 ..Default::default()
                             },
                             another: false,
+                            attached_to_source: false,
                         }),
                     ],
                     mana_cost: ManaCost::parse("{1}"),
@@ -4764,6 +4766,7 @@ fn arbiter_of_woe() -> CardDefinition {
                 count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
+                attached_to_source: false,
             }))],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
