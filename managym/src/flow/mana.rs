@@ -51,7 +51,7 @@ use crate::{
         turn::StepKind,
     },
     state::{
-        ability::{Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector},
+        ability::{DelayedEvent, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector},
         card::{
             mana_output_choices, ActivatedAbilityDefinition, ActivationZone, ReplacementEffect,
             SacrificeCost, TapCost, TriggeredManaAbility, TriggeredManaOutput,
@@ -67,6 +67,17 @@ use crate::{
         zone::ZoneType,
     },
 };
+
+/// A delayed-trigger mana suffix other than `TappedForMana` only registers a
+/// waiting trigger under CR 603.3 and cannot fire or mutate life, board state,
+/// or mana supply during payment.
+pub(super) fn is_non_payment_delayed_trigger_suffix(suffix: &[Effect]) -> bool {
+    matches!(
+        suffix,
+        [Effect::CreateDelayedTrigger { event, .. }]
+            if !matches!(event, DelayedEvent::TappedForMana(_))
+    )
+}
 
 /// Fast deterministic non-cryptographic hasher for internal per-plan search
 /// tables (`PaymentSearch::visited`, `PurposeSupply::allows`,
@@ -3937,7 +3948,7 @@ impl Game {
         object: ObjectId,
         suffix: &[Effect],
     ) -> Option<i32> {
-        if suffix.is_empty() {
+        if suffix.is_empty() || is_non_payment_delayed_trigger_suffix(suffix) {
             return Some(0);
         }
         if !matches!(
@@ -4069,7 +4080,9 @@ impl Game {
                                     && limits.reuse_exhaust,
                                 counters: remove_counters.is_some()
                                     || ability.add_counters().is_some(),
-                                life: life_cost > 0 || !suffix.is_empty(),
+                                life: life_cost > 0
+                                    || (!suffix.is_empty()
+                                        && !is_non_payment_delayed_trigger_suffix(suffix)),
                                 sacrifices: source_departure.is_some() || ability.sacrifice().is_some(),
                                 rule_source,
                                 unverified_suffix: life_delta.is_none(),

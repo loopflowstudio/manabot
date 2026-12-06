@@ -440,7 +440,9 @@ fn upfront_mutates(
     let facts = ActivationFacts {
         funded_tap_cost: activation.tap_cost.is_some() && activation.mana_cost.mana_value > 0,
         counters: activation.add_counters.is_some() || activation.remove_counters.is_some(),
-        life: activation.life_cost > 0 || !activation.suffix.is_empty(),
+        life: activation.life_cost > 0
+            || (!activation.suffix.is_empty()
+                && !super::is_non_payment_delayed_trigger_suffix(&activation.suffix)),
         sacrifices: activation.source_departure.is_some() || activation.sacrifice.is_some(),
         // A chosen sacrifice may take any candidate's rules with it.
         rule_source: activation.sacrifice.is_some()
