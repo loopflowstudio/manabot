@@ -5597,6 +5597,59 @@ fn gogo_copies_a_triggered_ability_that_counts_its_resolutions() {
     assert_eq!(permanent(&s, sephiroth).transforms, 1);
 }
 
+#[test]
+fn gogo_copies_a_chapter_without_breaking_linked_exile() {
+    use crate::support::game::move_from_library;
+
+    let mut s = five_color_setup(&["Gogo, Master of Mimicry", "Roads Go Ever, Ever On"]);
+    let gogo = ready_gogo(&mut s);
+    let unrelated = move_from_library(&mut s, 0, "Plains", ZoneType::Exile);
+    cast(&mut s, "Roads Go Ever, Ever On");
+    spend_colorless(&mut s);
+    let saga = top_spell(&s).object;
+    resolve_top(&mut s);
+    let chapter = top_ability(&s);
+    mimic(&mut s, gogo, 1, chapter);
+    let [original, copy] = s.game().state.stack_objects.as_slice() else {
+        panic!("expected chapter I and its copy");
+    };
+    assert_eq!(original.id(), chapter);
+    assert_ne!(copy.id(), chapter);
+    assert!(matches!(copy, StackObject::TriggeredAbility(_)));
+    assert_eq!(copy.source_object(), now(&s, saga));
+
+    resolve_top(&mut s);
+    let copied_plains = offered_cards(&s)[0];
+    select_card(&mut s, copied_plains);
+    finish_selection(&mut s);
+    assert_eq!(zone_of(&s, copied_plains), Some(ZoneType::Exile));
+    assert_eq!(top_ability(&s), chapter, "the original has not resolved");
+    resolve_top(&mut s);
+    let original_plains = offered_cards(&s)[0];
+    select_card(&mut s, original_plains);
+    finish_selection(&mut s);
+    assert_eq!(zone_of(&s, original_plains), Some(ZoneType::Exile));
+
+    for (chosen, mut expected) in [
+        (
+            copied_plains,
+            vec![now(&s, copied_plains), now(&s, original_plains)],
+        ),
+        (original_plains, vec![now(&s, original_plains)]),
+    ] {
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        resolve_top(&mut s);
+        let mut offered = offered_cards(&s);
+        offered.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(offered, expected);
+        select_card(&mut s, chosen);
+        assert_eq!(zone_of(&s, chosen), Some(ZoneType::Hand));
+    }
+    assert_eq!(zone_of(&s, unrelated), Some(ZoneType::Exile));
+}
+
 /// Another player's ability is not a legal target.
 #[test]
 fn gogo_cannot_target_an_opposing_ability() {

@@ -4490,7 +4490,7 @@ fn grey_dog_treasure_lookout_death_recruit_and_spear_rummage() {
 mod storied {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand, move_card, Scenario},
-        inspect::{counters_of, hand, keywords, library_card, permanent_named, tapped},
+        inspect::{hand, keywords, library_card, permanent_named, tapped},
         play::{cast, choose_mode, enter_and_settle, pass_until, settle},
     };
     use managym::{
@@ -4498,8 +4498,7 @@ mod storied {
         flow::turn::StepKind,
         state::{
             card::{Keyword, StaticAbility},
-            game_object::{PermanentId, Target},
-            permanent::CounterKind,
+            game_object::PermanentId,
             zone::ZoneType,
         },
     };
@@ -4522,18 +4521,6 @@ mod storied {
         let id = s.force_permanent_on_battlefield(0, name);
         s.game_mut().scenario_refresh_priority().unwrap();
         id
-    }
-
-    /// Pay, pass and order until a target choice.
-    fn drive_to_target(s: &mut Scenario) {
-        for _ in 0..50 {
-            match s.action_space().kind {
-                ActionSpaceKind::ChooseTarget => return,
-                ActionSpaceKind::Priority => s.pass_priority(),
-                _ => s.step_action(0),
-            }
-        }
-        panic!("no target choice");
     }
 
     fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
@@ -4560,10 +4547,10 @@ mod storied {
     }
 
     /// CR 702.195a: the third legendary latches the designation before the
-    /// legend rule removes a duplicate, the designation outlives every
-    /// permanent that earned it, and Bifur's own entry trigger is doubled.
+    /// legend rule removes a duplicate, and the designation outlives every
+    /// permanent that earned it.
     #[test]
-    fn storied_establishes_before_legend_rule_and_doubles_bifur_own_entry() {
+    fn storied_establishes_before_legend_rule() {
         let mut s = five_color_setup(&STORY_DWARVES);
         force(&mut s, "Thorin Oakenshield");
         force(&mut s, "Ori, Keeper of Songs");
@@ -4597,19 +4584,6 @@ mod storied {
             has_story(&s),
             "an enduring story lasts for the rest of the game"
         );
-
-        let mut s = five_color_setup(&STORY_DWARVES);
-        let thorin = force(&mut s, "Thorin Oakenshield");
-        let ori = force(&mut s, "Ori, Keeper of Songs");
-        cast(&mut s, "Bifur, Melodic Rider");
-        drive_to_target(&mut s);
-        assert!(has_story(&s), "Bifur is the third legendary");
-        assert!(s.choose_target(Target::Permanent(thorin)));
-        drive_to_target(&mut s);
-        assert!(s.choose_target(Target::Permanent(ori)));
-        settle(&mut s);
-        assert_eq!(counters_of(&s, thorin, CounterKind::PlusOnePlusOne), 1);
-        assert_eq!(counters_of(&s, ori, CounterKind::PlusOnePlusOne), 1);
     }
 
     /// Ori, Óin and Fíli switch on together as the third legendary arrives.
@@ -7814,6 +7788,115 @@ fn enduring_story_and_wizards_staff_each_add_one_dwarf_trigger() {
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(s.game().characteristics(bifur).pt(), (10, 11));
+}
+
+#[test]
+fn bifur_doubles_his_own_entry_when_he_establishes_the_story() {
+    use crate::support::{
+        inspect::counters_of,
+        play::{cast, pay_rest},
+    };
+
+    let mut s = five_color_setup(&[
+        "Thorin Oakenshield",
+        "Ori, Keeper of Songs",
+        "Bifur, Melodic Rider",
+    ]);
+    let thorin = s.force_permanent_on_battlefield(0, "Thorin Oakenshield");
+    let ori = s.force_permanent_on_battlefield(0, "Ori, Keeper of Songs");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!s.game().state.players[0].enduring_story);
+    cast(&mut s, "Bifur, Melodic Rider");
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.game().state.players[0].enduring_story);
+    assert!(s.choose_target(Target::Permanent(thorin)));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ori)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, thorin, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, ori, CounterKind::PlusOnePlusOne), 1);
+}
+
+#[test]
+fn bifur_and_wizards_staff_each_double_linked_exile_without_losing_the_sum() {
+    use crate::support::{
+        game::{move_from_library, pin_top},
+        inspect::{card_of, zone_of},
+        play::{cast, resolve_top, spend_colorless},
+    };
+    use managym::state::{
+        ability::{
+            Ability, Aggregate, Effect, LinkedExile, ObjectProperty, ObjectSelector, TriggerSubject,
+        },
+        card::ActivatedAbilityDefinition,
+        predicate::CardPredicate,
+        zone::ZoneType,
+    };
+
+    for doubler in ["Bifur, Melodic Rider", "Wizard's Staff"] {
+        let mut s = five_color_setup(&[
+            doubler,
+            "Ori, Keeper of Songs",
+            "Thorin Oakenshield",
+            "Gray Ogre",
+            "Opt",
+            "Hill Giant",
+            "Lightning Bolt",
+        ]);
+        let host = s.force_permanent_on_battlefield(0, "Ori, Keeper of Songs");
+        let source = s.force_permanent_on_battlefield(0, doubler);
+        if doubler == "Wizard's Staff" {
+            activate(&mut s, source, 1);
+            assert!(s.choose_target(Target::Permanent(host)));
+            spend_colorless(&mut s);
+            settle(&mut s);
+        } else {
+            s.force_permanent_on_battlefield(0, "Thorin Oakenshield");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(s.game().state.players[0].enduring_story);
+        }
+
+        // Give the Dwarf a linked pair without changing either printed doubler.
+        let host_object = card_of(&s, host);
+        let dwarf = &mut s.game_mut().state[host_object];
+        dwarf.abilities.push(Ability::when_enters(
+            TriggerSubject::you_control(CardPredicate::creature()),
+            vec![Effect::exile_linked(
+                ObjectSelector::LibraryTop(Box::new(1.into())),
+                LinkedExile::WithSource,
+            )],
+        ));
+        dwarf.activated_abilities.push(ActivatedAbilityDefinition {
+            effects: vec![Effect::gain_life(
+                ObjectSelector::ExiledWithSource
+                    .property(ObjectProperty::ManaValue, Aggregate::Sum),
+            )],
+            ..Default::default()
+        });
+
+        let unrelated = move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Exile);
+        let [first, second]: [_; 2] = pin_top(&mut s, &["Opt", "Hill Giant"]).try_into().unwrap();
+        cast(&mut s, "Gray Ogre");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+        while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        }
+        assert_eq!(s.game().state.stack_objects.len(), 2, "{doubler}");
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, first), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, second), Some(ZoneType::Library));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, second), Some(ZoneType::Exile));
+
+        let life = s.life(0);
+        activate(&mut s, host, 0);
+        resolve_top(&mut s);
+        assert_eq!(s.life(0), life + 5, "{doubler}: only Opt + Hill Giant");
+        assert_eq!(zone_of(&s, unrelated), Some(ZoneType::Exile));
+    }
 }
 
 /// At the Door makes X Dwarves and exiles the card; the enchantment cast
