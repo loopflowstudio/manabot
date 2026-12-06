@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 from etude.checkpoints import CheckpointRecord
-from etude.controller.declarations import read_training_jobs
+from etude.reconciler.declarations import read_training_jobs
 from etude.eval.query import statsdb
 from etude.eval.records import Benchmark, Match, assemble
 from etude.eval.result import Result

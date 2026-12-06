@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from etude.controller.experiment import read_experiment
+from etude.reconciler.experiment import read_experiment
 from etude.page import build
 from etude.report import Curve, Matches, Report, Score, Series
 from etude.train.read import read

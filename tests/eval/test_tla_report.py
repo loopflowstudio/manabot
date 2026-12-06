@@ -4,7 +4,7 @@ from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
-from etude.controller.experiment import Experiment
+from etude.reconciler.experiment import Experiment
 from etude.eval.records import (
     Benchmark,
     CheckpointPlayer,
