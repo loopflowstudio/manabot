@@ -147,15 +147,9 @@ const LIFEGAIN_SPELL: &str = "Aang's Journey";
 const DISCARD_SPELL: &str = "Abandon Attachments";
 const FRIENDLY_TARGET_SPELL: &str = "Giant Growth";
 const BURN_SPELL: &str = "Lightning Bolt";
-const TIMED_INSTANT: &str = "Opt";
-const ADVENTURE_CREATURE: &str = "Giant Killer";
-const GRAVEYARD_EXILER: &str = "Lantern of the Lost";
-const DAYBOUND_PERMANENT: &str = "Weary Prisoner";
-const UPKEEP_CAST_SPELLS: [&str; 2] = ["Opt", "Consider"];
 const SUPPORT_SPELLS: [&str; 3] = ["Three Tree Mascot", LIFEGAIN_SPELL, DISCARD_SPELL];
 const OPPONENT_INTERACTION: [&str; 3] = [FRIENDLY_TARGET_SPELL, "Unsummon", BURN_SPELL];
 const GATE_LAND: &str = "Azorius Guildgate";
-const PLANESWALKER: &str = "Vivien Reid";
 const STAGED_LOYALTY: i32 = 12;
 const SACRIFICE_OUTLET: &str = "Vampiric Rites";
 const FOOD_TOKEN: &str = "token.food";
@@ -219,11 +213,12 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
     let target = printed.registry_name();
     // A fixture copy would share the tested printing's counters. Keep the
     // tested spell distinct, especially when it is also an opponent spell.
+    let is_support = |name| name != target || BASIC_LANDS.contains(&name);
     let support = |cards: &[&'static str]| {
         cards
             .iter()
             .copied()
-            .filter(|&name| name != target || BASIC_LANDS.contains(&name))
+            .filter(|&name| is_support(name))
             .collect::<Vec<_>>()
     };
     let mut edits = Vec::new();
@@ -247,74 +242,27 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         .concat(),
     );
     let mut post_counters = Vec::new();
-    let mut planeswalkers = [None, None];
+    let mut props = Vec::new();
+    let mut planeswalkers: [Option<(Prop, i32)>; 2] = [None, None];
     if let Some((_, wanted)) = followup {
         for need in wanted.values().flat_map(|needs| *needs) {
-            let (who, name) = match need {
-                Need::Cast(prop) => (Actor::You, prop.name()),
-                Need::TargetedCast(aim) => (Actor::You, aim.spell()),
-                Need::CharacteristicCast(name) => (Actor::You, *name),
-                Need::BurnOpponent(_) => (Actor::You, BURN_SPELL),
-                Need::LibraryEvent { who, event } => (*who, event.spell()),
-                Need::TimedCast(_) => (Actor::You, TIMED_INSTANT),
-                Need::CastFromExile => (Actor::You, ADVENTURE_CREATURE),
-                Need::CastChosenColor(who) if !who.is_opponent() => {
-                    (Actor::You, FRIENDLY_TARGET_SPELL)
-                }
-                Need::PermanentEntry {
-                    prop: Some(name), ..
-                } => (Actor::You, *name),
-                Need::CrewWithSource { vehicle: name, .. }
-                | Need::ExileGraveyard { prop: name }
-                | Need::StagePermanent(name)
-                | Need::SacrificeHost(name) => {
-                    if !battlefield.contains(name) {
-                        battlefield.extend(support(&[name]));
-                    }
-                    continue;
-                }
-                Need::EnterAtNight => {
-                    if !battlefield.contains(&DAYBOUND_PERMANENT) {
-                        battlefield.extend(support(&[DAYBOUND_PERMANENT]));
-                    }
-                    continue;
-                }
-                Need::UpkeepTransform {
-                    casts: PriorCasts::TwoByOnePlayer,
-                    ..
-                } => {
-                    for name in support(&UPKEEP_CAST_SPELLS) {
-                        if !hand.contains(&name) {
-                            hand.push(name);
-                        }
-                    }
-                    continue;
-                }
-                Need::Planeswalker { who, use_walker } => {
-                    let seat = usize::from(who.is_opponent());
+            if matches!(need, Need::MeldPartner(_)) {
+                continue; // Fold with meld issuer needs below, in their original order.
+            }
+            for prop in need.props() {
+                if let Need::Planeswalker { use_walker, .. } = *need {
+                    let seat = usize::from(prop.who.is_opponent());
                     let count = match use_walker {
-                        WalkerUse::Activate(counters_removed)
-                        | WalkerUse::Grant(counters_removed) => {
-                            STAGED_LOYALTY.max(*counters_removed)
+                        WalkerUse::Activate(removed) | WalkerUse::Grant(removed) => {
+                            STAGED_LOYALTY.max(removed)
                         }
                         WalkerUse::Target => STAGED_LOYALTY,
                         WalkerUse::Die => 3,
                     };
-                    planeswalkers[seat] =
-                        Some(planeswalkers[seat].map_or(count, |n: i32| n.max(count)));
-                    continue;
-                }
-                Need::NonChangelingTarget => {
-                    if !battlefield.contains(&"Savannah Lions") {
-                        battlefield.extend(support(&["Savannah Lions"]));
-                    }
-                    continue;
-                }
-                _ => continue,
-            };
-            for (seat, hand) in [&mut hand, &mut opponent_hand].into_iter().enumerate() {
-                if who.includes(PlayerId(0), PlayerId(seat)) && !hand.contains(&name) {
-                    hand.extend(support(&[name]));
+                    let walker = &mut planeswalkers[seat];
+                    *walker = Some((prop, walker.as_ref().map_or(count, |(_, n)| count.max(*n))));
+                } else {
+                    props.push(prop);
                 }
             }
         }
@@ -326,20 +274,21 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         "Divination",
         "Unsummon",
     ]));
-    for (player, count) in planeswalkers.into_iter().enumerate() {
-        if let Some(count) = count.filter(|_| target != PLANESWALKER) {
-            post_counters.push(PermanentCounters {
-                player,
-                name: PLANESWALKER.into(),
-                counter: CounterKind::Loyalty,
-                count,
-            });
+    for (player, walker) in planeswalkers.into_iter().enumerate() {
+        if let Some((prop, count)) = walker {
+            if target != prop.name {
+                post_counters.push(PermanentCounters {
+                    player,
+                    name: prop.name.into(),
+                    counter: CounterKind::Loyalty,
+                    count,
+                });
+            }
+            props.push(prop);
         }
     }
-    if planeswalkers[0].is_some() {
-        battlefield.extend(support(&[PLANESWALKER]));
-    }
     let mut tapped_blockers = false;
+    let mut sacrifice_outlet = false;
     if let Some((origin @ (ZoneType::Battlefield | ZoneType::Graveyard), wanted)) = followup {
         let starts_on_board = origin == ZoneType::Battlefield;
         let mut fodder = false;
@@ -365,11 +314,7 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
                 first_lore = Some(first_lore.map_or(count, |n: i32| n.min(count)));
             }
             Need::StartingLife(count) => life = life.max(count),
-            Need::MeldPartner(name) if starts_on_board => {
-                if !battlefield.contains(&name) {
-                    battlefield.push(name);
-                }
-            }
+            Need::MeldPartner(_) if starts_on_board => props.extend(need.props()),
             Need::Fodder if starts_on_board => fodder = true,
             Need::CreatureDeaths(count) => creature_deaths = creature_deaths.max(count),
             Need::GainLife { .. } => {
@@ -423,9 +368,7 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         if life > 20 {
             edits.push(GameStateEdit::SetLife { player: 0, life });
         }
-        if fodder || creature_deaths > 0 {
-            battlefield.extend(support(&[SACRIFICE_OUTLET]));
-        }
+        sacrifice_outlet = fodder || creature_deaths > 0;
         if fodder {
             for token in SUPPORT_TOKENS {
                 tokens.entry(token).or_insert(1);
@@ -446,6 +389,50 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
                 }),
         );
     }
+    let opponent_lands = BASIC_LANDS.repeat(if matches!(followup, Some((ZoneType::Hand, _))) {
+        2
+    } else {
+        1
+    });
+    let mut opponent_board = support(
+        &[
+            opponent_lands.as_slice(),
+            &[
+                GATE_LAND,
+                "Gray Ogre",
+                "Savannah Lions",
+                "Wind Drake",
+                "Wall of Stone",
+                "Waterbending Scroll",
+                "Honor of the Pure",
+            ],
+        ]
+        .concat(),
+    );
+    for prop in props {
+        if !is_support(prop.name) {
+            continue;
+        }
+        let placements = [
+            (&mut hand, &mut battlefield),
+            (&mut opponent_hand, &mut opponent_board),
+        ];
+        for (seat, (hand, board)) in placements.into_iter().enumerate() {
+            if prop.who.includes(PlayerId(0), PlayerId(seat)) {
+                let cards = match prop.zone {
+                    ZoneType::Hand => hand,
+                    ZoneType::Battlefield => board,
+                    _ => unreachable!("coverage prop zone"),
+                };
+                if !cards.contains(&prop.name) {
+                    cards.push(prop.name);
+                }
+            }
+        }
+    }
+    if sacrifice_outlet {
+        battlefield.extend(support(&[SACRIFICE_OUTLET]));
+    }
     let player = seat(
         &mut edits,
         0,
@@ -454,33 +441,12 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         &battlefield,
         &graveyard,
     );
-    let opponent_lands = BASIC_LANDS.repeat(if matches!(followup, Some((ZoneType::Hand, _))) {
-        2
-    } else {
-        1
-    });
-    let mut opponent_board = [
-        opponent_lands.as_slice(),
-        &[
-            GATE_LAND,
-            "Gray Ogre",
-            "Savannah Lions",
-            "Wind Drake",
-            "Wall of Stone",
-            "Waterbending Scroll",
-            "Honor of the Pure",
-        ],
-    ]
-    .concat();
-    if planeswalkers[1].is_some() {
-        opponent_board.push(PLANESWALKER);
-    }
     let opponent = seat(
         &mut edits,
         1,
         "opponent",
         &opponent_hand,
-        &support(&opponent_board),
+        &opponent_board,
         &support(&["Savannah Lions", "Divination", "Unsummon"]),
     );
     if tapped_blockers {
@@ -1009,17 +975,14 @@ enum Need {
     TimedCast(CastWindow),
     CastFromExile,
     StagePermanent(&'static str),
-    ExileGraveyard {
-        prop: &'static str,
-    },
+    ExileGraveyard,
     Raid,
     Combat,
     AttackWithHost,
-    SacrificeHost(&'static str),
+    SacrificeHost,
     AnimateVehicle,
     SaddleSource,
     CrewWithSource {
-        vehicle: &'static str,
         attack: bool,
     },
     Train,
@@ -1053,6 +1016,65 @@ enum Need {
     MeldPartner(&'static str),
     FloatMana,
     CastChosenColor(Actor),
+}
+
+struct Prop {
+    who: Actor,
+    zone: ZoneType,
+    name: &'static str,
+}
+
+impl Need {
+    fn props(&self) -> impl Iterator<Item = Prop> {
+        let hand = |who, name| Prop {
+            who,
+            zone: ZoneType::Hand,
+            name,
+        };
+        let board = |who, name| Prop {
+            who,
+            zone: ZoneType::Battlefield,
+            name,
+        };
+        let single = match *self {
+            Self::Cast(prop) => Some(hand(Actor::You, prop.name())),
+            Self::TargetedCast(aim) => Some(hand(Actor::You, aim.spell())),
+            Self::CharacteristicCast(name) => Some(hand(Actor::You, name)),
+            Self::BurnOpponent(_) => Some(hand(Actor::You, BURN_SPELL)),
+            Self::LibraryEvent { who, event } => Some(hand(who, event.spell())),
+            Self::TimedCast(_) => Some(hand(Actor::You, "Opt")),
+            Self::CastFromExile => Some(hand(Actor::You, "Giant Killer")),
+            Self::CastChosenColor(who) => Some(hand(who, FRIENDLY_TARGET_SPELL)),
+            Self::PermanentEntry { prop, .. } => prop.map(|name| hand(Actor::You, name)),
+            Self::CrewWithSource { .. } => Some(board(Actor::You, "Tundra Tank")),
+            Self::ExileGraveyard => Some(board(Actor::You, "Lantern of the Lost")),
+            Self::StagePermanent(name) | Self::MeldPartner(name) => Some(board(Actor::You, name)),
+            Self::SacrificeHost => Some(board(Actor::You, SACRIFICE_OUTLET)),
+            Self::EnterAtNight => Some(board(Actor::You, "Weary Prisoner")),
+            Self::NonChangelingTarget => Some(board(Actor::You, "Savannah Lions")),
+            Self::Planeswalker { who, .. } => Some(board(
+                if who.is_opponent() {
+                    Actor::Opponent
+                } else {
+                    Actor::You
+                },
+                "Vivien Reid",
+            )),
+            _ => None,
+        };
+        let upkeep_spells: &[_] = match self {
+            Self::UpkeepTransform {
+                casts: PriorCasts::TwoByOnePlayer,
+                ..
+            } => &["Opt", "Consider"],
+            _ => &[],
+        };
+        single.into_iter().chain(
+            upkeep_spells
+                .iter()
+                .map(move |&name| hand(Actor::You, name)),
+        )
+    }
 }
 
 type Exercise<'a> = BTreeMap<CoverageKey, &'a [Need]>;
@@ -1131,9 +1153,7 @@ fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Op
                     except: None, zone: ZoneType::Exile, owner: Actor::You, predicate,
                 } if *predicate == CardPredicate::default()) =>
         {
-            Some(Need::ExileGraveyard {
-                prop: GRAVEYARD_EXILER,
-            })
+            Some(Need::ExileGraveyard)
         }
         EffectValue::Player {
             who: PlayerSelector::You,
@@ -1205,7 +1225,10 @@ fn characteristic_prop(
 }
 
 fn crew_with_source(front: CardDefId, attack: Option<&CardPredicate>) -> Option<Need> {
-    let vehicle = "Tundra Tank";
+    let need = Need::CrewWithSource {
+        attack: attack.is_some(),
+    };
+    let vehicle = need.props().next()?.name;
     let pack = default_content_pack();
     let id = pack.definition_id(vehicle).expect("coverage Vehicle prop");
     let printed = pack.definition(id).unwrap();
@@ -1213,10 +1236,7 @@ fn crew_with_source(front: CardDefId, attack: Option<&CardPredicate>) -> Option<
         && attack.is_none_or(|predicate| {
             predicate.matches_printed_spell(printed, ObjectKind::Card, None)
         }))
-    .then_some(Need::CrewWithSource {
-        vehicle,
-        attack: attack.is_some(),
-    })
+    .then_some(need)
 }
 
 fn sacrifices_this(effect: &Effect) -> bool {
@@ -1536,7 +1556,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             require(defends, Need::Defend);
             require(combat_trigger(event), Need::Combat);
             require(host_attacks, Need::AttackWithHost);
-            require(host_dies, Need::SacrificeHost(SACRIFICE_OUTLET));
+            require(host_dies, Need::SacrificeHost);
             require(
                 matches!(
                     event,
@@ -1614,9 +1634,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                     predicate,
                     ..
                 } if *predicate == CardPredicate::default() => {
-                    needs.push(Need::ExileGraveyard {
-                        prop: GRAVEYARD_EXILER,
-                    });
+                    needs.push(Need::ExileGraveyard);
                 }
                 TriggerCondition::LosesLife { who } if !who.is_you() => {
                     needs.push(Need::BurnOpponent(BurnTiming::WithSource));
@@ -1970,6 +1988,13 @@ fn choose(
     };
     let active_needs = || keyed_needs().map(|(_, need)| need);
     let needs = |need| active_needs().any(|active| *active == need);
+    let matches_prop = |need: &Need, who, zone, object: ObjectId| {
+        need.props().any(|prop| {
+            prop.zone == zone
+                && prop.who.includes(PlayerId(0), who)
+                && game.state[object].name == prop.name
+        })
+    };
     let wants = |key| wanted.contains_key(&key) && unresolved(&key);
     let reaches_with = |key| followup.is_some() && needs(Need::ReachWith(key));
     let is_card = |object: ObjectId| {
@@ -2006,12 +2031,8 @@ fn choose(
     let wants_friendly_target =
         followup.is_some() && player && needs(Need::Cast(CastProp::TargetSource));
     let attack_with_host = followup.is_some() && needs(Need::AttackWithHost);
-    let host_outlet = followup.and_then(|_| {
-        active_needs().find_map(|need| match *need {
-            Need::SacrificeHost(outlet) => Some(outlet),
-            _ => None,
-        })
-    });
+    let host_outlet =
+        followup.and_then(|_| active_needs().find(|need| **need == Need::SacrificeHost));
     let exercise_host = attack_with_host || host_outlet.is_some();
     let combat = combat_decision && (attack_with_host || needs(Need::Combat));
     let defending = followup.is_some() && combat_decision && needs(Need::Defend);
@@ -2081,21 +2102,18 @@ fn choose(
                 if targeting.player == PlayerId(0)
                     && targeting.cast.profile == SpellProfile::Front =>
             {
-                let name = game.state[targeting.object].name.as_str();
-                matches!(name, FRIENDLY_TARGET_SPELL | BURN_SPELL).then_some(name)
+                Some(targeting.object)
             }
             _ => None,
         }
     } else {
         None
     };
-    let wants_exiler = |name: &str| {
-        wanted.iter().any(|(key, needs)| {
-            unresolved(key)
-                && on_board.is_some_and(|(_, object)| game.state[object].definition_id == key.0)
-                && needs
-                    .iter()
-                    .any(|need| matches!(need, Need::ExileGraveyard { prop } if *prop == name))
+    let wants_exiler = |object| {
+        keyed_needs().any(|(key, need)| {
+            *need == Need::ExileGraveyard
+                && source_for(key).is_some()
+                && matches_prop(need, PlayerId(0), ZoneType::Battlefield, object)
         })
     };
     let life_lost = game.state.turn.history[1].life_lost;
@@ -2105,36 +2123,37 @@ fn choose(
         && active_needs().any(|need| {
             matches!(need, Need::BurnOpponent(BurnTiming::BeforeEntry(min)) if life_lost < *min)
         });
-    let burn_opponent = followup.is_some()
-        && player
-        && (priority || choose_target)
-        && wanted
-            .iter()
-            .filter(|(key, _)| unresolved(key))
-            .any(|(key, needs)| {
+    let burn_opponent = |object| {
+        followup.is_some()
+            && player
+            && (priority || choose_target)
+            && keyed_needs().any(|(key, need)| {
+                let Need::BurnOpponent(timing) = *need else {
+                    return false;
+                };
+                if !matches_prop(need, PlayerId(0), ZoneType::Hand, object) {
+                    return false;
+                }
                 let source_ready = source_for(key).is_some();
-                needs.iter().any(|need| match *need {
-                    Need::BurnOpponent(BurnTiming::WithSource) => source_ready,
-                    Need::BurnOpponent(BurnTiming::BeforeEntry(min)) => {
-                        on_board.is_none() && life_lost < min
-                    }
-                    Need::BurnOpponent(BurnTiming::BeforeEndStep(min)) => {
+                match timing {
+                    BurnTiming::WithSource => source_ready,
+                    BurnTiming::BeforeEntry(min) => on_board.is_none() && life_lost < min,
+                    BurnTiming::BeforeEndStep(min) => {
                         source_ready
                             && life_lost < min
                             && game.state.turn.active_player == PlayerId(0)
                             && game.state.turn.current_step_kind() < StepKind::End
                     }
-                    Need::BurnOpponent(BurnTiming::NoncombatDamage) => {
+                    BurnTiming::NoncombatDamage => {
                         (source_ready || in_graveyard(key))
                             && game.state.turn.history[1].noncombat_damage_taken == 0
                     }
-                    _ => false,
-                })
-            });
-    let aiming_burn = burn_opponent
-        && choose_target
+                }
+            })
+    };
+    let aiming_burn = choose_target
         && matches!(&game.pending_choice, Some(PendingChoice::ChooseTargets { targeting, .. })
-            if game.state[targeting.object].name == BURN_SPELL);
+            if burn_opponent(targeting.object));
     let entry_source = if priority
         && player
         && followup.is_some()
@@ -2151,8 +2170,8 @@ fn choose(
     let enters_for_source = |object: ObjectId, via_spell: bool| {
         entry_source.is_some_and(|source| {
             active_needs().any(|need| {
-                matches!(need, Need::PermanentEntry { predicate, prop }
-                    if (!via_spell || prop.is_some_and(|name| game.state[object].name == name))
+                matches!(need, Need::PermanentEntry { predicate, .. }
+                    if (!via_spell || matches_prop(need, PlayerId(0), ZoneType::Hand, object))
                         && game.object_matches_predicate(object, predicate, Asker::Source(source)))
             })
         })
@@ -2177,8 +2196,11 @@ fn choose(
                 .is_some_and(|row| row.controller == PlayerId(0))
         });
     let sacrifice_outlet = |permanent| {
-        game.permanent_object(permanent)
-            .is_some_and(|object| Some(game.state[object].name.as_str()) == host_outlet)
+        host_outlet.is_some_and(|need| {
+            game.permanent_object(permanent).is_some_and(|object| {
+                matches_prop(need, PlayerId(0), ZoneType::Battlefield, object)
+            })
+        })
     };
     let host_to_pay = host.filter(|_| {
         host_outlet.is_some()
@@ -2202,16 +2224,16 @@ fn choose(
         });
     let crew_with_source = if followup.is_some() && on_board.is_some() {
         active_needs().find_map(|need| match *need {
-            Need::CrewWithSource { vehicle, attack } => Some((vehicle, attack)),
+            Need::CrewWithSource { attack } => Some((need, attack)),
             _ => None,
         })
     } else {
         None
     };
-    let crew_partner = crew_with_source.and_then(|(vehicle, _)| {
+    let crew_partner = crew_with_source.and_then(|(need, _)| {
         own_board.iter().find_map(|&permanent| {
             game.permanent_object(permanent)
-                .filter(|&object| game.state[object].name == vehicle)
+                .filter(|&object| matches_prop(need, PlayerId(0), ZoneType::Battlefield, object))
                 .map(|object| (permanent, object))
         })
     });
@@ -2251,40 +2273,33 @@ fn choose(
         && (!player
             || game.state.turn.active_player != PlayerId(0)
             || game.state.turn.day_night != Some(DayNight::Night));
-    let upkeep_casts = if priority && followup.is_some() {
+    let upkeep_transform = if priority && followup.is_some() {
         on_board.and_then(|(_, source)| {
-            active_needs().find_map(|need| match *need {
-                Need::UpkeepTransform { face, casts }
-                    if game.state[source].definition_id == face =>
-                {
-                    Some(casts)
-                }
-                _ => None,
+            active_needs().find(|need| {
+                matches!(need, Need::UpkeepTransform { face, .. }
+                    if game.state[source].definition_id == *face)
             })
         })
     } else {
         None
     };
-    let cast_for_upkeep = upkeep_casts == Some(PriorCasts::TwoByOnePlayer)
-        && player
-        && game.state.stack_objects.is_empty()
-        && game
-            .state
-            .turn
-            .casts_for(PlayerId(0), HistoryTurn::ThisTurn)
-            .len()
-            < UPKEEP_CAST_SPELLS.len();
-    let reserve_upkeep_spells = followup.is_some()
-        && space.kind == ActionSpaceKind::Discard
-        && active_needs().any(|need| {
-            matches!(
-                need,
-                Need::UpkeepTransform {
-                    casts: PriorCasts::TwoByOnePlayer,
-                    ..
-                }
-            )
-        });
+    let cast_for_upkeep = upkeep_transform.filter(|need| {
+        player
+            && game.state.stack_objects.is_empty()
+            && game
+                .state
+                .turn
+                .casts_for(PlayerId(0), HistoryTurn::ThisTurn)
+                .len()
+                < need.props().count()
+    });
+    let reserve_upkeep_spell = |object| {
+        followup.is_some()
+            && active_needs().any(|need| {
+                matches!(need, Need::UpkeepTransform { .. })
+                    && matches_prop(need, PlayerId(0), ZoneType::Hand, object)
+            })
+    };
     let wants_main_face = active().any(|CoverageKey(face, kind, index)| match kind {
         AbilityKind::Adventure | AbilityKind::Omen => false,
         AbilityKind::Activated => {
@@ -2327,13 +2342,15 @@ fn choose(
                 matches!(&suspended.decision, Decision::ChooseEntryValue { question, .. }
                 if question.kind == EntryChoiceKind::Color && question.object.is_some_and(is_card))
             });
-    let cast_chosen_color = wants_chosen_color
-        && space.player.is_some_and(|caster| {
-            active_needs().any(|need| {
-                matches!(need, Need::CastChosenColor(who)
-            if who.includes(PlayerId(0), caster))
+    let casts_chosen_color = |object| {
+        wants_chosen_color
+            && space.player.is_some_and(|caster| {
+                active_needs().any(|need| {
+                    matches!(need, Need::CastChosenColor(_))
+                        && matches_prop(need, caster, ZoneType::Hand, object)
+                })
             })
-        });
+    };
     let wants_opposing_target = followup.is_some() && !player && needs(Need::OpposingTarget);
     let wants_opposing_cast = followup.is_some() && !player && needs(Need::OpposingCast);
     let granted_mana = |key: CoverageKey| {
@@ -2357,6 +2374,18 @@ fn choose(
     };
     let damage_planeswalker =
         player && followup.is_some() && needs(Need::Cast(CastProp::DamagePlaneswalker));
+    let walker_to_damage = |controller, object| {
+        damage_planeswalker
+            && active_needs().any(|need| {
+                matches!(
+                    need,
+                    Need::Planeswalker {
+                        use_walker: WalkerUse::Die,
+                        ..
+                    }
+                ) && matches_prop(need, controller, ZoneType::Battlefield, object)
+            })
+    };
     let spending_loyalty = player
         && followup == Some(ZoneType::Battlefield)
         && matches!(&game.pending_choice, Some(PendingChoice::ActivationX { ability, permanent, .. })
@@ -2404,31 +2433,22 @@ fn choose(
     ];
     let staged_cast_rank = |caster, object: ObjectId, profile| {
         followup?;
-        let name = game.state[object].name.as_str();
         keyed_needs()
             .filter_map(|(key, need)| {
+                if !matches_prop(need, caster, ZoneType::Hand, object) {
+                    return None;
+                }
                 let source = || source_for(key);
                 let ready = match *need {
-                    Need::TargetedCast(aim)
-                        if caster == PlayerId(0)
-                            && profile == SpellProfile::Front
-                            && name == aim.spell() =>
+                    Need::TargetedCast(_) | Need::CharacteristicCast(_)
+                        if profile == SpellProfile::Front =>
                     {
                         source().is_some()
                     }
-                    Need::CharacteristicCast(prop)
-                        if caster == PlayerId(0)
-                            && profile == SpellProfile::Front
-                            && name == prop =>
-                    {
-                        source().is_some()
-                    }
-                    Need::LibraryEvent { who, event }
-                        if who.includes(PlayerId(0), caster) && name == event.spell() =>
-                    {
+                    Need::LibraryEvent { event, .. } => {
                         (source().is_some() || in_graveyard(key)) && event.ready(game, caster)
                     }
-                    Need::TimedCast(window) if caster == PlayerId(0) && name == TIMED_INSTANT => {
+                    Need::TimedCast(window) => {
                         source().is_some_and(|(permanent, _)| match window {
                             CastWindow::SourceAttacking => game.state.permanents[permanent]
                                 .as_ref()
@@ -2436,7 +2456,7 @@ fn choose(
                             CastWindow::OpponentsTurn => game.state.turn.active_player != caster,
                         })
                     }
-                    Need::CastFromExile if caster == PlayerId(0) && name == ADVENTURE_CREATURE => {
+                    Need::CastFromExile => {
                         source().is_some()
                             && matches!(
                                 (profile, game.state.zones.zone_of(object)),
@@ -2454,15 +2474,15 @@ fn choose(
         if (waiting_for_stack
             || waiting_for_night
             || wait_to_enter_at_night
-            || upkeep_casts.is_some())
+            || upkeep_transform.is_some())
             && matches!(action, Action::PassPriority { .. })
         {
             return 9;
         }
-        if cast_for_upkeep
-            && matches!(*action, Action::CastSpell { object, .. }
-                if UPKEEP_CAST_SPELLS.contains(&game.state[object].name.as_str()))
-        {
+        if cast_for_upkeep.is_some_and(|need| {
+            matches!(*action, Action::CastSpell { object, .. }
+                if matches_prop(need, PlayerId(0), ZoneType::Hand, object))
+        }) {
             return 10;
         }
         if player
@@ -2513,10 +2533,7 @@ fn choose(
                 {
                     return 7;
                 }
-                if game
-                    .permanent_object(permanent)
-                    .is_some_and(|object| wants_exiler(&game.state[object].name))
-                {
+                if game.permanent_object(permanent).is_some_and(wants_exiler) {
                     return 7;
                 }
                 let own_cost = if on_board.is_some_and(|(source, _)| source == permanent) {
@@ -2575,9 +2592,10 @@ fn choose(
         }
         match *action {
             Action::ChooseTarget { target, .. }
-                if aiming_cast.is_some_and(|name| {
+                if aiming_cast.is_some_and(|object| {
                     keyed_needs().any(|(key, need)| {
-                        matches!(*need, Need::TargetedCast(aim) if aim.spell() == name
+                        matches!(*need, Need::TargetedCast(aim)
+                        if matches_prop(need, PlayerId(0), ZoneType::Hand, object)
                         && source_for(key).is_some_and(|(permanent, _)| {
                             aim.matches(game, permanent, target)
                         }))
@@ -2600,9 +2618,7 @@ fn choose(
             {
                 5
             }
-            Action::CastSpell { object, .. }
-                if cast_chosen_color && game.state[object].name == FRIENDLY_TARGET_SPELL =>
-            {
+            Action::CastSpell { object, .. } if casts_chosen_color(object) => {
                 if on_board.is_some() {
                     5
                 } else {
@@ -2627,15 +2643,12 @@ fn choose(
                     6
                 }
             }
-            Action::CastSpell { object, .. }
-                if burn_opponent && game.state[object].name == BURN_SPELL =>
-            {
-                6
-            }
+            Action::CastSpell { object, .. } if burn_opponent(object) => 6,
             Action::CastSpell { object, .. }
                 if player
                     && preferred_spell.iter().any(|(prop, wanted)| {
-                        *wanted && game.state[object].name == prop.name()
+                        *wanted
+                            && matches_prop(&Need::Cast(*prop), PlayerId(0), ZoneType::Hand, object)
                     }) =>
             {
                 5
@@ -2742,7 +2755,7 @@ fn choose(
                     .as_ref()
                     .unwrap()
                     .controller;
-                if damage_planeswalker && game.state[object].name == PLANESWALKER {
+                if walker_to_damage(controller, object) {
                     5
                 } else if targeting_host
                     && controller == player
@@ -2776,9 +2789,7 @@ fn choose(
             }
             Action::SelectCard { object, .. }
                 if space.kind == ActionSpaceKind::Discard
-                    && ((night_entry && is_card(object))
-                        || (reserve_upkeep_spells
-                            && UPKEEP_CAST_SPELLS.contains(&game.state[object].name.as_str()))) =>
+                    && ((night_entry && is_card(object)) || reserve_upkeep_spell(object)) =>
             {
                 -2
             }
@@ -3436,6 +3447,39 @@ mod tests {
             let json = serde_json::to_string(&start_for(id, None)).unwrap();
             assert_eq!(card_seed_key(&json), before, "{card}");
         }
+    }
+
+    #[test]
+    fn followup_stages_shared_props_once_per_seat() {
+        let front = default_content_pack()
+            .definition_id("Drake Hatcher")
+            .unwrap();
+        let needs = [
+            Need::LibraryEvent {
+                who: Actor::AnyPlayer,
+                event: LibraryEvent::Scry,
+            },
+            Need::TimedCast(CastWindow::OpponentsTurn),
+        ];
+        let wanted = Exercise::from([(
+            CoverageKey(front, AbilityKind::Triggered, 0),
+            needs.as_slice(),
+        )]);
+        let start = start_for(front, Some((ZoneType::Battlefield, &wanted)));
+        let seats: Vec<_> = start
+            .edits
+            .iter()
+            .filter_map(|edit| match edit {
+                GameStateEdit::MoveCard {
+                    player,
+                    name,
+                    to: CardDestination::Hand,
+                    ..
+                } if name == "Opt" => Some(*player),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(seats, [0, 1]);
     }
 
     #[test]
