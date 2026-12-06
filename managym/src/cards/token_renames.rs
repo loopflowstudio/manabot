@@ -11,6 +11,11 @@ use crate::agent::record_vocabulary::content_names;
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (
         Variant,
+        "Effect::TransformSource",
+        Some("Effect::Transform"),
+    ),
+    (
+        Variant,
         "Effect::TriggerModes",
         Some("TriggerProgram::Modes"),
     ),
@@ -1498,6 +1503,26 @@ mod tests {
                 "{old}"
             );
         }
+    }
+
+    #[test]
+    fn retired_transform_source_and_live_equip_keep_checkpoint_dispositions() {
+        assert!(
+            !PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value("Effect::TransformSource")))
+        );
+        assert!(PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value("Effect::Transform"))));
+        assert!(token_renames().any(|entry| {
+            entry
+                == (
+                    Variant,
+                    "Effect::TransformSource",
+                    Some("Effect::Transform"),
+                )
+        }));
+        // CostSubject::Activated/ThisActivated retired `equip`, but
+        // ActivatedAbilityDefinition::equip and SpendPredicate::Activated::equip
+        // still serialize `(Field, "equip")`, so v11 checkpoints bind it live.
+        assert!(PROGRAM_VOCABULARY.contains(&(Field as u16, name_value("equip"))));
     }
 
     #[test]

@@ -366,15 +366,21 @@ impl Game {
                             "Pay {} more to cast as though it had flash",
                             cost_description(cost)
                         )),
+                        CastOption::Teamwork(power) => Some(format!(
+                            "Teamwork {power}: tap creatures with total power {power} or more"
+                        )),
                         CastOption::Kicker => None,
                     }
                 }
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
-                    CostComponent::TapPower { toward, .. } => Some(if *toward == Toward::Saddle {
-                        "Finish saddling".into()
-                    } else {
-                        "Finish crewing".into()
-                    }),
+                    CostComponent::TapPower { toward, .. } => Some(
+                        match toward {
+                            Toward::Saddle => "Finish saddling",
+                            Toward::Teamwork => "Finish teamwork",
+                            _ => "Finish crewing",
+                        }
+                        .into(),
+                    ),
                     _ => None,
                 },
                 _ => None,
@@ -394,6 +400,10 @@ impl Game {
                         toward: Toward::Saddle,
                         ..
                     } => Some(format!("Tap {name} to saddle")),
+                    CostComponent::TapPower {
+                        toward: Toward::Teamwork,
+                        ..
+                    } => Some(format!("Tap {name} for teamwork")),
                     CostComponent::TapPower { .. } => Some(format!("Tap {name} to crew")),
                     CostComponent::Tap(_, Toward::Station) => {
                         Some(format!("Tap {name} to station"))
@@ -1075,7 +1085,7 @@ impl Game {
                     || permanent.activation_used(
                         ability_index,
                         ability,
-                        ability.restrictions.exhaust && self.exhaust_reuse_available(player),
+                        self.activation_limits(player),
                     )
                 {
                     continue;
@@ -1259,13 +1269,13 @@ impl Game {
         if self.cast_source_prohibited(player, object) {
             return None;
         }
+        let cast = self.cast_with_available_targets(player, object, cast)?;
         if matches!(
             self.spell_mode_selection(player, object, cast, &[]),
             super::modes::ModeSelection::Impossible
         ) {
             return None;
         }
-        let cast = self.cast_with_available_targets(player, object, cast)?;
         if !prohibitions.is_empty() {
             self.check_cast_prohibitions(player, object, cast, prohibitions)
                 .ok()?;
@@ -1458,7 +1468,7 @@ impl Game {
                 power, selected, ..
             } => {
                 let mut actions = select(permanents(
-                    self.crew_candidates(player, payment, *power, selected)
+                    self.crew_candidates(player, payment, *power, selected, None)
                         .into_iter()
                         .map(|(id, _)| id)
                         .collect(),

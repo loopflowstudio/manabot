@@ -277,3 +277,13 @@ fn a_land_creature_uses_only_muldrothas_land_permission() {
         "{labels:?}"
     );
 }
+
+/// CR 712.11: a modal card put onto the battlefield without being cast is
+/// judged by its front face and enters front face up.
+#[test]
+fn a_modal_card_put_onto_the_battlefield_enters_front_face_up() {
+    let mut s = five_color_unfunded_setup(&["Kelp Hollow"]);
+    let hollow = move_from_library(&mut s, 0, "Kelp Hollow", ZoneType::Battlefield);
+    assert!(permanent_of(&s, hollow).is_some());
+    assert_eq!(current_object(&s, hollow).name, "Kelp Hollow");
+}

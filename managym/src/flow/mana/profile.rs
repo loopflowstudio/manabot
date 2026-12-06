@@ -91,17 +91,19 @@ impl BoardArithmeticProfile {
                 profile.writes_non_pt = true;
             }
             CostModification(modifier) => {
-                let (source, equip) = match &modifier.subject {
-                    CostSubject::Activated { source, equip } => (Some(source), *equip),
-                    CostSubject::ThisActivated { equip } => (None, *equip),
+                let (source, keyword) = match &modifier.subject {
+                    CostSubject::Activated {
+                        source, ability, ..
+                    } => (Some(source), ability.is_some()),
+                    CostSubject::ThisActivated { ability } => (None, ability.is_some()),
                     CostSubject::This | CostSubject::Spells { .. } => return None,
                 };
                 if matches!(modifier.change, CostChange::Loyalty(_)) {
                     return None;
                 }
-                // An equip ability is never a mana ability, so no payment
+                // Equip and power-up are never mana abilities, so no payment
                 // step reads its price or the state that gates it.
-                if !equip {
+                if !keyword {
                     if let Some(source) = source {
                         reads.predicate(source);
                     }
@@ -118,7 +120,10 @@ impl BoardArithmeticProfile {
                 profile.writes_non_pt = true;
             }
             PlayersCantGainLife => profile.life_replacements = true,
-            ReuseExhaustOnceEachTurn | HasChosenCreatureType | AttachedSetsCharacteristics(_) => {
+            ReuseExhaustOnceEachTurn
+            | ExtraPowerUpActivation
+            | HasChosenCreatureType
+            | AttachedSetsCharacteristics(_) => {
                 profile.writes_non_pt = true;
             }
             // Cast prices and permissions are settled before the first mana
@@ -176,6 +181,7 @@ impl BoardArithmeticProfile {
                 self.writes_non_pt |= keywords.has(Keyword::Haste);
             }
             LifeTotalCantChange => self.life_replacements = true,
+            CantActivatePowerUp => {}
             DamageCantBePrevented
             | ProtectionFromEverything
             | PreventCombatDamage
