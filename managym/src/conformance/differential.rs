@@ -306,6 +306,7 @@ impl HistoryFold {
             GameEvent::Surveilled { player } => history[player.0].surveilled = true,
             GameEvent::LibrarySearched { player } => history[player.0].searched_library = true,
             GameEvent::Proliferated { player } => history[player.0].proliferated = true,
+            GameEvent::CoinFlipped { player, .. } => history[player.0].flipped_coin = true,
             _ => {}
         }
         Ok(())
@@ -472,6 +473,7 @@ impl TurnHistory {
                 max_attack_batch_power: _,
                 combat_phases: _,
                 end_steps: _,
+                flipped_coin: _,
                 // Bound-only.
                 land_entered,
                 plus_one_counters_put_on_creatures,

@@ -101,6 +101,8 @@ pub enum CounterKind {
     Shield,
     /// No rules meaning of its own; Alien Invasion counts it.
     Invasion,
+    /// No rules meaning of its own; Ultima's effects last while a land has one.
+    Blight,
 }
 
 impl CounterKind {
@@ -154,6 +156,7 @@ impl CounterKind {
             CounterKind::Vigilance => "vigilance",
             CounterKind::Shield => "shield",
             CounterKind::Invasion => "invasion",
+            CounterKind::Blight => "blight",
         }
     }
 
@@ -190,7 +193,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 47] = [
+    pub const ALL: [CounterKind; 48] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -238,6 +241,7 @@ impl CounterKind {
         CounterKind::Vigilance,
         CounterKind::Shield,
         CounterKind::Invasion,
+        CounterKind::Blight,
     ];
 }
 
