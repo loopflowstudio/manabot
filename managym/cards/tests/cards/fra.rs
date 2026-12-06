@@ -1260,6 +1260,32 @@ fn empower_spells_and_graveyard_activation_keep_their_other_instructions() {
 }
 
 #[test]
+fn rewrite_regrets_does_not_count_x_from_an_earlier_cast() {
+    use crate::support::{
+        inspect::{now, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = auto_setup(&["Rewrite Regrets", "Fblthp, Knows the Way", "Lightning Bolt"]);
+    let card = cast_fblthp_for_five(&mut s, 0);
+    let [fblthp] = s.battlefield_permanents_named(0, "Fblthp, Knows the Way")[..] else {
+        panic!("Fblthp should resolve");
+    };
+    s.set_player_mana_pool(0, "3BR");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(fblthp)));
+    settle(&mut s);
+    let dead = now(&s, card);
+    assert_eq!(zone_of(&s, dead), Some(ZoneType::Graveyard));
+
+    cast(&mut s, "Rewrite Regrets");
+    assert!(s.choose_target(Target::GraveyardCard(dead)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
+}
+
+#[test]
 fn enforcer_counts_creatures_on_resolution_and_machinations_allows_one_activation() {
     use crate::support::{
         game::{
@@ -1495,16 +1521,22 @@ fn chandra_emblem_is_the_source_of_its_targeted_damage() {
 fn ajanis_pridemate_and_ajani_each_trigger_on_the_same_life_gain() {
     use crate::support::{
         game::{enter_battlefield, five_color_setup, set_counters},
-        inspect::counters_of,
+        inspect::{card_of, counters_of},
         play::{activate, settle},
     };
     use managym::{flow::turn::StepKind, state::permanent::CounterKind};
-    let mut s = five_color_setup(&["Ajani Resolute"]);
+    let mut s = five_color_setup(&["Ajani Resolute", "Ajani's Pridemate"]);
     let ajani = enter_battlefield(&mut s, "Ajani Resolute");
     set_counters(&mut s, ajani, CounterKind::Loyalty, 5);
     activate(&mut s, ajani, 1);
     settle(&mut s);
     let cat = s.battlefield_permanents_named(0, "Ajani's Pridemate")[0];
+    let printed = s.force_permanent_on_battlefield(1, "Ajani's Pridemate");
+    let state = &s.game().state;
+    let token = &state[card_of(&s, cat)];
+    assert!(token.mana_cost.is_none());
+    assert_eq!(token.mana_value_with_x(0), 0);
+    assert_eq!(state[card_of(&s, printed)].mana_value_with_x(0), 2);
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
     let life = s.life(0);
@@ -2950,6 +2982,23 @@ fn auto_setup(names: &[&str]) -> crate::support::game::Scenario {
         "CCCCCCCCCCCCCCCCWWWWWWWWUUUUUUUUBBBBBBBBRRRRRRRRGGGGGGGG",
     );
     s
+}
+
+fn cast_fblthp_for_five(s: &mut Scenario, seat: usize) -> managym::state::game_object::ObjectId {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::top_spell,
+        play::{cast_card, choose_mode, settle},
+    };
+
+    let card = force_new_card_in_hand(s, seat, "Fblthp, Knows the Way");
+    s.set_player_mana_pool(seat, "5GG");
+    cast_card(s, card);
+    choose_mode(s, 5);
+    let spell = top_spell(s);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 7);
+    settle(s);
+    card
 }
 
 fn place_pw(
@@ -5435,6 +5484,42 @@ fn omnipresence_and_omniscience_share_one_free_cast_offer() {
 }
 
 #[test]
+fn omnipresence_free_cast_fixes_x_at_zero_even_with_mana_available() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{card_of, top_spell},
+        play::{choose, settle},
+    };
+    use managym::{agent::action::Action, flow::cast_permission::PlayRoute};
+
+    let mut s = five_color_unfunded_setup(&["Omnipresence", "Bear Cub", "Fblthp, Knows the Way"]);
+    let enchantment = s.force_permanent_on_battlefield(0, "Omnipresence");
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Bear Cub");
+    }
+    let card = force_new_card_in_hand(&mut s, 0, "Fblthp, Knows the Way");
+    s.set_player_mana_pool(0, "5GG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let enchantment = card_of(&s, enchantment);
+    choose(&mut s, |action| {
+        matches!(action,
+            Action::CastSpell { object, route: Some(PlayRoute::Static { source, .. }), .. }
+                if *object == card && *source == enchantment
+        )
+    });
+    let spell = top_spell(&s);
+    assert_eq!(spell.x, 0);
+    assert_eq!(spell.spent.total(), 0);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 2);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Fblthp, Knows the Way")
+            .len(),
+        1
+    );
+}
+
+#[test]
 fn thalia_taxes_omnipresence_free_casts() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},
@@ -5701,6 +5786,54 @@ fn uldaros_exiles_distinct_types_and_limits_the_total_mana_value_of_casts() {
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     s.assert_life(1, 20);
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+}
+
+#[test]
+fn uldaros_counts_only_the_fixed_pip_of_a_free_x_spell() {
+    use crate::support::{
+        game::{plant_in_graveyard, response_priority_setup},
+        inspect::{offered_cards, top_spell},
+        play::{cast, choose, resolve_top, select_card, settle, target_opponent},
+    };
+    use managym::{agent::action::Action, state::game_object::Target};
+
+    let mut s = response_priority_setup(&[
+        "Uldaros Theorix",
+        "Serra Angel",
+        "Ajani's Anguish",
+        "Lightning Bolt",
+    ]);
+    let angel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+    let anguish = plant_in_graveyard(&mut s, 0, "Ajani's Anguish");
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "8UBBR");
+    cast(&mut s, "Uldaros Theorix");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(angel)));
+    assert!(s.choose_target(Target::GraveyardCard(anguish)));
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    resolve_top(&mut s);
+    let angel_copy = offered_cards(&s)
+        .into_iter()
+        .find(|&id| s.game().state[id].name == "Serra Angel")
+        .unwrap();
+    select_card(&mut s, angel_copy);
+    let [anguish_copy] = offered_cards(&s)[..] else {
+        panic!("the X spell fits the remaining one mana value");
+    };
+    assert_eq!(s.game().state[anguish_copy].name, "Ajani's Anguish");
+    select_card(&mut s, anguish_copy);
+
+    let spell = top_spell(&s);
+    assert_eq!(spell.x, 0);
+    assert_eq!(spell.spent.total(), 0);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 1);
+    let life = s.life(1);
+    resolve_top(&mut s);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, life);
+    assert_eq!(s.battlefield_permanents_named(0, "Serra Angel").len(), 1);
 }
 
 #[test]
@@ -6318,7 +6451,12 @@ fn confidant_recovers_only_a_surveilled_card_within_life_gained() {
         state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType},
     };
 
-    let mut s = five_color_setup(&["Enlightened Confidant", "Serra Angel", "Opt"]);
+    let mut s = five_color_setup(&[
+        "Enlightened Confidant",
+        "Serra Angel",
+        "Opt",
+        "Fblthp, Knows the Way",
+    ]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     s.force_permanent_on_battlefield(0, "Enlightened Confidant");
     let earlier = plant_in_graveyard(&mut s, 0, "Opt");
@@ -6341,6 +6479,16 @@ fn confidant_recovers_only_a_surveilled_card_within_life_gained() {
     s.assert_life(0, 23);
     s.advance_to_active_step(0, StepKind::End);
     assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    let mut variable = s.clone();
+    let x_card = pin_top(&mut variable, &["Fblthp, Knows the Way"])[0];
+    resolve_top(&mut variable);
+    select_card(&mut variable, x_card);
+    settle(&mut variable);
+    assert_eq!(
+        zone_of(&variable, now(&variable, x_card)),
+        Some(ZoneType::Hand)
+    );
 
     let mut response = s.clone();
     response.set_player_mana_pool(0, "CC");
@@ -13382,6 +13530,67 @@ fn unwind_history_follows_diviners_current_controller() {
     settle(&mut s);
     assert!(s.game().permanent_object(ogre).is_none());
     s.assert_zone_size(0, ZoneType::Exile, 0);
+}
+
+#[test]
+fn battlefield_mana_value_drops_the_announced_x() {
+    use crate::support::{
+        inspect::{find_owned_card_off_battlefield, now, zone_of},
+        play::{cast, cast_card, enter_and_settle, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = auto_setup(&[
+        "Diviner of Victory",
+        "Your Fate Ends Here",
+        "Vindictive Triumph",
+        "Fblthp, Knows the Way",
+        "Shivan Dragon",
+    ]);
+    s.game_mut().skip_trivial = false;
+    enter_and_settle(&mut s, "Diviner of Victory");
+    s.advance_to_active_step(1, StepKind::Main);
+    let card = cast_fblthp_for_five(&mut s, 1);
+    let fblthp = s.battlefield_permanents_named(1, "Fblthp, Knows the Way")[0];
+    let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+    s.advance_to_active_step(0, StepKind::Main);
+
+    let mut removal = s.clone();
+    removal.set_player_mana_pool(0, "2W");
+    cast(&mut removal, "Your Fate Ends Here");
+    assert!(!removal.choose_target(Target::Permanent(fblthp)));
+    assert!(removal.choose_target(Target::Permanent(dragon)));
+    settle(&mut removal);
+    assert_eq!(
+        zone_of(&removal, now(&removal, card)),
+        Some(ZoneType::Battlefield)
+    );
+
+    let mut theft = s.clone();
+    theft.set_player_mana_pool(0, "WBB");
+    cast(&mut theft, "Vindictive Triumph");
+    assert!(theft.choose_target(Target::Permanent(fblthp)));
+    settle(&mut theft);
+    let [stolen] = theft.battlefield_permanents_named(0, "Fblthp, Knows the Way")[..] else {
+        panic!("the mana value two creature returns under your control");
+    };
+    assert!(
+        theft.game().state.permanents[stolen]
+            .as_ref()
+            .unwrap()
+            .tapped
+    );
+
+    let history = find_owned_card_off_battlefield(&s, 0, "Unwind History");
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, history);
+    assert!(!s.choose_target(Target::Permanent(dragon)));
+    assert!(s.choose_target(Target::Permanent(fblthp)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Hand));
 }
 
 // Release notes: fra/prepare #6–8 (CR 723.2b, 723.3a, 723.3c)
