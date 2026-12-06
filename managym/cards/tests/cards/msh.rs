@@ -5013,3 +5013,85 @@ fn mister_fantastic_draws_once_for_a_batch_of_tokens() {
     // Dragon Fodder left the hand; the single draw replaced it.
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }
+
+/// Two Heroes dealing combat damage together are one "one or more" trigger
+/// (CR 603.2c): The Thing gets two counters, not four.
+#[test]
+fn the_thing_triggers_once_for_two_heroes_dealing_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::counters_of,
+        play::{attack_with_group, pass_until},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["The Thing, Ben Grimm", "Mister Fantastic, Reed Richards"]);
+    let thing = s.force_permanent_on_battlefield(0, "The Thing, Ben Grimm");
+    let reed = s.force_permanent_on_battlefield(0, "Mister Fantastic, Reed Richards");
+    clear_summoning_sickness(&mut s, thing);
+    clear_summoning_sickness(&mut s, reed);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[thing, reed]);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    s.advance_to_step(StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, thing, CounterKind::PlusOnePlusOne), 2);
+}
+
+/// Political Triumph's last counter puts +1/+1 counters on three Heroes at
+/// once; Invisible Woman, one of them, sees "other Heroes" and makes exactly
+/// one Wall.
+#[test]
+fn invisible_woman_makes_one_wall_for_a_batch_of_hero_counters() {
+    use crate::support::{game::set_counters, play::move_and_settle};
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&[
+        "Political Triumph",
+        "Invisible Woman, Sue Storm",
+        "The Thing, Ben Grimm",
+        "Mister Fantastic, Reed Richards",
+        "Gray Ogre",
+    ]);
+    let plan = s.force_permanent_on_battlefield(0, "Political Triumph");
+    set_counters(&mut s, plan, CounterKind::Plan, 3);
+    s.force_permanent_on_battlefield(0, "Invisible Woman, Sue Storm");
+    s.force_permanent_on_battlefield(0, "The Thing, Ben Grimm");
+    s.force_permanent_on_battlefield(0, "Mister Fantastic, Reed Richards");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    move_and_settle(&mut s, ogre, ZoneType::Battlefield);
+    for _ in 0..6 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        resolve_top(&mut s);
+    }
+    assert_eq!(s.battlefield_permanents_named(0, "Wall Token").len(), 1);
+}
+
+/// Robot Domination: a creature card reaching the graveyard from anywhere
+/// draws, costs 1 life, and the third counter sacrifices it for three Robots.
+#[test]
+fn robot_domination_pays_out_three_robots_on_the_third_counter() {
+    use crate::support::{game::set_counters, play::move_and_settle};
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Robot Domination", "Gray Ogre", "Island"]);
+    let plan = s.force_permanent_on_battlefield(0, "Robot Domination");
+    set_counters(&mut s, plan, CounterKind::Plan, 2);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let life = s.game().state.players[0].life;
+    move_and_settle(&mut s, ogre, ZoneType::Graveyard);
+    for _ in 0..6 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        resolve_top(&mut s);
+    }
+    assert_eq!(s.game().state.players[0].life, life - 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Robot Villain Token")
+            .len(),
+        3
+    );
+    assert!(s
+        .battlefield_permanents_named(0, "Robot Domination")
+        .is_empty());
+}

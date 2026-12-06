@@ -60,6 +60,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         arc_reactor(),
         avengers_under_siege(),
         invisible_woman_sue_storm(),
+        rewrite_history(),
+        robot_domination(),
+        claim_the_kingdom(),
+        death_to_our_enemies(),
+        political_triumph(),
         mister_fantastic_reed_richards(),
         captain_americas_shield(),
         falcons_wing_harness(),
@@ -3651,5 +3656,209 @@ fn the_thing_ben_grimm() -> CardDefinition {
             text_box: "Trample\nWhenever one or more Heroes you control deal damage to a player, put two +1/+1 counters on The Thing.".into(),
             ..Default::default()
         },
+    )
+}
+
+/// A Plan enchantment: its counter-driven trigger plus the sacrifice at the
+/// `nth` plan counter. `then` runs inside the "when you do" (None: the
+/// sacrifice effects themselves are `after_sacrifice`).
+fn plan_enchantment(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    mana_cost: &str,
+    trigger: (TriggerCondition, Vec<Effect>),
+    nth: u8,
+    finale: PlanFinale,
+    text_box: &str,
+) -> CardDefinition {
+    let plan_counter = Effect::put_counters(ObjectSelector::This, CounterKind::Plan, 1);
+    let mut program = trigger.1;
+    program.push(plan_counter);
+    let mut sacrifice = vec![Effect::sacrifice_this()];
+    match finale {
+        PlanFinale::WhenYouDo(effects) => sacrifice.push(Effect::if_you_do(vec![
+            Effect::WhenYouDo { x: None, program: effects.into() },
+        ])),
+        PlanFinale::Also(effects) => sacrifice.extend(effects),
+    }
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            mana_cost: Some(ManaCost::parse(mana_cost)),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Plan".into()],
+            abilities: vec![
+                Ability::Triggered {
+                    condition: trigger.0,
+                    intervening_if: None,
+                    program: program.into(),
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::NthCounter { kind: CounterKind::Plan, nth },
+                    intervening_if: None,
+                    program: sacrifice.into(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+enum PlanFinale {
+    /// "Sacrifice it. When you do, [effects]."
+    WhenYouDo(Vec<Effect>),
+    /// "Sacrifice it, [effects]."
+    Also(Vec<Effect>),
+}
+
+fn rewrite_history() -> CardDefinition {
+    let card = TargetSpec::graveyard_card_you_own(CardPredicate::instant_or_sorcery());
+    plan_enchantment(
+        "msh.rewrite_history",
+        "91fdf444-3f41-4b8b-b9f5-f3ae3d903649",
+        "Rewrite History",
+        "{2}{U}",
+        (
+            TriggerCondition::BecomesTapped {
+                subject: TriggerSubject::you_control(CardPredicate::creature()),
+                toward: None,
+                per: Per::Batch,
+            },
+            vec![Effect::draw_cards(1.into()), Effect::discard()],
+        ),
+        4,
+        PlanFinale::WhenYouDo(vec![Effect::TargetClause {
+            requirement: TargetRequirement::up_to(2, card.clone()),
+            effects: vec![Effect::return_to_hand(ObjectSelector::Targets(card))],
+        }]),
+        "Whenever one or more creatures you control become tapped, draw a card, then discard a card and put a plan counter on this enchantment.\nWhen the fourth plan counter is put on this enchantment, sacrifice it. When you do, return up to two target instant and/or sorcery cards from your graveyard to your hand.",
+    )
+}
+
+fn robot_domination() -> CardDefinition {
+    plan_enchantment(
+        "msh.robot_domination",
+        "b26bb968-6612-43fe-9147-a3d4786cbc20",
+        "Robot Domination",
+        "{3}{B}",
+        (
+            TriggerCondition::PutIntoGraveyard {
+                whose: Actor::You,
+                predicate: CardPredicate::creature(),
+                except_from: None,
+                per: Per::Batch,
+            },
+            vec![
+                Effect::draw_cards(1.into()),
+                Effect::LoseLife { player: PlayerSelector::You, amount: 1.into() },
+            ],
+        ),
+        3,
+        PlanFinale::Also(vec![Effect::create_tokens("token.robot_villain_2_2", 3)]),
+        "Whenever one or more creature cards are put into your graveyard from anywhere, you draw a card, lose 1 life, and put a plan counter on this enchantment.\nWhen the third plan counter is put on this enchantment, sacrifice it and create three 2/2 colorless Robot Villain artifact creature tokens.",
+    )
+}
+
+fn claim_the_kingdom() -> CardDefinition {
+    let mine = TargetSpec::creature_you_control();
+    let landfall = TriggerCondition::EntersTheBattlefield {
+        subject: TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+        per: Per::Object,
+    };
+    let mut card = plan_enchantment(
+        "msh.claim_the_kingdom",
+        "cf13bfb1-5b44-4363-8de9-ece234233870",
+        "Claim the Kingdom",
+        "{1}{G}",
+        (landfall, vec![]),
+        4,
+        PlanFinale::WhenYouDo(vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(mine.clone()),
+            effects: vec![Effect::put_counters(
+                ObjectSelector::Targets(mine.clone()),
+                CounterKind::Indestructible,
+                1,
+            )],
+        }]),
+        "Landfall \u{2014} Whenever a land you control enters, put a +1/+1 counter on target creature you control and a plan counter on this enchantment.\nWhen the fourth plan counter is put on this enchantment, sacrifice it. When you do, put an indestructible counter on target creature you control.",
+    );
+    // Both effects share the one target clause, so an illegal target fizzles
+    // the plan counter too (CR 608.2b).
+    let Ability::Triggered { program, .. } = &mut card.printed.abilities[0];
+    {
+        *program = vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(mine.clone()),
+            effects: vec![
+                Effect::put_counters(ObjectSelector::Targets(mine), CounterKind::PlusOnePlusOne, 1),
+                Effect::put_counters(ObjectSelector::This, CounterKind::Plan, 1),
+            ],
+        }]
+        .into();
+    }
+    card
+}
+
+fn death_to_our_enemies() -> CardDefinition {
+    let any_target = TargetSpec::any_target();
+    plan_enchantment(
+        "msh.death_to_our_enemies",
+        "f2a8f518-c0b5-4e15-aab2-49b5ef29fb41",
+        "Death to Our Enemies",
+        "{2}{R}",
+        (
+            TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+            vec![Effect::CreateToken {
+                token: "token.treasure".into(),
+                count: 1.into(),
+                tapped_and_attacking: false,
+                tapped: true,
+                base_pt: None,
+            }],
+        ),
+        4,
+        PlanFinale::WhenYouDo(vec![Effect::TargetClause {
+            requirement: TargetRequirement {
+                min: 1,
+                max: 2,
+                division: Some(EffectValue::Fixed(7)),
+                ..TargetRequirement::one(any_target.clone())
+            },
+            effects: vec![Effect::deal_damage(
+                EffectValue::TargetDivision,
+                ObjectSelector::Targets(any_target),
+            )],
+        }]),
+        "Whenever you cast a noncreature spell, create a tapped Treasure token and put a plan counter on this enchantment.\nWhen the fourth plan counter is put on this enchantment, sacrifice it. When you do, it deals 7 damage divided as you choose among one or two targets.",
+    )
+}
+
+fn political_triumph() -> CardDefinition {
+    plan_enchantment(
+        "msh.political_triumph",
+        "dec3dd36-b8ca-432b-8973-d37c6efc4c1a",
+        "Political Triumph",
+        "{W}",
+        (
+            TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::you_control(CardPredicate::creature()),
+                per: Per::Object,
+            },
+            vec![Effect::Scry { count: 1 }],
+        ),
+        4,
+        PlanFinale::Also(vec![
+            Effect::draw_cards(1.into()),
+            Effect::put_counters(
+                ObjectSelector::each_you_control(CardPredicate::creature()),
+                CounterKind::PlusOnePlusOne,
+                1,
+            ),
+        ]),
+        "Whenever a creature you control enters, scry 1 and put a plan counter on this enchantment.\nWhen the fourth plan counter is put on this enchantment, sacrifice it, draw a card, and put a +1/+1 counter on each creature you control.",
     )
 }
