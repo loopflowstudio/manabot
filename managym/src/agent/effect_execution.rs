@@ -470,19 +470,19 @@ impl<'a> Projection<'a> {
     /// values delimit themselves, so no tuple wrapper is needed. The first
     /// fact opens the occurrence with a marker that separates it from the
     /// frame's captured program, which shares the fact id.
-    fn field<T: Serialize + std::fmt::Debug>(&mut self, name: &str, value: &T) {
+    fn field<T: Serialize + std::fmt::Debug>(&mut self, name: &'static str, value: &T) {
         self.field_tokens(name, value);
         self.note(|| format!("{name}: {value:?}"));
     }
 
-    fn field_tokens<T: Serialize>(&mut self, name: &str, value: &T) {
+    fn field_tokens<T: Serialize>(&mut self, name: &'static str, value: &T) {
         self.field_name(name);
         self.tokens
             .append_rules(value)
             .expect("projected rules tokens");
     }
 
-    fn field_name(&mut self, name: &str) {
+    fn field_name(&mut self, name: &'static str) {
         debug_assert!(
             EXECUTION_TEXT.contains(&name),
             "unregistered execution field: {name}"
@@ -491,9 +491,7 @@ impl<'a> Projection<'a> {
             self.started = true;
             self.field("effect execution", &true);
         }
-        self.tokens
-            .append_rules(&name)
-            .expect("projected rules tokens");
+        self.tokens.append_static_text(name);
     }
 
     fn reference_slot(&mut self, reference: VisibleReference) -> usize {
@@ -507,7 +505,7 @@ impl<'a> Projection<'a> {
             })
     }
 
-    fn reference(&mut self, name: &str, reference: VisibleReference) {
+    fn reference(&mut self, name: &'static str, reference: VisibleReference) {
         let slot = self.reference_slot(reference);
         self.field(name, &slot);
         self.note(|| format!("{name}: E{slot}"));
@@ -527,7 +525,7 @@ impl<'a> Projection<'a> {
             .unwrap_or_else(|| "an unrevealed object".into())
     }
 
-    fn object(&mut self, name: &str, object: ObjectId) {
+    fn object(&mut self, name: &'static str, object: ObjectId) {
         self.reference(name, self.visible.reference(object));
         self.retained_object(object);
     }
@@ -626,7 +624,7 @@ impl<'a> Projection<'a> {
     }
 
     /// An attachment names its object, or the enchanted player's seat.
-    fn attachment(&mut self, name: &str, attachment: AttachmentTarget) {
+    fn attachment(&mut self, name: &'static str, attachment: AttachmentTarget) {
         self.attachment_reference(name, attachment);
         if let AttachmentTarget::Permanent(object) = attachment {
             self.retained_object(object);
@@ -634,7 +632,7 @@ impl<'a> Projection<'a> {
     }
 
     /// An attachment's reference without retaining its object.
-    fn attachment_reference(&mut self, name: &str, attachment: AttachmentTarget) {
+    fn attachment_reference(&mut self, name: &'static str, attachment: AttachmentTarget) {
         let reference = match attachment {
             AttachmentTarget::Permanent(object) => self.visible.reference(object),
             AttachmentTarget::Player(seat) => VisibleReference::player(seat as usize),
@@ -642,15 +640,15 @@ impl<'a> Projection<'a> {
         self.reference(name, reference);
     }
 
-    fn object_id(&mut self, name: &str, object_id: ObjectId) {
+    fn object_id(&mut self, name: &'static str, object_id: ObjectId) {
         self.reference(name, self.visible.object_reference(object_id));
     }
 
-    fn target(&mut self, name: &str, target: Target) {
+    fn target(&mut self, name: &'static str, target: Target) {
         self.reference(name, self.visible.target(target).reference);
     }
 
-    fn objects(&mut self, name: &str, objects: &[ObjectId]) {
+    fn objects(&mut self, name: &'static str, objects: &[ObjectId]) {
         if objects.is_empty() {
             return;
         }
@@ -671,7 +669,7 @@ impl<'a> Projection<'a> {
         }
     }
 
-    fn object_ids(&mut self, name: &str, object_ids: &[ObjectId]) {
+    fn object_ids(&mut self, name: &'static str, object_ids: &[ObjectId]) {
         if object_ids.is_empty() {
             return;
         }
@@ -689,7 +687,7 @@ impl<'a> Projection<'a> {
         self.object_id_fields(name, object_ids);
     }
 
-    fn object_id_fields(&mut self, name: &str, object_ids: &[ObjectId]) {
+    fn object_id_fields(&mut self, name: &'static str, object_ids: &[ObjectId]) {
         if object_ids.is_empty() {
             return;
         }
@@ -699,7 +697,7 @@ impl<'a> Projection<'a> {
         }
     }
 
-    fn effects(&mut self, name: &str, effects: &[Effect]) {
+    fn effects(&mut self, name: &'static str, effects: &[Effect]) {
         if !effects.is_empty() {
             if let Some(text) = &mut self.text {
                 let description = format!("{name}: {}", effects_description(effects));
