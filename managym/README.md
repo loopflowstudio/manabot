@@ -1142,8 +1142,9 @@ progress. Its `WhenYouDo` branch creates a distinct occurrence retaining X;
 retargeting. Named searches retain native permission to inspect the searched
 zones only during the instruction; semantic capture uses that permission too.
 
-Mana offers, waterbend affordability and automatic production use executable
-witnesses from `flow/mana.rs`. A mana source is reserved while its printed
+Mana offers and waterbend affordability ask whether payment can finish.
+Automatic production uses an executable witness from `flow/mana.rs`.
+A mana source is reserved while its printed
 upfront cost is pending; `Decision::ManaUpfront` retains the parent decision
 and frame. Only after that obligation finishes do its tap/life/sacrifice costs
 commit and its output become a visible color decision. Mana abilities do not

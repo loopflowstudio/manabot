@@ -1500,6 +1500,7 @@ fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
 fn chosen_mana_tap_must_leave_the_activation_fee_payable() {
     let player = PlayerId(0);
     let mut game = payment_game(343, [("Gray Ogre", 1), ("Island", 1), ("Forest", 38)]);
+    game.mana_floats[player.0] = ManaFloats::All;
     let [source, island, forest] = ["Gray Ogre", "Island", "Forest"]
         .map(|name| game.scenario_force_battlefield(player, name, true).unwrap());
     let source_object = game.permanent_object(source).unwrap();
@@ -1524,6 +1525,17 @@ fn chosen_mana_tap_must_leave_the_activation_fee_payable() {
     );
     assert!(game.execute_decision_action(&unpayable).is_err());
     game.execute_decision_action(&payable).unwrap();
+    assert!(!game.live_permanent(island).tapped);
+    assert!(!game.live_permanent(forest).tapped);
+    assert_eq!(game.pooled_mana(player), Mana::default());
+
+    game.execute_decision_action(&Action::PayCost { player })
+        .unwrap();
+    assert!(game.live_permanent(island).tapped);
+    assert!(game.live_permanent(forest).tapped);
+    game.execute_decision_action(&Action::ChooseMode { player, mode: 0 })
+        .unwrap();
+    assert_eq!(game.pooled_mana(player), Mana::parse("R"));
 }
 
 #[test]

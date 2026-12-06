@@ -1738,7 +1738,7 @@ impl PaymentSearch {
 /// Exact derived queries, copied by value with a fork and excluded from rules
 /// state. Each fork owns its FIFO; immutable entries can share their payload.
 /// FIFO bounds retention; equality includes ordered sources and callers,
-/// not just board revisions. A selected tap is part of the query identity.
+/// not just board revisions.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PaymentCache {
     entries: VecDeque<Arc<CachedPayment>>,
@@ -1770,7 +1770,6 @@ struct CachedPayment {
     pool: Mana,
     obligations: Vec<Obligation>,
     policy: SourcePolicy,
-    tap: Option<PermanentId>,
     path: Option<Vec<PaymentStep>>,
 }
 
@@ -2811,61 +2810,6 @@ impl PaymentModel<'_> {
         true
     }
 
-    /// Consume one selected tap or sacrifice before searching the remaining
-    /// obligations. Ordinary and nested activations use the same reserved
-    /// resources and unpaid count, so neither can offer an object promised to
-    /// another cost.
-    fn plan_after_choice(
-        &self,
-        pool: Mana,
-        obligations: Vec<Obligation>,
-        permanent: PermanentId,
-    ) -> Option<Vec<PaymentStep>> {
-        #[cfg(feature = "benchmark")]
-        crate::benchmark_payments::begin_plan(self.sources.len());
-        let path = if let Some(coupled) = &self.coupled {
-            coupled.plan(
-                pool,
-                obligations,
-                SourcePolicy::All,
-                Some(PaymentCandidate::Chosen(permanent)),
-            )
-        } else {
-            self.cached_plan(pool, obligations, SourcePolicy::All, Some(permanent))
-        };
-        #[cfg(feature = "benchmark")]
-        crate::benchmark_payments::end_plan(&path);
-        path
-    }
-
-    fn search_after_choice(
-        &self,
-        pool: Mana,
-        mut obligations: Vec<Obligation>,
-        permanent: PermanentId,
-    ) -> Option<Vec<PaymentStep>> {
-        let Obligation::Choose(choice) = obligations.first_mut()? else {
-            return None;
-        };
-        if choice.remaining == 0 {
-            return None;
-        }
-        let mut resources = self.resources();
-        let index = self
-            .chosen_candidates(&resources, choice)
-            .find(|index| self.sources[*index].permanent == permanent)?;
-        *choice = choice.after_paying(index, &mut resources);
-        let mut search = PaymentSearch::new(&obligations);
-        let state = PaymentSearchState {
-            resources,
-            pool,
-            life: self.life,
-            obligations,
-            prefix: None,
-        };
-        self.witness(state, SourcePolicy::All, &mut search)
-    }
-
     /// The first witness for `obligations`, or `None` when they cannot be paid.
     fn plan(
         &self,
@@ -2890,7 +2834,7 @@ impl PaymentModel<'_> {
                 }
                 None => coupled.plan(pool, obligations, policy, None),
             },
-            None => self.cached_plan(pool, obligations, policy, None),
+            None => self.cached_plan(pool, obligations, policy),
         };
         #[cfg(feature = "benchmark")]
         crate::benchmark_payments::end_plan(&path);
@@ -2920,21 +2864,18 @@ impl PaymentModel<'_> {
         pool: Mana,
         obligations: Vec<Obligation>,
         policy: SourcePolicy,
-        tap: Option<PermanentId>,
     ) -> Option<Vec<PaymentStep>> {
-        if tap.is_none() {
-            if policy != SourcePolicy::FixedOnly {
-                if let Some(path) = self.indexed_plan(&pool, &obligations, policy) {
-                    return path;
-                }
-            }
-            // The fixed payer's search for useful follow-ups is bounded.
-            // Retain its first-witness seed, including bundled production.
-            if let Some(direct) = self.direct(&obligations, policy) {
-                return self.direct_witness(pool, &direct);
+        if policy != SourcePolicy::FixedOnly {
+            if let Some(path) = self.indexed_plan(&pool, &obligations, policy) {
+                return path;
             }
         }
-        self.cached_search(pool, obligations, policy, tap)
+        // The fixed payer's search for useful follow-ups is bounded.
+        // Retain its first-witness seed, including bundled production.
+        if let Some(direct) = self.direct(&obligations, policy) {
+            return self.direct_witness(pool, &direct);
+        }
+        self.cached_search(pool, obligations, policy)
     }
 
     fn cached_search(
@@ -2942,17 +2883,11 @@ impl PaymentModel<'_> {
         pool: Mana,
         obligations: Vec<Obligation>,
         policy: SourcePolicy,
-        tap: Option<PermanentId>,
     ) -> Option<Vec<PaymentStep>> {
-        let uncached = || match tap {
-            Some(permanent) => {
-                self.search_after_choice(pool.clone(), obligations.clone(), permanent)
-            }
-            None => {
-                #[cfg(test)]
-                tests::SEARCHED.with(|searched| searched.set(searched.get() + 1));
-                self.search(pool.clone(), obligations.clone(), policy)
-            }
+        let uncached = || {
+            #[cfg(test)]
+            tests::SEARCHED.with(|searched| searched.set(searched.get() + 1));
+            self.search(pool.clone(), obligations.clone(), policy)
         };
         let Some(cache) = self.cache else {
             return uncached();
@@ -2965,7 +2900,6 @@ impl PaymentModel<'_> {
             .find(|entry| {
                 entry.life == self.life
                     && entry.policy == policy
-                    && entry.tap == tap
                     && entry.pool == pool
                     && entry.obligations == obligations
                     && (Arc::ptr_eq(&entry.sources, &self.sources) || entry.sources == self.sources)
@@ -2992,7 +2926,6 @@ impl PaymentModel<'_> {
             pool,
             obligations,
             policy,
-            tap,
             path: path.clone(),
         }));
         path
@@ -3196,6 +3129,47 @@ impl PaymentModel<'_> {
                 )
             });
         }
+        if let Some(PaymentCandidate::Chosen(permanent)) = query.pin {
+            if let Some(coupled) = &model.coupled {
+                return coupled.payable_after(
+                    query.pool.clone(),
+                    obligations.to_vec(),
+                    PaymentCandidate::Chosen(permanent),
+                );
+            }
+            let mut obligations = obligations.to_vec();
+            let Some(Obligation::Choose(choice)) = obligations.first_mut() else {
+                return false;
+            };
+            if choice.remaining == 0 {
+                return false;
+            }
+            let mut resources = model.resources();
+            let Some(index) = model
+                .chosen_candidates(&resources, choice)
+                .find(|index| model.sources[*index].permanent == permanent)
+            else {
+                return false;
+            };
+            *choice = choice.after_paying(index, &mut resources);
+            let mut search = PaymentSearch::new(&obligations);
+            #[cfg(feature = "benchmark")]
+            crate::benchmark_payments::begin_plan(model.sources.len());
+            let path = model.witness(
+                PaymentSearchState {
+                    resources,
+                    pool: query.pool.clone(),
+                    life: model.life,
+                    obligations,
+                    prefix: None,
+                },
+                query.policy,
+                &mut search,
+            );
+            #[cfg(feature = "benchmark")]
+            crate::benchmark_payments::end_plan(&path);
+            return path.is_some();
+        }
         let payable = |model: &Self| {
             if let Some(coupled) = &model.coupled {
                 return !coupled.waterbend_shortfall(&model.sources, query.pool, obligations)
@@ -3227,8 +3201,7 @@ impl PaymentModel<'_> {
             }
             #[cfg(feature = "benchmark")]
             crate::benchmark_payments::begin_plan(model.sources.len());
-            let path =
-                model.cached_search(query.pool.clone(), obligations.to_vec(), query.policy, None);
+            let path = model.cached_search(query.pool.clone(), obligations.to_vec(), query.policy);
             #[cfg(feature = "benchmark")]
             crate::benchmark_payments::end_plan(&path);
             path.is_some()
@@ -5840,8 +5813,8 @@ impl Game {
         }
     }
 
-    /// Payment sources are in battlefield order. When committing a selection,
-    /// search only for its witness, even on a board with many other offers.
+    /// Payment sources are in battlefield order. Check only the selected
+    /// permanent when committing a choice.
     pub(super) fn mana_chosen_cost_actions(
         &self,
         player: PlayerId,
@@ -5865,9 +5838,10 @@ impl Game {
                     .then_some(source)
             })
             .filter(|source| {
-                model
-                    .plan_after_choice(pool.clone(), obligations.clone(), source.permanent)
-                    .is_some()
+                model.payable(PaymentQuery {
+                    pin: Some(PaymentCandidate::Chosen(source.permanent)),
+                    ..PaymentQuery::new(&pool, &obligations)
+                })
             })
             .map(|source| Action::SelectCard {
                 player,

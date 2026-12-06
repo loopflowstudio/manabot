@@ -1115,7 +1115,7 @@ impl CoupledSearch<'_, '_> {
                     .abilities
                     .retain(|_| *roles.next().unwrap() != PaymentCoupling::Mutator);
             }
-            pure.cached_plan(pool, concrete, self.policy, None)
+            pure.cached_plan(pool, concrete, self.policy)
         };
         if self.mode != SearchMode::Witness && self.policy == SourcePolicy::All {
             if let Some(demand) = Demand::new(model.life, &concrete, self.policy) {

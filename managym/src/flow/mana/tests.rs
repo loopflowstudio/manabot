@@ -3,7 +3,7 @@ mod manual_payment;
 
 use super::{
     tap_obligations, ChosenObjects, ManaActivation, ManaActivationKind, ManaSource,
-    ManaUpfrontActivation, Obligation, PaymentModel, PaymentQuery, PaymentSearch,
+    ManaUpfrontActivation, Obligation, PaymentCandidate, PaymentModel, PaymentQuery, PaymentSearch,
     PaymentSearchState, PaymentStep, SourcePolicy, Taps,
 };
 use crate::cards::content_pack::ContentPack;
@@ -581,16 +581,15 @@ fn payment_shared_outputs_keep_cached_witness_after_source_change() {
 }
 
 #[test]
-fn payment_cache_keeps_selected_taps_and_exact_mutations() {
-    let cache = std::cell::RefCell::new(super::PaymentCache::default());
-    let mut model = PaymentModel {
+fn pinned_chosen_tap_cannot_also_produce_mana() {
+    let model = PaymentModel {
         scan: None,
         coupled: None,
-        cache: Some(&cache),
+        cache: None,
         sources: Arc::new(vec![source(0, Some("U"), vec![]), source(1, None, vec![])]),
         life: life_budget(3),
     };
-    let obligations = vec![
+    let obligations = [
         Obligation::Choose(ChosenObjects {
             how: How::Tapped,
             candidates: vec![PermanentId(0), PermanentId(1)].into(),
@@ -598,18 +597,27 @@ fn payment_cache_keeps_selected_taps_and_exact_mutations() {
         }),
         pay("U"),
     ];
-    // These queries have identical unmodified obligations and models.
-    // Only the selected tap differs; one spends the sole blue producer.
-    for _ in 0..2 {
-        assert!(model
-            .plan_after_choice(Mana::default(), obligations.clone(), PermanentId(0))
-            .is_none());
-        assert_eq!(
-            model.plan_after_choice(Mana::default(), obligations.clone(), PermanentId(1)),
-            Some(vec![PaymentStep::Fixed(PermanentId(0)), PaymentStep::Spend])
-        );
-    }
-    assert_eq!(cache.borrow().entries.len(), 2);
+    let payable = |id| {
+        model.payable(PaymentQuery {
+            pin: Some(PaymentCandidate::Chosen(PermanentId(id))),
+            ..PaymentQuery::new(&Mana::default(), &obligations)
+        })
+    };
+    assert!(!payable(0));
+    assert!(payable(1));
+    assert!(!payable(2));
+}
+
+#[test]
+fn payment_cache_keeps_exact_mutations() {
+    let cache = std::cell::RefCell::new(super::PaymentCache::default());
+    let mut model = PaymentModel {
+        cache: Some(&cache),
+        scan: None,
+        coupled: None,
+        sources: Arc::new(vec![source(0, Some("U"), vec![]), source(1, None, vec![])]),
+        life: life_budget(3),
+    };
     for mutation in 0..6 {
         match mutation {
             0 => Arc::make_mut(&mut model.sources)[0].untapped = false,
