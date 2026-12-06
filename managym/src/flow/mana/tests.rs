@@ -2341,7 +2341,6 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
         targets: vec![],
         target_req_indices: vec![],
         target_divisions: vec![],
-        target_shares: vec![],
     });
     let payment = Payment {
         stage: Default::default(),
@@ -2428,7 +2427,6 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
         targets: vec![],
         target_req_indices: vec![],
         target_divisions: vec![],
-        target_shares: vec![],
     });
     let pay = Payment {
         stage: Default::default(),
@@ -2522,7 +2520,6 @@ fn payable_fixed_sufficient_and_useful_taps_dedup_preserve_exact_semantics() {
         targets: vec![],
         target_req_indices: vec![],
         target_divisions: vec![],
-        target_shares: vec![],
     });
     let payment = Payment {
         stage: Default::default(),

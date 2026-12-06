@@ -271,7 +271,9 @@ impl Game {
                 if !ability.has_grantor_cost() {
                     return None;
                 }
-                let grantor = self.state.permanent_of(ability.granted_by?.grantor)?;
+                let grantor = self
+                    .state
+                    .permanent_of(ability.acquired?.attachment?.grantor)?;
                 // Two grantors of one ability differ only by the grantor named.
                 let (also_tap, grantor_cost) =
                     match (ability.exiles_grantor(), ability.taps_source()) {
@@ -566,17 +568,6 @@ impl Game {
     }
 
     fn mode_description(&self, mode: usize) -> Option<String> {
-        if let Some(PendingChoice::DivideAmongTargets { spell, .. }) = &self.pending_choice {
-            let target = spell.targets[spell.target_shares.len()];
-            let name = self
-                .target_object(target)
-                .map(|id| self.observed_object_name(id))
-                .unwrap_or_else(|| format!("{target:?}"));
-            return Some(format!(
-                "Assign {mode} to {name} (target {})",
-                spell.target_shares.len() + 1
-            ));
-        }
         match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
             Some(Decision::AssignCombatDamage {
                 attacker,
@@ -622,7 +613,10 @@ impl Game {
                     _ => "target".into(),
                 };
                 let rest = remaining - mode as i32;
-                Some(format!("Assign {mode} to {target_name} ({rest} remaining)"))
+                let target_number = next + 1;
+                Some(format!(
+                    "Assign {mode} to {target_name} (target {target_number}, {rest} remaining)"
+                ))
             }
             _ if self.announces_x() => Some(format!("X = {mode}")),
             Some(Decision::PartitionPiles {
@@ -1297,25 +1291,6 @@ impl Game {
             PendingChoice::ActivatedTarget(targeting) => {
                 self.activation_target_action_space(targeting)
             }
-            PendingChoice::DivideAmongTargets { player, spell } => {
-                let target = spell.targets[spell.target_shares.len()];
-                Some(ActionSpace {
-                    player: Some(*player),
-                    kind: ActionSpaceKind::Modal,
-                    actions: spell
-                        .shares(spell.cast.spell(&self.state[spell.object]).division)
-                        .map(|mode| Action::ChooseMode {
-                            player: *player,
-                            mode,
-                        })
-                        .collect(),
-                    focus: self
-                        .target_object(target)
-                        .map(|object| self.observed_object_id(object))
-                        .into_iter()
-                        .collect(),
-                })
-            }
             PendingChoice::SpellMode {
                 player,
                 object,
@@ -1775,14 +1750,6 @@ impl Game {
                     ) =>
             {
                 self.remove_counter_kind_action(*player, *mode)
-            }
-            Action::ChooseMode { player, mode }
-                if matches!(
-                    self.pending_choice,
-                    Some(PendingChoice::DivideAmongTargets { .. })
-                ) =>
-            {
-                self.divide_target_action(*player, *mode)
             }
             Action::ChooseMode { player, mode }
                 if matches!(self.paying(), Some((_, _, CostComponent::AnyOf(_))))

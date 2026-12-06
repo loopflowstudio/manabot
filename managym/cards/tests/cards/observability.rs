@@ -7693,10 +7693,10 @@ fn a_possible_world_keeps_a_pending_combat_damage_assignment() {
 }
 
 #[test]
-fn foundations_piles_and_target_shares_are_in_the_card_programs() {
+fn foundations_piles_and_target_divisions_are_in_the_card_programs() {
     for (name, kind) in [
         ("Curator of Destinies", "Effect::SeparatePiles"),
-        ("Biogenic Upgrade", "EffectValue::TargetShare"),
+        ("Biogenic Upgrade", "EffectValue::TargetDivision"),
     ] {
         assert!(tokens_of(&card_definition(name)).contains(&(TokenKind::Variant, name_value(kind))));
     }

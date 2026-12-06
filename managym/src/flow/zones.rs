@@ -289,7 +289,7 @@ impl Game {
             // Sampling can deal a previously seen physical card to another
             // hidden zone without making a rules move.
             if self.state.zones.zone_of(object) == Some(ZoneType::Library) {
-                self.state.renew_library_appearance(player, object);
+                self.renew_library_appearance(player, object);
             }
         }
         let state = &mut *self.state;
@@ -297,6 +297,19 @@ impl Game {
             .zones
             .shuffle_library_excluding(player, excluded, &mut state.rng);
         self.assert_library_knowledge();
+    }
+
+    /// Renew a revealed card that stays in its library (CR 701.20d). Card
+    /// capture follows appearances, so it records the new one too.
+    pub(super) fn renew_library_appearance(
+        &mut self,
+        owner: PlayerId,
+        object: ObjectId,
+    ) -> ObjectId {
+        let renewed = self.state.renew_library_appearance(owner, object);
+        let library = Some(ZoneType::Library);
+        self.capture_object_move(renewed, library, library, owner);
+        renewed
     }
 
     /// A rules placement retires a revealed object when its rank changes.
@@ -316,7 +329,7 @@ impl Game {
             .zones
             .reposition(ZoneType::Library, owner, object, index);
         if self.was_revealed_in_library(owner, object) {
-            self.state.renew_library_appearance(owner, object)
+            self.renew_library_appearance(owner, object)
         } else {
             object
         }
@@ -956,7 +969,6 @@ impl Game {
             leave_stack: cast.leave_stack,
             source_definition_id,
             targets,
-            target_shares: Vec::new(),
             target_req_indices,
             target_divisions: Vec::new(),
             kicked: cast.kicked,

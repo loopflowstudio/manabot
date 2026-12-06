@@ -45,10 +45,7 @@ use crate::{
     state::{
         ability::{AbilitySet, ContextRead, Effect, GrantKey, LinkedAbilitySource},
         binding::ObjectBinding,
-        card::{
-            AbilityGrant, ActivatedAbilityDefinition, CardDefId, CardType, SpellProfile,
-            StaticAbility,
-        },
+        card::{AbilityGrant, CardDefId, CardType, SpellProfile, StaticAbility},
         effect::{Affected, ContinuousEffect, Modification},
         game_object::{
             AttachmentTarget, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
@@ -213,6 +210,15 @@ impl<'a> ReferenceCensus<'a> {
     fn mark_opt_grant_key(&mut self, key: Option<GrantKey>) {
         if let Some(grantor) = key.and_then(GrantKey::grantor) {
             self.mark_permanent(grantor);
+        }
+    }
+
+    fn mark_ability_grant(&mut self, grant: Option<AbilityGrant>) {
+        if let Some(grant) = grant {
+            self.mark_opt_grant_key(Some(grant.key));
+            if let Some(attachment) = grant.attachment {
+                self.mark_object(attachment.grantor);
+            }
         }
     }
 
@@ -680,7 +686,6 @@ impl<'a> ReferenceCensus<'a> {
             controller: _,
             source_definition_id: _,
             targets,
-            target_shares: _,
             target_req_indices: _,
             target_divisions: _,
             kicked: _,
@@ -795,7 +800,6 @@ impl<'a> ReferenceCensus<'a> {
             attached,
             x: _,
             loyalty_change: _,
-            granted_by,
             acquired,
             paid,
         } = ability;
@@ -804,10 +808,7 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_target(target);
         }
         self.mark_opt_object(*attached);
-        if let Some(AbilityGrant { grantor, index: _ }) = granted_by {
-            self.mark_object(*grantor);
-        }
-        self.mark_opt_grant_key(*acquired);
+        self.mark_ability_grant(*acquired);
         paid.visit_referenced_objects(|obj| self.mark_object(obj));
     }
 
@@ -1082,17 +1083,10 @@ impl<'a> ReferenceCensus<'a> {
             x: _,
         } = targeting;
         self.walk_activation_source(*source);
-        self.walk_announced_ability(ability);
+        self.mark_ability_grant(ability.acquired);
         for &target in &targets.chosen {
             self.mark_target(target);
         }
-    }
-
-    fn walk_announced_ability(&mut self, ability: &ActivatedAbilityDefinition) {
-        if let Some(AbilityGrant { grantor, index: _ }) = ability.granted_by {
-            self.mark_object(grantor);
-        }
-        self.mark_opt_grant_key(ability.acquired);
     }
 
     fn walk_spell_targeting(&mut self, targeting: &SpellTargeting) {
@@ -1151,10 +1145,7 @@ impl<'a> ReferenceCensus<'a> {
                 copiable_ability: _,
             } => {
                 self.mark_permanent(*permanent);
-                self.walk_announced_ability(ability);
-            }
-            PendingChoice::DivideAmongTargets { player: _, spell } => {
-                self.walk_announced_spell(spell);
+                self.mark_ability_grant(ability.acquired);
             }
             PendingChoice::ChooseTargets {
                 targeting,
@@ -1185,7 +1176,6 @@ impl<'a> ReferenceCensus<'a> {
             chosen_modes: _,
             targets,
             target_req_indices: _,
-            target_shares: _,
             target_divisions: _,
         } = spell;
         self.mark_object(*object);
@@ -1215,7 +1205,7 @@ impl<'a> ReferenceCensus<'a> {
                 x: _,
             } => {
                 self.walk_activation_source(*source);
-                self.walk_announced_ability(ability);
+                self.mark_ability_grant(ability.acquired);
                 for &target in targets {
                     self.mark_target(target);
                 }
@@ -1375,7 +1365,6 @@ impl<'a> ReferenceCensus<'a> {
                 target,
                 requirement: _,
                 legal: _,
-                share: _,
                 division: _,
             } in remaining
             {
@@ -1413,7 +1402,6 @@ impl<'a> ReferenceCensus<'a> {
             target,
             requirement: _,
             legal: _,
-            share: _,
             division: _,
         } in targets
         {
@@ -2745,7 +2733,6 @@ impl Game {
                 | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }
                 | PendingChoice::SpellMode { .. }
-                | PendingChoice::DivideAmongTargets { .. }
                 | PendingChoice::ChooseTargets { .. }
                 | PendingChoice::DivideAmount { .. } => false,
             };

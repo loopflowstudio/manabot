@@ -92,7 +92,6 @@ fn find_payable_hybrid(
 /// grant identity and spending context when the copy is activated.
 fn copiable_activation(ability: &ActivatedAbilityDefinition) -> Arc<CopyException> {
     let mut retained = ability.clone();
-    retained.granted_by = None;
     retained.acquired = None;
     retained.mana_cost.purpose = SpendingContext::Resolving;
     Arc::new(CopyException::GrantActivated(Box::new(retained)))
@@ -107,7 +106,6 @@ impl From<SpellTargeting> for AnnouncedSpell {
             targets: targeting.targets.chosen,
             target_req_indices: targeting.targets.clauses,
             target_divisions: targeting.targets.divisions,
-            target_shares: Vec::new(),
         }
     }
 }
@@ -120,7 +118,6 @@ impl AnnouncedSpell {
         spell.targets = self.targets;
         spell.target_req_indices = self.target_req_indices;
         spell.target_divisions = self.target_divisions;
-        spell.target_shares = self.target_shares;
     }
 }
 
@@ -1812,48 +1809,8 @@ impl Game {
     }
 
     pub(super) fn finish_casting(&mut self, targeting: SpellTargeting) -> Result<(), AgentError> {
-        let division = targeting.cast.spell(&self.state[targeting.object]).division;
         let player = targeting.player;
-        let spell = AnnouncedSpell::from(targeting);
-        if division > 0 && !spell.targets.is_empty() {
-            self.pending_choice = Some(PendingChoice::DivideAmongTargets {
-                player,
-                spell: Box::new(spell),
-            });
-            Ok(())
-        } else {
-            self.begin_payment(player, Operation::Spell(spell))
-        }
-    }
-
-    pub(crate) fn divide_target_action(
-        &mut self,
-        player: PlayerId,
-        amount: usize,
-    ) -> Result<(), AgentError> {
-        let Some(PendingChoice::DivideAmongTargets {
-            player: chooser,
-            spell,
-        }) = self.pending_choice.as_mut()
-        else {
-            return Err(AgentError("no target division pending".into()));
-        };
-        if *chooser != player
-            || !spell
-                .shares(spell.cast.spell(&self.state[spell.object]).division)
-                .contains(&amount)
-        {
-            return Err(AgentError("illegal target share".into()));
-        }
-        spell.target_shares.push(amount as u8);
-        if spell.target_shares.len() == spell.targets.len() {
-            let Some(PendingChoice::DivideAmongTargets { spell, .. }) = self.pending_choice.take()
-            else {
-                unreachable!()
-            };
-            self.begin_payment(player, Operation::Spell(*spell))?;
-        }
-        Ok(())
+        self.begin_payment(player, Operation::Spell(targeting.into()))
     }
 
     /// Whether `cast` takes `card`'s exile-from-hand alternative cost: such a
@@ -1904,7 +1861,6 @@ impl Game {
             targets: Vec::new(),
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
-            target_shares: Vec::new(),
         };
         match self.pending_choice.as_ref()? {
             PendingChoice::AnnounceX { object, cast, .. }
@@ -1925,7 +1881,6 @@ impl Game {
                 DivisionParent::Spell(t) => Some(t.clone().into()),
                 DivisionParent::Activation(_) | DivisionParent::Trigger { .. } => None,
             },
-            PendingChoice::DivideAmongTargets { spell, .. } => Some(spell.as_ref().clone()),
             PendingChoice::Pay { payment, .. } => match &payment.operation {
                 Operation::Spell(spell) => Some(spell.clone()),
                 _ => None,
@@ -2523,7 +2478,7 @@ impl Game {
             source_definition_id,
             inherited_from,
             ability_index,
-            ability.granted_by,
+            ability.acquired,
             &ability.effects,
         );
         if tap {
@@ -2535,10 +2490,6 @@ impl Game {
         self.state
             .record_activation(permanent_id, ability_index, &ability);
 
-        debug_assert!(
-            ability.granted_by.is_none() || ability.acquired.is_some(),
-            "attached ability grant must carry an Acquired grant key"
-        );
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);
         Ok(ActivatedAbilityOnStack {
@@ -2560,7 +2511,6 @@ impl Game {
                 .and_then(|p| p.attached_object()),
             x,
             loyalty_change: None,
-            granted_by: ability.granted_by,
             acquired: ability.acquired,
             paid: PaymentReceipt::default(),
         })
@@ -2612,7 +2562,6 @@ impl Game {
             attached: None,
             x: 0,
             loyalty_change: None,
-            granted_by: None,
             acquired: None,
             paid: PaymentReceipt::default(),
         })

@@ -169,13 +169,13 @@ fn biogenic_upgrade() -> CardDefinition {
             name: "Biogenic Upgrade".into(),
             mana_cost: Some(ManaCost::parse("{4}{G}{G}")),
             types: CardTypes::new([CardType::Sorcery]),
-            division: 3,
             targeting: vec![TargetRequirement {
                 max: 3,
+                division: Some(EffectValue::Fixed(3)),
                 ..TargetRequirement::one(TargetSpec::creature())
             }],
             spell_effects: vec![
-                Effect::put_counters(targets.clone(), counters, EffectValue::TargetShare),
+                Effect::put_counters(targets.clone(), counters, EffectValue::TargetDivision),
                 Effect::put_counters(targets, counters, counters_on_target),
             ],
             text_box: "Distribute three +1/+1 counters among one, two, or three target creatures, then double the number of +1/+1 counters on each of those creatures.".into(),

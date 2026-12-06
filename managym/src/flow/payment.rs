@@ -50,28 +50,6 @@ pub struct AnnouncedSpell {
     pub target_req_indices: Vec<usize>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub target_divisions: Vec<i32>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub target_shares: Vec<u8>,
-}
-
-impl AnnouncedSpell {
-    pub(crate) fn remaining_shares(&self, total: u8) -> usize {
-        usize::from(total)
-            - self
-                .target_shares
-                .iter()
-                .copied()
-                .map(usize::from)
-                .sum::<usize>()
-    }
-
-    /// Each target gets at least one. The last gets the remaining amount.
-    pub fn shares(&self, total: u8) -> std::ops::RangeInclusive<usize> {
-        let remaining = self.remaining_shares(total);
-        let later = self.targets.len() - self.target_shares.len() - 1;
-        let minimum = if later == 0 { remaining } else { 1 };
-        minimum..=remaining - later
-    }
 }
 
 /// A fully announced spell or activation (CR 601.2a-e, 602.2).
@@ -1640,7 +1618,13 @@ impl Game {
                 if ability.life_cost() > 0 {
                     owed.push(CostComponent::Life(ability.life_cost()));
                 }
-                let grantor = || ability.granted_by.expect("attached ability grant").grantor;
+                let grantor = || {
+                    ability
+                        .acquired
+                        .and_then(|grant| grant.attachment)
+                        .expect("grantor cost requires an attached ability grant")
+                        .grantor
+                };
                 if ability.exiles_grantor() {
                     owed.push(CostComponent::ExileGrantor(grantor()));
                 }

@@ -253,8 +253,6 @@ impl FrameCompletion {
 /// chosen object as the final target. Presence is checked separately on use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ResolutionTarget {
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub share: u8,
     pub target: Target,
     pub requirement: usize,
     pub legal: bool,
@@ -4942,7 +4940,7 @@ impl Game {
             if self.was_revealed_in_library(player, *object)
                 && self.library_from_top(player).nth(position) != Some(*object)
             {
-                *object = self.state.renew_library_appearance(player, *object);
+                *object = self.renew_library_appearance(player, *object);
             }
         }
         let knowledge = self.state.known_library_mut(player);
@@ -5028,7 +5026,7 @@ impl Game {
             if self.was_revealed_in_library(player, *object)
                 && (random || index_of(self, *object) != before)
             {
-                *object = self.state.renew_library_appearance(player, *object);
+                *object = self.renew_library_appearance(player, *object);
             }
         }
         self.state

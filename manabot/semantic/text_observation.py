@@ -109,7 +109,6 @@ _STAGES = frozenset(
         "opening_entry",
         "priority",
         "targets",
-        "target_shares",
         "divide",
         "announcement",
         "additional_cost",
@@ -1635,7 +1634,7 @@ class _Renderer:
         if context.stage in {
             "partition_piles",
             "choose_pile",
-            "target_shares",
+            "divide",
             "retarget",
             "additional_cost",
         }:
