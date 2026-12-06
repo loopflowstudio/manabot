@@ -5970,6 +5970,34 @@ fn clive_counts_the_mana_symbols_a_token_copy_copies() {
     );
 }
 
+/// A phased-out permanent adds no devotion (CR 702.26b).
+#[test]
+fn clive_counts_no_devotion_from_a_phased_out_permanent() {
+    let mut s = five_color_setup(&["Clive, Ifrit's Dominant", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let affected = s.game().affected_permanent(ogre).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::PhasedOut,
+        EffectDuration::Indefinite,
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(s.game().is_phased_out(ogre));
+    cast_clive(&mut s, true);
+    assert_eq!(hand(&s, 0).len(), 2, "Clive alone; the phased-out Ogre adds 0");
+}
+
+/// A hybrid {R/G} symbol counts once toward red devotion (CR 700.5).
+#[test]
+fn clive_counts_a_hybrid_symbol_once() {
+    let mut s = five_color_setup(&["Clive, Ifrit's Dominant", "Woodwork Prodigy"]);
+    s.force_permanent_on_battlefield(0, "Woodwork Prodigy");
+    cast_clive(&mut s, true);
+    assert_eq!(hand(&s, 0).len(), 3, "Clive 2, Prodigy's one {{R/G}}");
+}
+
 /// The shield covers combat damage as well as spells.
 #[test]
 fn alexander_prevents_combat_damage_to_your_attacker() {
