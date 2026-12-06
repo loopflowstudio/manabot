@@ -791,6 +791,6 @@
     "seed": 353,
     "winner": 1
   },
-  "reason": "MTG-722 expresses StaticScope, EntryScope, EntryCopyScope and SpendPredicate with CardPredicate and Whose.",
-  "revision": "6b1896e417b372bdf888b6c1af96ccb1dab807e2"
+  "reason": "MTG-719 replaces target, choice and batch selector tokens with ObjectClause and keeps targeting separate. Retired vocabulary keys are classified in token_renames.rs.",
+  "revision": "d7c60ebd2380853928d5ed710074765c58466ce1"
 }

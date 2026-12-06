@@ -2,7 +2,7 @@
 use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, Per, Scope,
+        Ability, Actor, Effect, EffectValue, ObjectClause, ObjectSelector, PaymentCost, Per,
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
@@ -658,13 +658,10 @@ fn iroh_firebending_instructor() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 program: vec![Effect::until_end_of_turn(
-                    ObjectSelector::each(
-                        Scope::BATTLEFIELD,
-                        CardPredicate {
-                            attacking: true,
-                            ..CardPredicate::creature()
-                        },
-                    ),
+                    ObjectSelector::each(ObjectClause::permanent(CardPredicate {
+                        attacking: true,
+                        ..CardPredicate::creature()
+                    })),
                     Modification::pump(1, 1),
                 )]
                 .into(),

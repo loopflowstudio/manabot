@@ -650,17 +650,13 @@ fn cr_614_1a_finality_stops_only_a_graveyard_move_while_the_counter_remains() {
 fn resolve_damage_with_death_replacement(s: &mut Scenario) {
     use crate::support::play::{cast_card, settle};
     use managym::state::{
-        ability::{Effect, ObjectSelector, Scope},
+        ability::{Effect, ObjectClause, ObjectSelector},
         effect::Modification,
-        predicate::CardPredicate,
     };
 
     let spell = move_to_hand(s, "Pyroclasm");
     s.game_mut().state[spell].spell_effects = vec![
-        Effect::deal_damage(
-            3,
-            ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
-        ),
+        Effect::deal_damage(3, ObjectSelector::each(ObjectClause::creature())),
         Effect::until_end_of_turn(
             ObjectSelector::DamagedThisWay,
             Modification::ExileIfWouldDie,

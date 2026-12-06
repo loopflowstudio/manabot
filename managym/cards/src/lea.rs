@@ -1,9 +1,8 @@
 //! Limited Edition Alpha.
 use managym_cards_shared::lightning_bolt_printed;
+use managym_state::ability::ObjectClause;
 use managym_state::{
-    ability::{
-        CopyTargets, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope, TargetSpec,
-    },
+    ability::{CopyTargets, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec},
     card::{
         ActivatedAbilityDefinition, BlockRestriction, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,
@@ -100,10 +99,7 @@ fn copy_artifact() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Enchantment]),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::BATTLEFIELD,
-                    predicate: CardPredicate::card_type(CardType::Artifact),
-                },
+                on: managym_state::card::EntryCopyScope::This(ObjectClause::permanent(CardPredicate::card_type(CardType::Artifact))),
                 exceptions: vec![CopyException::AddTypes(vec![CardType::Enchantment])],
                 additional_counters: None,
             }],
@@ -518,10 +514,7 @@ fn clone() -> CardDefinition {
             power: Some(0),
             toughness: Some(0),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::BATTLEFIELD,
-                    predicate: CardPredicate::creature(),
-                },
+                on: managym_state::card::EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: vec![],
                 additional_counters: None,
             }],

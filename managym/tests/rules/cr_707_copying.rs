@@ -6,11 +6,11 @@ use crate::support::{
     play::{cast_card, cast_clone_as, settle},
 };
 use managym::state::{
-    ability::{Actor, Effect, ObjectSelector, Scope, TargetSpec},
+    ability::{Actor, Effect, ObjectClause, ObjectSelector, TargetSpec, Whose},
     effect::{EffectDuration, Modification},
     game_object::Target,
     predicate::CardPredicate,
-    zone::ZoneType,
+    zone::{ZoneSet, ZoneType},
 };
 
 #[test]
@@ -22,10 +22,7 @@ fn cr_707_2_clone_does_not_copy_a_resolved_power_modifier() {
     s.game_mut().state[spell].spell_effects = vec![
         Effect::destroy(ObjectSelector::Target(TargetSpec::creature())),
         Effect::ApplyContinuous {
-            affected: ObjectSelector::each(
-                Scope::controlled_by(Actor::Opponent),
-                CardPredicate::creature(),
-            ),
+            affected: ObjectSelector::each(ObjectClause::creature_opponent_controls()),
             modification: Modification::pump(-2, 0),
             duration: EffectDuration::EndOfTurn,
         },
@@ -110,12 +107,13 @@ fn cr_707_12_cast_enchantment_copy_keeps_its_linked_play_permission() {
 
     let spell = move_to_hand(&mut s, "Fumigate");
     s.game_mut().state[spell].spell_effects = vec![Effect::MayCast(
-        CastWindow::new(CastFrom::CopiesOf(ObjectSelector::ZoneMatching {
-            except: None,
-            zone: ZoneType::Exile,
-            owner: Actor::You,
-            predicate: CardPredicate::card_type(CardType::Enchantment),
-        }))
+        CastWindow::new(CastFrom::CopiesOf(ObjectSelector::each(ObjectClause {
+            whose: Whose::owned_by(Actor::You),
+            ..ObjectClause::new(
+                ZoneSet::single(ZoneType::Exile),
+                CardPredicate::card_type(CardType::Enchantment),
+            )
+        })))
         .free(),
     )];
 

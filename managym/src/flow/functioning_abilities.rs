@@ -259,7 +259,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             ..
         }
         | ReplacementEffect::EntersAsCopy {
-            on: EntryCopyScope::This { .. },
+            on: EntryCopyScope::This(_),
             ..
         } => FunctionZones::EnteringBattlefield,
         ReplacementEffect::ExileIfWouldDie { .. }

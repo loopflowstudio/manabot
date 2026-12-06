@@ -7,20 +7,19 @@ use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
 fn destroy_creatures_and_artifacts_then_end_turn(s: &mut Scenario) {
     use crate::support::play::cast_card;
     use managym::state::{
-        ability::{Effect, ObjectSelector, Scope},
+        ability::{Effect, ObjectClause, ObjectSelector},
         card::CardType,
         predicate::CardPredicate,
     };
 
     let spell = move_to_hand(s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![
-        Effect::destroy(ObjectSelector::each(
-            Scope::BATTLEFIELD,
+        Effect::destroy(ObjectSelector::each(ObjectClause::permanent(
             CardPredicate {
                 card_types_any: vec![CardType::Creature, CardType::Artifact],
                 ..Default::default()
             },
-        )),
+        ))),
         Effect::EndTheTurn,
     ];
     cast_card(s, spell);

@@ -82,6 +82,27 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "Scope::OpponentsControl", None),
     (Variant, "Scope::YouOwnOpponentsControl", None),
     (Variant, "Scope::YouControlOpponentsOwn", None),
+    // Each reads zones and Whose from its clause. Only dynamic bindings
+    // have a one-to-one successor.
+    (Variant, "Scope::Permanents", None),
+    (Structure, "/Scope::Permanents", None),
+    (
+        Variant,
+        "Scope::TargetPlayerControls",
+        Some("BoundController::TargetPlayer"),
+    ),
+    (
+        Variant,
+        "Scope::ChosenPlayerControls",
+        Some("BoundController::ChosenPlayer"),
+    ),
+    (
+        Variant,
+        "Scope::DamagedBySourceInCombat",
+        Some("BoundController::DamagedBySourceInCombat"),
+    ),
+    (Variant, "ObjectSelector::ZoneMatching", None),
+    (Structure, "/ObjectSelector::ZoneMatching", None),
     // Static and entry scopes now express controller and owner with Whose.
     (Variant, "StaticScope::All", None),
     (Structure, "/StaticScope::All", None),
@@ -111,6 +132,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "SpendPredicate::ActivateCardType", None),
     (Structure, "/SpendPredicate::ActivateCardType", None),
     (Variant, "SpendPredicate::ActivateEquip", None),
+    // Ability kind now sits inside the stack ability domain.
+    (Field, "ability_kind", None),
     // Target clauses now serialize their domains and restrictions separately.
     (Variant, "TargetSpec::Ability", None),
     (Structure, "/TargetSpec::Ability", None),
@@ -1439,6 +1462,41 @@ mod tests {
                     "duplicate successor: {old} -> {new}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn retired_object_clause_tokens_keep_their_checkpoint_dispositions() {
+        for (kind, old, successor) in [
+            (Variant, "Scope::Permanents", None),
+            (Structure, "/Scope::Permanents", None),
+            (
+                Variant,
+                "Scope::TargetPlayerControls",
+                Some("BoundController::TargetPlayer"),
+            ),
+            (
+                Variant,
+                "Scope::ChosenPlayerControls",
+                Some("BoundController::ChosenPlayer"),
+            ),
+            (
+                Variant,
+                "Scope::DamagedBySourceInCombat",
+                Some("BoundController::DamagedBySourceInCombat"),
+            ),
+            (Variant, "ObjectSelector::ZoneMatching", None),
+            (Structure, "/ObjectSelector::ZoneMatching", None),
+            (Field, "ability_kind", None),
+        ] {
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),
+                "{old}"
+            );
+            assert!(
+                token_renames().any(|entry| entry == (kind, old, successor)),
+                "{old}"
+            );
         }
     }
 
