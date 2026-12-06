@@ -340,10 +340,13 @@ fn atlantis_attacks() -> CardDefinition {
         "Choose one. If this spell was cast using teamwork, choose both instead.\n• Target player creates a 6/5 blue Leviathan creature token with hexproof.\n• Return one or two target nonland permanents to their owners' hands.",
         |printed| {
             printed.spell_effects = vec![choose_one_or_both(vec![
-                vec![Effect::ForPlayer {
-                    player: PlayerSelector::Target(Box::new(TargetSpec::player())),
-                    effects: vec![Effect::create_tokens("token.leviathan_6_5_u_hexproof", 1)],
-                }],
+                vec![on_target(
+                    TargetSpec::player(),
+                    vec![Effect::ForPlayer {
+                        player: PlayerSelector::Target(Box::new(TargetSpec::player())),
+                        effects: vec![Effect::create_tokens("token.leviathan_6_5_u_hexproof", 1)],
+                    }],
+                )],
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement {
                         min: 1,

@@ -402,7 +402,8 @@ fn hand_card(s: &mut Table, name: &str, pool: &str) -> ObjectId {
 fn maria_hill_ignores_taps_that_are_not_teamwork_and_declined_teamwork() {
     use crate::support::inspect::counters_of;
     use managym::state::permanent::CounterKind;
-    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Agent Maria Hill", "Hill Giant", "Gray Ogre"]);
+    let mut s =
+        five_color_unfunded_setup(&["Go Nuts!", "Agent Maria Hill", "Hill Giant", "Gray Ogre"]);
     let maria = s.force_permanent_on_battlefield(0, "Agent Maria Hill");
     let ogre = s.force_permanent_on_battlefield(0, "Hill Giant");
     let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -420,9 +421,10 @@ fn maria_hill_ignores_taps_that_are_not_teamwork_and_declined_teamwork() {
     hand_card(&mut s, "Go Nuts!", "G");
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     choose_mode(&mut s, 0);
-    choose(&mut s, |a| {
-        matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == maria)
-    });
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == maria),
+    );
     settle(&mut s);
     assert!(!tapped(&s, maria) && !tapped(&s, ogre));
     assert_eq!(counters_of(&s, maria, CounterKind::PlusOnePlusOne), 1);
@@ -432,16 +434,266 @@ fn maria_hill_ignores_taps_that_are_not_teamwork_and_declined_teamwork() {
 /// A mana creature's tap cannot pay both teamwork and the spell's mana.
 #[test]
 fn teamwork_is_not_offered_when_the_mana_creature_must_pay_the_mana() {
-    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear", "Forest"]);
+    let mut s =
+        five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear", "Forest"]);
     s.force_permanent_on_battlefield(0, "Runeclaw Bear");
     let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
     crate::support::game::clear_summoning_sickness(&mut s, elves);
     s.force_permanent_on_battlefield(1, "Runeclaw Bear");
     let before = s.snapshot();
     hand_card(&mut s, "Go Nuts!", "");
-    assert!(!offers_teamwork(&s), "Elves must tap for {{G}}: only 2 power remains");
+    assert!(
+        !offers_teamwork(&s),
+        "Elves must tap for {{G}}: only 2 power remains"
+    );
     s.restore(&before);
     s.force_permanent_on_battlefield(0, "Forest");
     hand_card(&mut s, "Go Nuts!", "");
-    assert!(offers_teamwork(&s), "the Forest pays {{G}}, freeing the Elves");
+    assert!(
+        offers_teamwork(&s),
+        "the Forest pays {{G}}, freeing the Elves"
+    );
+}
+
+fn gone(s: &Table, permanent: PermanentId) -> bool {
+    s.game().state.permanents[permanent].is_none()
+}
+
+#[test]
+fn murdocks_crusade_offers_teamwork_only_when_both_modes_have_targets() {
+    let names = [
+        "Murdock's Crusade",
+        "Hill Giant",
+        "Agent Maria Hill",
+        "Ironheart, Clever Champion",
+    ];
+    let mut s = five_color_unfunded_setup(&names);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Agent Maria Hill");
+    let big = s.force_permanent_on_battlefield(1, "Ironheart, Clever Champion");
+    hand_card(&mut s, "Murdock's Crusade", "1W");
+    assert!(
+        !offers_teamwork(&s),
+        "no enchantment of mana value 4 or more to choose both"
+    );
+    choose_mode(&mut s, 0);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == big),
+    );
+    settle(&mut s);
+    assert!(gone(&s, big));
+}
+
+#[test]
+fn cruel_alliance_is_forced_to_teamwork_for_a_big_target_and_gains_life() {
+    let names = [
+        "Cruel Alliance",
+        "Hill Giant",
+        "Ironheart, Clever Champion",
+        "Gray Ogre",
+    ];
+    let mut s = five_color_unfunded_setup(&names);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let big = s.force_permanent_on_battlefield(1, "Ironheart, Clever Champion");
+    let before = s.snapshot();
+    // Only a mana value 5 target: the cast is possible only with teamwork.
+    hand_card(&mut s, "Cruel Alliance", "2B");
+    assert!(
+        !has_action(&s, |a| matches!(a, Action::Decline { .. })),
+        "declining is illegal"
+    );
+    let giant_object = card_of(&s, giant);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == big),
+    );
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == giant_object),
+    );
+    settle(&mut s);
+    assert!(gone(&s, big) && tapped(&s, giant));
+    assert_eq!(s.life(0), 23);
+    // With a cheap target in play, teamwork is a choice; declining exiles only it.
+    s.restore(&before);
+    let cheap = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    hand_card(&mut s, "Cruel Alliance", "2B");
+    assert!(offers_teamwork(&s));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    let targets = s.action_space().actions.len();
+    assert_eq!(targets, 1, "only the cheap creature is a legal target");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == cheap),
+    );
+    settle(&mut s);
+    assert!(gone(&s, cheap) && !gone(&s, big));
+    assert_eq!(s.life(0), 20);
+}
+
+#[test]
+fn repulsor_blast_hits_the_controller_only_with_teamwork() {
+    let names = ["Repulsor Blast", "Hill Giant", "Gray Ogre"];
+    let mut s = five_color_unfunded_setup(&names);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let before = s.snapshot();
+    hand_card(&mut s, "Repulsor Blast", "3R");
+    let giant_object = card_of(&s, giant);
+    cast_with_teamwork(&mut s, &[foe], &[giant_object]);
+    settle(&mut s);
+    assert!(gone(&s, foe));
+    assert_eq!(s.life(1), 18);
+    s.restore(&before);
+    hand_card(&mut s, "Repulsor Blast", "3R");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == foe),
+    );
+    settle(&mut s);
+    assert!(gone(&s, foe));
+    assert_eq!(s.life(1), 20);
+}
+
+#[test]
+fn team_tactics_adds_trample_with_teamwork() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Team Tactics", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let before = s.snapshot();
+    hand_card(&mut s, "Team Tactics", "1R");
+    let giant_object = card_of(&s, giant);
+    cast_with_teamwork(&mut s, &[giant], &[giant_object]);
+    settle(&mut s);
+    let kept = keywords(&s, giant);
+    assert!(kept.has(Keyword::DoubleStrike) && kept.has(Keyword::Trample));
+    s.restore(&before);
+    hand_card(&mut s, "Team Tactics", "1R");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant),
+    );
+    settle(&mut s);
+    let kept = keywords(&s, giant);
+    assert!(kept.has(Keyword::DoubleStrike) && !kept.has(Keyword::Trample));
+}
+
+#[test]
+fn widows_bite_chooses_both_with_teamwork() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Widow's Bite", "Hill Giant", "Gray Ogre"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    hand_card(&mut s, "Widow's Bite", "1B");
+    let giant_object = card_of(&s, giant);
+    cast_with_teamwork(&mut s, &[giant, foe], &[giant_object]);
+    settle(&mut s);
+    assert!(keywords(&s, giant).has(Keyword::Deathtouch));
+    assert!(gone(&s, foe), "-2/-2 killed the 2/2");
+}
+
+#[test]
+fn hulk_smash_with_teamwork_destroys_the_artifact_and_bites() {
+    let mut s =
+        five_color_unfunded_setup(&["HULK SMASH!", "Hill Giant", "Gray Ogre", "Glider Staff"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let staff = s.force_permanent_on_battlefield(1, "Glider Staff");
+    hand_card(&mut s, "HULK SMASH!", "1R");
+    let (giant_object, ogre_object) = (card_of(&s, giant), card_of(&s, ogre));
+    // Teamwork 4: the Giant (3) and the Ogre (2).
+    cast_with_teamwork(&mut s, &[staff, giant, foe], &[giant_object, ogre_object]);
+    settle(&mut s);
+    assert!(gone(&s, staff) && gone(&s, foe));
+}
+
+#[test]
+fn too_evil_to_stay_dead_returns_any_creature_only_with_teamwork() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_unfunded_setup(&[
+        "Too Evil to Stay Dead",
+        "Hill Giant",
+        "Gray Ogre",
+        "Ironheart, Clever Champion",
+    ]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let big = plant_in_graveyard(&mut s, 0, "Ironheart, Clever Champion");
+    // Mana value 5 is out of reach unkicked: teamwork is forced.
+    hand_card(&mut s, "Too Evil to Stay Dead", "2B");
+    assert!(!has_action(&s, |a| matches!(a, Action::Decline { .. })));
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    for creature in [giant, ogre] {
+        let object = card_of(&s, creature);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
+        );
+    }
+    settle(&mut s);
+    let _ = big;
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Ironheart, Clever Champion")
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn atlantis_attacks_with_teamwork_makes_a_leviathan_and_bounces() {
+    let mut s = five_color_unfunded_setup(&["Atlantis Attacks", "Hill Giant", "Gray Ogre"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    hand_card(&mut s, "Atlantis Attacks", "5UU");
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    // Target yourself for the token and the opposing Ogre for the bounce.
+    while has_action(&s, |a| matches!(a, Action::ChooseTarget { .. })) {
+        let player = has_action(&s, |a| {
+            matches!(
+                a,
+                Action::ChooseTarget {
+                    target: Target::Player(PlayerId(0)),
+                    ..
+                }
+            )
+        });
+        choose(&mut s, |a| match a {
+            Action::ChooseTarget {
+                target: Target::Player(PlayerId(0)),
+                ..
+            } => player,
+            Action::ChooseTarget {
+                target: Target::Permanent(p),
+                ..
+            } => !player && *p == foe,
+            Action::Decline { .. } => !player,
+            _ => false,
+        });
+    }
+    if has_action(&s, |a| {
+        matches!(a, Action::Decline { .. } | Action::PayCost { .. })
+    }) {
+        choose(&mut s, |a| {
+            matches!(a, Action::Decline { .. } | Action::PayCost { .. })
+        });
+    }
+    let (giant_object, ogre_object) = (card_of(&s, giant), card_of(&s, ogre));
+    for object in [giant_object, ogre_object] {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
+        );
+    }
+    settle(&mut s);
+    assert!(gone(&s, foe), "bounced to its owner's hand");
+    let leviathans = s.battlefield_permanents_named(0, "Leviathan Token");
+    assert_eq!(leviathans.len(), 1);
+    assert_eq!(s.game().characteristics(leviathans[0]).pt(), (6, 5));
 }
