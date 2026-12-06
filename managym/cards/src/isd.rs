@@ -206,7 +206,7 @@ fn diregraf_ghoul() -> CardDefinition {
             subtypes: vec!["Zombie".into()],
             power: Some(2),
             toughness: Some(2),
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: "This creature enters tapped.".into(),
             ..Default::default()
         },

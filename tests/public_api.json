@@ -4573,6 +4573,39 @@
       }
     },
     "managym.format": {
+      "BoosterCollation": {
+        "kind": "class",
+        "members": {
+          "arena": {
+            "kind": "property"
+          },
+          "cards": {
+            "kind": "property"
+          },
+          "of_set": {
+            "kind": "staticmethod",
+            "signature": "(set_code, *, arena=...)"
+          },
+          "open_packs": {
+            "kind": "method",
+            "signature": "(self, seed, count)"
+          },
+          "open_sealed": {
+            "kind": "method",
+            "signature": "(self, seed, packs=...)"
+          },
+          "pack_size": {
+            "kind": "property"
+          },
+          "set": {
+            "kind": "property"
+          },
+          "sets": {
+            "kind": "staticmethod",
+            "signature": "()"
+          }
+        }
+      },
       "Constructed": {
         "kind": "class",
         "members": {

@@ -19,11 +19,10 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         BlockRestriction, CardDefinition, CardType, CardTypes, CombatRule, DamageRecipient,
-        DamageSource, DamageTransform, EntersUnder, EntryChoiceKind, EntryCopyScope, EntryScope,
-        GraveyardMover, InheritedAbilitySource, InsetSpell, Keyword, Keywords, ManaAbility,
-        PrintedCharacteristics, Redirect, ReplacementEffect, Restriction, SacrificeCost,
-        SourceQuality, StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction,
-        StaticScope,
+        DamageSource, DamageTransform, EntryChoiceKind, EntryCopyScope, EntryScope, GraveyardMover,
+        InheritedAbilitySource, InsetSpell, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+        Redirect, ReplacementEffect, Restriction, SacrificeCost, SourceQuality, StaticAbility,
+        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
     },
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction, ManaSpending},
@@ -4959,7 +4958,7 @@ fn unhallowed_phalanx() -> CardDefinition {
         "vow.unhallowed_phalanx",
         "d5ec541b-1799-4c0e-a3fb-c008cf2eb911",
         PrintedCharacteristics {
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             ..creature(
                 "Unhallowed Phalanx",
                 "{4}{B}",
@@ -5869,17 +5868,19 @@ fn radiant_grace() -> CardDefinition {
             }],
             ..aura("Radiant Grace", TargetSpec::creature(), text_box)
         },
-        back_face: Some(Box::new(back_aura(
-            "Radiant Restraints",
-            &[Color::White],
-            TargetSpec::player(),
-            vec![StaticAbility::EntersTapped {
-                under: EntersUnder::EnchantedPlayer,
-                predicate: CardPredicate::creature(),
+        back_face: Some(Box::new(PrintedCharacteristics {
+            replacement_effects: vec![ReplacementEffect::EntersTapped {
+                on: EntryScope::enchanted_player(CardPredicate::creature()),
             }],
-            vec![],
-            "Creatures enchanted player controls enter tapped.",
-        ))),
+            ..back_aura(
+                "Radiant Restraints",
+                &[Color::White],
+                TargetSpec::player(),
+                vec![],
+                vec![],
+                "Creatures enchanted player controls enter tapped.",
+            )
+        })),
         ..Default::default()
     }
 }

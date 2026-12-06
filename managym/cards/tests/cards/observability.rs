@@ -87,8 +87,8 @@ use managym::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost,
-            AdditionalTriggerEvent, AdditionalTriggers, BlockRestriction, CardType, EntersUnder,
-            GiftKind, InheritedAbilitySource, InsetSpell, Keyword, Keywords, ObjectDefinition,
+            AdditionalTriggerEvent, AdditionalTriggers, BlockRestriction, CardType, GiftKind,
+            InheritedAbilitySource, InsetSpell, Keyword, Keywords, ObjectDefinition,
             PrintedCharacteristics, Restriction, SacrificeCost, SetCharacteristics, StaticAbility,
             StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
             StaticTriggeredGrant, StaticTypeGrant, TriggeredManaAbility, TriggeredManaOutput,
@@ -1944,7 +1944,6 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::Kicked => "Condition::Kicked",
         Condition::TargetMatches(_) => "Condition::TargetMatches",
         Condition::OwnsMeldPair { .. } => "Condition::OwnsMeldPair",
-        Condition::TargetDealtDamageThisTurn => "Condition::TargetDealtDamageThisTurn",
         Condition::SourceMatches(_) => "Condition::SourceMatches",
         Condition::AttachedMatches(_) => "Condition::AttachedMatches",
         Condition::AttachedToYours { .. } => "Condition::AttachedToYours",
@@ -2029,7 +2028,6 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::OwnsMeldPair {
             partner: "Fang, Fearless l'Cie".into(),
         },
-        Condition::TargetDealtDamageThisTurn,
         Condition::SourceUnprepared,
         Condition::SourceTapped,
         Condition::SourceAttackingAlone,
@@ -2387,13 +2385,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "katara_the_fearless_makes_ally_triggers_trigger_an_additional_time",
         ),
-        StaticAbility::EntersTapped { .. } => witnessed(
-            "StaticAbility::EntersTapped",
-            Seen::Via("the entering permanent's tapped column"),
-            "Zhao, the Moon Slayer",
-            "tla",
-            "zhao_taps_nonbasic_lands_and_makes_them_mountains_once_he_conquers",
-        ),
         StaticAbility::KeepMarkedDamage => witnessed(
             "StaticAbility::KeepMarkedDamage",
             Seen::Via("the permanent's damage column, which survives cleanup"),
@@ -2666,10 +2657,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
             include_own_emblems: true,
             ..AdditionalTriggers::of(StaticScope::Attached)
         }),
-        StaticAbility::EntersTapped {
-            under: EntersUnder::AnyPlayer,
-            predicate: CardPredicate::creature(),
-        },
         StaticAbility::EntersUntapped {
             predicate: CardPredicate::card_type(CardType::Land),
         },
@@ -7948,7 +7935,7 @@ fn graveyard_replacements_encode_the_mover_destination_and_reveal_instruction() 
         ("Darksteel Colossus", "This", "OwnerLibrary"),
         ("Gravebane Zombie", "ThisPermanent", "OwnerLibrary"),
         ("Dryad Militant", "Matching", "Exile"),
-        ("Necrodominance", "OwnedBy", "Exile"),
+        ("Necrodominance", "Matching", "Exile"),
     ] {
         let tokens = tokens_of(&card_definition(name));
         for variant in [
@@ -7963,6 +7950,32 @@ fn graveyard_replacements_encode_the_mover_destination_and_reveal_instruction() 
         }
         if redirect == "OwnerLibrary" {
             assert!(tokens.contains(&(TokenKind::Field, name_value("reveal"))));
+        }
+        if mover == "Matching" {
+            let includes_tokens =
+                tokens.contains(&(TokenKind::Field, name_value("include_tokens")));
+            assert_eq!(includes_tokens, name == "Necrodominance", "{name}");
+        }
+    }
+}
+
+#[test]
+fn entry_scopes_encode_whose_permanents_enter_tapped() {
+    for (name, scope) in [
+        ("Orb of Dreams", "Matching"),
+        ("Authority of the Consuls", "Matching"),
+        ("Radiant Restraints", "EnchantedPlayer"),
+        ("Zhao, the Moon Slayer", "Matching"),
+    ] {
+        let tokens = tokens_of(&card_definition(name));
+        for variant in [
+            "ReplacementEffect::EntersTapped".to_owned(),
+            format!("EntryScope::{scope}"),
+        ] {
+            assert!(
+                tokens.contains(&(TokenKind::Variant, name_value(&variant))),
+                "{name}: {variant}"
+            );
         }
     }
 }

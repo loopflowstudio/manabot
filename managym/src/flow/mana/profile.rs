@@ -159,7 +159,6 @@ impl BoardArithmeticProfile {
             | CombatRule { .. }
             | AttackTax { .. }
             | SuppressEntersTriggers(_)
-            | EntersTapped { .. }
             | EntersUntapped { .. }
             | KeepMarkedDamage
             | TriggersAdditionalTime(_)
@@ -282,7 +281,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::ModifyMill { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::PreventCombatDamage
-            | ReplacementEffect::EntersTapped
+            | ReplacementEffect::EntersTapped { .. }
             | ReplacementEffect::EntersUntapped
             | ReplacementEffect::EntersTappedUnless(_)
             | ReplacementEffect::EntersWithCounters { .. }

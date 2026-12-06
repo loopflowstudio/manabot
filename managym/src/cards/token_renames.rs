@@ -353,6 +353,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Condition::SacrificedThisTurnAtLeast", None),
     (Variant, "Condition::SourceCountersAtLeast", None),
     (Structure, "/Condition::SourceCountersAtLeast", None),
+    (Variant, "Condition::TargetDealtDamageThisTurn", None),
     (Variant, "LayerCount::CardsInHand", None),
     (Variant, "LayerCount::ChosenPlayerControls", None),
     (Structure, "/LayerCount::ChosenPlayerControls", None),
@@ -818,8 +819,22 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Text, "Forest Tentacle", Some("Forest Tentacle Token")),
     (Text, "Human Soldier", Some("Human Soldier Token")),
     (Text, "Phyrexian Goblin", Some("Phyrexian Goblin Token")),
-    // "Enters tapped" statics are one `EntersTapped { under, predicate }`;
-    // an opponent's entry reads `EntersUnder::Opponent`.
+    // "Enters tapped" for permanents other than the source is a replacement
+    // effect over an `EntryScope` (`ReplacementEffect::EntersTapped { on }`),
+    // not a static ability; graveyard replacements over cards (or cards and
+    // tokens when `include_tokens` is set) are one
+    // `GraveyardMover::Matching { whose, predicate, include_tokens }`.
+    (Variant, "StaticAbility::EntersTapped", None),
+    (Structure, "/StaticAbility::EntersTapped", None),
+    (Variant, "EntersUnder::AnyPlayer", None),
+    (Variant, "EntersUnder::Opponent", None),
+    (
+        Variant,
+        "EntersUnder::EnchantedPlayer",
+        Some("EntryScope::EnchantedPlayer"),
+    ),
+    (Variant, "GraveyardMover::OwnedBy", None),
+    (Structure, "/GraveyardMover::OwnedBy", None),
     (Variant, "StaticAbility::OpponentsEnterTapped", None),
     (Structure, "/StaticAbility::OpponentsEnterTapped", None),
     // Play permissions describe scope, limits and terms independently.
@@ -1471,6 +1486,13 @@ mod tests {
     }
 
     #[test]
+    fn target_damage_condition_retires_without_reassigning_its_checkpoint_row() {
+        let old = "Condition::TargetDealtDamageThisTurn";
+        assert!(!PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(old))));
+        assert!(token_renames().any(|entry| entry == (Variant, old, None)));
+    }
+
+    #[test]
     fn retired_object_clause_tokens_keep_their_checkpoint_dispositions() {
         for (kind, old, successor) in [
             (Variant, "Scope::Permanents", None),
@@ -1501,6 +1523,48 @@ mod tests {
             assert!(
                 token_renames().any(|entry| entry == (kind, old, successor)),
                 "{old}"
+            );
+        }
+    }
+
+    #[test]
+    fn retired_entry_and_graveyard_tokens_keep_their_checkpoint_dispositions() {
+        for old in [
+            (Variant, "StaticAbility::EntersTapped"),
+            (Structure, "/StaticAbility::EntersTapped"),
+            (Variant, "EntersUnder::AnyPlayer"),
+            (Variant, "EntersUnder::Opponent"),
+            (Variant, "GraveyardMover::OwnedBy"),
+            (Structure, "/GraveyardMover::OwnedBy"),
+        ] {
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(old.0 as u16, name_value(old.1))),
+                "{}",
+                old.1
+            );
+            assert!(
+                token_renames().any(|entry| entry == (old.0, old.1, None)),
+                "{}",
+                old.1
+            );
+        }
+        assert!(token_renames().any(|entry| {
+            entry
+                == (
+                    Variant,
+                    "EntersUnder::EnchantedPlayer",
+                    Some("EntryScope::EnchantedPlayer"),
+                )
+        }));
+        for live in [
+            (Structure, "/ReplacementEffect::EntersTapped"),
+            (Structure, "/EntryScope::EnchantedPlayer"),
+            (Field, "include_tokens"),
+        ] {
+            assert!(
+                PROGRAM_VOCABULARY.contains(&(live.0 as u16, name_value(live.1))),
+                "{}",
+                live.1
             );
         }
     }

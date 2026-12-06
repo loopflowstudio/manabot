@@ -162,7 +162,6 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CombatRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
-        | StaticAbility::EntersTapped { .. }
         | StaticAbility::EntersUntapped { .. }
         | StaticAbility::KeepMarkedDamage
         | StaticAbility::SetsLandType(_)
@@ -257,7 +256,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         ReplacementEffect::DrawInstead { .. } => FunctionZones::Default,
         ReplacementEffect::EntersPrepared
         | ReplacementEffect::AsEntersChoose { .. }
-        | ReplacementEffect::EntersTapped
+        | ReplacementEffect::EntersTapped {
+            on: EntryScope::This,
+        }
         | ReplacementEffect::EntersUntapped
         | ReplacementEffect::EntersTappedUnless(_)
         | ReplacementEffect::EntersWithCounters {
@@ -270,12 +271,14 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         } => FunctionZones::EnteringBattlefield,
         ReplacementEffect::ExileIfWouldDie { .. }
         | ReplacementEffect::GraveyardInstead {
-            what:
-                GraveyardMover::ThisPermanent | GraveyardMover::Matching(_) | GraveyardMover::OwnedBy(_),
+            what: GraveyardMover::ThisPermanent | GraveyardMover::Matching { .. },
             ..
         }
+        | ReplacementEffect::EntersTapped {
+            on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
+        }
         | ReplacementEffect::EntersWithCounters {
-            on: EntryScope::Matching { .. },
+            on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
             ..
         }
         | ReplacementEffect::EntersAsCopy {

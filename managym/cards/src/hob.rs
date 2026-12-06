@@ -5949,7 +5949,7 @@ fn hob_tapped_dual(
         printed: PrintedCharacteristics {
             name: name.into(),
             types: CardTypes::new([CardType::Land]),
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
                     costs: vec![PaymentCost::source(How::Tapped)],

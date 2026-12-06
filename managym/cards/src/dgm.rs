@@ -25,7 +25,7 @@ fn mazes_end() -> CardDefinition {
         printed: PrintedCharacteristics {
             name: "Maze's End".into(),
             types: CardTypes::new([CardType::Land]),
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
                     costs: vec![PaymentCost::source(How::Tapped)],

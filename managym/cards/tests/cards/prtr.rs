@@ -214,3 +214,65 @@ fn militant_replacement_stops_when_it_leaves() {
     assert_eq!(zone_of(&s, second), Some(ZoneType::Graveyard));
     s.assert_life(1, 14);
 }
+
+/// CR 700.4 / Oracle text: a cards-only graveyard mover ("card", not "card or
+/// token") never redirects tokens, so a creature token still hits the
+/// graveyard and triggers "dies" abilities under Dryad Militant and under a
+/// cards-only creature graveyard mover (which still exiles a creature card).
+#[test]
+fn creature_token_dies_under_dryad_militant_and_cards_only_graveyard_movers() {
+    use crate::support::game::inject_ability;
+    use managym::state::{
+        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        card::{GraveyardMover, Redirect, ReplacementEffect},
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&["Dryad Militant", "Gray Ogre", "Lightning Bolt"]);
+    let militant = s.force_permanent_on_battlefield(0, "Dryad Militant");
+    let watcher = card_of(&s, militant);
+    inject_ability(
+        &mut s,
+        watcher,
+        Ability::Triggered {
+            condition: TriggerCondition::dies(TriggerSubject::another(CardPredicate::creature())),
+            intervening_if: None,
+            program: vec![Effect::gain_life(1)].into(),
+        },
+    );
+
+    let token = s
+        .game_mut()
+        .create_token("token.saproling", PlayerId(0))
+        .unwrap();
+    let bolt_token = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(token)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt_token), Some(ZoneType::Exile));
+    s.assert_life(0, 21);
+
+    // Replace with a cards-only creature mover (Leyline-of-the-Void-style):
+    // a creature card is exiled (no dies trigger), while a creature token
+    // still dies and triggers dies.
+    s.game_mut().state[watcher].replacement_effects = vec![ReplacementEffect::GraveyardInstead {
+        what: GraveyardMover::all_cards(CardPredicate::creature()),
+        to: Redirect::Exile,
+    }];
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    s.assert_life(0, 21);
+
+    let second_token = s
+        .game_mut()
+        .create_token("token.saproling", PlayerId(0))
+        .unwrap();
+    let bolt_second = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(second_token)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt_second), Some(ZoneType::Graveyard));
+    s.assert_life(0, 22);
+}
