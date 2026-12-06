@@ -1,12 +1,12 @@
 {
   "stage": "equal-time",
   "runs": {
-    "scene-w160l8-p2": "tla_scene_allocation/scene-w160l8-p2-critic-fix@40902",
-    "scene-w160l8-p6": "tla_scene_allocation/scene-w160l8-p6-critic-fix@40902",
-    "scene-w160l12-p4": "tla_scene_allocation/scene-w160l12-p4-critic-fix@40902",
-    "scene-w256l8-p4": "tla_scene_allocation/scene-w256l8-p4-critic-fix@40902",
-    "scene-w384l8-p2-m4": "tla_scene_allocation/scene-w384l8-p2-m4-critic-fix@40902",
-    "scene-w384l8-p6-m4": "tla_scene_allocation/scene-w384l8-p6-m4-critic-fix@40902",
-    "v11-w384l8-control": "tla_scene_allocation/v11-w384l8-control-critic-fix@40902"
+    "scene-w160l8-p2": "tla_scene_allocation/scene-w160l8-p2-u400@40902",
+    "scene-w160l8-p6": "tla_scene_allocation/scene-w160l8-p6-u400@40902",
+    "scene-w160l12-p4": "tla_scene_allocation/scene-w160l12-p4-u400@40902",
+    "scene-w256l8-p4": "tla_scene_allocation/scene-w256l8-p4-u400@40902",
+    "scene-w384l8-p2-m4": "tla_scene_allocation/scene-w384l8-p2-m4-u400@40902",
+    "scene-w384l8-p6-m4": "tla_scene_allocation/scene-w384l8-p6-m4-u400@40902",
+    "v11-w384l8-control": "tla_scene_allocation/v11-w384l8-control-u400@40902"
   }
 }

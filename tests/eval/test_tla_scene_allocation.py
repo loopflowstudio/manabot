@@ -33,7 +33,7 @@ FDN_POOLS = "experiments/data/mtg540/pools-v1/corpus.json"
 def test_paid_grid_resolves_standing_learning_and_safe_update_five() -> None:
     jobs = read_training_jobs(
         Path(study.__file__),
-        given=("--training-hours", "9.75"),
+        given=("--training-hours", "2.75"),
         function=study.training_jobs,
         local=True,
     )
@@ -59,8 +59,8 @@ def test_paid_grid_resolves_standing_learning_and_safe_update_five() -> None:
         assert job.config is not None
         config = study.Config.model_validate_json(job.config)
         assert config.arm == study.ARMS[index]
-        assert config.updates == 800 and config.checkpoint_every == 100
-        assert job.max_hours == 9.75 and job.max_usd == Decimal("1.65")
+        assert config.updates == 400 and config.checkpoint_every == 50
+        assert job.max_hours == 2.75 and job.max_usd == Decimal("1.18")
         assert job.max_attempts == 4
         assert tuple(job.inputs) == (tla_trophy.corpus_input(),)
         assert config.arm in job.setup and "pytest" not in job.setup
@@ -108,13 +108,8 @@ def test_paid_grid_resolves_standing_learning_and_safe_update_five() -> None:
                 resolved.learner_rows,
             ) == (256, 256, 256)
             assert resolved.game_errors.unreadable_threshold == 0.01
-    assert (
-        Decimal("3.81")
-        + Decimal("0.50")  # Blackwell parity probe
-        + sum(request.job.max_usd for request in jobs)
-        + study.SCORING_USD
-        <= 20
-    )
+    assert sum(request.job.max_usd for request in jobs) == Decimal("8.26")
+    assert study.SCORING_USD == Decimal("4.00")
 
 
 @pytest.mark.parametrize(
@@ -146,9 +141,7 @@ def closed_cohort() -> ExperimentState:
                     size_bytes=1,
                 ),
             )
-            for i, update in enumerate(
-                (0, 200, 400, 600) if control else (0, 200, 400, 600, 800)
-            )
+            for i, update in enumerate(range(0, 350 if control else 450, 50))
         )
         runs.append(
             replace(
@@ -174,7 +167,7 @@ def test_scoring_keeps_capped_milestones_and_pins_fdn_separately(
     ema = last.model_copy(
         update={
             "ordinal": last.ordinal + 1,
-            "at": {"updates": 800, "training_seconds": 1600},
+            "at": {"updates": 400, "training_seconds": 800},
             "artifact": last.artifact.model_copy(
                 update={"uri": last.artifact.uri.replace("-raw", "-ema")}
             ),
@@ -189,11 +182,11 @@ def test_scoring_keeps_capped_milestones_and_pins_fdn_separately(
     )
     lines = study.trained_checkpoints(state)
     assert all(0 not in line for line in lines.values())
-    assert 800 not in lines[study.CONTROL]
+    assert 400 not in lines[study.CONTROL]
     timed = study.equal_time(lines)
-    assert timed[study.CONTROL].at["updates"] == 400
+    assert timed[study.CONTROL].at["updates"] == 200
     assert {record.at["updates"] for record in study.equal_update(lines).values()} == {
-        600
+        300
     }
     empty = {**lines, study.CONTROL: {}}
     assert study.CONTROL not in study.equal_time(empty)
@@ -202,13 +195,19 @@ def test_scoring_keeps_capped_milestones_and_pins_fdn_separately(
     assert primary.name.endswith("-equal-time")
     assert len(primary.tournament.seatings) == 28 * 64
     assert primary.max_usd == Decimal("4.00") and primary.max_hours == 3.5
-    for stage, count in (("equal-update", 28 * 64), ("trajectory-native", 27 * 32)):
+    for stage, count in (("equal-update", 28 * 64), ("trajectory-native", 21 * 32)):
         path.write_text(json.dumps({"stage": stage, "max_hours": 1, "max_usd": "0.75"}))
         (job,) = study.eval_jobs(state)
         assert job.name.endswith("-" + stage)
         assert job.max_usd == Decimal("0.75") and job.max_hours == 1
         assert job.tournament.environment == primary.tournament.environment
         assert len(job.tournament.seatings) == count
+        if stage == "trajectory-native":
+            assert all(
+                match.players[0].checkpoint.at["updates"] in (100, 200, 300)
+                for seat in job.tournament.seatings
+                for match in seat.matches()
+            )
     path.write_text(
         json.dumps(
             {

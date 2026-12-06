@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from contextlib import nullcontext
 from dataclasses import replace
-from decimal import Decimal
+from decimal import ROUND_UP, Decimal
 from functools import cache
 from itertools import combinations
 import os
@@ -76,15 +76,19 @@ FDN_DEALS = tuple(
 )
 SCORING_SELECTION = Path(__file__).with_name("tla_scene_allocation_scoring.json")
 GAME_SECONDS = 300
-TRAINING_SLOT_USD = Decimal("1.65")
+SCREEN_UPDATES = 400
+CHECKPOINT_EVERY = 50
+TRAINING_HOURS = 3.0
+GROUP_USD_PER_HOUR = Decimal("2.75")
+STARTUP_HOURS = Decimal("0.25")  # RunPod startup allowance used in the quote.
 SCORING_USD = Decimal("4.00")
 
 
 class Config(tla_trophy.Config):
     arm: str
     device: Literal["cpu", "cuda"] = "cuda"
-    updates: int = Field(default=800, ge=1)
-    checkpoint_every: int = Field(default=100, ge=1)
+    updates: int = Field(default=SCREEN_UPDATES, ge=1)
+    checkpoint_every: int = Field(default=CHECKPOINT_EVERY, ge=1)
     workers: int = Field(default=1, ge=1)
     threads: int = Field(default=1, ge=1)
     combat_probe_every: int = Field(default=0, ge=0)
@@ -128,12 +132,14 @@ def train(config: Config) -> None:
 
 def training_jobs(
     revision: str = "HEAD",
-    training_hours: float = 10.0,
+    training_hours: float = TRAINING_HOURS,
     parity_probe: bool = False,
 ) -> list[TrainingJob[Config] | TrainingJob[ParityProbeConfig]]:
-    """Pass the lease-derived window from the preflight to quote and queue."""
-    if not 0 < training_hours <= 15:
-        raise ValueError("training-hours must be positive and at most 15")
+    """Quote and launch together so the attempt deadlines use grouped prices."""
+    if not 0 < training_hours <= TRAINING_HOURS:
+        raise ValueError(
+            f"training-hours must be positive and at most {TRAINING_HOURS:g}"
+        )
     setup = machine_setup(" --extra artifacts")
     if parity_probe:
         return [
@@ -152,6 +158,9 @@ def training_jobs(
                 max_attempts=1,
             )
         ]
+    slot_cap = (
+        GROUP_USD_PER_HOUR * (Decimal(str(training_hours)) + STARTUP_HOURS) / len(ARMS)
+    ).quantize(Decimal("0.01"), rounding=ROUND_UP)
     jobs: list[TrainingJob[Config] | TrainingJob[ParityProbeConfig]] = []
     for arm in ARMS:
         if (scene := SCENES.get(arm)) is not None:
@@ -164,7 +173,7 @@ def training_jobs(
         )
         jobs.append(
             TrainingJob(
-                name=f"{arm}-critic-fix",
+                name=f"{arm}-u400",
                 train=train,
                 config=config,
                 smoke=smoke,
@@ -179,7 +188,7 @@ def training_jobs(
                 ),
                 seeds=(SEED,),
                 max_hours=training_hours,
-                max_usd=TRAINING_SLOT_USD,
+                max_usd=slot_cap,
                 max_attempts=4,
             )
         )
@@ -208,7 +217,12 @@ def verify_cuda_parity(arm: str, *, device: Literal["cpu", "cuda"] = "cuda") -> 
     from manabot.scene.checkpoint import training_input
     from manabot.scene.rows import SceneSpace
     from manabot.training.learning import Precision
-    from manabot.training.scene_collection_check import assert_scene_parity
+    from manabot.training.scene_collection_check import (
+        PARITY_REGROUP,
+        assert_grouping_parity,
+        assert_scene_parity,
+        report_critic_roundoff,
+    )
     from manabot.verify.choice_inputs import encode
     from manabot.verify.text_observation import priority_root
 
@@ -247,7 +261,7 @@ def verify_cuda_parity(arm: str, *, device: Literal["cpu", "cuda"] = "cuda") -> 
                     precision,
                     atol,
                     Path(directory),
-                    regroup=(13, 3, 8, 1, 15),
+                    regroup=PARITY_REGROUP,
                 )
         else:
             model = tla_trophy.stabilized_w384l8()
@@ -278,30 +292,49 @@ def verify_cuda_parity(arm: str, *, device: Literal["cpu", "cuda"] = "cuda") -> 
                 ),
             )
             assert len(rows) == 2
+            rows = rows.select(np.tile([1, 0], 8))
             layout = InferenceLayout.fastest(device, model.attention_on, rows=256)
             session = CollectionSession(
                 device=device, seed=SEED, precision=precision, layout=layout
             )
             with session.scope(agent) as collection:
                 sampled = collection.sample(rows, Profiler())
-            prepared = on_device(agent.prepare_admitted(rows, layout=layout), device)
-            with torch.no_grad(), learner.forward_precision():
-                logits, values = agent.forward_distribution(prepared)
-            legal = prepared.legal
-            logs = policy_logs(logits.float(), legal, check_numerics=True)
-            np.testing.assert_allclose(
-                sampled.log_probabilities[legal.cpu()],
-                logs[legal].cpu(),
-                atol=atol,
-                rtol=0,
+            full = on_device(agent.prepare_admitted(rows, layout=layout), device)
+            subset = on_device(
+                agent.prepare_admitted(
+                    rows.select(np.asarray(PARITY_REGROUP)), layout=layout
+                ),
+                device,
             )
-            np.testing.assert_allclose(
-                sampled.values, values.float().flatten().cpu(), atol=atol, rtol=0
-            )
-            print(
-                f"{arm}: {device} {precision} collection and learner agree on {len(rows)} rows",
-                flush=True,
-            )
+            with learner.forward_precision():
+                logits, values = agent.forward_distribution(full)
+                subset_logits, subset_values = agent.forward_distribution(subset)
+            label = f"{arm} {device} {precision}"
+            if precision == "bf16":
+                report_critic_roundoff(
+                    agent.forward_distribution,
+                    full,
+                    subset,
+                    values,
+                    subset_values,
+                    label=label,
+                )
+            for prepared, outputs, regroup in (
+                (full, (logits, values), ()),
+                (subset, (subset_logits, subset_values), PARITY_REGROUP),
+            ):
+                group_logits, group_values = outputs
+                legal = prepared.legal
+                assert_grouping_parity(
+                    sampled,
+                    policy_logs(group_logits.float(), legal, check_numerics=True),
+                    group_values,
+                    legal,
+                    label=f"{label} {'regrouped' if regroup else 'full'}",
+                    atol=atol,
+                    precision=precision,
+                    regroup=regroup,
+                )
 
 
 @cache
@@ -555,11 +588,12 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         case "equal-update":
             seats = endpoint_seatings(stage, equal_update(lines), TLA_DEALS, native)
         case "trajectory-native":
+            shared = set.intersection(*(set(line) for line in lines.values()))
             seats = [
                 seat
                 for arm, line in lines.items()
-                for update in (200, 400, 600, 800)
-                if update in line
+                for update in range(100, SCREEN_UPDATES + 1, 100)
+                if update in shared
                 for seat in deal_seatings(
                     f"trajectory-{arm}-u{update}-vs-{NATIVE}",
                     checkpoint_player(line[update].ref),

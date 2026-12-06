@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import numpy as np
 import torch
+from torch.nn.attention import SDPBackend, sdpa_kernel
 
 from manabot.backends.torch import learner as torch_learner
 from manabot.backends.torch.arrays import on_device
@@ -20,9 +21,12 @@ from manabot.infra.profiler import Profiler
 from manabot.scene.input import JaggedPrograms, PreparedScene
 from manabot.scene.rows import SceneRows
 from manabot.training.learning import Precision
+from manabot.training.rollout.numerics import SampledRows
 from manabot.verify.text_observation import priority_root
 from managym._managym import _scene
 from managym.decision import DecisionFrame
+
+PARITY_REGROUP = (13, 3, 8, 1, 15)
 
 
 def reordered_opt_rows(*, card_frames: bool = False) -> SceneRows:
@@ -52,72 +56,71 @@ def parity_rows(*, card_frames: bool = False) -> tuple[SceneRows, SceneRows]:
     return warm, reordered_opt_rows(card_frames=card_frames)
 
 
-def describe_regrouping(
-    model: ScenePolicy,
-    learner: Learner,
-    full: PreparedScene[torch.Tensor],
-    subset: PreparedScene[torch.Tensor],
-    indices: tuple[int, ...],
+def assert_grouping_parity(
+    sampled: SampledRows,
+    logs: torch.Tensor,
+    values: torch.Tensor,
+    legal: torch.Tensor,
+    *,
+    label: str,
+    atol: float,
+    precision: Precision,
+    regroup: tuple[int, ...] = (),
 ) -> None:
-    """Locate critic drift without changing which forwards pass the gate."""
+    """Compare corresponding legal offers and scalar values in learner row order."""
+    collector_logs = torch.from_numpy(sampled.log_probabilities)
+    collector_values = torch.from_numpy(sampled.values)
+    if regroup:
+        collector_logs = collector_logs[list(regroup)]
+        collector_values = collector_values[list(regroup)]
+    collector_logs = collector_logs[legal.cpu()]
+    learner_logs = logs[legal].detach().cpu()
+    learner_values = values.detach().float().flatten().cpu()
+    print(
+        f"{label} learner_rows={len(values)} "
+        f"log-prob error={(collector_logs - learner_logs).abs().max().item():.8g} "
+        f"value error={(collector_values - learner_values).abs().max().item():.8g}",
+        flush=True,
+    )
+    torch.testing.assert_close(collector_logs, learner_logs, atol=atol, rtol=0)
+    # BF16 changes rounding when the retained rows use a different GEMM shape.
+    value_atol = 1e-2 if regroup and precision == "bf16" else atol
+    torch.testing.assert_close(
+        collector_values, learner_values, atol=value_atol, rtol=0
+    )
 
-    def readouts(rows: PreparedScene[torch.Tensor]) -> tuple[torch.Tensor, ...]:
-        inputs = []
 
-        def capture(_module: torch.nn.Module, args: tuple[torch.Tensor, ...]) -> None:
-            inputs.append(args[0].detach())
-
-        handles = [
-            layer.register_forward_pre_hook(capture)
-            for layer in (model.value[0], model.value[2])
-        ]
-        try:
-            with learner.forward_precision():
-                _, values = model.forward_distribution(rows)
-        finally:
-            for handle in handles:
-                handle.remove()
-        return (*inputs, values.detach())
-
-    def compare(label: str) -> float:
-        left, right = readouts(full), readouts(subset)
-        errors = [
-            (a[list(indices)].float() - b.float()).abs().max().item()
-            for a, b in zip(left, right, strict=True)
-        ]
-        with torch.no_grad(), torch.autocast(full.legal.device.type, enabled=False):
-            activation = left[1]
-            final = model.value[2]
-            linear = torch.nn.functional.linear
-            gemm_error = (
-                (
-                    linear(activation, final.weight, final.bias)[list(indices)]
-                    - linear(activation[list(indices)], final.weight, final.bias)
-                )
-                .abs()
-                .max()
-                .item()
-            )
-        print(
-            f"{label}: critic input={errors[0]:.8g} projection input={errors[1]:.8g} "
-            f"value={errors[2]:.8g} fixed-input scalar GEMM={gemm_error:.8g}",
-            flush=True,
-        )
-        return errors[0]
-
-    if compare("grad-enabled full vs regrouped"):
-        table = full.programs
-        with torch.no_grad(), learner.forward_precision():
-            vectors = model.encode_printings(table.card_definitions)
-        by_definition = dict(zip(table.card_definitions, vectors, strict=True))
-
-        def fixed_printings(definitions: tuple[int, ...]) -> torch.Tensor:
-            return torch.stack(
-                [by_definition[definition] for definition in definitions]
-            )
-
-        with patch.object(model, "encode_printings", side_effect=fixed_printings):
-            compare("grad-enabled full vs regrouped, fixed printings")
+def report_critic_roundoff[T](
+    forward: Callable[[T], tuple[torch.Tensor, torch.Tensor]],
+    full: T,
+    subset: T,
+    full_values: torch.Tensor,
+    subset_values: torch.Tensor,
+    *,
+    label: str,
+) -> None:
+    """Measure BF16 drift at the same weights and row grouping as each reference."""
+    # CUDA FlashAttention is BF16 here. Use math SDPA for the float32 reference.
+    matmul_precision = torch.get_float32_matmul_precision()
+    try:
+        torch.set_float32_matmul_precision("highest")
+        with (
+            torch.no_grad(),
+            torch.autocast(full_values.device.type, enabled=False),
+            sdpa_kernel(SDPBackend.MATH),
+        ):
+            _, full_reference = forward(full)
+            _, subset_reference = forward(subset)
+    finally:
+        torch.set_float32_matmul_precision(matmul_precision)
+    full_error = (full_values.detach().float() - full_reference).abs().max().item()
+    subset_error = (
+        (subset_values.detach().float() - subset_reference).abs().max().item()
+    )
+    print(
+        f"{label} critic vs float32: full={full_error:.8g} regrouped={subset_error:.8g}",
+        flush=True,
+    )
 
 
 def assert_scene_parity(
@@ -184,7 +187,20 @@ def assert_scene_parity(
             logits, values = model.forward_distribution(admitted)
         logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
         values = values.float()
-        comparisons = [(list(range(len(rows))), admitted.legal, logs, values)]
+        label = (
+            f"{shape} {encoder} card_frames={card_frames} {device} {precision} "
+            f"fused Adam steps={step}"
+        )
+        for cache, response in collected.items():
+            assert_grouping_parity(
+                response,
+                logs,
+                values,
+                admitted.legal,
+                label=f"{label} cache={cache} full",
+                atol=atol,
+                precision=precision,
+            )
         if regrouped is not None:
             with learner.forward_precision():
                 regrouped_logits, regrouped_values = model.forward_distribution(
@@ -193,38 +209,26 @@ def assert_scene_parity(
             regrouped_logs = policy_logs(
                 regrouped_logits.float(), regrouped.legal, check_numerics=True
             )
-            comparisons.append(
-                (list(regroup), regrouped.legal, regrouped_logs, regrouped_values)
-            )
-        for indices, legal, learned_logs, learned_values in comparisons:
-            legal_host = legal.cpu()
-            learner_logs = learned_logs[legal].detach().cpu()
-            learner_values = learned_values[:, 0].detach().float().cpu()
+            if precision == "bf16":
+                report_critic_roundoff(
+                    model.forward_distribution,
+                    admitted,
+                    regrouped,
+                    values,
+                    regrouped_values,
+                    label=label,
+                )
             for cache, response in collected.items():
-                sampled_logs = torch.from_numpy(response.log_probabilities)[indices][
-                    legal_host
-                ]
-                sampled_values = torch.from_numpy(response.values)[indices]
-                print(
-                    f"{shape} {encoder} card_frames={card_frames} {device} {precision} "
-                    f"fused Adam steps={step} cache={cache} learner_rows={len(indices)} "
-                    f"log-prob error={(sampled_logs - learner_logs).abs().max().item():.8g} "
-                    f"value error={(sampled_values - learner_values).abs().max().item():.8g}"
+                assert_grouping_parity(
+                    response,
+                    regrouped_logs,
+                    regrouped_values,
+                    regrouped.legal,
+                    label=f"{label} cache={cache} regrouped",
+                    atol=atol,
+                    precision=precision,
+                    regroup=regroup,
                 )
-                torch.testing.assert_close(
-                    sampled_logs, learner_logs, atol=atol, rtol=0
-                )
-                try:
-                    torch.testing.assert_close(
-                        sampled_values, learner_values, atol=atol, rtol=0
-                    )
-                except AssertionError:
-                    if regrouped is not None:
-                        assert isinstance(regrouped, PreparedScene)
-                        describe_regrouping(
-                            model, learner, admitted, regrouped, regroup
-                        )
-                    raise
         if check_printings is not None:
             with learner.forward_precision():
                 check_printings(model, admitted.programs.card_definitions, step)

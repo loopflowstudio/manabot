@@ -28,12 +28,14 @@ allocations.
 | `v11-w384l8-control` | 384 | 6 | 8 | — | 1,536 |
 
 All arms use the standing LARGE learning schedule (4,000 updates, 10,000
-reference steps), 256 rollout streams, and raw checkpoints every 100 updates
-through u800. The original submission capped training at USD 2.28 per arm.
-The replacement caps training at USD 1.65 per arm (USD 11.55 total) across up
-to four attempts. Set the training window from the quote for one shared
-Blackwell host, including startup and leaving at least USD 4 for scoring.
-Record actual placement and co-tenancy before comparing timings.
+reference steps) and 256 rollout streams. The candidate u400 cohort saves a
+raw policy every 50 updates. Its three-hour job window and USD 1.28 per-arm
+cap require all seven slots to launch as a group on one shared Blackwell.
+The total training cap is USD 8.96 across all attempts. It fits under the USD
+20 study cap with USD 4 held for scoring only if prior committed spend is at
+most USD 7.04. Check actual attempt deadlines after admission, and placement
+and co-tenancy before comparing timings. The earlier u800 cohorts saved
+every 100 updates. Their original caps are recorded with their launches below.
 
 The primary screen uses the latest trained checkpoint at or below the
 shortest available active training time. It pairs every arm against native-v4,
@@ -43,14 +45,14 @@ the selected roster. By default all seven arms must supply trained checkpoints.
 Use the `runs` map in the scoring selection to pin exact Etude run addresses
 when retrying an arm or deliberately scoring fewer arms. Partial tournaments
 are labeled `partial` and tag the omitted arms without changing shared match
-keys. A 32-deal trajectory against native-v4 covers u200, u400, u600 and u800
-where available. FDN transfer uses the TLA equal-time checkpoints for two or
-three Scene finalists and v11 on 64 frozen FDN deals. After the primary
-readout, keep the same roster and pin every roster member's checkpoint hash,
-the Scene finalists, and the selection rationale. Etude
-0.5.3 reserves the sum of compatible evaluation jobs, so declare one stage
-per quote. `tla_scene_allocation_scoring.json` pins the seven replacement run
-addresses, leaving the original learners out of every stage. Change `stage`
+keys. A 32-deal trajectory against native-v4 covers u100, u200, u300 and u400
+where all selected arms delivered the milestone. FDN transfer uses the TLA
+equal-time checkpoints for two or three Scene finalists and v11 on 64 frozen
+FDN deals. After the primary readout, keep the same roster and pin every
+roster member's checkpoint hash, the Scene finalists, and the selection
+rationale. Etude 0.5.3 reserves the sum of compatible evaluation jobs, so declare one stage
+per quote. `tla_scene_allocation_scoring.json` pins the seven u400 run
+addresses, leaving the earlier learners out of every stage. Change `stage`
 to `equal-update`, `trajectory-native` or `fdn-top`, retaining `runs`. For FDN,
 add `finalists`, `checkpoints` and `rationale`. Use `max_hours` and `max_usd`
 when a later-stage quote needs different limits. Stage changes leave the TLA
@@ -310,3 +312,32 @@ unavailable without a trained milestone for w384l8-p2-m4. Let the six
 passing learners keep whatever trained milestones they deliver. Do not
 substitute the older cohort or present this batch as a complete allocation
 comparison. No TLA or FDN scoring has run.
+
+### Candidate u400 cohort
+
+The 06:57 UTC deadline was for individual attempts, not the cohort. At the
+first post-deadline read, all six passing jobs remained active, having reported
+u52, u47, u44, u43, u21 and u54 in arm order with w384l8-p2-m4 omitted. The
+w384l8-p6-m4 and v11 jobs had entered attempt two. The v11 worker log showed
+a new 07:25:39 UTC deadline. R2 showed only u0 raw policies for the seven
+replacement addresses. The old Colab v11 u100 was still present and belongs
+to a different source. Etude reported about USD 13.95 committed, not a final
+bill, and the existing Blackwell had not been deleted.
+At 07:00 UTC all six passing jobs were on attempt two and R2 still had no
+positive raw milestone for this cohort.
+
+The candidate gate retains `2e-3` for CUDA BF16 log-probabilities and
+same-grouping critic agreement. Only the regrouped BF16 critic has a `1e-2`
+bound. The gate logs both groupings against float32 at the same weights and
+uses the same rule for v11. The CPU float32 limit is unchanged. This bound
+rejects swapped critic rows in the local test. No paid Blackwell job has used
+the new bound.
+
+The new declaration uses `launch` for a single seven-arm group. Its slot
+caps include 15 minutes of startup at a USD 2.75/hour planning rate, so a
+shorter `--training-hours` also lowers the reservation. The u400 target does
+not guarantee that every arm gets there. A three-hour
+`launch --quote` returned `job dollars do not cover the hours` while the
+old cohort was active. No new jobs were submitted. Read the final milestones
+and settled bill before re-quoting against the USD 20 ceiling and USD 4
+scoring reserve. A paid launch also needs approval of the new critic bound.

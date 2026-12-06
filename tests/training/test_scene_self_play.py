@@ -51,7 +51,14 @@ from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
 from manabot.training.rollout.collection import close_collector, collect, open_collector
-from manabot.training.scene_collection_check import assert_scene_parity, parity_rows
+from manabot.training.rollout.numerics import SampledRows
+from manabot.training.scene_collection_check import (
+    PARITY_REGROUP,
+    assert_grouping_parity,
+    assert_scene_parity,
+    parity_rows,
+    report_critic_roundoff,
+)
 from manabot.training.state import game_errors, training_setup
 from manabot.training.state.game_errors import (
     GameAttempt,
@@ -265,7 +272,7 @@ def test_blackwell_scene_study_parity(
             "bf16",
             2e-3,
             tmp_path,
-            regroup=(13, 3, 8, 1, 15),
+            regroup=PARITY_REGROUP,
             check_printings=check_printing_gradients,
         )
 
@@ -332,8 +339,69 @@ def test_scene_allocation_collection_and_learner_agree(
             "float32",
             1e-6,
             tmp_path,
-            regroup=(13, 3, 8, 1, 15),
+            regroup=PARITY_REGROUP,
         )
+
+
+def test_bf16_regrouping_only_relaxes_critic_roundoff() -> None:
+    legal = torch.ones((2, 1), dtype=torch.bool)
+    logs = torch.zeros((2, 1))
+    values = torch.tensor([[0.10], [0.16]])
+    sampled = SampledRows(
+        np.zeros(2, dtype=np.int64),
+        np.zeros(2, dtype=np.float32),
+        values.flatten().numpy(),
+        logs.numpy(),
+        None,
+        None,
+    )
+    regroup = (1, 0)
+    regrouped = values.flip(0)
+
+    def check(logs: torch.Tensor, values: torch.Tensor, order: tuple[int, ...]) -> None:
+        assert_grouping_parity(
+            sampled,
+            logs,
+            values,
+            legal,
+            label="fixture",
+            atol=2e-3,
+            precision="bf16",
+            regroup=order,
+        )
+
+    check(logs, regrouped + 4e-3, regroup)
+    with pytest.raises(AssertionError):
+        check(logs, values + 4e-3, ())  # Same grouping stays strict.
+    with pytest.raises(AssertionError):
+        check(logs + 4e-3, regrouped, regroup)  # Regrouped legal logs stay strict.
+    with pytest.raises(AssertionError):
+        check(logs, values, regroup)  # Swapped critic rows must still fail.
+
+
+def test_critic_roundoff_logs_float32_distances_on_real_scene_rows(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with TorchBackend().runtime.scoped(1, "float32", "cpu"), torch.no_grad():
+        torch.manual_seed(609)
+        model = create_scene_policy(SceneSpace(), SceneConfig(64, 4, 2)).train()
+        _, rows = parity_rows()
+        full = on_device(model.prepare_admitted(rows), "cpu")
+        subset = on_device(
+            model.prepare_admitted(rows.select(np.asarray(PARITY_REGROUP))), "cpu"
+        )
+        with torch.autocast("cpu", dtype=torch.bfloat16):
+            _, full_values = model.forward_distribution(full)
+            _, subset_values = model.forward_distribution(subset)
+            report_critic_roundoff(
+                model.forward_distribution,
+                full,
+                subset,
+                full_values,
+                subset_values,
+                label="fixture",
+            )
+    assert "fixture critic vs float32: full=" in capsys.readouterr().out
 
 
 def check_printing_gradients(
