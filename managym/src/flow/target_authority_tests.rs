@@ -1416,7 +1416,7 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
         .statics
         .push(StaticAbility::TriggersAdditionalTime(
             crate::state::card::AdditionalTriggers::of(
-                crate::state::card::StaticScope::YouControl(CardPredicate {
+                crate::state::card::StaticScope::you_control(CardPredicate {
                     card_type: Some(CardType::Land),
                     ..Default::default()
                 }),
@@ -1465,7 +1465,7 @@ fn other_you_control_doubles_another_permanents_trigger_not_its_own() {
     game.state[grantor]
         .statics
         .push(StaticAbility::TriggersAdditionalTime(
-            crate::state::card::AdditionalTriggers::of(StaticScope::OtherYouControl(
+            crate::state::card::AdditionalTriggers::of(StaticScope::other_you_control(
                 CardPredicate::default(),
             )),
         ));

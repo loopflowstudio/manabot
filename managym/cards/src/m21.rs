@@ -304,7 +304,7 @@ fn garruks_uprising() -> CardDefinition {
                 Ability::when_enters(TriggerSubject::you_control(powerful), vec![draw]),
             ],
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::YouControl(CardPredicate::creature()),
+                scope: StaticScope::you_control(CardPredicate::creature()),
                 condition: None,
                 keywords: Keywords::of(&[Keyword::Trample]),
             })],

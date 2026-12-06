@@ -231,7 +231,7 @@ fn beorn_the_fierce() -> CardDefinition {
             toughness: Some(6),
             keywords: Keywords::of(&[Keyword::Trample]),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::OtherYouControl(CardPredicate::subtype("Bear")),
+                scope: StaticScope::other_you_control(CardPredicate::subtype("Bear")),
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
@@ -1020,7 +1020,7 @@ fn the_arkenstone() -> CardDefinition {
             supertypes: vec!["Legendary".into()],
             text_box: front_text.into(),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::YouControl(CardPredicate::creature()),
+                scope: StaticScope::you_control(CardPredicate::creature()),
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
@@ -1174,7 +1174,7 @@ fn thranduil_sindarin_liege() -> CardDefinition {
             toughness: Some(3),
             text_box: text.into(),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::OtherYouControl(CardPredicate::subtype("Elf")),
+                scope: StaticScope::other_you_control(CardPredicate::subtype("Elf")),
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
@@ -4368,7 +4368,7 @@ fn bards_company() -> CardDefinition {
                     1,
                 )),
                 StaticAbility::continuous(
-                    StaticScope::OtherYouControl(CardPredicate::creature()),
+                    StaticScope::other_you_control(CardPredicate::creature()),
                     None,
                     vec![Modification::pump(1, 1)],
                 ),
@@ -4863,7 +4863,7 @@ fn fili_the_pathfinder() -> CardDefinition {
         PrintedCharacteristics {
             text_box: text_box.into(),
             statics: vec![with_enduring_story(
-                StaticScope::YouControl(CardPredicate::creature()),
+                StaticScope::you_control(CardPredicate::creature()),
                 vec![Modification::pump(1, 1)],
             )],
             abilities: vec![Ability::when_enters(
@@ -4891,7 +4891,7 @@ fn thorin_oakenshield() -> CardDefinition {
             text_box: text_box.into(),
             keywords: Keywords::of(&[Keyword::Trample]),
             statics: vec![with_enduring_story(
-                StaticScope::YouControl(CardPredicate {
+                StaticScope::you_control(CardPredicate {
                     card_types_any: vec![CardType::Artifact, CardType::Creature],
                     ..Default::default()
                 }),
@@ -5117,7 +5117,7 @@ fn bifur_melodic_rider() -> CardDefinition {
                 .into(),
             }],
             statics: vec![StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
-                scope: StaticScope::YouControl(dwarf()),
+                scope: StaticScope::you_control(dwarf()),
                 condition: Some(Condition::HasEnduringStory),
             })],
             ..Default::default()
@@ -6098,7 +6098,7 @@ fn an_unexpected_party() -> CardDefinition {
                 look_at_opponent_hand: false,
             }],
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(
+                StaticScope::you_control(
                     CardPredicate::creature().with_source(SourceRelation::ChosenSubtype),
                 ),
                 None,
@@ -6368,7 +6368,7 @@ fn great_ugly_looking_goblin() -> CardDefinition {
         (4, 4),
         PrintedCharacteristics {
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::YouControl(CardPredicate {
+                scope: StaticScope::you_control(CardPredicate {
                     with_counter: Some(CounterKind::PlusOnePlusOne),
                     ..CardPredicate::creature()
                 }),

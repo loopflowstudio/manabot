@@ -270,11 +270,11 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             ..
         }
         | ReplacementEffect::EntersWithCounters {
-            on: EntryScope::OtherYouControl(_),
+            on: EntryScope::Matching { .. },
             ..
         }
         | ReplacementEffect::EntersAsCopy {
-            on: EntryCopyScope::OtherYouControl(_),
+            on: EntryCopyScope::Matching { .. },
             ..
         }
         | ReplacementEffect::ModifyLifeGain { .. }
@@ -587,7 +587,7 @@ mod tests {
         block_life_gain: bool,
     ) {
         let mut statics = vec![StaticAbility::continuous(
-            StaticScope::YouControl(CardPredicate::creature()),
+            StaticScope::you_control(CardPredicate::creature()),
             None,
             vec![Modification::ModifyPt {
                 power: EffectValue::Fixed(pt_bonus),

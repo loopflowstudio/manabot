@@ -314,7 +314,7 @@ fn dwynen_gilt_leaf_daen() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Reach]),
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate {
+                StaticScope::other_you_control(CardPredicate {
                     card_type: Some(CardType::Creature),
                     ..elf.clone()
                 }),

@@ -2434,7 +2434,7 @@ fn power_batch_grantors_with_one_timestamp_have_separate_turn_limits() {
         grantors,
         Modification::GrantStatic(Box::new(StaticAbility::TriggeredGrant(
             StaticTriggeredGrant {
-                scope: StaticScope::YouControl(CardPredicate::subtype("Ally")),
+                scope: StaticScope::you_control(CardPredicate::subtype("Ally")),
                 ability: Box::new(ability),
             },
         ))),

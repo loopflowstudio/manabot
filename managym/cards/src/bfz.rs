@@ -176,7 +176,7 @@ fn void_winnower() -> CardDefinition {
                     spells: even.clone(),
                 },
                 StaticAbility::Restriction(StaticRestriction {
-                    scope: StaticScope::OpponentsControl(CardPredicate {
+                    scope: StaticScope::opponents_control(CardPredicate {
                         card_type: Some(CardType::Creature),
                         ..even
                     }),

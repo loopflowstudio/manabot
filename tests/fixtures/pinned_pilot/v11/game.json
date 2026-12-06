@@ -791,6 +791,6 @@
     "seed": 353,
     "winner": 1
   },
-  "reason": "The announced creature spell occupies a stack row during mana payment (CR 601.2a).",
-  "revision": "98a656dae8a17875c4fe9b323cd0908ec802be56"
+  "reason": "MTG-722 expresses StaticScope, EntryScope, EntryCopyScope and SpendPredicate with CardPredicate and Whose.",
+  "revision": "6b1896e417b372bdf888b6c1af96ccb1dab807e2"
 }

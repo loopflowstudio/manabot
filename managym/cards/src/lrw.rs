@@ -28,7 +28,7 @@ fn imperious_perfect() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate::subtype("Elf")),
+                StaticScope::other_you_control(CardPredicate::subtype("Elf")),
                 None,
                 vec![Modification::pump(1, 1)],
             )],

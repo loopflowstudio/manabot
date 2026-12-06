@@ -86,7 +86,7 @@ fn regal_caracal() -> CardDefinition {
             power: Some(3),
             toughness: Some(3),
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate::subtype("Cat")),
+                StaticScope::other_you_control(CardPredicate::subtype("Cat")),
                 None,
                 vec![
                     Modification::pump(1, 1),

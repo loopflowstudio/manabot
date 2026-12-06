@@ -655,7 +655,7 @@ fn avabruck_caretaker() -> CardDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Hexproof]),
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::OtherYouControl(CardPredicate::permanent()),
+                scope: StaticScope::other_you_control(CardPredicate::permanent()),
                 condition: None,
                 keywords: Keywords::of(&[Keyword::Hexproof]),
             })],
@@ -696,7 +696,7 @@ fn child_of_the_pack() -> CardDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Trample]),
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate::creature()),
+                StaticScope::other_you_control(CardPredicate::creature()),
                 None,
                 vec![Modification::pump(1, 0)],
             )],
@@ -1774,7 +1774,7 @@ fn ulvenwald_oddity() -> CardDefinition {
         back_face: Some(Box::new(PrintedCharacteristics {
             keywords: trample_haste,
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate::creature()),
+                StaticScope::other_you_control(CardPredicate::creature()),
                 None,
                 vec![
                     Modification::pump(1, 1),
@@ -2365,7 +2365,7 @@ fn geralf_visionary_stitcher() -> CardDefinition {
         printed: PrintedCharacteristics {
             supertypes: vec!["Legendary".into()],
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::YouControl(CardPredicate::subtype("Zombie")),
+                scope: StaticScope::you_control(CardPredicate::subtype("Zombie")),
                 condition: None,
                 keywords: Keywords::of(&[Keyword::Flying]),
             })],
@@ -3125,7 +3125,7 @@ fn edgar_charmed_groom() -> CardDefinition {
             power: Some(4),
             toughness: Some(4),
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(vampire()),
+                StaticScope::other_you_control(vampire()),
                 None,
                 vec![Modification::pump(1, 1)],
             )],
@@ -4566,7 +4566,7 @@ fn sigardas_summons() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{4}{W}{W}")),
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::YouControl(creature_with_plus_one_counter()),
+                scope: StaticScope::you_control(creature_with_plus_one_counter()),
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![
@@ -5045,7 +5045,7 @@ fn dormant_grove() -> CardDefinition {
         back_face: Some(Box::new(PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Vigilance]),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::OtherYouControl(CardPredicate::creature()),
+                scope: StaticScope::other_you_control(CardPredicate::creature()),
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::AddKeywords(Keywords::of(&[
@@ -6216,7 +6216,7 @@ fn hallowed_haunting() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{W}{W}")),
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::YouControl(CardPredicate::creature()),
+                scope: StaticScope::you_control(CardPredicate::creature()),
                 condition: Some(you_control_at_least(7, enchantment())),
                 keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
             })],
@@ -7720,7 +7720,7 @@ fn toxrill_the_corrosive() -> CardDefinition {
                 },
             ],
             statics: vec![StaticAbility::continuous(
-                StaticScope::OpponentsControl(CardPredicate::creature()),
+                StaticScope::opponents_control(CardPredicate::creature()),
                 None,
                 vec![Modification::ModifyPt {
                     power: shrink(),
@@ -8253,7 +8253,7 @@ fn wedding_announcement() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             color_override: Some(Colors::from_iter([Color::White])),
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate::creature()),
+                StaticScope::you_control(CardPredicate::creature()),
                 None,
                 vec![Modification::pump(1, 1)],
             )],
@@ -8729,7 +8729,7 @@ fn ancient_lumberknot() -> CardDefinition {
         "22264087-bac4-4746-b6ce-0d44cce163e6",
         PrintedCharacteristics {
             statics: vec![StaticAbility::CombatRule {
-                scope: StaticScope::YouControl(CardPredicate::creature()),
+                scope: StaticScope::you_control(CardPredicate::creature()),
                 rule: CombatRule::AssignDamageWithToughnessWhenGreater,
                 condition: None,
             }],

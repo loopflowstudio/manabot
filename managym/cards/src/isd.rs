@@ -47,9 +47,9 @@ fn essence_of_the_wild() -> CardDefinition {
             power: Some(6),
             toughness: Some(6),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                on: managym_state::card::EntryCopyScope::OtherYouControl(Box::new(
+                on: managym_state::card::EntryCopyScope::other_you_control(
                     CardPredicate::creature(),
-                )),
+                ),
                 exceptions: vec![],
                 additional_counters: None,
             }],
@@ -337,7 +337,7 @@ fn heartless_summoning() -> CardDefinition {
             statics: vec![
                 CostModification::reduce(CostSubject::spells(CardPredicate::creature()), 2).into(),
                 StaticAbility::continuous(
-                    StaticScope::YouControl(CardPredicate::creature()),
+                    StaticScope::you_control(CardPredicate::creature()),
                     None,
                     vec![Modification::pump(-1, -1)],
                 ),
@@ -441,7 +441,7 @@ fn instigator_gang() -> CardDefinition {
     let [(front_upkeep, front_text), (back_upkeep, back_text)] = werewolf_upkeeps();
     let boost_attackers = |power| {
         StaticAbility::continuous(
-            StaticScope::YouControl(CardPredicate {
+            StaticScope::you_control(CardPredicate {
                 attacking: true,
                 ..CardPredicate::creature()
             }),

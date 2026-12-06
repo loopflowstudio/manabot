@@ -2030,6 +2030,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
 fn purpose_projected_groups_collapse_identically_usable_restrictions_and_preserve_riders() {
     use crate::state::card::CardType;
     use crate::state::mana::{ManaClass, ManaExpiry, SpendPredicate};
+    use crate::state::predicate::CardPredicate;
     use std::collections::BTreeSet;
 
     const TYPES: [&str; 16] = [
@@ -2037,9 +2038,13 @@ fn purpose_projected_groups_collapse_identically_usable_restrictions_and_preserv
         "Spirit", "Zombie", "Beast", "Bird", "Warrior", "Knight",
     ];
     let courtyard = |index: usize, subtype: &str| -> ManaSource {
+        let creature = CardPredicate {
+            card_type: Some(CardType::Creature),
+            ..CardPredicate::subtype(subtype)
+        };
         let restriction = ManaRestriction::only_predicates(BTreeSet::from([
-            SpendPredicate::CastCreatureSubtype(subtype.into()),
-            SpendPredicate::ActivateCreatureSubtype(subtype.into()),
+            SpendPredicate::Spell(creature.clone()),
+            SpendPredicate::activated(creature),
         ]));
         let outputs = crate::state::mana::Color::COLORS
             .into_iter()

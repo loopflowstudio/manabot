@@ -131,7 +131,7 @@ fn beastmaster_ascension() -> CardDefinition {
                 .into(),
             }],
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate::creature()),
+                StaticScope::you_control(CardPredicate::creature()),
                 Some(Condition::at_least(
                     ObjectSelector::This
                         .property(ObjectProperty::Counters(CounterKind::Quest), Aggregate::Sum),

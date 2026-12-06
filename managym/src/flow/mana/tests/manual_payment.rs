@@ -241,7 +241,7 @@ fn owned_activation_keeps_its_targets_and_effect_when_mana_ends_the_grant() {
             },
             ObjectSelector::Target(TargetSpec::player()),
         );
-        let scope = StaticScope::YouControl(CardPredicate {
+        let scope = StaticScope::you_control(CardPredicate {
             named: Some("Gray Ogre".into()),
             ..Default::default()
         });
@@ -741,7 +741,7 @@ fn coupled_exact_batch_keeps_the_completing_tap_order() {
         .unwrap();
     let forest_object = game.permanent_object(forest).unwrap();
     game.state[forest_object].statics = vec![StaticAbility::continuous(
-        StaticScope::All(CardPredicate {
+        StaticScope::all(CardPredicate {
             named: Some("Mountain".into()),
             ..Default::default()
         }),

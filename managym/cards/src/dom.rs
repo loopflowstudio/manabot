@@ -131,7 +131,7 @@ fn lyra_dawnbringer() -> CardDefinition {
         scryfall_id: "93be6799-7b9d-44d4-84dc-2961692b5a85",
         printed: PrintedCharacteristics {
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate::subtype("Angel")),
+                StaticScope::other_you_control(CardPredicate::subtype("Angel")),
                 None,
                 vec![
                     Modification::pump(1, 1),
@@ -381,7 +381,7 @@ fn tetsuko_umezawa_fugitive() -> CardDefinition {
             power: Some(1),
             toughness: Some(3),
             statics: vec![StaticAbility::Restriction(StaticRestriction {
-                scope: StaticScope::YouControl(CardPredicate {
+                scope: StaticScope::you_control(CardPredicate {
                     any_of: vec![
                         CardPredicate {
                             max_power: Some(1),
