@@ -267,14 +267,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             ability::{
                 Ability, AbilityOrigin, Actor, Condition, DamageKind, DamageRecipientFilter,
                 DayNight, Effect, EffectValue, EffectiveTrigger, KeywordAction, LibraryEnd,
-                ObjectSelector, PaymentCost, Scope, TriggerCondition, TriggerSubject,
+                ObjectSelector, PaymentCost, Scope, TriggerCondition, TriggerSubject, Whose,
             },
             binding::ZoneSelection,
             card::{
                 ActivatedAbilityDefinition, CardDefId, CardType, DamageRecipient, DamageSource,
                 DamageTransform, EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless,
                 GraveyardMover, Keywords, LoyaltyCost, Redirect, ReplacementEffect, Restriction,
-                SacrificeCost, SpellProfile, StateBasedAction, StaticAbility, TapCost,
+                SacrificeCost, SpellProfile, StateBasedAction, StaticAbility, StaticScope, TapCost,
                 TransformAction,
             },
             effect::{CopyEffect, CopyException, Modification},
@@ -300,7 +300,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
 
     let player = PlayerId(0);
     let creature = CardPredicate::creature;
-    let lesson = SpendPredicate::CastSubtype("Lesson".into());
+    let lesson = SpendPredicate::Spell(CardPredicate::subtype("Lesson"));
     let predicate = || Box::new(creature());
     let this = ObjectSelector::This;
     let counter = CounterKind::PlusOnePlusOne;
@@ -392,13 +392,26 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         BottomRandom,
     );
     witnesses!(out, SpendPredicate;
-        CastSubtype("Lesson".into()),
-        ActivateSubtype("Wizard".into()),
-        CastCreatureSubtype("Wizard".into()),
-        CastSpell(creature()),
-        ActivateCreatureSubtype("Wizard".into()),
-        ActivateCardType(CardType::Artifact),
-        ActivateEquip,
+        Spell(CardPredicate::subtype("Lesson")),
+        Activated { source: CardPredicate::subtype("Wizard"), equip: false },
+    );
+    register_rules(out, &SpendPredicate::equip());
+    let whose = Whose {
+        controlled_by: Actor::You,
+        owned_by: Actor::Opponent,
+    };
+    witnesses!(out, StaticScope;
+        Matching { whose, predicate: predicate(), another: true },
+        This, Attached, SpellsYouControl(creature()), AttackingYou(creature()),
+        AttackingEnchantedPlayer,
+    );
+    witnesses!(out, EntryScope;
+        This,
+        Matching { whose, predicate: predicate() },
+    );
+    witnesses!(out, EntryCopyScope;
+        This { scope: Scope::TargetPlayerControls, predicate: creature() },
+        Matching { whose, predicate: predicate() },
     );
     witnesses!(out, ManaRestriction;
         Only(SpendPredicates::new(BTreeSet::from([lesson]))),

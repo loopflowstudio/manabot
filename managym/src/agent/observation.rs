@@ -20,7 +20,7 @@ use crate::{
         card::{CardDefId, CardType, CardTypes},
         effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
-        mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
+        mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicates},
         permanent::{CounterKind, Permanent},
         stack_object::StackObject,
         zone::ZoneType,
@@ -218,13 +218,10 @@ impl RestrictedManaData {
         if self.except_nonartifact_spells {
             return ManaRestriction::ExceptNonartifactSpells;
         }
-        let spells = self.spells.iter().cloned().map(SpendPredicate::CastSubtype);
-        let sources = self
-            .abilities
-            .iter()
-            .cloned()
-            .map(SpendPredicate::ActivateSubtype);
-        ManaRestriction::only_predicates(spells.chain(sources).collect())
+        ManaRestriction::Only(SpendPredicates::from_subtypes(
+            self.spells.iter().map(String::as_str),
+            self.abilities.iter().map(String::as_str),
+        ))
     }
 
     /// Whether this mana may pay for a spell or an ability source with `subtype`.

@@ -23,7 +23,7 @@ fn sakashima_of_a_thousand_faces() -> CardDefinition {
     let text_box = "You may have Sakashima enter as a copy of another creature you control, except it has Sakashima's other abilities.\nThe \"legend rule\" doesn't apply to permanents you control.\nPartner (You can have two commanders if both have partner.)";
     let no_legend_rule = StaticAbility::StateBasedActionDoesntApply {
         action: StateBasedAction::LegendRule,
-        scope: StaticScope::YouControl(CardPredicate::default()),
+        scope: StaticScope::you_control(CardPredicate::default()),
     };
     CardDefinition {
         key: "cmr.sakashima_of_a_thousand_faces",

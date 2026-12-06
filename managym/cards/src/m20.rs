@@ -271,7 +271,7 @@ fn empyrean_eagle() -> CardDefinition {
         scryfall_id: "ac555709-c7cc-4c64-8a6f-8fe2bc149fcd",
         printed: PrintedCharacteristics {
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate {
+                StaticScope::other_you_control(CardPredicate {
                     keyword: Some(Keyword::Flying),
                     ..CardPredicate::creature()
                 }),

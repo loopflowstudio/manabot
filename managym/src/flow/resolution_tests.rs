@@ -2299,7 +2299,7 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
         let own = game.permanent_object(own).unwrap();
         let enemy = game.permanent_object(enemy).unwrap();
         game.state[own].replacement_effects = vec![ReplacementEffect::EntersWithCounters {
-            on: EntryScope::OtherYouControl(Box::new(CardPredicate::creature())),
+            on: EntryScope::other_you_control(CardPredicate::creature()),
             kind: CounterKind::PlusOnePlusOne,
             count: 1.into(),
             // The Mountain grants the counter to the entering creature.

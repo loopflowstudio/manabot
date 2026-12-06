@@ -1498,7 +1498,7 @@ fn creature_static(s: &mut Scenario, modification: Modification<EffectValue>) {
     s.game_mut().state[card]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::All(CardPredicate::creature()),
+            StaticScope::all(CardPredicate::creature()),
             None,
             vec![modification],
         ));
@@ -1646,7 +1646,7 @@ fn an_entry_counter_that_grants_daybound_enters_transformed_at_night() {
     s.game_mut().state[granted]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::All(CardPredicate {
+            StaticScope::all(CardPredicate {
                 with_counter: Some(CounterKind::PlusOnePlusOne),
                 ..CardPredicate::creature()
             }),
@@ -1660,7 +1660,7 @@ fn an_entry_counter_that_grants_daybound_enters_transformed_at_night() {
     s.game_mut().state[forest]
         .replacement_effects
         .push(ReplacementEffect::EntersWithCounters {
-            on: EntryScope::OtherYouControl(Box::new(CardPredicate::creature())),
+            on: EntryScope::other_you_control(CardPredicate::creature()),
             kind: CounterKind::PlusOnePlusOne,
             count: 1.into(),
             condition: None,

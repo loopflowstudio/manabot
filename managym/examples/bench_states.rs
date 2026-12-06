@@ -1787,7 +1787,7 @@ fn build(recipe: &Recipe) -> Env {
                 unreachable!()
             };
             game.state[mountain].statics.push(StaticAbility::continuous(
-                StaticScope::All(CardPredicate::creature()),
+                StaticScope::all(CardPredicate::creature()),
                 None,
                 vec![Modification::LoseAllAbilities],
             ));

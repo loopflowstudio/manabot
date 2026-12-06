@@ -630,7 +630,7 @@ fn aang_air_nomad() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::OtherYouControl(CardPredicate::creature()),
+                scope: StaticScope::other_you_control(CardPredicate::creature()),
                 condition: None,
                 keywords: Keywords::of(&[Keyword::Vigilance]),
             })],
@@ -778,7 +778,7 @@ fn fire_nation_s_conquest() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate::creature()),
+                StaticScope::you_control(CardPredicate::creature()),
                 None,
                 vec![Modification::pump(1, 0)],
             )],
@@ -806,7 +806,7 @@ fn allied_teamwork() -> CardDefinition {
                 program: vec![Effect::create_tokens("token.ally", 1)].into(),
             }],
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate::subtype("Ally")),
+                StaticScope::you_control(CardPredicate::subtype("Ally")),
                 None,
                 vec![Modification::pump(1, 1)],
             )],
@@ -899,7 +899,7 @@ fn toph_greatest_earthbender() -> CardDefinition {
                 .into(),
             }],
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::YouControl(CardPredicate {
+                scope: StaticScope::you_control(CardPredicate {
                     card_type: Some(CardType::Land),
                     card_types_any: vec![CardType::Creature],
                     ..Default::default()
