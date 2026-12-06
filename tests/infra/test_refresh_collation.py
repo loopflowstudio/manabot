@@ -1,0 +1,61 @@
+"""Offline checks for MTGJSON collation generation."""
+
+import gzip
+import hashlib
+import json
+
+import pytest
+
+from scripts.cards import refresh_collation
+
+
+def test_cache_only_accepts_the_pinned_snapshot(tmp_path, monkeypatch):
+    monkeypatch.setattr(refresh_collation, "CACHE", tmp_path)
+    payload = {"meta": {"version": "fixture", "date": "2026-12-06"}, "data": {}}
+    raw = gzip.compress(json.dumps(payload).encode())
+    monkeypatch.setattr(refresh_collation.subprocess, "check_output", lambda cmd: raw)
+
+    with pytest.raises(SystemExit, match="does not match pinned"):
+        refresh_collation.fetch("tla")
+    assert not list(tmp_path.iterdir())
+
+    monkeypatch.setattr(refresh_collation, "MTGJSON_VERSION", "fixture")
+    assert refresh_collation.fetch("tla") == (payload, hashlib.sha256(raw).hexdigest())
+    assert (tmp_path / "fixture" / "TLA.json.gz").read_bytes() == raw
+
+
+def test_rarity_override_uses_printing_rarity_before_merging_oracle_ids(monkeypatch):
+    rarity_weights = {"common": 2, "uncommon": 1, "rare_or_mythic": 6}
+    monkeypatch.setattr(
+        refresh_collation,
+        "OVERRIDES",
+        {("tla", "arena", "wildcard"): {"rarity_weights": rarity_weights}},
+    )
+    printings = {
+        uuid: {"identifiers": {"scryfallOracleId": oid}, "rarity": rarity}
+        for uuid, oid, rarity in [
+            ("c", "shared", "common"),
+            ("u", "shared", "uncommon"),
+            ("r", "rare", "rare"),
+            ("m", "mythic", "mythic"),
+        ]
+    }
+    booster = {
+        "sheets": {"wildcard": {"cards": {"c": 13, "u": 7, "r": 10, "m": 5}}},
+        "boosters": [{"contents": {"wildcard": 1}, "weight": 1}],
+    }
+    result = refresh_collation.build_booster(
+        "tla", "arena", booster, printings, {"shared": 0, "rare": 1, "mythic": 2}
+    )
+    assert result["sheets"]["wildcard"] == {
+        "balance_colors": False,
+        "fixed": False,
+        "allow_duplicates": False,
+        "cards": [[0, 3], [1, 4], [2, 2]],
+    }
+
+    printings["u"]["rarity"] = "special"
+    with pytest.raises(ValueError, match="unsupported rarity 'special'"):
+        refresh_collation.build_booster(
+            "tla", "arena", booster, printings, {"shared": 0, "rare": 1, "mythic": 2}
+        )
