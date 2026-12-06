@@ -1,10 +1,30 @@
 use managym::{
-    agent::action::{ActionSpaceKind, ActionType},
+    agent::action::{Action, ActionSpaceKind, ActionType},
     flow::turn::StepKind,
-    state::game_object::PlayerId,
+    state::{
+        ability::{CastFrom, CastWindow, Effect},
+        game_object::PlayerId,
+        player::ManaPayment,
+        stack_object::StackObject,
+        target::Target,
+        zone::ZoneType,
+    },
 };
 
-use crate::support::game::*;
+use crate::support::{
+    game::*,
+    inspect::{card_of, library_card, now, top_activation, top_spell, zone_of},
+    play::{
+        activate, cast_card, choose, choose_entry_value, choose_mode, resolve_top, select_card,
+        tap_for_mana,
+    },
+};
+
+fn assert_priority(s: &Scenario, player: usize, passes: usize) {
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.action_space().player, Some(PlayerId(player)));
+    assert_eq!(s.game().state.priority.consecutive_passes, passes);
+}
 
 /// CR 117.3a — The active player receives priority at the start of a main phase.
 #[test]
@@ -70,4 +90,355 @@ fn cr_117_3b_active_player_gets_priority_after_opponent_copies_a_spell() {
     assert_eq!(copy.controller, PlayerId(1));
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
+}
+
+#[test]
+fn cr_117_3c_nonactive_player_keeps_priority_after_casting() {
+    use crate::support::{inspect::top_spell, play::cast_card};
+    use managym::state::{player::ManaPayment, target::Target};
+
+    let mut s = five_color_unfunded_setup(&["Lightning Bolt"]);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.game_mut().mana_payment[1] = ManaPayment::Auto;
+    s.set_player_mana_pool(1, "R");
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+
+    assert_eq!(top_spell(&s).controller, PlayerId(1));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+}
+
+#[test]
+fn cr_117_3c_nonactive_caster_can_respond_to_their_own_spell() {
+    for skip_trivial in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Opt", "Lightning Bolt"]);
+        let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        let opt = force_new_card_in_hand(&mut s, 1, "Opt");
+        force_new_card_in_hand(&mut s, 0, "Opt");
+        s.set_player_mana_pool(0, "U");
+        s.set_player_mana_pool(1, "RU");
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.game_mut().skip_trivial = skip_trivial;
+
+        s.pass_priority();
+        assert_priority(&s, 1, 1);
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        assert_priority(&s, 1, 0);
+        cast_card(&mut s, opt);
+        if skip_trivial {
+            assert_priority(&s, 0, 1);
+        } else {
+            assert_priority(&s, 1, 0);
+        }
+
+        let [StackObject::Spell(first), StackObject::Spell(second)] =
+            s.game().state.stack_objects.as_slice()
+        else {
+            panic!("both spells should be on the stack");
+        };
+        assert_eq!(first.object, now(&s, bolt));
+        assert_eq!(second.object, now(&s, opt));
+        assert_eq!(second.controller, PlayerId(1));
+    }
+}
+
+#[test]
+fn cr_117_3c_trivial_skipping_passes_for_a_caster_with_no_response() {
+    let mut s = five_color_unfunded_setup(&["Opt", "Lightning Bolt"]);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    force_new_card_in_hand(&mut s, 0, "Opt");
+    s.set_player_mana_pool(0, "U");
+    s.set_player_mana_pool(1, "R");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.game_mut().skip_trivial = true;
+
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+
+    assert_priority(&s, 0, 1);
+    assert_eq!(top_spell(&s).controller, PlayerId(1));
+    s.pass_priority();
+    s.assert_life(0, 17);
+    assert_priority(&s, 0, 0);
+}
+
+#[test]
+fn cr_117_5_cast_trigger_does_not_take_priority_from_the_caster() {
+    let mut s = five_color_unfunded_setup(&["Opt", "Monastery Swiftspear"]);
+    s.force_permanent_on_battlefield(1, "Monastery Swiftspear");
+    let opt = force_new_card_in_hand(&mut s, 1, "Opt");
+    s.set_player_mana_pool(1, "U");
+    s.game_mut().mana_payment[1] = ManaPayment::Auto;
+
+    s.pass_priority();
+    cast_card(&mut s, opt);
+
+    let [StackObject::Spell(_), StackObject::TriggeredAbility(prowess)] =
+        s.game().state.stack_objects.as_slice()
+    else {
+        panic!("prowess should be on the stack above Opt");
+    };
+    assert_eq!(prowess.controller, PlayerId(1));
+    assert_priority(&s, 1, 0);
+    resolve_top(&mut s);
+    assert_priority(&s, 0, 0);
+    assert_eq!(top_spell(&s).object, now(&s, opt));
+}
+
+#[test]
+fn cr_117_3c_nonactive_battlefield_activation_and_its_trigger_keep_priority() {
+    let mut s = five_color_unfunded_setup(&["Shivan Dragon", "Elrond, Moon-Reader"]);
+    let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+    s.force_permanent_on_battlefield(1, "Elrond, Moon-Reader");
+    s.set_player_mana_pool(1, "R");
+    s.game_mut().mana_payment[1] = ManaPayment::Auto;
+
+    s.pass_priority();
+    activate(&mut s, dragon, 0);
+
+    assert_eq!(top_activation(&s).controller, PlayerId(1));
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [
+            StackObject::ActivatedAbility(_),
+            StackObject::TriggeredAbility(_)
+        ]
+    ));
+    assert_priority(&s, 1, 0);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_priority(&s, 0, 0);
+    assert_eq!(s.game().characteristics(dragon).pt(), (6, 5));
+}
+
+#[test]
+fn cr_117_3c_nonactive_cycler_keeps_priority() {
+    let mut s = five_color_unfunded_setup(&["Capital City"]);
+    let city = force_new_card_in_hand(&mut s, 1, "Capital City");
+    s.set_player_mana_pool(1, "2");
+    s.game_mut().mana_payment[1] = ManaPayment::Auto;
+
+    s.pass_priority();
+    // This is the hand ability, not either of the land's mana abilities.
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == city),
+    );
+
+    assert_eq!(zone_of(&s, city), Some(ZoneType::Graveyard));
+    assert_eq!(top_activation(&s).controller, PlayerId(1));
+    assert_priority(&s, 1, 0);
+}
+
+#[test]
+fn cr_117_3c_nonactive_mana_activations_restart_the_pass_count() {
+    let mut s = five_color_unfunded_setup(&["Barrels of Blasting Jelly"]);
+    let mountain = s.force_permanent_on_battlefield(1, "Mountain");
+    s.allow_priority_floats();
+    s.pass_priority();
+    assert_priority(&s, 1, 1);
+
+    tap_for_mana(&mut s, mountain);
+    assert_priority(&s, 1, 0);
+    assert_eq!(s.game().state.players[1].mana_pool.total(), 1);
+
+    let mut s = five_color_unfunded_setup(&["Barrels of Blasting Jelly"]);
+    let barrels = s.force_permanent_on_battlefield(1, "Barrels of Blasting Jelly");
+    s.force_permanent_on_battlefield(1, "Mountain");
+    s.set_player_mana_pool(1, "1");
+    s.allow_priority_floats();
+    s.pass_priority();
+    assert_priority(&s, 1, 1);
+    activate(&mut s, barrels, 0);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    choose_mode(&mut s, 0);
+
+    assert_priority(&s, 1, 0);
+    assert_eq!(s.game().state.players[1].mana_pool.total(), 1);
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
+fn cr_117_3c_turning_a_manifest_face_up_keeps_priority_through_sbas_and_triggers() {
+    let mut s = five_color_unfunded_setup(&["Elrond, Moon-Reader", "Bastion of Remembrance"]);
+    let original = s.force_permanent_on_battlefield(1, "Elrond, Moon-Reader");
+    let original = card_of(&s, original);
+    s.force_permanent_on_battlefield(1, "Bastion of Remembrance");
+    let card = library_card(&s, 1, "Elrond, Moon-Reader");
+    let manifest = s.game_mut().manifest(card, PlayerId(1));
+    s.set_player_mana_pool(1, "2U");
+    s.game_mut().mana_payment[1] = ManaPayment::Auto;
+
+    s.pass_priority();
+    assert_priority(&s, 1, 1);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TurnFaceUp { object, .. } if *object == manifest),
+    );
+
+    assert_eq!(s.game().state[manifest].name, "Elrond, Moon-Reader");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    assert!(s.game().state.stack_objects.is_empty());
+    select_card(&mut s, manifest);
+    assert_eq!(zone_of(&s, original), Some(ZoneType::Graveyard));
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+    assert_priority(&s, 1, 0);
+}
+
+#[test]
+fn cr_117_3c_land_play_resets_passes_after_its_entry_choice() {
+    let mut s = five_color_unfunded_setup(&["Crossroads Village"]);
+    let village = move_to_hand(&mut s, "Crossroads Village");
+    let mountain = s.force_permanent_on_battlefield(1, "Mountain");
+    s.allow_priority_floats();
+
+    s.pass_priority();
+    tap_for_mana(&mut s, mountain);
+    s.pass_priority();
+    assert_priority(&s, 0, 1);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == village),
+    );
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.game().state.priority.consecutive_passes, 1);
+    choose_entry_value(&mut s, "Green");
+
+    assert_eq!(zone_of(&s, village), Some(ZoneType::Battlefield));
+    assert_priority(&s, 0, 0);
+    s.pass_priority();
+    assert_priority(&s, 1, 1);
+    assert_eq!(s.current_step(), StepKind::Main);
+}
+
+#[test]
+fn cr_117_3c_foretell_resets_passes_after_exiling_the_card() {
+    let mut s = five_color_unfunded_setup(&["Sozin's Comet"]);
+    let comet = move_to_hand(&mut s, "Sozin's Comet");
+    let mountain = s.force_permanent_on_battlefield(1, "Mountain");
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.allow_priority_floats();
+
+    s.pass_priority();
+    tap_for_mana(&mut s, mountain);
+    s.pass_priority();
+    assert_priority(&s, 0, 1);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::Foretell { object, .. } if *object == comet),
+    );
+
+    assert_eq!(zone_of(&s, comet), Some(ZoneType::Exile));
+    assert_priority(&s, 0, 0);
+    s.pass_priority();
+    assert_priority(&s, 1, 1);
+    assert_eq!(s.current_step(), StepKind::Main);
+}
+
+#[test]
+fn cr_117_3b_active_player_gets_priority_after_nonactive_spell_fizzles() {
+    let mut s = five_color_unfunded_setup(&["Lightning Bolt", "Unsummon", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    let unsummon = force_new_card_in_hand(&mut s, 0, "Unsummon");
+    s.set_player_mana_pool(0, "U");
+    s.set_player_mana_pool(1, "R");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    cast_card(&mut s, unsummon);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    assert_priority(&s, 0, 0);
+
+    resolve_top(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_priority(&s, 0, 0);
+}
+
+#[test]
+fn cr_117_3b_a_cast_during_resolution_does_not_open_priority() {
+    let mut s = five_color_unfunded_setup(&["Opt", "Lightning Bolt"]);
+    let opt = force_new_card_in_hand(&mut s, 1, "Opt");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.game_mut().state[opt].spell_effects = vec![
+        Effect::MayCast(CastWindow::new(CastFrom::Hand).free()),
+        Effect::gain_life(2),
+    ];
+    s.set_player_mana_pool(1, "U");
+    s.game_mut().mana_payment[1] = ManaPayment::Auto;
+
+    s.pass_priority();
+    cast_card(&mut s, opt);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    select_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+
+    s.assert_life(1, 22);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(top_spell(&s).object, now(&s, bolt));
+    assert_priority(&s, 0, 0);
+}
+
+#[test]
+fn cr_510_3_and_4_active_player_gets_priority_after_each_damage_step() {
+    for (attacker, first_strike) in [("Gray Ogre", false), ("Fencing Ace", true)] {
+        let mut s = five_color_unfunded_setup(&[attacker, "Opt"]);
+        let permanent = s.force_permanent_on_battlefield(0, attacker);
+        let opt = force_new_card_in_hand(&mut s, 1, "Opt");
+        s.game_mut().mana_payment[1] = ManaPayment::Auto;
+        clear_summoning_sickness(&mut s, permanent);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        s.declare_attack();
+        s.advance_to_step(StepKind::CombatDamage);
+
+        assert_priority(&s, 0, 0);
+        assert_eq!(
+            s.game()
+                .state
+                .combat
+                .as_ref()
+                .unwrap()
+                .in_first_strike_damage_step(),
+            first_strike
+        );
+        if first_strike {
+            s.assert_life(1, 19);
+            s.set_player_mana_pool(1, "U");
+            s.pass_priority();
+            cast_card(&mut s, opt);
+            assert_priority(&s, 1, 0);
+            resolve_top(&mut s);
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
+            s.advance_default_action();
+            assert_priority(&s, 0, 0);
+            resolve_top(&mut s);
+            assert_eq!(s.current_step(), StepKind::CombatDamage);
+            assert!(!s
+                .game()
+                .state
+                .combat
+                .as_ref()
+                .unwrap()
+                .in_first_strike_damage_step());
+            assert_priority(&s, 0, 0);
+        }
+        s.assert_life(1, 18);
+    }
 }

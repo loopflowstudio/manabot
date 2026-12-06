@@ -787,7 +787,6 @@ impl Game {
             ability: id,
             attacker: trigger.attacker,
         });
-        self.restart_priority_round();
     }
 
     #[cfg(test)]

@@ -53,8 +53,10 @@ impl PriorityState {
         self.holder = next;
     }
 
-    pub fn on_non_pass_action(&mut self, active: PlayerId) {
-        self.start_round(active);
+    /// The player who acted while holding priority keeps it (CR 117.3c).
+    pub fn on_non_pass_action(&mut self) {
+        self.consecutive_passes = 0;
+        self.sba_done = false;
         self.clear_loop_watch();
     }
 }

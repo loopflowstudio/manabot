@@ -3140,6 +3140,12 @@ when nothing remains. State-based actions discovered together share one
 pre-batch trigger snapshot and commit in `ObjectId` order; a stale id
 is rejected rather than followed after a zone change.
 
+The player who casts, activates, or takes a special action while holding
+priority keeps it, and the count of consecutive passes resets (CR 117.3c).
+Placing waiting triggers on the stack does not change who receives priority
+(CR 117.5). The active player receives priority at step start and after
+resolution (CR 117.3a–b).
+
 Time Stop and Sundial of the Infinite end the turn during resolution. The
 engine drops earlier waiting triggers, exiles the stack, and checks state-based
 actions while still in the interrupted step. A required legend choice pauses
