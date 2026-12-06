@@ -4604,7 +4604,17 @@ fn emrakul_land_grant_ends_on_cast_and_survives_uncast_departure() {
         inspect::{tapped, zone_of},
         play::{activate_card, cast_card, settle, tap_for_mana},
     };
-    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+    use managym::{
+        agent::{
+            observation::Observation, observation_encoder::ObservationEncoderConfig,
+            observation_layout::effect, observation_rows::InputRows,
+        },
+        state::{
+            game_object::{PlayerId, Target},
+            player::ManaPayment,
+            zone::ZoneType,
+        },
+    };
 
     for cast in [false, true] {
         let mut s = five_color_unfunded_setup(&["Emrakul, the Exigent Doom"]);
@@ -4633,6 +4643,16 @@ fn emrakul_land_grant_ends_on_cast_and_survives_uncast_departure() {
         } else {
             move_card(&mut s, emrakul, ZoneType::Graveyard);
             assert_eq!(s.game().characteristics(land).activated_abilities.len(), 1);
+            let observation = Observation::for_player(s.game(), PlayerId(1));
+            let [grant] = observation.shared_effects.as_deref().unwrap() else {
+                panic!("the land must retain its one mana grant");
+            };
+            assert!(grant.source.is_none());
+            let rows = InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
+            assert_eq!(rows.row("effects", 0)[effect::DURATION], 5.0);
+            assert_eq!(rows.row("effects", 0)[effect::SOURCE], 0.0);
+            assert!(rows.row("effects", 0)[effect::SOURCE_DEFINITION] > 0.0);
+            assert_eq!(rows.row("effects", 0)[effect::MEMBER_COUNT], 1.0);
         }
     }
 }
