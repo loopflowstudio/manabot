@@ -9251,6 +9251,61 @@ fn fin_intervening_if_triggers_recheck_their_condition_on_resolution() {
     assert_eq!(name_of(&s, serah), "Serah Farron");
 }
 
+/// Transform and meld triggers with an intervening "if" check it again as
+/// they resolve (CR 603.4): the rest of the group, with Hunt the Mark never
+/// triggering at all when nothing died.
+#[test]
+fn fin_graveyard_and_meld_triggers_recheck_their_condition_on_resolution() {
+    // Emet-Selch: fourteen cards at upkeep, one leaves in response.
+    let mut s = five_color_setup(&["Emet-Selch, Unsundered", "Gray Ogre"]);
+    let emet = s.force_permanent_on_battlefield(0, "Emet-Selch, Unsundered");
+    let first = plant_in_graveyard(&mut s, 0, "Forest");
+    fill_graveyard(&mut s, 13);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "it triggered");
+    move_card(&mut s, first, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(name_of(&s, emet), "Emet-Selch, Unsundered");
+
+    // Sidequest: Card Collection: eight cards at the end step, one leaves.
+    let mut s = five_color_setup(&["Sidequest: Card Collection", "Forest"]);
+    let quest = s.force_permanent_on_battlefield(0, "Sidequest: Card Collection");
+    let first = plant_in_graveyard(&mut s, 0, "Forest");
+    fill_graveyard(&mut s, 7);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "it triggered");
+    move_card(&mut s, first, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(name_of(&s, quest), "Sidequest: Card Collection");
+
+    // Vanille: Fang leaves before the first-main trigger resolves.
+    let mut s = five_color_setup(&[VANILLE, FANG]);
+    let vanille = s.force_permanent_on_battlefield(0, VANILLE);
+    let fang = s.force_permanent_on_battlefield(0, FANG);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    assert_eq!(s.game().state.stack_objects.len(), 1, "it triggered");
+    let fang = card_of(&s, fang);
+    move_card(&mut s, fang, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(name_of(&s, vanille), VANILLE);
+    assert!(s.battlefield_permanents_named(0, RAGNAROK).is_empty());
+
+    // Hunt the Mark: no death this turn means no trigger at all, and a death
+    // during the end step is too late.
+    let mut s = five_color_setup(&["Sidequest: Hunt the Mark", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Sidequest: Hunt the Mark");
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(s.game().state.stack_objects.is_empty(), "no trigger");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre = card_of(&s, ogre);
+    move_and_settle(&mut s, ogre, ZoneType::Graveyard);
+    assert!(s.game().state.stack_objects.is_empty(), "too late");
+    assert_eq!(battlefield_tokens(&s, 0).len(), 0);
+}
+
 fn ultimecia_end_step(graveyard_cards: usize) -> Scenario {
     let mut s = five_color_setup(&["Ultimecia, Time Sorceress"]);
     s.force_permanent_on_battlefield(0, "Ultimecia, Time Sorceress");
