@@ -7502,10 +7502,10 @@ fn marwyn_sacrifices_one_artifact_or_land_and_draws_after_payment() {
 }
 
 #[test]
-fn winter_convokes_with_a_summoning_sick_creature_and_pumps_its_team() {
+fn winter_convokes_with_a_summoning_sick_creature() {
     use crate::support::{
         game::{five_color_unfunded_setup, move_to_hand},
-        inspect::{tapped, top_spell},
+        inspect::{card_of, permanent, tapped, top_spell},
         play::{cast_card, choose, pay_rest, settle},
     };
     use managym::{
@@ -7513,8 +7513,9 @@ fn winter_convokes_with_a_summoning_sick_creature_and_pumps_its_team() {
         state::payment::{How, Toward},
     };
 
-    let mut s = five_color_unfunded_setup(&["Winter, Team Player", "Gray Ogre", "Sol Ring"]);
+    let mut s = five_color_unfunded_setup(&["Winter, Team Player", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(permanent(&s, ogre).summoning_sick);
     let winter = move_to_hand(&mut s, "Winter, Team Player");
     s.set_player_mana_pool(0, "CCCC");
     cast_card(&mut s, winter);
@@ -7522,27 +7523,265 @@ fn winter_convokes_with_a_summoning_sick_creature_and_pumps_its_team() {
         &mut s,
         |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == ogre),
     );
-    if s.action_space()
-        .actions
-        .iter()
-        .any(|a| matches!(a, Action::PayCost { .. }))
-    {
-        pay_rest(&mut s);
-    }
+    pay_rest(&mut s);
     assert!(tapped(&s, ogre));
     assert_eq!(
         top_spell(&s)
             .spent
             .contributed(How::Tapped, Toward::Convoke)
-            .count(),
-        1
+            .collect::<Vec<_>>(),
+        [card_of(&s, ogre)]
     );
     settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Winter, Team Player")
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn winter_trigger_resolves_before_its_spell_and_survives_a_counter() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand},
+        inspect::{now, zone_of},
+        play::{cast_card, choose_mode, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, stack_object::StackObject, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Winter, Team Player",
+        "Gray Ogre",
+        "Sol Ring",
+        "Counterspell",
+        "Fatehold Charm",
+    ]);
+    s.force_permanent_on_battlefield(0, "Winter, Team Player");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    let charm = force_new_card_in_hand(&mut s, 1, "Fatehold Charm");
     let ring = move_to_hand(&mut s, "Sol Ring");
     s.set_player_mana_pool(0, "C");
+    s.set_player_mana_pool(1, "WUU");
     cast_card(&mut s, ring);
-    settle(&mut s);
-    assert_eq!(s.game().characteristics(ogre).power, 3);
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::Spell(_), StackObject::TriggeredAbility(_)]
+    ));
+
+    let mut ordinary = s.clone();
+    resolve_top(&mut ordinary);
+    assert_eq!(ordinary.game().characteristics(ogre).power, 3);
+    assert_eq!(zone_of(&ordinary, ring), Some(ZoneType::Stack));
+    settle(&mut ordinary);
+    assert_eq!(zone_of(&ordinary, ring), Some(ZoneType::Battlefield));
+
+    s.pass_priority();
+    for (response, destination) in [(counter, ZoneType::Graveyard), (charm, ZoneType::Hand)] {
+        let mut branch = s.clone();
+        cast_card(&mut branch, response);
+        if response == charm {
+            choose_mode(&mut branch, 1);
+        }
+        assert!(branch.choose_target(Target::StackSpell(now(&branch, ring))));
+        resolve_top(&mut branch);
+        assert_eq!(zone_of(&branch, ring), Some(destination));
+        assert_eq!(branch.game().characteristics(ogre).power, 2);
+        settle(&mut branch);
+        assert_eq!(branch.game().characteristics(ogre).power, 3);
+    }
+}
+
+#[test]
+fn winter_convokes_the_modified_alternative_cost_without_changing_mana_value() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::{card_of, top_spell},
+        play::{cast_card, castable, choose, pay_rest},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::cast_permission::PlayGrant,
+        state::{
+            card::AdditionalCost,
+            game_object::PlayerId,
+            mana::ManaCost,
+            payment::{How, Toward},
+            permission::{PlayCost, PlayDuration, PlayTerms},
+            zone::ZoneType,
+        },
+    };
+
+    let name = "Winter, Team Player";
+    let mut s =
+        five_color_unfunded_setup(&[name, "Runeclaw Bear", "Gray Ogre", "Heartless Summoning"]);
+    let green = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let generic = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Heartless Summoning");
+    let winter = move_from_library(&mut s, 0, name, ZoneType::Exile);
+    // {3}{G} alternative + {1} additional + {3} tax - {2} reduction = {5}{G}.
+    let card = &mut s.game_mut().state[winter];
+    card.additional_costs
+        .push(AdditionalCost::Pay(PaymentCost::Mana(ManaCost::parse(
+            "{1}",
+        ))));
+    card.statics
+        .push(CostModification::increase(CostSubject::This, 3).into());
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        winter,
+        PlayerId(0),
+        PlayDuration::WhileInZone,
+        PlayTerms {
+            cost: PlayCost::Mana(ManaCost::parse("{3}{G}")),
+            ..Default::default()
+        },
+    ));
+
+    s.set_player_mana_pool(0, "3");
+    assert!(!castable(&mut s, winter));
+    s.set_player_mana_pool(0, "4");
+    cast_card(&mut s, winter);
+    for convoker in [green, generic] {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == convoker),
+        );
+    }
+    pay_rest(&mut s);
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 4);
+    assert_eq!(
+        spell
+            .spent
+            .contributed(How::Tapped, Toward::Convoke)
+            .collect::<Vec<_>>(),
+        [green, generic].map(|id| card_of(&s, id))
+    );
+    let object = &s.game().state[spell.object];
+    assert_eq!(object.mana_cost, Some(ManaCost::parse("{4}{R}")));
+    assert_eq!(object.mana_value_with_x(spell.x), 5);
+}
+
+#[test]
+fn winter_cannot_convoke_with_creatures_tapped_or_sacrificed_for_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{card_of, has_action, tapped, top_spell, zone_of},
+        play::{activate, cast_card, choose, choose_mode, pay_rest, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            payment::{How, Toward},
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Winter, Team Player",
+        "Bolg's Company",
+        "Raging Goblin",
+        "Gray Ogre",
+    ]);
+    let company = s.force_permanent_on_battlefield(0, "Bolg's Company");
+    let goblin = s.force_permanent_on_battlefield(0, "Raging Goblin");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let sacrifice = card_of(&s, goblin);
+    let winter = move_to_hand(&mut s, "Winter, Team Player");
+    s.set_player_mana_pool(0, "2");
+    cast_card(&mut s, winter);
+    let is_convoke =
+        |a: &Action, id| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == id);
+    for id in [company, goblin, ogre] {
+        assert!(has_action(&s, |a| is_convoke(a, id)));
+    }
+    activate(&mut s, company, 0);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        select_card(&mut s, sacrifice);
+    }
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose_mode(&mut s, 0);
+    }
+    assert!(tapped(&s, company));
+    assert_eq!(zone_of(&s, sacrifice), Some(ZoneType::Graveyard));
+    for id in [company, goblin] {
+        assert!(!has_action(&s, |a| is_convoke(a, id)));
+    }
+    choose(&mut s, |a| is_convoke(a, ogre));
+    pay_rest(&mut s);
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 4);
+    assert_eq!(
+        spell
+            .spent
+            .contributed(How::Tapped, Toward::Convoke)
+            .collect::<Vec<_>>(),
+        [card_of(&s, ogre)]
+    );
+}
+
+#[test]
+fn winter_can_convoke_without_removing_its_attacker_or_blocker_from_combat() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, move_to_hand},
+        inspect::{card_of, tapped, zone_of},
+        play::{attack_with, cast_card, choose, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+
+    for active in [0, 1] {
+        let mut s = five_color_unfunded_setup(&[
+            "Winter, Team Player",
+            "Radagast of Rhosgobel",
+            "Serra Angel",
+            "Gray Ogre",
+        ]);
+        s.game_mut().skip_trivial = false;
+        s.force_permanent_on_battlefield(0, "Radagast of Rhosgobel");
+        let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        for creature in [angel, ogre] {
+            clear_summoning_sickness(&mut s, creature);
+        }
+        let winter = move_to_hand(&mut s, "Winter, Team Player");
+        s.advance_to_active_step(active, StepKind::DeclareAttackers);
+        attack_with(&mut s, if active == 0 { angel } else { ogre });
+        if active == 1 {
+            s.advance_to_step(StepKind::DeclareBlockers);
+            choose(
+                &mut s,
+                |a| matches!(a, Action::DeclareBlocker { blocker, attacker: Some(id), .. } if *blocker == angel && *id == ogre),
+            );
+            while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                s.decline_block();
+            }
+            s.pass_priority();
+        }
+        assert!(!tapped(&s, angel));
+        s.set_player_mana_pool(0, "1R");
+        cast_card(&mut s, winter);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == angel),
+        );
+        pay_rest(&mut s);
+        assert!(tapped(&s, angel));
+        settle(&mut s);
+
+        s.advance_to_step(StepKind::EndOfCombat);
+        if active == 0 {
+            s.assert_life(1, 16);
+        } else {
+            assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+            s.assert_life(0, 20);
+        }
+    }
 }
 
 #[test]
