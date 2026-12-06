@@ -1753,3 +1753,53 @@ def test_deck_curriculum_resolves_endpoint_deals_and_cross_seed_seats(
         f"{arms[0]}@40902",
         f"{arms[-1]}@40902",
     )
+
+
+def test_declared_eval_callbacks_and_seatings_are_canonical(tmp_path: Path) -> None:
+    """EvalJob callbacks come from canonical importable modules and seatings are plain JSON."""
+    import json
+
+    from pydantic import BaseModel
+
+    run = _finished_run(tmp_path, (0, 100, 200), name="train@1", job="train", seed=1)
+    curriculum_arms = {
+        "four_set_curriculum": four_set_curriculum.ARMS,
+        "tla_nested_curriculum": tla_nested_curriculum.ARMS,
+    }
+    for path in experiment_files(EXPERIMENTS):
+        if path.name in NOT_YET_RUNNABLE or path.stem in NOT_YET_RUNNABLE:
+            continue
+        experiment = read_experiment(path)
+        if experiment.eval is None:
+            continue
+        arms = curriculum_arms.get(path.stem)
+        if arms is None:
+            state = ExperimentState(experiment=path.stem, runs=(run,))
+        else:
+            state = _curriculum_state(tmp_path, arms, 600)
+        jobs = asked(experiment.eval, state)
+        if arms is not None:
+            assert jobs, f"{path.name}: curriculum fixture declared no evaluation jobs"
+        for job in jobs:
+            for attr in ("play", "play_batch"):
+                cb = getattr(job, attr, None)
+                if cb is None:
+                    continue
+                assert cb.__module__ not in {"<run_path>", "__main__"}, (
+                    f"{path.name}: {job.name}.{attr} defined in {cb.__module__}"
+                )
+                mod = import_module(cb.__module__)
+                assert getattr(mod, cb.__qualname__) is cb
+            for seating in job.tournament.seatings:
+                if seating.config is not None:
+                    if isinstance(seating.config, BaseModel):
+                        # A BaseModel with exclude_if fields whose values differ
+                        # between Python dump and JSON dump breaks resume equality.
+                        assert json.loads(
+                            json.dumps(seating.config.model_dump(mode="json"))
+                        ) == json.loads(json.dumps(seating.config.model_dump())), (
+                            f"{path.name}: {job.name} seating {seating.name} has "
+                            "JSON/Python dump drift; pass .model_dump(mode='json')"
+                        )
+                    else:
+                        assert json.loads(json.dumps(seating.config)) == seating.config

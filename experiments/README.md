@@ -32,7 +32,7 @@ history](../manabot/recipes/tla_trophy.md) records which settings each version a
 ```sh
 uv run etude report experiments/ --source r2://manabot/jobs --open   # every experiment, with an index
 uv run etude launch experiments/elemental.py --revision COMMIT --updates 3200 \
-    --hours 11.9 --usd-per-run 9 --rent l4                            # launch what has not been run
+    --hours 11.9 --usd-per-run 9 --rent l40s                          # prefer packed L40S or RTX PRO 6000 (G4) over L4
 uv run etude train experiments/belief.py --job policy                 # train one declared job here
 uv run etude eval experiments/elemental.py --source r2://manabot/jobs # play what is new, here
 ```

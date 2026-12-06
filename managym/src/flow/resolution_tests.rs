@@ -3557,6 +3557,44 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
 }
 
 #[test]
+fn gain_control_binds_only_permanents_that_changed_controller() {
+    use crate::state::ability::{PlayerSelector, Scope};
+
+    let player = PlayerId(0);
+    let (mut game, first, second) = fixture(player);
+    let own = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    stack(
+        &mut game,
+        Entry::Spell,
+        player,
+        vec![
+            Effect::GainControl {
+                player: PlayerSelector::You,
+                what: ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+                duration: EffectDuration::Indefinite,
+            },
+            Effect::put_counters(ObjectSelector::Moved, CounterKind::PlusOnePlusOne, 1),
+        ],
+        vec![],
+        vec![],
+    );
+    game.resolve_top_of_stack();
+    for (id, counters) in [(first, 1), (second, 1), (own, 0)] {
+        let permanent = game.live_permanent(id);
+        assert_eq!(permanent.controller, player);
+        assert_eq!(
+            permanent.counter_count(CounterKind::PlusOnePlusOne),
+            counters
+        );
+        assert!(game
+            .effects_on(id)
+            .any(|effect| effect.modification == Modification::Control));
+    }
+}
+
+#[test]
 fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
     for player in [PlayerId(0), PlayerId(1)] {
         let (mut game, _, _) = fixture(player);
@@ -3626,6 +3664,15 @@ fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
             "selection has not moved anything"
         );
         let root = game.state.deterministic_hash();
+        let remaining = game.suspended_decision_action_space().unwrap();
+        let repeated = Action::SelectCard {
+            player,
+            object: milled[0],
+        };
+        let error = game.execute_decision_action(&repeated).unwrap_err();
+        assert_eq!(error.0, "not an available selection candidate");
+        assert_eq!(game.state.deterministic_hash(), root);
+        assert_eq!(game.suspended_decision_action_space().unwrap(), remaining);
         for second in [None, Some(milled[1])] {
             let mut fork = game.clone();
             checked_command(

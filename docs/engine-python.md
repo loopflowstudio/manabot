@@ -972,8 +972,11 @@ native summaries remain the cheaper option when they answer the question.
 
 During evaluation replay, `manabot.eval.pairing.settle_leg` runs
 `manabot.eval.behaviour.Play` alongside card capture in one
-`managym.replay.walk` pass. To run additional custom reducers over retained
-evaluation games, pass their `GameRecord`s to `managym.statistics.reduce`
+`managym.replay.walk` pass. Card capture includes the original deck and sideboard
+even when some cards never enter the game. A token or copy appears only after it
+enters a zone and remains in the capture if it later ceases to exist. To run
+additional custom reducers over retained evaluation games, pass their `GameRecord`s
+to `managym.statistics.reduce`
 ([play behaviour and custom statistics](evaluation.md#play-behaviour-and-custom-statistics)).
 
 A record that stops early contributes its verified decisions and no result;

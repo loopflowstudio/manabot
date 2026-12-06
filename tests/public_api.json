@@ -1593,6 +1593,9 @@
           "through_next_turn": {
             "kind": "attribute"
           },
+          "until_your_next_end_step": {
+            "kind": "attribute"
+          },
           "waterbend": {
             "kind": "attribute"
           }

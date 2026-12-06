@@ -1109,6 +1109,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             predicate_description(predicate, "card")
         ),
         Condition::Moved => "you do".into(),
+        Condition::WonFlip => "you win the flip".into(),
         Condition::TargetControlledByYou => "you controlled that target".into(),
     }
 }
@@ -1191,6 +1192,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         max_toughness,
         toughness_greater_than_power,
         attacked_this_turn,
+        dealt_damage_this_turn,
         equipped,
         min_mana_value,
         max_mana_value,
@@ -1298,6 +1300,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *attacked_this_turn {
         terms.push("that attacked this turn".into());
+    }
+    if *dealt_damage_this_turn {
+        terms.push("that was dealt damage this turn".into());
     }
     if let Some(n) = min_toughness {
         terms.push(format!("with toughness {n} or greater"));
@@ -1648,6 +1653,15 @@ fn describe_selector(
         ),
         ObjectSelector::Triggering => format!("that {}", triggering.noun),
         ObjectSelector::Attached => "the permanent this is attached to".into(),
+        ObjectSelector::AttachedTo(of) => format!(
+            "the permanents attached to {}",
+            describe_selector(triggering, of, false)
+        ),
+        ObjectSelector::CanEquip { equipment, hosts } => format!(
+            "Equipment among {} that can attach to {}",
+            describe_selector(triggering, equipment, true),
+            describe_selector(triggering, hosts, true),
+        ),
         ObjectSelector::CreatedThisWay => "that token".into(),
         ObjectSelector::Amassed => "the amassed Army".into(),
         ObjectSelector::LibraryExceptBottom => "all but the bottom card of your library".into(),
@@ -2028,6 +2042,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             }
         }
         EffectValue::CardsDrawnThisWay => "the number of cards drawn this way".into(),
+        EffectValue::CountersRemovedThisWay => "the number of counters removed this way".into(),
         EffectValue::TargetShare => "the share assigned to that target".into(),
         EffectValue::ExcessDamage => "the excess damage dealt this way".into(),
         EffectValue::TriggeringAmount if triggering.amount > 0 => {
@@ -2669,6 +2684,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let window = match until {
                 PlayDuration::ThisTurn => "this turn",
                 PlayDuration::ThroughYourNextTurn => "until the end of your next turn",
+                PlayDuration::UntilYourNextEndStep => "until your next end step",
                 PlayDuration::WhileInZone => "for as long as they remain exiled",
                 PlayDuration::WhileControllingSource => "for as long as you control this",
                 PlayDuration::WhileSourceOnBattlefield => "for as long as this remains on the battlefield",
@@ -2752,14 +2768,15 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             selector_description(triggering, named),
         ),
         OptionalManaPaymentX { if_paid } => format!("Choose X. You may pay {{X}}. If you do, {}", effects_description_in(triggering, if_paid)),
-        EachPlayerChooses { from, own, starting_with_you, min, max, max_total_power, effects } => format!(
-            "{}ach player chooses {} from among {}{}{}. Then: {}",
+        EachPlayerChooses { from, own, starting_with_you, per_chooser, min, max, max_total_power, effects } => format!(
+            "{}ach player chooses {}{} from among {}{}{}. Then: {}",
             if *starting_with_you { "Starting with you, e" } else { "E" },
             match (min, max) {
                 (_, None) => "any number".to_string(),
                 (min, Some(max)) if min == max => value_description(triggering, min),
                 (_, Some(max)) => format!("up to {}", value_description(triggering, max)),
             },
+            if *per_chooser { " (\"you\" meaning the chooser)" } else { "" },
             selector_description(triggering, from),
             if *own { " they control" } else { "" },
             max_total_power.map_or_else(String::new, |power| format!(" with total power {power} or less")),
@@ -2889,11 +2906,12 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         SeparatePiles { look, public: true } => format!("Reveal the top {look} cards of your library. An opponent separates them into two piles. Put one pile into your hand and the other into your graveyard."),
         SeparatePiles { look, public: false } => format!("Separate the top {look} cards into face-up and face-down piles. An opponent chooses one for your hand. Put the other in your graveyard."),
         Proliferate => "Proliferate".into(),
+        FlipCoin => "Flip a coin".into(),
         Surveil { count } => format!("Surveil {count}"),
         RevealLibraryTop => "Reveal the top card of your library".into(),
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),
         Learn => "Learn: you may reveal a Lesson you own from outside the game and put it into your hand, or discard a card to draw a card, or decline".into(),
-        CounterUnlessPays { cost, exile_if } => format!("Counter the spell unless its controller pays {}{}",payment_description(cost), countered_exile_description(exile_if.as_ref())),
+        CounterUnlessPays { cost, x, exile_if } => format!("Counter the spell unless its controller pays {}{}{}",payment_description(cost), x.as_ref().map_or_else(String::new, |x| format!(", where X is {}", value_description(triggering, x))), countered_exile_description(exile_if.as_ref())),
         TargetCreaturesDealPowerDamageToLastTarget => "Each chosen creature except the last target deals damage equal to its power to the last target".into(),
         Earthbend { count, what } => { let count = value_description(triggering, count); format!("Earthbend {count} {}: it becomes a 0/0 creature with haste that's still a land; put {count} +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped",selector_description(triggering, what)) },
         AddOneColorManaValue { amount, chosen_color, creature_purposes, restriction } => {

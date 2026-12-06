@@ -202,6 +202,11 @@ pub struct CardPredicate {
     pub max_power: Option<i32>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub attacked_this_turn: bool,
+    /// "that was dealt damage this turn" (CR 120.3): a permanent, or one as
+    /// it last existed, even if the damage is no longer marked. Card-only
+    /// matching refuses it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub dealt_damage_this_turn: bool,
     /// "Equipped" (CR 301.5c): a battlefield permanent with an Equipment
     /// attached to it. Only battlefield permanents carry attachments.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -252,6 +257,7 @@ impl CardPredicate {
                 subtype: None,
                 max_power: None,
                 attacked_this_turn: false,
+                dealt_damage_this_turn: false,
                 equipped: false,
                 min_mana_value: None,
                 max_mana_value: None,
@@ -527,6 +533,7 @@ impl CardPredicate {
             p.with_counter.is_none()
                 && !p.attacking
                 && !p.attacked_this_turn
+                && !p.dealt_damage_this_turn
                 && !p.equipped
                 && !p.tapped
                 && !p.entered_this_turn

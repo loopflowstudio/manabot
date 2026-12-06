@@ -1309,7 +1309,7 @@ impl Game {
                 .cards_from_library_to_graveyard += 1;
         }
         let public_source = old_zone.is_some_and(|zone| {
-            !matches!(zone, ZoneType::Hand | ZoneType::Library)
+            zone.is_public()
                 && !(zone == ZoneType::Exile && self.is_face_down_in_exile(prior_object))
         });
         let known_top = self.forget_zone_departure(prior_object, old_zone, to_zone, &entry);
@@ -1462,6 +1462,7 @@ impl Game {
             controller: event_controller,
             discarded: discard.is_some(),
             face_down: entry_face_down,
+            public_source,
             visible,
         };
         self.emit(event);
@@ -1509,6 +1510,7 @@ impl Game {
                     controller: event_controller,
                     discarded: false,
                     face_down: false,
+                    public_source,
                     visible: true,
                 });
             }

@@ -566,7 +566,7 @@ Ogre match, whose rates follow the horizon the recipe states
 (`gray_ogre_self_play(horizon=config.updates)`).
 
 ```bash
-uv run etude launch experiments/belief.py --rent l4   # the policy; again once it finishes, the sampler
+uv run etude launch experiments/belief.py --rent l40s   # the policy; again once it finishes, the sampler
 uv run etude train experiments/belief.py              # the same jobs on this computer
 ```
 
@@ -1074,7 +1074,7 @@ that to `TrainingJob`.
 
 ```sh
 uv run etude smoke experiments/elemental.py --step train --revision COMMIT --updates 3200 --hours 11.9 --usd-per-run 9
-uv run etude launch experiments/elemental.py --revision COMMIT --updates 3200 --hours 11.9 --usd-per-run 9 --rent l4
+uv run etude launch experiments/elemental.py --revision COMMIT --updates 3200 --hours 11.9 --usd-per-run 9 --rent l40s
 uv run etude status
 uv run etude report experiments/elemental.py --source r2://manabot/jobs --open
 ```
