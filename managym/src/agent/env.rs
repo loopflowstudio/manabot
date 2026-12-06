@@ -26,6 +26,7 @@ use crate::{
     },
     flow::{
         card_capture::CaptureMode,
+        event::GameEvent,
         game::Game,
         search::{mix_seed, DeterminizeError},
         state_edit::GameStateEdit,
@@ -94,11 +95,15 @@ fn finish_game_step(
     game: &mut Game,
     agent: PlayerId,
     done: bool,
+    retain_events: Option<&mut Vec<GameEvent>>,
 ) -> (Observation, f64, bool, bool, InfoDict) {
     #[cfg(feature = "benchmark")]
     let _timer = crate::benchmark_search::Timer::new("returned_observation_build");
     let events = game.take_observation_events();
     let observation = Observation::new(game, &events);
+    if let Some(retained) = retain_events {
+        *retained = events;
+    }
 
     let (reward, info) = game_step_outcome(game, agent, done);
     (observation, reward, done, false, info)
@@ -173,6 +178,8 @@ pub struct Env {
     // Observation::for_player deliberately omits events. Built-in index stepping
     // must reuse the live projection's events, especially combat declarations.
     heuristic_events: Vec<EventData>,
+    // Live batch for fixed-seat projection. Do not copy into search positions.
+    last_step_events: Vec<GameEvent>,
     decision_events: bool,
     provenance: Option<GameProvenance>,
     slot_replay: Option<Box<provenance::SlotReplay>>,
@@ -285,6 +292,7 @@ impl Env {
             game: None,
             heuristics: [None, None],
             heuristic_events: Vec::new(),
+            last_step_events: Vec::new(),
             decision_events: false,
             player_policies: [PlayerPolicy::Agent; 2],
             gameplay_seat: None,
@@ -392,6 +400,7 @@ impl Env {
         self.reset_setup = Some(Arc::new(player_configs));
         self.player_policies = player_policies;
         self.game = None;
+        self.last_step_events.clear();
         self.forget_provenance();
         self.heuristics = [None, None];
         self.gameplay_seat = None;
@@ -424,6 +433,9 @@ impl Env {
         });
         let events = game.take_observation_events();
         let observation = Observation::new(&game, &events);
+        if self.decision_events {
+            self.last_step_events = events;
+        }
         self.game = Some(game);
         drop(_scope);
         self.remember_heuristic_events(&observation);
@@ -827,7 +839,12 @@ impl Env {
         if PANIC_AFTER_GAME_STEP.replace(false) {
             panic!("injected panic after gameplay");
         }
-        let mut result = finish_game_step(game, agent, done);
+        let mut result = finish_game_step(
+            game,
+            agent,
+            done,
+            self.decision_events.then_some(&mut self.last_step_events),
+        );
         // The profiler scope borrows self, so this cannot call remember_heuristic_events.
         if self.decision_events || self.player_policies.iter().any(PlayerPolicy::is_heuristic) {
             self.heuristic_events.clone_from(&result.0.recent_events);
@@ -891,7 +908,12 @@ impl Env {
             let done = game
                 .apply_offer_submission(offers, submission)
                 .map_err(|error| AgentError(error.to_string()))?;
-            finish_game_step(game, agent, done)
+            finish_game_step(
+                game,
+                agent,
+                done,
+                self.decision_events.then_some(&mut self.last_step_events),
+            )
         };
         if result.2 {
             self.add_profiler_info(&mut result.4);
@@ -1381,12 +1403,15 @@ impl Env {
         command: &SemanticCommand,
     ) -> Result<(SemanticTransition, Observation, bool), AgentError> {
         self.require_external_chooser()?;
-        let (transition, observation, done) = self
+        let (transition, observation, done, events) = self
             .game
             .as_mut()
             .ok_or_else(|| AgentError("env.execute_semantic_command called before reset".into()))?
             .execute_semantic_command_with_observation(command)
             .map_err(|error| AgentError(error.to_string()))?;
+        if self.decision_events {
+            self.last_step_events = events;
+        }
         self.remember_heuristic_events(&observation);
         if let Some(trace) = &mut self.provenance {
             trace.push(RecordedAction::Command(
@@ -1606,7 +1631,10 @@ impl Env {
             .ok_or_else(|| AgentError("intervention before reset".into()))?;
         match op {
             Intervention::Reseed { seed } => game.reseed(seed),
-            Intervention::ShuffleLibraries { seed } => game.shuffle_unseen_libraries(seed),
+            Intervention::ShuffleLibraries { seed } => {
+                game.shuffle_unseen_libraries(seed);
+                self.last_step_events.clear();
+            }
             Intervention::Determinize { viewer, seed } => {
                 return self.determinize(viewer, seed);
             }
@@ -1631,6 +1659,7 @@ impl Env {
                     return Ok(());
                 }
                 self.heuristic_events.clear();
+                self.last_step_events.clear();
             }
         }
         self.record_intervention(op);
@@ -1772,6 +1801,24 @@ impl Env {
     /// acting seat. Study branches use this after a counterfactual command so
     /// an opponent decision cannot turn into an opponent-private observation.
     pub fn observation_for_player(&self, player_index: usize) -> Result<Observation, AgentError> {
+        self.project_player_observation(player_index, &[])
+    }
+
+    /// Fixed-player policy view of the most recent live transition.
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn observation_for_player_with_events(
+        &self,
+        player_index: usize,
+    ) -> Result<Observation, AgentError> {
+        self.project_player_observation(player_index, &self.last_step_events)
+    }
+
+    fn project_player_observation(
+        &self,
+        player_index: usize,
+        events: &[GameEvent],
+    ) -> Result<Observation, AgentError> {
         let game = self.game.as_ref().ok_or_else(|| {
             AgentError("env.observation_for_player called before reset".to_string())
         })?;
@@ -1780,7 +1827,11 @@ impl Env {
                 "player index {player_index} is out of bounds"
             )));
         }
-        Ok(Observation::for_player(game, PlayerId(player_index)))
+        Ok(Observation::for_player_with_events(
+            game,
+            PlayerId(player_index),
+            events,
+        ))
     }
 
     pub fn is_game_over(&self) -> bool {
@@ -1899,6 +1950,7 @@ impl Env {
     /// return a fresh observation of the repaired state.
     pub fn scenario_refresh(&mut self) -> Result<Observation, AgentError> {
         self.heuristic_events.clear();
+        self.last_step_events.clear();
         let game = self.scenario_game_mut("scenario_refresh")?;
         game.scenario_refresh_priority()?;
         // A constructed position tells nothing: it starts with no events.
@@ -1923,6 +1975,7 @@ impl Env {
             .as_mut()
             .ok_or_else(|| AgentError("intervention before reset".into()))?;
         game.determinize_checked(PlayerId(perspective), seed)?;
+        self.last_step_events.clear();
         self.record_intervention(Intervention::Determinize {
             viewer: perspective,
             seed,
@@ -1943,6 +1996,7 @@ impl Env {
             .as_mut()
             .ok_or_else(|| AgentError("env.random_playout called before reset".to_string()))?;
         self.heuristic_events.clear();
+        self.last_step_events.clear();
         game.reseed(seed);
         game.random_playout(max_steps, None)
     }
@@ -2280,7 +2334,7 @@ mod terminal_tests {
                 for seat in 0..2 {
                     let done = game.is_game_over();
                     let (_, reward, done, _, info) =
-                        finish_game_step(&mut game, PlayerId(seat), done);
+                        finish_game_step(&mut game, PlayerId(seat), done, None);
                     assert!(done);
                     assert_eq!(reward, if seat == winner { 1.0 } else { -1.0 });
                     assert_eq!(info["winner_index"], InfoValue::Int(winner as i64));
@@ -2313,7 +2367,7 @@ mod terminal_tests {
                 position.perform_state_based_actions();
                 for seat in 0..2 {
                     let (_, reward, done, _, info) =
-                        finish_game_step(position, PlayerId(seat), position.is_game_over());
+                        finish_game_step(position, PlayerId(seat), position.is_game_over(), None);
                     assert!(done);
                     assert_eq!(
                         reward,

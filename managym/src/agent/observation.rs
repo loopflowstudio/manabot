@@ -1264,7 +1264,7 @@ impl Observation {
     where
         I: IntoIterator<Item = &'a GameEvent>,
     {
-        Self::for_player_with_events(game, game.agent_player(), recent_events, true)
+        Self::build(game, game.agent_player(), recent_events, true)
     }
 
     /// Build a fixed-player, current-state projection.
@@ -1275,12 +1275,20 @@ impl Observation {
     /// player is deciding, the prompt kind remains public but its candidates
     /// and focus are suppressed.
     pub fn for_player(game: &Game, viewer: PlayerId) -> Self {
+        Self::for_player_with_events(game, viewer, &[])
+    }
+
+    pub(crate) fn for_player_with_events(
+        game: &Game,
+        viewer: PlayerId,
+        recent_events: &[GameEvent],
+    ) -> Self {
         assert!(
             viewer.0 < game.state.players.len(),
             "viewer must name a player"
         );
         let expose_actions = game.action_space().and_then(|space| space.player) == Some(viewer);
-        Self::for_player_with_events(game, viewer, std::iter::empty(), expose_actions)
+        Self::build(game, viewer, recent_events, expose_actions)
     }
 
     /// Common knowledge in native seat order. The public group read supplies
@@ -1370,7 +1378,7 @@ impl Observation {
         }
     }
 
-    fn for_player_with_events<'a, I>(
+    fn build<'a, I>(
         game: &Game,
         agent_player: PlayerId,
         recent_events: I,
