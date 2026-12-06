@@ -119,7 +119,7 @@ RUST_TOKEN = re.compile(
 BLOCK_DELIMITER = re.compile(r"/\*|\*/")
 
 
-RUST_ESCAPE = re.compile(r"\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|\r?\n\s*|.)")
+RUST_ESCAPE = re.compile(r"\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|\r?\n[ \t\r\n]*|.)")
 
 
 def decode_escape(match: re.Match[str]) -> str:
@@ -165,6 +165,24 @@ def test_sets_by_name(directory: Path) -> dict[str, set[str]]:
         for name in rust_strings(path.read_text(encoding="utf-8")):
             sets[name].add(path.stem)
     return sets
+
+
+def untested_problems(
+    definitions: Iterable[Mapping[str, str]], test_sets: Mapping[str, set[str]]
+) -> set[str]:
+    problems = set()
+    for row in definitions:
+        key, name = row["key"], row["registry_name"]
+        code = key.partition(".")[0]
+        named_in = test_sets.get(name, ())
+        if code in named_in:
+            continue
+        hints = ", ".join(f"{other}.rs" for other in sorted(named_in))
+        hint = f" (also named in {hints})" if hints else ""
+        problems.add(
+            f"admitted_untested: {key} ({name}) — no literal in {code}.rs{hint}"
+        )
+    return problems
 
 
 def open_tasks(path: Path | None) -> set[str] | None:
@@ -385,26 +403,17 @@ def card_problems(
     selected: list[str],
     test_sets: dict[str, set[str]],
     tasks: set[str] | None,
-) -> set[str]:
+) -> tuple[set[str], set[str]]:
     problems = set()
     oid_by_key = {row["key"]: oid for oid, row in coverage.admitted.items()}
-    inventory = coverage.inventory
+    definitions = []
     for row in catalog.definitions:
         key, name = row["key"], row["registry_name"]
         code = key.partition(".")[0]
         oid = oid_by_key.get(key)
         if selected and oid not in selected_ids and code not in selected:
             continue
-        if code not in test_sets.get(name, ()) and (
-            not inventory or oid not in inventory.basic or code in selected
-        ):
-            hints = ", ".join(
-                sorted(f"{other}.rs" for other in test_sets.get(name, ()))
-            )
-            hint = f" (also named in {hints})" if hints else ""
-            problems.add(
-                f"admitted_untested: {key} ({name}) — no literal in {code}.rs{hint}"
-            )
+        definitions.append(row)
         if "cohort" in coverage.review.get(oid, {}):
             problems.add(
                 f"admitted_review: {key} ({name}) — planning judgment still present"
@@ -430,7 +439,7 @@ def card_problems(
                 else "open_defect"
             )
             problems.add(f"{status}: {name} — {defect}")
-    return problems
+    return problems, untested_problems(definitions, test_sets)
 
 
 def report(
@@ -520,9 +529,10 @@ def report(
     selected_ids = {
         oid for target in visible for oid in coverage.members.get(target.slug, ())
     }
-    problems.update(
-        card_problems(coverage, catalog, selected_ids, selected, test_sets, tasks)
+    card_notes, untested_failures = card_problems(
+        coverage, catalog, selected_ids, selected, test_sets, tasks
     )
+    problems.update(card_notes)
     boosters = defaultdict(set)
     for key, codes in printing_rows(cards_dir / "src/boosters.tsv"):
         for code in codes.split():
@@ -565,8 +575,9 @@ def report(
 
     print_ownership(coverage, targets.values(), arena)
     print_collation_notes(collation_notes)
-    print_problems(problems | collation_failures)
-    return collation_failures
+    failures = untested_failures | collation_failures
+    print_problems(problems | failures)
+    return failures
 
 
 def print_missing(coverage: Coverage, targets: list[coverage_records.Target]) -> None:
@@ -831,6 +842,8 @@ def main() -> None:
                 closed=CLOSED_LIMITED_SETS | set(args.close),
             )
             if failures:
+                for failure in sorted(failures):
+                    print(failure, file=sys.stderr)
                 sys.exit(1)
     except BrokenPipeError:
         # A reader such as `head` closed the pipe; stop quietly.
