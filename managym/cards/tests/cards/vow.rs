@@ -5033,6 +5033,7 @@ fn circle_of_confinement_does_not_exile_when_destroyed_in_response() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     assert_eq!(s.game().state.stack_objects.len(), 1);
     let circle_id = permanent_of(&s, circle).unwrap();
+    s.pass_priority(); // the trigger was placed while player 1 held priority
     cast(&mut s, "Disenchant");
     assert!(s.choose_target(Target::Permanent(circle_id)));
     spend_colorless(&mut s);
