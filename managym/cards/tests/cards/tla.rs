@@ -25,7 +25,7 @@ use crate::support::{
     play::{
         activate, activate_card, activate_first, activate_named, attack_with, cast,
         cast_and_resolve, cast_card, cast_only, cast_owned, castable, choose, choose_mode,
-        enter_and_settle, offers_ability, pass_until, play_and_settle, play_land,
+        enter_and_settle, offers_ability, pass_until, pay_rest, play_and_settle, play_land,
         resolve_everything, resolve_top, resolve_until_priority, select_card, settle,
         settle_targeting_opponent, spend_colorless, spend_named, target_opponent,
     },
@@ -14848,6 +14848,7 @@ fn earth_kingdom_general_gains_that_much_life_once_each_turn() {
 fn planetarium_scry(s: &mut Scenario, planetarium: PermanentId) {
     s.set_player_mana_pool(0, "1");
     activate(s, planetarium, 0);
+    pay_rest(s);
     pass_until(s, ActionSpaceKind::Scry);
     while s.action_space().kind == ActionSpaceKind::Scry {
         s.step_action(0);
@@ -14912,6 +14913,37 @@ fn planetarium_casts_the_top_card_free_after_a_scry_once_each_turn() {
     assert_eq!(library_top(&s, 0), top[0], "a land is not cast");
     let used = &s.game().state.turn.ability_triggers_this_turn;
     assert!(used.is_empty(), "nothing spent");
+}
+
+#[test]
+fn planetarium_kicked_lesson_on_opponents_turn() {
+    let mut s = five_color_unfunded_setup(&[
+        "Planetarium of Wan Shi Tong",
+        "Hermitic Herbalist",
+        "Aang's Journey",
+    ]);
+    let planetarium = s.force_permanent_on_battlefield(0, "Planetarium of Wan Shi Tong");
+    let herbalist = s.force_permanent_on_battlefield(0, "Hermitic Herbalist");
+    clear_summoning_sickness(&mut s, herbalist);
+    s.allow_priority_floats();
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    let lesson = pin_top(&mut s, &["Aang's Journey"])[0];
+    planetarium_scry(&mut s, planetarium);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, lesson);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(s.game().state.priority.holder, PlayerId(1));
+    activate(&mut s, herbalist, 1);
+    choose_mode(&mut s, 0);
+    assert!(tapped(&s, herbalist));
+
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    let spell = top_spell(&s);
+    assert_eq!(spell.cast_from, ZoneType::Library);
+    assert!(spell.kicked);
 }
 
 /// Paying {1} as Ty Lee attacks triggers a reflexive ability whose target is
@@ -21391,7 +21423,7 @@ fn glider_staff_airbent_river_spirit_still_requires_waterbend() {
 // Release notes: tla/waterbend #4 (CR 601.2g, 701.67a)
 #[test]
 fn beneath_a_waterbend_payment_mana_sources_cannot_also_contribute_a_tap() {
-    use crate::support::play::{pay_rest, tap_for_mana};
+    use crate::support::play::tap_for_mana;
     let mut s =
         five_color_unfunded_setup(&["Benevolent River Spirit", "Bender's Waterskin", "Gray Ogre"]);
     let skin = s.force_permanent_on_battlefield(0, "Bender's Waterskin");
