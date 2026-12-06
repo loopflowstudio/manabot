@@ -5,7 +5,10 @@
 //! a draft is `open_packs(seed, seats * rounds)` and a pod can grow without
 //! reshuffling. Foils are ordinary cards here.
 
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::OnceLock,
+};
 
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -139,7 +142,7 @@ pub fn pack_names(
     arena: bool,
     seed: u64,
     count: usize,
-) -> Result<Vec<std::collections::BTreeMap<String, usize>>, ContentError> {
+) -> Result<Vec<BTreeMap<String, usize>>, ContentError> {
     if count > MAX_PACKS {
         return Err(ContentError(format!("count must be at most {MAX_PACKS}")));
     }
@@ -149,7 +152,7 @@ pub fn pack_names(
     check(collation, arena).map_err(|message| ContentError(format!("{set:?}: {message}")))?;
     Ok((0..count as u64)
         .map(|index| {
-            let mut names = std::collections::BTreeMap::new();
+            let mut names = BTreeMap::new();
             for card in draw_pack(collation, arena, seed, index) {
                 *names.entry(collation.cards[card].name.clone()).or_default() += 1;
             }
