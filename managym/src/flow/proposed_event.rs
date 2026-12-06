@@ -428,8 +428,9 @@ pub(crate) enum ProposedEvent {
         controller: PlayerId,
         count: i32,
         /// Further tokens added to this creation by replacements (CR 614.1a,
-        /// "plus a Frog"); they share its entry terms and batch.
-        added: Vec<(TokenSource, i32)>,
+        /// "plus a Frog"); they share its entry terms and batch. Boxed and
+        /// absent until a replacement adds one, so every proposal stays small.
+        added: Option<Box<Vec<(TokenSource, i32)>>>,
         entry: ZoneEntry,
     },
     CounterChange {
@@ -519,12 +520,12 @@ impl serde::Serialize for ProposedEvent {
                     "ProposedEvent",
                     4,
                     "CreateTokens",
-                    4 + usize::from(!added.is_empty()),
+                    4 + usize::from(added.is_some()),
                 )?;
                 variant.serialize_field("definition", definition)?;
                 variant.serialize_field("controller", controller)?;
                 variant.serialize_field("count", count)?;
-                if !added.is_empty() {
+                if let Some(added) = added {
                     variant.serialize_field("added", added)?;
                 }
                 variant.serialize_field("entry", entry)?;
@@ -829,7 +830,7 @@ pub(crate) struct PendingEvent {
     /// Link the exiled card to the replacement's source and give its
     /// controller life as the move commits (`ExileIfWouldDie`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) exile_link: Option<ExileLinkGain>,
+    pub(crate) exile_link: Option<Box<ExileLinkGain>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1373,7 +1374,7 @@ impl Game {
                 // its own replacements finish. Earlier question indices stay valid.
                 let ordinal = pending.ordinal;
                 let mut entries = self.allocate_tokens(definition, *controller, *count, entry);
-                for (source, extra) in added {
+                for (source, extra) in added.as_deref().into_iter().flatten() {
                     entries.extend(self.allocate_tokens(source, *controller, *extra, entry));
                 }
                 batch.events.splice(
@@ -2854,7 +2855,9 @@ impl Game {
                         .with_predicate_source(Asker::Source(source), predicate, |source| {
                             definition.matches(predicate, source)
                                 || added
-                                    .iter()
+                                    .as_deref()
+                                    .into_iter()
+                                    .flatten()
                                     .any(|(extra, _)| extra.matches(predicate, source))
                         }),
                     _ => false,
@@ -3542,12 +3545,12 @@ impl Game {
                 let source = candidate.identity.source;
                 if *linked || *gain_life > 0 {
                     if let Some(controller) = self.source_controller(source) {
-                        pending.exile_link = Some(ExileLinkGain {
+                        pending.exile_link = Some(Box::new(ExileLinkGain {
                             source,
                             controller,
                             linked: *linked,
                             gain_life: *gain_life,
-                        });
+                        }));
                     }
                 }
                 if let (false, Some(controller)) = (then.is_empty(), self.source_controller(source))
@@ -3637,7 +3640,7 @@ impl Game {
                     base_pt: None,
                 };
                 let asker = Asker::Source(candidate.identity.source);
-                for (source, _) in added.iter_mut() {
+                for (source, _) in added.as_deref_mut().into_iter().flatten() {
                     if self
                         .with_predicate_source(asker, predicate, |p| source.matches(predicate, p))
                     {
@@ -3655,7 +3658,7 @@ impl Game {
                 ReplacementEffect::MultiplyTokens { multiplier },
             ) => {
                 *count = count.saturating_mul(*multiplier).max(0);
-                for (_, extra) in added.iter_mut() {
+                for (_, extra) in added.as_deref_mut().into_iter().flatten() {
                     *extra = extra.saturating_mul(*multiplier).max(0);
                 }
             }
@@ -3663,7 +3666,7 @@ impl Game {
                 ProposedEvent::CreateTokens { added, .. },
                 ReplacementEffect::AddTokens { token, count, .. },
             ) => {
-                added.push((
+                added.get_or_insert_with(Default::default).push((
                     TokenSource::Registered {
                         key: token.clone(),
                         base_pt: None,
@@ -4021,7 +4024,7 @@ mod tests {
             }),
             controller: defender,
             count: 2,
-            added: Vec::new(),
+            added: None,
             entry,
         };
 
@@ -4944,7 +4947,7 @@ mod tests {
                 definition: Box::new(registered("token.hero")),
                 controller: PlayerId(0),
                 count: 1,
-                added: vec![(registered("token.treasure"), 1)],
+                added: Some(Box::new(vec![(registered("token.treasure"), 1)])),
                 entry: ZoneEntry::default(),
             }],
         );

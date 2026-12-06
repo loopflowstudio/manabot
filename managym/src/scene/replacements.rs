@@ -358,7 +358,7 @@ impl Projection<'_> {
             } => {
                 let mut terms = token_program(definition)?;
                 terms.extend(program(count)?);
-                for (source, extra) in added {
+                for (source, extra) in added.as_deref().into_iter().flatten() {
                     terms.extend(token_program(source)?);
                     terms.extend(program(extra)?);
                 }

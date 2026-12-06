@@ -233,10 +233,13 @@ impl Game {
                 face_down: definition.is_face_down(),
             }),
             attached_to: permanent.attached_to,
-            attachments: self
-                .attachments(permanent_id)
-                .filter_map(|id| self.permanent_object(id))
-                .collect(),
+            attachments: {
+                let attachments: Vec<ObjectId> = self
+                    .attachments(permanent_id)
+                    .filter_map(|id| self.permanent_object(id))
+                    .collect();
+                (!attachments.is_empty()).then(|| Box::new(attachments))
+            },
             meld_partner: None,
             abilities_lost: characteristics.abilities_lost,
             dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),

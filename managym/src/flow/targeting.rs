@@ -346,7 +346,10 @@ impl Game {
                             std::iter::once(host),
                             mana.clone(),
                         );
-                        (host, self.can_pay_announced_activation(player, &cost, operation))
+                        (
+                            host,
+                            self.can_pay_announced_activation(player, &cost, operation),
+                        )
                     })
                     .collect::<Vec<_>>();
                 Some(priced)

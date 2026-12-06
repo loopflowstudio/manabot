@@ -116,6 +116,12 @@ impl<T: ExactIds> ExactIds for [T] {
     }
 }
 
+impl<T: ExactIds + ?Sized> ExactIds for Box<T> {
+    fn serialize_exact<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        (**self).serialize_exact(serializer)
+    }
+}
+
 impl<T: ExactIds> ExactIds for Vec<T> {
     fn serialize_exact<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.as_slice().serialize_exact(serializer)
@@ -380,8 +386,10 @@ pub struct ObjectLki {
     pub attached_to: Option<AttachmentTarget>,
     /// The permanents attached to it as it last existed, so a departed host's
     /// "equipment that was attached to it" survives its leaving (CR 603.10a).
-    #[serde(skip_serializing_if = "Vec::is_empty", serialize_with = "exact")]
-    pub attachments: Vec<ObjectId>,
+    /// Boxed and absent when nothing was attached, so every departure's
+    /// record stays small.
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "exact")]
+    pub attachments: Option<Box<Vec<ObjectId>>>,
     /// Second component's slot appearance immediately before the meld separates.
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "exact")]
     pub meld_partner: Option<ObjectId>,

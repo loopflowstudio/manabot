@@ -5570,7 +5570,7 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                             }),
                             controller: player,
                             count: choice + 1,
-                            added: Vec::new(),
+                            added: None,
                             entry: ZoneEntry::default(),
                         }],
                     ));

@@ -3642,7 +3642,7 @@ impl Game {
                         }),
                         controller: frame.controller,
                         count,
-                        added: Vec::new(),
+                        added: None,
                         entry: ZoneEntry {
                             tapped: *tapped || *tapped_and_attacking,
                             ..Default::default()
@@ -3787,7 +3787,7 @@ impl Game {
                         }),
                         controller: frame.controller,
                         count,
-                        added: Vec::new(),
+                        added: None,
                         entry: ZoneEntry {
                             tapped: *tapped || *tapped_and_attacking,
                             ..Default::default()
@@ -3833,7 +3833,7 @@ impl Game {
                             }),
                             controller: frame.controller,
                             count: 1,
-                            added: Vec::new(),
+                            added: None,
                             entry: ZoneEntry::default(),
                         }],
                     ));
@@ -4194,7 +4194,10 @@ impl Game {
                         }
                     }
                 }
-                let program = DelayedEffects::with_intervening_if(program, intervening_if.clone());
+                let program = DelayedEffects::with_intervening_if(
+                    program,
+                    intervening_if.as_deref().cloned(),
+                );
                 for event in events {
                     self.add_delayed_trigger(DelayedTrigger {
                         remembered: remembered.clone(),
@@ -4826,6 +4829,7 @@ impl Game {
                 None => self.object_lki(host).map_or_else(Vec::new, |lki| {
                     lki.attachments
                         .iter()
+                        .flat_map(|attachments| attachments.iter())
                         .copied()
                         .filter(|&attachment| self.state.permanent_of(attachment).is_some())
                         .collect()

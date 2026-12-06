@@ -7598,11 +7598,11 @@ fn stolen_uniform() -> CardDefinition {
                             optional: false,
                         },
                         Effect::CreateDelayedTrigger {
-                            intervening_if: Some(Condition::AttachedTo {
+                            intervening_if: Some(Box::new(Condition::AttachedTo {
                                 attachment: Box::new(ObjectSelector::Remembered),
                                 host: Whose::controlled_by(Actor::You),
                                 predicate: CardPredicate::creature(),
-                            }),
+                            })),
                             x: None,
                             remember: Some(uniform()),
                             event: DelayedEvent::Whenever(Box::new(

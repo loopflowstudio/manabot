@@ -683,7 +683,10 @@ impl<'a> ReferenceCensus<'a> {
         } = lki;
         self.mark_permanent(*permanent);
         self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
-        for attachment in attachments {
+        for attachment in attachments
+            .iter()
+            .flat_map(|attachments| attachments.iter())
+        {
             self.mark_object(*attachment);
         }
         self.mark_opt_object(*meld_partner);

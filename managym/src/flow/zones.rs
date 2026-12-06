@@ -663,7 +663,7 @@ impl Game {
                 }),
                 controller,
                 count: 1,
-                added: Vec::new(),
+                added: None,
                 entry,
             }],
         );

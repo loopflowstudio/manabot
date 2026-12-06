@@ -518,7 +518,7 @@ mod tests {
                 }),
                 controller: player,
                 count: 1,
-                added: Vec::new(),
+                added: None,
                 entry: Default::default(),
             }],
         );

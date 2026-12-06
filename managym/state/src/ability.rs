@@ -3394,7 +3394,7 @@ pub enum Effect {
         /// (CR 603.4); a false check at trigger time leaves a `Once`
         /// watcher waiting.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        intervening_if: Option<Condition>,
+        intervening_if: Option<Box<Condition>>,
         event: DelayedEvent,
         frequency: DelayedFrequency,
         expiry: DelayedExpiry,

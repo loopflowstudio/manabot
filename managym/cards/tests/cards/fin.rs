@@ -11986,10 +11986,12 @@ fn cloud_discount_with_a_false_condition_prices_every_host_untargeted() {
         s.game_mut().state[object].statics = vec![StaticAbility::from(
             CostModification::reduce(CostSubject::equip(), 2)
                 .if_targets(CostTarget::This)
-                .when(Condition::SourceMatches(managym::state::predicate::CardPredicate {
-                    equipped: true,
-                    ..Default::default()
-                })),
+                .when(Condition::SourceMatches(
+                    managym::state::predicate::CardPredicate {
+                        equipped: true,
+                        ..Default::default()
+                    },
+                )),
         )];
         s.set_player_mana_pool(0, pool);
         s.game_mut().scenario_refresh_priority().unwrap();

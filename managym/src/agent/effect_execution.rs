@@ -1423,7 +1423,12 @@ impl<'a> Projection<'a> {
                         }
                     }
                     // Tokens a replacement adds to this creation (CR 614.1a).
-                    for (extra, extra_count) in added.iter().filter(|(_, n)| *n > 0) {
+                    for (extra, extra_count) in added
+                        .as_deref()
+                        .into_iter()
+                        .flatten()
+                        .filter(|(_, n)| *n > 0)
+                    {
                         let TokenSource::Registered { key, .. } = extra else {
                             continue;
                         };
@@ -2589,7 +2594,7 @@ mod tests {
                 }),
                 controller: source.owner,
                 count: 1,
-                added: Vec::new(),
+                added: None,
                 entry: ZoneEntry::default(),
             }],
         )
