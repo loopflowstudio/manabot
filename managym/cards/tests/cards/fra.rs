@@ -6311,32 +6311,51 @@ fn confidant_recovers_only_a_surveilled_card_within_life_gained() {
     use crate::support::{
         game::{five_color_setup, pin_top, plant_in_graveyard},
         inspect::{now, zone_of},
-        play::{resolve_top, select_card, settle},
+        play::{activate_named, resolve_top, select_card, settle},
     };
     use managym::{
         flow::turn::StepKind,
-        state::{game_object::PlayerId, zone::ZoneType},
+        state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType},
     };
 
-    for life_gained in [1, 2] {
-        let mut s = five_color_setup(&["Enlightened Confidant", "Bear Cub", "Opt"]);
-        s.force_permanent_on_battlefield(0, "Enlightened Confidant");
-        let earlier = plant_in_graveyard(&mut s, 0, "Opt");
-        let card = pin_top(&mut s, &["Bear Cub"])[0];
-        s.game_mut().state.turn.history[0].life_gained = life_gained;
-        s.advance_to_active_step(0, StepKind::End);
-        resolve_top(&mut s);
-        select_card(&mut s, card);
-        settle(&mut s);
-        assert_eq!(
-            zone_of(&s, now(&s, card)),
-            Some(if life_gained == 2 {
-                ZoneType::Hand
-            } else {
-                ZoneType::Graveyard
-            })
-        );
-        assert!(s
+    let mut s = five_color_setup(&["Enlightened Confidant", "Serra Angel", "Opt"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Enlightened Confidant");
+    let earlier = plant_in_graveyard(&mut s, 0, "Opt");
+    let card = pin_top(&mut s, &["Serra Angel"])[0];
+    for _ in 0..2 {
+        s.game_mut().create_token("token.food", PlayerId(0));
+    }
+
+    let mut late = s.clone();
+    late.advance_to_active_step(0, StepKind::End);
+    assert!(late.game().state.stack_objects.is_empty());
+    late.set_player_mana_pool(0, "CC");
+    activate_named(&mut late, "Food Token", 0);
+    settle(&mut late);
+    late.assert_life(0, 23);
+    assert_eq!(zone_of(&late, now(&late, card)), Some(ZoneType::Library));
+
+    activate_named(&mut s, "Food Token", 0);
+    settle(&mut s);
+    s.assert_life(0, 23);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    let mut response = s.clone();
+    response.set_player_mana_pool(0, "CC");
+    activate_named(&mut response, "Food Token", 0);
+    assert_eq!(response.game().state.stack_objects.len(), 2);
+    resolve_top(&mut response);
+    response.assert_life(0, 26);
+    assert_eq!(response.game().state.stack_objects.len(), 1);
+
+    for (mut branch, destination) in [(s, ZoneType::Graveyard), (response, ZoneType::Hand)] {
+        resolve_top(&mut branch);
+        select_card(&mut branch, card);
+        settle(&mut branch);
+        assert_eq!(zone_of(&branch, now(&branch, card)), Some(destination));
+        assert!(branch
             .game()
             .state
             .zones
@@ -13620,4 +13639,182 @@ fn croaking_counterpart_does_not_make_diviners_unwind_history_a_frog() {
     );
     assert_eq!(spell.colors(), [Color::Blue].into_iter().collect());
     assert_eq!((spell.power, spell.toughness), (None, None));
+}
+
+#[test]
+fn fra_life_gain_triggers_once_per_simultaneous_lifelink_source() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::{card_of, counters, counters_of},
+        play::{activate, attack_with_group, enter_and_settle, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::{event::GameEvent, turn::StepKind},
+        state::{game_object::PlayerId, permanent::CounterKind},
+    };
+
+    let mut s = five_color_setup(&[
+        "Ajani Resolute",
+        "Lyra, Archangel of Dawn",
+        "Titanbones, Towering Heart",
+        "Unflinching Hortimancer",
+        "Way of the Mentor",
+        "Healer's Hawk",
+        "Enlightened Confidant",
+    ]);
+    let ajani = s.force_permanent_on_battlefield(0, "Ajani Resolute");
+    set_counters(&mut s, ajani, CounterKind::Loyalty, 5);
+    activate(&mut s, ajani, 1);
+    settle(&mut s);
+    let cat = s.battlefield_permanents_named(0, "Ajani's Pridemate")[0];
+    let lyra = s.force_permanent_on_battlefield(0, "Lyra, Archangel of Dawn");
+    let titanbones = s.force_permanent_on_battlefield(0, "Titanbones, Towering Heart");
+    let hortimancer = s.force_permanent_on_battlefield(0, "Unflinching Hortimancer");
+    let way = enter_and_settle(&mut s, "Way of the Mentor");
+    let attackers = ["Healer's Hawk", "Enlightened Confidant"]
+        .map(|name| s.force_permanent_on_battlefield(0, name));
+    for attacker in attackers {
+        clear_summoning_sickness(&mut s, attacker);
+    }
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    for _ in 0..12 {
+        if s.action_space().kind != ActionSpaceKind::OrderTriggers {
+            break;
+        }
+        s.step_action(0);
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    s.assert_life(0, 23);
+    s.assert_life(1, 17);
+    let mut gains: Vec<_> = s
+        .drain_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            GameEvent::LifeChanged {
+                player: PlayerId(0),
+                old,
+                new,
+                ..
+            } if new > old => Some(new - old),
+            _ => None,
+        })
+        .collect();
+    gains.sort_unstable();
+    assert_eq!(gains, [1, 2]);
+
+    let stack = &s.game().state.stack_objects;
+    assert_eq!(stack.len(), 12);
+    for source in [ajani, cat, lyra, titanbones, hortimancer]
+        .map(|id| card_of(&s, id))
+        .into_iter()
+        .chain([way])
+    {
+        assert_eq!(
+            stack
+                .iter()
+                .filter(|item| item.source_object() == source)
+                .count(),
+            2,
+            "{} must trigger for each source of life gain",
+            s.game().state[source].name
+        );
+    }
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ajani, CounterKind::Loyalty), 5);
+    assert_eq!(counters(&s, cat), 2);
+    assert_eq!(counters(&s, lyra), 2);
+    assert_eq!(counters(&s, titanbones), 4);
+    assert_eq!(counters(&s, hortimancer), 2);
+}
+
+#[test]
+fn fra_life_gain_counters_resolve_after_lethal_combat_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::{card_of, counters},
+        play::{activate, attack_with_group, choose, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::permanent::CounterKind,
+    };
+
+    for (victim_name, blocker_name, added) in [
+        ("Ajani's Pridemate", "Runeclaw Bear", 1),
+        ("Serra Angel", "Serra Angel", 1),
+        ("Titanbones, Towering Heart", "Hill Giant", 2),
+        ("Unflinching Hortimancer", "Llanowar Elves", 1),
+    ] {
+        let mut names = vec!["Healer's Hawk", blocker_name];
+        match victim_name {
+            "Ajani's Pridemate" => names.push("Ajani Resolute"),
+            "Serra Angel" => names.push("Lyra, Archangel of Dawn"),
+            _ => names.push(victim_name),
+        }
+        let mut s = five_color_setup(&names);
+        let victim = if victim_name == "Ajani's Pridemate" {
+            let ajani = s.force_permanent_on_battlefield(0, "Ajani Resolute");
+            set_counters(&mut s, ajani, CounterKind::Loyalty, 5);
+            activate(&mut s, ajani, 1);
+            settle(&mut s);
+            s.battlefield_permanents_named(0, victim_name)[0]
+        } else {
+            s.force_permanent_on_battlefield(0, victim_name)
+        };
+        let source = if victim_name == "Serra Angel" {
+            s.force_permanent_on_battlefield(0, "Lyra, Archangel of Dawn")
+        } else {
+            victim
+        };
+        let source_object = card_of(&s, source);
+        let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+        let blocker = s.force_permanent_on_battlefield(1, blocker_name);
+
+        for attacker in [victim, hawk] {
+            clear_summoning_sickness(&mut s, attacker);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[victim, hawk]);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+
+        for (mut branch, lethal) in [(s.clone(), false), (s, true)] {
+            if lethal {
+                choose(&mut branch, |action| {
+                    matches!(action, Action::DeclareBlocker { blocker: b, attacker: Some(a), .. }
+                        if *b == blocker && *a == victim)
+                });
+            } else {
+                branch.decline_block();
+            }
+            branch.advance_to_active_step(0, StepKind::CombatDamage);
+            pass_until(&mut branch, ActionSpaceKind::Priority);
+            branch.assert_life(0, 21);
+            assert!(branch
+                .game()
+                .state
+                .stack_objects
+                .iter()
+                .any(|item| { item.source_object() == source_object }));
+            if lethal {
+                assert!(branch
+                    .battlefield_permanents_named(0, victim_name)
+                    .is_empty());
+            } else {
+                assert_eq!(counters(&branch, victim), 0);
+            }
+            settle(&mut branch);
+            if lethal {
+                assert!(branch
+                    .battlefield_permanents_named(0, victim_name)
+                    .is_empty());
+            } else {
+                assert_eq!(counters(&branch, victim), added);
+            }
+        }
+    }
 }
