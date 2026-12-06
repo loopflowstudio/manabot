@@ -1042,6 +1042,11 @@ fn deadly_brew_both_players_choose_before_sacrificing_and_only_another_card_retu
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
     assert_eq!(offered_cards(&s), [ours, ours_kept]);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. })));
     select_card(&mut s, ours);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     assert_eq!(zone_of(&s, ours), Some(ZoneType::Battlefield));
@@ -1058,4 +1063,23 @@ fn deadly_brew_both_players_choose_before_sacrificing_and_only_another_card_retu
     select_card(&mut s, land);
     settle(&mut s);
     assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+}
+
+#[test]
+fn teach_by_example_copies_a_targetless_spell() {
+    use crate::support::{inspect::hand, play::resolve_top};
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Teach by Example", "Divination"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Teach by Example");
+    settle(&mut s);
+    cast(&mut s, "Divination");
+    let before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 4);
 }

@@ -8353,6 +8353,27 @@ fn fleeting_spirit_exiles_three_for_first_strike_and_blinks_until_end_step() {
 }
 
 #[test]
+fn fleeting_spirit_stays_dead_if_destroyed_in_response() {
+    let mut s = five_color_setup(&["Fleeting Spirit", "Hill Giant"]);
+    let spirit = s.force_permanent_on_battlefield(0, "Fleeting Spirit");
+    let card = card_of(&s, spirit);
+    let discard = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    activate(&mut s, spirit, 1);
+    select_card(&mut s, discard);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::ActivatedAbility(_)]
+    ));
+
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+#[test]
 fn fleeting_spirit_can_leave_between_first_strike_and_regular_damage() {
     let mut s = five_color_setup(&["Fleeting Spirit", "Hill Giant", "Gray Ogre", "Plains"]);
     let spirit = s.force_permanent_on_battlefield(0, "Fleeting Spirit");
@@ -13230,6 +13251,24 @@ fn boarded_window_exiles_after_four_damage_not_life_loss() {
         );
         s.assert_life(1, life);
     }
+}
+
+#[test]
+fn boarded_window_stays_destroyed_if_removed_in_response() {
+    let mut s = five_color_setup(&["Boarded Window", "Lightning Bolt"]);
+    let window = s.force_permanent_on_battlefield(0, "Boarded Window");
+    let card = card_of(&s, window);
+    bolt_self(&mut s);
+    bolt_self(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
 
 #[test]

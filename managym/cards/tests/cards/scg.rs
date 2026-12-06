@@ -33,3 +33,35 @@ fn dragon_mage_combat_damage_discards_both_hands_and_draws_seven() {
     assert_eq!(hand(&s, 0).len(), 7);
     assert_eq!(hand(&s, 1).len(), 7);
 }
+
+#[test]
+fn dragon_mage_checks_both_failed_draws_after_the_trigger_finishes() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_card},
+        inspect::{hand, library},
+        play::{attack_with, resolve_top},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    for (counts, winner) in [([7, 6], Some(0)), ([6, 7], Some(1)), ([6, 6], None)] {
+        let mut s = five_color_setup(&["Dragon Mage"]);
+        let dragon = s.force_permanent_on_battlefield(0, "Dragon Mage");
+        clear_summoning_sickness(&mut s, dragon);
+        for (seat, count) in counts.into_iter().enumerate() {
+            for card in library(&s, seat).into_iter().skip(count) {
+                move_card(&mut s, card, ZoneType::Exile);
+            }
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, dragon);
+        s.advance_to_active_step(0, StepKind::CombatDamage);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert!(!s.game().is_game_over());
+        resolve_top(&mut s);
+        assert!(s.game().is_game_over());
+        assert_eq!(s.game().winner_index(), winner);
+        for (seat, count) in counts.into_iter().enumerate() {
+            assert_eq!(hand(&s, seat).len(), count);
+        }
+    }
+}

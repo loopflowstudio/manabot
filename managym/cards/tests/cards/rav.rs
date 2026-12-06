@@ -499,3 +499,40 @@ fn last_gasp_is_a_fra_reprint_and_reduces_both_power_and_toughness() {
     settle(&mut s);
     assert!(s.game().state.permanents[ogre].is_none());
 }
+
+#[test]
+fn doubling_season_multiplies_counters_and_tapped_attacking_tokens() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, permanent, permanent_of, tapped},
+        play::{attack_with, cast, settle, spend_colorless},
+    };
+
+    for n in 1..=3 {
+        let mut s = five_color_setup(&[
+            "Doubling Season",
+            "Fire Navy Trebuchet",
+            "Gray Ogre",
+            "Chandra, Torch of Defiance",
+        ]);
+        for _ in 0..n {
+            s.force_permanent_on_battlefield(0, "Doubling Season");
+        }
+        s.force_permanent_on_battlefield(0, "Fire Navy Trebuchet");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let chandra = cast(&mut s, "Chandra, Torch of Defiance");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let chandra = permanent_of(&s, chandra).unwrap();
+        assert_eq!(counters_of(&s, chandra, CounterKind::Loyalty), 4 << n);
+        crate::support::game::clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        settle(&mut s);
+        let boulders = s.battlefield_permanents_named(0, "Ballistic Boulder");
+        assert_eq!(boulders.len(), 1 << n);
+        assert!(boulders
+            .iter()
+            .all(|id| tapped(&s, *id) && permanent(&s, *id).attacking));
+    }
+}

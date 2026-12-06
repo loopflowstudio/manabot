@@ -64,3 +64,42 @@ fn foundations_spell_mortify() {
     use managym::state::zone::ZoneType;
     crate::check_targeted_removal("Mortify", "Gray Ogre", "Sol Ring", ZoneType::Graveyard);
 }
+
+#[test]
+fn mortify_does_not_lock_in_the_targets_card_type() {
+    use crate::support::{
+        game::until_end_of_turn,
+        inspect::{card_of, zone_of},
+    };
+    use managym::state::{card::CardType, effect::Modification, zone::ZoneType};
+    for (start, end) in [
+        ("Gray Ogre", CardType::Enchantment),
+        ("Impact Tremors", CardType::Creature),
+    ] {
+        let mut s = five_color_setup(&["Mortify", start]);
+        let target = s.force_permanent_on_battlefield(1, start);
+        let card = card_of(&s, target);
+        cast(&mut s, "Mortify");
+        assert!(s.choose_target(Target::Permanent(target)));
+        until_end_of_turn(
+            &mut s,
+            target,
+            Modification::SetTypes {
+                types: vec![end],
+                subtypes: vec![],
+            },
+        );
+        if end == CardType::Creature {
+            until_end_of_turn(
+                &mut s,
+                target,
+                Modification::SetBasePt {
+                    power: Some(2.into()),
+                    toughness: Some(2.into()),
+                },
+            );
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+}
