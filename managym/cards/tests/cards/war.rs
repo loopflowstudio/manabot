@@ -107,7 +107,12 @@ fn liliana_dreadhorde_general_loyalty_abilities() {
     use managym::{
         agent::action::{Action, ActionSpaceKind},
         flow::turn::StepKind,
-        state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
+        state::{
+            card::{CardType, CardTypes},
+            game_object::PlayerId,
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
     };
 
     // +1 creates a 2/2 black Zombie; -4 makes each player sacrifice 2 creatures and triggers Liliana's draw.
@@ -139,7 +144,7 @@ fn liliana_dreadhorde_general_loyalty_abilities() {
         "drew one card for each own creature that died"
     );
 
-    // -9 keep one of each permanent type, with multi-type permanents (Artifact Creature) and 30-permanent stress board.
+    // -9 with all six permanent types and a permanent that can count for two.
     let mut s = five_color_setup(&[
         "Liliana, Dreadhorde General",
         "Gray Ogre",
@@ -154,7 +159,7 @@ fn liliana_dreadhorde_general_loyalty_abilities() {
     let liliana = enter_battlefield(&mut s, "Liliana, Dreadhorde General");
     set_counters(&mut s, liliana, CounterKind::Loyalty, 10);
     // Opponent controls 30 permanents: 10 Artifact Creature tokens, 6 Creatures (4 Ogres + 2 Giants),
-    // 5 Artifacts (4 Prisms + 1 Sol Ring), 5 Lands, 2 Enchantments, 2 distinct Planeswalkers.
+    // 5 Artifacts, 4 Lands, 2 Enchantments, 2 legendary Planeswalkers, and a Battle.
     let boulders: Vec<_> = (0..10)
         .map(|_| {
             s.game_mut()
@@ -173,9 +178,13 @@ fn liliana_dreadhorde_general_loyalty_abilities() {
         s.force_permanent_on_battlefield(1, "Prophetic Prism");
     }
     s.force_permanent_on_battlefield(1, "Sol Ring");
-    for _ in 0..5 {
+    for _ in 0..4 {
         s.force_permanent_on_battlefield(1, "Plains");
     }
+    let battle = s.force_permanent_on_battlefield(1, "Island");
+    let battle_card = card_of(&s, battle);
+    s.game_mut().state[battle_card].types = CardTypes::new([CardType::Battle]);
+    set_counters(&mut s, battle, CounterKind::Defense, 3);
     s.force_permanent_on_battlefield(1, "Way of the Mentor");
     s.force_permanent_on_battlefield(1, "Way of the Warlord");
     let pw1 = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
@@ -194,6 +203,8 @@ fn liliana_dreadhorde_general_loyalty_abilities() {
     while s.action_space().kind == ActionSpaceKind::Priority {
         choose(&mut s, |a| matches!(a, Action::PassPriority { .. }));
     }
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.zone_size(1, ZoneType::Battlefield), 30);
     // 1. Artifact choice: 10 Artifact Creatures + 5 Artifacts = 15 choices, folded into 3 canonical offers (Boulder, Prism, Sol Ring).
     assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
     assert_eq!(
@@ -204,40 +215,131 @@ fn liliana_dreadhorde_general_loyalty_abilities() {
     let kept_boulder = boulders[0];
     let kept_boulder_card = card_of(&s, kept_boulder);
     select_card(&mut s, kept_boulder_card);
-    // 2. Battle: none (skipped automatically).
+    // 2. Battle: the only choice can be folded.
+    if crate::support::inspect::offered_cards_with_aliases(&s) == [battle_card] {
+        select_card(&mut s, battle_card);
+    }
     // 3. Creature choice: 10 Artifact Creatures + 6 Creatures = 16 choices, folded into 4 canonical offers (remembered Boulder, other Boulders, Ogres, Giants); choose an Ogre so both boulder & ogre are kept!
     assert_eq!(
         crate::support::inspect::offered_cards_with_aliases(&s).len(),
         16
     );
     assert_eq!(s.action_space().actions.len(), 4);
+    let mut same = s.clone();
+    select_card(&mut same, kept_boulder_card);
+    settle(&mut same);
+    assert!(same.game().state.permanents[kept_boulder].is_some());
+    assert_eq!(same.zone_size(1, ZoneType::Battlefield), 5);
     let kept_ogre = creatures[0];
     let kept_ogre_card = card_of(&s, kept_ogre);
     select_card(&mut s, kept_ogre_card);
     // 4. Enchantment: 2 choices.
     assert_eq!(s.action_space().actions.len(), 2);
     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
-    // 5. Land: 5 identical Plains fold into 1 canonical offer (5 with aliases).
+    // 5. Land: four identical Plains fold into one canonical offer.
     assert_eq!(
         crate::support::inspect::offered_cards_with_aliases(&s).len(),
-        5
+        4
     );
     assert_eq!(s.action_space().actions.len(), 1);
     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
     // 6. Planeswalker: 2 choices.
+    assert_eq!(s.zone_size(1, ZoneType::Battlefield), 30);
     assert_eq!(s.action_space().actions.len(), 2);
     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
     settle(&mut s);
     assert!(s.game().state.permanents[kept_boulder].is_some());
     assert!(s.game().state.permanents[kept_ogre].is_some());
+    assert!(s.game().state.permanents[battle].is_some());
     assert_eq!(
         s.game()
             .state
             .zones
             .size(ZoneType::Battlefield, PlayerId(1)),
-        5,
-        "kept one of each of the 5 present permanent types and sacrificed the other 25"
+        6,
+        "kept one of each permanent type, with no extra choice for legendary"
     );
+}
+
+#[test]
+fn liliana_observes_her_own_death_and_the_rest_of_the_sacrifice_batch() {
+    use crate::support::{
+        game::{five_color_setup, until_end_of_turn},
+        inspect::{card_of, hand},
+        play::{activate, pass_until, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            card::CardType, effect::Modification, game_object::PlayerId, permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    for animated in [false, true] {
+        let mut s = five_color_setup(&[
+            "Liliana, Dreadhorde General",
+            "Gray Ogre",
+            "Hill Giant",
+            "Craw Wurm",
+        ]);
+        let liliana = s.force_permanent_on_battlefield(0, "Liliana, Dreadhorde General");
+        crate::support::game::set_counters(&mut s, liliana, CounterKind::Loyalty, 6);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let their_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let mut to_sacrifice = vec![if animated { liliana } else { giant }, ogre, their_ogre];
+        let mut their_wurm = None;
+        if animated {
+            to_sacrifice.push(s.force_permanent_on_battlefield(1, "Hill Giant"));
+            their_wurm = Some(s.force_permanent_on_battlefield(1, "Craw Wurm"));
+            until_end_of_turn(
+                &mut s,
+                liliana,
+                Modification::AddTypes(vec![CardType::Creature]),
+            );
+            until_end_of_turn(
+                &mut s,
+                liliana,
+                Modification::SetBasePt {
+                    power: Some(3),
+                    toughness: Some(3),
+                },
+            );
+        }
+        let cards: Vec<_> = to_sacrifice.iter().map(|&id| card_of(&s, id)).collect();
+        let opening = hand(&s, 0).len();
+        activate(&mut s, liliana, 1);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        for card in &cards[..2] {
+            select_card(&mut s, *card);
+        }
+        if animated {
+            assert_eq!(s.action_space().player, Some(PlayerId(1)));
+            assert!(to_sacrifice
+                .iter()
+                .all(|id| s.game().state.permanents[*id].is_some()));
+            for card in &cards[2..] {
+                select_card(&mut s, *card);
+            }
+        }
+        settle(&mut s);
+        assert!(to_sacrifice
+            .iter()
+            .all(|id| s.game().state.permanents[*id].is_none()));
+        assert!(s.game().state.permanents[wurm].is_some());
+        assert_eq!(s.game().state.permanents[liliana].is_some(), !animated);
+        if let Some(id) = their_wurm {
+            assert!(s.game().state.permanents[id].is_some());
+        }
+        assert_eq!(
+            s.zone_size(1, ZoneType::Graveyard),
+            if animated { 2 } else { 1 }
+        );
+        assert_eq!(hand(&s, 0).len(), opening + 2);
+    }
 }
 
 #[test]
