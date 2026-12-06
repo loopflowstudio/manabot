@@ -157,6 +157,15 @@ fn oracle_rulings_ledger_is_valid() {
         previous = Some(card);
     }
 
+    let missing: Vec<_> = catalog
+        .iter()
+        .filter(|&&card| !hashes_by_card.contains_key(card))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "catalog cards not yet audited for Oracle rulings: {missing:?}",
+    );
+
     for &(set, name, expected) in CLOSED_SETS {
         assert!(
             !name.trim().is_empty(),
@@ -165,14 +174,6 @@ fn oracle_rulings_ledger_is_valid() {
         let scope = managym_cards::cards_printed_in(set).unwrap_or_else(|| {
             panic!("{set} ({name}): closed Oracle ruling set has no built cards")
         });
-        let missing: Vec<_> = scope
-            .iter()
-            .filter(|&&card| !hashes_by_card.contains_key(card))
-            .collect();
-        assert!(
-            missing.is_empty(),
-            "{set} ({name}): cards not yet audited for Oracle rulings: {missing:?}",
-        );
         let actual: usize = scope.iter().map(|card| hashes_by_card[card].len()).sum();
         assert_eq!(
             actual, expected,

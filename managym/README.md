@@ -765,9 +765,9 @@ uv run --no-project python scripts/rulings_census.py
 A clean whole-catalog census prints:
 
 ```text
-rulings snapshot: 2026-12-06T10:00:32.711+00:00
+rulings snapshot: 2026-12-06T22:00:33.124+00:00
 scope: catalog (2147 cards: 1246 with 5288 rulings, 901 with none)
-ledger rows: ...
+ledger rows: 5039 tested, 3 ignored, 99 needs, 147 out-of-scope
 missing rulings: 0
 missing zero-ruling cards: 0
 stale rows: 0

@@ -1165,3 +1165,30 @@ fn pact_omits_a_mode_with_no_legal_target_and_removes_the_trigger_if_none_remain
     settle(&mut s);
     assert!(s.game().state.stack_objects.is_empty());
 }
+
+#[test]
+fn menace_stays_blocked_when_both_declared_blockers_leave_combat() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card},
+        inspect::card_of,
+        play::attack_with,
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Boggart Brute", "Gray Ogre", "Hill Giant"]);
+    let brute = s.force_permanent_on_battlefield(0, "Boggart Brute");
+    let blockers =
+        ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(1, name));
+    clear_summoning_sickness(&mut s, brute);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, brute);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.declare_block();
+    for blocker in blockers {
+        let object = card_of(&s, blocker);
+        move_card(&mut s, object, ZoneType::Hand);
+    }
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(1, 20);
+}

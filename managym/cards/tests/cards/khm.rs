@@ -525,3 +525,51 @@ fn koma_locks_mana_abilities_of_a_tapped_permanent_but_keeps_its_static_and_trig
     settle(&mut s);
     s.assert_life(0, 21);
 }
+
+#[test]
+fn rune_of_flight_waits_for_its_vehicle_to_crew_and_cannot_enter_on_an_illegal_target() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{card_of, hand, keywords, zone_of},
+        play::{activate, cast_card, pay_rest, select_card, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Rune of Flight",
+        "Cultivator's Caravan",
+        "Hill Giant",
+        "Disenchant",
+    ]);
+    let caravan = s.force_permanent_on_battlefield(0, "Cultivator's Caravan");
+    let pilot = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let rune = force_new_card_in_hand(&mut s, 0, "Rune of Flight");
+    let disenchant = force_new_card_in_hand(&mut s, 1, "Disenchant");
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, rune);
+    assert!(s.choose_target(Target::Permanent(caravan)));
+    pay_rest(&mut s);
+    let before = hand(&s, 0).len();
+    let mut illegal = s.clone();
+    illegal.pass_priority();
+    illegal.set_player_mana_pool(1, "1W");
+    cast_card(&mut illegal, disenchant);
+    assert!(illegal.choose_target(Target::Permanent(caravan)));
+    pay_rest(&mut illegal);
+    settle(&mut illegal);
+    assert_eq!(zone_of(&illegal, rune), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&illegal, 0).len(), before, "no entry trigger");
+
+    settle(&mut s);
+    assert_eq!(zone_of(&s, rune), Some(ZoneType::Battlefield));
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert!(!s.game().characteristics(caravan).is_creature());
+    assert!(!keywords(&s, caravan).has(Keyword::Flying));
+    activate(&mut s, caravan, 1);
+    let pilot = card_of(&s, pilot);
+    select_card(&mut s, pilot);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().characteristics(caravan).is_creature());
+    assert!(keywords(&s, caravan).has(Keyword::Flying));
+}

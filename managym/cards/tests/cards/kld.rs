@@ -528,6 +528,9 @@ fn cr_208_3a_veteran_motorist_pumps_a_noncreature_vehicle() {
                 .collect::<Vec<_>>(),
             [first, second][..count]
         );
+        // The trigger doesn't depend on the Motorist surviving.
+        line.game_mut()
+            .move_object(first, managym::state::zone::ZoneType::Graveyard);
         for _ in 0..count {
             assert!(!line.game().characteristics(caravan).is_creature());
             resolve_top(&mut line);

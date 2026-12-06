@@ -3,6 +3,7 @@ use crate::support::game::{five_color_setup, five_color_unfunded_setup, move_car
 use crate::support::inspect::{can_cast, owned_card, permanent_of, tapped};
 use crate::support::play::{cast_card, cast_owned, resolve_top, settle};
 use managym::agent::action::ActionSpaceKind;
+use managym::state::game_object::Target;
 use managym::state::zone::ZoneType;
 
 #[test]
@@ -644,7 +645,7 @@ fn altars_reap_sacrifices_a_creature_to_draw_two() {
 /// creatures -1/-1, so a 2/1 dies.
 #[test]
 fn heartless_summoning_discounts_creatures_and_shrinks_them() {
-    use crate::support::{game::move_to_hand, play::play_and_settle};
+    use crate::support::{game::move_to_hand, inspect::zone_of};
     let mut s = five_color_unfunded_setup(&["Heartless Summoning", "Gray Ogre", "Savannah Lions"]);
     s.set_player_mana_pool(0, "R");
     let ogre = move_to_hand(&mut s, "Gray Ogre");
@@ -656,12 +657,14 @@ fn heartless_summoning_discounts_creatures_and_shrinks_them() {
     settle(&mut s);
     let ogre = permanent_of(&s, ogre).unwrap();
     assert_eq!(s.game().characteristics(ogre).pt(), (1, 1));
+    let lions = move_to_hand(&mut s, "Savannah Lions");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, lions), "the white pip cannot be reduced");
     s.set_player_mana_pool(0, "W");
-    let lions = play_and_settle(&mut s, "Savannah Lions");
-    assert_eq!(
-        crate::support::inspect::zone_of(&s, lions),
-        Some(ZoneType::Graveyard)
-    );
+    cast_card(&mut s, lions);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
 }
 
 /// Delver of Secrets flips at upkeep when the revealed top card is an instant
@@ -837,4 +840,65 @@ fn essence_of_the_wild_passes_along_copiable_ability_exceptions() {
     let view = s.game().characteristics(copy);
     assert_eq!(view.name, "Essence of the Wild");
     assert_eq!(view.triggered_abilities.len(), 1);
+}
+
+#[test]
+fn olivia_makes_a_lethally_damaged_creature_a_vampire_before_it_dies() {
+    use crate::support::play::{activate, pay_rest};
+    let mut s =
+        five_color_unfunded_setup(&["Olivia Voldaren", "Kalastria Highborn", "Savannah Lions"]);
+    let olivia = s.force_permanent_on_battlefield(0, "Olivia Voldaren");
+    s.force_permanent_on_battlefield(0, "Kalastria Highborn");
+    let lion = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let card = crate::support::inspect::card_of(&s, lion);
+    s.set_player_mana_pool(0, "1R");
+    activate(&mut s, olivia, 0);
+    assert!(s.choose_target(Target::Permanent(lion)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, card),
+        Some(ZoneType::Graveyard)
+    );
+    // Kalastria only triggers on a dying Vampire you control.
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+}
+
+#[test]
+fn olivia_cannot_steal_a_vampire_if_control_of_her_is_lost_before_resolution() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::permanent,
+        play::{activate, pay_rest},
+    };
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Olivia Voldaren",
+        "Vampire Spawn",
+        "Act of Treason",
+        "High Fae Trickster",
+    ]);
+    let olivia = s.force_permanent_on_battlefield(0, "Olivia Voldaren");
+    let vampire = s.force_permanent_on_battlefield(1, "Vampire Spawn");
+    s.force_permanent_on_battlefield(1, "High Fae Trickster");
+    let theft = force_new_card_in_hand(&mut s, 1, "Act of Treason");
+    s.set_player_mana_pool(0, "3BB");
+    activate(&mut s, olivia, 1);
+    assert!(s.choose_target(Target::Permanent(vampire)));
+    pay_rest(&mut s);
+
+    let mut control = s.clone();
+    resolve_top(&mut control);
+    assert_eq!(permanent(&control, vampire).controller, PlayerId(0));
+
+    s.pass_priority();
+    s.set_player_mana_pool(1, "2R");
+    cast_card(&mut s, theft);
+    assert!(s.choose_target(Target::Permanent(olivia)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent(&s, olivia).controller, PlayerId(1));
+    assert_eq!(permanent(&s, vampire).controller, PlayerId(1));
 }
