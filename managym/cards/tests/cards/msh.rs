@@ -3000,6 +3000,38 @@ fn leader_draws_before_a_creature_connives() {
     }
 }
 
+/// Leader's combat trigger still connives after Eruth replaces both draws.
+/// The outer replacement must not announce a second connive (CR 614.6).
+#[test]
+fn leader_combat_trigger_connives_even_with_replaced_draws() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{counters_of, hand},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Leader, Super-Genius",
+        "Eruth, Tormented Prophet",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Leader, Super-Genius");
+    s.force_permanent_on_battlefield(0, "Eruth, Tormented Prophet");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    pin_top(&mut s, &["Island", "Island", "Island", "Island"]);
+    let cursor = s.game().state.events.len();
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle_accepting(&mut s, &[]);
+    s.assert_zone_size(0, ZoneType::Exile, 4);
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+    assert!(hand(&s, 0).is_empty());
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(connived_since(&s, cursor), 1);
+}
+
 /// Two Leaders (the second a Sakashima copy, exempt from the legend rule)
 /// both replace one connive. The controller orders them (CR 616.1f), each
 /// applies once (CR 614.5), so both draws land before the connive.
@@ -3104,6 +3136,67 @@ fn departed_conniver_still_draws_and_discards() {
         "a departed conniver connives"
     );
     s.assert_zone_size(0, ZoneType::Graveyard, 2);
+}
+
+/// Both ETBs connive, but only the new one's connive can put a counter on
+/// the returned creature (CR 400.7, 701.50b).
+#[test]
+fn blinked_conniver_does_not_get_its_old_connives_counter() {
+    use crate::support::{
+        game::{move_card, move_from_library, pin_top},
+        inspect::{counters_of, permanent_of},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Red Room Recruit", "Gray Ogre"]);
+    pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
+    let cursor = s.game().state.events.len();
+    let recruit = move_from_library(&mut s, 0, "Red Room Recruit", ZoneType::Battlefield);
+    s.advance_until(
+        |s| s.game().state.stack_objects.len() == 1,
+        "expected the original connive trigger".into(),
+    );
+    let exiled = move_card(&mut s, recruit, ZoneType::Exile);
+    let returned = move_card(&mut s, exiled, ZoneType::Battlefield);
+    assert_ne!(recruit, returned);
+    settle_accepting(&mut s, &[]);
+    let returned = permanent_of(&s, returned).unwrap();
+    assert_eq!(counters_of(&s, returned, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(connived_since(&s, cursor), 2);
+    s.assert_zone_size(0, ZoneType::Graveyard, 2);
+}
+
+/// Exiling the discarded nonland instead of putting it in the graveyard
+/// doesn't make it any less of a discard (CR 701.9c).
+#[test]
+fn connive_counts_nonland_discard_replaced_with_exile() {
+    use crate::support::{
+        inspect::{counters_of, now, permanent_of},
+        play::enter_and_settle,
+    };
+    use managym::state::{
+        ability::Actor, card::ReplacementEffect, permanent::CounterKind, zone::ZoneType,
+    };
+
+    let mut s =
+        five_color_unfunded_setup(&["Red Room Recruit", "Eruth, Tormented Prophet", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Eruth, Tormented Prophet");
+    // Isolate the discard replacement from a Madness cast trigger.
+    let discarded = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.game_mut().state[discarded]
+        .replacement_effects
+        .push(ReplacementEffect::DiscardedInstead {
+            by: Actor::AnyPlayer,
+            to: ZoneType::Exile,
+        });
+    let recruit = enter_and_settle(&mut s, "Red Room Recruit");
+    let recruit = permanent_of(&s, recruit).unwrap();
+    let discarded = now(&s, discarded);
+    assert_eq!(
+        s.game().state.zones.zone_of(discarded),
+        Some(ZoneType::Exile)
+    );
+    assert_eq!(counters_of(&s, recruit, CounterKind::PlusOnePlusOne), 1);
 }
 
 /// Leader replaces only connives of creatures you control: an opponent's

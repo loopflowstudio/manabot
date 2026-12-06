@@ -29,7 +29,7 @@ use crate::{
         payment::{CostComponent, Payment, PaymentProgress},
         proposed_event::{
             BatchProgress, DiscardCause, EntryFace, EventBatch, EventBinding, EventResult,
-            ReplacementCandidate, ZoneEntry,
+            ProposedEvent, ReplacementCandidate, ZoneEntry,
         },
         retarget::Retargeted,
         sba::SbaProgress,
@@ -161,6 +161,12 @@ pub enum FrameCompletion {
     ManaOutput(Box<PendingManaOutput>),
     /// An iteration child returns to its interrupted scope.
     Frame(Box<EffectFrame>),
+    /// After this connive finishes, choose from the remaining permanents (CR 701.50c).
+    Connive {
+        frame: Box<EffectFrame>,
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        remaining: Vec<ObjectId>,
+    },
     /// A selection's scope returns to its caller. When the caller is one
     /// pass of a repeated process, what the selection moved is that pass's
     /// movement ("you may put a land card ... If you do, ... repeat this
@@ -203,6 +209,7 @@ impl FrameCompletion {
             Self::Frame(parent)
             | Self::Selection(parent)
             | Self::Pass(parent)
+            | Self::Connive { frame: parent, .. }
             | Self::Event { frame: parent, .. } => parent.completion.resolving_ability(),
             _ => None,
         }
@@ -226,6 +233,7 @@ impl FrameCompletion {
             | Self::Activated { .. }
             | Self::ManaOutput(_)
             | Self::Frame(_)
+            | Self::Connive { .. }
             | Self::Selection(_)
             | Self::Pass(_)
             | Self::ResolutionPayment(_)
@@ -238,9 +246,10 @@ impl FrameCompletion {
         match self {
             Self::Continue => *self = completion,
             Self::StateBased { next } => next.then(completion),
-            Self::Frame(frame) | Self::ResolutionPayment(frame) | Self::Event { frame, .. } => {
-                frame.completion.then(completion)
-            }
+            Self::Frame(frame)
+            | Self::ResolutionPayment(frame)
+            | Self::Event { frame, .. }
+            | Self::Connive { frame, .. } => frame.completion.then(completion),
             Self::Decision(caller) => caller.frame.completion.then(completion),
             Self::ManaOutput(output) => output.caller.completion.then(completion),
             _ => panic!("rule continuation must return to its caller"),
@@ -1107,6 +1116,14 @@ pub enum Decision {
         optional: bool,
         effect: Box<Effect>,
     },
+    /// Choose which of this seat's permanents connives next.
+    ChooseConniver {
+        player: PlayerId,
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        candidates: Vec<ObjectId>,
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        others: Vec<ObjectId>,
+    },
     /// Place one of `remaining` `kind` counters on a tapped creature an
     /// opponent of `player` controls; candidates are read at each placement.
     DistributeCounters {
@@ -1351,6 +1368,7 @@ impl Decision {
             | Decision::ManaChoice { player, .. }
             | Decision::ManaSpend { player, .. }
             | Decision::ChooseObject { player, .. }
+            | Decision::ChooseConniver { player, .. }
             | Decision::Retarget { player, .. }
             | Decision::DistributeCounters { player, .. } => *player,
             Decision::SelectCards { player, .. }
@@ -1434,6 +1452,7 @@ impl Decision {
             | Self::ManaChoice { .. }
             | Self::ManaSpend { .. }
             | Self::ChooseObject { .. }
+            | Self::ChooseConniver { .. }
             | Self::Retarget { .. }
             | Self::DistributeCounters { .. }
             | Self::OpponentSplitsRevealed { .. }
@@ -1576,6 +1595,7 @@ impl SuspendedResolution {
                 | FrameCompletion::Selection(parent)
                 | FrameCompletion::Pass(parent)
                 | FrameCompletion::ResolutionPayment(parent)
+                | FrameCompletion::Connive { frame: parent, .. }
                 | FrameCompletion::Event { frame: parent, .. } => frame_chain(parent, out),
                 FrameCompletion::Decision(caller)
                 | FrameCompletion::DiscardDuringResolution(caller) => {
@@ -1958,6 +1978,81 @@ impl Game {
             .expect("only a discard payment resumes an announced cost");
     }
 
+    fn conniver_controller(&self, object: ObjectId) -> Option<PlayerId> {
+        match self.lookup_current_permanent(object) {
+            Ok(id) => self.state.permanents[id].as_ref().map(|p| p.controller),
+            Err(_) => self
+                .object_lki(object)
+                .filter(|lki| lki.from_zone == ZoneType::Battlefield)
+                .map(|lki| lki.controller),
+        }
+    }
+
+    pub(super) fn next_conniver(
+        &self,
+        frame: &mut EffectFrame,
+        connivers: Vec<ObjectId>,
+    ) -> Option<Decision> {
+        // Re-read controllers after each completed connive. Its replacements
+        // can change control or move another permanent (CR 701.50b–c).
+        let active = self.active_player();
+        let (mut active_objects, mut other_objects) = (Vec::new(), Vec::new());
+        for object in connivers {
+            match self.conniver_controller(object) {
+                Some(player) if player == active => active_objects.push(object),
+                Some(_) => other_objects.push(object),
+                None => {}
+            }
+        }
+        let (player, candidates, others) = if active_objects.is_empty() {
+            (self.non_active_player(), other_objects, active_objects)
+        } else {
+            (active, active_objects, other_objects)
+        };
+        match candidates.as_slice() {
+            [] => None,
+            &[object] => {
+                self.start_conniver(frame, player, object, others);
+                None
+            }
+            _ => Some(Decision::ChooseConniver {
+                player,
+                candidates,
+                others,
+            }),
+        }
+    }
+
+    fn start_conniver(
+        &self,
+        frame: &mut EffectFrame,
+        controller: PlayerId,
+        conniver: ObjectId,
+        remaining: Vec<ObjectId>,
+    ) {
+        if !remaining.is_empty() {
+            let child = frame.child_scope(Vec::new());
+            let parent = std::mem::replace(frame, child);
+            frame.completion = FrameCompletion::Connive {
+                frame: Box::new(parent),
+                remaining,
+            };
+        }
+        let mut batch = self.event_batch(
+            EventBinding::Connive,
+            [ProposedEvent::Connive {
+                conniver,
+                controller,
+            }],
+        );
+        if let (Some(applied), Some(event)) =
+            (&frame.applied_replacements, batch.events.first_mut())
+        {
+            event.applied.clone_from(applied);
+        }
+        frame.batch = Some(batch);
+    }
+
     pub(crate) fn run_payment_frame(&mut self, mut frame: EffectFrame) -> Result<(), AgentError> {
         while !self.is_game_over() {
             self.refresh_control();
@@ -2015,6 +2110,18 @@ impl Game {
                     }
                     FrameCompletion::Frame(parent) | FrameCompletion::Pass(parent) => {
                         frame = *parent;
+                        continue;
+                    }
+                    FrameCompletion::Connive {
+                        frame: parent,
+                        remaining,
+                    } => {
+                        frame = *parent;
+                        if let Some(decision) = self.next_conniver(&mut frame, remaining) {
+                            *self.state.suspended_decision_mut() =
+                                Some(SuspendedResolution { frame, decision });
+                            return Ok(());
+                        }
                         continue;
                     }
                     FrameCompletion::Selection(mut parent) => {
@@ -2445,57 +2552,29 @@ impl Game {
                 }
             }
             EventBinding::Connive => {
-                use super::proposed_event::ProposedEvent;
                 let Some(pending) = batch.events.into_iter().next() else {
                     return;
                 };
-                // A replacement's instructions run instead (CR 614.6);
-                // otherwise the creature's controller draws, discards, and
-                // adds the counter (CR 701.50a).
-                let ProposedEvent::Connive {
-                    controller: conniving_player,
-                    ..
+                // This event was replaced (CR 614.6). The replacement's
+                // own connive, if any, announces its own completion.
+                if let Some(instead) = pending.instead {
+                    frame.enter_child(*instead);
+                } else if let ProposedEvent::Connive {
+                    conniver,
+                    controller,
                 } = pending.event
-                else {
-                    return;
-                };
-                let child = match (pending.instead, pending.event) {
-                    (Some(instead), _) => *instead,
-                    (
-                        None,
-                        ProposedEvent::Connive {
-                            conniver,
-                            controller,
-                        },
-                    ) => {
-                        let mut child = frame.child_scope(Vec::new());
-                        child.controller = controller;
-                        child.remembered = vec![ObjectBinding {
-                            object: conniver,
-                            selection: None,
-                            known_to: [false; 2],
-                        }];
-                        child.queue =
-                            Effect::connive_instructions(ObjectSelector::Remembered).into();
-                        child
-                    }
-                    _ => return,
-                };
-                // The creature's instructions run first; its completion then
-                // announces the connive even when nothing was drawn or
-                // discarded (CR 701.50f).
-                let mut inner = child;
-                let mut announce = frame.child_scope(Vec::new());
-                let event = GameEvent::Connived {
-                    player: conniving_player,
-                };
-                let parent = std::mem::replace(frame, inner.child_scope(Vec::new()));
-                announce.completion = FrameCompletion::Frame(Box::new(parent));
-                inner.completion = FrameCompletion::Event {
-                    event,
-                    frame: Box::new(announce),
-                };
-                *frame = inner;
+                {
+                    // Connive still completes when nothing was drawn or
+                    // discarded (CR 701.50f).
+                    frame.complete_with_event(GameEvent::Connived { player: controller });
+                    frame.resolve_for(controller);
+                    frame.remembered = vec![ObjectBinding {
+                        object: conniver,
+                        selection: None,
+                        known_to: [false; 2],
+                    }];
+                    frame.queue = Effect::connive_instructions(ObjectSelector::Remembered).into();
+                }
             }
             EventBinding::ExileLinked {
                 grantee,
@@ -2521,6 +2600,19 @@ impl Game {
         let source_focus = || visible.source_focus(suspended.frame.source());
         let entry_focus = |object| visible.focus_id(object).into_iter().collect();
         let space = match &suspended.decision {
+            Decision::ChooseConniver {
+                player, candidates, ..
+            } => ActionSpace {
+                player: Some(*player),
+                kind: ActionSpaceKind::Modal,
+                actions: (0..candidates.len())
+                    .map(|mode| Action::ChooseMode {
+                        player: *player,
+                        mode,
+                    })
+                    .collect(),
+                focus: source_focus(),
+            },
             Decision::OrderMeldedCards { player, .. } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
@@ -3362,6 +3454,25 @@ impl Game {
                 let mut batch = suspended.frame.batch.take().expect("retained event batch");
                 self.choose_entry_copy(&mut batch, *replacement_index, of);
                 suspended.frame.batch = Some(batch);
+                self.run_frame(suspended.frame);
+                Ok(())
+            }
+            (
+                Decision::ChooseConniver {
+                    player,
+                    candidates,
+                    others,
+                },
+                Action::ChooseMode { mode, .. },
+            ) if *mode < candidates.len() => {
+                let conniver = candidates.remove(*mode);
+                candidates.append(others);
+                self.start_conniver(
+                    &mut suspended.frame,
+                    *player,
+                    conniver,
+                    std::mem::take(candidates),
+                );
                 self.run_frame(suspended.frame);
                 Ok(())
             }

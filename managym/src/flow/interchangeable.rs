@@ -1441,6 +1441,12 @@ impl<'a> ReferenceCensus<'a> {
             | FrameCompletion::Selection(frame)
             | FrameCompletion::Pass(frame)
             | FrameCompletion::ResolutionPayment(frame) => self.walk_effect_frame(frame),
+            FrameCompletion::Connive { frame, remaining } => {
+                for &object in remaining {
+                    self.mark_object(object);
+                }
+                self.walk_effect_frame(frame);
+            }
             FrameCompletion::Event { event, frame } => {
                 self.walk_game_event(event);
                 self.walk_effect_frame(frame);
@@ -1624,6 +1630,13 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_decision(&mut self, decision: &Decision, is_current: bool) {
         match decision {
+            Decision::ChooseConniver {
+                candidates, others, ..
+            } => {
+                for &object in candidates.iter().chain(others) {
+                    self.mark_object(object);
+                }
+            }
             Decision::OrderMeldedCards { player: _, cards } => {
                 for &card in cards {
                     self.mark_card(card);
@@ -2758,6 +2771,7 @@ impl Game {
             | Decision::Proliferate { .. }
             | Decision::EachPlayerMay { .. }
             | Decision::AttachOnEntry { .. }
+            | Decision::ChooseConniver { .. }
             | Decision::OrderMeldedCards { .. }
             | Decision::AssignCombatDamage { .. }
             | Decision::OrderReplacement { .. }

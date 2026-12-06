@@ -3355,6 +3355,13 @@ before a damage doubler applies. Lifelink uses the damage actually dealt by
 each source. Angels of Vitality replace that source's gain before the damage
 batch commits.
 
+Permanents instructed to connive together finish one at a time (CR 701.50c).
+The first player in turn order, starting with the active player, who controls
+a remaining permanent chooses which one connives next. If it has left the
+battlefield, use its last controller and never put its counter on a new
+appearance. Draw replacements and discard choices finish before the next
+permanent connives. No one receives priority in between.
+
 At a damage or counter replacement choice, Scene points the prompt at the
 recipient. It shows the proposed amount and the source the chooser can see.
 Damage records whether it is combat damage. Counter placement records the

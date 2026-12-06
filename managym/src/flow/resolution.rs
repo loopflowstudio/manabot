@@ -3714,36 +3714,24 @@ impl Game {
                 None
             }
             Effect::Connive { what } => {
-                // The source or triggering creature that has left still
-                // connives for its last controller (CR 701.50b).
-                let conniver = match what {
-                    ObjectSelector::This => frame.source_ref().filter(|&source| {
-                        self.state.live(source).is_some() || self.object_lki(source).is_some()
-                    }),
-                    other => self.select_one_or_lki(other, frame),
+                let mut connivers: Vec<_> = match what {
+                    ObjectSelector::This => frame.source_ref().into_iter().collect(),
+                    ObjectSelector::Triggering => {
+                        self.select_one_or_lki(what, frame).into_iter().collect()
+                    }
+                    ObjectSelector::Remembered => frame
+                        .remembered
+                        .iter()
+                        .map(|binding| binding.object)
+                        .collect(),
+                    _ => self.select(what, frame),
                 };
-                let Some(conniver) = conniver else {
-                    return None;
-                };
-                let controller = match self.lookup_current_permanent(conniver) {
-                    Ok(id) => self.state.permanents[id].as_ref().map(|p| p.controller),
-                    Err(_) => self.object_lki(conniver).map(|lki| lki.controller),
+                // One permanent can be named by more than one target slot.
+                if connivers.len() > 1 {
+                    let mut seen = std::collections::HashSet::with_capacity(connivers.len());
+                    connivers.retain(|&id| seen.insert(id));
                 }
-                .unwrap_or(frame.controller);
-                let mut batch = self.event_batch(
-                    EventBinding::Connive,
-                    [ProposedEvent::Connive {
-                        conniver,
-                        controller,
-                    }],
-                );
-                if let (Some(applied), Some(event)) =
-                    (&frame.applied_replacements, batch.events.first_mut())
-                {
-                    event.applied.clone_from(applied);
-                }
-                frame.batch = Some(batch);
-                None
+                self.next_conniver(frame, connivers)
             }
             Effect::CreateEmblem { key } => {
                 self.create_emblem(key, frame.controller);
