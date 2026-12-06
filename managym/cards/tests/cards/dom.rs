@@ -386,6 +386,31 @@ fn foundations_grant_lyra_dawnbringer() {
 }
 
 #[test]
+fn lyra_leaving_makes_marked_damage_lethal() {
+    use crate::support::{
+        inspect::{card_of, permanent},
+        play::{bolt, cast},
+    };
+    let mut s = five_color_setup(&[
+        "Lyra Dawnbringer",
+        "Dazzling Angel",
+        "Lightning Bolt",
+        "Unsummon",
+    ]);
+    let lyra = s.force_permanent_on_battlefield(0, "Lyra Dawnbringer");
+    let angel = s.force_permanent_on_battlefield(0, "Dazzling Angel");
+    let card = card_of(&s, angel);
+    s.set_player_mana_pool(0, "R");
+    bolt(&mut s, angel);
+    assert_eq!(permanent(&s, angel).damage, 3);
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(lyra)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+#[test]
 fn foundations_5d_ghitu_lavarunner() {
     use crate::support::game::{five_color_setup, move_card, move_from_library};
     use crate::support::inspect::keywords;
@@ -403,6 +428,34 @@ fn foundations_5d_ghitu_lavarunner() {
     move_card(&mut s, second, ZoneType::Exile);
     assert_eq!(s.game().characteristics(id).pt(), (1, 2));
     assert!(!keywords(&s, id).has(Keyword::Haste));
+}
+
+#[test]
+fn ghitu_lavarunner_needs_haste_when_declared_but_not_afterward() {
+    use crate::support::game::{combat_priority_setup, move_card};
+    let mut s = combat_priority_setup(&[
+        "Ghitu Lavarunner",
+        "Lightning Bolt",
+        "Day of Judgment",
+        "Gray Ogre",
+    ]);
+    let runner = s.force_permanent_on_battlefield(0, "Ghitu Lavarunner");
+    let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, other);
+    move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Graveyard);
+    let second = move_from_library(&mut s, 0, "Day of Judgment", ZoneType::Graveyard);
+    let mut too_early = s.clone();
+    move_card(&mut too_early, second, ZoneType::Exile);
+    too_early.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(!too_early.action_space().actions.iter().any(|a| matches!(a,
+        Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == runner
+    )));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, runner);
+    move_card(&mut s, second, ZoneType::Exile);
+    assert!(!keywords(&s, runner).has(Keyword::Haste));
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 19);
 }
 
 #[test]
@@ -475,7 +528,9 @@ fn knights_restrict_opposing_sources_and_count_either_battlefield() {
         let theirs = s.force_permanent_on_battlefield(1, protected);
         assert_eq!(s.game().characteristics(theirs).pt(), (2, 2));
         let mine = s.force_permanent_on_battlefield(0, protected);
-        let other = s.force_permanent_on_battlefield(0, other);
+        let opposite = other;
+        let other = s.force_permanent_on_battlefield(0, opposite);
+        s.force_permanent_on_battlefield(1, opposite);
         assert_eq!(s.game().characteristics(theirs).pt(), (3, 2));
         assert_eq!(s.game().characteristics(other).pt(), (3, 2));
         cast(&mut s, spell);
@@ -489,6 +544,17 @@ fn knights_restrict_opposing_sources_and_count_either_battlefield() {
         );
         let quality = if spell == "Stab" { "black" } else { "white" };
         assert_eq!(view.opponent_permanents[0].hexproof_from, [quality]);
+        let mut stripped = five_color_setup(&[spell, protected]);
+        let knight = stripped.force_permanent_on_battlefield(1, protected);
+        crate::support::game::until_end_of_turn(
+            &mut stripped,
+            knight,
+            managym::state::effect::Modification::LoseKeywords(managym::state::card::Keywords::of(
+                &[Keyword::Hexproof],
+            )),
+        );
+        cast(&mut stripped, spell);
+        assert!(offered_targets(&stripped).contains(&Target::Permanent(knight)));
     }
 }
 
@@ -579,6 +645,17 @@ fn tempest_djinn_counts_only_its_controllers_basic_islands() {
     assert_eq!(s.game().characteristics(djinn).pt(), (0, 4));
     s.force_permanent_on_battlefield(0, "Island");
     assert_eq!(s.game().characteristics(djinn).pt(), (1, 4));
+    for zone in [
+        ZoneType::Hand,
+        ZoneType::Graveyard,
+        ZoneType::Exile,
+        ZoneType::Library,
+    ] {
+        let card = crate::support::inspect::card_of(&s, djinn);
+        let mut branch = s.clone();
+        let object = crate::support::game::move_card(&mut branch, card, zone);
+        assert_eq!(branch.game().object_pt(object), (0, 4));
+    }
 }
 
 #[test]

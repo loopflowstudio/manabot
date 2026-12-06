@@ -363,6 +363,10 @@ fn cemetery_recruitment_draws_only_for_a_zombie() {
         let card = plant_in_graveyard(&mut s, 0, returned);
         cast(&mut s, "Cemetery Recruitment");
         assert!(s.choose_target(Target::GraveyardCard(card)));
+        let mut removed = s.clone();
+        crate::support::game::move_card(&mut removed, card, ZoneType::Exile);
+        settle(&mut removed);
+        assert_eq!(removed.zone_size(0, ZoneType::Hand), 0);
         settle(&mut s);
         let hand = s
             .game()

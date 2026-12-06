@@ -210,21 +210,13 @@ fn wildborn_preserver_pays_x_for_x_counters_when_a_non_human_creature_enters() {
     use crate::support::{inspect::tapped, play::fork_choosing};
     use managym::state::player::ManaPayment;
     for auto in [false, true] {
-        let mut s = five_color_unfunded_setup(&[
-            "Wildborn Preserver",
-            "Gray Ogre",
-            "Aang, at the Crossroads",
-        ]);
+        let mut s = five_color_unfunded_setup(&["Wildborn Preserver", "Gray Ogre", "Glory Seeker"]);
         let preserver = s.force_permanent_on_battlefield(0, "Wildborn Preserver");
         let forests = [0; 3].map(|_| s.force_permanent_on_battlefield(0, "Forest"));
         if auto {
             s.game_mut().mana_payment[0] = ManaPayment::Auto;
         }
-        crate::support::game::enters_battlefield_with_triggers(
-            &mut s,
-            0,
-            "Aang, at the Crossroads",
-        );
+        crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Glory Seeker");
         settle(&mut s);
         assert_eq!(counters_of(&s, preserver, CounterKind::PlusOnePlusOne), 0);
 
@@ -239,6 +231,18 @@ fn wildborn_preserver_pays_x_for_x_counters_when_a_non_human_creature_enters() {
         let pay = |s: &mut Scenario| {
             assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
             choose(s, |a| matches!(a, Action::PayCost { .. }));
+            assert_eq!(counters_of(s, preserver, CounterKind::PlusOnePlusOne), 0);
+            crate::support::play::stack_departures(s);
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            use managym::state::{ability::TriggerEvent, stack_object::StackObject};
+            let [StackObject::TriggeredAbility(trigger)] = s.game().state.stack_objects.as_slice()
+            else {
+                panic!("expected the separate payment trigger for auto={auto}");
+            };
+            assert!(matches!(
+                trigger.inline.as_ref().map(|rule| &rule.event),
+                Some(TriggerEvent::Reflexive)
+            ));
             settle(s);
         };
         // A fork at the choice of X: the lands tapped and the counters follow it.
@@ -313,6 +317,22 @@ fn foundations_5e_bake_into_a_pie() {
 }
 
 #[test]
+fn bake_into_a_pie_food_cannot_be_spent_for_two_costs() {
+    use crate::support::play::{cast, settle};
+    let mut s = five_color_setup(&[
+        "Bake into a Pie",
+        "Gray Ogre",
+        "Feed the Cycle",
+        "Solemn Simulacrum",
+    ]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Bake into a Pie");
+    s.choose_target_named("Gray Ogre");
+    settle(&mut s);
+    crate::food_subtype_and_sacrifice(&mut s);
+}
+
+#[test]
 fn foundations_5f_syr_alin_the_lions_claw() {
     crate::attack_pumps_the_team("Syr Alin, the Lion's Claw", (4, 4), false);
 }
@@ -325,6 +345,27 @@ fn foundations_5g_scorching_dragonfire() {
 }
 
 #[test]
+fn scorching_dragonfire_exiles_its_target_even_when_the_damage_is_prevented() {
+    use crate::support::inspect::{card_of, permanent};
+    let mut s = five_color_setup(&[
+        "Scorching Dragonfire",
+        "Gray Ogre",
+        "Fumigate",
+        "Crystal Barricade",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    s.force_permanent_on_battlefield(1, "Crystal Barricade");
+    cast(&mut s, "Scorching Dragonfire");
+    s.choose_target_named("Gray Ogre");
+    settle(&mut s);
+    assert_eq!(permanent(&s, ogre).damage, 0);
+    cast(&mut s, "Fumigate");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+#[test]
 fn entry_choice_heraldic_banner() {
     use crate::support::play::{choose_entry_value, resolve_top, spend_colorless};
     let mut s = five_color_setup(&["Heraldic Banner", "Gray Ogre", "Giant Koi"]);
@@ -334,6 +375,18 @@ fn entry_choice_heraldic_banner() {
     spend_colorless(&mut s);
     resolve_top(&mut s);
     assert_eq!(s.action_space().actions.len(), 5);
+    let mut available = crate::support::inspect::offer_labels(&s);
+    available.sort();
+    assert_eq!(
+        available,
+        [
+            "Choose Black",
+            "Choose Blue",
+            "Choose Green",
+            "Choose Red",
+            "Choose White"
+        ]
+    );
     choose_entry_value(&mut s, "Red");
     assert_eq!(s.game().characteristics(red).power, 3);
     assert_eq!(s.game().characteristics(blue).power, 5);
@@ -345,14 +398,37 @@ fn entry_choice_heraldic_banner() {
 }
 
 #[test]
+fn heraldic_banner_without_a_chosen_color_adds_no_mana_and_buffs_nothing() {
+    let mut s = five_color_unfunded_setup(&["Heraldic Banner", "Gray Ogre", "Solemn Simulacrum"]);
+    let red = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let colorless = s.force_permanent_on_battlefield(0, "Solemn Simulacrum");
+    // Skip the entry choice to exercise the no-color fallback.
+    let banner = s.force_permanent_on_battlefield(0, "Heraldic Banner");
+    assert_eq!(s.game().characteristics(red).power, 2);
+    assert_eq!(s.game().characteristics(colorless).power, 2);
+    s.allow_priority_floats();
+    activate(&mut s, banner, 0);
+    assert!(crate::support::inspect::tapped(&s, banner));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+#[test]
 fn charming_prince_can_blink_its_owners_stolen_creature_until_the_next_end_step() {
     use crate::support::{
         game::enters_battlefield_with_triggers,
         inspect::{card_of, offered_targets, permanent},
         play::resolve_top,
     };
+    use managym::state::game_object::AttachmentTarget;
     use managym::{flow::turn::StepKind, state::game_object::Target};
-    let mut s = five_color_setup(&["Charming Prince", "Agent of Treachery", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Charming Prince",
+        "Agent of Treachery",
+        "Gray Ogre",
+        "Pacifism",
+        "Trusty Boomerang",
+    ]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let card = card_of(&s, ogre);
     enters_battlefield_with_triggers(&mut s, 1, "Agent of Treachery");
@@ -360,6 +436,16 @@ fn charming_prince_can_blink_its_owners_stolen_creature_until_the_next_end_step(
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
+    let [aura, equipment] = ["Pacifism", "Trusty Boomerang"].map(|name| {
+        let id = s.force_permanent_on_battlefield(1, name);
+        s.game_mut().state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(card));
+        id
+    });
+    let aura = card_of(&s, aura);
+    crate::support::game::set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
     enters_battlefield_with_triggers(&mut s, 0, "Charming Prince");
     pass_until(&mut s, ActionSpaceKind::Modal);
     let root = s.snapshot();
@@ -375,10 +461,13 @@ fn charming_prince_can_blink_its_owners_stolen_creature_until_the_next_end_step(
     assert!(s.choose_target(Target::Permanent(ogre)));
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, equipment).attached_to, None);
     s.advance_to_active_step(0, StepKind::End);
     settle(&mut s);
     let returned = permanent_of(&s, card).unwrap();
     assert_ne!(returned, ogre);
+    assert_eq!(counters_of(&s, returned, CounterKind::PlusOnePlusOne), 0);
     assert_eq!(permanent(&s, returned).controller, PlayerId(0));
 }
 

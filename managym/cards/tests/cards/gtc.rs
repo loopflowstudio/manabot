@@ -61,6 +61,43 @@ fn consuming_aberration_mills_opponents_until_a_land_and_grows() {
     assert_eq!(s.game().characteristics(aberration).pt(), (side, side));
     let in_hand = force_new_card_in_hand(&mut s, 1, "Consuming Aberration");
     assert_eq!(s.game().object_pt(in_hand), (side, side));
+    for zone in [ZoneType::Library, ZoneType::Graveyard, ZoneType::Exile] {
+        let mut branch = s.clone();
+        let object = crate::support::game::move_card(&mut branch, in_hand, zone);
+        assert_eq!(branch.game().object_pt(object), (side, side));
+    }
+}
+
+#[test]
+fn consuming_aberration_reveals_the_whole_library_if_it_contains_no_land() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::zone_of,
+        play::{cast_card, settle},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = five_color_setup(&["Consuming Aberration", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Consuming Aberration");
+    let library = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(1))
+        .to_vec();
+    let (lands, creatures) = library
+        .into_iter()
+        .partition::<Vec<_>, _>(|&id| s.game().state[id].types.is_land());
+    assert!(!creatures.is_empty());
+    for card in lands {
+        move_card(&mut s, card, ZoneType::Exile);
+    }
+    let spell = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Library), 0);
+    for card in creatures {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
 }
 
 #[test]
@@ -118,6 +155,9 @@ fn aurelia_first_declaration_tracks_each_appearance() {
         } else {
             aurelia
         };
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.current_step(), StepKind::BeginningOfCombat);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         attack_with(&mut s, attacker);
         assert_eq!(s.game().state.stack_objects.len(), usize::from(blink));
@@ -233,6 +273,42 @@ fn foundations_spell_aetherize() {
 }
 
 #[test]
+fn aetherize_returns_creatures_that_entered_attacking_until_combat_ends() {
+    use crate::support::{
+        game::{combat_priority_setup, force_new_card_in_hand},
+        inspect::card_of,
+        play::{cast_card, settle},
+    };
+    use managym::{
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+    for step in [StepKind::EndOfCombat, StepKind::PostcombatMain] {
+        let mut s = combat_priority_setup(&["Aetherize"]);
+        let aetherize = force_new_card_in_hand(&mut s, 0, "Aetherize");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        let token = s
+            .game_mut()
+            .create_token_attacking(
+                "token.soldier",
+                PlayerId(0),
+                AttackTarget::Player(PlayerId(1)),
+            )
+            .unwrap();
+        let object = card_of(&s, token);
+        s.advance_to_active_step(0, step);
+        s.set_player_mana_pool(0, "3U");
+        cast_card(&mut s, aetherize);
+        settle(&mut s);
+        let moved_to_hand = s.game().state.events.iter().any(|event| matches!(
+            event, managym::flow::event::GameEvent::CardMoved { departed: Some(id), to: ZoneType::Hand, .. }
+            if *id == object
+        ));
+        assert_eq!(moved_to_hand, step == StepKind::EndOfCombat);
+    }
+}
+
+#[test]
 fn foundations_5e_boros_charm() {
     use crate::support::game::five_color_setup;
     use crate::support::inspect::{keywords, mode_labels, offered_targets};
@@ -271,6 +347,36 @@ fn foundations_5e_boros_charm() {
 }
 
 #[test]
+fn boros_charm_saves_neither_zero_loyalty_nor_later_arrivals() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{card_of, counters_of, keywords, zone_of},
+        play::{bolt, cast, choose_mode, settle},
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind, zone::ZoneType};
+    for loyalty in [3, 4] {
+        let mut s = five_color_setup(&["Boros Charm", "Gray Ogre", "Lightning Bolt"]);
+        let walker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::make_planeswalker(&mut s, walker);
+        let card = card_of(&s, walker);
+        set_counters(&mut s, walker, CounterKind::Loyalty, loyalty);
+        cast(&mut s, "Boros Charm");
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert!(keywords(&s, walker).has(Keyword::Indestructible));
+        let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert!(!keywords(&s, late).has(Keyword::Indestructible));
+        s.set_player_mana_pool(0, "R");
+        bolt(&mut s, walker);
+        if loyalty == 3 {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        } else {
+            assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 1);
+        }
+    }
+}
+
+#[test]
 fn prime_speaker_zegana_counts_greatest_other_power_then_draws_by_its_own() {
     use crate::support::{
         game::five_color_setup,
@@ -289,6 +395,37 @@ fn prime_speaker_zegana_counts_greatest_other_power_then_draws_by_its_own() {
         assert_eq!(counters(&s, prime), count);
         s.assert_zone_size(0, ZoneType::Hand, before + draw);
     }
+}
+
+#[test]
+fn prime_speaker_zegana_ignores_simultaneous_entrants_and_draws_using_last_power() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, counters, hand, permanent_named},
+        play::settle,
+    };
+    use managym::state::zone::ZoneType;
+    let name = "Prime Speaker Zegana";
+    let mut s = five_color_setup(&["Genesis Wave", name, "Craw Wurm", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::resolve_genesis_wave_into(&mut s, &[name, "Craw Wurm"], 6);
+    let zegana = permanent_named(&s, name);
+    assert_eq!(counters(&s, zegana), 2);
+    assert_eq!(hand(&s, 0).len(), 3);
+    let before = hand(&s, 0).len();
+    let departed = card_of(&s, zegana);
+    move_card(&mut s, departed, ZoneType::Exile);
+    crate::support::game::enters_battlefield_with_triggers(&mut s, 0, name);
+    crate::support::play::stack_departures(&mut s);
+    let new = permanent_named(&s, name);
+    assert_eq!(counters(&s, new), 6);
+    let ally = card_of(&s, ogre);
+    move_card(&mut s, ally, ZoneType::Exile);
+    let card = card_of(&s, new);
+    assert_eq!(s.game().characteristics(new).power, 7);
+    move_card(&mut s, card, ZoneType::Exile);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 7);
 }
 
 // Release notes: fdn/gates #2 (CR 305.6)

@@ -47,6 +47,25 @@ fn printed_creature_swiftblade_vindicator() {
     );
 }
 
+#[test]
+fn swiftblade_vindicator_tramples_after_its_blocker_dies_in_first_strike() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, pass_until},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    let mut s = five_color_setup(&["Swiftblade Vindicator", "Healer's Hawk"]);
+    let swiftblade = s.force_permanent_on_battlefield(0, "Swiftblade Vindicator");
+    s.force_permanent_on_battlefield(1, "Healer's Hawk");
+    clear_summoning_sickness(&mut s, swiftblade);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, swiftblade);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 19);
+}
+
 /// "When this creature enters, each opponent discards a card": the opponent
 /// chooses among only their own cards, without a target, and the
 /// controller's hand is untouched.
@@ -234,14 +253,23 @@ fn affectionate_indrik_fights_only_when_accepted_and_both_creatures_remain() {
     let indrik = enter_until_target(&mut s, "Affectionate Indrik");
     assert!(s.choose_target(Target::Permanent(wurm)));
     let root = s.snapshot();
-    for (accept, gone) in [(false, false), (true, false), (true, true)] {
+    for (accept, source_gone, target_gone) in [
+        (false, false, false),
+        (true, false, false),
+        (true, true, false),
+        (true, false, true),
+    ] {
         s.restore(&root);
-        if gone {
-            let current = crate::support::inspect::now(&s, indrik);
+        if source_gone {
+            let current = now(&s, indrik);
+            move_card(&mut s, current, ZoneType::Hand);
+        }
+        if target_gone {
+            let current = crate::support::inspect::card_of(&s, wurm);
             move_card(&mut s, current, ZoneType::Hand);
         }
         resolve_top(&mut s);
-        if gone {
+        if source_gone || target_gone {
             assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         } else {
             assert_eq!(
@@ -257,14 +285,16 @@ fn affectionate_indrik_fights_only_when_accepted_and_both_creatures_remain() {
             }
         }
         settle(&mut s);
-        if accept && !gone {
+        if accept && !source_gone && !target_gone {
             assert_eq!(zone_of(&s, indrik), Some(ZoneType::Graveyard));
             assert!(s.game().state.permanents[wurm].is_none());
         } else {
-            assert_eq!(permanent(&s, wurm).damage, 0);
+            if !target_gone {
+                assert_eq!(permanent(&s, wurm).damage, 0);
+            }
             assert_eq!(
                 zone_of(&s, indrik),
-                Some(if gone {
+                Some(if source_gone {
                     ZoneType::Hand
                 } else {
                     ZoneType::Battlefield
