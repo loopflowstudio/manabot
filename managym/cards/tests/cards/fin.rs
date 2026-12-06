@@ -9980,3 +9980,18 @@ fn masamune_doubles_the_controllers_emblem_when_a_creature_dies() {
     bolt(&mut s, ogre);
     assert_eq!(s.life(1), 18);
 }
+
+#[test]
+fn edgar_draws_a_card_for_each_artifact_you_control() {
+    let mut s = five_color_setup(&["Edgar, King of Figaro", "Instant Ramen"]);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Instant Ramen");
+    }
+    let before = zone_count(&s, 0, ZoneType::Hand);
+    cast(&mut s, "Edgar, King of Figaro");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    settle(&mut s);
+    // Edgar left the hand; the two artifacts drew two cards.
+    assert_eq!(zone_count(&s, 0, ZoneType::Hand), before + 2);
+}
