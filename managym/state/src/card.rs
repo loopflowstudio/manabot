@@ -1968,10 +1968,14 @@ pub struct AdditionalTriggers {
 }
 
 /// The event whose causing of a trigger makes it trigger an additional time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum AdditionalTriggerEvent {
     /// "If a creature dying causes a triggered ability ... to trigger".
     CreatureDies,
+    /// "If a land or Bird you control entering causes a triggered ability ...
+    /// to trigger": the permanent entering is covered by this scope, read
+    /// relative to the static's source.
+    Enters(Box<StaticScope>),
 }
 
 impl AdditionalTriggers {
