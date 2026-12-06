@@ -1060,7 +1060,7 @@ impl Game {
             )?;
         }
         self.announce(Announcement::Spell, |game| {
-            let (object, cast) = game.announce_spell_on_stack(player, object, cast);
+            let (object, cast) = game.announce_spell_on_stack(player, object, cast)?;
             if game.cast_needs_x_announcement(object, cast) {
                 game.pending_choice = Some(PendingChoice::AnnounceX {
                     player,
@@ -1080,7 +1080,10 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-    ) -> (ObjectId, CastChoices) {
+    ) -> Result<(ObjectId, CastChoices), AgentError> {
+        let appearance = self
+            .latest_appearance(object)
+            .ok_or_else(|| AgentError("stale cast source".into()))?;
         let prepared_source = self.preparation_source(object);
         let cast = CastChoices {
             origin: Some(CastOrigin {
@@ -1091,8 +1094,10 @@ impl Game {
             from_prepared: prepared_source.is_some(),
             ..cast
         };
-        let spell = self.push_spell_to_stack(object, player, Vec::new(), Vec::new(), cast);
-        (spell, cast)
+        let spell = self
+            .push_spell_to_stack(appearance, player, Vec::new(), Vec::new(), cast)
+            .ok_or_else(|| AgentError("spell did not move to the stack".into()))?;
+        Ok((spell.into_id(), cast))
     }
 
     /// Announcement and read-only explanation use the selected casting cost,
@@ -1147,7 +1152,9 @@ impl Game {
         // longer counts toward its own reduction.
         let announced = || {
             let mut announced = self.clone();
-            let (spell, cast) = announced.announce_spell_on_stack(player, object, cast);
+            let (spell, cast) = announced
+                .announce_spell_on_stack(player, object, cast)
+                .ok()?;
             announced.payable_spell_cost(player, spell, cast, targets)
         };
         let moves = cast
@@ -1486,7 +1493,9 @@ impl Game {
         }
         let mut fork = self.clone();
         for card in &graveyard[..from_graveyard] {
-            fork.move_object(*card, ZoneType::Exile);
+            if let Some(appearance) = fork.latest_appearance(*card) {
+                let _ = fork.move_appearance(appearance, ZoneType::Exile);
+            }
         }
         payable(&fork, 0, None)
     }

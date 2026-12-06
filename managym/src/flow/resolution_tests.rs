@@ -196,7 +196,14 @@ fn stack(
         // own requirements, so its printed targeting must not apply.
         game.state[object_id].spell_effects = effects;
         game.state[object_id].targeting = Vec::new();
-        game.push_spell_to_stack(object_id, controller, targets, indices, Default::default());
+        game.push_spell_to_stack(
+            game.latest_appearance(object_id).unwrap(),
+            controller,
+            targets,
+            indices,
+            Default::default(),
+        )
+        .unwrap();
         return;
     }
     let source = game
@@ -3003,7 +3010,13 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
         source.state.place_object(ogre, owner, ZoneType::Library);
         let manifested = source.manifest(ogre, owner);
         let mountain = source.state.zones.zone_objects(ZoneType::Library, owner)[0];
-        source.reveal_object_to_hand(mountain, owner, Default::default());
+        let _ = source
+            .reveal_object_to_hand(
+                source.latest_appearance(mountain).unwrap(),
+                owner,
+                Default::default(),
+            )
+            .unwrap();
         let mut search = EffectFrame::new(
             viewer,
             vec![Effect::SelectCards {
@@ -3252,7 +3265,9 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
     let spell = fixture_card(&source, owner, "Lightning Bolt");
     source.state.place_object(spell, owner, ZoneType::Hand);
     let announce = |game: &mut Game, card| {
-        let (object, cast) = game.announce_spell_on_stack(owner, card, Default::default());
+        let (object, cast) = game
+            .announce_spell_on_stack(owner, card, Default::default())
+            .unwrap();
         Payment {
             stage: Default::default(),
             operation: Operation::Spell { object, cast },
@@ -6399,7 +6414,9 @@ fn end_turn_resumes_its_state_based_check_before_cleanup() {
             .find(|(_, o)| o.owner == player && o.name == name)
             .unwrap()
             .0;
-        game.push_spell_to_stack(object, player, vec![], vec![], Default::default())
+        game.announce_spell_on_stack(player, object, Default::default())
+            .unwrap()
+            .0
     };
     let bolt = spell(&mut game, "Lightning Bolt");
     let Some(Target::StackSpell(copy)) = game.copy_stack_object(Target::StackSpell(bolt), player)
@@ -6596,7 +6613,7 @@ fn snapshot_shuffle_preserves_a_visible_top_after_the_look_permission_ends() {
     assert!(!game.looks_at_library_top(owner));
     // An unrelated bottom placement forgets bounded facts, including the top.
     let bottom = game.library_top_objects(owner, 2)[1];
-    game.reorder_in_library(bottom, LibraryEnd::Bottom);
+    game.reorder_in_library(game.latest_appearance(bottom).unwrap(), LibraryEnd::Bottom);
     assert!(game.library_facts(owner, owner).is_empty());
     game.shuffle_unseen_libraries(7);
     assert_eq!(game.library_top_objects(owner, 1), top);
@@ -7418,14 +7435,18 @@ fn sampled_foretold_and_unrestricted_slots_share_the_same_deal() {
             .unwrap()
     });
     root.manifest(bearer, owner);
-    let exiled = root.move_object_with_entry(
-        other,
-        ZoneType::Exile,
-        crate::flow::proposed_event::ZoneEntry {
-            face_down: true,
-            ..Default::default()
-        },
-    );
+    let exiled = root
+        .move_object_with_entry(
+            root.latest_appearance(other).unwrap(),
+            ZoneType::Exile,
+            crate::flow::proposed_event::ZoneEntry {
+                face_down: true,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .arrival
+        .into_id();
     root.let_look_at_face_down(exiled, owner, None);
     root.state.cast_permissions.grants.push(PlayGrant::new(
         exiled,
@@ -7768,14 +7789,18 @@ fn hypothesize_decklist_reads_a_face_up_pending_entry_from_face_down_exile() {
         .library_from_top(owner)
         .find(|&object| game.state[object].name == "Gray Ogre")
         .unwrap();
-    let exiled = game.move_object_with_entry(
-        card,
-        ZoneType::Exile,
-        ZoneEntry {
-            face_down: true,
-            ..Default::default()
-        },
-    );
+    let exiled = game
+        .move_object_with_entry(
+            game.latest_appearance(card).unwrap(),
+            ZoneType::Exile,
+            ZoneEntry {
+                face_down: true,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .arrival
+        .into_id();
     game.let_look_at_face_down(exiled, owner, None);
     game.state.cast_permissions.grants.push(PlayGrant::new(
         exiled,
@@ -8306,21 +8331,85 @@ fn departed_spell_keeps_announced_x_but_its_other_appearances_do_not() {
     let bolt = fixture_card(&game, player, "Lightning Bolt");
     let hand = game.move_object(bolt, ZoneType::Hand);
     game.state[hand].mana_cost = Some(ManaCost::parse("{X}{R}"));
-    let spell = game.push_spell_to_stack(
-        hand,
-        player,
-        vec![],
-        vec![],
-        CastChoices {
-            x: 3,
-            ..CastChoices::default()
-        },
-    );
+    let (spell, _) = game
+        .announce_spell_on_stack(
+            player,
+            hand,
+            CastChoices {
+                x: 3,
+                ..CastChoices::default()
+            },
+        )
+        .unwrap();
     assert_eq!(game.object_mana_value(spell), 4);
-    let card = game.move_object(spell, ZoneType::Graveyard);
+    let moved = game
+        .move_appearance(game.latest_appearance(spell).unwrap(), ZoneType::Graveyard)
+        .unwrap();
+    let departed = moved.departed.unwrap();
+    assert_eq!(departed.id(), spell);
+    assert_eq!(departed.spell_lki(&game).unwrap().mana_value, 4);
+    let card = moved.arrival.into_id();
     assert_eq!(game.object_mana_value(card), 1);
     assert_eq!(game.object_mana_value(hand), 1);
     assert_eq!(game.object_mana_value(spell), 4);
+}
+
+#[test]
+fn paid_exile_uses_exiled_card_or_battlefield_lki_for_all_reads() {
+    use crate::{
+        flow::{decision::EffectFrame, payment::CostComponent},
+        state::payment::PaymentReceipt,
+    };
+
+    let player = PlayerId(0);
+    for from in [ZoneType::Graveyard, ZoneType::Battlefield] {
+        let (mut game, _, _) = fixture(player);
+        let paid = game.move_object(fixture_card(&game, player, "Gray Ogre"), from);
+        let copy = game.create_token("token.spirit", player).unwrap();
+        let copy = game.permanent_object(copy).unwrap();
+        let mut frame = EffectFrame::new(
+            player,
+            vec![Effect::BecomeCopy {
+                what: ObjectSelector::Selected,
+                of: ObjectSelector::Paid(How::Exiled),
+                exceptions: Vec::new(),
+                retain_ability: false,
+                duration: None,
+            }],
+        );
+        let mut cost = CostComponent::Exile {
+            what: ObjectSelector::Selected,
+        };
+        let mut spent = PaymentReceipt::default();
+        if from == ZoneType::Battlefield {
+            let permanent = game.lookup_current_permanent(paid).unwrap();
+            game.state.permanents[permanent]
+                .as_mut()
+                .unwrap()
+                .change_counters(CounterKind::PlusOnePlusOne, 2);
+        }
+        assert!(game.pay_cost_object(player, &mut cost, &mut spent, paid));
+        assert_eq!(spent.paid_as(How::Exiled).next(), Some(paid));
+        let exiled = game.state.zones.successor(paid).unwrap();
+        frame.spent = spent;
+        frame.selected = vec![copy];
+        let selector = ObjectSelector::Paid(How::Exiled);
+        let (expected, power) = if from == ZoneType::Battlefield {
+            (paid, 4)
+        } else {
+            (exiled, 2)
+        };
+        assert_eq!(game.select(&selector, &frame), [expected]);
+        assert_eq!(
+            game.effect_value(
+                &selector.property(ObjectProperty::Power, Aggregate::Sum),
+                &frame
+            ),
+            power
+        );
+        game.run_frame(frame);
+        assert_eq!(game.copiable_printed(copy).name, "Gray Ogre");
+    }
 }
 
 /// The source leaving ends the Layer 1 effect, but not until both members
@@ -8653,12 +8742,13 @@ fn preparation_resolution_coursework_unprepares_only_the_attached_creature() {
     let permanent = game.lookup_current_permanent(angel).unwrap();
     let aura = fixture_card(&game, player, "Infinite Coursework");
     game.push_spell_to_stack(
-        aura,
+        game.latest_appearance(aura).unwrap(),
         player,
         vec![Target::Permanent(permanent)],
         vec![0],
         Default::default(),
-    );
+    )
+    .unwrap();
     game.resolve_top_of_stack();
     assert_eq!(game.prepared_copy(angel), Some(copies[0]));
     game.collect_waiting_triggers();
@@ -8777,8 +8867,9 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                 for card in casts {
                     // CR 601.2a: the announced spell is already on the stack.
                     let card = fixture_card(&game, player, card);
-                    let (object, cast) =
-                        game.announce_spell_on_stack(player, card, Default::default());
+                    let (object, cast) = game
+                        .announce_spell_on_stack(player, card, Default::default())
+                        .unwrap();
                     let payment = crate::flow::payment::Payment {
                         stage: Default::default(),
                         operation: crate::flow::payment::Operation::Spell { object, cast },

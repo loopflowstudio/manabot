@@ -3142,7 +3142,9 @@ mod tests {
             },
         }));
 
-        let (object, cast) = game.announce_spell_on_stack(viewer, spell, CastChoices::default());
+        let (object, cast) = game
+            .announce_spell_on_stack(viewer, spell, CastChoices::default())
+            .unwrap();
         let mut receipt = PaymentReceipt::default();
         receipt.contribute(departed[1], How::Tapped, Toward::Waterbend);
         game.pending_choice = Some(PendingChoice::Pay {
