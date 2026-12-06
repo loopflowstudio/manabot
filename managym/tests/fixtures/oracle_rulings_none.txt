@@ -569,6 +569,11 @@ roe.wildheart_invoker
 snc.inspiring_overseer
 snc.involuntary_employment
 snc.venom_connoisseur
+sos.efflorescence
+sos.follow_the_lumarets
+sos.thornfist_striker
+sos.ulna_alley_shopkeep
+sos.withering_curse
 sth.mulch
 stx.burrog_befuddler
 stx.campus_guide

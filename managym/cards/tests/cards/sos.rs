@@ -4096,3 +4096,41 @@ fn conciliators_duelist_repartee_exiles_a_creature_until_the_next_end_step() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Runeclaw Bear").len(), 1);
 }
+
+/// Striking Palette copies the next instant or sorcery even when it has no
+/// targets to choose new ones for.
+#[test]
+fn striking_palette_copies_the_next_spell_without_targets() {
+    use crate::support::game::force_new_card_in_hand;
+    use managym::state::stack_object::StackObject;
+
+    let mut s = five_color_setup(&["Pigment Wrangler", "Opt"]);
+    enter_battlefield(&mut s, "Pigment Wrangler");
+    let palette = only_exiled(&s, "Striking Palette");
+    s.set_player_mana_pool(0, "RU");
+    cast_card(&mut s, palette);
+    settle(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 0);
+
+    let opt = force_new_card_in_hand(&mut s, 0, "Opt");
+    cast_card(&mut s, opt);
+    let spells = s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .filter(|o| matches!(o, StackObject::Spell(_)))
+        .count();
+    assert_eq!(spells, 1, "the copy triggers before it joins the stack");
+    while s.game().state.stack_objects.iter().any(|o| !matches!(o, StackObject::Spell(_))) {
+        s.pass_priority();
+    }
+    let spells = s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .filter(|o| matches!(o, StackObject::Spell(_)))
+        .count();
+    assert_eq!(spells, 2, "the copy is added without any target choice");
+}
