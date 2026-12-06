@@ -16,6 +16,7 @@ use crate::{
         ability_description::{
             counter_description, effects_description, mana_description, token_copies_description,
         },
+        action::AgentError,
         continuation::{kind, ContinuationFrame, VisibleReference},
     },
     cards::{
@@ -29,7 +30,7 @@ use crate::{
         },
         event::GameEvent,
         game::{ActivationSource, CastChoices, DivisionParent, Game, PendingChoice},
-        payment::{AnnouncedSpell, CostComponent, Operation, Payment},
+        payment::{CostComponent, Operation, Payment},
         proposed_event::{
             EntryFace, EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent, TokenSource,
             ZoneEntry,
@@ -751,7 +752,7 @@ impl<'a> Projection<'a> {
         }
     }
 
-    fn completion(&mut self, completion: &FrameCompletion) {
+    fn completion(&mut self, completion: &FrameCompletion) -> Result<(), AgentError> {
         // Caller frames themselves appear once in the borrowed root-first walk.
         // A standalone root frame returning to priority retains nothing.
         match completion {
@@ -769,7 +770,7 @@ impl<'a> Projection<'a> {
             FrameCompletion::StateBased { next } => {
                 self.summary(|| "Finish the pending state-based actions before priority.".into());
                 self.field("return", &"finish state-based actions");
-                self.completion(next);
+                self.completion(next)?;
             }
             FrameCompletion::Frame(_)
             | FrameCompletion::Selection(_)
@@ -831,18 +832,18 @@ impl<'a> Projection<'a> {
                 if let Some(object) = delve {
                     self.object_id("delve", *object);
                 }
-                self.announced_receipt(payment);
-                self.payment(payment);
+                self.announced_receipt(payment)?;
+                self.payment(payment)?;
             }
             FrameCompletion::Paid { player, payment } => {
                 self.paid_summary();
                 // Unfinished: the source's own printed cost is paid last.
                 if !payment.receipt.is_empty() {
-                    self.announced_receipt(payment);
+                    self.announced_receipt(payment)?;
                 }
                 self.field("return", &"paid announcement");
                 self.field("payer", player);
-                self.payment(payment);
+                self.payment(payment)?;
             }
             FrameCompletion::Activated {
                 ability,
@@ -873,6 +874,7 @@ impl<'a> Projection<'a> {
                 }
             }
         }
+        Ok(())
     }
 
     fn spell_modes(&mut self, chosen: &[usize]) {
@@ -892,16 +894,10 @@ impl<'a> Projection<'a> {
         self.summary(|| division_description(visible, targets, divisions));
     }
 
-    fn payment(&mut self, payment: &Payment) {
+    fn payment(&mut self, payment: &Payment) -> Result<(), AgentError> {
         match &payment.operation {
-            Operation::Spell(AnnouncedSpell {
-                object,
-                cast,
-                chosen_modes,
-                targets,
-                target_req_indices,
-                target_divisions,
-            }) => {
+            Operation::Spell { object, cast } => {
+                let spell = self.visible.game.announced_spell(*object)?;
                 self.object_id("paid spell", *object);
                 // Storage keys identify the chosen permission only within the game.
                 // The payment already gives its cost. Project a quota source as a
@@ -910,6 +906,8 @@ impl<'a> Projection<'a> {
                     "cast choices",
                     &CastChoices {
                         route: None,
+                        x: spell.x,
+                        kicked: spell.kicked,
                         ..*cast
                     },
                 );
@@ -922,10 +920,10 @@ impl<'a> Projection<'a> {
                     self.object("grantor", source);
                     self.field("quota type", &kind);
                 }
-                self.spell_modes(chosen_modes);
-                self.field("target clauses", target_req_indices);
-                self.division(targets, target_divisions);
-                for target in targets {
+                self.spell_modes(&spell.chosen_modes);
+                self.field("target clauses", &spell.target_req_indices);
+                self.division(&spell.targets, &spell.target_divisions);
+                for target in &spell.targets {
                     self.target("target", *target);
                 }
             }
@@ -953,6 +951,7 @@ impl<'a> Projection<'a> {
                 }
             }
         }
+        Ok(())
     }
 
     /// What a payment took, less what the frame of `source` already says.
@@ -997,18 +996,25 @@ impl<'a> Projection<'a> {
         });
     }
 
-    fn announced_receipt(&mut self, payment: &Payment) {
+    fn announced_receipt(&mut self, payment: &Payment) -> Result<(), AgentError> {
         let game = self.visible.game;
+        let spell = match &payment.operation {
+            Operation::Spell { object, .. } => Some(game.announced_spell(*object)?),
+            Operation::Activation { .. } => None,
+        };
         self.receipt(&payment.receipt, None, || match &payment.operation {
-            Operation::Spell(spell) => spell_face(&game.state[spell.object], spell.cast.profile)
-                .is_some_and(|face| {
+            Operation::Spell { object, cast } => {
+                let spell = spell.expect("checked announced spell");
+                spell_face(&game.state[*object], cast.profile).is_some_and(|face| {
                     ContextRead::PaidCost
                         .in_effects(face.spell_effects_in_modes(&spell.chosen_modes))
-                }),
+                })
+            }
             Operation::Activation { ability, .. } => {
                 ContextRead::PaidCost.in_effects(&ability.effects)
             }
         });
+        Ok(())
     }
 
     fn mana_spent(&mut self, spent: &PaymentReceipt) {
@@ -1655,9 +1661,12 @@ pub(crate) fn receipt_matters(
 }
 
 /// Project the outstanding cost and committed payment onto its announcement frame.
-fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) {
+fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) -> Result<(), AgentError> {
     match &payment.operation {
-        Operation::Spell(spell) => out.division(&spell.targets, &spell.target_divisions),
+        Operation::Spell { object, .. } => {
+            let spell = out.visible.game.announced_spell(*object)?;
+            out.division(&spell.targets, &spell.target_divisions);
+        }
         Operation::Activation {
             targets,
             target_divisions,
@@ -1706,7 +1715,8 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) {
             )
         });
     }
-    out.announced_receipt(payment);
+    out.announced_receipt(payment)?;
+    Ok(())
 }
 
 impl Game {
@@ -1717,7 +1727,7 @@ impl Game {
         viewer: PlayerId,
         frames: &mut [ContinuationFrame],
         text: bool,
-    ) {
+    ) -> Result<(), AgentError> {
         let mut stack = self.state.stack_objects.iter().rev();
         let mut triggers = self.viewer_pending_triggers(viewer);
         let mut parts = self.resolution_continuation().into_iter();
@@ -1747,7 +1757,7 @@ impl Game {
                         out.division(parent.chosen(), parent.divisions());
                     }
                     Some(PendingChoice::Pay { payment, .. }) => {
-                        project_pending_payment(&mut out, payment);
+                        project_pending_payment(&mut out, payment)?;
                     }
                     _ => {}
                 },
@@ -1755,11 +1765,11 @@ impl Game {
                     match parts.next().expect("suspended frame has retained work") {
                         ResolutionRef::Frame(effect) => {
                             debug_assert_eq!(frame.kind, kind::RESOLUTION);
-                            project_frame(&mut out, effect, parts.as_slice());
+                            project_frame(&mut out, effect, parts.as_slice())?;
                         }
                         ResolutionRef::Decision(decision) => {
                             debug_assert_eq!(frame.kind, kind::OBLIGATION);
-                            project_decision(&mut out, decision);
+                            project_decision(&mut out, decision)?;
                         }
                     }
                 }
@@ -1773,6 +1783,7 @@ impl Game {
             }
             out.finish(frame);
         }
+        Ok(())
     }
 
     pub(super) fn stack_object_reads(&self, object: &StackObject, read: ContextRead) -> bool {
@@ -1876,7 +1887,11 @@ fn frame_reads_paid_cost(frame: &EffectFrame, following: &[ResolutionRef<'_>]) -
 /// Project a suspended effect frame's retained work. `text` additionally
 /// renders its description and summaries; the policy occurrence is identical
 /// either way.
-fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame, following: &[ResolutionRef<'_>]) {
+fn project_frame(
+    out: &mut Projection<'_>,
+    effect: &EffectFrame,
+    following: &[ResolutionRef<'_>],
+) -> Result<(), AgentError> {
     let game = out.visible.game;
     if let Some(controller) = effect.resolving_controller {
         out.field("resolving controller", &controller);
@@ -1978,14 +1993,15 @@ fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame, following: &[Re
         }
         out.effects("iteration instructions", &iteration.effects);
     }
-    out.completion(&effect.completion);
+    out.completion(&effect.completion)?;
     if let Some(batch) = &effect.batch {
         out.batch(batch);
     }
+    Ok(())
 }
 
 /// Project a suspended decision's retained progress; see [`project_frame`].
-fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
+fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(), AgentError> {
     let visible = out.visible;
     let game = visible.game;
     match decision {
@@ -2011,7 +2027,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             }
             match completion.as_ref() {
                 SpendCompletion::Announced(payment) => {
-                    out.payment(payment);
+                    out.payment(payment)?;
                     for permanent in payment
                         .receipt
                         .paid_as(How::Sacrificed)
@@ -2464,6 +2480,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
         // Output and caller chains already have relation frames. Naming has name candidates.
         Decision::ManaChoice { .. } | Decision::Learn { .. } | Decision::NameCard { .. } => {}
     }
+    Ok(())
 }
 
 /// "create 2 tapped Rat tokens attacking with a +1/+1 counter on each": the
@@ -2623,7 +2640,8 @@ mod tests {
                 },
                 source_after_cost: None,
                 cycling: true,
-            });
+            })
+            .unwrap();
         });
         assert!(frame.effect_execution.contains(&label("cycling")));
     }
@@ -2673,7 +2691,7 @@ mod tests {
                 Vec::new(),
                 Vec::new(),
             ));
-            let frame = projected_frame(&game, |out| project_decision(out, &decision));
+            let frame = projected_frame(&game, |out| project_decision(out, &decision).unwrap());
             let tokens = &frame.effect_execution;
             let index = tokens
                 .iter()
@@ -3092,20 +3110,14 @@ mod tests {
             },
         }));
 
+        let (object, cast) = game.announce_spell_on_stack(viewer, spell, CastChoices::default());
         let mut receipt = PaymentReceipt::default();
         receipt.contribute(departed[1], How::Tapped, Toward::Waterbend);
         game.pending_choice = Some(PendingChoice::Pay {
             player: viewer,
             payment: Box::new(Payment {
                 stage: Default::default(),
-                operation: Operation::Spell(AnnouncedSpell {
-                    object: spell,
-                    cast: CastChoices::default(),
-                    chosen_modes: Vec::new(),
-                    targets: Vec::new(),
-                    target_req_indices: Vec::new(),
-                    target_divisions: Vec::new(),
-                }),
+                operation: Operation::Spell { object, cast },
                 owed: vec![CostComponent::Mana {
                     cost: ManaCost::parse("{1}"),
                     help: Default::default(),
@@ -3141,7 +3153,8 @@ mod tests {
             );
         }
 
-        game.project_effect_execution(viewer, &mut frames, true);
+        game.project_effect_execution(viewer, &mut frames, true)
+            .unwrap();
         for (index, count) in [(caller, 2), (announcement, 1)] {
             let frame = &frames[index];
             assert!(frame
@@ -3231,7 +3244,8 @@ mod tests {
         assert!(frame
             .effect_execution
             .contains(&label("last known characteristics")));
-        game.project_effect_execution(viewer, &mut frames, true);
+        game.project_effect_execution(viewer, &mut frames, true)
+            .unwrap();
         assert!(frames[0].effect_execution_summary[0].starts_with("Last known Mountain:"));
     }
 
@@ -3277,6 +3291,7 @@ mod tests {
                         effect: Box::new(effect),
                     },
                 )
+                .unwrap();
             });
             assert_eq!(chosen_object_action(&frame), expected);
         }
@@ -3441,7 +3456,8 @@ mod tests {
             });
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
             let mut frames = game.continuation_frames(viewer);
-            game.project_effect_execution(viewer, &mut frames, true);
+            game.project_effect_execution(viewer, &mut frames, true)
+                .unwrap();
             let frame = frames
                 .iter()
                 .find(|frame| frame.kind == 5)

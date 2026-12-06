@@ -5081,11 +5081,18 @@ fn dion_bahamuts_dominant() -> CardDefinition {
             subtypes: subtypes(&["Human", "Noble", "Knight"]),
             power: Some(3),
             toughness: Some(3),
-            statics: vec![StaticAbility::continuous(
-                StaticScope::you_control(CardPredicate::subtype("Knight")),
-                Some(Condition::YourTurn),
-                vec![Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))],
-            )],
+            statics: [
+                StaticScope::This,
+                StaticScope::other_you_control(CardPredicate::subtype("Knight")),
+            ]
+            .map(|scope| {
+                StaticAbility::continuous(
+                    scope,
+                    Some(Condition::YourTurn),
+                    vec![Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))],
+                )
+            })
+            .into(),
             abilities: vec![Ability::enters(vec![Effect::create_tokens(
                 "token.knight_2_2_w",
                 1,
@@ -6378,7 +6385,10 @@ fn ardyn_the_usurper() -> CardDefinition {
                                     toughness: Some(5.into()),
                                 },
                                 CopyException::SetColors(Colors::from_iter([Color::Black])),
-                                CopyException::SetCreatureTypes(subtypes(&["Demon"])),
+                                CopyException::SetTypes {
+                                    types: vec![CardType::Creature],
+                                    subtypes: subtypes(&["Demon"]),
+                                },
                             ],
                             tapped: false,
                             tapped_and_attacking: false,

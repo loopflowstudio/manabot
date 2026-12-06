@@ -428,7 +428,8 @@ impl Game {
         if viewer.0 >= self.state.players.len() {
             return Err(SemanticError::ViewerOutOfBounds(viewer.0));
         }
-        let agent_obs = AgentObservation::for_player(self, viewer);
+        let agent_obs = AgentObservation::try_for_player(self, viewer)
+            .map_err(|error| SemanticError::IllegalCommand(error.0))?;
         let visible = self.visible_objects(viewer);
         if !agent_obs.opponent_cards.iter().all(|card| {
             card.zone != ZoneType::Hand

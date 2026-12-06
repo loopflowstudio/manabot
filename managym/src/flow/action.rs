@@ -1624,7 +1624,7 @@ impl Game {
             return Ok(());
         }
         self.dispatch_action(action)?;
-        self.write_announced_choices();
+        self.write_announced_choices()?;
         self.refresh_visible_cards();
         self.presentation_cut();
         Ok(())

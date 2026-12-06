@@ -4,7 +4,7 @@ use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
 use crate::state::permission::LeaveStack;
 use crate::{
-    agent::action::{Action, ActionSpaceKind, ActionType},
+    agent::action::{Action, ActionSpaceKind, ActionType, AgentError},
     agent::observation_encoder::representable,
     cards::content_pack::default_content_pack,
     flow::{
@@ -1293,7 +1293,14 @@ impl Observation {
     where
         I: IntoIterator<Item = &'a GameEvent>,
     {
-        Self::build(game, game.agent_player(), recent_events, true)
+        Self::try_new(game, recent_events).expect("valid observation state")
+    }
+
+    pub(crate) fn try_new<'a, I>(game: &Game, recent_events: I) -> Result<Self, AgentError>
+    where
+        I: IntoIterator<Item = &'a GameEvent>,
+    {
+        Self::try_build(game, game.agent_player(), recent_events, true)
     }
 
     /// Build a fixed-player, current-state projection.
@@ -1304,20 +1311,24 @@ impl Observation {
     /// player is deciding, the prompt kind remains public but its candidates
     /// and focus are suppressed.
     pub fn for_player(game: &Game, viewer: PlayerId) -> Self {
-        Self::for_player_with_events(game, viewer, &[])
+        Self::try_for_player(game, viewer).expect("valid observation state")
     }
 
-    pub(crate) fn for_player_with_events(
+    pub(crate) fn try_for_player(game: &Game, viewer: PlayerId) -> Result<Self, AgentError> {
+        Self::try_for_player_with_events(game, viewer, &[])
+    }
+
+    pub(crate) fn try_for_player_with_events(
         game: &Game,
         viewer: PlayerId,
         recent_events: &[GameEvent],
-    ) -> Self {
+    ) -> Result<Self, AgentError> {
         assert!(
             viewer.0 < game.state.players.len(),
             "viewer must name a player"
         );
         let expose_actions = game.action_space().and_then(|space| space.player) == Some(viewer);
-        Self::build(game, viewer, recent_events, expose_actions)
+        Self::try_build(game, viewer, recent_events, expose_actions)
     }
 
     /// Common knowledge in native seat order. The public group read supplies
@@ -1407,12 +1418,12 @@ impl Observation {
         }
     }
 
-    fn build<'a, I>(
+    fn try_build<'a, I>(
         game: &Game,
         agent_player: PlayerId,
         recent_events: I,
         expose_actions: bool,
-    ) -> Self
+    ) -> Result<Self, AgentError>
     where
         I: IntoIterator<Item = &'a GameEvent>,
     {
@@ -1458,7 +1469,7 @@ impl Observation {
 
         let mut obs = Self {
             shared_effects: Some(super::shared_effects::project(game)),
-            continuation: game.continuation_frames(agent_player),
+            continuation: game.try_build_continuation_frames(agent_player, false)?,
             decklists_closed: !game.state.disclosure.is_open(),
             game_over,
             won,
@@ -1483,7 +1494,7 @@ impl Observation {
         obs.populate_cards(game, &visible);
         obs.populate_permanents(game, agent_player, Some(agent_player));
         obs.populate_stack_objects(game, Some(agent_player));
-        obs
+        Ok(obs)
     }
 
     /// Copies of each definition id among `objects`.

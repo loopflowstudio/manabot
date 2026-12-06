@@ -13,7 +13,11 @@ def test_no_card_specific_literals_in_engine_flow() -> None:
     violations: list[str] = []
     for path in sorted((ROOT / "managym/src/flow").rglob("*.rs")):
         rel = path.relative_to(ROOT)
-        if "tests" in rel.parts or path.name == "tests.rs" or path.name.endswith("_tests.rs"):
+        if (
+            "tests" in rel.parts
+            or path.name == "tests.rs"
+            or path.name.endswith("_tests.rs")
+        ):
             continue
         code = path.read_text().split("#[cfg(test)]")[0]
         for lineno, line in enumerate(code.splitlines(), start=1):
@@ -58,3 +62,27 @@ def test_decision_memory_labels_use_owner_prefix() -> None:
     """Decision-memory vocabulary labels keep an explicit DecisionMemory:: owner prefix."""
     text = (ROOT / "managym/src/agent/decision_memory.rs").read_text()
     assert 'format!("DecisionMemory::{name}")' in text
+
+
+def test_runtime_env_and_python_use_fallible_projections() -> None:
+    """Runtime env and Python boundary code uses fallible try_* projections, not panicking wrappers."""
+    panicking = re.compile(
+        r"\b(?:Observation::(?:new|for_player(?:_with_events)?)"
+        r"|search_state::witness|build_continuation_frames)\s*\("
+    )
+    roots = [
+        ROOT / "managym/src/agent/env.rs",
+        ROOT / "managym/src/agent/rollout_pool.rs",
+        ROOT / "managym/src/decision_context.rs",
+        *sorted((ROOT / "managym/src/python").rglob("*.rs")),
+    ]
+    violations: list[str] = []
+    for path in roots:
+        code = path.read_text().split("#[cfg(test)]")[0]
+        for lineno, line in enumerate(code.splitlines(), start=1):
+            stripped = line.strip()
+            if stripped.startswith("//"):
+                continue
+            if panicking.search(line):
+                violations.append(f"{path.relative_to(ROOT)}:{lineno}: {stripped}")
+    assert violations == []

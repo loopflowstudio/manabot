@@ -1967,12 +1967,12 @@ impl Game {
     fn apply_continuous_in_frame(
         &mut self,
         frame: &EffectFrame,
-        mut affected: Vec<Affected>,
+        affected: Vec<Affected>,
         modification: Modification,
         duration: EffectDuration,
     ) {
         if modification == Modification::PhasedOut {
-            affected = self.phase_out_set(affected);
+            return self.phase_out(frame.source(), frame.controller, affected);
         }
         let source_object = match duration {
             EffectDuration::UntilSourceCastFromExile => frame

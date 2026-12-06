@@ -701,7 +701,8 @@ stale ledger rows: 0
 ### Oracle rulings ledger
 
 The ledger records Wizards rulings attached to deck-entry cards in
-`managym_cards::catalog()`. VOW and FRA are closed, including reprints.
+`managym_cards::catalog()`. VOW, FRA, HOB, and built FIN cards are closed,
+including reprints. TLA is partly classified and not yet closed.
 Meld rulings appear on the component cards. General release-note rulings have
 their own ledger below. [Oracle rulings](tests/fixtures/oracle_rulings.jsonl) ·
 [Audited cards with zero rulings](tests/fixtures/oracle_rulings_none.txt) ·
@@ -725,7 +726,7 @@ classification. Use one of the following dispositions.
 | --- | --- |
 | `tested` | A registered Rust `#[test]` named by `test` as `cards::<set>::<fn>` or `rules::<module>::<fn>`. Fix a divergence or file it and mark the reproducer `#[ignore = "<bug task ID>: <reason>"]`. IDs may be six lowercase hex digits or `MTG-<n>`. |
 | `needs` | One or more missing card or mechanic slugs in `needs`. Reuse the lowercase kebab-case slugs from the other rules ledgers. |
-| `out-of-scope` | A specific `reason`, such as multiplayer, table procedure, or an informational note. |
+| `out-of-scope` | A specific `reason`, such as Commander, multiplayer, table procedure, or an informational note. |
 
 Each row has a unique `(card, ruling_hash)` and sorts by
 `(card, published_at, ruling_hash)`. The hash is the first 12 lowercase hex
@@ -733,7 +734,9 @@ digits of SHA-256 over the text after straightening curly quotation marks,
 collapsing whitespace to single spaces, and trimming. Keep the earliest
 publication date in `YYYY-MM-DD` form. Identical text across cards shares
 its summary and disposition, including the reason or missing slugs.
-Tested rows may name different witnesses. For a card with zero rulings,
+Tested rows may name different witnesses. When a ruling restates an entry in
+`mechanic_rulings.jsonl`, give both ledgers the same disposition and reuse its
+witness when it covers the full ruling. For a card with zero rulings,
 add its definition key to `oracle_rulings_none.txt` in sorted order.
 
 To read all rulings for a card, select its definition key.
@@ -747,22 +750,25 @@ Run both checks from the repository root.
 ```bash
 (cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci \
   --ignore-default-filter --test rules_tests -E 'test(oracle_rulings)' --test-threads 2)
-uv run --no-project python scripts/rulings_census.py --set vow --set fra
+uv run --no-project python scripts/rulings_census.py --set vow --set fra --set hob --set fin
 ```
 
 The offline guard checks row schema, identities, ordering, shared classifications,
 test references, and the Oracle ID map against the catalog. For each set in
-`CLOSED_SETS` it checks the pinned ruling count and that every card appears
-in exactly one of the two ruling fixtures. [Ledger guard](tests/rules/oracle_rulings_ledger.rs) ·
+`CLOSED_SETS` it checks the pinned ruling count and that every built card
+printed in that set appears in exactly one of the two ruling fixtures.
+[Ledger guard](tests/rules/oracle_rulings_ledger.rs) ·
 [Oracle ID map](cards/src/oracle_ids.tsv)
 
 The census fetches a fresh Scryfall rulings snapshot, or reads a local JSONL
 or gzip file with `--rulings <path>`. Repeat `--set` to check a union of sets
 or omit it for the whole catalog. Close a set when missing rulings, missing
-zero-ruling cards, and stale rows all reach zero. A changed date or a
-`needs` card now in the catalog counts as stale. Pin the verified ruling count
-in `CLOSED_SETS` and report the snapshot, status counts, ignored witnesses,
-and fixed or filed divergences in the PR.
+zero-ruling cards, and stale rows all reach zero for its built cards. A changed
+date or a `needs` card now in the catalog counts as stale. Pin the verified
+ruling count in `CLOSED_SETS` — updating it when adding cards to a closed set
+or when a scoped live census confirms an upstream ruling change — and report
+the snapshot, status counts, ignored witnesses, and fixed or filed divergences
+in the PR.
 
 ### Release-note mechanic rulings ledger
 
@@ -1078,10 +1084,11 @@ applies to this cost; then ordinary mana; last, mana whose rider this cost
 would waste. Manual payment offers every class in its usual order.
 
 A spell moves to the stack when announced (CR 601.2a). Its stack entry
-shows X, kicker, modes and targets as the caster chooses them. Permissions,
-alternative costs and exile links use the recorded origin. When the move can
-change a cost reduction, the affordability check prices the spell on a fork
-after the same move.
+shows X, kicker, modes, targets and their divided amounts as the caster
+chooses them. Payment refers to that entry for the announced targets instead
+of keeping its own copy. Permissions, alternative costs and exile links use
+the recorded origin. When the move can change a cost reduction, the
+affordability check prices the spell on a fork after the same move.
 
 For casts and activations, `Payment` holds the announced operation, its
 ordered list of costs still owed and one receipt. Mana abilities happen

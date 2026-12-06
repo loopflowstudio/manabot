@@ -428,13 +428,7 @@ fn scene_keeps_the_prepared_designation_on_the_phased_out_source() {
         .scenario_force_battlefield(owner, "Gray Ogre", true)
         .unwrap();
     let unprepared = game.permanent_object(ogre).unwrap();
-    game.apply_continuous(
-        None,
-        owner,
-        [prepared, unprepared].map(Affected::Object),
-        Modification::PhasedOut,
-        crate::state::effect::EffectDuration::Indefinite,
-    );
+    game.phase_out(None, owner, [prepared, unprepared].map(Affected::Object));
     game.refresh_priority_actions(owner);
 
     let scene = project(&game).unwrap().admit().unwrap();

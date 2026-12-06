@@ -6849,13 +6849,7 @@ fn phased_out_prepared_designation_reaches_observation_and_v11() {
     let prepared = crate::support::game::enter_battlefield(&mut s, "Goblin Glasswright");
     let unprepared = s.force_permanent_on_battlefield(0, "Goblin Glasswright");
     let affected = [prepared, unprepared].map(|id| on_permanent(&s, id));
-    s.game_mut().apply_continuous(
-        None,
-        PlayerId(0),
-        affected,
-        Modification::PhasedOut,
-        EffectDuration::Indefinite,
-    );
+    s.game_mut().phase_out(None, PlayerId(0), affected);
     s.game_mut().scenario_refresh_priority().unwrap();
     s.assert_zone_size(0, ZoneType::Exile, 0);
     for viewer in [0, 1] {

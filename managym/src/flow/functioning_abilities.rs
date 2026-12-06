@@ -578,13 +578,7 @@ mod tests {
 
     fn phase_out(game: &mut Game, permanent: PermanentId) {
         let affected = game.affected_permanent(permanent).unwrap();
-        game.apply_continuous(
-            None,
-            PlayerId(0),
-            [affected],
-            Modification::PhasedOut,
-            EffectDuration::EndOfTurn,
-        );
+        game.phase_out(None, PlayerId(0), [affected]);
     }
 
     fn install_test_abilities(

@@ -5547,9 +5547,12 @@ impl Game {
         }
         let operation =
             Operation::activation(source, ability_index, ability.as_ref(), i32::from(x));
+        let Ok(owed) = self.cost_components(player, &operation) else {
+            return false;
+        };
         let payment = Payment {
             stage: Default::default(),
-            owed: self.cost_components(player, &operation),
+            owed,
             operation,
             receipt: Default::default(),
         };
