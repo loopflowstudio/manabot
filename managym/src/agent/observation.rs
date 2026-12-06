@@ -2089,7 +2089,13 @@ impl Observation {
                 .activated_abilities
                 .iter()
                 .enumerate()
-                .filter(|(index, ability)| permanent.activation_used(*index, ability, false))
+                .filter(|(index, ability)| {
+                    permanent.activation_used(
+                        *index,
+                        ability,
+                        game.activation_limits(permanent.controller),
+                    )
+                })
                 .map(|(index, _)| index)
                 .collect(),
             effects: ContinuousEffectData::list(game, game.affected_permanent(perm_id)),

@@ -472,22 +472,29 @@ impl Permanent {
         &self,
         index: usize,
         ability: &ActivatedAbilityDefinition,
-        reuse_exhaust: bool,
+        limits: ActivationLimits,
     ) -> bool {
+        let spent = self.spent_abilities.iter().filter(|&&i| i == index).count();
+        let allowed = if ability.restrictions.power_up {
+            1 + usize::from(limits.extra_power_up)
+        } else {
+            1
+        };
         (self.loyalty_activated_this_turn && ability.loyalty_cost().is_some())
             || ((ability.restrictions.once_only
                 || ability.restrictions.power_up
-                || (ability.restrictions.exhaust && !reuse_exhaust))
-                && self.spent_abilities.contains(&index))
+                || (ability.restrictions.exhaust && !limits.reuse_exhaust))
+                && spent >= allowed)
             || (ability.restrictions.once_each_turn && self.activated_this_turn.contains(&index))
     }
 
     /// Record an activation against the ability's use limits.
     pub fn record_activation(&mut self, index: usize, ability: &ActivatedAbilityDefinition) {
         self.loyalty_activated_this_turn |= ability.loyalty_cost().is_some();
-        if ability.restrictions.once_per_object() && !self.spent_abilities.contains(&index) {
+        if ability.restrictions.once_per_object() {
             let mut spent = std::mem::take(&mut self.spent_abilities).into_vec();
             spent.push(index);
+            spent.sort_unstable();
             self.spent_abilities = spent.into_boxed_slice();
         }
         if ability.restrictions.once_each_turn {
@@ -584,4 +591,13 @@ impl Permanent {
         self.activated_this_turn.clear();
         self.loyalty_activated_this_turn = false;
     }
+}
+
+/// Player-wide allowances that stretch per-object activation limits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ActivationLimits {
+    /// An exhaust ability may be reused (Drafts "reuse exhaust" statics).
+    pub reuse_exhaust: bool,
+    /// Extra power-up activations per object (CR 702.193).
+    pub extra_power_up: u8,
 }

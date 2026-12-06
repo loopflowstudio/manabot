@@ -1020,9 +1020,7 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(death.departed);
                 }
             }
-            GameEvent::PermanentTapped {
-                permanent, ..
-            }
+            GameEvent::PermanentTapped { permanent, .. }
             | GameEvent::PermanentUntapped { permanent }
             | GameEvent::CountersPut { permanent, .. }
             | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),

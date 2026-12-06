@@ -118,7 +118,10 @@ impl BoardArithmeticProfile {
                 profile.writes_non_pt = true;
             }
             PlayersCantGainLife => profile.life_replacements = true,
-            ReuseExhaustOnceEachTurn | HasChosenCreatureType | AttachedSetsCharacteristics(_) => {
+            ReuseExhaustOnceEachTurn
+            | ExtraPowerUpActivation
+            | HasChosenCreatureType
+            | AttachedSetsCharacteristics(_) => {
                 profile.writes_non_pt = true;
             }
             // Cast prices and permissions are settled before the first mana

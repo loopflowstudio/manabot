@@ -839,3 +839,37 @@ fn we_say_thee_nay_taxes_four_with_teamwork_and_two_without() {
         "{{2}} can be paid, so the controller is asked"
     );
 }
+
+/// Wonder Man lets each power-up ability be activated one more time, per Wonder
+/// Man; losing him after one use blocks the second.
+#[test]
+fn wonder_man_allows_one_more_power_up_activation_per_copy() {
+    use crate::support::{game::enter_battlefield, play::activate};
+    use managym::state::permanent::CounterKind;
+    let name = "Wonder Man, Hollywood Hero";
+    let mut s = five_color_unfunded_setup(&[name, "Quicksilver, Brash Blur"]);
+    let wonder = enter_battlefield(&mut s, name);
+    let quick = enter_battlefield(&mut s, "Quicksilver, Brash Blur");
+    let activations = |s: &Table, id: PermanentId| {
+        has_action(
+            s,
+            |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == id),
+        )
+    };
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "4R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(activations(&s, quick));
+        activate(&mut s, quick, 0);
+        settle(&mut s);
+    }
+    let source = s.game().state.permanents[quick].as_ref().unwrap();
+    assert_eq!(source.counter_count(CounterKind::PlusOnePlusOne), 2);
+    s.set_player_mana_pool(0, "4R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !activations(&s, quick),
+        "third activation needs a second Wonder Man"
+    );
+    assert!(wonder != quick);
+}

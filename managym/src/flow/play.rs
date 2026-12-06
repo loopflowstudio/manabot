@@ -1202,14 +1202,19 @@ impl Game {
         let cost = self.unpriced_spell_cost_with(object, cast, extra)?;
         // CR 702.194a: the creatures tapped for teamwork no longer make
         // mana, so the mana is checked on the board they leave.
-        let teamwork = match cast.spell(&self.state[object]).teamwork().filter(|_| cast.kicked) {
+        let teamwork = match cast
+            .spell(&self.state[object])
+            .teamwork()
+            .filter(|_| cast.kicked)
+        {
             Some(power) => Some(self.teamwork_taps_fork(player, power)?),
             None => None,
         };
         let payer = teamwork.as_ref().unwrap_or(self);
         let payable = |announced| {
             let priced = self.price_spell_cost(player, object, cast, targets, announced);
-            payer.can_pay_priced_spell(player, object, cast, &priced, life, extra)
+            payer
+                .can_pay_priced_spell(player, object, cast, &priced, life, extra)
                 .then_some(priced)
         };
         let hybrid = cast.hybrid.unwrap_or_default();
@@ -2169,11 +2174,7 @@ impl Game {
         if !self.can_pay_ability_counters(player, permanent_id, ability) {
             return Err(AgentError("cannot pay counter cost".into()));
         }
-        if permanent.activation_used(
-            ability_index,
-            ability,
-            ability.restrictions.exhaust && self.exhaust_reuse_available(player),
-        ) {
+        if permanent.activation_used(ability_index, ability, self.activation_limits(player)) {
             return Err(AgentError("ability was already activated".into()));
         }
         if ability.taps_source() && !self.permanent_can_tap(permanent_id) {

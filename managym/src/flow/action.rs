@@ -1082,7 +1082,7 @@ impl Game {
                     || permanent.activation_used(
                         ability_index,
                         ability,
-                        ability.restrictions.exhaust && self.exhaust_reuse_available(player),
+                        self.activation_limits(player),
                     )
                 {
                     continue;

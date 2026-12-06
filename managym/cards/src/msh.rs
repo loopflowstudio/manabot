@@ -10,7 +10,7 @@ use managym_state::{
     permanent::CounterKind,
     zone::ZoneType,
     card::{
-        ActivationRestrictions, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
+        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, PrintedCharacteristics, StaticAbility,
     },
     mana::ManaCost,
@@ -26,7 +26,43 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     ]
     .into_iter()
     .chain(teamwork_cards())
+    .chain(power_up_cards())
     .collect()
+}
+
+fn power_up_cards() -> Vec<CardDefinition> {
+    vec![wonder_man_hollywood_hero()]
+}
+
+fn power_up() -> ActivationRestrictions {
+    ActivationRestrictions { power_up: true, ..Default::default() }
+}
+
+fn wonder_man_hollywood_hero() -> CardDefinition {
+    CardDefinition {
+        key: "msh.wonder_man_hollywood_hero",
+        scryfall_id: "1ee52395-9523-4da1-9108-8ab79229fc7a",
+        printed: PrintedCharacteristics {
+            name: "Wonder Man, Hollywood Hero".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Performer".into(), "Hero".into()],
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![StaticAbility::ExtraPowerUpActivation],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                restrictions: power_up(),
+                mana_cost: ManaCost::parse("{5}{R}{R}"),
+                effects: vec![Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 2)],
+                ..Default::default()
+            }],
+            text_box: "Flying\nEach power-up ability of permanents you control can be activated an additional time.\nPower-up — {5}{R}{R}: Put two +1/+1 counters on Wonder Man. (Activate each power-up ability only . . . once? Reduce the cost by his mana cost if he entered this turn.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn ironheart_clever_champion() -> CardDefinition {

@@ -34,7 +34,7 @@ use crate::{
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::Color,
-        permanent::{EntryChoice, Permanent},
+        permanent::{ActivationLimits, EntryChoice, Permanent},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource},
         subtype::{is_creature_type, CreatureTypes},
         zone::ZoneType,
@@ -398,6 +398,7 @@ pub(super) struct PlayerPlayRules {
     pub cast_prohibitions: Vec<CastProhibition>,
     pub cast_only_from_hand: bool,
     reuse_exhaust: bool,
+    extra_power_up: u8,
     station_rules: Vec<(CardPredicate, ObjectId)>,
     pub play_permissions: Vec<StaticPlaySource>,
     pub spell_cost_modifiers: Vec<CostModifierSource>,
@@ -870,6 +871,9 @@ impl Game {
                         condition: condition.clone(),
                     }),
                     StaticAbility::ReuseExhaustOnceEachTurn => permissions.reuse_exhaust = true,
+                    StaticAbility::ExtraPowerUpActivation => {
+                        permissions.extra_power_up = permissions.extra_power_up.saturating_add(1)
+                    }
                     StaticAbility::CombatRule {
                         scope: StaticScope::YouControl(affected),
                         rule: CombatRule::StationWithToughnessWhenGreater,
@@ -1717,6 +1721,15 @@ impl Game {
         self.active_player() == player
             && self.state.turn.history[player.0].exhaust_abilities_activated == 0
             && self.with_layer_board(|board| board.play_rules[player.0].reuse_exhaust)
+    }
+
+    /// What stretches `player`'s per-object activation limits right now.
+    pub(crate) fn activation_limits(&self, player: PlayerId) -> ActivationLimits {
+        ActivationLimits {
+            reuse_exhaust: self.exhaust_reuse_available(player),
+            extra_power_up: self
+                .with_layer_board(|board| board.play_rules[player.0].extra_power_up),
+        }
     }
 
     /// Read the amount assigned without changing the creature's own power.

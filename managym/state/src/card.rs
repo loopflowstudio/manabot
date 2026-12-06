@@ -1789,6 +1789,8 @@ pub enum InheritedAbilitySource {
 pub enum StaticAbility {
     /// During your turn, reuse an exhaust ability if you have begun none this turn.
     ReuseExhaustOnceEachTurn,
+    /// You may activate each power-up ability of your permanents one more time (CR 702.193).
+    ExtraPowerUpActivation,
     HasChosenCreatureType,
     BeginOnBattlefield,
     /// "A deck can have any number of cards named [this card]." Functions

@@ -3738,7 +3738,7 @@ impl Game {
     /// Every permanent `player` controls as a mana source, before any
     /// reservation: a function of the game alone.
     fn payment_sources(&self, player: PlayerId) -> Vec<ManaSource> {
-        let reuse_exhaust = self.exhaust_reuse_available(player);
+        let limits = self.activation_limits(player);
         let triggers = self.mana_triggers();
         let board = self.layer_board();
         self.iter_battlefield_permanents(player)
@@ -3769,7 +3769,7 @@ impl Game {
                         let tap_source = ability.taps_source();
                         if (tap_source && !can_tap)
                             || self.check_activation_terms(player, ability).is_err()
-                            || source.activation_used(index, ability, reuse_exhaust)
+                            || source.activation_used(index, ability, limits)
                             || !source.can_pay_counters(ability, 0)
                         {
                             return None;
@@ -3816,7 +3816,8 @@ impl Game {
                             life_cost,
                             life_delta: life_delta.unwrap_or(0),
                             facts: ActivationFacts {
-                                exhaust_closes_reuse: ability.restrictions.exhaust && reuse_exhaust,
+                                exhaust_closes_reuse: ability.restrictions.exhaust
+                                    && limits.reuse_exhaust,
                                 counters: remove_counters.is_some()
                                     || ability.add_counters().is_some(),
                                 life: life_cost > 0 || !suffix.is_empty(),
@@ -6723,7 +6724,7 @@ impl Game {
                     || permanent.activation_used(
                         ability_index,
                         ability,
-                        ability.restrictions.exhaust && self.exhaust_reuse_available(player),
+                        self.activation_limits(player),
                     )
                     || self.check_activation_terms(player, ability).is_err()
                     || (ability.taps_source() && !can_tap)
