@@ -723,6 +723,10 @@ class OpponentDeckHypothesizer(nn.Module):
                 else F.log_softmax(readout.pip_logits, dim=-1) @ self.card_pip_frac.T
             )
             nonbasic = legal & ~self.is_basic.bool()
+            if readout.log_slot_probs is None:
+                # Pip bonus is zero for cards with no pips; centering over them
+                # would lift colorless spells and nonbasic lands above on-color ones.
+                nonbasic = nonbasic & (self.card_pip_frac.sum(dim=-1) > 0)[None, :]
             mean = bonus.masked_fill(~nonbasic, 0).sum(dim=-1, keepdim=True) / (
                 nonbasic.sum(dim=-1, keepdim=True).clamp_min(1)
             )
