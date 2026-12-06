@@ -1884,7 +1884,7 @@ impl Game {
     }
 
     /// The owner of `object` as it is or last existed (CR 108.3).
-    fn object_owner(&self, object: ObjectId) -> Option<PlayerId> {
+    pub(super) fn object_owner(&self, object: ObjectId) -> Option<PlayerId> {
         self.state
             .live(object)
             .map(|object| self.state[object].owner)
