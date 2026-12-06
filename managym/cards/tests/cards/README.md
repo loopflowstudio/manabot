@@ -306,10 +306,13 @@ uv run --extra dev python -m pytest tests/infra/test_check_scryfall.py -q
 (cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog scryfall:: -- --test-threads 2)
 ```
 
-`managym/tests/fixtures/scryfall_exceptions.json` records known field
-differences by printing ID and field name. Each entry pins the engine value,
-the Scryfall value and a reason. The checker reports a stale exception if
-either value changes, the values agree, or the printing leaves the catalog.
+`managym/tests/fixtures/scryfall_exceptions.json` pins verified Scryfall
+errors (or creator-set token overrides) by printing ID and field name. Check
+mismatches against the printed card or token and creating card's Oracle text
+and fix the definition first; add an exception only when Scryfall is
+demonstrably wrong, citing that evidence in `reason`. Each entry pins both
+values, and the checker fails if either changes, they agree, `reason` is
+blank, or the printing leaves the catalog.
 
 To check printing structure and fields against live or bulk data without
 refreshing the snapshot, run the drift check. Repeated `--key` and `--set`

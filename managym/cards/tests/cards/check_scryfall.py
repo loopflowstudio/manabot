@@ -147,14 +147,16 @@ def compare_faces(
         actual = scryfall.get(field)
         left, right = normalize(field, value), normalize(field, actual)
         if (exception := exceptions.get(field)) is not None:
-            if left != right and (left, right) == (
+            reason = exception.get("reason")
+            if not isinstance(reason, str) or not reason.strip():
+                out.append(f"{label}Scryfall exception for {field} needs a reason")
+            elif left != right and (left, right) == (
                 normalize(field, exception["engine"]),
                 normalize(field, exception["scryfall"]),
             ):
                 continue
-            out.append(
-                f"{label}stale Scryfall exception for {field}: {exception['reason']}"
-            )
+            else:
+                out.append(f"{label}stale Scryfall exception for {field}: {reason}")
         if left != right:
             out.append(f"{label}{field} is {value!r}, Scryfall has {actual!r}")
     out.extend(

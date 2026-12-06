@@ -425,6 +425,17 @@ def test_exception_pins_both_disagreeing_values(
         "stale Scryfall exception for colors: missing color",
         "colors is ['W', 'U'], Scryfall has []",
     ]
+    pin["engine"] = ["W", "U"]
+    pin["reason"] = "   "
+    assert check.problems(entry, printing(**face())) == [
+        "Scryfall exception for colors needs a reason",
+        "colors is ['W', 'U'], Scryfall has []",
+    ]
+    del pin["reason"]
+    assert check.problems(entry, printing(**face())) == [
+        "Scryfall exception for colors needs a reason",
+        "colors is ['W', 'U'], Scryfall has []",
+    ]
 
 
 def test_drift_checks_stale_exception_ids_before_filtering(

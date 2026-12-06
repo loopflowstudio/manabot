@@ -4,14 +4,14 @@
 
 - Define each card as one function in the set file of its *first* printing under `managym/cards/src/` (basics are `lea.*`).
 - Static abilities and additional costs are variants of `StaticAbility`/`AdditionalCost`, never new `PrintedCharacteristics` fields; new behavior is a rules-type variant plus a directed test in `managym/cards/tests/cards/<set>.rs`.
-- Adding a definition shifts name-ordered definition IDs; rebuild the extension, run `uv run --extra dev python scripts/refresh_academy_fixtures.py`, and re-record the canonical conformance receipts in place with `./scripts/record-conformance` (never add suffixed copies).
-- Set a token's `scryfall_id` to its first token printing, or `None` only if never printed (e.g., Lita's Zeppelin).
-- After adding cards, meld results, or printed tokens, rebuild the extension and run `uv run python scripts/refresh_card_fixture.py` to refresh the printing-ID snapshot. [Offline refresh, CI checks, and live drift checks](tests/cards/README.md#scryfall-printing-check)
-- Keep printing metadata outside card definitions and digests; after adding cards, rebuild and run `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>`. In `scripts/cards/limited_sheets.py`, use whole-set booster membership only after verifying every card is in boosters. Select bonus sheets by set, release date, or printing-ID fixture.
+- Adding a definition shifts name-ordered definition IDs; rebuild, run `uv run --extra dev python scripts/refresh_academy_fixtures.py`, and re-record conformance receipts in place with `./scripts/record-conformance` (never add suffixed copies).
+- Set a token's `scryfall_id` to its first token printing (`None` only if unprinted).
+- After adding cards, meld results, or printed tokens, rebuild and run `uv run python scripts/refresh_card_fixture.py`. Fix mismatches against printed cards and Oracle text; add to `scryfall_exceptions.json` only when Scryfall is demonstrably wrong, citing evidence in `reason`. [Scryfall check](tests/cards/README.md#scryfall-printing-check)
+- Keep printing metadata outside card definitions and digests; after adding cards, rebuild and run `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>`. In `scripts/cards/limited_sheets.py`, use whole-set booster membership only when every card is in boosters; select bonus sheets by set, release date, or printing-ID fixture.
 - Keep `managym/state/src/subtype.rs` aligned with CR 205.3m (not Scryfall's broader catalog); check creature types via `is_creature_type`, never by excluding other subtypes.
 - Test keyword-storage changes across word boundaries without widening frozen observations; non-evergreen keywords use fact rows.
 - Support is definition (world pool = all non-fixture `DefinitionKind::Card`). Restrict sets via `world::set_cards`/`managym.set_cards`, never per-pack allowlists. Tests never gate cards, and known rules bugs never disable playable cards (file bug Tasks).
-- Test CR examples using the catalog cards they name (define missing cards alongside the test, or record a missing keyword mechanic in the CR example ledger).
+- Test CR examples with the catalog cards they name (define missing cards alongside the test, or log a missing mechanic in the CR example ledger).
 
 ## Effects, triggers, and mana
 
