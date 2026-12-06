@@ -1,0 +1,11 @@
+at: b9db899b91f1a0d68f9b66ed85df90b98645de64
+first:
+  - path: managym/src/cards/
+    why: Sold Out now uses the shared damage predicate
+  - path: managym/src/cards/token_renames.rs
+    why: retires the old condition token
+hide:
+  - path: conformance/
+    why: regenerated receipts
+  - path: managym/academy/fixtures/
+    why: regenerated fixtures
