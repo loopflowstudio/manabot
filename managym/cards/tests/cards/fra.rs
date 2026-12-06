@@ -5755,39 +5755,162 @@ fn twinned_vision_flashback_hybrid_is_announced_before_colored_reduction() {
 fn samut_locks_spell_and_nonmana_offers_while_a_spell_is_on_stack() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},
-        inspect::{can_activate_card, has_action},
-        play::{cast_card, castable, settle, target_opponent},
+        inspect::{can_activate_card, can_cast, tapped, zone_of},
+        play::{activate_card, cast_card, choose, resolve_top, settle, tap_for_mana},
     };
-    use managym::{agent::action::Action, state::player::ManaPayment};
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, player::ManaPayment, target::Target, zone::ZoneType},
+    };
     let mut s = five_color_unfunded_setup(&[
         "Samut, Tyrant of Naktamun",
         "Lightning Bolt",
-        "Burst Lightning",
         "Proft, Sinister Mastermind",
-        "Swamp",
+        "Sozin's Comet",
+        "Bear Cub",
+        "Unflinching Hortimancer",
     ]);
-    s.force_permanent_on_battlefield(0, "Samut, Tyrant of Naktamun");
+    s.advance_to_active_step(1, StepKind::Main);
+    let samut = s.force_permanent_on_battlefield(0, "Samut, Tyrant of Naktamun");
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let warded = s.force_permanent_on_battlefield(1, "Unflinching Hortimancer");
     let swamp = s.force_permanent_on_battlefield(1, "Swamp");
     let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
-    let shock = force_new_card_in_hand(&mut s, 1, "Burst Lightning");
+    let first_bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
     let proft = force_new_card_in_hand(&mut s, 1, "Proft, Sinister Mastermind");
+    let comet = force_new_card_in_hand(&mut s, 1, "Sozin's Comet");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.set_player_mana_pool(0, "R");
+    s.set_player_mana_pool(1, "2RRBB");
+    s.allow_priority_floats();
+    cast_card(&mut s, first_bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    activate_card(&mut s, proft, 0);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    let reply = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    let proft_reply = force_new_card_in_hand(&mut s, 1, "Proft, Sinister Mastermind");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let older = s.game().state.stack_objects.clone();
+    assert_eq!(older.len(), 2);
+    assert!(can_cast(&s, reply) && can_activate_card(&s, proft_reply));
+    s.pass_priority();
+
+    // Ward can counter the split-second spell without opening a response to it.
+    let mut countered = s.clone();
+    cast_card(&mut countered, bolt);
+    assert!(countered.choose_target(Target::Permanent(warded)));
+    assert_eq!(countered.game().state.stack_objects.len(), 4);
+    resolve_top(&mut countered);
+    assert_eq!(countered.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(&mut countered, |action| {
+        matches!(action, Action::Decline { .. })
+    });
+    assert_eq!(zone_of(&countered, bolt), Some(ZoneType::Graveyard));
+    assert!(countered.game().state.permanents[warded].is_some());
+    assert_eq!(countered.game().state.stack_objects, older);
+    assert!(can_cast(&countered, reply) && can_activate_card(&countered, proft_reply));
+
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let mut special_actions = s.clone();
+    let locked_stack = s.game().state.stack_objects.clone();
+    assert_eq!(&locked_stack[..older.len()], older.as_slice());
+    if special_actions.action_space().player == Some(PlayerId(0)) {
+        special_actions.pass_priority();
+    }
+    assert_eq!(
+        special_actions.action_space().kind,
+        ActionSpaceKind::Priority
+    );
+    assert_eq!(special_actions.action_space().player, Some(PlayerId(1)));
+    assert!(
+        !can_cast(&special_actions, reply) && !can_activate_card(&special_actions, proft_reply)
+    );
+    let mana_before = special_actions.game().state.players[1].mana_pool.total();
+    tap_for_mana(&mut special_actions, swamp);
+    assert!(tapped(&special_actions, swamp));
+    assert_eq!(
+        special_actions.game().state.players[1].mana_pool.total(),
+        mana_before + 1
+    );
+    choose(
+        &mut special_actions,
+        |action| matches!(action, Action::Foretell { object, .. } if *object == comet),
+    );
+    assert_eq!(zone_of(&special_actions, comet), Some(ZoneType::Exile));
+    assert_eq!(special_actions.game().state.stack_objects, locked_stack);
+    assert_eq!(special_actions.action_space().player, Some(PlayerId(1)));
+    assert!(
+        !can_cast(&special_actions, reply) && !can_activate_card(&special_actions, proft_reply)
+    );
+
+    resolve_top(&mut s);
+    s.assert_life(1, 17);
+    assert_eq!(s.game().state.stack_objects, older);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    activate_card(&mut s, proft_reply, 0);
+    assert!(s.choose_target(Target::Permanent(samut)));
+    cast_card(&mut s, reply);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert_eq!(
+        &s.game().state.stack_objects[..older.len()],
+        older.as_slice()
+    );
+    settle(&mut s);
+    s.assert_life(0, 14);
+    assert_eq!(s.game().characteristics(bear).pt(), (-1, 1));
+    assert!(s.game().state.permanents[samut].is_none());
+}
+
+#[test]
+fn samut_allows_a_trigger_to_choose_targets_and_resolve_over_split_second() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{can_cast, counters_of, offered_targets},
+        play::{cast_card, target_opponent},
+    };
+    use managym::state::{
+        game_object::PlayerId, permanent::CounterKind, player::ManaPayment,
+        stack_object::StackObject, target::Target,
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Samut, Tyrant of Naktamun",
+        "Primeval Bounty",
+        "Bear Cub",
+        "Lightning Bolt",
+    ]);
+    let samut = s.force_permanent_on_battlefield(0, "Samut, Tyrant of Naktamun");
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    s.force_permanent_on_battlefield(0, "Primeval Bounty");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let reply = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     s.set_player_mana_pool(0, "R");
-    s.set_player_mana_pool(1, "RB");
-    s.allow_priority_floats();
-    let reply = |s: &crate::support::game::Scenario| {
-        has_action(
-            s,
-            |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == swamp),
-        )
-    };
+    s.set_player_mana_pool(1, "R");
+
     cast_card(&mut s, bolt);
     target_opponent(&mut s);
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(samut)));
+    assert!(targets.contains(&Target::Permanent(bear)));
+    assert!(s.choose_target(Target::Permanent(bear)));
+    assert!(matches!(s.game().state.stack_objects.as_slice(),
+        [StackObject::Spell(_), StackObject::TriggeredAbility(trigger)]
+        if trigger.targets == [Target::Permanent(bear)]));
     s.pass_priority();
-    assert!(!castable(&mut s, shock));
-    assert!(!can_activate_card(&mut s, proft));
-    assert!(reply(&s), "mana abilities remain available");
-    settle(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert!(
+        !can_cast(&s, reply),
+        "the lock applies below the top of the stack"
+    );
+    s.pass_priority();
+    assert_eq!(counters_of(&s, bear, CounterKind::PlusOnePlusOne), 3);
+    s.assert_life(1, 20);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::Spell(_)]
+    ));
 }
 
 #[test]
@@ -8603,11 +8726,14 @@ fn verdant_kraken_creates_a_forest_tentacle_on_both_upkeeps() {
 #[test]
 fn split_second_preserves_a_cascade_trigger_and_blocks_its_nested_cast() {
     use crate::support::{
-        game::{enter_battlefield, five_color_setup, move_to_hand},
-        inspect::stack_spell_card,
-        play::{cast_card, resolve_top, settle, spend_colorless},
+        game::{enter_battlefield, five_color_setup, move_to_hand, pin_top},
+        inspect::{library, now, zone_of},
+        play::{cast_card, resolve_top, select_card, settle, spend_colorless},
     };
-    use managym::{agent::action::ActionSpaceKind, state::stack_object::StackObject};
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{stack_object::StackObject, zone::ZoneType},
+    };
 
     for split_second in [false, true] {
         let mut s =
@@ -8616,33 +8742,27 @@ fn split_second_preserves_a_cascade_trigger_and_blocks_its_nested_cast() {
             enter_battlefield(&mut s, "Samut, Tyrant of Naktamun");
         }
         let torrent = move_to_hand(&mut s, "Volcanic Torrent");
+        let hit = pin_top(&mut s, &["Gray Ogre"])[0];
         cast_card(&mut s, torrent);
         spend_colorless(&mut s);
-        assert_eq!(
-            s.game().state.stack_objects.len(),
-            2,
-            "cascade still triggers"
-        );
+        assert!(matches!(s.game().state.stack_objects.as_slice(),
+            [StackObject::Spell(spell), StackObject::TriggeredAbility(_)]
+            if spell.object == now(&s, torrent)));
         resolve_top(&mut s);
-        assert_eq!(
-            s.action_space().kind == ActionSpaceKind::Priority,
-            split_second,
-            "only split second suppresses the nested cast"
-        );
-        let stack = s.game().state.stack_objects.as_slice();
         if split_second {
-            assert!(matches!(stack, [StackObject::Spell(_)]));
-        } else {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
             assert!(matches!(
-                stack,
-                [StackObject::Spell(_), StackObject::TriggeredAbility(_)]
+                s.game().state.stack_objects.as_slice(),
+                [StackObject::Spell(_)]
             ));
+            assert_eq!(library(&s, 0).first(), Some(&now(&s, hit)));
+        } else {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+            select_card(&mut s, hit);
+            assert_eq!(zone_of(&s, hit), Some(ZoneType::Stack));
         }
-        assert_eq!(
-            s.game().state[stack_spell_card(&s, "Volcanic Torrent")].name,
-            "Volcanic Torrent",
-        );
         settle(&mut s);
+        assert_eq!(zone_of(&s, torrent), Some(ZoneType::Graveyard));
     }
 }
 
