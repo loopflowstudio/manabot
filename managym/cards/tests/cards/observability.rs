@@ -90,9 +90,10 @@ use managym::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost,
             AdditionalTriggerEvent, AdditionalTriggers, BlockRestriction, CardType, GiftKind,
             InheritedAbilitySource, InsetSpell, Keyword, Keywords, ObjectDefinition,
-            PrintedCharacteristics, Restriction, SacrificeCost, SetCharacteristics, StaticAbility,
-            StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
-            StaticTriggeredGrant, StaticTypeGrant, TriggeredManaAbility, TriggeredManaOutput,
+            PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost,
+            SetCharacteristics, StaticAbility, StaticKeywordGrant, StaticLandType,
+            StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
+            TriggeredManaAbility, TriggeredManaOutput,
         },
         mana::{Mana, ManaCost, ManaSpending},
         payment::How,
@@ -3681,6 +3682,51 @@ fn adventure_learning_tokens_encode_damage_without_printed_identity() {
     let spell = std::sync::Arc::make_mut(spell);
     spell.spell_effects[0] = Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::creature()));
     assert_ne!(original, definition_tokens(&card, pack).unwrap());
+}
+
+#[test]
+fn object_replacements_project_whose_in_printed_programs() {
+    for (name, variant, actor) in [
+        ("Head of the Hunt", "ExileIfWouldDie", "Actor::Opponent"),
+        (
+            "Garruk, Veiled Butcher",
+            "ExileIfWouldDie",
+            "Actor::Opponent",
+        ),
+        ("The Darkness Crystal", "ExileIfWouldDie", "Actor::Opponent"),
+        ("Leader, Super-Genius", "ConniveInstead", "Actor::You"),
+    ] {
+        let card = card_definition(name);
+        let expected = [
+            (
+                TokenKind::Variant,
+                name_value(&format!("ReplacementEffect::{variant}")),
+            ),
+            (TokenKind::Field, name_value("whose")),
+            (TokenKind::Structure, name_value("Whose")),
+            (TokenKind::Field, name_value("controlled_by")),
+            (TokenKind::Variant, name_value(actor)),
+            (TokenKind::Structure, name_value("/Whose")),
+        ];
+        assert!(
+            tokens_of(&card)
+                .windows(expected.len())
+                .any(|w| w == expected),
+            "{name}"
+        );
+
+        let [effect] = card.printed.replacement_effects.as_slice() else {
+            panic!("{name} should have one printed replacement");
+        };
+        let mut effect = effect.clone();
+        match &mut effect {
+            ReplacementEffect::ExileIfWouldDie { whose, .. }
+            | ReplacementEffect::ConniveInstead { whose, .. } => *whose = Whose::ANY,
+            _ => panic!("unexpected replacement on {name}"),
+        }
+        let program = serde_json::to_value(effect).unwrap();
+        assert!(program[variant].get("whose").is_none(), "{name}");
+    }
 }
 
 #[test]
