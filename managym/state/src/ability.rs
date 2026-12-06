@@ -2286,8 +2286,6 @@ pub enum ObjectSelector {
     /// arrival (CR 400.7e, f). Use `Paid`, `Moved` or `Remembered` to name
     /// an object moved by this ability's cost or effect (CR 400.7j).
     This,
-    /// The bound source object only while that incarnation is live.
-    ExactSource,
     /// The clause's chosen target. The spec declares the implicit targeting
     /// clause of an effect list without an explicit `TargetClause`.
     Target(TargetSpec),
@@ -2581,7 +2579,6 @@ impl ObjectSelector {
             } => Some(&TARGET_PLAYER),
             Self::This
             | Self::Affected
-            | Self::ExactSource
             | Self::ClauseTarget(_)
             | Self::AllTargets
             | Self::Triggering
@@ -4342,7 +4339,7 @@ impl ObjectSelector {
             }
         };
         match self {
-            Self::This | Self::ExactSource | Self::Attached => Needs::SOURCE,
+            Self::This | Self::Attached => Needs::SOURCE,
             Self::Affected => Needs::AFFECTED,
             Self::Triggering | Self::TriggeringPlayer => Needs::TRIGGERING,
             Self::Zone(_) => Needs::default(),

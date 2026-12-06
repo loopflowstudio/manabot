@@ -390,7 +390,7 @@ impl<'a> GameValueEnv<'a> {
                     .into_iter()
                     .for_each(|object| visit(object, None));
             }
-            ObjectSelector::This | ObjectSelector::ExactSource if frame.is_none() => {
+            ObjectSelector::This if frame.is_none() => {
                 self.source
                     .and_then(|object| game.live_source_object(object))
                     .into_iter()
@@ -2267,7 +2267,7 @@ impl Game {
                 if selected.is_empty()
                     && *to == ZoneType::Library
                     && library_end.is_none()
-                    && matches!(what, ObjectSelector::This | ObjectSelector::ExactSource)
+                    && *what == ObjectSelector::This
                 {
                     if let Some(owner) = source.and_then(|object| self.object_owner(object)) {
                         self.shuffle_library(owner);
@@ -4767,11 +4767,6 @@ impl Game {
                 .collect()
         };
         match what {
-            ObjectSelector::ExactSource => frame
-                .source_ref()
-                .and_then(|source| self.live_source_object(source))
-                .into_iter()
-                .collect(),
             ObjectSelector::This => self.source_objects(frame),
             targets @ (ObjectSelector::Target(_)
             | ObjectSelector::Targets(_)
