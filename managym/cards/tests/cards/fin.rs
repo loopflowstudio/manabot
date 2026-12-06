@@ -15897,3 +15897,29 @@ fn ahriman_sacrifices_another_creature_or_artifact_to_draw() {
     assert_eq!(hand(&s, 0).len(), before + 1);
     assert_eq!(zone_of(&s, ahriman_card), Some(ZoneType::Battlefield));
 }
+
+#[test]
+fn laughing_mad_requires_a_discard_then_draws_two() {
+    let mut s = five_color_setup(&["Laughing Mad", "Gray Ogre", "Forest"]);
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 0, "Forest");
+    let spell = force_new_card_in_hand(&mut s, 0, "Laughing Mad");
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = hand(&s, 0).len();
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    // spell leaves hand, one card discarded, two drawn
+    assert_eq!(hand(&s, 0).len(), before - 2 + 2);
+}
+
+#[test]
+fn the_final_days_creates_two_tapped_horrors_from_hand() {
+    use crate::support::cards::assert_creature_tokens;
+    let mut s = five_color_setup(&["The Final Days"]);
+    cast(&mut s, "The Final Days");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_creature_tokens(&s, "Horror", 2, (2, 2), &[Color::Black], &[]);
+}

@@ -62,6 +62,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         hero_3_2_w_vigilance(),
         robot_villain_2_2(),
         robot_warrior_3_3_u(),
+        horror_2_2_b(),
         the_tiger_god(),
         white_soldier(),
         spirit(),
@@ -1914,6 +1915,19 @@ fn robot_warrior_3_3_u() -> TokenDefinition {
             3,
             3,
             [Color::Blue],
+        ),
+    )
+}
+
+fn horror_2_2_b() -> TokenDefinition {
+    token(
+        "token.horror_2_2_b",
+        "ddcf50c2-24f5-46b4-bfe9-c636bb51bae5",
+        creature(
+            face([CardType::Creature], &["Horror"], ""),
+            2,
+            2,
+            [Color::Black],
         ),
     )
 }

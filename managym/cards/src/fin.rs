@@ -262,6 +262,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         ahriman(),
         qiqirn_merchant(),
         retrieve_the_esper(),
+        laughing_mad(),
+        seymour_flux(),
+        aurons_inspiration(),
+        louisoixs_sacrifice(),
+        the_final_days(),
         dreams_of_laguna(),
         sazh_katzroy(),
         town_greeter(),
@@ -9380,6 +9385,156 @@ fn retrieve_the_esper() -> CardDefinition {
                 extra: Vec::new(),
             }],
             text_box: "Create a 3/3 blue Robot Warrior artifact creature token. Then if this spell was cast from a graveyard, put two +1/+1 counters on that token.\nFlashback {5}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn laughing_mad() -> CardDefinition {
+    typed_card(
+        "fin.laughing_mad",
+        "cd5b9daf-6325-4eb4-a069-4a8cc7807884",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Laughing Mad".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Discard)],
+            spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{3}{R}"),
+                extra: Vec::new(),
+            }],
+            text_box: "As an additional cost to cast this spell, discard a card.\nDraw two cards.\nFlashback {3}{R} (You may cast this card from your graveyard for its flashback cost and any additional costs. Then exile it.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn seymour_flux() -> CardDefinition {
+    CardDefinition {
+        key: "fin.seymour_flux",
+        scryfall_id: "c5fdc78e-0815-443c-8c26-35387b6f4f37",
+        printed: legendary(PrintedCharacteristics {
+            name: "Seymour Flux".into(),
+            mana_cost: Some(ManaCost::parse("{4}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes(&["Spirit", "Avatar"]),
+            power: Some(5),
+            toughness: Some(5),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Life(1),
+                    if_paid: vec![
+                        Effect::draw_cards(1.into()),
+                        Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                    ],
+                    if_declined: Vec::new(),
+                }]
+                .into(),
+            }],
+            text_box: "At the beginning of your upkeep, you may pay 1 life. If you do, draw a card and put a +1/+1 counter on Seymour Flux.".into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+fn aurons_inspiration() -> CardDefinition {
+    typed_card(
+        "fin.aurons_inspiration",
+        "77d82764-563c-4bc2-b568-625ec7215e0d",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Auron's Inspiration".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            spell_effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::each(ObjectClause::permanent(CardPredicate {
+                    attacking: true,
+                    ..CardPredicate::creature()
+                })),
+                Modification::ModifyPt {
+                    power: EffectValue::Fixed(2),
+                    toughness: EffectValue::Fixed(0),
+                },
+            )],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{2}{W}{W}"),
+                extra: Vec::new(),
+            }],
+            text_box: "Attacking creatures get +2/+0 until end of turn.\nFlashback {2}{W}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn louisoixs_sacrifice() -> CardDefinition {
+    let noncreature_spell =
+        CardPredicate::default().and_not(CardPredicate::card_type(CardType::Creature));
+    typed_card(
+        "fin.louisoixs_sacrifice",
+        "4a6976f2-0bd5-449a-8fcf-f5a732ce22c1",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Louisoix's Sacrifice".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+                PaymentCost::Sacrifice(SacrificeCost {
+                    predicate: legendary_creature(),
+                    another: false,
+                    count: 1,
+                }),
+                PaymentCost::Mana(ManaCost::parse("{2}")),
+            ]))],
+            spell_effects: vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec {
+                    abilities: Some(AbilityTarget::default()),
+                    ..TargetSpec::spell_matching(noncreature_spell)
+                }),
+                exile_if: None,
+            }],
+            text_box: "As an additional cost to cast this spell, sacrifice a legendary creature or pay {2}.\nCounter target activated ability, triggered ability, or noncreature spell.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_final_days() -> CardDefinition {
+    typed_card(
+        "fin.the_final_days",
+        "bbf01770-6d0f-4015-b4b4-a74a53cb767a",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "The Final Days".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{B}")),
+            spell_effects: vec![Effect::If {
+                condition: Condition::CastFrom {
+                    zone: Some(ZoneType::Graveyard),
+                    owner: None,
+                },
+                then: vec![Effect::CreateToken {
+                    token: "token.horror_2_2_b".into(),
+                    count: ObjectSelector::Zone(ZoneType::Graveyard)
+                        .matching(CardPredicate::creature())
+                        .count(),
+                    tapped_and_attacking: false,
+                    tapped: true,
+                    base_pt: None,
+                }],
+                otherwise: vec![Effect::CreateToken {
+                    token: "token.horror_2_2_b".into(),
+                    count: 2.into(),
+                    tapped_and_attacking: false,
+                    tapped: true,
+                    base_pt: None,
+                }],
+            }],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{4}{B}{B}"),
+                extra: Vec::new(),
+            }],
+            text_box: "Create two tapped 2/2 black Horror creature tokens. If this spell was cast from a graveyard, instead create X of those tokens, where X is the number of creature cards in your graveyard.\nFlashback {4}{B}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()
         },
     )
