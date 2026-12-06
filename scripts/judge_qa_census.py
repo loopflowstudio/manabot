@@ -19,9 +19,9 @@ from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
 if __package__:
-    from .external_census import BASICS, CARD_KEY, CARD_ROOT, catalog_faces, name_key
+    from .external_census import BASICS, catalog_faces, name_key
 else:
-    from external_census import BASICS, CARD_KEY, CARD_ROOT, catalog_faces, name_key
+    from external_census import BASICS, catalog_faces, name_key
 
 SITE = "https://www.cranial-insertion.com"
 CR = "https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt"
@@ -33,7 +33,7 @@ SINCE = "2021-01-01"
 SETS = ("fdn", "tla", "fra", "hob")
 BASIC_NAMES = BASICS | {f"snowcovered{name}" for name in BASICS} | {"wastes"}
 FOUNDATIONS_COLUMNS = (4314, 4318)
-WHOLE_COLUMNS = (
+QUIZ_COLUMNS = (
     3468,
     3548,
     3624,
@@ -142,7 +142,6 @@ QUIZ_CHOICES = re.compile(r"<blockquote\b[^>]*>(.*?)</blockquote>", re.I | re.S)
 RULE = r"[1-9][0-9]{2}\.[1-9][0-9]*[a-z]?"
 CITE = re.compile(rf"(?<![\w.]){RULE}(?!\w|\.\d)")
 CR_ENTRY = re.compile(rf"^({RULE})(?:\. | )", re.M)
-STATUSES = {"tested": "tested", "needs": "blocked", "out-of-scope": "out-of-scope"}
 
 
 class Fragment(HTMLParser):
@@ -275,54 +274,37 @@ def load_questions() -> tuple[list[Column], list[Question]]:
     return columns, scanned
 
 
-def in_scope(question: Question, faces: dict[str, str], closed: set[str]) -> bool:
+def in_scope(question: Question, faces: dict[str, str]) -> bool:
     if question.column.id in FOUNDATIONS_COLUMNS:
         return True
-    fronts = {
-        faces.get(name_key(card))
-        for card in question.cards
-        if name_key(card) not in BASIC_NAMES
-    }
-    return None not in fronts and (
-        question.column.id in WHOLE_COLUMNS or not fronts.isdisjoint(closed)
+    names = {name_key(card) for card in question.cards} - BASIC_NAMES
+    return names <= faces.keys() and (
+        question.column.id in QUIZ_COLUMNS
+        or any(faces[name].partition(".")[0] in SETS for name in names)
     )
-
-
-def closed_cards() -> set[str]:
-    return {
-        name_key(match["name"])
-        for card_set in SETS
-        for match in CARD_KEY.finditer(
-            (ROOT / CARD_ROOT / "src" / f"{card_set}.rs").read_text(encoding="utf-8")
-        )
-        if match["set"] == card_set
-    }
 
 
 def ignored_witnesses(rows: list[dict]) -> dict[str, str]:
     modules = {"rules": "tests/rules", "cards": "cards/tests/cards"}
-    reasons: dict[str, str] = {}
-    for row in rows:
-        if row["status"] != "tested":
-            continue
-        path = row["test"]
+    sources = {}
+    reasons = {}
+    for path in sorted({row["test"] for row in rows if row["status"] == "tested"}):
         suite, module, function = path.split("::")
         if suite not in modules or not all(
             re.fullmatch(r"[a-z][a-z0-9_]*", name) for name in (module, function)
         ):
             raise ValueError(f"invalid witness path {path}")
-        if path not in reasons:
-            source = (ROOT / "managym" / modules[suite] / f"{module}.rs").read_text(
-                encoding="utf-8"
-            )
-            attributes = re.search(
-                rf"^((?:#\[[^\n]+\]\s*\n)+)fn {function}\b", source, re.M
-            )
-            ignored = attributes and re.search(
-                r'^#\[ignore\s*=\s*"(.+)"\]', attributes[1], re.M
-            )
-            reasons[path] = ignored[1] if ignored else ""
-    return {path: reason for path, reason in reasons.items() if reason}
+        file = ROOT / "managym" / modules[suite] / f"{module}.rs"
+        if file not in sources:
+            sources[file] = file.read_text(encoding="utf-8")
+        attributes = re.search(
+            rf"^((?:#\[[^\n]+\]\s*\n)+)fn {function}\b", sources[file], re.M
+        )
+        if attributes and (
+            ignored := re.search(r'^#\[ignore\s*=\s*"(.+)"\]', attributes[1], re.M)
+        ):
+            reasons[path] = ignored[1]
+    return reasons
 
 
 def check(
@@ -334,7 +316,7 @@ def check(
 ) -> bool:
     rows: dict[str, dict] = {}
     stale = []
-    anchors = {question.url: question for question in scanned if question.anchor}
+    anchors = {question.url for question in scanned if question.anchor}
     for number, line in enumerate(LEDGER.read_text(encoding="utf-8").splitlines(), 1):
         row = json.loads(line)
         url = row["url"]
@@ -346,7 +328,7 @@ def check(
         elif url not in candidates:
             stale.append(f"{url}: no longer belongs to the census")
         else:
-            question = anchors[url]
+            question = candidates[url]
             if row["date"] != question.column.date:
                 stale.append(f"{url}: expected publication date {question.column.date}")
             if tuple(row.get("cites", ())) != question.cites:
@@ -360,14 +342,18 @@ def check(
         )
 
     missing = candidates.keys() - rows.keys()
-    covered = [rows[url] for url in sorted(candidates.keys() & rows.keys())]
+    covered = [row for url, row in rows.items() if url in candidates]
+
+    def by_status(counts: Counter[str]) -> str:
+        return (
+            f"tested {counts['tested']}, blocked {counts['needs']}, "
+            f"out-of-scope {counts['out-of-scope']}"
+        )
+
     statuses = Counter(row["status"] for row in covered)
     ignored = ignored_witnesses(covered)
     print(f"cache: {len(columns)} columns ({len(scanned)} questions) since {SINCE}")
-    totals = ", ".join(
-        f"{name} {statuses[status]}" for status, name in STATUSES.items()
-    )
-    print(f"in-scope mined: {len(candidates)} ({totals})")
+    print(f"in-scope mined: {len(candidates)} ({by_status(statuses)})")
     overlays = {
         key: Counter(row["status"] for row in covered if key in row)
         for key in ("superseded", "disagreement")
@@ -379,13 +365,8 @@ def check(
     )
     for key, counts in overlays.items():
         if counts:
-            print(
-                f"{key}: "
-                + ", ".join(
-                    f"{name} {counts[status]}" for status, name in STATUSES.items()
-                )
-            )
-    for path, reason in sorted(ignored.items()):
+            print(f"{key}: {by_status(counts)}")
+    for path, reason in ignored.items():
         print(f"{path}: {reason}")
     print(f"missing ledger rows: {len(missing)}")
     for url in sorted(missing):
@@ -427,11 +408,9 @@ def main() -> int:
             raise ValueError(
                 "cache does not contain the 2026-11-06 Comprehensive Rules; run fetch"
             )
-        faces, closed = catalog_faces(ROOT), closed_cards()
+        faces = catalog_faces(ROOT)
         candidates = {
-            question.url: question
-            for question in scanned
-            if in_scope(question, faces, closed)
+            question.url: question for question in scanned if in_scope(question, faces)
         }
         if args.command == "mine":
             for question in candidates.values():

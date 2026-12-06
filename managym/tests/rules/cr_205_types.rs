@@ -49,26 +49,25 @@ fn cr_205_3e_choose_one_actual_creature_type() {
             }
         }
     }
-    for name in ["Merfolk Wizard", "artifact", "opponent", "Swamp", "truck"] {
+    for name in [
+        "Merfolk Wizard",
+        "artifact",
+        "opponent",
+        "Swamp",
+        "truck",
+        "Food",
+        "Shrine",
+        "Vehicle",
+    ] {
         assert!(!choices
             .iter()
             .any(|choice| choice.eq_ignore_ascii_case(name)));
     }
-    for name in ["Merfolk", "Wizard"] {
+    for name in ["Merfolk", "Wizard", "Construct"] {
         assert!(choices.iter().any(|choice| choice == name));
         let mut branch = s.clone();
         choose_entry_value(&mut branch, name);
         let permanent = permanent_of(&branch, card).unwrap();
         assert!(branch.game().characteristics(permanent).has_subtype(name));
     }
-}
-
-#[test]
-fn food_shrine_and_vehicle_are_not_creature_types() {
-    use managym::state::subtype::is_creature_type;
-
-    for subtype in ["Food", "Shrine", "Vehicle"] {
-        assert!(!is_creature_type(subtype), "{subtype}");
-    }
-    assert!(is_creature_type("Construct"));
 }

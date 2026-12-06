@@ -85,6 +85,10 @@ def test_census_requires_a_row_for_each_method_at_the_pins(
 }
 """,
     )
+    assert external_census.catalog_faces(tmp_path) == {
+        "frontface": "abc.front_face",
+        "reverseface": "abc.front_face",
+    }
     forge_file = "game/RuleTest.java"
     xmage_file = "cards/ReverseFaceTest.java"
     xmage = pin(

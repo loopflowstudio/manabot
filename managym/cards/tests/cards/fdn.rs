@@ -5217,7 +5217,6 @@ fn foundations_5f_sower_of_chaos() {
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, sower);
     assert!(crate::support::inspect::tapped(&s, sower));
-    let mut no_activation = s.clone();
     s.set_player_mana_pool(0, "2R");
     activate(&mut s, sower, 0);
     assert!(s.choose_target(Target::Permanent(stopped)));
@@ -5225,7 +5224,9 @@ fn foundations_5f_sower_of_chaos() {
     settle(&mut s);
     let blocks = crate::walk_block_declaration(&mut s);
     assert_eq!(blocks, [(other, vec![sower])]);
-    let blocks = crate::walk_block_declaration(&mut no_activation);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, sower);
+    let blocks = crate::walk_block_declaration(&mut s);
     assert_eq!(blocks.len(), 2, "{blocks:?}");
 }
 
@@ -10210,8 +10211,7 @@ fn perforating_artist_raid_offers_discard_or_nonland_sacrifice_or_loses_three() 
     clear_summoning_sickness(&mut s, artist);
     let opp_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let opp_ogre_card = card_of(&s, opp_ogre);
-    let opp_land = s.force_permanent_on_battlefield(1, "Swamp");
-    let opp_land_card = card_of(&s, opp_land);
+    s.force_permanent_on_battlefield(1, "Swamp");
     let opp_hand = crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
 
     // Without attacking, end step does not trigger.
@@ -10220,50 +10220,27 @@ fn perforating_artist_raid_offers_discard_or_nonland_sacrifice_or_loses_three() 
     settle(&mut no_raid);
     assert_eq!(no_raid.life(1), 20);
 
-    // Attack to enable Raid, then advance to end step.
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, artist);
     let mut empty_hand = s.clone();
     clear_hand(&mut empty_hand, 1);
     empty_hand.advance_to_active_step(0, StepKind::End);
-    for _ in 0..4 {
-        match empty_hand.action_space().kind {
-            ActionSpaceKind::LookAndSelect => break,
-            ActionSpaceKind::Priority => empty_hand.pass_priority(),
-            ActionSpaceKind::Discard => {
-                assert!(empty_hand
-                    .action_space()
-                    .actions
-                    .iter()
-                    .all(|a| matches!(a, Action::Decline { .. })));
-                choose(&mut empty_hand, |a| matches!(a, Action::Decline { .. }));
-            }
-            other => panic!("unexpected decision for the opponent with an empty hand: {other:?}"),
-        }
+    empty_hand.advance_until(
+        |s| s.action_space().kind != ActionSpaceKind::Priority,
+        "opponent's raid choice".into(),
+    );
+    if empty_hand.action_space().kind == ActionSpaceKind::Discard {
+        assert!(empty_hand
+            .action_space()
+            .actions
+            .iter()
+            .all(|a| matches!(a, Action::Decline { .. })));
+        choose(&mut empty_hand, |a| matches!(a, Action::Decline { .. }));
     }
-    assert_eq!(
-        empty_hand.action_space().kind,
-        ActionSpaceKind::LookAndSelect
-    );
-    assert_eq!(empty_hand.action_space().player, Some(PlayerId(1)));
-    assert_eq!(offered_cards(&empty_hand), [opp_ogre_card]);
-    let mut sacrifice = empty_hand.clone();
-    select_card(&mut sacrifice, opp_ogre_card);
-    settle(&mut sacrifice);
-    assert_eq!(
-        zone_of(&sacrifice, opp_ogre_card),
-        Some(ZoneType::Graveyard)
-    );
-    sacrifice.assert_life(1, 17);
-    choose(&mut empty_hand, |a| matches!(a, Action::Decline { .. }));
-    settle(&mut empty_hand);
-    empty_hand.assert_life(1, 14);
 
     s.advance_to_active_step(0, StepKind::End);
     pass_until(&mut s, ActionSpaceKind::Discard);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
-
-    // Choice 1: discard a card -> keeps permanents and stays at 17 (after 3 combat damage).
     let mut discard = s.clone();
     select_card(&mut discard, opp_hand);
     settle(&mut discard);
@@ -10272,25 +10249,27 @@ fn perforating_artist_raid_offers_discard_or_nonland_sacrifice_or_loses_three() 
         zone_of(&discard, opp_ogre_card),
         Some(ZoneType::Battlefield)
     );
-    assert_eq!(discard.life(1), 17);
-
-    // Decline discard -> offered nonland permanent sacrifice (never lands).
+    discard.assert_life(1, 17);
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    assert!(offered_cards(&s).contains(&opp_ogre_card));
-    assert!(!offered_cards(&s).contains(&opp_land_card));
 
-    // Choice 2: sacrifice nonland permanent -> stays at 17 life.
-    let mut sac = s.clone();
-    select_card(&mut sac, opp_ogre_card);
-    settle(&mut sac);
-    assert_eq!(zone_of(&sac, opp_ogre_card), Some(ZoneType::Graveyard));
-    assert_eq!(sac.life(1), 17);
+    // Declining a legal discard and having nothing to discard give the same remaining choices.
+    for mut raid in [s, empty_hand] {
+        pass_until(&mut raid, ActionSpaceKind::LookAndSelect);
+        assert_eq!(raid.action_space().player, Some(PlayerId(1)));
+        assert_eq!(offered_cards(&raid), [opp_ogre_card]);
+        let mut sacrifice = raid.clone();
+        select_card(&mut sacrifice, opp_ogre_card);
+        settle(&mut sacrifice);
+        assert_eq!(
+            zone_of(&sacrifice, opp_ogre_card),
+            Some(ZoneType::Graveyard)
+        );
+        sacrifice.assert_life(1, 17);
 
-    // Choice 3: decline both -> loses 3 more life (14).
-    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-    settle(&mut s);
-    assert_eq!(s.life(1), 14);
+        choose(&mut raid, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut raid);
+        raid.assert_life(1, 14);
+    }
 }
 
 #[test]

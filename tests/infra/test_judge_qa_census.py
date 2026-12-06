@@ -32,7 +32,7 @@ def test_quiz_options_use_question_cards_but_not_answer_analogies():
     assert question.url == f"{column.url}#q1"
     assert question.cards == ("Pyroclasm", "Plains")
     assert question.cites == ("608.2c",)
-    assert census.in_scope(question, {"pyroclasm": "pyroclasm"}, set())
+    assert census.in_scope(question, {"pyroclasm": "ice.pyroclasm"})
 
 
 def test_topsy_turvy_pairs_each_question_with_its_preceding_answer():
@@ -65,18 +65,16 @@ def test_invalid_question_markup_identifies_its_source(body, message):
 
 def test_closed_set_scope_resolves_back_faces_and_ignores_true_basics():
     column = census.Column(4400, "2024-11-18", "A column")
-    faces = {"frontface": "frontface", "backface": "frontface"}
+    faces = {"frontface": "fdn.front_face", "backface": "fdn.front_face"}
     assert census.in_scope(
         census.Question(
             column, "q1", ("Back Face", "Snow-Covered Island", "Wastes"), ()
         ),
         faces,
-        {"frontface"},
     )
     assert not census.in_scope(
         census.Question(column, "q2", ("Back Face", "Unbuilt Card"), ()),
         faces,
-        {"frontface"},
     )
 
 
@@ -90,8 +88,9 @@ def census_checkout(tmp_path, monkeypatch):
     monkeypatch.setattr(census, "ROOT", tmp_path)
     monkeypatch.setattr(census, "LEDGER", ledger)
     monkeypatch.setattr(census, "ISSUES", {2024: 1})
-    monkeypatch.setattr(census, "catalog_faces", lambda root: {"newspell": "newspell"})
-    monkeypatch.setattr(census, "closed_cards", lambda: set())
+    monkeypatch.setattr(
+        census, "catalog_faces", lambda root: {"newspell": "fdn.new_spell"}
+    )
     monkeypatch.setattr(sys, "argv", ["judge_qa_census.py", "check"])
 
     (archive / "archive_2024.html").write_text(
