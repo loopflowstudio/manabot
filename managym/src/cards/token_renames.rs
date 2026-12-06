@@ -11,6 +11,11 @@ use crate::agent::record_vocabulary::content_names;
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (
         Variant,
+        "Effect::TransformSource",
+        Some("Effect::Transform"),
+    ),
+    (
+        Variant,
         "Effect::TriggerModes",
         Some("TriggerProgram::Modes"),
     ),

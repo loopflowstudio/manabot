@@ -3094,10 +3094,14 @@ pub enum Effect {
         what: ObjectSelector,
         duration: PlayerControlDuration,
     },
-    /// "Transform [this]" (CR 701.27): the source permanent turns over and
+    /// "Transform [what]" (CR 701.27): each selected permanent turns over and
     /// stays the same object (CR 701.27a). Nothing happens to a permanent that
-    /// isn't a double-faced card (CR 701.27c).
-    TransformSource,
+    /// isn't a double-faced card (CR 701.27c). With `may`, the controller is
+    /// asked, and only when some selected permanent can transform.
+    Transform {
+        what: ObjectSelector,
+        may: bool,
+    },
     /// "It becomes day" / "It becomes night" (CR 732.2).
     SetDayNight(DayNight),
     ExileMeldPair {
@@ -4278,6 +4282,14 @@ impl Default for Effect {
 }
 
 impl Effect {
+    /// "Transform this" (CR 701.27).
+    pub fn transform_this() -> Self {
+        Self::Transform {
+            what: ObjectSelector::This,
+            may: false,
+        }
+    }
+
     pub fn draw_cards(count: EffectValue) -> Self {
         Self::DrawCards {
             who: PlayerSelector::You,
@@ -4749,7 +4761,7 @@ impl Effect {
             | Effect::Amass { .. }
             | Effect::ExileMeldPair { .. }
             | Effect::MeldExiled { .. }
-            | Effect::TransformSource
+            | Effect::Transform { .. }
             | Effect::SetDayNight(_)
             | Effect::TakeExtraTurn { .. }
             | Effect::WinGame

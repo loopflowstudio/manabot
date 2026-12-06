@@ -1005,7 +1005,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::CreateTokenCopy { .. } => "Effect::CreateTokenCopy",
         Effect::ExileMeldPair { .. } => "Effect::ExileMeldPair",
         Effect::MeldExiled { .. } => "Effect::MeldExiled",
-        Effect::TransformSource => "Effect::TransformSource",
+        Effect::Transform { .. } => "Effect::Transform",
         Effect::SetDayNight(_) => "Effect::SetDayNight",
         Effect::ControlPlayer { .. } => "Effect::ControlPlayer",
         Effect::TakeExtraTurn { .. } => "Effect::TakeExtraTurn",
@@ -1493,7 +1493,7 @@ fn effect_witnesses() -> Vec<Effect> {
             ],
             result: "Ragnarok, Divine Deliverance".into(),
         },
-        Effect::TransformSource,
+        Effect::transform_this(),
         Effect::SetDayNight(DayNight::Night),
         Effect::ControlPlayer {
             what: ObjectSelector::Target(TargetSpec::opponent()),
@@ -2330,6 +2330,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "dft",
             "cr_702_177b_refueler_cannot_reuse_loots_mana_during_exhaust_payment",
         ),
+        StaticAbility::ExtraPowerUpActivation => witnessed(
+            "StaticAbility::ExtraPowerUpActivation",
+            Seen::Actions("a second power-up activation is offered per Wonder Man"),
+            "Wonder Man, Hollywood Hero",
+            "msh",
+            "wonder_man_allows_one_more_power_up_activation_per_copy",
+        ),
         StaticAbility::CombatRule { .. } => witnessed(
             "StaticAbility::CombatRule",
             Seen::Actions("the defender is offered as an attacker while it holds"),
@@ -2591,6 +2598,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             )),
         }),
         StaticAbility::ReuseExhaustOnceEachTurn,
+        StaticAbility::ExtraPowerUpActivation,
         StaticAbility::CombatRule {
             scope: StaticScope::This,
             rule: managym::state::card::CombatRule::AttacksDespiteDefender,

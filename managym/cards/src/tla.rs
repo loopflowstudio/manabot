@@ -363,7 +363,7 @@ fn aang_at_the_crossroads() -> CardDefinition {
                         event: DelayedEvent::Upkeep,
                         frequency: DelayedFrequency::Once,
                         expiry: DelayedExpiry::Never,
-                        program: vec![Effect::TransformSource].into(),
+                        program: vec![Effect::transform_this()].into(),
                     }]
                     .into(),
                 },
@@ -529,7 +529,7 @@ fn aang_swift_savior() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 waterbend: true,
                 mana_cost: ManaCost::parse("{8}"),
-                effects: vec![Effect::TransformSource],
+                effects: vec![Effect::transform_this()],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -1138,7 +1138,7 @@ fn avatar_aang() -> CardDefinition {
                         Effect::draw_cards(EffectValue::Fixed(1)),
                         Effect::If {
                             condition: Condition::BentAllFourThisTurn,
-                            then: vec![Effect::TransformSource],
+                            then: vec![Effect::transform_this()],
                             otherwise: vec![],
                         },
                     ]
@@ -1166,7 +1166,7 @@ fn avatar_aang() -> CardDefinition {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::AnyPlayer),
                 program: vec![Effect::choose_one(vec![
                     vec![
-                        Effect::TransformSource,
+                        Effect::transform_this(),
                         Effect::gain_life(4),
                         Effect::draw_cards(EffectValue::Fixed(4)),
                         Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 4),

@@ -243,7 +243,7 @@ fn monica_rambeau() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 restrictions: ActivationRestrictions::sorcery(),
                 mana_cost: ManaCost::parse("{2}{R}{W}{W}"),
-                effects: vec![Effect::TransformSource],
+                effects: vec![Effect::transform_this()],
                 ..Default::default()
             }],
             text_box: rules_text.into(),
