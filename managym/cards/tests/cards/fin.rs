@@ -10521,3 +10521,91 @@ fn shiva_retriggers_and_stays_until_every_pending_chapter_leaves_the_stack() {
     tops.sort_unstable();
     assert_eq!(tops, [1, 2]);
 }
+
+/// A spell or ability whose only target is illegal on resolution does nothing
+/// at all, including the effects that never mention the target (CR 608.2b).
+#[test]
+fn an_illegal_target_cancels_the_whole_fin_spell_or_ability() {
+    // Choco-Comet: no damage and no Bird.
+    let mut s = five_color_setup(&["Choco-Comet", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    cast(&mut s, "Choco-Comet");
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    move_card(&mut s, ogre_card, ZoneType::Hand);
+    resolve_everything(&mut s);
+    assert!(tokens_named(&s, "Bird").is_empty());
+
+    // Sephiroth's Intervention: no life gained.
+    let mut s = five_color_setup(&["Sephiroth's Intervention", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    cast(&mut s, "Sephiroth's Intervention");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    move_card(&mut s, ogre_card, ZoneType::Hand);
+    resolve_everything(&mut s);
+    assert_eq!(s.life(0), 20);
+
+    // Ignis Scientia: the creature card left the graveyard, so no Food.
+    let mut s = five_color_setup(&["Ignis Scientia", "Gray Ogre"]);
+    let ignis = s.force_permanent_on_battlefield(0, "Ignis Scientia");
+    clear_summoning_sickness(&mut s, ignis);
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    activate(&mut s, ignis, 0);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    spend_colorless(&mut s);
+    move_card(&mut s, ogre, ZoneType::Hand);
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+
+    // Sandworm: the land's controller never searches.
+    let mut s = five_color_setup(&["Sandworm"]);
+    let mountain = s.force_permanent_on_battlefield(1, "Mountain");
+    let mountain_card = card_of(&s, mountain);
+    cast(&mut s, "Sandworm");
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(mountain)));
+    move_card(&mut s, mountain_card, ZoneType::Hand);
+    settle(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// Light of Judgment can target a creature that has no Equipment, and then
+/// offers nothing to destroy.
+#[test]
+fn light_of_judgment_targets_a_creature_with_no_equipment() {
+    let mut s = five_color_setup(&["Light of Judgment", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    cast(&mut s, "Light of Judgment");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+}
+
+/// A land that survives Sandworm's destruction still lets its controller
+/// search for a basic.
+#[test]
+fn sandworm_lets_the_controller_search_even_when_the_land_survives() {
+    let mut s = five_color_setup(&["Sandworm"]);
+    let mountain = s.force_permanent_on_battlefield(1, "Mountain");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        mountain,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+    );
+    cast(&mut s, "Sandworm");
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(mountain)));
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert!(s.game().state.permanents[mountain].is_some(), "survived");
+}
