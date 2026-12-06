@@ -33,11 +33,12 @@ pub struct BoosterCollation {
 }
 
 impl BoosterCollation {
-    /// Set codes with a checked-in collation, including incomplete ones.
+    /// Set codes `of_set` opens: those with every card defined.
     pub fn sets() -> Vec<&'static str> {
         default_content_pack()
             .collations()
             .iter()
+            .filter(|collation| collation.unadmitted().next().is_none())
             .map(|collation| collation.set)
             .collect()
     }
@@ -129,6 +130,32 @@ impl BoosterCollation {
         }
         counts
     }
+}
+
+/// Card names per pack for packs `0..count` of any checked-in set, complete or
+/// not: the validator samples `fin` through the one sampler with this.
+pub fn pack_names(
+    set: &str,
+    arena: bool,
+    seed: u64,
+    count: usize,
+) -> Result<Vec<std::collections::BTreeMap<String, usize>>, ContentError> {
+    if count > MAX_PACKS {
+        return Err(ContentError(format!("count must be at most {MAX_PACKS}")));
+    }
+    let collation = default_content_pack()
+        .collation(set)
+        .ok_or_else(|| ContentError(format!("unknown collation set {set:?}")))?;
+    check(collation, arena).map_err(|message| ContentError(format!("{set:?}: {message}")))?;
+    Ok((0..count as u64)
+        .map(|index| {
+            let mut names = std::collections::BTreeMap::new();
+            for card in draw_pack(collation, arena, seed, index) {
+                *names.entry(collation.cards[card].name.clone()).or_default() += 1;
+            }
+            names
+        })
+        .collect())
 }
 
 fn axis_index(key: &str) -> usize {
@@ -332,10 +359,6 @@ mod tests {
 
     #[test]
     fn every_checked_in_booster_is_feasible_and_prefix_stable() {
-        assert_eq!(
-            BoosterCollation::sets(),
-            ["fdn", "fin", "fra", "hob", "tla", "vow"]
-        );
         for collation in collations() {
             for arena in [false, true] {
                 check(collation, arena).unwrap_or_else(|e| panic!("{} {e}", collation.set));
@@ -415,6 +438,28 @@ mod tests {
             .collect();
         copies.sort_unstable();
         assert_eq!(drawn, copies);
+    }
+
+    #[test]
+    fn sets_lists_only_sets_that_open() {
+        assert_eq!(
+            BoosterCollation::sets(),
+            ["fdn", "fra", "hob", "tla", "vow"]
+        );
+    }
+
+    #[test]
+    fn pack_names_match_opened_pools_and_reach_incomplete_sets() {
+        let booster = BoosterCollation::of_set("fdn", true).unwrap();
+        let pools = booster.open_packs(3, 4).unwrap();
+        let names = pack_names("fdn", true, 3, 4).unwrap();
+        for (pool, pack) in pools.iter().zip(&names) {
+            assert_eq!(pool.cards().len(), pack.len());
+            assert!(pack
+                .iter()
+                .all(|(name, n)| pool.cards()[name.as_str()] == *n));
+        }
+        assert_eq!(pack_names("fin", true, 1, 2).unwrap().len(), 2);
     }
 
     #[test]

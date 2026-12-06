@@ -61,6 +61,7 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
         ("hob", "arena"),
     ]
 }
+USED_OVERRIDES: set[tuple[str, str, str]] = set()
 
 
 def fetch(code: str) -> tuple[dict, str]:
@@ -173,7 +174,9 @@ def build_booster(code, label, booster, printings, index) -> dict:
             "allow_duplicates": bool(sheet.get("allowDuplicates")),
             "cards": entries,
         }
-        sheets[name].update(OVERRIDES.get((code, label, name), {}))
+        if (code, label, name) in OVERRIDES:
+            USED_OVERRIDES.add((code, label, name))
+            sheets[name].update(OVERRIDES[(code, label, name)])
     # Identical sheets (foil land vs land) share one table; each draw stays
     # independent, so variants list draws rather than merging counts.
     canonical: dict[str, str] = {}
@@ -216,6 +219,11 @@ def main() -> None:
         )
         total = len(collation["cards"])
         print(f"{code}: {total - len(missing)}/{total} cards admitted")
+        unmatched = sorted(
+            key for key in OVERRIDES if key[0] == code and key not in USED_OVERRIDES
+        )
+        if unmatched:
+            raise SystemExit(f"OVERRIDES entries match no sheet: {unmatched}")
 
 
 if __name__ == "__main__":

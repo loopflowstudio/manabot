@@ -13,11 +13,11 @@ from . import CardPool, Deck, DeckIssue
 class BoosterCollation:
     """One set's Play Booster: realistic seeded packs and sealed pools.
 
-    Foils are ordinary cards. A set with cards not yet authored is listed by
-    ``sets()`` but ``of_set`` raises ``ValueError`` naming them."""
+    Foils are ordinary cards. A set with cards not yet authored is absent from
+    ``sets()`` and ``of_set`` raises ``ValueError`` naming them."""
     @staticmethod
     def sets() -> list[str]:
-        """Set codes with a collation, including incomplete ones."""
+        """Set codes ``of_set`` opens: those with every card authored."""
     @staticmethod
     def of_set(set_code: str, *, arena: bool = False) -> BoosterCollation:
         """The paper Play Booster (Arena's with ``arena=True``) of a complete set."""

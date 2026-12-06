@@ -21,7 +21,6 @@ import gzip
 import json
 import math
 from pathlib import Path
-import random
 import subprocess
 import sys
 
@@ -183,68 +182,11 @@ def refresh() -> None:
     )
 
 
-def draw_sheet(rng: random.Random, sheet: dict, draws: int) -> list[int]:
-    entries = [list(entry) for entry in sheet["cards"]]
-    chosen = []
-    for _ in range(draws):
-        pick = rng.choices(range(len(entries)), [w for _, w in entries])[0]
-        chosen.append(entries[pick][0])
-        if not sheet["allow_duplicates"]:
-            entries[pick][1] = 0
-    return chosen
-
-
-def reference_packs(collation: dict, seed: int, count: int) -> list[dict[str, int]]:
-    """Open Arena packs in Python straight from the JSON.
-
-    Covers sets `BoosterCollation.of_set` refuses (`fin` has unadmitted cards).
-    """
-    booster = collation["boosters"]["arena"]
-    if booster == "paper":
-        booster = collation["boosters"]["paper"]
-    cards = collation["cards"]
-    rng = random.Random(seed)
-    weights = [v["weight"] for v in booster["variants"]]
-    packs = []
-    for _ in range(count):
-        variant = rng.choices(booster["variants"], weights)[0]
-        pack: Counter = Counter()
-        for name, draws in variant["draws"]:
-            sheet = booster["sheets"][name]
-            chosen = draw_sheet(rng, sheet, draws)
-            if sheet["balance_colors"]:
-                # As the native sampler: colorless draws stay, colored ones
-                # redraw until they cover every color the sheet holds.
-                held = {c for i, _ in sheet["cards"] for c in cards[i]["colors"]}
-                for _ in range(1000):
-                    colorless = [i for i in chosen if not cards[i]["colors"]]
-                    if draws - len(colorless) >= len(held):
-                        break
-                    chosen = draw_sheet(rng, sheet, draws)
-                colored = [[i, w] for i, w in sheet["cards"] if cards[i]["colors"]]
-                narrowed = {**sheet, "cards": colored}
-                for _ in range(1000):
-                    redraw = draw_sheet(rng, narrowed, draws - len(colorless))
-                    if {c for i in redraw for c in cards[i]["colors"]} >= held:
-                        break
-                chosen = colorless + redraw
-            for i in chosen:
-                pack[cards[i]["name"]] += 1
-        packs.append(dict(pack))
-    return packs
-
-
 def opened_packs(code: str, count: int, seed: int = 1) -> list[dict[str, int]]:
-    collation = load_collation(code)
-    try:
-        import managym
-        from managym.format import BoosterCollation
+    """Packs from the native sampler, including sets `of_set` still refuses."""
+    from managym import _managym
 
-        pools = BoosterCollation.of_set(code, arena=True).open_packs(seed, count)
-        del managym
-        return [pool.cards for pool in pools]
-    except ValueError:
-        return reference_packs(collation, seed, count)
+    return _managym.collation_pack_names(code, True, seed, count)
 
 
 def z_scores(opened: dict, sample: dict) -> dict[str, float]:

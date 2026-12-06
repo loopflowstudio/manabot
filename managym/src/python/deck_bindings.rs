@@ -27,7 +27,7 @@ use crate::{
     },
     format::{
         basic_lands, basics, card_count,
-        collation::BoosterCollation,
+        collation::{pack_names, BoosterCollation},
         constructed::{
             Constructed, CONSTRUCTED_MAX_COPIES, CONSTRUCTED_MAX_SIDEBOARD, CONSTRUCTED_MIN_CARDS,
         },
@@ -612,8 +612,7 @@ impl CardPool {
 
 #[pymethods]
 impl BoosterCollation {
-    /// Set codes with a checked-in collation. A set with cards not yet
-    /// authored lists here but `of_set` rejects it.
+    /// Set codes `of_set` opens: those with every card defined.
     #[staticmethod]
     #[pyo3(name = "sets")]
     fn py_sets() -> Vec<&'static str> {
@@ -961,6 +960,18 @@ impl LimitedBuild {
     }
 }
 
+/// Card names per pack for any checked-in collation, complete or not. Internal:
+/// the 17Lands validator samples `fin` through the native sampler with it.
+#[pyfunction]
+fn collation_pack_names(
+    set_code: &str,
+    arena: bool,
+    seed: u64,
+    count: usize,
+) -> PyResult<Vec<BTreeMap<String, usize>>> {
+    pack_names(set_code, arena, seed, count).map_err(value_error)
+}
+
 pub fn register(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("DeckImportError", py.get_type_bound::<DeckImportError>())?;
     m.add(
@@ -986,6 +997,7 @@ pub fn register(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     // `PlayerConfig.world` selection of decks submitted to the world.
     m.add("WORLD_SETUP", crate::world::WORLD_POOL)?;
     m.add_function(wrap_pyfunction!(check_decks, m)?)?;
+    m.add_function(wrap_pyfunction!(collation_pack_names, m)?)?;
     m.add_function(wrap_pyfunction!(admit_decklists, m)?)?;
     Ok(())
 }

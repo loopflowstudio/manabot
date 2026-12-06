@@ -338,7 +338,7 @@ True
 
 | Call or field | Type | Meaning |
 | --- | --- | --- |
-| `BoosterCollation.sets()` | `list[str]` | Sorted set codes with checked-in collation tables |
+| `BoosterCollation.sets()` | `list[str]` | Sorted set codes `of_set` opens (every card authored) |
 | `BoosterCollation.of_set(set_code, *, arena=False)` | `BoosterCollation` | Paper (`arena=False`) or Arena (`arena=True`) booster collation for one lowercase set code |
 | `col.set` | `str` | Lowercase set code |
 | `col.arena` | `bool` | Whether this instance opens Arena packs (`True`) or paper packs (`False`) |
@@ -375,8 +375,8 @@ Pass a lowercase set code and a non-negative 64-bit integer `seed`.
 
 - An unknown set code raises `ValueError`.
 - A checked-in set whose collation still includes unadmitted cards (such as
-  `fin` before its remaining cards are authored) appears in
-  `BoosterCollation.sets()`, while `BoosterCollation.of_set("fin")` raises
+  `fin` before its remaining cards are authored) is absent from
+  `BoosterCollation.sets()`, and `BoosterCollation.of_set("fin")` raises
   `ValueError` naming the missing count and sample card names rather than
   dropping cards silently. `Limited.of_boosters(["fin"])` still accepts the
   set's admitted cards.
