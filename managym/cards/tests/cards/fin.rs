@@ -15960,3 +15960,19 @@ fn white_auracite_exiles_until_it_leaves_and_taps_for_white() {
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
 }
+
+#[test]
+fn fate_of_the_sun_cryst_costs_two_less_only_against_a_tapped_creature() {
+    let mut s = five_color_setup(&["Fate of the Sun-Cryst", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let fate = force_new_card_in_hand(&mut s, 0, "Fate of the Sun-Cryst");
+    s.set_player_mana_pool(0, "2W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !castable(&mut s, fate),
+        "untapped creature: full {{4}}{{W}} is unaffordable"
+    );
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&mut s, fate), "tapped creature: {{2}}{{W}} suffices");
+}
