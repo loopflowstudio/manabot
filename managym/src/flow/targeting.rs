@@ -311,12 +311,46 @@ impl Game {
             }
             _ => None,
         };
+        // Availability prices each candidate alone. When only a grantor host
+        // earns a generic reduction, every other host pays the untargeted
+        // price, so price the grantors and that one cost up front.
+        let self_discount = pricing
+            .as_ref()
+            .filter(|_| availability && targets.chosen.is_empty())
+            .and_then(|(operation, ability, mana)| {
+                let grantors =
+                    self.activation_self_discount_hosts(player, identity.object(), ability)?;
+                let payable = |hosts: &[Target]| {
+                    let cost = self.price_activation_targets(
+                        player,
+                        Some(identity.object()),
+                        ability,
+                        hosts.iter().copied(),
+                        mana.clone(),
+                    );
+                    self.can_pay_announced_activation(player, &cost, operation)
+                };
+                let discounted: Vec<_> = grantors
+                    .iter()
+                    .copied()
+                    .filter(|&host| payable(&[host]))
+                    .collect();
+                Some((payable(&[]), grantors, discounted))
+            });
+        if matches!(&self_discount, Some((false, _, discounted)) if discounted.is_empty()) {
+            return read(&mut std::iter::empty());
+        }
         let mut payable = BTreeMap::new();
         let chosen = targets.clause_targets();
         let check_relation = !availability
             || clause.relation.is_none()
             || matches!(context.producer, TargetProducer::Activation { .. });
         let mut eligible = raw(clause).filter(|&target| {
+            // Without an affordable untargeted price, only a funded grantor can host.
+            if matches!(&self_discount, Some((false, _, discounted)) if !discounted.contains(&target))
+            {
+                return false;
+            }
             self.can_add_clause_target(clause, player, context.x, chosen.clone(), target)
                 && (!check_relation
                     || self.relations_admit(
@@ -338,16 +372,28 @@ impl Game {
                         )
                     }))
                 && pricing.as_ref().is_none_or(|(operation, ability, mana)| {
-                    let cost = self.price_activation_targets(
-                        player,
-                        Some(identity.object()),
-                        ability,
-                        targets.chosen.iter().copied().chain([target]),
-                        mana.clone(),
-                    );
-                    *payable.entry(cost.generic()).or_insert_with(|| {
-                        self.can_pay_announced_activation(player, &cost, operation)
-                    })
+                    let mut priced = || {
+                        let cost = self.price_activation_targets(
+                            player,
+                            Some(identity.object()),
+                            ability,
+                            targets.chosen.iter().copied().chain([target]),
+                            mana.clone(),
+                        );
+                        *payable.entry(cost.generic()).or_insert_with(|| {
+                            self.can_pay_announced_activation(player, &cost, operation)
+                        })
+                    };
+                    let Some((ordinary, grantors, discounted)) = &self_discount else {
+                        return priced();
+                    };
+                    let fast = if grantors.contains(&target) {
+                        discounted.contains(&target)
+                    } else {
+                        *ordinary
+                    };
+                    debug_assert_eq!(fast, priced(), "self-discount price for {target:?}");
+                    fast
                 })
         });
         let look_for_partner = clause.needs_partner();

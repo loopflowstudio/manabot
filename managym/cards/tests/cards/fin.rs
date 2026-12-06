@@ -9353,6 +9353,49 @@ fn cloud_discounts_equips_on_itself_and_grants_double_strike_on_own_turn() {
     assert!(c.keywords.has(Keyword::Indestructible));
 }
 
+/// Availability prices each Equip host alone (CR 601.2f, 602.2b): Cloud's
+/// reduction funds only Cloud, and every other host pays the full Equip cost.
+#[test]
+fn cloud_discount_funds_only_cloud_as_an_equip_host() {
+    use crate::support::inspect::{can_activate, offered_targets};
+    let offers = |pool: &str, with_cloud: bool| {
+        let mut s =
+            five_color_unfunded_setup(&["Cloud, Planet's Champion", "Gray Ogre", "Buster Sword"]);
+        let cloud =
+            with_cloud.then(|| s.force_permanent_on_battlefield(0, "Cloud, Planet's Champion"));
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let sword = s.force_permanent_on_battlefield(0, "Buster Sword");
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !can_activate(&s, sword) {
+            return None;
+        }
+        activate(&mut s, sword, 0);
+        let names = |target: Target| match target {
+            Target::Permanent(id) if Some(id) == cloud => "Cloud",
+            Target::Permanent(id) if id == ogre => "Ogre",
+            _ => "other",
+        };
+        Some(
+            offered_targets(&s)
+                .into_iter()
+                .map(names)
+                .collect::<Vec<_>>(),
+        )
+    };
+    assert_eq!(offers("", true), Some(vec!["Cloud"]));
+    assert_eq!(offers("1", true), Some(vec!["Cloud"]));
+    assert_eq!(
+        offers("2", true).map(|mut t| {
+            t.sort();
+            t
+        }),
+        Some(vec!["Cloud", "Ogre"])
+    );
+    assert_eq!(offers("1", false), None);
+    assert_eq!(offers("2", false), Some(vec!["Ogre"]));
+}
+
 /// Buster Sword's combat damage draws a card and then offers a free cast of
 /// a hand spell with mana value at most that damage (CR 603.4, 118.9).
 #[test]
