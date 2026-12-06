@@ -1372,3 +1372,45 @@ fn tony_stark_takes_an_artifact_from_the_top_four() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+/// Evil's Thrall (CR 611.2a): without a Villain of greater mana value the
+/// control ends this turn; with one it lasts through the end of the
+/// controller's next turn, while haste still ends this turn.
+#[test]
+fn evils_thrall_extends_control_only_beneath_a_greater_villain() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, permanent},
+        play::{cast, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target},
+    };
+
+    for villain in [false, true] {
+        let mut s = five_color_setup(&["Evil's Thrall", "Volcanic Villain", "Humble Defector"]);
+        if villain {
+            s.force_permanent_on_battlefield(0, "Volcanic Villain");
+        }
+        let defector = s.force_permanent_on_battlefield(1, "Humble Defector");
+        s.game_mut().state.permanents[defector].as_mut().unwrap().tapped = true;
+        cast(&mut s, "Evil's Thrall");
+        assert!(s.choose_target(Target::Permanent(defector)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(permanent(&s, defector).controller, PlayerId(0));
+        assert!(!tapped(&s, defector));
+        assert!(keywords(&s, defector).has(Keyword::Haste));
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        let expected = if villain { PlayerId(0) } else { PlayerId(1) };
+        assert_eq!(permanent(&s, defector).controller, expected, "villain={villain}");
+        assert!(!keywords(&s, defector).has(Keyword::Haste));
+        if villain {
+            s.advance_to_active_step(0, StepKind::Upkeep);
+            assert_eq!(permanent(&s, defector).controller, PlayerId(0));
+            s.advance_to_active_step(1, StepKind::Upkeep);
+            assert_eq!(permanent(&s, defector).controller, PlayerId(1));
+        }
+    }
+}

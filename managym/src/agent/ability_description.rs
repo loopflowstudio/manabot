@@ -3113,6 +3113,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::Indefinite => "",
         EffectDuration::WhileYouControlSource => " for as long as you control this",
         EffectDuration::UntilYourNextTurn => " until your next turn",
+        EffectDuration::UntilEndOfYourNextTurn => " until the end of your next turn",
         EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",
         EffectDuration::ControllersNextUntapStep => " during its controller's next untap step",
         EffectDuration::WhileSourceOnBattlefield => {

@@ -5,7 +5,7 @@ use managym_state::{
         ObjectSelector, PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
         TriggerSubject, WhenKicked,
     },
-    effect::Modification,
+    effect::{EffectDuration, Modification},
     payment::{How, Toward},
     permanent::CounterKind,
     zone::ZoneType,
@@ -27,6 +27,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     ]
     .into_iter()
     .chain(hero_mdfcs())
+    .chain(counter_cards())
     .chain(teamwork_cards())
     .chain(power_up_cards())
     .chain(gain_lands())
@@ -1536,4 +1537,48 @@ fn widows_bite() -> CardDefinition {
             ])];
         },
     )
+}
+
+/// Counter-keyed MSH cards and durations.
+fn counter_cards() -> Vec<CardDefinition> {
+    vec![evils_thrall()]
+}
+
+fn evils_thrall() -> CardDefinition {
+    let text_box = "Gain control of target creature until end of turn. If you control a Villain with greater mana value than that creature, gain control of that creature until the end of your next turn instead. Untap that creature. It gains haste until end of turn.";
+    let creature = || ObjectSelector::Target(TargetSpec::creature());
+    let gain_control = |duration| Effect::GainControl {
+        player: PlayerSelector::You,
+        what: creature(),
+        duration,
+    };
+    CardDefinition {
+        key: "msh.evils_thrall",
+        scryfall_id: "310e30cd-b8c3-40ea-9d61-57c5c5fc2a0b",
+        printed: PrintedCharacteristics {
+            name: "Evil's Thrall".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::If {
+                    condition: Condition::compare(
+                        ObjectSelector::each_you_control(CardPredicate::subtype("Villain"))
+                            .property(ObjectProperty::ManaValue, Aggregate::Max),
+                        CompareOp::Gt,
+                        creature().property(ObjectProperty::ManaValue, Aggregate::Max),
+                    ),
+                    then: vec![gain_control(EffectDuration::UntilEndOfYourNextTurn)],
+                    otherwise: vec![gain_control(EffectDuration::EndOfTurn)],
+                },
+                Effect::untap(creature()),
+                Effect::until_end_of_turn(
+                    creature(),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                ),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

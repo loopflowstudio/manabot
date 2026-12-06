@@ -539,6 +539,9 @@ pub enum EffectDuration {
     /// "Until your next turn": ends as the record controller's next turn
     /// begins, before that turn's untap step phases anything in (CR 502.1).
     UntilYourNextTurn,
+    /// "Until the end of your next turn": becomes `EndOfTurn` as the record
+    /// controller's next turn begins, then ends in that turn's cleanup step.
+    UntilEndOfYourNextTurn,
     /// Ends when the exact exiled source is cast (CR 611.2).
     UntilSourceCastFromExile,
     /// "It doesn't untap during its controller's next untap step": ends
@@ -677,6 +680,18 @@ impl EffectRecords {
         self.by_player[player.0]
             .iter()
             .map(|&index| &self.records[index])
+    }
+
+    /// `player`'s turn begins: their "until the end of your next turn" records
+    /// now end in this turn's cleanup step.
+    pub fn begin_end_of_your_next_turn(&mut self, player: PlayerId) {
+        for effect in &mut self.records {
+            if effect.duration == EffectDuration::UntilEndOfYourNextTurn
+                && effect.controller == player
+            {
+                effect.duration = EffectDuration::EndOfTurn;
+            }
+        }
     }
 
     pub fn iter(&self) -> std::slice::Iter<'_, ContinuousEffect> {

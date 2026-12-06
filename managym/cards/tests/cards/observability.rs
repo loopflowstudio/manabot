@@ -589,6 +589,7 @@ fn duration_code(duration: EffectDuration) -> f32 {
         EffectDuration::UntilSourceCastFromExile => 5.0,
         EffectDuration::ControllersNextUntapStep => 6.0,
         EffectDuration::WhileSourceOnBattlefield => 7.0,
+        EffectDuration::UntilEndOfYourNextTurn => 8.0,
     }
 }
 
