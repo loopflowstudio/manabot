@@ -395,9 +395,8 @@ unopened-pack fixture and print a Markdown comparison table (`common`,
 uv run python scripts/cards/validate_collation.py --table --set tla --set fra
 ```
 
-`--packs` defaults to `100000` (matching `OPENED_PACKS` in
-`tests/training/test_pack_collation.py`) so z-scores reflect the collation model
-against the fixture rather than opened-pack sampling noise. Because the frozen
+`--packs` defaults to `100000`. The offline collation tests share this default
+with the validator to reduce opened-pack sampling noise. Because the frozen
 fixture is a 10,000-pack draw, a true model scores roughly N(0, 1) per column
 against it and an occasional column can sit between `|z| = 2` and `3` from
 fixture variance alone; verify against a larger 17Lands slice before adding an
