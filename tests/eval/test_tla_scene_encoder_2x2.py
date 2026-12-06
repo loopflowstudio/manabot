@@ -119,6 +119,7 @@ def test_etude_page_only_plots_training_metrics() -> None:
     assert report.ml and report.perf
 
 
+@pytest.mark.experiment_data(POOLS)
 def test_held_out_panel_is_disjoint_from_trophy_training() -> None:
     deals = study.held_out_panel()
     assert len(deals) == 64
