@@ -112,6 +112,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         sleep_magic(),
         stuck_in_summoners_sanctum(),
         absolute_virtue(),
+        edgar_king_of_figaro(),
         tonberry(),
         item_shopkeep(),
         diamond_weapon(),
@@ -6971,6 +6972,29 @@ fn absolute_virtue() -> CardDefinition {
                 },
             ],
             text_box: "This spell can't be countered.\nFlying\nYou have protection from each of your opponents. (You can't be dealt damage, enchanted, or targeted by anything controlled by your opponents.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn edgar_king_of_figaro() -> CardDefinition {
+    typed_card(
+        "fin.edgar_king_of_figaro",
+        "950ee302-5512-43c5-ac7c-b2b06f4177bf",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Edgar, King of Figaro".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}{U}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Human", "Artificer", "Noble"]),
+            power: Some(4),
+            toughness: Some(5),
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(
+                ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
+                    .count(),
+            )])],
+            statics: vec![StaticAbility::FirstCoinFlipWins],
+            text_box: "When Edgar enters, draw a card for each artifact you control.\nTwo-Headed Coin \u{2014} The first time you flip one or more coins each turn, those coins come up heads and you win those flips.".into(),
             ..Default::default()
         },
     )

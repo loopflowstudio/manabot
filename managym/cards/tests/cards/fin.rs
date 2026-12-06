@@ -3187,6 +3187,44 @@ fn the_gold_saucer_flips_for_treasure_and_replays_deterministically() {
     assert_eq!(replayed, outcomes, "the rules seed decides every flip");
 }
 
+/// Flip with two Saucers (one flip each): the outcomes of both, with Edgar
+/// entering after `edgar_after` flips.
+fn two_flips(seed: u64, edgar_after: usize) -> Vec<bool> {
+    let mut s = five_color_setup(&["The Gold Saucer", "Edgar, King of Figaro"]);
+    let saucers = [
+        s.force_permanent_on_battlefield(0, "The Gold Saucer"),
+        s.force_permanent_on_battlefield(0, "The Gold Saucer"),
+    ];
+    s.game_mut().reseed(seed);
+    if edgar_after == 0 {
+        s.force_permanent_on_battlefield(0, "Edgar, King of Figaro");
+    }
+    for (index, saucer) in saucers.into_iter().enumerate() {
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, saucer, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        if index + 1 == edgar_after {
+            s.force_permanent_on_battlefield(0, "Edgar, King of Figaro");
+        }
+    }
+    coin_flips(&s)
+}
+
+#[test]
+fn edgar_wins_the_first_coin_flip_each_turn_including_flips_before_he_entered() {
+    let with_edgar: Vec<_> = (0..24).map(|seed| two_flips(seed, 0)).collect();
+    assert!(with_edgar.iter().all(|flips| flips.len() == 2 && flips[0]));
+    assert!(
+        with_edgar.iter().any(|flips| !flips[1]),
+        "the second flip of the turn is fair"
+    );
+    // A flip before Edgar entered used up the turn's first flip.
+    let late: Vec<_> = (0..24).map(|seed| two_flips(seed, 1)).collect();
+    assert!(late.iter().any(|flips| !flips[0]), "the first flip is fair");
+    assert!(late.iter().any(|flips| !flips[1]), "the second flip is fair");
+}
+
 #[test]
 fn the_gold_saucer_sacrifices_two_artifacts_to_draw() {
     let mut s = five_color_setup(&["The Gold Saucer", "Instant Ramen"]);

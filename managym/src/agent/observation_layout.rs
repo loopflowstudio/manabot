@@ -302,6 +302,7 @@ columns! { turn_state {
     30: MAX_ATTACK_BATCH_POWER => ("max_attack_batch_power", ValueLayout::COUNT),
     31: COMBAT_PHASES => ("combat_phases", ValueLayout::COUNT),
     32: END_STEPS => ("end_steps", ValueLayout::COUNT),
+    33: FLIPPED_COIN => ("flipped_coin", ValueLayout::FLAG),
 } }
 
 columns! { card {
@@ -1216,7 +1217,7 @@ mod tests {
                 ("agent_player", player::WIDTH, 80),
                 ("agent_cards", card::WIDTH, 58),
                 ("agent_permanents", permanent::WIDTH, 66),
-                ("player_turn_state", turn_state::WIDTH, 33),
+                ("player_turn_state", turn_state::WIDTH, 34),
                 ("actions", action::WIDTH, 31),
                 (
                     "events",

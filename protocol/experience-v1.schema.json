@@ -2382,6 +2382,9 @@
           "format": "uint32",
           "minimum": 0
         },
+        "flipped_coin": {
+          "type": "boolean"
+        },
         "land_entered": {
           "description": "A land entered the battlefield under this player's control.",
           "type": "boolean"

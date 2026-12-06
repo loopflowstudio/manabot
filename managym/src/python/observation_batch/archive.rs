@@ -123,6 +123,13 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
+    // Every earlier writer predates the flipped coin turn column.
+    let mut layout = layout.clone();
+    truncate_columns(&mut layout, "player_turn_state", turn_state::FLIPPED_COIN)?;
+    if writer_schema == schema(&layout) {
+        return Ok(layout);
+    }
+    let layout = &layout;
     // Every earlier writer predates the additional end step player column,
     // the combat phase and end step turn columns, crew relations and combat
     // damage source facts.

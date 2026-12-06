@@ -416,6 +416,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append("surveilled")
     if history.proliferated:
         parts.append("proliferated")
+    if history.flipped_coin:
+        parts.append("flipped a coin")
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"

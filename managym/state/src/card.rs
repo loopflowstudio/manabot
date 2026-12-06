@@ -1902,6 +1902,8 @@ pub enum InheritedAbilitySource {
 /// A static ability (CR 604), interpreted by the rules engine.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum StaticAbility {
+    /// "The first time you flip a coin each turn, you win the flip."
+    FirstCoinFlipWins,
     /// During your turn, reuse an exhaust ability if you have begun none this turn.
     ReuseExhaustOnceEachTurn,
     HasChosenCreatureType,

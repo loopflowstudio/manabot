@@ -762,7 +762,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 14] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 56] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 57] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -825,6 +825,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 56] {
         scried: _,
         surveilled: _,
         proliferated: _,
+        flipped_coin: _,
         plus_one_counters_put_on_creatures: _,
         searched_library: _,
         noncombat_damage_taken: _,
@@ -860,6 +861,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 56] {
         ("history.max_attack_batch_power", Seen::Via("player turn state")),
         ("history.combat_phases", Seen::Via("player turn state")),
         ("history.end_steps", Seen::Via("player turn state")),
+        ("history.flipped_coin", Seen::Via("player turn state")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
         (
@@ -2345,6 +2347,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "toph_makes_your_nontoken_artifacts_lands_and_earthbends_at_your_end_step",
         ),
+        StaticAbility::FirstCoinFlipWins => witnessed(
+            "StaticAbility::FirstCoinFlipWins",
+            Seen::Via("PlayerTurnState.flipped_coin and the flip's CoinFlipped event"),
+            "Edgar, King of Figaro",
+            "fin",
+            "edgar_wins_the_first_coin_flip_each_turn_including_flips_before_he_entered",
+        ),
         StaticAbility::ReuseExhaustOnceEachTurn => witnessed(
             "StaticAbility::ReuseExhaustOnceEachTurn",
             Seen::Actions("a spent exhaust is offered once, with a payable announced cost"),
@@ -2620,6 +2629,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             )),
         }),
         StaticAbility::ReuseExhaustOnceEachTurn,
+        StaticAbility::FirstCoinFlipWins,
         StaticAbility::CombatRule {
             scope: StaticScope::This,
             rule: managym::state::card::CombatRule::AttacksDespiteDefender,
@@ -4254,6 +4264,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         scried => [column(PlayerTurnState, turn_state::SCRIED)],
         surveilled => [column(PlayerTurnState, turn_state::SURVEILLED)],
         proliferated => [column(PlayerTurnState, turn_state::PROLIFERATED)],
+        flipped_coin => [column(PlayerTurnState, turn_state::FLIPPED_COIN)],
         plus_one_counters_put_on_creatures => [column(PlayerTurnState, turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES)],
         searched_library => [column(PlayerTurnState, turn_state::SEARCHED_LIBRARY)],
         noncombat_damage_taken => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN)],
