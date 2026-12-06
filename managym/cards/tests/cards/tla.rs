@@ -1064,6 +1064,32 @@ fn avatars_wrath_spares_one_and_restricts_opponents_until_your_next_turn() {
     assert!(can_cast(&s, wurm_card));
 }
 
+#[test]
+fn avatars_wrath_airbends_once_for_a_nonempty_exile_batch() {
+    for victims in [0, 2] {
+        let mut s = five_color_unfunded_setup(&["Avatar Aang", "Avatar's Wrath", "Gray Ogre"]);
+        let aang = s.force_permanent_on_battlefield(0, "Avatar Aang");
+        let exiled: Vec<_> = (0..victims)
+            .map(|_| {
+                let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+                card_of(&s, ogre)
+            })
+            .collect();
+        s.set_player_mana_pool(0, "2WW");
+        let wrath = cast(&mut s, "Avatar's Wrath");
+        assert!(s.choose_target(Target::Permanent(aang)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, wrath), Some(ZoneType::Exile));
+        assert!(exiled
+            .iter()
+            .all(|&card| zone_of(&s, card) == Some(ZoneType::Exile)));
+        assert_eq!(s.game().state.stack_objects.len(), usize::from(victims > 0));
+        let hand_before = hand(&s, 0).len();
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), hand_before + usize::from(victims > 0));
+    }
+}
+
 /// Azula's opponent exiles a nontoken creature and then a nonland graveyard
 /// card; on your turn you may cast either with any type of mana. Their
 /// creature enters under your control (CR 110.2) and, when it dies, goes to
@@ -1096,6 +1122,17 @@ fn azula_has_the_opponent_exile_and_casts_with_any_mana() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, strike), Some(ZoneType::Exile));
+
+    for only_type in ["WW", "UU", "BB", "RR", "GG"] {
+        let mut branch = s.clone();
+        branch.set_player_mana_pool(0, only_type);
+        assert!(castable(&mut branch, strike), "{only_type}");
+        cast_card(&mut branch, strike);
+        assert!(branch.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut branch);
+        branch.assert_life(1, 17);
+        assert_eq!(pool(&branch).total(), 0);
+    }
 
     s.set_player_mana_pool(0, "2");
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -1220,6 +1257,49 @@ fn azula_spends_any_mana_on_the_cost_after_reductions_and_kicker() {
     assert_eq!(hand(&s, 0).len(), drawn + 1, "kicked: draw a card");
 }
 
+#[test]
+fn badgermole_cub_rewards_only_the_mana_ability_sources_own_tap_cost() {
+    use managym::state::ability::PaymentCost;
+    use managym::state::predicate::CardPredicate;
+
+    for tap_source in [false, true] {
+        let mut s =
+            five_color_unfunded_setup(&["Badgermole Cub", "Supportive Parents", "Gray Ogre"]);
+        let cub = s.force_permanent_on_battlefield(0, "Badgermole Cub");
+        let parents = s.force_permanent_on_battlefield(0, "Supportive Parents");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, parents);
+        if tap_source {
+            // Same shared-tap cost, with an additional {T} on the source.
+            // Exactly one of the three taps should reward the Cub.
+            until_end_of_turn(
+                &mut s,
+                parents,
+                Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::tap(CardPredicate::creature(), 2),
+                    ],
+                    effects: vec![Effect::any_color_mana()],
+                    ..Default::default()
+                })),
+            );
+        }
+        s.allow_priority_floats();
+        activate(&mut s, parents, usize::from(tap_source));
+        for helper in [ogre, cub] {
+            let card = card_of(&s, helper);
+            select_card(&mut s, card);
+        }
+        choose_mode(&mut s, 1);
+        assert_eq!(tapped(&s, parents), tap_source);
+        assert!(tapped(&s, cub) && tapped(&s, ogre));
+        assert_eq!(*pool(&s), Mana::parse(if tap_source { "UG" } else { "U" }));
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+}
+
 /// Badgermole Cub earthbends 1 on entering; tapping a creature for mana adds
 /// an extra {G}.
 #[test]
@@ -1243,8 +1323,9 @@ fn badgermole_cub_earthbends_and_adds_green_when_a_creature_taps_for_mana() {
     s.allow_priority_floats();
     activate(&mut s, herbalist, 0);
     choose_mode(&mut s, 1);
-    settle(&mut s);
-    assert_eq!(*pool(&s), managym::state::mana::Mana::parse("UG"));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(*pool(&s), Mana::parse("UG"));
     // Each unit keeps the object that produced it: the Herbalist's chosen
     // output, and the Cub's triggered bonus.
     let produced_by = |color| {
@@ -4688,6 +4769,25 @@ fn cadets_keep_announced_firebending_after_last_lesson_leaves() {
 }
 
 #[test]
+fn cadets_gaining_firebending_after_attacking_do_not_trigger_it() {
+    let mut s = five_color_unfunded_setup(&["Fire Nation Cadets", "Firebending Lesson"]);
+    let cadets = s.force_permanent_on_battlefield(0, "Fire Nation Cadets");
+    clear_summoning_sickness(&mut s, cadets);
+    declare_attackers(&mut s, &[cadets]);
+    assert!(s.game().state.stack_objects.is_empty());
+    plant_in_graveyard(&mut s, 0, "Firebending Lesson");
+    settle(&mut s);
+    assert_eq!(combat_red(&s), 0);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    declare_attackers(&mut s, &[cadets]);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert_eq!(combat_red(&s), 2);
+}
+
+#[test]
 fn fire_sages_counter_cost_and_firebending_mana_lifetime() {
     let mut s = five_color_setup(&["Fire Sages"]);
     let sages = s.force_permanent_on_battlefield(0, "Fire Sages");
@@ -5688,17 +5788,42 @@ fn the_walls_of_ba_sing_se_protect_other_permanents_you_control() {
     s.pass_priority();
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Graveyard));
+}
 
-    let walls_card = card_of(&s, walls);
-    move_card(&mut s, walls_card, ZoneType::Graveyard);
-    mark_damage(&mut s, ogre, 5);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    s.pass_priority();
-    assert_eq!(
-        zone_of(&s, ogre_card),
-        Some(ZoneType::Graveyard),
-        "the grant ends with its source"
-    );
+#[test]
+fn the_walls_preserve_lethally_damaged_creatures_but_not_zero_loyalty_planeswalkers() {
+    let mut s = five_color_unfunded_setup(&[
+        "The Walls of Ba Sing Se",
+        "Gray Ogre",
+        "Chandra, Dressed to Kill",
+        "Lightning Bolt",
+        "Disenchant",
+    ]);
+    let walls = s.force_permanent_on_battlefield(1, "The Walls of Ba Sing Se");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let chandra = s.force_permanent_on_battlefield(1, "Chandra, Dressed to Kill");
+    let chandra_card = card_of(&s, chandra);
+    set_counters(&mut s, chandra, CounterKind::Loyalty, 4);
+    assert!(keywords(&s, chandra).has(Keyword::Indestructible));
+
+    for target in [chandra, ogre, chandra] {
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        if target == ogre {
+            assert_eq!(permanent(&s, ogre).damage, 3);
+            assert_eq!(counters_of(&s, chandra, CounterKind::Loyalty), 1);
+        }
+    }
+    assert_eq!(zone_of(&s, chandra_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(walls)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
 }
 
 #[test]
@@ -6521,7 +6646,9 @@ fn great_divide_guide_grants_lands_and_allies_any_color() {
     assert_eq!(pool(&s).total(), 0);
 
     clear_summoning_sickness(&mut s, guide);
-    assert!(offers_ability(&mut s, guide, 0));
+    activate(&mut s, guide, 0);
+    choose_mode(&mut s, 4);
+    assert_eq!(*pool(&s), Mana::parse("G"), "the Guide is its own Ally");
     untap(&mut s, forest);
     let guide_card = card_of(&s, guide);
     move_card(&mut s, guide_card, ZoneType::Graveyard);
@@ -6641,8 +6768,17 @@ fn white_lotus_tile_adds_one_color_for_the_largest_shared_type() {
     s.set_player_mana_pool(0, "0");
     untap(&mut s, tile);
     activate(&mut s, tile, 0);
+    assert_eq!(
+        s.action_space().actions.len(),
+        5,
+        "only the color is a choice"
+    );
     choose_mode(&mut s, 3);
-    assert_eq!(*pool(&s), Mana::parse("RRR"));
+    assert_eq!(
+        *pool(&s),
+        Mana::parse("RRR"),
+        "counts the largest shared type, not just the Elf type"
+    );
 
     until_end_of_turn(
         &mut s,
@@ -7095,6 +7231,74 @@ fn ozai_keeps_unspent_mana_as_red_and_flies_on_six() {
 }
 
 #[test]
+fn ozai_retains_mana_across_turns_without_erasing_restrictions_or_riders() {
+    let mut s = five_color_unfunded_setup(&[
+        "Ozai, the Phoenix King",
+        "White Lotus Hideout",
+        "Animal Attendant",
+        "Firebending Lesson",
+        "Gray Ogre",
+        "Fanatical Firebrand",
+        "Lightning Bolt",
+    ]);
+    let ozai = s.force_permanent_on_battlefield(0, "Ozai, the Phoenix King");
+    let hideout = s.force_permanent_on_battlefield(0, "White Lotus Hideout");
+    let attendant = s.force_permanent_on_battlefield(0, "Animal Attendant");
+    clear_summoning_sickness(&mut s, attendant);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.allow_priority_floats();
+
+    activate(&mut s, hideout, 0);
+    choose_mode(&mut s, 0);
+    activate(&mut s, attendant, 0);
+    choose_mode(&mut s, 1);
+    s.advance_to_active_step(0, StepKind::End);
+    s.advance_to_active_step(1, StepKind::Main);
+    let restriction = ManaRestriction::spell(["Lesson", "Shrine"]);
+    assert_eq!(pool(&s).restricted_of(&restriction), [0, 0, 0, 1, 0, 0]);
+    assert_eq!(pool(&s).total(), 2);
+
+    for source in [attendant, hideout] {
+        let source = card_of(&s, source);
+        move_card(&mut s, source, ZoneType::Graveyard);
+    }
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(pool(&s).total(), 2);
+    // The non-Human enters with the rider's counter even though the unit
+    // was blue when Animal Attendant made it on the previous turn.
+    let creature = cast(&mut s, "Fanatical Firebrand");
+    settle(&mut s);
+    assert_eq!(counters(&s, permanent_of(&s, creature).unwrap()), 1);
+    assert_eq!(pool(&s).total(), 1);
+
+    cast(&mut s, "Firebending Lesson");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(pool(&s).total(), 0);
+
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == mountain),
+    );
+    let object = card_of(&s, ozai);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    assert_eq!(
+        pool(&s).total(),
+        1,
+        "Ozai's departure does not empty the pool"
+    );
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(
+        castable(&mut s, bolt),
+        "the mana is usable in the current step"
+    );
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert_eq!(pool(&s).total(), 0);
+}
+
+#[test]
 fn fated_firepower_enters_with_x_fire_counters_and_adds_them_to_damage() {
     let mut s = five_color_unfunded_setup(&[
         "Fated Firepower",
@@ -7164,6 +7368,108 @@ fn fated_firepower_enters_with_x_fire_counters_and_adds_them_to_damage() {
         "your own creature: unchanged"
     );
     assert_eq!(lesson_damage(&mut s, drake), 4, "their creature: 2 + 2");
+}
+
+#[test]
+fn fated_firepower_adds_damage_after_combat_assignment_to_each_recipient() {
+    use managym::flow::event::DamageTarget;
+
+    let mut s = combat_priority_setup(&["Fated Firepower", "War Mammoth", "Gray Ogre"]);
+    let enchantment = s.force_permanent_on_battlefield(0, "Fated Firepower");
+    set_counters(&mut s, enchantment, CounterKind::Fire, 2);
+    let mammoth = s.force_permanent_on_battlefield(0, "War Mammoth");
+    clear_summoning_sickness(&mut s, mammoth);
+    add_counters(&mut s, mammoth, CounterKind::PlusOnePlusOne, 2);
+    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    declare_attackers(&mut s, &[mammoth]);
+    block_with(&mut s, blocker, mammoth);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 2);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    let hit = |target| {
+        s.game().state.events.iter().find_map(|event| match event {
+            GameEvent::DamageDealt {
+                target: recipient,
+                amount,
+                combat: true,
+                ..
+            } if *recipient == target => Some(*amount),
+            _ => None,
+        })
+    };
+    assert_eq!(hit(DamageTarget::Permanent(blocker)), Some(4));
+    assert_eq!(hit(DamageTarget::Player(PlayerId(1))), Some(5));
+    assert_eq!(s.life(1), 15);
+}
+
+#[test]
+fn fated_firepower_lets_the_damaged_side_order_replacements_and_cannot_restore_zero() {
+    let mut s = five_color_unfunded_setup(&[
+        "Fated Firepower",
+        "Fanatical Firebrand",
+        "Daunting Defender",
+        "Joined Researchers",
+    ]);
+    let enchantment = s.force_permanent_on_battlefield(0, "Fated Firepower");
+    set_counters(&mut s, enchantment, CounterKind::Fire, 2);
+    let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+    let researchers = s.force_permanent_on_battlefield(1, "Joined Researchers");
+    let researchers_card = card_of(&s, researchers);
+    s.force_permanent_on_battlefield(1, "Daunting Defender");
+    activate(&mut s, firebrand, 0);
+    assert!(s.choose_target(Target::Permanent(researchers)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.action_space().actions.len(), 2);
+    let mut damage = Vec::new();
+    for order in [0, 1] {
+        let mut branch = s.clone();
+        branch.drain_events();
+        choose_mode(&mut branch, order);
+        settle(&mut branch);
+        damage.push(
+            branch
+                .drain_events()
+                .iter()
+                .filter_map(|event| match event {
+                    GameEvent::DamageDealt { amount, .. } => Some(*amount),
+                    _ => None,
+                })
+                .sum::<u32>(),
+        );
+        if damage.last() == Some(&0) {
+            assert_eq!(permanent(&branch, researchers).damage, 0);
+        } else {
+            assert_eq!(
+                zone_of(&branch, researchers_card),
+                Some(ZoneType::Graveyard)
+            );
+        }
+    }
+    damage.sort_unstable();
+    assert_eq!(damage, [0, 2]);
+
+    // Use a fresh player-directed hit, with two non-commuting modifiers.
+    let mut s =
+        five_color_unfunded_setup(&["Fated Firepower", "Fanatical Firebrand", "Twinflame Tyrant"]);
+    let enchantment = s.force_permanent_on_battlefield(0, "Fated Firepower");
+    set_counters(&mut s, enchantment, CounterKind::Fire, 2);
+    s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
+    let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+    activate(&mut s, firebrand, 0);
+    target_opponent(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.action_space().actions.len(), 2);
+    let mut life = [0; 2];
+    for (order, result) in life.iter_mut().enumerate() {
+        let mut branch = s.clone();
+        choose_mode(&mut branch, order);
+        settle(&mut branch);
+        *result = branch.life(1);
+    }
+    life.sort_unstable();
+    assert_eq!(life, [14, 16]);
 }
 
 #[test]
@@ -7400,6 +7706,20 @@ fn the_last_agni_kai_adds_red_for_excess_fight_damage_and_keeps_red_mana() {
 }
 
 #[test]
+fn the_last_agni_kai_counts_damage_past_one_as_excess_with_deathtouch() {
+    let mut s = five_color_unfunded_setup(&["The Last Agni Kai", "Typhoid Rats", "Craw Wurm"]);
+    let rats = s.force_permanent_on_battlefield(0, "Typhoid Rats");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let prey = card_of(&s, wurm);
+    add_counters(&mut s, rats, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(rats).power, 2);
+    assert_eq!(s.game().characteristics(wurm).toughness, 4);
+    cast_agni_kai(&mut s, rats, wurm);
+    assert_eq!(zone_of(&s, prey), Some(ZoneType::Graveyard));
+    assert_eq!(*pool(&s), Mana::parse("R"), "two damage minus one lethal");
+}
+
+#[test]
 fn the_last_agni_kai_adds_no_mana_for_fully_prevented_damage() {
     let (mut s, fighter, victim) = agni_kai_fight_setup(&["Crystal Barricade"]);
     s.force_permanent_on_battlefield(1, "Crystal Barricade");
@@ -7458,6 +7778,8 @@ fn lo_and_li_tutor_a_lesson_or_noble_and_grant_lifelink() {
         "Uncle Iroh",
         "Firebending Lesson",
         "Gray Ogre",
+        "Craw Wurm",
+        "Rocky Rebuke",
     ]);
     let theirs = s.force_permanent_on_battlefield(1, "Uncle Iroh");
     s.set_player_mana_pool(0, "4B");
@@ -7522,6 +7844,29 @@ fn lo_and_li_tutor_a_lesson_or_noble_and_grant_lifelink() {
         22,
         "the Lesson has lifelink"
     );
+
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let spell = force_new_card_in_hand(&mut s, 0, "Rocky Rebuke");
+    // Classify the spell as a Lesson so the printed grant gives it lifelink.
+    s.game_mut().state[spell].subtypes.push("Lesson".into());
+    s.set_player_mana_pool(0, "1G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    let view = Observation::for_player(s.game(), PlayerId(0));
+    assert!(view
+        .stack_objects
+        .last()
+        .unwrap()
+        .granted_keywords
+        .as_ref()
+        .is_some_and(|k| k.has(Keyword::Lifelink)));
+    assert!(!keywords(&s, ogre).has(Keyword::Lifelink));
+    settle(&mut s);
+    assert_eq!(permanent(&s, wurm).damage, 2);
+    s.assert_life(0, 22);
 }
 
 fn library_to_top(s: &mut Scenario, player: usize, name: &str) -> ObjectId {
@@ -11680,7 +12025,8 @@ fn white_lotus_hideout_restricts_to_lessons_and_shrines_and_filters_for_one() {
     let mut s = five_color_setup(&[
         "White Lotus Hideout",
         "Firebending Lesson",
-        "Lightning Strike",
+        "Crescent Island Temple",
+        "Lightning Bolt",
         "Gray Ogre",
     ]);
     s.allow_priority_floats();
@@ -11702,13 +12048,22 @@ fn white_lotus_hideout_restricts_to_lessons_and_shrines_and_filters_for_one() {
         ..ManaCost::parse("R")
     };
     assert!(pool(&s).can_pay(&shrine));
+    assert!(!pool(&s).can_pay(&ManaCost {
+        purpose: SpendingContext::ability(["Shrine"]),
+        ..ManaCost::parse("1")
+    }));
     let lesson = library_card(&s, 0, "Firebending Lesson");
-    let strike = library_card(&s, 0, "Lightning Strike");
+    let strike = library_card(&s, 0, "Lightning Bolt");
     let lesson = move_card(&mut s, lesson, ZoneType::Hand);
     let strike = move_card(&mut s, strike, ZoneType::Hand);
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, lesson));
     assert!(!can_cast(&s, strike));
+    force_lands(&mut s, 0, "Island", 3);
+    let temple = cast(&mut s, "Crescent Island Temple");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, temple), Some(ZoneType::Battlefield));
+    assert_eq!(pool(&s).total(), 0);
 
     let mut s = five_color_setup(&["White Lotus Hideout"]);
     s.allow_priority_floats();
@@ -15252,6 +15607,45 @@ fn the_fire_nation_drill_taps_to_destroy_and_strips_protection() {
     assert!(!wurm_keywords.has(Keyword::Hexproof) && !wurm_keywords.has(Keyword::Indestructible));
 }
 
+#[test]
+fn the_fire_nation_drill_strips_a_snapshot_and_exposes_lethal_marked_damage() {
+    let mut s = five_color_unfunded_setup(&[
+        "The Fire Nation Drill",
+        "The Walls of Ba Sing Se",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Sphinx of the Final Word",
+    ]);
+    let drill = s.force_permanent_on_battlefield(0, "The Fire Nation Drill");
+    s.force_permanent_on_battlefield(1, "The Walls of Ba Sing Se");
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let victim_card = card_of(&s, victim);
+    let gains_later = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, victim).damage, 3);
+
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, drill, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, victim_card), Some(ZoneType::Graveyard));
+    let newcomer = s.force_permanent_on_battlefield(1, "Sphinx of the Final Word");
+    let protection = Keywords::of(&[Keyword::Hexproof, Keyword::Indestructible]);
+    until_end_of_turn(&mut s, gains_later, Modification::AddKeywords(protection));
+    for permanent in [gains_later, newcomer] {
+        assert!(keywords(&s, permanent).has(Keyword::Hexproof));
+        assert!(keywords(&s, permanent).has(Keyword::Indestructible));
+    }
+    activate(&mut s, drill, 0);
+    settle(&mut s);
+    for permanent in [gains_later, newcomer] {
+        assert!(!keywords(&s, permanent).has(Keyword::Hexproof));
+        assert!(!keywords(&s, permanent).has(Keyword::Indestructible));
+    }
+}
+
 /// One or more fliers attacking loot; a nonland discard counters a creature
 /// you control, a land discard does not.
 #[test]
@@ -15378,6 +15772,19 @@ fn earth_rumble_earthbends_then_your_creature_fights_theirs() {
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(wurm)));
     assert!(s.choose_target(Target::Permanent(ogre)));
+    for (departed, remained) in [(wurm, ogre), (ogre, wurm)] {
+        let mut branch = s.clone();
+        move_card(&mut branch, card_of(&s, departed), ZoneType::Hand);
+        branch.game_mut().scenario_refresh_priority().unwrap();
+        branch.drain_events();
+        settle(&mut branch);
+        assert_eq!(permanent(&branch, remained).damage, 0);
+        assert!(!branch
+            .drain_events()
+            .iter()
+            .any(|e| matches!(e, GameEvent::DamageDealt { .. })));
+        assert_eq!(counters(&branch, forest), 2, "earthbend already happened");
+    }
     settle(&mut s);
     assert_eq!(counters(&s, forest), 2);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
@@ -16471,6 +16878,36 @@ fn the_legend_of_kyoshi_draws_by_power_earthbends_by_hand_size_and_returns_as_av
     );
 }
 
+#[test]
+fn avatar_kyoshi_taps_for_mana_without_the_stack_even_at_nonpositive_power() {
+    for power in [-1, 0, 5] {
+        let mut s = five_color_unfunded_setup(&["The Legend of Kyoshi"]);
+        s.allow_priority_floats();
+        let kyoshi = transformed_saga(&mut s, "The Legend of Kyoshi");
+        clear_summoning_sickness(&mut s, kyoshi);
+        until_end_of_turn(&mut s, kyoshi, Modification::pump(power - 5, 0));
+        assert_eq!(s.game().characteristics(kyoshi).power, power);
+        activate(&mut s, kyoshi, 0);
+        assert!(s.game().state.stack_objects.is_empty());
+        if power > 0 {
+            choose_mode(&mut s, 2);
+        } else {
+            settle(&mut s);
+        }
+        assert!(tapped(&s, kyoshi));
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(
+            *pool(&s),
+            if power > 0 {
+                Mana::parse("BBBBB")
+            } else {
+                Mana::default()
+            }
+        );
+    }
+}
+
 /// Whether a permission to play this exact exiled card stands.
 fn may_play_exiled(s: &Scenario, object_id: ObjectId) -> bool {
     let object = s.game().state.live(now(s, object_id));
@@ -17129,6 +17566,90 @@ fn the_rise_of_sozin_destroys_names_and_reanimates_as_fire_lord_sozin() {
         PlayerId(0),
         "under your control"
     );
+}
+
+#[test]
+fn avatar_aang_counts_real_bends_before_entering_and_triggers_when_firebending_resolves() {
+    let mut s = five_color_unfunded_setup(&[
+        "Avatar Aang",
+        "Aang's Iceberg",
+        "Airbending Lesson",
+        "Earthbending Lesson",
+        "Fire Nation Cadets",
+        "Gray Ogre",
+    ]);
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let iceberg = s.force_permanent_on_battlefield(0, "Aang's Iceberg");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let cadets = s.force_permanent_on_battlefield(0, "Fire Nation Cadets");
+    clear_summoning_sickness(&mut s, cadets);
+
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, iceberg, 0);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    settle(&mut s);
+    assert!(!tapped(&s, cadets));
+
+    s.set_player_mana_pool(0, "2W");
+    cast(&mut s, "Airbending Lesson");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+
+    s.set_player_mana_pool(0, "2G");
+    cast(&mut s, "Earthbending Lesson");
+    assert!(s.choose_target(Target::Permanent(forest)));
+    settle(&mut s);
+
+    s.set_player_mana_pool(0, "WURG");
+    let aang = cast(&mut s, "Avatar Aang");
+    settle(&mut s);
+    let hand_before = hand(&s, 0).len();
+    declare_attackers(&mut s, &[cadets]);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "only firebending is on the stack"
+    );
+    assert_eq!(combat_red(&s), 0);
+    assert_eq!(hand(&s, 0).len(), hand_before);
+    assert!(!current_object(&s, aang).is_transformed());
+
+    resolve_top(&mut s);
+    assert_eq!(combat_red(&s), 2);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "bending now triggers Aang"
+    );
+    assert_eq!(hand(&s, 0).len(), hand_before);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    assert!(current_object(&s, aang).is_transformed());
+}
+
+#[test]
+fn avatar_aang_triggers_when_waterbend_is_paid_with_mana_or_taps() {
+    for tap in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Avatar Aang", "Aang's Iceberg", "Gray Ogre"]);
+        let aang = s.force_permanent_on_battlefield(0, "Avatar Aang");
+        let iceberg = s.force_permanent_on_battlefield(0, "Aang's Iceberg");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, if tap { "0" } else { "3" });
+        let hand_before = hand(&s, 0).len();
+        activate(&mut s, iceberg, 0);
+        if tap {
+            for helper in [aang, ogre, other] {
+                assert!(s.choose_waterbend_tap(helper));
+            }
+        } else {
+            assert!(s.take_action_by_type(ActionType::PayCost));
+        }
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        resolve_top(&mut s);
+        assert_eq!(hand(&s, 0).len(), hand_before + 1);
+        assert_eq!(tapped(&s, ogre), tap);
+    }
 }
 
 /// Each bending draws a card; once all four are done this turn Avatar Aang
