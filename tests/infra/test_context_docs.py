@@ -193,7 +193,7 @@ def test_python_test_filenames_are_distinct() -> None:
     seen: dict[str, Path] = {}
     duplicates: list[str] = []
     for path in sorted((ROOT / "tests").rglob("*.py")):
-        if path.name in {"__init__.py", "conftest.py"}:
+        if not (path.name.startswith("test_") or path.name.endswith("_test.py")):
             continue
         rel = path.relative_to(ROOT)
         if path.name in seen:
