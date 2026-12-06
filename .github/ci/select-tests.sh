@@ -21,7 +21,7 @@ select_path() {
       managym/examples/bench_*.rs|managym/examples/curated/*) select_jobs rust engine_budget ;;
       managym/perf/*) select_jobs engine_budget ;;
       scripts/engine_budget.py) select_jobs python_unit engine_budget ;;
-      scripts/card_tests.py|scripts/verify_plan.py) select_jobs rust python_unit ;;
+      scripts/build_managym_extension.py|scripts/card_tests.py|scripts/verify_plan.py) select_jobs rust python_unit ;;
       .github/workflows/*) ;; # Separate workflows own their own triggers.
       scripts/audit_rules.py|scripts/bench_card_rebuild.py|scripts/cards/*) select_jobs python_unit ;;
       .lf/wave/coverage/targets.tsv|.lf/wave/coverage/targets/*.tsv|.lf/wave/coverage/review.jsonl)
