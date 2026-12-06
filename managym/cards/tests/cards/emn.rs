@@ -158,8 +158,19 @@ fn mirrorwing_dragon_redirects_copies_onto_the_casters_creatures() {
     let dragon = s.force_permanent_on_battlefield(1, "Mirrorwing Dragon");
     let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    cast(&mut s, "Lightning Bolt");
+    let bolt = cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Permanent(dragon)));
+    crate::support::play::resolve_top(&mut s);
+    let stack = &s.game().state.stack_objects;
+    assert_eq!(stack.len(), 2);
+    assert_eq!(
+        stack[0].source_object(),
+        crate::support::inspect::now(&s, bolt)
+    );
+    assert_eq!(
+        crate::support::inspect::top_spell(&s).controller,
+        managym::state::game_object::PlayerId(0)
+    );
     settle(&mut s);
     assert!(s.game().state.permanents[mine].is_none());
     assert!(s.game().state.permanents[theirs].is_some());
@@ -569,4 +580,71 @@ fn splendid_reclamation_returns_all_your_lands_tapped() {
         zone_of(&s, theirs),
         Some(managym::state::zone::ZoneType::Graveyard)
     );
+}
+
+#[test]
+fn mirrorwing_dragon_copies_repeated_targets_only_to_creatures_legal_for_every_slot() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{card_of, top_spell, zone_of},
+        play::{cast_card, choose, choose_mode, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::event::GameEvent,
+        state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType},
+    };
+
+    for same_target in [false, true] {
+        let mut s = five_color_setup(&[
+            "Mirrorwing Dragon",
+            "Sublime Epiphany",
+            "Gray Ogre",
+            "Dryad Arbor",
+        ]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let dragon = s.force_permanent_on_battlefield(0, "Mirrorwing Dragon");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let arbor = s.force_permanent_on_battlefield(0, "Dryad Arbor");
+        let spell = force_new_card_in_hand(&mut s, 0, "Sublime Epiphany");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, 2);
+        choose_mode(&mut s, 3);
+        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        assert!(s.choose_target(Target::Permanent(dragon)));
+        assert!(s.choose_target(Target::Permanent(if same_target { dragon } else { arbor })));
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            if same_target { 2 } else { 1 }
+        );
+        if same_target {
+            let casts = s
+                .game()
+                .state
+                .events
+                .iter()
+                .filter(|event| matches!(event, GameEvent::SpellCast { .. }))
+                .count();
+            resolve_top(&mut s);
+            assert_eq!(
+                s.game().state.stack_objects.len(),
+                2,
+                "only the Ogre is legal in both slots"
+            );
+            assert_eq!(top_spell(&s).controller, PlayerId(0));
+            assert_eq!(
+                s.game()
+                    .state
+                    .events
+                    .iter()
+                    .filter(|event| matches!(event, GameEvent::SpellCast { .. }))
+                    .count(),
+                casts
+            );
+            let ogre = card_of(&s, ogre);
+            resolve_top(&mut s);
+            assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+            assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+        }
+    }
 }

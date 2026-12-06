@@ -464,3 +464,80 @@ fn ramos_counts_colors_only_after_the_spell_is_paid_for() {
     assert_eq!(counters(&s, ramos), 5);
     assert_eq!(s.game().state.stack_objects.len(), 1);
 }
+
+#[test]
+fn teferis_protection_locks_life_without_preventing_unpreventable_combat_damage() {
+    use crate::support::play::enter_and_settle;
+    use managym::flow::event::GameEvent;
+
+    let mut s = five_color_setup(&[
+        "Teferi's Protection",
+        "Inspiring Overseer",
+        "Aardvark Sloth",
+    ]);
+    cast(&mut s, "Teferi's Protection");
+    settle(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    // Return an Overseer from the library so only its trigger alters the hand.
+    enter_and_settle(&mut s, "Inspiring Overseer");
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+    s.assert_life(0, 20);
+    // Remove the blocker so the lifelinker can hit the protected player.
+    let overseer = s.battlefield_permanents_named(0, "Inspiring Overseer")[0];
+    let object = card_of(&s, overseer);
+    crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    let sloth = s.force_permanent_on_battlefield(1, "Aardvark Sloth");
+    clear_summoning_sickness(&mut s, sloth);
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [Affected::Player(PlayerId(1))],
+        Modification::DamageCantBePrevented,
+        EffectDuration::EndOfTurn,
+    );
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, sloth);
+    s.advance_to_active_step(1, StepKind::EndOfCombat);
+    s.assert_life(0, 20);
+    s.assert_life(1, 23);
+    assert!(s
+        .game()
+        .state
+        .events
+        .iter()
+        .any(|event| matches!(event, GameEvent::DamageDealt { amount: 3, .. })));
+}
+
+#[test]
+fn teferis_protection_phases_out_banishing_light_without_returning_its_card() {
+    let mut s = five_color_setup(&[
+        "Teferi's Protection",
+        "Banishing Light",
+        "Gray Ogre",
+        "Disenchant",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let object = card_of(&s, ogre);
+    let light = cast(&mut s, "Banishing Light");
+    crate::support::play::spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+
+    cast(&mut s, "Teferi's Protection");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let light = crate::support::inspect::permanent_of(&s, light).unwrap();
+    assert!(!s.game().is_phased_out(light));
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(light)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
+}

@@ -417,3 +417,25 @@ fn voracious_greatshark_can_enter_without_a_spell_to_counter() {
     assert_eq!(zone_of(&s, shark), Some(ZoneType::Battlefield));
     assert!(s.game().state.stack_objects.is_empty());
 }
+
+#[test]
+fn drannith_magistrate_allows_noncasting_actions_from_the_graveyard() {
+    let mut s = five_color_setup(&[
+        "Drannith Magistrate",
+        "Muldrotha, the Gravetide",
+        "Reassembling Skeleton",
+    ]);
+    s.force_permanent_on_battlefield(1, "Drannith Magistrate");
+    s.force_permanent_on_battlefield(0, "Muldrotha, the Gravetide");
+    let land = plant_in_graveyard(&mut s, 0, "Forest");
+    let skeleton = plant_in_graveyard(&mut s, 0, "Reassembling Skeleton");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == land),
+    );
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
+    crate::support::play::activate_card(&mut s, skeleton, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, skeleton), Some(ZoneType::Battlefield));
+}

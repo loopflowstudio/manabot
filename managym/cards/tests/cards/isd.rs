@@ -584,3 +584,59 @@ fn delver_of_secrets_flips_only_on_an_instant_or_sorcery() {
         }
     }
 }
+
+#[test]
+fn blasphemous_act_keeps_its_discount_after_mana_payment_sacrifices_a_creature() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_to_hand},
+        inspect::{card_of, top_spell, zone_of},
+        play::{activate, choose_mode, pay_rest, select_card},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Blasphemous Act",
+        "Bolg's Company",
+        "Swab Goblin",
+        "Gray Ogre",
+    ]);
+    let company = s.force_permanent_on_battlefield(0, "Bolg's Company");
+    let goblin = s.force_permanent_on_battlefield(0, "Swab Goblin");
+    let sacrificed = card_of(&s, goblin);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let act = move_to_hand(&mut s, "Blasphemous Act");
+    clear_summoning_sickness(&mut s, company);
+    s.set_player_mana_pool(0, "4");
+
+    cast_card(&mut s, act);
+    activate(&mut s, company, 0);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        select_card(&mut s, sacrificed);
+    }
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose_mode(&mut s, 0);
+    }
+    if s.game().state.stack_objects.is_empty() {
+        pay_rest(&mut s);
+    }
+    assert_eq!(zone_of(&s, sacrificed), Some(ZoneType::Graveyard));
+    assert_eq!(top_spell(&s).spent.total(), 6);
+}
+
+#[test]
+fn blasphemous_act_never_discounts_the_red_pip() {
+    use crate::support::game::move_to_hand;
+    let mut s = five_color_unfunded_setup(&["Blasphemous Act"]);
+    let act = move_to_hand(&mut s, "Blasphemous Act");
+    for _ in 0..9 {
+        s.game_mut()
+            .create_token(
+                "token.goblin_1_1_r",
+                managym::state::game_object::PlayerId(1),
+            )
+            .unwrap();
+    }
+    for (pool, expected) in [("9", false), ("R", true)] {
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, act), expected);
+    }
+}

@@ -34,7 +34,7 @@ use crate::{
         turn::{PhaseKind, StepKind},
     },
     state::{
-        ability::{Effect, TargetRequirement},
+        ability::{Effect, TargetRequirement, TurnOccurrence},
         card::{
             ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardType, Keyword,
             PrintedCharacteristics, ProhibitedAction, SpellProfile, StaticAbility,
@@ -2578,11 +2578,14 @@ impl Game {
     }
 
     /// Whether this turn's attackers are not yet declared: the beginning
-    /// phase, the first main phase or the beginning of combat.
+    /// phase, the first main phase or the beginning of the first combat.
     fn before_attackers_declared(&self) -> bool {
         match self.state.turn.current_phase_kind() {
             PhaseKind::Beginning | PhaseKind::PrecombatMain => true,
-            PhaseKind::Combat => self.state.turn.current_step_kind() == StepKind::BeginningOfCombat,
+            PhaseKind::Combat => {
+                self.state.turn.current_step_kind() == StepKind::BeginningOfCombat
+                    && self.state.turn.first_of_turn(TurnOccurrence::CombatPhase)
+            }
             _ => false,
         }
     }

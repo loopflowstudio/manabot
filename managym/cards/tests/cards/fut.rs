@@ -40,6 +40,9 @@ fn scout_s_warning_grants_flash_to_exactly_the_next_creature_card() {
     settle(&mut s);
     until_my_priority(&mut s);
     s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+    cast_owned(&mut s, "Scout's Warning");
+    settle(&mut s);
+    until_my_priority(&mut s);
     assert!(can_cast(&s, first) && can_cast(&s, second));
     assert!(!can_cast(&s, ring), "only creature cards gain flash");
     assert!(!s.action_space().actions.iter().any(|action| matches!(

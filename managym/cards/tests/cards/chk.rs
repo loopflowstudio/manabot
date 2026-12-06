@@ -507,3 +507,21 @@ fn cr_713_8c_otherworldly_journey_returns_both_meld_cards_with_counters() {
         assert_eq!(counters(&s, returned), 1);
     }
 }
+
+#[test]
+fn heartbeat_of_spring_does_not_copy_mana_spending_restrictions() {
+    use managym::state::mana::ManaRestriction;
+    let (mut s, lands) = heartbeat_setup(0, &["Forest"]);
+    s.allow_priority_floats();
+    let ability = add_tap_ability(&mut s, lands[0], "G", false);
+    let object = card_of(&s, lands[0]);
+    let restricted =
+        Mana::restricted_to(ManaRestriction::ExceptNonartifactSpells, [0, 0, 0, 0, 1, 0]);
+    s.game_mut().state[object].activated_abilities[ability].effects =
+        vec![Effect::add_mana(restricted.clone())];
+    activate(&mut s, lands[0], ability);
+    take_single_output(&mut s);
+    let mut expected = restricted;
+    expected.add(&Mana::parse("G"));
+    assert_eq!(pool(&s, 0), &expected);
+}

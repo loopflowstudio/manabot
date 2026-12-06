@@ -428,8 +428,6 @@ fn bloodchief_ascension_counts_life_lost_this_turn_at_each_end_step() {
     };
     for (strike, expected) in [(false, 0), (true, 1)] {
         let mut s = five_color_setup(&["Bloodchief Ascension", "Lightning Strike"]);
-        let ascension = s.force_permanent_on_battlefield(0, "Bloodchief Ascension");
-        s.game_mut().scenario_refresh_priority().unwrap();
         if strike {
             cast(&mut s, "Lightning Strike");
             assert!(s.choose_target(Target::Player(PlayerId(1))));
@@ -437,7 +435,13 @@ fn bloodchief_ascension_counts_life_lost_this_turn_at_each_end_step() {
             settle_choosing(&mut s, true);
             assert_eq!(s.game().state.turn.history[1].life_lost, 3);
         }
-        s.advance_to_step(StepKind::End);
+        let ascension = s.force_permanent_on_battlefield(0, "Bloodchief Ascension");
+        s.advance_to_active_step(0, StepKind::End);
+        if strike {
+            assert_eq!(s.game().state.stack_objects.len(), 1);
+        } else {
+            assert!(s.game().state.stack_objects.is_empty());
+        }
         settle_choosing(&mut s, true);
         assert_eq!(
             counters_of(&s, ascension, CounterKind::Quest),

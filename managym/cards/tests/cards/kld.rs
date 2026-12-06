@@ -74,6 +74,7 @@ fn fumigate_counts_destroyed_creatures_even_when_their_destination_changes() {
 fn noxious_gearhulk_gains_the_destroyed_creatures_toughness_only_if_destroyed() {
     use crate::support::{
         game::until_end_of_turn,
+        inspect::{card_of, zone_of},
         play::{cast, choose},
     };
     use managym::{
@@ -82,13 +83,29 @@ fn noxious_gearhulk_gains_the_destroyed_creatures_toughness_only_if_destroyed() 
             card::{Keyword, Keywords},
             effect::Modification,
             game_object::Target,
+            zone::ZoneType,
         },
     };
-    // (accept, indestructible, expected life)
-    for (accept, indestructible, life) in [(true, false, 23), (false, false, 20), (true, true, 20)]
-    {
-        let mut s = five_color_setup(&["Noxious Gearhulk", "Agent of Treachery"]);
+    for (accept, indestructible, exile, life) in [
+        (true, false, false, 25),
+        (false, false, false, 20),
+        (true, true, false, 20),
+        (true, false, true, 25),
+    ] {
+        let mut s = five_color_setup(&["Noxious Gearhulk", "Agent of Treachery", "Necrodominance"]);
         let victim = s.force_permanent_on_battlefield(1, "Agent of Treachery");
+        let object = card_of(&s, victim);
+        if exile {
+            s.force_permanent_on_battlefield(1, "Necrodominance");
+        }
+        until_end_of_turn(
+            &mut s,
+            victim,
+            Modification::ModifyPt {
+                power: 0,
+                toughness: 2,
+            },
+        );
         if indestructible {
             until_end_of_turn(
                 &mut s,
@@ -127,6 +144,16 @@ fn noxious_gearhulk_gains_the_destroyed_creatures_toughness_only_if_destroyed() 
         settle(&mut s);
         let destroyed = accept && !indestructible;
         assert_eq!(s.game().state.permanents[victim].is_none(), destroyed);
+        if destroyed {
+            assert_eq!(
+                zone_of(&s, object),
+                Some(if exile {
+                    ZoneType::Exile
+                } else {
+                    ZoneType::Graveyard
+                })
+            );
+        }
         s.assert_life(0, life);
     }
 }

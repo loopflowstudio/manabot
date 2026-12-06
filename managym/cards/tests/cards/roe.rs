@@ -961,3 +961,37 @@ fn battle_rattle_shaman_pumps_before_attackers_in_each_combat() {
         s.advance_to_active_step(0, StepKind::EndOfCombat);
     }
 }
+
+#[test]
+fn training_grounds_only_reduces_generic_mana_without_adding_a_fee() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{card_of, tapped, top_activation},
+        play::{activate, spend_colorless},
+    };
+    use managym::state::{
+        ability::{Effect, PaymentCost},
+        card::ActivatedAbilityDefinition,
+        mana::ManaCost,
+        payment::How,
+    };
+    for (printed, pool, paid) in [("2G", "G", 1), ("2", "1", 1), ("RR", "RR", 2), ("0", "", 0)] {
+        let mut s = five_color_unfunded_setup(&["Training Grounds", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Training Grounds");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let source = card_of(&s, ogre);
+        s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Tapped)],
+            mana_cost: ManaCost::parse(printed),
+            effects: vec![Effect::gain_life(1)],
+            ..Default::default()
+        }];
+        clear_summoning_sickness(&mut s, ogre);
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, ogre, 0);
+        spend_colorless(&mut s);
+        assert_eq!(top_activation(&s).paid.total(), paid, "{printed}");
+        assert!(tapped(&s, ogre), "{printed}");
+    }
+}

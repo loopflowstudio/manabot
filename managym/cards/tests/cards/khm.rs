@@ -450,3 +450,36 @@ fn rune_grants_flying_directly_to_an_enchanted_creature() {
     settle(&mut s);
     assert!(keywords(&s, ogre).has(Keyword::Flying));
 }
+
+#[test]
+fn koma_remains_on_stack_when_a_counterspell_draws_its_card() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::top_spell,
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+    let mut s = five_color_setup(&["Koma, Cosmos Serpent", "Sublime Epiphany"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let koma = force_new_card_in_hand(&mut s, 0, "Koma, Cosmos Serpent");
+    cast_card(&mut s, koma);
+    let koma = top_spell(&s).object;
+    let epiphany = force_new_card_in_hand(&mut s, 1, "Sublime Epiphany");
+    s.set_player_mana_pool(1, "4UU");
+    s.pass_priority();
+    cast_card(&mut s, epiphany);
+    crate::support::play::choose_mode(&mut s, 0);
+    crate::support::play::choose_mode(&mut s, 4);
+    assert!(s.choose_target(Target::StackSpell(koma)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let hand = s.zone_size(1, ZoneType::Hand);
+    resolve_top(&mut s);
+    s.assert_zone_size(1, ZoneType::Hand, hand + 1);
+    assert_eq!(top_spell(&s).object, koma);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Koma, Cosmos Serpent")
+            .len(),
+        1
+    );
+}

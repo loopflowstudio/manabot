@@ -68,3 +68,48 @@ fn foundations_5e_deathmark() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn dark_depths_retriggers_after_a_counter_but_cannot_sacrifice_a_departed_land() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card},
+        inspect::card_of,
+        play::{cast_card, choose_mode, resolve_top},
+    };
+    use managym::state::{game_object::Target, stack_object::StackObject};
+
+    let mut s = five_color_setup(&["Dark Depths", "Consign to Memory"]);
+    let depths = s.force_permanent_on_battlefield(0, "Dark Depths");
+    let object = card_of(&s, depths);
+    set_counters(&mut s, depths, CounterKind::Ice, 1);
+    activate(&mut s, depths, 0);
+    crate::support::play::spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let stack = &s.game().state.stack_objects;
+    assert!(matches!(
+        stack.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+    let first = stack[0].id();
+
+    let consign = force_new_card_in_hand(&mut s, 1, "Consign to Memory");
+    s.pass_priority();
+    cast_card(&mut s, consign);
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::StackAbility(first)));
+    resolve_top(&mut s);
+    let stack = &s.game().state.stack_objects;
+    assert!(matches!(
+        stack.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+    assert_ne!(stack[0].id(), first);
+
+    let mut stays = s.clone();
+    settle(&mut stays);
+    assert_eq!(stays.battlefield_permanents_named(0, "Marit Lage").len(), 1);
+    move_card(&mut s, object, ZoneType::Exile);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Marit Lage").is_empty());
+}

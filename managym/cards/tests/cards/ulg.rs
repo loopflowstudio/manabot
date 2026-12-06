@@ -67,3 +67,26 @@ fn treetop_village_animated_the_turn_it_enters_cannot_attack() {
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
 }
+
+#[test]
+fn treetop_village_reanimation_overwrites_base_size_but_keeps_modifiers() {
+    use crate::support::game::{set_counters, until_end_of_turn};
+    use managym::state::{effect::Modification, permanent::CounterKind};
+    let mut s = five_color_setup(&["Treetop Village"]);
+    let village = s.force_permanent_on_battlefield(0, "Treetop Village");
+    activate(&mut s, village, 0);
+    settle(&mut s);
+    until_end_of_turn(
+        &mut s,
+        village,
+        Modification::SetBasePt {
+            power: Some(5),
+            toughness: Some(5),
+        },
+    );
+    set_counters(&mut s, village, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(village).pt(), (6, 6));
+    activate(&mut s, village, 0);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(village).pt(), (4, 4));
+}
