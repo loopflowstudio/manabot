@@ -1919,7 +1919,6 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::Kicked => "Condition::Kicked",
         Condition::TargetMatches(_) => "Condition::TargetMatches",
         Condition::OwnsMeldPair { .. } => "Condition::OwnsMeldPair",
-        Condition::TargetDealtDamageThisTurn => "Condition::TargetDealtDamageThisTurn",
         Condition::SourceMatches(_) => "Condition::SourceMatches",
         Condition::AttachedMatches(_) => "Condition::AttachedMatches",
         Condition::AttachedToYours { .. } => "Condition::AttachedToYours",
@@ -2003,7 +2002,6 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::OwnsMeldPair {
             partner: "Fang, Fearless l'Cie".into(),
         },
-        Condition::TargetDealtDamageThisTurn,
         Condition::SourceUnprepared,
         Condition::SourceTapped,
         Condition::SourceAttackingAlone,
