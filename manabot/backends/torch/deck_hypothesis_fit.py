@@ -26,6 +26,7 @@ from torch.nn import functional as F
 
 from manabot.backends.torch import arrays
 from manabot.backends.torch.deck_hypothesis import (
+    MEMBER_DROPOUT,
     CardTables,
     OpponentDeckHypothesizer,
     load_deck_hypothesizer,
@@ -68,6 +69,7 @@ class LossBreakdown:
     stats: Tensor
     color: Tensor
     macro: Tensor
+    slot: Tensor
     balance: Tensor
     proto_entropy: Tensor  # entropy of mean prototype use, in nats
 
@@ -136,6 +138,7 @@ def rao_blackwell_loss(
     deck_sums: list[Tensor] = []
     readouts: list[ArchetypeReadout] = []
     profiles: list[Tensor] = []
+    slots: list[Tensor] = []
     deck_sizes: list[Tensor] = []
     for idx, rows in groups:
         row_idx = (
@@ -162,6 +165,8 @@ def rao_blackwell_loss(
             full_deck = rev + samp + suffix
             readouts.append(readout)
             profiles.append(full_deck @ model.deck_stats_table)
+            if readout.log_slot_probs is not None:
+                slots.append(full_deck @ model.card_slot_table)
             deck_sizes.append(full_deck.sum(dim=-1, keepdim=True))
     deck_sum = deck_sums[0] if len(deck_sums) == 1 else torch.stack(deck_sums).sum()
     deck_loss = deck_sum / r_weight.sum().clamp_min(1.0)
@@ -180,7 +185,7 @@ def rao_blackwell_loss(
         seen = model.seen_total_copies > 0
         freq_loss = torch.where(seen, per_member, 0.0).sum() / seen.sum().clamp_min(1)
     total = deck_loss + freq_weight * freq_loss
-    color = macro = balance = entropy = deck_loss.new_zeros(())
+    color = macro = slot = balance = entropy = deck_loss.new_zeros(())
     head = model.archetype_head
     if head is not None:
         full = torch.cat(profiles)
@@ -210,14 +215,24 @@ def rao_blackwell_loss(
             mean_usage = usage.mean(dim=0)
             entropy = -(mean_usage * mean_usage.clamp_min(1e-12).log()).sum()
             balance = math.log(usage.shape[-1]) - entropy
+        if slots:
+            counts = torch.cat(slots)
+            target_slots = counts / counts.sum(dim=-1, keepdim=True).clamp_min(1e-6)
+            predicted = torch.cat(
+                [r.log_slot_probs for r in readouts if r.log_slot_probs is not None]
+            )
+            slot = F.kl_div(predicted, target_slots, reduction="batchmean")
         # At zero weight the readout has no auxiliary optimizer gradients,
         # including no AdamW decay on the unused stats decoder.
+        stats = color + macro + slot if slots else color + macro
         if stats_weight:
-            total = total + stats_weight * (color + macro)
+            total = total + stats_weight * stats
         if balance_weight and head.prototype_proj is not None:
             total = total + balance_weight * balance
+    else:
+        stats = deck_loss.new_zeros(())
     return LossBreakdown(
-        total, deck_loss, freq_loss, color + macro, color, macro, balance, entropy
+        total, deck_loss, freq_loss, stats, color, macro, slot, balance, entropy
     )
 
 
@@ -247,6 +262,7 @@ def create_deck_hypothesis_trainer(
     device: str = "cpu",
     fmt: Format | None = None,
     members: Sequence[MemberFormat] = (),
+    member_dropout: float = MEMBER_DROPOUT,
     archetypes: ArchetypeSettings | None = None,
 ) -> DeckHypothesisTrainer:
     """Construct a fresh trainer with its own private RNG and optimizer."""
@@ -263,6 +279,7 @@ def create_deck_hypothesis_trainer(
         model = OpponentDeckHypothesizer(
             resolved_fmt,
             members=members,
+            member_dropout=member_dropout,
             archetypes=archetypes,
             sem_dim=config.sem_dim,
             card_dim=config.card_dim,
@@ -363,6 +380,10 @@ def train_steps(
             "balance_loss",
             "proto_entropy",
         ]
+    archetypes = trainer.model.archetypes
+    slot_bridge = archetypes is not None and archetypes.bridge == "slot"
+    if slot_bridge:
+        metrics.append("slot_loss")
     step_readings: list[list[float]] = []
 
     trainer.model.train()
@@ -418,6 +439,8 @@ def train_steps(
                     loss.balance,
                     loss.proto_entropy,
                 ]
+            if slot_bridge:
+                readings.append(loss.slot)
             step_readings.append(torch.stack(readings).detach().tolist())
 
     trainer.model.eval()

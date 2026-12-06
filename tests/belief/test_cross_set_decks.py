@@ -28,7 +28,15 @@ from manabot.belief.deck_hypothesis import (
     DeckBeliefTraining,
     member_format,
 )
-from manabot.belief.deck_stats import MACRO_SCALES, MACRO_START, deck_stats, summarize
+from manabot.belief.deck_stats import (
+    MACRO_SCALES,
+    MACRO_START,
+    NUM_SLOTS,
+    card_slots,
+    deck_stats,
+    summarize,
+)
+from manabot.policy.checkpoint import read_safetensors
 import managym
 
 MEMBER_CARDS = ("Combustion Technique", "Badgermole Cub", "Sozin's Comet")
@@ -538,6 +546,195 @@ def test_color_only_learns_mono_color_from_eight_reveals() -> None:
     assert labels.color is not None
     assert labels.color[0, 3] > 0.75
     assert labels.color[1, 4] > 0.75
+
+
+def test_card_slots_split_colored_spells_and_separate_lands() -> None:
+    cards = format_cards(
+        union_format(
+            "Aang, Swift Savior",
+            "Sol Ring",
+            "Lightning Strike",
+            "Meteor Golem",
+            "Wind-Scarred Crag",
+        )
+    )
+    slots = card_slots(cards)
+    assert slots.slot_table.shape == (len(cards.keys), NUM_SLOTS)
+    assert slots.color_channel_table.shape == (len(cards.keys), 6)
+    assert slots.type_mv_table.shape == (len(cards.keys), 19)
+    for table in (slots.slot_table, slots.color_channel_table, slots.type_mv_table):
+        assert table.dtype == np.float32
+        assert not table[cards.basics].any()
+    np.testing.assert_allclose(slots.slot_table.sum(axis=1), ~cards.basics)
+
+    def nonzero(card: str) -> dict[int, float]:
+        row = slots.slot_table[cards.names.index(card)]
+        return {int(i): float(row[i]) for i in np.flatnonzero(row)}
+
+    assert nonzero("Aang, Swift Savior") == {2: 0.5, 20: 0.5}
+    assert nonzero("Lightning Strike") == {3 * 18 + 6 + 1: 1.0}
+    assert nonzero("Sol Ring") == {5 * 18 + 12: 1.0}
+    assert nonzero("Meteor Golem") == {5 * 18 + 5: 1.0}
+    assert nonzero("Wind-Scarred Crag") == {108: 1.0}
+    land = cards.names.index("Wind-Scarred Crag")
+    assert not slots.color_channel_table[land].any()
+    assert slots.type_mv_table[land, 18] == 1
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        ArchetypeSettings(color=True, bridge="color"),
+        ArchetypeSettings(prototypes=4, bridge="slot"),
+        ArchetypeSettings(color=True, prototypes=4, bridge="slot"),
+    ],
+)
+def test_bridge_scores_only_legal_nonbasics_and_round_trips(
+    settings: ArchetypeSettings, tmp_path: Path
+) -> None:
+    fmt = union_format("Aang, Swift Savior", "Sol Ring", "Wind-Scarred Crag")
+    target = managym.format.Constructed(
+        [*MEMBER_CARDS[:2], "Aang, Swift Savior", "Sol Ring", "Wind-Scarred Crag"],
+        min_cards=8,
+    )
+    model = OpponentDeckHypothesizer(
+        fmt,
+        members=(member_format("unseen", target),),
+        archetypes=settings,
+        sem_dim=8,
+        card_dim=16,
+        hidden_dim=32,
+        context_dim=8,
+    ).eval()
+    cards = format_cards(fmt)
+    head = model.archetype_head
+    assert head is not None
+    if head.color_proj is not None:
+        with torch.no_grad():
+            head.color_proj.weight.zero_()
+            head.color_proj.bias.copy_(
+                torch.arange(head.color_proj.out_features).float()
+            )
+    full = torch.tensor(
+        np.stack(
+            [
+                cards.counts(
+                    {
+                        "Mountain": 4,
+                        MEMBER_CARDS[0]: 1,
+                        "Aang, Swift Savior": 1,
+                        "Sol Ring": 1,
+                        "Wind-Scarred Crag": 1,
+                    }
+                ),
+                cards.counts({"Forest": 8}),
+            ]
+        ),
+        dtype=torch.float32,
+    )
+    revealed = torch.zeros_like(full)
+    revealed[:, cards.names.index("Mountain")] = full[:, cards.names.index("Mountain")]
+    sampled = torch.zeros_like(full)
+    sampled[0, cards.names.index("Sol Ring")] = 1
+    unseen = full - revealed - sampled
+    capacities = torch.full_like(full, 8)
+    capacities[0, cards.names.index(MEMBER_CARDS[1])] = 0
+    capacities[1, ~model.is_basic.bool()] = 0
+    remaining = unseen.sum(dim=1)
+    args = revealed, sampled, remaining, capacities
+    logits, readout = model.forward_prediction(*args, member=0)
+    baseline, off = model.forward_prediction(
+        *args, member=0, disable_archetype_feedback=True
+    )
+    assert readout is not None and off is None
+    assert torch.nn.functional.softplus(head.bridge_scale).item() == pytest.approx(0.5)
+    torched_slots = torch.tensor(card_slots(cards).slot_table)
+    if settings.bridge == "slot":
+        assert readout.log_slot_probs is not None
+        slot_logits = head.slot_head(readout.prototypes)
+        if settings.color:
+            color = torch.arange(6).float().softmax(dim=-1)
+            type_mv = slot_logits.softmax(dim=-1)
+            expected = torch.cat(
+                ((color[:, None] * type_mv[:, None, :-1]).flatten(1), type_mv[:, -1:]),
+                dim=1,
+            )
+        else:
+            expected = slot_logits.softmax(dim=-1)
+        torch.testing.assert_close(readout.log_slot_probs.exp(), expected)
+        raw = readout.log_slot_probs @ torched_slots.T
+    else:
+        assert readout.log_slot_probs is None
+        pips = torch.tensor(card_slots(cards).color_channel_table[:, :5])
+        raw = readout.pip_logits.log_softmax(dim=-1) @ pips.T
+    legal = (capacities > 0) & model.member_mask[0]
+    nonbasic = legal & ~model.is_basic.bool()
+    assert torch.equal(logits[~legal], baseline[~legal])
+    torch.testing.assert_close(
+        logits[legal & ~nonbasic], baseline[legal & ~nonbasic], atol=0, rtol=0
+    )
+    if settings.bridge == "slot":
+        scored = nonbasic
+    else:
+        scored = nonbasic & (pips.sum(dim=-1) > 0)[None, :]
+        unscored = nonbasic & ~scored
+        assert unscored.any()  # Sol Ring or Wind-Scarred Crag legal in row 0
+        torch.testing.assert_close(logits[unscored], baseline[unscored], atol=0, rtol=0)
+    expected_bonus = 0.5 * (raw[scored] - raw[scored].mean())
+    torch.testing.assert_close(logits[scored] - baseline[scored], expected_bonus)
+    assert torch.count_nonzero(expected_bonus) > 0
+
+    loss = rao_blackwell_loss(
+        model, revealed, sampled, unseen, capacities, remaining, member=0
+    )
+    if settings.bridge == "slot":
+        counts = full @ torched_slots
+        target_slots = counts / counts.sum(dim=-1, keepdim=True).clamp_min(1)
+        expected_kl = (
+            torch.special.xlogy(target_slots, target_slots)
+            - target_slots * readout.log_slot_probs
+        )
+        torch.testing.assert_close(loss.slot, expected_kl.sum() / len(full))
+        loss.slot.backward(retain_graph=True)
+        assert head.slot_head.weight.grad.norm() > 0
+        assert head.prototype_proj.weight.grad.norm() > 0
+        if settings.color:
+            assert head.color_proj.bias.grad[-1].abs() > 0
+    else:
+        assert loss.slot.item() == 0
+    torch.testing.assert_close(
+        loss.total,
+        loss.deck + 0.05 * loss.freq + 0.25 * loss.stats + 0.01 * loss.balance,
+    )
+    loss.total.backward()
+    assert head.bridge_scale.grad.abs() > 0
+
+    with torch.no_grad():
+        for projection in (head.color_to_trunk, head.prototype_to_trunk):
+            if projection is not None:
+                projection.bias.fill_(0.2)
+    disabled, _ = model.forward_prediction(
+        *args, member=0, disable_archetype_feedback=True
+    )
+    torch.testing.assert_close(disabled, baseline, atol=0, rtol=0)
+    path = tmp_path / "bridge.safetensors"
+    assert save_deck_hypothesizer(model, path).archetypes == settings
+    tensors, _ = read_safetensors(path)
+    assert (
+        not {
+            "card_slot_table",
+            "card_color_channels",
+            "card_type_mv_table",
+            "card_pip_frac",
+        }
+        & tensors.keys()
+    )
+    restored = load_deck_hypothesizer(path, fmt)
+    assert restored.identity == model.identity
+    assert torch.equal(
+        restored.forward_prediction(*args, member=0)[0],
+        model.forward_prediction(*args, member=0)[0],
+    )
 
 
 def test_draw_split_uses_likelihood_weighted_orders_and_real_first_draw(
