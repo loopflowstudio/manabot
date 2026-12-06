@@ -13949,6 +13949,43 @@ fn cloud_midgar_mercenary_while_equipped_doubles_cloud_and_attached_equipment_on
     );
 }
 
+/// Ruling 71ddf46d7420: Cloud makes an ability trigger an additional time
+/// rather than copying it, so each instance chooses its own target.
+#[test]
+fn cloud_midgar_mercenary_doubled_targeted_trigger_chooses_targets_independently() {
+    use managym::state::ability::{Ability, Effect, TriggerCondition, TriggerSubject};
+
+    let mut s = five_color_setup(&["Cloud, Midgar Mercenary", "Goldvein Pick", "Gray Ogre"]);
+    let cloud = ready(&mut s, 0, "Cloud, Midgar Mercenary");
+    let cloud_obj = card_of(&s, cloud);
+    s.game_mut().state[cloud_obj].abilities.push(Ability::Triggered {
+        condition: TriggerCondition::attacks(TriggerSubject::This, managym::state::ability::Per::Object),
+        intervening_if: None,
+        program: vec![Effect::deal_damage(
+            5,
+            ObjectSelector::Target(TargetSpec::creature()),
+        )]
+        .into(),
+    });
+    let pick = s.force_permanent_on_battlefield(0, "Goldvein Pick");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, pick, 0);
+    assert!(s.choose_target(Target::Permanent(cloud)));
+    resolve_everything(&mut s);
+    let ogre_a = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_b = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, cloud);
+    // Two instances of the same ability, each choosing its own target.
+    while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    assert!(s.choose_target(Target::Permanent(ogre_a)));
+    assert!(s.choose_target(Target::Permanent(ogre_b)));
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty(), "each ogre was targeted once");
+}
+
 /// When Cloud dies while equipped, look-back-in-time snapshots latch Cloud's
 /// trigger doubling before departure (CR 603.10a): both Cloud's own dies trigger
 /// and an attached Equipment's "when equipped creature dies" trigger fire twice,
