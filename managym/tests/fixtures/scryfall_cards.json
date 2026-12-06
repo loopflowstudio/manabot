@@ -29277,5 +29277,505 @@
     "power": "1",
     "toughness": "3",
     "type_line": "Legendary Creature — Human Artificer Hero"
+  },
+  "A.I.M. Scientists": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Landcycling",
+      "Basic landcycling",
+      "Typecycling",
+      "Cycling",
+      "Connive"
+    ],
+    "mana_cost": "{3}{U}",
+    "name": "A.I.M. Scientists",
+    "oracle_text": "When this creature enters, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Human Scientist Villain"
+  },
+  "Baron Strucker, HYDRA Overlord": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Connive"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Baron Strucker, HYDRA Overlord",
+    "oracle_text": "Villain spells you cast cost {1} less to cast.\nWhenever another Villain you control enters, you may have it connive. Do this only once each turn. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Villain"
+  },
+  "Crowd of True Believers": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{W}",
+    "name": "Crowd of True Believers",
+    "oracle_text": "{T}: Target creature you control that's attacking alone gets +1/+0 until end of turn. You gain 1 life.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Human Citizen"
+  },
+  "Kang, Temporal Tyrant": {
+    "colors": [
+      "B",
+      "U"
+    ],
+    "keywords": [
+      "Connive"
+    ],
+    "mana_cost": "{2}{U}{B}",
+    "name": "Kang, Temporal Tyrant",
+    "oracle_text": "Whenever Kang attacks, he connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)\nWhenever you draw your second card each turn, each opponent loses 1 life and you gain 1 life.",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Human Villain"
+  },
+  "Leader, Super-Genius": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Connive"
+    ],
+    "mana_cost": "{2}{U}{U}",
+    "name": "Leader, Super-Genius",
+    "oracle_text": "If a creature you control would connive, instead you draw a card, then that creature connives.\nAt the beginning of combat on your turn, target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Gamma Scientist Villain"
+  },
+  "Luke Cage, Power Man": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Unbreakable Skin"
+    ],
+    "mana_cost": "{3}{W}",
+    "name": "Luke Cage, Power Man",
+    "oracle_text": "Unbreakable Skin — Whenever Luke Cage attacks alone, he gets +2/+0 and gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy him.)",
+    "power": "2",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Human Hero"
+  },
+  "M.O.D.O.K.": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Mental Organism",
+      "Flying",
+      "Lifelink",
+      "Designed Only for Killing",
+      "Connive"
+    ],
+    "mana_cost": "{3}{B}{B}",
+    "name": "M.O.D.O.K.",
+    "oracle_text": "Flying, lifelink\nMental Organism — Pay 3 life: M.O.D.O.K. connives. Activate only during your turn. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)\nDesigned Only for Killing — Creatures your opponents control get -1/-1.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Artifact Creature — Villain"
+  },
+  "Machinesmith Automaton": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Machinesmith Automaton",
+    "oracle_text": "Trample\nWhenever another artifact you control enters, put a +1/+1 counter on this creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Artifact Creature — Robot Villain"
+  },
+  "Madame Hydra": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}{R}",
+    "name": "Madame Hydra",
+    "oracle_text": "Whenever you cast a Villain spell, create a 2/1 black Villain creature token with menace. (It can't be blocked except by two or more creatures.)",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Villain"
+  },
+  "Madame Masque": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Connive"
+    ],
+    "mana_cost": "{4}{B}",
+    "name": "Madame Masque",
+    "oracle_text": "When Madame Masque enters, she connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)\nWhenever you draw your second card each turn, create a 2/1 black Villain creature token with menace. (It can't be blocked except by two or more creatures.)",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Villain"
+  },
+  "Okoye, Dora Milaje Leader": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W}",
+    "name": "Okoye, Dora Milaje Leader",
+    "oracle_text": "When Okoye enters, create two 1/1 white Soldier creature tokens.\nAttacking creature tokens you control have first strike.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Warrior Hero"
+  },
+  "Panther Pounce": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Investigate"
+    ],
+    "mana_cost": "{W}",
+    "name": "Panther Pounce",
+    "oracle_text": "Target player investigates. Target creature gets +1/+0 and gains flying until end of turn. Untap it. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Patriot, Shield Wielder": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Patriot, Shield Wielder",
+    "oracle_text": "{2}, {T}: Another target creature you control gets +2/+0 and gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Hero"
+  },
+  "Project Deathlok Soldier": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{B}",
+    "name": "Project Deathlok Soldier",
+    "oracle_text": "{2}{B}: Return this card from your graveyard to your hand.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Artifact Creature — Zombie Soldier"
+  },
+  "Pym Particles": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{U}",
+    "name": "Pym Particles",
+    "oracle_text": "Target creature gains vigilance until end of turn and can't be blocked this turn.\nDraw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Quake, Agent of S.H.I.E.L.D.": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Seismic Takedown"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Quake, Agent of S.H.I.E.L.D.",
+    "oracle_text": "Seismic Takedown — Whenever you cast a noncreature spell, tap target creature or land.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Inhuman Spy Hero"
+  },
+  "Red Room Recruit": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Connive"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Red Room Recruit",
+    "oracle_text": "When this creature enters, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Human Spy Villain"
+  },
+  "S.H.I.E.L.D. Deployment Drone": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "S.H.I.E.L.D. Deployment Drone",
+    "oracle_text": "Flying\nWhen this creature enters, create a 1/1 white Soldier creature token.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Artifact Creature — Robot"
+  },
+  "S.H.I.E.L.D. Spy Kit": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Equip",
+      "Scry"
+    ],
+    "mana_cost": "{W}",
+    "name": "S.H.I.E.L.D. Spy Kit",
+    "oracle_text": "Equipped creature gets +1/+1.\nWhenever equipped creature attacks alone, untap it and scry 1. (Look at the top card of your library. You may put that card on the bottom.)\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Stark Industries Executive": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Treasure"
+    ],
+    "mana_cost": "{R}",
+    "name": "Stark Industries Executive",
+    "oracle_text": "{2}, {T}: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Human Advisor"
+  },
+  "Stolen Stark Tech": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Equip",
+      "Flash"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Stolen Stark Tech",
+    "oracle_text": "Flash\nWhen this Equipment enters, attach it to target creature you control. That creature gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)\nEquipped creature gets +1/+0.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Super Intelligence": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Enchant"
+    ],
+    "mana_cost": "{U}",
+    "name": "Super Intelligence",
+    "oracle_text": "Enchant creature\nAt the beginning of the upkeep of enchanted creature's controller, that player draws a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Aura"
+  },
+  "Super Suit": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Equip",
+      "Flash"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Super Suit",
+    "oracle_text": "Flash\nWhen this Equipment enters, attach it to target creature you control. Untap that creature.\nEquipped creature gets +1/+2.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Super-Skrull": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{1}{B}{B}{B}",
+    "name": "Super-Skrull",
+    "oracle_text": "Flying\n{2}{W}: Create a 0/4 colorless Wall creature token with defender.\n{3}{G}: Super-Skrull gets +4/+4 until end of turn.\n{4}{R}: Super-Skrull deals 4 damage to target creature.\n{5}{U}: Target player draws four cards.",
+    "power": "4",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Skrull Shapeshifter Villain"
+  },
+  "Swordsman, Sharp Scoundrel": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Connive"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Swordsman, Sharp Scoundrel",
+    "oracle_text": "Whenever another Villain you control enters, attach up to one target Equipment you control to target creature you control.\nWhenever an equipped creature you control attacks, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Hero Villain"
+  },
+  "Take Up the Shield": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Take Up the Shield",
+    "oracle_text": "Put a +1/+1 counter on target creature. It gains lifelink and indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "The Coming of Galactus": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}{B}{G}",
+    "name": "The Coming of Galactus",
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Destroy up to one target nonland permanent.\nII, III — Each opponent loses 2 life.\nIV — Create Galactus, a legendary 16/16 black Elder Alien creature token with flying, trample, and \"Whenever Galactus attacks, destroy target land.\"",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Saga"
+  },
+  "The Mind Stone": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Indestructible"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "The Mind Stone",
+    "oracle_text": "Indestructible\n{T}: Add {W}.\n{5}{W}, {T}: Harness The Mind Stone. (Once harnessed, its ∞ ability is active.)\n∞ — At the beginning of your end step, exile up to one other target nonland permanent you control, then return that card to the battlefield under its owner's control.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact — Infinity Stone"
+  },
+  "The Sentry, Golden Guardian": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying",
+      "Indestructible",
+      "Vigilance"
+    ],
+    "mana_cost": "{3}{W}",
+    "name": "The Sentry, Golden Guardian",
+    "oracle_text": "Flying, vigilance, indestructible\nWhen The Sentry enters, target opponent creates The Void, a legendary 5/5 black Horror Villain creature token with flying, indestructible, and \"The Void attacks each combat if able.\"",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Human Hero"
+  },
+  "The Unbeatable Squirrel Girl": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "I LOVE Squirrels!"
+    ],
+    "mana_cost": "{1}{G}{G}{G}",
+    "name": "The Unbeatable Squirrel Girl",
+    "oracle_text": "Do You Like Squirrels? — Whenever The Unbeatable Squirrel Girl enters or attacks, create a 1/1 green Squirrel creature token.\nI LOVE Squirrels! — {1}{G}{G}{G}: Create X 1/1 green Squirrel creature tokens, where X is the number of Squirrels you control.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Squirrel Human Hero"
+  },
+  "Trickster's Stratagem": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Connive"
+    ],
+    "mana_cost": "{3}{U}",
+    "name": "Trickster's Stratagem",
+    "oracle_text": "The owner of target creature an opponent controls puts it into their library second from the top or on the bottom. Then up to one target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "U.S.Agent, John Walker": {
+    "colors": [
+      "B",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W/B}",
+    "name": "U.S.Agent, John Walker",
+    "oracle_text": "When U.S.Agent enters, create a colorless Equipment artifact token named Sturdy Shield with \"Equipped creature gets +1/+2\" and equip {2}. Attach it to U.S.Agent.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Soldier Hero"
+  },
+  "Vibranium Energy Daggers": {
+    "colors": [],
+    "keywords": [
+      "Indestructible",
+      "Equip"
+    ],
+    "mana_cost": "{1}",
+    "name": "Vibranium Energy Daggers",
+    "oracle_text": "Indestructible (Effects that say \"destroy\" don't destroy this Equipment.)\nEquipped creature gets +2/+2.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Villainous Hideout": {
+    "colors": [],
+    "keywords": [
+      "Connive"
+    ],
+    "mana_cost": "",
+    "name": "Villainous Hideout",
+    "oracle_text": "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a Villain spell or to activate an ability of a Villain source.\n{3}, {T}: Target Villain you control connives. Activate only as a sorcery. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Wakandan Royal Guard": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Vigilance"
+    ],
+    "mana_cost": "{4}{G}",
+    "name": "Wakandan Royal Guard",
+    "oracle_text": "Vigilance\nWhen this creature enters, put a +1/+1 counter on target creature. If that creature is another Hero, put two +1/+1 counters on it instead.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Human Soldier Hero"
+  },
+  "Yellowjacket, Heartless Marauder": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Yellowjacket, Heartless Marauder",
+    "oracle_text": "Flying\nWhenever another Villain you control enters, Yellowjacket gets +1/+0 and gains lifelink until end of turn.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Rogue Villain"
   }
 }
