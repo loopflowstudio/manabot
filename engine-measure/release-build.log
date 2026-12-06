@@ -1,0 +1,51 @@
+   Compiling managym-engine v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/src)
+   Compiling managym-cards-s-z v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/cards/sets/s_z)
+   Compiling managym-cards-a-c v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/cards/sets/a_c)
+   Compiling managym-cards-fdn v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/cards/sets/fdn)
+   Compiling managym-cards-tokens v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/cards/tokens)
+cargo(83860) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+   Compiling managym-cards-m v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/cards/sets/m)
+cargo(83861) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+   Compiling managym-cards-sos v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/cards/sets/sos)
+cargo(83912) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+   Compiling managym-cards-n-r v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/cards/sets/n_r)
+cargo(83914) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+   Compiling managym-cards-fra v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/cards/sets/fra)
+cargo(83929) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+   Compiling managym-cards-h-l v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/cards/sets/h_l)
+cargo(84089) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+   Compiling managym-cards-tdm v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/cards/sets/tdm)
+cargo(84095) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+   Compiling managym-cards-tla v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/cards/sets/tla)
+cargo(84097) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+   Compiling managym-cards-fin v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/cards/sets/fin)
+cargo(84323) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+   Compiling managym-cards-tle v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/cards/sets/tle)
+cargo(84431) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+   Compiling managym-cards-hob v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/cards/sets/hob)
+cargo(84487) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+   Compiling managym-cards v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/cards)
+cargo(84645) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+   Compiling quote v1.0.46
+cargo(84660) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+   Compiling syn v2.0.119
+cargo(84661) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+   Compiling managym-test-support v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/tests/support)
+cargo(84747) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+   Compiling managym v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym)
+cargo(84880) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+cargo(84887) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+cargo(84888) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+cargo(84912) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+warning: variable does not need to be mutable
+    --> examples/fin714_profile.rs:3012:13
+     |
+3012 |         let mut branch = env.fork().unwrap();
+     |             ----^^^^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `managym` (example "fin714_profile") generated 1 warning (run `cargo fix --example "fin714_profile" -p managym` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 6m 19s

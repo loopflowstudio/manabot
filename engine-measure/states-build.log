@@ -1,0 +1,9 @@
+   Compiling managym-engine v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/src)
+   Compiling managym-test-support v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym/tests/support)
+   Compiling managym v0.3.2 (/private/tmp/fin714-measure.i6FRMT/managym)
+cargo(86337) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+cargo(86358) MallocStackLogging: can't turn off malloc stack logging because it was not enabled.
+    Finished `release` profile [optimized] target(s) in 4m 49s
+     Running `managym/target/release/examples/bench_states cloud-equip-discount --sizes 4,8,16`
+    Finished `release` profile [optimized] target(s) in 0.40s
+     Running `managym/target/release/examples/bench_states cloud-equip-discount --sizes 4,8,16 --layers search --allocations`

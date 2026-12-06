@@ -12,3 +12,6 @@
 - Pass 60: Masamune DoJ look-back test committed. Remaining: Quina tapped Frog; then rebuild .so, pytest, review.jsonl.
 - Pass 61: Quina tapped Frog test committed. Remaining: rebuild .so, pytest, review.jsonl.
 - Card-perf uses the main merge base 55c0484b8f, the second parent of 1869aa9b20. Both release builds run on mini-heart.local with the same toolchain and one Rayon worker. For Masamune, N deaths includes the equipped bearer.
+- Engine measurement reuses the card-perf merge-base run. Profile a fixed number of ordinary equip-target replies on the mini. Use Cloud with only its battlefield cost modifier removed as a second fixture control alongside Yargle, and keep these driver changes in scratch.
+
+- Sync onto `main` at `f9511b1709`: the choice-navigation fixture has identical authored inputs on both sides. Use main’s JSON seed and regenerate runtime fields and active receipts. Archive readers retain both independently written layouts and their common predecessor.

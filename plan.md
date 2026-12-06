@@ -1,5 +1,7 @@
 # MTG-714 — FIN 4: Equipment, Attachments and Replacements
 
+Current performance work is in [Engine measurement and next slice](#engine-measurement-and-next-slice).
+
 Task: `MTG-714` (parent `MTG-708`: Final Fantasy closure).
 Cohort: all 51 unbuilt FIN cards in `attachments` (35) and `replacements` (16).
 Target files: `managym/cards/src/fin.rs`, `managym/cards/src/tokens.rs`, `managym/cards/tests/cards/fin.rs`.
@@ -457,3 +459,56 @@ The Masamune control equips Colossus Hammer to the same transformed Sephiroth wi
 The inherited ordinary-equip search cost is filed as Engine Wave Task `46145c` for the `engine-performance` graph. It is unstarted; this lf client only accepts a graph override at launch, so the intended graph is in its brief. The Task is saved locally. Linear sync failed because the hub requires protocol 17 and the installed client supports 10–15. The Cloud increment stays in MTG-714. Controls and allocation rows are retained under `.lf/scratch/card-perf/`.
 
 The final committed recipes were rerun on the mini. All 627 deterministic rows and all ten digests matched the first sweep exactly; timings from the second run are in `.lf/scratch/card-perf/committed-states/`. Rust formatting and the debug FIN checkpoint test passed. Only the two benchmark example files changed in commit `8f8eb34678`.
+
+## Engine measurement and next slice
+
+**Measurement scope.** Merge base `55c0484b8f` and candidate `8f8eb34678` on mini-heart.local, Apple M1, rustc 1.96.1, locked workspace-default release, one Rayon worker. The earlier card-perf baseline is the comparator. The prior branch run used `1869aa9b20`; the intervening commit changes only the constructed benchmark examples. Timings below use retired instructions from unsampled processes. The separate macOS `sample` runs use a 1 ms interval.
+
+| Curated workload | Base instructions | Candidate instructions | Change |
+|---|---:|---:|---:|
+| `bench_steps` | 37,193,004,945 | 37,525,900,417 | +0.90% |
+| `bench_search` | 709,869,995,778 | 721,900,665,777 | +1.69% |
+
+Both the timed and sampled candidate runs reproduced all 115,786 steps (digest `14678627282055845808`), 120 search decisions, their action counts, all three full score digests and 22,656 simulations with zero cap hits.
+
+The curated step profile put 13.7% of samples in `priority_action_space` and 10.2% in `evaluate_board`. In the first ten sampled seconds of Search-64 those shares were 25.4% and 17.4%. Both profiles showed 0.3% in `activation_targets_available` and no sampled `price_activation_targets` frame. These inclusive stack shares can overlap.
+
+**Cloud equip-target search.** A scratch release example builds the committed checkpoint with trivial skipping, forks it, and calls the same `flat_mc_scores(4, 1, 23, 4)` as `bench_states`. All cases run in the same binary without the benchmark feature. One control removes only Cloud's equip cost modifier before publishing the initial priority decision. The Yargle control reproduces the card-perf substitution. Each process runs 40 replies. Instructions per reply include one fortieth of startup and fixture preparation.
+
+| Hammers (plus as many other creatures) | Cloud, millions | Cloud without discount, millions | Yargle, millions | Extra instructions from enabling discount, millions |
+|---:|---:|---:|---:|---:|
+| 4 | 21.10 | 13.87 | 13.63 | 7.23 |
+| 8 | 70.53 | 33.05 | 33.08 | 37.48 |
+| 16 | 345.22 | 97.31 | 98.48 | 247.91 |
+
+The number of hosts was 5 / 9 / 17 and each produced four simulations. Every rollout hit this fixture's four-step cap. The driver hashes the full score vector on every repetition. The capped scores check determinism but have limited power to detect a rules change. The constructed-state digest also covers actions and state.
+
+| Inclusive frames at 16 Hammers | Cloud (4,363 samples) | Same Cloud without discount (2,058 samples) | Yargle (1,964 samples) |
+|---|---:|---:|---:|
+| `priority_action_space` | 77.0% | 33.9% | 35.6% |
+| `activation_targets_available` | 74.1% | 20.5% | 21.6% |
+| `price_activation_targets` | 28.1% | 0.0% | 0.0% |
+| `evaluate_board` | 6.4% | 21.0% | 20.5% |
+
+The profile follows rollout priority through `activation_targets_available → clause_available → clause_candidates`. The lookup keyed by generic mana in `targeting.rs` memoizes payability *after* computing the target's price. It still tests legal hosts and calls `price_activation_targets` for each until it finds a payable host or exhausts the board. For `CostTarget::This`, every host except a modifier's own permanent gets the same ordinary price. The profile includes the reduction fold, source predicate matching and `ManaCost::reduced_by` inside that scan.
+
+**Which priority decisions cost extra.** A separate release probe republishes the same priority decision with `scenario_refresh_priority`, keeping the board and source reservations intact. The table gives retired instructions per refresh, subtracting a 64-refresh process from a 512-refresh process and dividing by 448 to remove startup. “Pool” is the floating mana supplied in addition to the board's mana sources.
+
+| Hammers | Empty pool, Cloud | Empty pool, discount removed | Eight floating, Cloud | Eight floating, discount removed |
+|---:|---:|---:|---:|---:|
+| 4 | 99,775 | 45,717 | 58,562 | 48,414 |
+| 8 | 264,346 | 78,319 | 78,038 | 85,744 |
+| 16 | 862,433 | 159,174 | 200,711 | 167,789 |
+
+Both empty-pool variants published the same two actions and zero Hammer activations at every size. Both funded variants published all N Hammers. The extra cost of ruling out the Hammers grew from 54,058 to 703,259 instructions as N went from 4 to 16. The unfunded case isolates the scan even when both fixtures give the player the same offers. Substituting Dwarven Mauler, which had the identical equip discount on the merge base, gave 20.89 / 69.07 / 336.62 million instructions per search on the candidate. Cloud exposes the shared price-checking cost on a new FIN board. The control gives no evidence that this branch introduced a regression in the pricing implementation.
+
+**Constructed-state check.** The fresh instrumented `bench_states cloud-equip-discount --sizes 4,8,16` reproduced all 48 deterministic rows and digest `251af1082fef90b22afb599fe2dc75d076c6912e55f67d106af43a87d723c906`. Equip-target search allocated 2,407,843 / 6,174,176 / 18,983,493 bytes. The first priority-search allocation in a fresh search-only process includes startup work. Replaying the six-board allocation command with the original layers and order reproduced the entire saved JSONL byte for byte. The committed card-perf sweep already covers the other nine boards. Its 627 rows and ten digests were checked against the first sweep.
+
+### One slice — reject unaffordable Equip activations before scanning every host
+
+- **Hypothesis.** When evaluating whether to offer a single-target Equip activation, the ordinary price and the reduced price on a `CostTarget::This` source can both be unaffordable. Determine that once per activation. It should remove most of the empty-pool excess above and reduce instructions per real Cloud reply. Ordinary equip widening and layer evaluation are already represented by Engine Tasks `46145c`, `MTG-490` and `MTG-664`; trigger-order allocation is tracked in `eb2fc9`.
+- **Work to delete.** In the availability path in `managym/src/flow/targeting.rs`, eliminate the walk over every otherwise-legal host, the per-host `price_activation_targets` fold, and the per-clause payability map on a provably unfunded activation. Start with normal single-host Equip whose only target-dependent price comes from one granting permanent's generic reduction. Reuse the finalized ordinary cost, `price_activation_targets` for the grantor, and the existing announced-payment calculation (including tap, life and source reservations). If neither price can be paid, return the empty result. Account for a free alternative before applying this rejection. A payable price still requires a legal host. Use the current enumeration for other modifier shapes, multi-target clauses, and the ordered host choices at announcement. Keep one pricing authority and retain debug checks.
+- **Focused behavioral check.** Compare the complete ordered priority and target offers, amounts paid and payment previews with an unfunded Hammer, exactly the discounted price, and enough for any host. Include an illegal discounted host, the Training Grounds cost floor, and Kíli's free alternative. Run the FIN Cloud regression in `managym/cards/tests/cards/fin.rs`, the equip cases in `managym/tests/rules/cr_602_activated_abilities.rs`, and the FIN benchmark checkpoint test in debug. Preserve observations and trivial skipping.
+- **Performance decision.** Repeat the empty/funded probe and uninstrumented Cloud search at 4/8/16 on the mini. Keep the slice only if it reduces the unfunded growth and end-to-end search instructions while preserving ordered offers, scores and the funded control. Re-run the curated binaries against the saved baseline and the instrumented board against its full behavior outputs. Require matching gameplay, search and state digests. The state harness also hashes payment-work witnesses, so investigate any difference against its constituent rows and retain the reference outputs. No other slice is supported by these comparisons.
+
+Reproduction files and raw samples are under `.lf/scratch/engine-measure/`. On an archive of the candidate containing `managym/` and `content/`, copy the scratch driver and shell scripts to the archive root, run `sh make-driver.sh driver.rs`, `sh run.sh`, then `sh run-priority.sh`. The warm allocation comparison uses `bench_states beatrix-equipment-attach masamune-emblem-deaths ultima-blight-lands zack-fair-equipment-lki cloud-equip-discount magitek-crew-choices --layers actions,characteristics,step:resolve,search --allocations --sizes 4,8,16`.
