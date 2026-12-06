@@ -1871,6 +1871,13 @@ impl Drop for PaymentScan<'_> {
 }
 
 impl PaymentModel<'_> {
+    /// The permanent can tap before the sacrifice, but its sacrifice cannot pay twice.
+    fn reserving_sacrifice(&self, permanent: PermanentId) -> Self {
+        let mut model = self.clone();
+        model.reserve(SourceReservation::owed(permanent, false, true));
+        model
+    }
+
     fn reserve(&mut self, reservation: SourceReservation) {
         if let Some(coupled) = &mut self.coupled {
             coupled.reservations.push(reservation);
@@ -1938,8 +1945,7 @@ impl PaymentModel<'_> {
                 return false;
             }
             (0..=from.len() - needed).any(|index| {
-                let mut model = model.clone();
-                model.reserve(SourceReservation::owed(from[index], false, true));
+                let model = model.reserving_sacrifice(from[index]);
                 choose(&model, &from[index + 1..], needed - 1, payable)
             })
         }
@@ -4945,24 +4951,6 @@ impl Game {
         )
     }
 
-    pub(super) fn can_pay_mana_with_sacrifices(
-        &self,
-        player: PlayerId,
-        cost: &ManaCost,
-        candidates: impl Iterator<Item = PermanentId>,
-        count: usize,
-        life: u32,
-    ) -> bool {
-        self.payment_model(player, None)
-            .sacrifice_choice_exists(candidates, count, |model| {
-                model.payable(
-                    self.pooled_mana(player),
-                    Obligation::mana_and_life(cost, life),
-                    SourcePolicy::All,
-                )
-            })
-    }
-
     /// Whether the announced costs can be paid, optionally starting with a
     /// particular chosen-object tap.
     pub(crate) fn activation_payment_possible(
@@ -5037,9 +5025,7 @@ impl Game {
         (0..candidates.len()).filter_map(move |index| {
             let (model, _) = model.as_ref()?;
             let permanent = candidates[index];
-            let mut model = model.clone();
-            // It can still tap before leaving as the payment completes.
-            model.reserve(SourceReservation::owed(permanent, false, true));
+            let model = model.reserving_sacrifice(permanent);
             let rest = candidates[..index].iter().chain(&candidates[index + 1..]);
             model
                 .sacrifice_choice_exists(rest.copied(), cost.count - 1, |model| {
