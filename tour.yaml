@@ -1,0 +1,27 @@
+at: 7921d6bfc5d5a23eb211219294dc84a6d49f1672
+first:
+  - path: experiments/reports/state_reinjection.md
+    why: Preregistered predictions, readout, and CPU smoke
+  - path: experiments/state_reinjection.py
+    why: Shared parent, paired forks, and held-out match schedule
+  - path: manabot/training/rollout/snapshots.py
+    why: Observable capture filters and independently shuffled uniform restarts
+  - path: manabot/training/rollout/collection.py
+    why: Capture reads public board metadata before the move
+  - path: manabot/training/updates/targets.py
+    why: Terminal targets for only the restarted trajectories
+  - path: manabot/training/updates/damped_policy.py
+    why: Critic coverage expands without widening actor selection
+  - path: manabot/training/updates/selection.py
+    why: Per-source row counts and fresh-trajectory Brier
+  - path: docs/evaluation.md
+    why: How to capture and compare held-out value estimates
+  - path: manabot/eval/value_lens.py
+    why: Root capture, independent continuations, and critic error
+  - path: scripts/run_value_lens.py
+    why: Capture a parent pack or rescore candidates
+  - path: tests/training/test_state_reinjection_updates.py
+    why: Restart targets and quiet-row supervision regression tests
+  - path: tests/eval/test_value_lens.py
+    why: Exact estimator, replay, and pack persistence tests
+hide: []

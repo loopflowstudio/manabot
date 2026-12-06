@@ -78,3 +78,10 @@ Reuse the credit-assignment fork recipe's balanced training roster for the re-in
 ## Sync onto main
 
 - Assumption: main's concise evaluation QA guide owns the shared workflow. Preserve the branch's state re-injection checks there as short pointers to the bounded smoke and report layout, without restoring the superseded historical recipes or recommending a larger background run.
+
+## Review and publish
+
+- Publish the implementation and preregistration independently of the production campaign. Leave the frozen endpoints, arm choices and caps intact. The lock uses Etude 0.5.1 and `etude pools` reports that the existing launcher database requires at least 0.5.3, so use the compatible launcher when quoting the parent. Do not migrate the shared database or rent compute in this step.
+- Enforce the existing no-overwrite pack contract at publication of the on-disk file, in addition to the CLI's early existing-pack check.
+- The installed Etude 0.5.3 launcher read the shared database. A no-rent quote for `parent-u400` against an empty run inventory selected `colab-g4-s4` but returned an unknown cost until assignment, with the $1.50 job budget. `rp-pro6000-s4` could not quote because the remote launcher lacks `RUNPOD_API_KEY` even with local Doppler injection. No rental was started and neither quote confirms the parent fits $1.50.
+- Review checks on the final Python diff: changed-file Ruff and whitespace checks passed, `scripts/check_loopflow_workflows.py` passed, `etude check` found one parent job, and 22 changed-behavior tests passed. Production runs remain pending. The existing native wheel was built before the main sync; the native runtime-only API leakage test must use the rebuilt wheel.
