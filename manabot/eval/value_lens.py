@@ -82,6 +82,7 @@ def capture_stratified_roots(
             policy.forward,
             visit,
             max_steps=max_steps,
+            censor_game_errors=True,
         )
         for game, actions, outcome in zip(batch, commands, outcomes, strict=True):
             if outcome.failure:
@@ -259,6 +260,7 @@ def run_split_half_rollouts(
                 )
                 for slot, (i, shuffle, _) in enumerate(batch)
             ],
+            censor_game_errors=True,
         )
         for (i, _, _), result in zip(batch, settled, strict=True):
             outcomes[i].append(

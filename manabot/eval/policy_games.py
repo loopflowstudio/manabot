@@ -16,7 +16,7 @@ from manabot.policy.prepare import Prepared
 from manabot.policy.spans import ObservationSelection
 import managym
 
-type Failure = Literal["capacity", "truncated", "step_limit"]
+type Failure = Literal["capacity", "truncated", "step_limit", "game_error"]
 type Prepare = Callable[[ObservationSelection], Prepared[np.ndarray]]
 type Sample = Callable[[np.ndarray, np.ndarray, int], int]
 type Evaluate = Callable[[Prepared[np.ndarray]], tuple[np.ndarray, np.ndarray | None]]
@@ -59,6 +59,7 @@ def play_policy_games(
     max_steps: int,
     sample: Sample = sample_action,
     branches: Sequence[managym.SlotLoad] = (),
+    censor_game_errors: bool = False,
 ) -> list[GameOutcome]:
     """Return outcomes in slot order after visiting every playable decision wave."""
     n = len(games)
@@ -160,9 +161,12 @@ def play_policy_games(
             if info.get("game_error_class") == "ObservationCapacity":
                 outcomes[slot] = GameOutcome(failure="capacity")
             elif info.get("game_error"):
-                raise RuntimeError(
-                    f"native game failed in slot {slot}: {info['game_error']}"
-                )
+                if censor_game_errors:
+                    outcomes[slot] = GameOutcome(failure="game_error")
+                else:
+                    raise RuntimeError(
+                        f"native game failed in slot {slot}: {info['game_error']}"
+                    )
             elif buffers["truncated"][slot]:
                 outcomes[slot] = GameOutcome(failure="truncated")
             elif buffers["terminated"][slot]:

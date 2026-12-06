@@ -208,13 +208,23 @@ def test_capture_replays_the_actual_stratified_decisions(
         visit: Visit,
         *,
         max_steps: int,
+        censor_game_errors: bool = False,
     ) -> list[GameOutcome]:
 
         def both(vector: managym.VectorEnv, wave: DecisionWave) -> None:
             track(vector, wave)
             visit(vector, wave)
 
-        return play(space, games, seeds, prepare, forward, both, max_steps=max_steps)
+        return play(
+            space,
+            games,
+            seeds,
+            prepare,
+            forward,
+            both,
+            max_steps=max_steps,
+            censor_game_errors=censor_game_errors,
+        )
 
     monkeypatch.setattr(value_lens, "play_policy_games", record)
     roots, failures = capture_stratified_roots(
@@ -364,3 +374,45 @@ def test_capture_and_score_cli_keeps_the_parent_pilot(
     assert "Scoring continuations: candidate" in candidate
     assert "0/4 pilot" in candidate
     assert artifact.read_bytes() == original
+
+
+def test_censor_game_errors_records_failure_instead_of_raising(
+    evaluator: PolicyEvaluator[V11Policy],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    real_vector = managym.VectorEnv
+
+    class FailingVector:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            self._inner = real_vector(*args, **kwargs)
+
+        def __getattr__(self, name: str) -> object:
+            return getattr(self._inner, name)
+
+        def get_last_info(self) -> list[dict[str, object]]:
+            infos = [dict(row) for row in self._inner.get_last_info()]
+            infos[0]["game_error"] = "empty non-terminal action space: Waterbend"
+            return infos
+
+    monkeypatch.setattr(managym, "VectorEnv", FailingVector)
+    with pytest.raises(RuntimeError, match="Waterbend"):
+        value_lens.play_policy_games(
+            evaluator.policy.observation_space,
+            [_game(788)],
+            [788],
+            evaluator.prepare,
+            evaluator.forward,
+            lambda _v, _w: None,
+            max_steps=4,
+        )
+    (outcome,) = value_lens.play_policy_games(
+        evaluator.policy.observation_space,
+        [_game(788)],
+        [788],
+        evaluator.prepare,
+        evaluator.forward,
+        lambda _v, _w: None,
+        max_steps=4,
+        censor_game_errors=True,
+    )
+    assert outcome == GameOutcome(failure="game_error")

@@ -184,7 +184,9 @@ def test_held_out_schedule_matches_raw_endpoints_and_balances_complete_deals() -
     assert definition.eval is not None and definition.report is not None
     state = ExperimentState(experiment=EXPERIMENT, runs=runs)
     jobs = asked(definition.eval, state)
-    h2h = [job for job in jobs if not job.tournament.name.startswith(f"{study.HEURISTIC}-")]
+    h2h = [
+        job for job in jobs if not job.tournament.name.startswith(f"{study.HEURISTIC}-")
+    ]
     heuristics = [
         job for job in jobs if job.tournament.name.startswith(f"{study.HEURISTIC}-")
     ]
@@ -193,7 +195,9 @@ def test_held_out_schedule_matches_raw_endpoints_and_balances_complete_deals() -
         for control in ("control-a", "control-b")
         for update in (100, 150, 200)
         for arm in (
-            (*study.FILTERS, "control-b") if control == "control-a" else tuple(study.FILTERS)
+            (*study.FILTERS, "control-b")
+            if control == "control-a"
+            else tuple(study.FILTERS)
         )
     ]
     assert len(heuristics) == 12
