@@ -10,8 +10,8 @@ use managym_state::{
     ability::{
         Ability, Actor, Condition, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency,
         Effect, EffectValue, Except, LibraryEnd, ObjectClause, ObjectSelector, PaymentCost, Per,
-        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnOccurrence, TurnStep,
+        PlayerSelector, SpellTargetFilter, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnOccurrence, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
@@ -58,6 +58,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         summon_primal_odin(),
         summon_gf_cerberus(),
         ether(),
+        torgal_a_fine_hound(),
         summon_titan(),
         terra_magical_adept(),
         exdeath_void_warlock(),
@@ -1046,7 +1047,7 @@ fn summon_fenrir() -> CardDefinition {
                     ObjectSelector::Triggering,
                     Modification::EntersWithCounters {
                         kind: CounterKind::PlusOnePlusOne,
-                        count: 1.into(),
+                        count: Box::new(1.into()),
                     },
                 )])],
             ),
@@ -6165,6 +6166,55 @@ fn rinoa_heartilly() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn torgal_a_fine_hound() -> CardDefinition {
+    let text_box = "Whenever you cast your first Human creature spell each turn, that creature enters with an additional +1/+1 counter on it for each Dog and/or Wolf you control.\n{T}: Add one mana of any color.";
+    let human_creature = CardPredicate {
+        subtype: Some("Human".into()),
+        ..CardPredicate::creature()
+    };
+    let dogs_and_wolves = ObjectSelector::each_you_control(CardPredicate {
+        subtypes_any: subtypes(&["Dog", "Wolf"]),
+        ..Default::default()
+    });
+    CardDefinition {
+        key: "fin.torgal_a_fine_hound",
+        scryfall_id: "0f5725aa-42bb-4dfd-9c15-135b38b33da3",
+        printed: legendary(PrintedCharacteristics {
+            name: "Torgal, A Fine Hound".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes(&["Wolf"]),
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Casts {
+                    who: Actor::You,
+                    predicate: human_creature,
+                    nth: Some(1),
+                    targets: SpellTargetFilter::Any,
+                },
+                intervening_if: None,
+                program: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Triggering,
+                    Modification::EntersWithCounters {
+                        kind: CounterKind::PlusOnePlusOne,
+                        count: Box::new(dogs_and_wolves.count()),
+                    },
+                )]
+                .into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::any_color_mana()],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
 }
 
 fn rufus_shinra() -> CardDefinition {

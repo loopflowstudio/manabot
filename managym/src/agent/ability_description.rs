@@ -3302,7 +3302,7 @@ fn continuous_description_in(
         Modification::EntersWithCounters { kind, count } => format!(
             "{subject} enters with additional {} counters: {}",
             kind.name(),
-            base(&Some(count.clone()))
+            base(&Some((**count).clone()))
         ),
         Modification::PreventDamageTo(permanents) => {
             let whose = match affected {

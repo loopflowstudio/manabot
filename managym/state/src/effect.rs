@@ -202,10 +202,11 @@ pub enum Modification<N = i32> {
     /// spell copy does not exist during phasing.
     Prepared,
     /// Replacement on one permanent spell: the permanent it becomes enters
-    /// with these additional counters (CR 614.1c).
+    /// with these additional counters (CR 614.1c), evaluated as it enters
+    /// the battlefield (CR 608.2h).
     EntersWithCounters {
         kind: CounterKind,
-        count: N,
+        count: Box<EffectValue>,
     },
     /// Prevention on a player: all damage that would be dealt to permanents
     /// they control matching the predicate is prevented, read as the damage
@@ -295,7 +296,7 @@ impl<N> Modification<N> {
             Self::PreventDamageDealtBy => Modification::PreventDamageDealtBy,
             Self::EntersWithCounters { kind, count } => Modification::EntersWithCounters {
                 kind: *kind,
-                count: amount(count),
+                count: count.clone(),
             },
             Self::CantBeCountered => Modification::CantBeCountered,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,

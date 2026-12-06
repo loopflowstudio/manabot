@@ -952,7 +952,10 @@ impl ContinuousEffectData {
             Modification::DamageCantBePrevented => "DamageCantBePrevented",
             Modification::PreventDamageDealtBy => "PreventDamageDealtBy",
             Modification::EntersWithCounters { count, .. } => {
-                data.amount = Some(*count);
+                data.amount = match count.as_ref() {
+                    crate::state::ability::EffectValue::Fixed(n) => Some(*n),
+                    _ => None,
+                };
                 data.program =
                     crate::cards::tokens::rules_tokens(modification, default_content_pack())
                         .expect("registered entry counter modification");

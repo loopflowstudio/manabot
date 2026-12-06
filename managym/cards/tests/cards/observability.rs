@@ -575,7 +575,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::PreventDamageDealtBy),
         permanent(Modification::EntersWithCounters {
             kind: CounterKind::PlusOnePlusOne,
-            count: 1.into(),
+            count: Box::new(1.into()),
         }),
     ]
 }

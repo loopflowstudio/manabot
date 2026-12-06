@@ -11397,3 +11397,150 @@ fn ether_exiles_itself_for_mana_and_copies_the_next_instant() {
     resolve_everything(&mut s);
     assert_eq!(s.game().state.players[1].life, life - 6, "bolt and its copy");
 }
+
+/// Torgal's entry counter count is evaluated as the Human enters the
+/// battlefield (CR 608.2h, 614.1c), not locked when Torgal's trigger resolves.
+#[test]
+fn torgal_counts_dogs_and_wolves_on_entry_not_at_trigger_resolution() {
+    // Branch 1: Flash in another Wolf after Torgal's trigger resolves, before the Human resolves.
+    let mut s = five_color_setup(&[
+        "Torgal, A Fine Hound",
+        "Erudite Wizard",
+        "Ambush Wolf",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Torgal, A Fine Hound");
+    let wizard_card = force_new_card_in_hand(&mut s, 0, "Erudite Wizard");
+    let wolf_card = force_new_card_in_hand(&mut s, 0, "Ambush Wolf");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, wizard_card);
+    // Resolve Torgal's cast trigger while Erudite Wizard stays on the stack.
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "Wizard still on stack");
+    // Flash in Ambush Wolf (another Wolf) before Wizard resolves.
+    s.set_player_mana_pool(0, "2G");
+    cast_card(&mut s, wolf_card);
+    // Resolve Ambush Wolf + its ETB trigger (decline or no graveyard target), then Erudite Wizard.
+    resolve_everything(&mut s);
+    let wizard = permanent_of(&s, wizard_card).unwrap();
+    assert_eq!(
+        counters_of(&s, wizard, CounterKind::PlusOnePlusOne),
+        2,
+        "counts both Torgal and Ambush Wolf at entry time"
+    );
+
+    // Branch 2: Destroy Torgal after its trigger resolves -> Human enters with 0 counters.
+    let mut s = five_color_setup(&["Torgal, A Fine Hound", "Erudite Wizard", "Lightning Bolt"]);
+    let torgal = s.force_permanent_on_battlefield(0, "Torgal, A Fine Hound");
+    let wizard_card = force_new_card_in_hand(&mut s, 0, "Erudite Wizard");
+    let bolt_card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, wizard_card);
+    resolve_top(&mut s);
+    // Kill Torgal (2/2) with Lightning Bolt before Wizard enters.
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt_card);
+    assert!(s.choose_target(Target::Permanent(torgal)));
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[torgal].is_none(), "Torgal died");
+    let wizard = permanent_of(&s, wizard_card).unwrap();
+    assert_eq!(
+        counters_of(&s, wizard, CounterKind::PlusOnePlusOne),
+        0,
+        "0 Dogs/Wolves controlled when Human enters"
+    );
+}
+
+/// Torgal only triggers on the first Human creature spell each turn: non-Human
+/// spells don't consume it, a countered first Human does consume it, entering
+/// mid-turn after a Human was cast doesn't trigger on the second, a Dog+Wolf
+/// counts once, and {T} adds any color.
+#[test]
+fn torgal_only_triggers_for_first_human_creature_spell_each_turn() {
+    // Non-Human first + Dog + Changeling (both Dog and Wolf -> counted once).
+    let mut s = five_color_setup(&[
+        "Torgal, A Fine Hound",
+        "Slumbering Cerberus",
+        "Three Tree Mascot",
+        "Erudite Wizard",
+        "Lightning Bolt",
+    ]);
+    let torgal = s.force_permanent_on_battlefield(0, "Torgal, A Fine Hound");
+    clear_summoning_sickness(&mut s, torgal);
+    s.force_permanent_on_battlefield(0, "Slumbering Cerberus"); // Dog
+    s.force_permanent_on_battlefield(0, "Three Tree Mascot"); // Dog + Wolf (counts once)
+    // Tap Torgal for mana of any color.
+    s.set_player_mana_pool(0, "");
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    activate(&mut s, torgal, 0);
+    settle(&mut s);
+    assert!(permanent(&s, torgal).tapped);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+
+    // Cast a non-Human spell first: shouldn't consume the first Human trigger.
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let w1 = force_new_card_in_hand(&mut s, 0, "Erudite Wizard");
+    let w2 = force_new_card_in_hand(&mut s, 0, "Erudite Wizard");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    resolve_everything(&mut s);
+
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, w1);
+    resolve_everything(&mut s);
+    assert_eq!(
+        counters_of(&s, permanent_of(&s, w1).unwrap(), CounterKind::PlusOnePlusOne),
+        3,
+        "Torgal (Wolf) + Cerberus (Dog) + Mascot (Dog & Wolf, counted once) = 3"
+    );
+
+    // Second Human creature spell this turn does not trigger Torgal.
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, w2);
+    resolve_everything(&mut s);
+    assert_eq!(
+        counters_of(&s, permanent_of(&s, w2).unwrap(), CounterKind::PlusOnePlusOne),
+        0,
+        "second Human this turn gets no counters"
+    );
+
+    // Countered first Human still consumes the turn's first Human spell.
+    let mut s = five_color_setup(&["Torgal, A Fine Hound", "Erudite Wizard", "Counterspell"]);
+    s.force_permanent_on_battlefield(0, "Torgal, A Fine Hound");
+    let w1 = force_new_card_in_hand(&mut s, 0, "Erudite Wizard");
+    let w2 = force_new_card_in_hand(&mut s, 0, "Erudite Wizard");
+    let cs = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.set_player_mana_pool(0, "2U");
+    s.set_player_mana_pool(1, "UU");
+    cast_card(&mut s, w1);
+    s.pass_priority(); // P0 passes so P1 can counter w1
+    cast_card(&mut s, cs);
+    assert!(s.choose_target(Target::StackSpell(now(&s, w1))));
+    resolve_everything(&mut s);
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, w2);
+    resolve_everything(&mut s);
+    assert_eq!(
+        counters_of(&s, permanent_of(&s, w2).unwrap(), CounterKind::PlusOnePlusOne),
+        0,
+        "second Human after countered first Human gets no counters"
+    );
+
+    // Torgal entering after a Human spell was already cast does not trigger on the second.
+    let mut s = five_color_setup(&["Torgal, A Fine Hound", "Erudite Wizard"]);
+    let w1 = force_new_card_in_hand(&mut s, 0, "Erudite Wizard");
+    let w2 = force_new_card_in_hand(&mut s, 0, "Erudite Wizard");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, w1);
+    resolve_everything(&mut s);
+    s.force_permanent_on_battlefield(0, "Torgal, A Fine Hound");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, w2);
+    resolve_everything(&mut s);
+    assert_eq!(
+        counters_of(&s, permanent_of(&s, w2).unwrap(), CounterKind::PlusOnePlusOne),
+        0,
+        "Torgal entering mid-turn sees earlier Human cast"
+    );
+}

@@ -603,7 +603,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
         PreventDamageTo(predicate()),
-        EntersWithCounters { kind: counter, count: 1 },
+        EntersWithCounters { kind: counter, count: Box::new(EffectValue::Fixed(1)) },
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
