@@ -9546,6 +9546,28 @@ fn the_darkness_crystal_exiles_opposing_creatures_gains_life_and_reanimates() {
     assert_eq!(counters_of(&s, back, CounterKind::PlusOnePlusOne), 2);
 }
 
+/// The Wind Crystal doubles the life The Darkness Crystal's replacement gains.
+#[test]
+fn the_wind_crystal_doubles_the_darkness_crystal_life_gain() {
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "The Darkness Crystal",
+        "The Wind Crystal",
+        "Gray Ogre",
+        "Day of Judgment",
+    ]);
+    s.force_permanent_on_battlefield(0, "The Darkness Crystal");
+    s.force_permanent_on_battlefield(0, "The Wind Crystal");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let theirs = card_of(&s, theirs);
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Exile));
+    s.assert_life(0, 24);
+}
+
 /// Starting Town enters untapped through your third turn and tapped after.
 #[test]
 fn starting_town_enters_tapped_unless_it_is_your_first_three_turns() {
