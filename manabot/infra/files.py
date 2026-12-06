@@ -10,21 +10,24 @@ from typing import BinaryIO
 
 
 @contextmanager
-def atomic_output(path: Path) -> Iterator[BinaryIO]:
-    """Replace the destination after the complete hidden sibling file closes."""
+def atomic_output(path: Path, *, overwrite: bool = True) -> Iterator[BinaryIO]:
+    """Publish the complete hidden sibling, optionally requiring a new destination."""
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, name = mkstemp(dir=path.parent, prefix=".")
     temporary = Path(name)
     try:
         with os.fdopen(descriptor, "wb") as output:
             yield output
-        temporary.replace(path)
+        if overwrite:
+            temporary.replace(path)
+        else:
+            path.hardlink_to(temporary)
     finally:
         temporary.unlink(missing_ok=True)
 
 
-def atomic_json(path: str | Path, value: object) -> None:
-    with atomic_output(Path(path)) as output:
+def atomic_json(path: str | Path, value: object, *, overwrite: bool = True) -> None:
+    with atomic_output(Path(path), overwrite=overwrite) as output:
         output.write(
             (
                 json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n"

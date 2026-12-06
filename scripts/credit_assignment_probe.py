@@ -43,6 +43,7 @@ from manabot.training.rollout.collection import (
 from manabot.training.rollout.numerics import CollectionSession
 import managym
 
+
 def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     verbs = parser.add_subparsers(dest="verb", required=True)

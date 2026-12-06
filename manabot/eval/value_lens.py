@@ -193,8 +193,8 @@ class RootPack(StrictModel):
 
 
 def save_root_pack(path: Path, pack: RootPack) -> None:
-    """Atomically write a private pack containing complete native replay inputs."""
-    atomic_json(path, pack.model_dump(mode="json"))
+    """Atomically create a private pack containing complete native replay inputs."""
+    atomic_json(path, pack.model_dump(mode="json"), overwrite=False)
 
 
 def load_root_pack(path: Path) -> RootPack:

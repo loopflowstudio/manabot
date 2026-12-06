@@ -248,6 +248,8 @@ def test_capture_replays_the_actual_stratified_decisions(
     path = tmp_path / "root-pack.json"
     pack = RootPack(parent_sha256="a" * 64, seed=788, max_steps=360, roots=results)
     save_root_pack(path, pack)
+    with pytest.raises(FileExistsError):
+        save_root_pack(path, pack.model_copy(update={"parent_sha256": "b" * 64}))
     loaded = load_root_pack(path)
     assert loaded == pack
     before = score_critic_on_roots(evaluator, roots, streams=4)

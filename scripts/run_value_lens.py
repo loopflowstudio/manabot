@@ -185,7 +185,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         f"Checkpoint: {args.checkpoint} on {policy.execution.device} ({policy.execution.precision})"
     )
     if args.verb == "capture":
-        # Fail on an unwritable destination before spending the rollouts.
+        # Create the destination before spending the rollouts.
         args.out_dir.mkdir(parents=True, exist_ok=True)
         assert parent_sha256 is not None
         pack = _capture(policy, parent_sha256, args)

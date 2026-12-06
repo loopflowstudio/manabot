@@ -182,10 +182,7 @@ def fresh_critic_brier(
         return None
     return {
         "overall": overall / trajectories,
-        **{
-            f"decile_{i}": float(totals[i] / counts[i])
-            for i in np.flatnonzero(counts)
-        },
+        **{f"decile_{i}": float(totals[i] / counts[i]) for i in np.flatnonzero(counts)},
     }
 
 
