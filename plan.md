@@ -127,13 +127,36 @@
 
 - **Slice 8 (done: `b314a6171`):** Rebuilt & atomically installed native extension (`scripts/build_managym_extension.py`), refreshed `oracle_ids.tsv` (+54), `reprints.tsv` (+16), `boosters.tsv` (+48), and `managym/tests/fixtures/scryfall_cards.json` (+54 / 2199 printings) from live Scryfall `default-cards.jsonl.gz`, removed all 54 admitted Oracle IDs from `.lf/wave/coverage/review.jsonl`, added 80 WotC rulings (76 `tested`, 4 `out-of-scope`, 0 `needs`, 0 ignored) to `oracle_rulings.jsonl` + 18 zero-ruling keys to `oracle_rulings_none.txt`, updated `CLOSED_SETS` `fin: 615 -> 695` in `oracle_rulings_ledger.rs`, re-recorded conformance & authored-match parity receipts in place (`./scripts/record-conformance`), and refreshed all 5 Academy fixtures (`scripts/refresh_academy_fixtures.py`).
 
-### Card-batch handoff check record (tested commit: `7d8bb28d0`)
+### Card-batch handoff check record (tested commit: `04cda1b29`)
 
-- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib -- --test-threads=2)` — **PASS** (912/912)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog scryfall:: -- --test-threads=2)` — **PASS** (15/15)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog definitions:: -- --test-threads=2)` — **PASS** (20/20)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test fin -- --test-threads=2)` — **PASS** (473/473)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test n_r rav:: -- --test-threads=2)` — **PASS** (13/13)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test observability -- --test-threads=2)` — **PASS** (109/109)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test rules_tests oracle_rulings -- --test-threads=2)` — **PASS** (1/1)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test rules_tests mechanic_rulings -- --nocapture --test-threads=2)` — **PASS** (2/2)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib state_edit -- --test-threads=2)` — **PASS** (25/25)
 - `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test conformance_tests -- --test-threads=2)` — **PASS** (5/5)
-- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog scryfall:: -- --test-threads=2)` — **FAIL** (12/13; `collations_are_well_formed_and_have_no_scryfall_booster_rows` fails on `fin.adelbert_steiner: redundant fin booster row` in `managym/cards/src/boosters.tsv` after merging `f441ce1f6` — tracked in `## Review targets
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test semantic_conformance_tests -- --test-threads=2)` — **PASS** (24/24)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test authored_match_tests -- --test-threads=2)` — **PASS** (2/2)
+- `uv run --no-project python scripts/rulings_census.py --set fin` — **PASS** (261 cards: 179 with 829 rulings, 82 with none; ledger rows: 774 tested, 0 ignored, 13 needs, 42 out-of-scope; 0 missing, 0 stale)
+- `uv run python scripts/cards/coverage.py report --set fin` — **PASS** (254/305 Standard, 252/357 Limited collation; Problems: None)
+- `uv run python scripts/public_api.py check` — **PASS**
+- `uv run --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py tests/training/test_pack_collation.py tests/model/test_input_scales.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py tests/model/test_record_coverage.py tests/academy/test_academy_drift_gates.py tests/academy/test_authored_match_parity.py tests/academy/test_authored_match_authority.py tests/infra/test_conformance_inventory.py -q` — **PASS**
+- `uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q` — **PASS** (18/18)
+- `uv run --extra dev pytest tests/academy/test_choice_navigation.py tests/academy/test_learn_setup.py tests/academy/test_decision_surface.py -q` — **FAIL** (13 failures: all 5 Academy fixtures still pin pre-merge `7d8bb28d0` digests instead of post-merge `c72975389` / `04cda1b29` digests)
 
-All met in `04cda1b29`: boosters.tsv refreshed (catalog scryfall:: 15/15, test_check_scryfall + test_pack_collation 63/63, coverage Problems: None); Judgment Bolt lifelink-lump and Cloud delayed-trigger witnesses added; `oracle_rulings_ledger` passes (Dark Confidant summaries aligned with shared-hash rulings).
+---
+
+## Review targets
+
+1. **Rebuild native extension and refresh all 5 Academy fixtures after merging `8af1d3e97`:**
+   - Merging `8af1d3e97` (`c72975389`) changed 4 catalog definitions (`m21.rs`, `tla.rs`, `vow.rs`), moving the combined catalog `content_digest` to `6497fff55d771521f99dcb428b559dd1795a976dc9bf00fd4a8606d756bcf028` and Academy `manifest_digest` to `bca4c2d2a4d7f17792a3fc68923c868a67e9b6d69236d83d97cb80f15fd76fda`. `conformance/` receipts were updated, but all 5 files under `managym/academy/fixtures/` still carry pre-merge `7d8bb28d0` digests (`eea338cb...` / `720370ef...`), failing 13 tests across `test_choice_navigation.py` (5), `test_learn_setup.py` (5), and `test_decision_surface.py` (3). Also `04cda1b29` updated `managym/cards/src/boosters.tsv` after the local `.so` was last built.
+   - Run:
+     - `uv run python scripts/build_managym_extension.py`
+     - `uv run --extra dev python scripts/refresh_academy_fixtures.py`
+     - Verify `uv run --extra dev pytest tests/academy/test_choice_navigation.py tests/academy/test_learn_setup.py tests/academy/test_decision_surface.py tests/academy/test_academy_drift_gates.py tests/academy/test_authored_match_parity.py tests/training/test_pack_collation.py tests/infra/test_card_coverage_audit.py -q` all pass.
 
 ---
 

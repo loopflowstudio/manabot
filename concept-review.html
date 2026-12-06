@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-710 Card &amp;amp; Concept Review (Pass 2) — FIN 5: history and characteristic queries</title>
+<title>MTG-710 Card &amp;amp; Concept Review (Pass 3) — FIN 5: history and characteristic queries</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -849,50 +849,45 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <body>
 <main class="lf-page">
 <header>
-  <h1>MTG-710 Card &amp; Concept Review (Pass 2) — FIN 5: history and characteristic queries</h1>
+  <h1>MTG-710 Card &amp; Concept Review (Pass 3) — FIN 5: history and characteristic queries</h1>
   <p>
     Reviews the <strong>FIN 5 card batch</strong> (53 new <code>fin</code> definitions, 1 <code>rav</code> reprint
     <code>Dark Confidant</code>, and 4 shared engine changes) serving the single <code>managym</code> rules authority
     shared by human play in Academy, self-play training/v11 observations, and deterministic replay/search forks on one
-    macOS development checkout at <code>7d8bb28d0</code>.
+    macOS development checkout at <code>04cda1b29</code>.
   </p>
 </header>
 
 <section>
-  <h2>Pass-1 review targets status</h2>
+  <h2>Pass-2 review targets status</h2>
   <table>
     <thead>
       <tr>
         <th>Target</th>
         <th>Status</th>
-        <th>Evidence on <code>7d8bb28d0</code></th>
+        <th>Evidence on <code>04cda1b29</code></th>
       </tr>
     </thead>
     <tbody>
       <tr>
-        <td>1. Fix <code>registered_mana_activations_consume_finite_payment_resources</code> for <code>Ether</code></td>
+        <td>1. Drop redundant collated <code>fin</code> rows from <code>boosters.tsv</code></td>
         <td><strong>Met</strong></td>
-        <td>Updated in <code>89794c0b3</code>; <code>cargo test -p managym-engine --lib</code> passes 912/912.</td>
+        <td>Fixed in <code>04cda1b29</code>; <code>catalog scryfall::</code> passes 15/15, <code>coverage.py report --set fin</code> reports <code>Problems: None</code>, and <code>test_pack_collation.py</code> / <code>test_check_scryfall.py</code> pass.</td>
       </tr>
       <tr>
-        <td>2. Make <code>Judgment Bolt</code> simultaneous (CR 120.2 / 608.2c) + single-event witness</td>
-        <td><strong>Partial</strong></td>
-        <td>Code fixed in <code>89794c0b3</code> (declared target + <code>Effect::Simultaneously</code>); simultaneity/lifelink witness assertion in <code>judgment_bolt_deals_five_and_equipment_count_to_controller</code> was skipped.</td>
-      </tr>
-      <tr>
-        <td>3. Close Cloud, Golbez, and Ether ruling / external-engine witnesses</td>
-        <td><strong>Partial</strong></td>
-        <td>Golbez resolution recheck (<code>11aec4e5c</code>), Ether no-dies + Auto-mode Island preference (<code>38fde95be</code>), and Cloud independent-target doubling (<code>9fdd1da32</code>) landed and pass. Cloud's delayed-trigger non-doubling check (CR 603.2d; Phase <code>triggers.rs:18593</code>) is still absent.</td>
-      </tr>
-      <tr>
-        <td>4. Tighten <code>source_departure</code> equivalence &amp; <code>.is_none()</code> hygiene</td>
+        <td>2. Add <code>Judgment Bolt</code> simultaneity/lifelink witness</td>
         <td><strong>Met</strong></td>
-        <td>Fixed in <code>89794c0b3</code> (<code>x.source_departure != y.source_departure</code> and all 4 <code>.is_none()</code> sites).</td>
+        <td>Added <code>judgment_bolt_lifelink_gains_one_lump_for_both_damage_recipients</code> in <code>04cda1b29</code>; passes in <code>fin</code> (473/473).</td>
       </tr>
       <tr>
-        <td>5. Refresh cross-consumer artifacts &amp; handoff checks</td>
-        <td><strong>Unmet</strong></td>
-        <td>Academy fixtures, conformance, rulings ledgers, pinned pilot, and public API pass, but merging <code>f441ce1f6</code> (checked-in <code>fin</code> collation) left 48 redundant <code>fin</code> entries in <code>managym/cards/src/boosters.tsv</code>, failing <code>catalog scryfall::collations_are_well_formed_and_have_no_scryfall_booster_rows</code>.</td>
+        <td>3. Add <code>Cloud, Midgar Mercenary</code> delayed-trigger non-doubling witness</td>
+        <td><strong>Met</strong></td>
+        <td>Added <code>cloud_midgar_mercenary_delayed_trigger_created_by_equipped_cloud_fires_once</code> in <code>04cda1b29</code>; passes in <code>fin</code> (473/473).</td>
+      </tr>
+      <tr>
+        <td>4. Cross-consumer Academy fixtures after merging <code>8af1d3e97</code> (<code>c72975389</code>)</td>
+        <td><strong>Unmet (regression from merge)</strong></td>
+        <td><code>c72975389</code> brought in 4 catalog definition fixes (<code>m21.rs</code>, <code>tla.rs</code>, <code>vow.rs</code>), moving <code>content_digest</code> to <code data-no-check>6497fff5…</code> and Academy <code>manifest_digest</code> to <code data-no-check>bca4c2d2…</code>. Conformance receipts were updated, but all 5 <code>managym/academy/fixtures/*.json</code> files still pin pre-merge <code>7d8bb28d0</code> digests, failing 13 Academy tests.</td>
       </tr>
     </tbody>
   </table>
@@ -901,57 +896,39 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <section>
   <h2>Domain vs. code concepts</h2>
   <p>
-    All four shared rules mechanisms and all 54 card definitions align cleanly with the Comprehensive Rules and
-    external engine precedent (Phase, Forge, XMage). One cross-consumer ownership contract is broken: booster
-    membership for collated sets belongs solely to <code>managym/cards/src/collation/fin.json</code>, yet
-    <code>managym/cards/src/boosters.tsv</code> still carries pre-merge <code>fin</code> rows.
+    No new rules concepts, variants, or decision shapes were added since pass 2 (concept pass skipped). Every shared
+    mechanism, card definition, Oracle/mechanic rulings ledger, and Rust conformance receipt aligns on
+    <code>04cda1b29</code>. One cross-consumer contract is stale after the <code>8af1d3e97</code> merge: the 5 checked-in
+    Academy fixtures still bind the pre-merge catalog digest.
   </p>
 
   <table>
     <thead>
       <tr>
         <th>Area</th>
-        <th>Domain model (CR / external precedent)</th>
-        <th>Current code</th>
+        <th>Expected contract</th>
+        <th>Current state on <code>04cda1b29</code></th>
         <th>Alignment</th>
       </tr>
     </thead>
     <tbody>
       <tr>
-        <td>Booster membership ownership (<code>fin</code> collation)</td>
-        <td>Checked-in collations (<code>collation/&lt;set&gt;.json</code>) are the single owner of booster membership; <code>boosters.tsv</code> holds only uncollated sets.</td>
-        <td><code>managym/cards/src/boosters.tsv</code> retains 47 <code>fin.*</code> rows plus <code>fin</code> on <code>rav.dark_confidant</code> from before <code>f441ce1f6</code> merged.</td>
-        <td><strong>Mismatch (CI fail).</strong> Fails <code>scryfall::collations_are_well_formed_and_have_no_scryfall_booster_rows</code>.</td>
+        <td>Academy opening &amp; choice-navigation fixtures</td>
+        <td>All 5 fixtures in <code>managym/academy/fixtures/</code> match the live catalog's <code>manifest_digest</code> (<code data-no-check>bca4c2d2…</code>) and state digests.</td>
+        <td>Demo fixtures pin <code data-no-check>eea338cb…</code> (pre-merge <code>7d8bb28d0</code>); <code>choice-navigation-opening-v1.json</code> pins pre-merge digests (e.g. <code data-no-check>720370ef…</code> vs live <code data-no-check>e77acb8a…</code>).</td>
+        <td><strong>Mismatch (13 CI test failures).</strong></td>
       </tr>
       <tr>
-        <td>Exile-self mana &amp; delayed-trigger suffix (<code>Ether</code>)</td>
-        <td>CR 605.1a / 605.3b / 601.2g–i; Phase Food Chain (never auto-exile, no dies/sacrifice trigger, resolves off stack before spell is cast).</td>
-        <td><code>source_departure: Option&lt;How&gt;</code> unifies self-sacrifice and self-exile; equivalence compares exact <code>How</code>; suffix inventory and Auto-mode tests pass.</td>
+        <td>Booster membership &amp; catalog metadata</td>
+        <td><code>collation/fin.json</code> owns <code>fin</code> boosters; <code>boosters.tsv</code> holds only uncollated sets.</td>
+        <td>All 47 <code>fin.*</code> rows and <code>fin</code> on <code>rav.dark_confidant</code> removed; local <code>.so</code> still predates <code>04cda1b29</code> and should be rebuilt before refreshing fixtures.</td>
+        <td><strong>Aligned in source; rebuild local <code>.so</code>.</strong></td>
+      </tr>
+      <tr>
+        <td>Shared engine primitives &amp; 54 batch cards</td>
+        <td>CR-faithful semantics for <code>Ether</code>, <code>Torgal</code>, <code>Cloud</code>, multi-source <code>DealDamage</code>, and all 54 cards.</td>
+        <td>All 473 <code>fin</code>, 13 <code>rav</code>, 109 <code>observability</code>, 20 <code>definitions</code>, 15 <code>scryfall</code>, 24 <code>semantic_conformance</code>, 5 <code>conformance</code>, and 2 <code>authored_match</code> tests pass.</td>
         <td><strong>Aligned.</strong></td>
-      </tr>
-      <tr>
-        <td>Entry-time counter count (<code>Torgal, A Fine Hound</code>)</td>
-        <td>CR 608.2h / 614.1c; XMage evaluates Dog/Wolf count as Human enters under Torgal's controller.</td>
-        <td><code>Modification::EntersWithCounters { count: Box&lt;EffectValue&gt; }</code> + <code>ReplacementCandidate.effect_controller</code>.</td>
-        <td><strong>Aligned.</strong></td>
-      </tr>
-      <tr>
-        <td>Host-to-attachment trigger doubling (<code>Cloud, Midgar Mercenary</code>)</td>
-        <td>CR 603.2d / 603.10a / 607.2a; independent targets/modes per trigger; delayed triggers never double.</td>
-        <td><code>StaticScope::AttachedToThis(Box&lt;CardPredicate&gt;)</code> wired through <code>statics.rs</code>, <code>layers.rs</code>, <code>record_vocabulary.rs</code>; <code>delayed_triggers_for_event</code> bypasses <code>additional_trigger_times</code>.</td>
-        <td><strong>Engine aligned; 1 witness gap</strong> (no test asserting delayed triggers on equipped Cloud / attached Equipment fire once).</td>
-      </tr>
-      <tr>
-        <td>Multi-source damage &amp; deletion (<code>Bartz and Boko</code>, <code>Self-Destruct</code>, <code>Nibelheim Aflame</code>)</td>
-        <td>CR 120.2 / 120.3 / 608.2b: each creature is its own source in one simultaneous damage batch; illegal source deals 0.</td>
-        <td><code>Effect::DealDamage</code> multi-source <code>by</code> + <code>GameValueEnv.affected_object</code>; deleted <code>TargetCreaturesDealPowerDamageToLastTarget</code> across all 6 callers.</td>
-        <td><strong>Aligned.</strong> All migrated suites (<code>dmu</code>, <code>tla</code>, <code>vow</code>, <code>fdn</code>, <code>hob</code>) pass.</td>
-      </tr>
-      <tr>
-        <td>Simultaneous creature + controller damage (<code>Judgment Bolt</code>)</td>
-        <td>CR 120.2 / 608.2c: one simultaneous damage event to the creature and its controller.</td>
-        <td>Declared creature target + <code>Effect::Simultaneously</code> in <code>managym/cards/src/fin.rs</code>.</td>
-        <td><strong>Code aligned; 1 witness gap</strong> (no test assertion distinguishing one simultaneous batch from two sequential batches).</td>
       </tr>
     </tbody>
   </table>
@@ -960,73 +937,47 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <section>
   <h2>Biggest mismatch &amp; recommendation</h2>
   <p>
-    After merging <code>f441ce1f6</code> (checked-in <code>fin</code> booster collation), <code>fin</code> booster
-    membership is split across two owners: <code>managym/cards/src/collation/fin.json</code> and stale rows in
-    <code>managym/cards/src/boosters.tsv</code>. Regenerate printing tables with
-    <code>uv run python scripts/cards/refresh_printings.py .cache/default-cards.jsonl.gz</code> and rebuild the native
-    extension so <code>boosters.tsv</code> omits collated <code>fin</code> entries.
+    Merge commit <code>c72975389</code> combined FIN 5 with <code>8af1d3e97</code>'s four <code>ExactSource</code> card
+    definition updates (<code>m21.rs</code>, <code>tla.rs</code>, <code>vow.rs</code>) and re-recorded
+    <code>conformance/</code> receipts for combined digest <code data-no-check>6497fff5…</code>, but left all 5 Academy fixtures pinned
+    to pre-merge <code>7d8bb28d0</code> (<code data-no-check>eea338cb…</code>). Rebuild the native extension so it also picks up
+    <code>04cda1b29</code>'s <code>boosters.tsv</code> change, then run
+    <code>scripts/refresh_academy_fixtures.py</code>.
   </p>
 
   <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-      <h4>Current: redundant <code>fin</code> rows in <code>boosters.tsv</code></h4>
-      <div class="lf-codeblock" data-path="managym/cards/src/boosters.tsv"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/boosters.tsv:148-165</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -147,6 +147,53 @@ fdn.lightshell_duo	blb</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="148" data-line="148"><td class="lf-ln lf-ln-old">148</td><td class="lf-ln lf-ln-new">148</td><td class="lf-sign"> </td><td>fdn.redcap_gutter_dweller	woe</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="149" data-line="149"><td class="lf-ln lf-ln-old">149</td><td class="lf-ln lf-ln-new">149</td><td class="lf-sign"> </td><td>fdn.suspicious_shambler	j22</td></tr>
-<tr class="lf-add lf-code-row" data-line="150"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">150</td><td class="lf-sign">+</td><td>fin.adelbert_steiner	fin</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">47 <code>fin.*</code> rows plus the <code>fin</code> token on line 494 (<code>rav.dark_confidant</code>) conflict with checked-in <code>collation/fin.json</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="151"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">151</td><td class="lf-sign">+</td><td>fin.aerith_gainsborough	fin</td></tr>
-<tr class="lf-add lf-code-row" data-line="152"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">152</td><td class="lf-sign">+</td><td>fin.al_bhed_salvagers	fin</td></tr>
-<tr class="lf-add lf-code-row" data-line="153"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">153</td><td class="lf-sign">+</td><td>fin.barret_wallace	fin</td></tr>
-<tr class="lf-add lf-code-row" data-line="154"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">154</td><td class="lf-sign">+</td><td>fin.bartz_and_boko	fin</td></tr>
-<tr class="lf-add lf-code-row" data-line="155"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">155</td><td class="lf-sign">+</td><td>fin.black_waltz_no_3	fin</td></tr>
-<tr class="lf-add lf-code-row" data-line="156"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">156</td><td class="lf-sign">+</td><td>fin.blazing_bomb	fin</td></tr>
-<tr class="lf-add lf-code-row" data-line="157"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">157</td><td class="lf-sign">+</td><td>fin.cactuar	fin</td></tr>
-<tr class="lf-add lf-code-row" data-line="158"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">158</td><td class="lf-sign">+</td><td>fin.cid_timeless_artificer	fin</td></tr>
-<tr class="lf-add lf-code-row" data-line="159"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">159</td><td class="lf-sign">+</td><td>fin.cloud_midgar_mercenary	fin</td></tr>
-<tr class="lf-add lf-code-row" data-line="160"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">160</td><td class="lf-sign">+</td><td>fin.cloud_of_darkness	fin</td></tr>
-<tr class="lf-add lf-code-row" data-line="161"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">161</td><td class="lf-sign">+</td><td>fin.demon_wall	fin</td></tr>
-<tr class="lf-add lf-code-row" data-line="162"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">162</td><td class="lf-sign">+</td><td>fin.ether	fin</td></tr>
-<tr class="lf-add lf-code-row" data-line="163"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">163</td><td class="lf-sign">+</td><td>fin.gaelicat	fin</td></tr>
-<tr class="lf-add lf-code-row" data-line="164"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">164</td><td class="lf-sign">+</td><td>fin.galufs_final_act	fin</td></tr>
-<tr class="lf-add lf-code-row" data-line="165"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">165</td><td class="lf-sign">+</td><td>fin.gigantoad	fin</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="150" data-line="197"><td class="lf-ln lf-ln-old">150</td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign"> </td><td>frf.flamewake_phoenix	frf</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="151" data-line="198"><td class="lf-ln lf-ln-old">151</td><td class="lf-ln lf-ln-new">198</td><td class="lf-sign"> </td><td>frf.humble_defector	a25 cmr frf</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="152" data-line="199"><td class="lf-ln lf-ln-old">152</td><td class="lf-ln lf-ln-new">199</td><td class="lf-sign"> </td><td>frf.valorous_stance	2xm dbl frf inr j22 jmp</td></tr>
+      <h4>Current: pre-merge <code>manifest_digest</code> in Academy demo fixtures</h4>
+      <div class="lf-codeblock" data-path="managym/academy/fixtures/learn-demo-opening-v1.json"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/academy/fixtures/learn-demo-opening-v1.json:222-230</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="222"><td class="lf-ln lf-ln-single">222</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="223"><td class="lf-ln lf-ln-single">223</td><td>  ],</td></tr>
+<tr class="lf-code-row" data-line="224"><td class="lf-ln lf-ln-single">224</td><td>  &quot;decision_digest&quot;: &quot;dc63f7dfed7a7123cbd9c36386b9221db14f3f1f277f582b14d31582d6b7a74a&quot;,</td></tr>
+<tr class="lf-code-row" data-line="225"><td class="lf-ln lf-ln-single">225</td><td>  &quot;decision_revision&quot;: 56,</td></tr>
+<tr class="lf-code-row" data-line="226"><td class="lf-ln lf-ln-single">226</td><td>  &quot;decision_kind&quot;: &quot;LEARN&quot;,</td></tr>
+<tr class="lf-code-row" data-line="227"><td class="lf-ln lf-ln-single">227</td><td>  &quot;manifest_digest&quot;: &quot;eea338cb7d50bec36f802b5f8b4558ed4fd5d81fc76d6cb2e0bfb2e6f856abc1&quot;</td></tr>
+<tr class="lf-code-row" data-line="228"><td class="lf-ln lf-ln-single">228</td><td>}</td></tr>
 </tbody></table></div></div>
-      <pre><code>---- scryfall::collations_are_well_formed_and_have_no_scryfall_booster_rows stdout ----
-panicked at cards/tests/cards/scryfall.rs:250:13:
-fin.adelbert_steiner: redundant fin booster row</code></pre>
+      <pre><code>FAILED tests/academy/test_choice_navigation.py::test_retained_choice_position[CHOOSE_TARGET..PAY_OR_NOT] (5)
+FAILED tests/academy/test_learn_setup.py (5: ValueError: learn demo content/setup identity differs from this runtime)
+FAILED tests/academy/test_decision_surface.py (3: precision / precision-mana manifest_digest mismatch)</code></pre>
     
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-      <h4>Single-owner guard enforced by <code>scryfall.rs</code></h4>
-      <div class="lf-codeblock" data-path="managym/cards/tests/cards/scryfall.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/scryfall.rs:242-256</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="242"><td class="lf-ln lf-ln-single">242</td><td>#[test]</td></tr>
-<tr class="lf-code-row" data-line="243"><td class="lf-ln lf-ln-single">243</td><td>fn collations_are_well_formed_and_have_no_scryfall_booster_rows() {</td></tr>
-<tr class="lf-code-row" data-line="244"><td class="lf-ln lf-ln-single">244</td><td>    const CLOSED_COLLATIONS: &amp;[&amp;str] = &amp;[&quot;fdn&quot;, &quot;fra&quot;, &quot;hob&quot;, &quot;tla&quot;, &quot;vow&quot;];</td></tr>
-<tr class="lf-code-row" data-line="245"><td class="lf-ln lf-ln-single">245</td><td>    let collated: BTreeSet&lt;_&gt; = collations().iter().map(|collation| collation.set).collect();</td></tr>
-<tr class="lf-code-row" data-line="246"><td class="lf-ln lf-ln-single">246</td><td>    assert!(CLOSED_COLLATIONS.iter().all(|set| collated.contains(set)));</td></tr>
-<tr class="lf-code-row" data-line="247"><td class="lf-ln lf-ln-single">247</td><td>    for line in include_str!(&quot;../../src/boosters.tsv&quot;).lines().skip(1) {</td></tr>
-<tr class="lf-code-row" data-line="248"><td class="lf-ln lf-ln-single">248</td><td>        let (key, sets) = line.split_once(&#39;\t&#39;).unwrap();</td></tr>
-<tr class="lf-code-row" data-line="249"><td class="lf-ln lf-ln-single">249</td><td>        for set in sets.split_ascii_whitespace() {</td></tr>
-<tr class="lf-code-row" data-line="250"><td class="lf-ln lf-ln-single">250</td><td>            assert!(</td></tr>
-<tr class="lf-code-row" data-line="251"><td class="lf-ln lf-ln-single">251</td><td>                !collated.contains(set),</td></tr>
-<tr class="lf-code-row" data-line="252"><td class="lf-ln lf-ln-single">252</td><td>                &quot;{key}: redundant {set} booster row&quot;</td></tr>
-<tr class="lf-code-row" data-line="253"><td class="lf-ln lf-ln-single">253</td><td>            );</td></tr>
-<tr class="lf-code-row" data-line="254"><td class="lf-ln lf-ln-single">254</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="255"><td class="lf-ln lf-ln-single">255</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="256"><td class="lf-ln lf-ln-single">256</td><td>    for collation in collations() {</td></tr>
-</tbody></table></div></div>
-      <pre><code># Fix (using cached Scryfall bulk snapshot already in .cache/):
-uv run python scripts/cards/refresh_printings.py .cache/default-cards.jsonl.gz
-uv run python scripts/build_managym_extension.py
-(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog scryfall:: -- --test-threads=2)</code></pre>
+      <h4>Fix: rebuild extension &amp; refresh all 5 Academy fixtures in place</h4>
+      <pre><code>uv run python scripts/build_managym_extension.py
+uv run --extra dev python scripts/refresh_academy_fixtures.py
+uv run --extra dev pytest \
+  tests/academy/test_choice_navigation.py \
+  tests/academy/test_learn_setup.py \
+  tests/academy/test_decision_surface.py \
+  tests/academy/test_academy_drift_gates.py \
+  tests/academy/test_authored_match_parity.py \
+  tests/training/test_pack_collation.py \
+  tests/infra/test_card_coverage_audit.py -q</code></pre>
     
   </div>
 </div>
@@ -1038,21 +989,19 @@ uv run python scripts/build_managym_extension.py
 
   <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">CI blocker: stale fin rows in boosters.tsv fail catalog scryfall:: guard</span>
+    <span class="lf-decision-title">CI blocker: refresh all 5 Academy fixtures after 8af1d3e97 merge</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-    <p><strong>Scope:</strong> This work (trivial, blocks Rust Tests CI).</p>
+    <p><strong>Scope:</strong> This work (fast deterministic regeneration, unblocks 13 failing Academy tests).</p>
     <p>
-      Run <code>uv run python scripts/cards/refresh_printings.py .cache/default-cards.jsonl.gz</code> to drop all 47
-      <code>fin.*</code> rows and strip <code>fin</code> from <code>rav.dark_confidant</code> in
-      <code>managym/cards/src/boosters.tsv</code>, rebuild and atomically install the native extension
-      (<code>scripts/build_managym_extension.py</code>), and verify <code>catalog scryfall::</code> passes 13/13 plus
-      <code>tests/infra/test_check_scryfall.py</code>, <code>tests/training/test_pack_collation.py</code>, and
-      <code>scripts/cards/coverage.py report --set fin</code>.
+      Rebuild and atomically install the native extension (<code>scripts/build_managym_extension.py</code>), regenerate
+      all 5 Academy fixtures (<code>scripts/refresh_academy_fixtures.py</code>) so their digests match the combined
+      <code>04cda1b29</code> catalog (<code data-no-check>manifest_digest: bca4c2d2…</code>), and verify all Academy and collation
+      tests pass.
     </p>
   </div>
-  <div data-choice="f1" data-label="CI blocker: stale fin rows in boosters.tsv fail catalog scryfall:: guard">
+  <div data-choice="f1" data-label="CI blocker: refresh all 5 Academy fixtures after 8af1d3e97 merge">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1062,49 +1011,19 @@ uv run python scripts/build_managym_extension.py
 
   <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Close remaining pass-1 witness assertions (Judgment Bolt simultaneity &amp; Cloud delayed triggers)</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-    <p><strong>Scope:</strong> This work (small test-only edits in <code>managym/cards/tests/cards/fin.rs</code>).</p>
-    <ul>
-      <li>
-        <strong><code>Judgment Bolt</code> (CR 120.2 / 608.2c):</strong> add an assertion to
-        <code>judgment_bolt_deals_five_and_equipment_count_to_controller</code> proving creature + controller damage
-        commit in one simultaneous event (for example, granting lifelink to <code>Judgment Bolt</code> with
-        <code>Aerith Gainsborough</code> on the battlefield and asserting a single <code>GainsLife</code> trigger for
-        <code>5 + X</code> life).
-      </li>
-      <li>
-        <strong><code>Cloud, Midgar Mercenary</code> (CR 603.2d; Phase <code>triggers.rs:18593</code>):</strong> add a
-        directed assertion verifying that a delayed triggered ability created by equipped Cloud or an attached Equipment
-        triggers only once (not doubled).
-      </li>
-    </ul>
-  </div>
-  <div data-choice="f2" data-label="Close remaining pass-1 witness assertions (Judgment Bolt simultaneity &amp; Cloud delayed triggers)">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-  <div class="lf-decision" data-decision-id="f3">
-  <div class="lf-decision-head">
     <span class="lf-decision-title">Deferred: non-mana followup_probe, source_departure docstring, and host-unavailable tooling</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-    <p><strong>Scope:</strong> Separate outcome / polish notes (low cost, outside FIN 5 acceptance).</p>
+    <p><strong>Scope:</strong> Separate outcome / polish notes (unchanged from pass 2).</p>
     <ul>
-      <li><code>managym/src/flow/mana.rs</code> line 7016 still checks <code>ability.sacrifices_source()</code> instead of <code>ability.source_leaves()</code> in <code>followup_probe</code>.</li>
-      <li><code>ActivatedAbilityDefinition::source_departure()</code> docstring in <code>managym/state/src/card.rs</code> describes battlefield removal generally while intentionally returning only <code>Sacrificed</code> / <code>Exiled</code>.</li>
+      <li><code>managym/src/flow/mana.rs:7016</code> still checks <code>ability.sacrifices_source()</code> instead of <code>ability.source_leaves()</code> in <code>followup_probe</code>.</li>
+      <li><code>ActivatedAbilityDefinition::source_departure()</code> docstring in <code>managym/state/src/card.rs</code> describes battlefield removal generally while returning only <code>Sacrificed</code> / <code>Exiled</code>.</li>
       <li><em>Speculative note:</em> Cloud equipped with an Equipment granting a triggered <em>mana</em> ability routes through <code>mana.rs::tap_bonuses</code> rather than <code>triggers.rs::additional_trigger_times</code>; no such Equipment exists in FIN or Standard.</li>
-      <li><em>Host-deferred checks (CI / cache):</em> <code>scripts/card_tests.py</code> (no <code>cargo-nextest</code>), <code>cargo clippy</code> / <code>cargo fmt --check</code>, and <code>scripts/judge_qa_census.py check</code> (no <code>.cache/judge_qa/</code>; checked <code>managym/tests/fixtures/judge_qa.jsonl</code> offline and confirmed 0 existing <code>needs</code> slugs are newly satisfied).</li>
+      <li><em>Host-deferred checks (CI / cache):</em> <code>scripts/card_tests.py</code> (no <code>cargo-nextest</code>), <code>cargo clippy</code> / <code>cargo fmt --check</code>, and <code>scripts/judge_qa_census.py check</code> (no <code>.cache/judge_qa/</code>; checked <code>judge_qa.jsonl</code> offline and confirmed none of the 6 open <code>needs</code> slugs are newly cleared).</li>
     </ul>
   </div>
-  <div data-choice="f3" data-label="Deferred: non-mana followup_probe, source_departure docstring, and host-unavailable tooling">
+  <div data-choice="f2" data-label="Deferred: non-mana followup_probe, source_departure docstring, and host-unavailable tooling">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1114,17 +1033,17 @@ uv run python scripts/build_managym_extension.py
 </section>
 
 <section>
-  <h2>Cross-consumer &amp; ledger verification summary (on <code>7d8bb28d0</code>)</h2>
+  <h2>Cross-consumer &amp; ledger verification summary (on <code>04cda1b29</code>)</h2>
   <ul>
-    <li><strong>Oracle rulings ledger (<code>fin</code>):</strong> <code>oracle_rulings_ledger</code> passed; <code>scripts/rulings_census.py --set fin</code> passed (261 FIN cards: 179 with 829 rulings, 82 with none; ledger rows: 774 tested, 0 ignored, 13 needs, 42 out-of-scope; 0 missing, 0 stale).</li>
-    <li><strong>Release-note mechanic rulings:</strong> <code>mechanic_rulings</code> passed (FIN is not closing in this batch; 51 Standard / 105 Limited collation cards remain).</li>
-    <li><strong>Catalog &amp; coverage:</strong> <code>coverage.py report --set fin</code> passed (254/305 Standard, 252/357 Limited collation, Problems: None); <code>catalog scryfall::</code> failed 1/13 on redundant <code>fin</code> rows in <code>boosters.tsv</code> (finding <code>f1</code>).</li>
-    <li><strong>Cross-consumer Python &amp; Academy:</strong> 252/252 passed across <code>test_check_scryfall.py</code>, <code>test_text_observation.py</code>, <code>test_input_scales.py</code>, <code>test_effect_vocabulary.py</code>, <code>test_admission.py</code>, <code>test_pinned_pilot.py</code>, <code>test_record_coverage.py</code>, <code>test_academy_drift_gates.py</code>, <code>test_choice_navigation.py</code>, <code>test_learn_setup.py</code>; <code>test_pack_collation.py</code> passed 34/34; <code>public_api.py check</code> passed.</li>
-    <li><strong>Rust suites verified:</strong> <code>managym-engine --lib</code> (912/912), <code>conformance_tests</code> (5/5), <code>observability</code> (1/1), <code>catalog definitions::</code> (20/20), <code>fin</code> (470/470), <code>n_r rav::</code> (12/12), plus migrated damage callers in <code>d_g dmu::</code> (14/14), <code>tla</code> (5/5), <code>vow</code> (438/438), <code>fdn</code>, and <code>hob</code> (240/240).</li>
+    <li><strong>Oracle rulings ledger (<code>fin</code>):</strong> <code>oracle_rulings_ledger</code> passed; <code>scripts/rulings_census.py --set fin</code> passed (261 cards: 179 with 829 rulings, 82 with none; ledger rows: 774 tested, 0 ignored, 13 needs, 42 out-of-scope; 0 missing, 0 stale).</li>
+    <li><strong>Release-note mechanic rulings:</strong> <code>mechanic_rulings</code> passed (2/2; FIN is not closing in this batch — 51 Standard / 105 Limited collation cards remain).</li>
+    <li><strong>Rust suites verified:</strong> <code>catalog scryfall::</code> (15/15), <code>catalog definitions::</code> (20/20), <code>fin</code> (473/473), <code>n_r rav::</code> (13/13), <code>observability</code> (109/109), <code>managym-engine --lib state_edit</code> (25/25), <code>conformance_tests</code> (5/5), <code>semantic_conformance_tests</code> (24/24), <code>authored_match_tests</code> (2/2).</li>
+    <li><strong>Python &amp; cross-consumer checks:</strong> <code>coverage.py report --set fin</code> (Problems: None), <code>public_api.py check</code>, <code>test_check_scryfall.py</code>, <code>test_card_coverage_audit.py</code>, <code>test_pack_collation.py</code>, <code>test_input_scales.py</code>, <code>test_effect_vocabulary.py</code>, <code>test_admission.py</code>, <code>test_pinned_pilot.py</code>, <code>test_record_coverage.py</code>, <code>test_academy_drift_gates.py</code>, <code>test_authored_match_parity.py</code>, <code>test_authored_match_authority.py</code>, <code>test_conformance_inventory.py</code>, and <code>test_text_observation.py -k "label or every_observed_field"</code> (18/18) all passed.</li>
+    <li><strong>Failing checks (blocking):</strong> <code>test_choice_navigation.py</code> (5 failed), <code>test_learn_setup.py</code> (5 failed), <code>test_decision_surface.py</code> (3 failed) — all due to stale pre-merge Academy fixtures (finding <code>f1</code>).</li>
   </ul>
 </section>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-710"},"directory":"/Users/jack/.lf/workspaces/manabot-02381722/mtg-710-fin-5-history","base":"1c3573e27937e58d104ff7dd84869356b06b94f2","head":"7d8bb28d0","path":".lf/scratch/concept-review.html","build_id":"ee25d7d98d2a00a6","protocol":{"revision":18,"min_revision":18}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-710"},"directory":"/Users/jack/.lf/workspaces/manabot-02381722/mtg-710-fin-5-history","base":"8af1d3e9739fe5039cdba76c0755c04d4b17670d","head":"04cda1b29","path":".lf/scratch/concept-review.html","build_id":"90389cdd53b52205","protocol":{"revision":18,"min_revision":18}}</script>
 <script>
 (function () {
   "use strict";
