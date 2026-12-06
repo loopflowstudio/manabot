@@ -188,10 +188,6 @@ pub enum SpendPredicate {
 }
 
 impl SpendPredicate {
-    pub fn spell(predicate: CardPredicate) -> Self {
-        Self::Spell(predicate)
-    }
-
     pub fn activated(source: CardPredicate) -> Self {
         assert!(
             source.only_types_and_subtypes(),
@@ -248,6 +244,22 @@ impl SpendPredicates {
             predicates,
             digest: hasher.finish(),
         }))
+    }
+
+    pub fn from_subtypes<'a>(
+        spell_subtypes: impl IntoIterator<Item = &'a str>,
+        ability_source_subtypes: impl IntoIterator<Item = &'a str>,
+    ) -> Self {
+        let predicates = spell_subtypes
+            .into_iter()
+            .map(|name| SpendPredicate::Spell(CardPredicate::subtype(name)))
+            .chain(
+                ability_source_subtypes
+                    .into_iter()
+                    .map(|name| SpendPredicate::activated(CardPredicate::subtype(name))),
+            )
+            .collect();
+        Self::new(predicates)
     }
 
     pub fn iter(&self) -> std::collections::btree_set::Iter<'_, SpendPredicate> {
@@ -328,17 +340,9 @@ impl ManaRestriction {
         spell_subtypes: impl IntoIterator<Item = &'a str>,
         ability_source_subtypes: impl IntoIterator<Item = &'a str>,
     ) -> Self {
-        let predicates = spell_subtypes
-            .into_iter()
-            .map(|name| SpendPredicate::spell(CardPredicate::subtype(name)))
-            .chain(
-                ability_source_subtypes
-                    .into_iter()
-                    .map(|name| SpendPredicate::activated(CardPredicate::subtype(name))),
-            )
-            .collect::<BTreeSet<_>>();
+        let predicates = SpendPredicates::from_subtypes(spell_subtypes, ability_source_subtypes);
         assert!(!predicates.is_empty(), "a restriction names a purpose");
-        Self::only_predicates(predicates)
+        Self::Only(predicates)
     }
 
     /// Spend only to cast spells with one of these subtypes.
@@ -1958,7 +1962,7 @@ mod tests {
             ],
             ..CardPredicate::excluding(CardPredicate::subtype("Equipment"))
         };
-        let spell = SpendPredicate::spell(predicate.clone());
+        let spell = SpendPredicate::Spell(predicate.clone());
         let activation = SpendPredicate::activated(predicate);
         let ally = SpendingContext::cast(["Ally"], [CardType::Creature]);
         let equipment = SpendingContext::cast(["Equipment"], [CardType::Artifact]);

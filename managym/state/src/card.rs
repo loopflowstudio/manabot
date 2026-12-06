@@ -434,6 +434,18 @@ impl StaticScope {
         }
     }
 
+    /// Predicate for exactly this ownership and control scope, including the source.
+    pub fn inclusive_predicate(&self, whose: Whose) -> Option<&CardPredicate> {
+        match self {
+            Self::Matching {
+                whose: restriction,
+                predicate,
+                another: false,
+            } if *restriction == whose => Some(predicate),
+            _ => None,
+        }
+    }
+
     pub fn all(predicate: CardPredicate) -> Self {
         Self::matching(Whose::ANY, predicate, false)
     }
@@ -937,7 +949,7 @@ pub fn materialize_one_color_mana(
             for p in creature_purposes {
                 purposes.insert(match p {
                     crate::mana::CreatureManaPurpose::Cast => {
-                        SpendPredicate::spell(creature_of_type())
+                        SpendPredicate::Spell(creature_of_type())
                     }
                     crate::mana::CreatureManaPurpose::Activate => {
                         SpendPredicate::activated(creature_of_type())
@@ -1805,13 +1817,12 @@ impl serde::Serialize for AdditionalTriggers {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
         let Some(condition) = &self.condition else {
-            return match &self.scope {
-                StaticScope::Matching {
-                    whose,
-                    predicate,
-                    another: false,
-                } if *whose == Whose::controlled_by(Actor::You) => predicate.serialize(serializer),
-                scope => scope.serialize(serializer),
+            return match self
+                .scope
+                .inclusive_predicate(Whose::controlled_by(Actor::You))
+            {
+                Some(predicate) => predicate.serialize(serializer),
+                None => self.scope.serialize(serializer),
             };
         };
         let mut state = serializer.serialize_struct("AdditionalTriggers", 2)?;

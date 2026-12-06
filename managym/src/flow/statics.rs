@@ -870,17 +870,18 @@ impl Game {
                     }),
                     StaticAbility::ReuseExhaustOnceEachTurn => permissions.reuse_exhaust = true,
                     StaticAbility::CombatRule {
-                        scope:
-                            StaticScope::Matching {
-                                whose,
-                                predicate,
-                                another: false,
-                            },
+                        scope,
                         rule: CombatRule::StationWithToughnessWhenGreater,
                         condition: None,
-                    } if *whose == Whose::controlled_by(Actor::You) => permissions
-                        .station_rules
-                        .push((predicate.as_ref().clone(), object_id)),
+                    } => {
+                        if let Some(predicate) =
+                            scope.inclusive_predicate(Whose::controlled_by(Actor::You))
+                        {
+                            permissions
+                                .station_rules
+                                .push((predicate.clone(), object_id));
+                        }
+                    }
                     _ => {}
                 }
             };
@@ -2147,13 +2148,23 @@ impl Game {
         if let Some(id) = self.state.permanent_of(object) {
             return self.has_restriction(id, Restriction::CantActivateNonmanaAbilities);
         }
-        self.layer_board().restrictions.iter().any(|(source, controller, rule)| {
-            rule.kind == Restriction::CantActivateNonmanaAbilities &&
-            !self.restriction_excepted(rule, *source, *controller) &&
-            matches!(&rule.scope, StaticScope::Matching { whose, predicate, another: false }
-                if whose.is_any()
-                    && self.object_matches_predicate(object, predicate, Asker::Source(self.live_permanent(*source).object)))
-        })
+        self.layer_board()
+            .restrictions
+            .iter()
+            .any(|(source, controller, rule)| {
+                rule.kind == Restriction::CantActivateNonmanaAbilities
+                    && !self.restriction_excepted(rule, *source, *controller)
+                    && rule
+                        .scope
+                        .inclusive_predicate(Whose::ANY)
+                        .is_some_and(|predicate| {
+                            self.object_matches_predicate(
+                                object,
+                                predicate,
+                                Asker::Source(self.live_permanent(*source).object),
+                            )
+                        })
+            })
     }
 
     /// "attacks each combat if able" (CR 508.1d): the declaration offers it

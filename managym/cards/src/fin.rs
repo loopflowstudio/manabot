@@ -172,7 +172,7 @@ fn cargo_ship() -> CardDefinition {
     let text_box = "Flying, vigilance\n{T}: Add {C}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)";
     let restriction = ManaRestriction::only_predicates(
         [
-            SpendPredicate::spell(CardPredicate::card_type(CardType::Artifact)),
+            SpendPredicate::Spell(CardPredicate::card_type(CardType::Artifact)),
             SpendPredicate::activated(CardPredicate::card_type(CardType::Artifact)),
         ]
         .into(),
@@ -217,7 +217,7 @@ fn freya_crescent() -> CardDefinition {
     let text_box = "Jump — During your turn, Freya Crescent has flying.\n{T}: Add {R}. Spend this mana only to cast an Equipment spell or activate an equip ability.";
     let restriction = ManaRestriction::only_predicates(
         [
-            SpendPredicate::spell(CardPredicate::subtype("Equipment")),
+            SpendPredicate::Spell(CardPredicate::subtype("Equipment")),
             SpendPredicate::equip(),
         ]
         .into(),

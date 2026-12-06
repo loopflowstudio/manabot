@@ -3751,7 +3751,7 @@ fn gideons_memorial() -> CardDefinition {
                         let mut amounts = [0; 6];
                         amounts[color as usize] = 1;
                         vec![Effect::add_mana(Mana::restricted_to(
-                            ManaRestriction::only_predicates([SpendPredicate::spell(CardPredicate::card_type(CardType::Planeswalker))].into()),
+                            ManaRestriction::only_predicates([SpendPredicate::Spell(CardPredicate::card_type(CardType::Planeswalker))].into()),
                             amounts,
                         ))]
                     }).collect(),
@@ -4164,7 +4164,7 @@ fn chandra_chill_of_compliance() -> CardDefinition {
                     }),
                 ]),
                 ActivatedAbilityDefinition::loyalty(1, vec![Effect::add_mana(Mana::restricted_to(
-                    ManaRestriction::only_predicates([SpendPredicate::spell(CardPredicate::noncreature())].into()),
+                    ManaRestriction::only_predicates([SpendPredicate::Spell(CardPredicate::noncreature())].into()),
                     blue,
                 ))]),
                 ActivatedAbilityDefinition {

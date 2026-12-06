@@ -1608,15 +1608,10 @@ impl CreatureInstructions {
             return None;
         };
         match (&plan.scope, modification) {
-            (
-                StaticScope::Matching {
-                    whose,
-                    predicate,
-                    another: false,
-                },
-                Modification::AddKeywords(_),
-            ) if *whose == Whose::controlled_by(Actor::You)
-                && **predicate == CardPredicate::creature() =>
+            (scope, Modification::AddKeywords(_))
+                if scope
+                    .inclusive_predicate(Whose::controlled_by(Actor::You))
+                    .is_some_and(|p| *p == CardPredicate::creature()) =>
             {
                 Some(Self::ControlledKeywordGrant)
             }

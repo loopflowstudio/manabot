@@ -218,9 +218,7 @@ are in the [README](../README.md#contracts-the-code-enforces).
 2. **`src/flow/`**: Game progression (turns, priority, combat)
 3. **`state/`**: the `managym-state` crate — rules vocabulary, game-state
    types (cards, zones, mana, effects) and `CardSets`, re-exported here as `managym::state`;
-   **`src/state/`** adds players, decks and the canonical match-state hash.
-   The hash contract versions serialized rules values, including active
-   scopes and mana spending predicates.
+   **`src/state/`** adds players, decks and the canonical match-state hash
 4. **`cards/`** holds first-printing set files in `src/<set>.rs`. Crates under
    `sets/` compile them in place, individually or in alphabetical groups.
    `managym-cards` collects the sets, tokens and emblems into its link-time
@@ -1322,12 +1320,9 @@ resolution. Split second and combat-wide prohibitions leave mana abilities
 and trigger placement available. A free cast still owes cost increases and
 additional costs.
 
-Spending restrictions (CR 106.6) are typed: `ManaRestriction::Only` holds
-`SpendPredicate`s — `Spell(CardPredicate)` for casting a matching spell and
-`Activated { source, equip }` for activating an ability of a matching source
-(narrowed to equip abilities when `equip` is set, mirroring `CostSubject`);
-`SpendPredicate::activated` requires `source` to read only card types and
-subtypes so activation snapshots stay compact.
+A `ManaRestriction::Only` matches spells or activated abilities by predicate.
+Activation predicates can restrict the source's card types and subtypes or
+require an equip ability. [Authoring spending restrictions](../docs/engine.md#mana-spending-restrictions)
 `ExceptNonartifactSpells` is a Powerstone's exclusion and
 `ExceptSpellsFromHand` is Heartwood Crafter's. Every cost carries a
 `SpendingContext`: `Cast` with the spell's announced subtypes and types and

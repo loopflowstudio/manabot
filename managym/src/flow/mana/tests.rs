@@ -2043,7 +2043,7 @@ fn purpose_projected_groups_collapse_identically_usable_restrictions_and_preserv
             ..CardPredicate::subtype(subtype)
         };
         let restriction = ManaRestriction::only_predicates(BTreeSet::from([
-            SpendPredicate::spell(creature.clone()),
+            SpendPredicate::Spell(creature.clone()),
             SpendPredicate::activated(creature),
         ]));
         let outputs = crate::state::mana::Color::COLORS
