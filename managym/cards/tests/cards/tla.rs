@@ -121,6 +121,71 @@ fn aangs_iceberg_exiles_until_it_leaves_and_scries_only_if_sacrificed() {
         .is_empty());
 }
 
+/// Exiling a creature takes its Aura to the graveyard, and the creature comes
+/// back as a new, untapped object.
+#[test]
+fn aangs_iceberg_exiling_a_creature_sends_its_aura_to_the_graveyard() {
+    let mut s = five_color_unfunded_setup(&["Aang's Iceberg", "Watery Grasp", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let grasp = enchant(&mut s, "Watery Grasp", "U", ogre);
+    let grasp_card = card_of(&s, grasp);
+    let ogre_card = card_of(&s, ogre);
+    let other_card = card_of(&s, other);
+
+    s.set_player_mana_pool(0, "2W");
+    cast(&mut s, "Aang's Iceberg");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, grasp_card), Some(ZoneType::Graveyard));
+    let iceberg = s.battlefield_permanents_named(0, "Aang's Iceberg")[0];
+    s.set_player_mana_pool(0, "6");
+    activate(&mut s, iceberg, 0);
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let back = permanent_of(&s, ogre_card).expect("Ogre returns");
+    assert!(!permanent(&s, back).tapped, "a new object, untapped");
+    assert!(permanent_of(&s, other_card).is_some());
+    let _ = grasp;
+}
+
+/// An exiled Aura returns attached to a host its owner chooses, restricted by
+/// its enchant ability.
+#[test]
+fn aangs_iceberg_exiled_aura_returns_attached_to_a_chosen_host() {
+    let mut s = five_color_unfunded_setup(&["Aang's Iceberg", "Watery Grasp", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let grasp = enchant(&mut s, "Watery Grasp", "U", ogre);
+    let grasp_card = card_of(&s, grasp);
+    s.set_player_mana_pool(0, "2W");
+    cast(&mut s, "Aang's Iceberg");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(grasp)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, grasp_card), Some(ZoneType::Exile));
+    let iceberg = s.battlefield_permanents_named(0, "Aang's Iceberg")[0];
+    s.set_player_mana_pool(0, "6");
+    activate(&mut s, iceberg, 0);
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let back = permanent_of(&s, grasp_card).expect("Aura returns");
+    assert_eq!(
+        permanent(&s, back).attached_object(),
+        s.game().permanent_object(ogre)
+    );
+}
+
 /// Aang's Journey finds only a basic land, reveals it into hand and gains 2
 /// life; kicked, it also searches for a Shrine card (none in this library, so
 /// that search fails to find).
@@ -6694,14 +6759,24 @@ fn flopsie_does_not_undo_a_double_block_when_power_grows_afterward() {
         "blockers".into(),
     );
     choose(&mut s, |a| is_block_of(a, ogre));
-    assert!(may_block(&s, ogre), "a power-3 attacker can be double-blocked");
+    assert!(
+        may_block(&s, ogre),
+        "a power-3 attacker can be double-blocked"
+    );
     choose(&mut s, |a| is_block_of(a, ogre));
     add_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
     s.game_mut().scenario_refresh_priority().unwrap();
-    let blockers = s.game().state.combat.as_ref().map(|c| {
-        c.attacker_to_blockers.get(&ogre).map_or(0, Vec::len)
-    });
-    assert_eq!(blockers, Some(2), "the block is not undone by later power growth");
+    let blockers = s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .map(|c| c.attacker_to_blockers.get(&ogre).map_or(0, Vec::len));
+    assert_eq!(
+        blockers,
+        Some(2),
+        "the block is not undone by later power growth"
+    );
 }
 
 #[test]
@@ -7443,7 +7518,11 @@ fn hakoda_hides_the_next_top_card_until_the_cast_from_the_top_finishes() {
         &mut s,
         |a| matches!(a, Action::CastSpell { object, .. } if *object == ally),
     );
-    assert_ne!(s.action_space().kind, ActionSpaceKind::Priority, "payment is open");
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::Priority,
+        "payment is open"
+    );
     assert!(
         !sees_library_card(&s, 0, next),
         "the new top card stays hidden while the cast is in progress"
@@ -7452,7 +7531,10 @@ fn hakoda_hides_the_next_top_card_until_the_cast_from_the_top_finishes() {
     spend_named(&mut s, |label| label.contains("{G}"));
     settle(&mut s);
     assert_eq!(zone_of(&s, ally), Some(ZoneType::Battlefield));
-    assert!(sees_library_card(&s, 0, next), "visible once the cast is done");
+    assert!(
+        sees_library_card(&s, 0, next),
+        "visible once the cast is done"
+    );
 }
 
 #[test]
