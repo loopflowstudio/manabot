@@ -30,7 +30,7 @@ use crate::{
             ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, Game, GameProcedure,
             GameState, PendingChoice, SpellTargeting,
         },
-        payment::{AnnouncedSpell, CostComponent, Help, Operation, Payment, PaymentProgress},
+        payment::{CostComponent, Help, Operation, Payment, PaymentProgress},
         priority::PriorityState,
         proposed_event::{
             DiscardCause, EntryFace, EntryQuestion, EventBatch, EventBinding, PendingEvent,
@@ -1176,22 +1176,6 @@ impl<'a> ReferenceCensus<'a> {
         }
     }
 
-    fn walk_announced_spell(&mut self, spell: &AnnouncedSpell) {
-        let AnnouncedSpell {
-            object,
-            cast,
-            chosen_modes: _,
-            targets,
-            target_req_indices: _,
-            target_divisions: _,
-        } = spell;
-        self.mark_object(*object);
-        self.walk_cast_choices(cast);
-        for &target in targets {
-            self.mark_target(target);
-        }
-    }
-
     fn walk_payment(&mut self, payment: &Payment) {
         let Payment {
             operation,
@@ -1200,7 +1184,10 @@ impl<'a> ReferenceCensus<'a> {
             stage: _,
         } = payment;
         match operation {
-            Operation::Spell(spell) => self.walk_announced_spell(spell),
+            Operation::Spell { object, cast } => {
+                self.mark_object(*object);
+                self.walk_cast_choices(cast);
+            }
             Operation::Activation {
                 source,
                 ability_index: _,
