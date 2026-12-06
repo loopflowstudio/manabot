@@ -1814,6 +1814,14 @@ impl<'a> PaymentQuery<'a> {
         }
     }
 
+    fn activating(mut self, source: usize, ability: usize) -> Self {
+        self.pin = Some(PaymentCandidate::Produce(PinnedActivation {
+            source,
+            ability,
+        }));
+        self
+    }
+
     fn with_policy(mut self, policy: SourcePolicy) -> Self {
         self.policy = policy;
         self
@@ -4245,16 +4253,13 @@ impl Game {
         else {
             return false;
         };
-        base.payable(PaymentQuery {
-            pin: Some(PaymentCandidate::Produce(PinnedActivation {
-                source: source_index,
-                ability: ability_pos,
-            })),
-            ..PaymentQuery::new(
+        base.payable(
+            PaymentQuery::new(
                 &self.pooled_mana(player),
                 &self.payment_obligations_for(player, &base),
             )
-        })
+            .activating(source_index, ability_pos),
+        )
     }
 
     /// Legal activated mana abilities in source and ability order. Sources in
@@ -4282,46 +4287,35 @@ impl Game {
             return Vec::new();
         }
         let pending_obligations = self.payment_obligations_for(player, base);
-        let independent_pips = base
+        let independent = base
             .coupled
             .as_ref()
-            .and_then(|coupled| coupled.independent_tap_pips(&pending_obligations));
+            .filter(|coupled| coupled.taps_are_independent(&pending_obligations))
+            .map(|_| PaymentModel {
+                coupled: None,
+                ..base.clone()
+            });
+        let model = independent.as_ref().unwrap_or(base);
         let multiple = active_sources.next().is_some();
         let rules_reps = base
             .coupled
             .as_ref()
             .filter(|_| multiple)
             .and_then(|coupled| coupled.graveyard_source_reps(&base.sources, include_simple_taps));
-        let dedup = multiple
-            && (base.coupled.is_none() || independent_pips.is_some() || rules_reps.is_some());
+        let dedup = multiple && (model.coupled.is_none() || rules_reps.is_some());
         let pool = self.pooled_mana(player);
         let check_ability = |source_index, pos| {
-            let exact = || {
-                base.payable(PaymentQuery {
-                    pin: Some(PaymentCandidate::Produce(PinnedActivation {
-                        source: source_index,
-                        ability: pos,
-                    })),
-                    ..PaymentQuery::new(&pool, &pending_obligations)
-                })
+            let check = |model: &PaymentModel<'_>| {
+                model.payable(
+                    PaymentQuery::new(&pool, &pending_obligations).activating(source_index, pos),
+                )
             };
-            if let Some(pips) = independent_pips {
-                let payable = base.independent_tap_payable(
-                    source_index,
-                    pos,
-                    &pool,
-                    &pending_obligations,
-                    pips,
-                );
-                debug_assert_eq!(
-                    payable,
-                    exact(),
-                    "independent tap differs from native payment"
-                );
-                payable
-            } else {
-                exact()
-            }
+            let payable = check(model);
+            debug_assert!(
+                independent.is_none() || check(base) == payable,
+                "independent tap differs from native payment"
+            );
+            payable
         };
         let mut cache = dedup.then(|| SourceClassCache::new(base, &pending_obligations, &[]));
         let mut actions = Vec::new();
@@ -4445,13 +4439,10 @@ impl Game {
                 .position(|a| a.kind == ManaActivationKind::FixedTap)
             {
                 obligations.is_empty()
-                    || model.payable(PaymentQuery {
-                        pin: Some(PaymentCandidate::Produce(PinnedActivation {
-                            source: index,
-                            ability: pos,
-                        })),
-                        ..PaymentQuery::new(&self.pooled_mana(player), &obligations)
-                    })
+                    || model.payable(
+                        PaymentQuery::new(&self.pooled_mana(player), &obligations)
+                            .activating(index, pos),
+                    )
             } else {
                 false
             };

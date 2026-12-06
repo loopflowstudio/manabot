@@ -1175,9 +1175,10 @@ index of equivalent single-unit taps. One permanent has one unit of capacity,
 whether it can make several colors or can tap for convoke, improvise or
 waterbend instead. Pooled units and tap classes are matched to the owed pips,
 including hybrid colors and restrictions on what each unit can pay. When
-checking a particular tap, the index subtracts that permanent's tap from its
-class. The payment's other reservations can change the model, so only the
-unreserved sources and their index are shared across queries in a scan.
+checking a particular tap, the index subtracts it from its class. For a
+counted tap cost, eligible members of the same class share one check, and
+each tap can pay the counted cost or produce mana. The scan shares the
+unreserved sources and their index. Other reservations can change the model.
 
 The matcher can prove a payment with the sources it understands. It can reject
 a payment only if it accounted for every way to fund it. A filter adds no
@@ -1253,20 +1254,13 @@ large-board work limit or truncation of legal payments. The
 other engine layer on large duplicative and large diverse boards; run them when
 changing this search.
 
-Independent single-unit taps are grouped in a supply index for each action
-scan. The matcher answers affordability without building a witness. A
-permanent that can pay a counted tap and also produce mana gives the matcher
-only one tap to assign. While offering counted-tap choices, eligible members
-of the same class share a feasibility check. Unsupported or state-dependent
-payments still use the exact search when the matcher cannot prove an answer.
-
 Each Game caches at most 64 searched queries in FIFO order, retaining negative
 answers and complete first witnesses. Exact keys include ordered source
 identities and capabilities, tap resources, pool classes, payable life, ordered
-caller obligations, source policy and the selected counted tap. Forks own
-independent FIFOs but share immutable entries, source lists, output alternatives
-and tap-candidate lists. Reservations detach source lists on writes. The cache
-stays outside hashes and observations; debug builds recompute every hit.
+caller obligations and source policy. Forks own independent FIFOs but share
+immutable entries, source lists, output alternatives and tap-candidate lists.
+Reservations detach source lists on writes. Debug builds recompute every hit.
+The cache stays outside hashes and observations.
 
 A cached board profile identifies payments where one step can change a later
 cost or mana output. For those payments, `PaymentModel` tries activations,
@@ -1303,13 +1297,11 @@ its death to exile keeps it separate. Executable payment plans keep their
 canonical order.
 
 When Paradise Druids pay for Grim Tutor, each Druid appears in source order.
-The engine tests one Druid's activation by reserving its tap and checking
-its possible outputs against the remaining mana sources. Grim Tutor costs
-three mana, so three additional identical Druids cover every payment those
-copies could make. The result applies to each Druid. The native game still
-chooses the executable payment order. If another mana ability needs a
-creature with hexproof, tapping the last untapped Druid can disable it.
-The engine then checks each activation on its own game fork.
+The engine reserves one Druid’s tap and matches its possible outputs and
+the remaining tap classes against the spell’s cost. Interchangeable Druids
+share the answer. If another mana ability needs a creature with hexproof,
+tapping the last untapped Druid can disable it. The engine then checks each
+activation on its own game fork.
 
 For example, at 4 life with Tarnished Citadel, The Great Henge and a damage
 replacement that adds life gained this turn, only Citadel first lets the payer

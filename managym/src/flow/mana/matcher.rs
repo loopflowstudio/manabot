@@ -43,7 +43,6 @@ fn pooled_units(pool: &Mana) -> impl Iterator<Item = (usize, Option<&ManaRestric
 
 #[derive(Debug, Default, PartialEq, Eq, Hash)]
 struct TapSupply {
-    untapped: bool,
     ordinary: ManaTypeSet,
     restricted: Vec<Unit>,
     convoke: ManaTypeSet,
@@ -56,26 +55,22 @@ struct TapSupply {
 impl TapSupply {
     fn from_source<'a>(
         source: &ManaSource,
-        keep_tap: bool,
         abilities: impl Iterator<Item = &'a ManaActivation> + Clone,
     ) -> (Self, bool) {
-        let mut supply = Self::default();
-        supply.untapped = keep_tap && source.untapped;
-        if supply.untapped {
-            supply.convoke = source.convoke_colors;
-            supply.keyword = source.keyword;
-            supply.waterbend = source.waterbend;
-            if let Some(fixed) = &source.fixed {
-                supply.include_output(fixed);
-            }
+        let mut supply = Self {
+            convoke: source.convoke_colors,
+            keyword: source.keyword,
+            waterbend: source.waterbend,
+            ..Self::default()
+        };
+        if let Some(fixed) = &source.fixed {
+            supply.include_output(fixed);
         }
         let mut non_tap = false;
         let mut filters = false;
         for ability in abilities.clone() {
             if !ability.tap_source {
                 non_tap = true;
-            } else if !supply.untapped {
-                continue;
             } else if fixed_fee_unit_tap(ability) {
                 if ability.cost.mana_value == 0 {
                     for output in ability.outputs.iter() {
@@ -136,7 +131,7 @@ fn pays_with(output: &Mana, pip: &Pip<'_>) -> bool {
 
 /// A tap whose only other cost is a fixed mana fee (possibly zero), and
 /// whose output is one unit. Only use this on independent projections.
-pub(super) fn fixed_fee_unit_tap(ability: &ManaActivation) -> bool {
+fn fixed_fee_unit_tap(ability: &ManaActivation) -> bool {
     ability.tap_source
         && ability.chosen.is_none()
         && !ability.limited
@@ -192,20 +187,19 @@ impl SupplyIndex {
         crate::benchmark_payments::supply_index();
         let mut groups = FastHashMap::default();
         let mut untapped = FastHashMap::default();
-        let mut non_tap = false;
-        for (source, keep_tap, abilities) in sources {
-            let (supply, other) = TapSupply::from_source(source, keep_tap, abilities);
-            non_tap |= other;
-            if supply == TapSupply::default() {
+        let mut incomplete_non_taps = false;
+        for (source, keep_tap, mut abilities) in sources {
+            if !keep_tap || !source.untapped {
+                incomplete_non_taps =
+                    incomplete_non_taps || abilities.any(|ability| !ability.tap_source);
                 continue;
             }
-            let can_tap = supply.untapped;
+            let (supply, non_tap) = TapSupply::from_source(source, abilities);
+            incomplete_non_taps |= non_tap;
             let next = groups.len();
             let (class, count) = groups.entry(supply).or_insert((next, 0));
             *count += 1;
-            if can_tap {
-                untapped.insert(source.permanent, *class);
-            }
+            untapped.insert(source.permanent, *class);
         }
         let mut classes: Vec<_> = (0..groups.len())
             .map(|_| (TapSupply::default(), 0))
@@ -215,7 +209,7 @@ impl SupplyIndex {
         }
         Self {
             classes,
-            incomplete_non_taps: non_tap,
+            incomplete_non_taps,
             untapped,
         }
     }

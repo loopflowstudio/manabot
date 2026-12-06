@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::flow::payment::{GraveyardExile, TapPayment};
-use crate::state::card::{Keyword, Keywords, PrintedCharacteristics, StaticAbility};
+use crate::state::card::{Keyword, Keywords, StaticAbility};
 use crate::state::effect::Modification;
 use crate::state::payment::Toward;
 use std::borrow::Cow;
@@ -52,50 +52,6 @@ enum PaymentCoupling {
 }
 
 impl PaymentModel<'_> {
-    /// Only for independent taps. After the selected ability produces mana,
-    /// paying N pips can need at most N further taps of identical sources:
-    /// any tap that supplies no spent unit can be omitted. Keep every other
-    /// output profile, and reserve the chosen permanent's whole tap.
-    pub(super) fn independent_tap_payable(
-        &self,
-        source_index: usize,
-        ability_pos: usize,
-        pool: &Mana,
-        pending: &[Obligation],
-        mut pips: usize,
-    ) -> bool {
-        let source = &self.sources[source_index];
-        let ability = &source.abilities[ability_pos];
-        if pending.is_empty() {
-            return !ability.outputs.is_empty();
-        }
-        let others = self.sources.iter().filter(|other| {
-            if !other.untapped || other.permanent == source.permanent {
-                return false;
-            }
-            if !source.same_payment_profile(other) {
-                return true;
-            }
-            if pips == 0 {
-                return false;
-            }
-            pips -= 1;
-            true
-        });
-        let remainder = Self {
-            scan: None,
-            sources: Arc::new(others.cloned().collect()),
-            life: self.life,
-            coupled: None,
-            cache: None,
-        };
-        let mut obligations = ability.obligations();
-        obligations.extend_from_slice(pending);
-        remainder
-            .search(pool.clone(), obligations, SourcePolicy::All)
-            .is_some()
-    }
-
     /// The synchronous prefix uses only simple taps. It is safe when
     /// those taps cannot alter the board that prices or produces mana.
     pub(super) fn exact_tap_model(&self) -> Option<Self> {
@@ -157,26 +113,6 @@ fn coupling(
         PaymentCoupling::Sensitive
     } else {
         PaymentCoupling::Invariant
-    }
-}
-
-impl Game {
-    /// Inspect both seats' underlying rules, including inactive sources.
-    /// The caller supplies the statics safe for its particular payment step.
-    fn fixed_mana_sources(&self, allows_rules: impl Fn(&PrintedCharacteristics) -> bool) -> bool {
-        self.state.suspended_decision.is_none()
-            && self.state.effects.is_empty()
-            && self.functioning_command_objects(None).next().is_none()
-            && self.state.permanents.iter().flatten().all(|permanent| {
-                let object = &self.state[permanent.object];
-                allows_rules(object)
-                    && object.triggered_mana_abilities.is_empty()
-                    && object.activated_abilities.iter().all(|ability| {
-                        !ability.is_mana_ability()
-                            || ability.is_simple_mana_tap()
-                                && !profile::ability_reads_board(ability)
-                    })
-            })
     }
 }
 
@@ -247,26 +183,28 @@ impl<'a> CoupledPayment<'a> {
         )
     }
 
-    /// Count ordinary mana pips only when each tap consumes itself and
-    /// produces one of its current outputs.
-    pub(super) fn independent_tap_pips(&self, obligations: &[Obligation]) -> Option<usize> {
-        if self.graveyard.is_some() {
-            return None;
-        }
-        let pips = obligations.iter().try_fold(0, |total, owed| match owed {
-            Obligation::Pay {
-                cost,
-                taps: Taps::None,
-            } => Some(total + usize::from(cost.mana_value)),
-            _ => None,
-        })?;
+    /// Losing hexproof on tap cannot change a mana-only payment if no
+    /// mana ability reads the board. Check both seats, including inactive rules.
+    pub(super) fn taps_are_independent(&self, obligations: &[Obligation]) -> bool {
+        let game = self.game;
         let hexproof = Keywords::of(&[Keyword::Hexproof]);
-        let fixed = self.game.fixed_mana_sources(|object| {
-            object.statics.iter().all(|ability| {
-                matches!(ability, StaticAbility::KeywordGrant(grant) if grant.keywords == hexproof)
+        self.graveyard.is_none()
+            && obligations.iter().all(|owed| matches!(owed, Obligation::Pay { taps: Taps::None, .. }))
+            && game.state.suspended_decision.is_none()
+            && game.state.effects.is_empty()
+            && game.functioning_command_objects(None).next().is_none()
+            && game.state.permanents.iter().flatten().all(|permanent| {
+                let object = &game.state[permanent.object];
+                object.statics.iter().all(|ability| {
+                    matches!(ability, StaticAbility::KeywordGrant(grant) if grant.keywords == hexproof)
+                })
+                    && object.triggered_mana_abilities.is_empty()
+                    && object.activated_abilities.iter().all(|ability| {
+                        !ability.is_mana_ability()
+                            || ability.is_simple_mana_tap()
+                                && !profile::ability_reads_board(ability)
+                    })
             })
-        });
-        fixed.then_some(pips)
     }
 
     pub(super) fn new(
