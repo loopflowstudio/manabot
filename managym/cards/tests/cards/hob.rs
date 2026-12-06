@@ -1015,7 +1015,7 @@ fn face_down_in_exile(game: &managym::Game, object: managym::state::game_object:
 fn flameshape_cards_are_hidden_and_locked_without_a_wizard() {
     use crate::support::{
         game::{move_card, move_from_library, pin_top},
-        inspect::{can_cast, has_action, now, permanent_named, zone_of},
+        inspect::{can_cast, has_action, now, permanent_named, top_spell, zone_of},
         play::{cast_card, cast_profile, choose},
     };
     use managym::{
@@ -1096,10 +1096,25 @@ fn flameshape_cards_are_hidden_and_locked_without_a_wizard() {
     assert_eq!(playable(&mut s), (true, true));
     cast_card(&mut s, strike);
     assert!(s.choose_target(Target::Player(PlayerId(1))));
-    settle(&mut s);
-    s.assert_life(1, 16);
     let wizard = permanent_named(&s, "Gandalf, Goblins' Bane");
     let object = s.game().state.permanents[wizard].as_ref().unwrap().object;
+    let mut response = s.clone();
+    assert_eq!(top_spell(&response).cast_from, ZoneType::Exile);
+    move_card(&mut response, object, ZoneType::Graveyard);
+    assert_eq!(
+        zone_of(&response, now(&response, strike)),
+        Some(ZoneType::Stack)
+    );
+    assert_eq!(playable(&mut response).1, false);
+    settle(&mut response);
+    response.assert_life(1, 16);
+    assert_eq!(
+        zone_of(&response, now(&response, strike)),
+        Some(ZoneType::Graveyard)
+    );
+
+    settle(&mut s);
+    s.assert_life(1, 16);
     assert_eq!(s.game().characteristics(wizard).power, 3);
 
     // Gandalf leaves while another Wizard remains: still shown and playable.
@@ -1294,20 +1309,20 @@ fn flameshape_permission_terms_reach_the_policy_input() {
         .all(|(_, detail)| *detail != face_down));
 }
 
-/// Flameshape says "you may play": a land it exiles is played, the land back
-/// of a modal card included, while the sorcery front is cast.
+/// Flameshape offers both faces of a modal card at their normal price and
+/// timing. Even from exile, a land play requires a land drop.
 #[test]
 fn flameshape_plays_a_land_and_a_modal_land_face() {
     use crate::support::{
         game::{move_from_library, pin_top},
-        inspect::now,
-        play::{cast_card, cast_profile},
+        inspect::{can_cast, has_action, now},
+        play::{cast_card, cast_profile, play_land, target_opponent},
     };
     use managym::{
         agent::action::Action,
         state::{player::ManaPayment, zone::ZoneType},
     };
-    let mut s = five_color_setup(&["Gandalf, Goblins' Bane", "Tidal Errand"]);
+    let mut s = five_color_setup(&["Gandalf, Goblins' Bane", "Tidal Errand", "Lightning Bolt"]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let gandalf = move_from_library(&mut s, 0, "Gandalf, Goblins' Bane", ZoneType::Hand);
     let top = pin_top(&mut s, &["Tidal Errand", "Mountain"]);
@@ -1315,9 +1330,23 @@ fn flameshape_plays_a_land_and_a_modal_land_face() {
     settle(&mut s);
     cast_card(&mut s, gandalf);
     settle(&mut s);
-    s.set_player_mana_pool(0, "1U");
-    s.game_mut().scenario_refresh_priority().unwrap();
     let (errand, mountain) = (now(&s, top[0]), now(&s, top[1]));
+    let can_play_land = |s: &crate::support::game::Scenario| {
+        has_action(
+            s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == mountain),
+        )
+    };
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !can_cast(&s, errand),
+        "Flameshape does not pay the blue pip"
+    );
+    assert!(can_play_land(&s));
+
+    s.set_player_mana_pool(0, "1UR");
+    s.game_mut().scenario_refresh_priority().unwrap();
     let mut plays: Vec<_> = s
         .action_space()
         .actions
@@ -1340,6 +1369,27 @@ fn flameshape_plays_a_land_and_a_modal_land_face() {
     ];
     expected.sort_by_key(|(verb, object, _)| (*verb, *object));
     assert_eq!(plays, expected);
+
+    let mut cast = s.clone();
+    cast.set_player_mana_pool(0, "1U");
+    cast_profile(&mut cast, errand, SpellProfile::Front);
+    assert_cast_price(&cast, "1U", 2);
+
+    let mut drop_used = s.clone();
+    play_land(&mut drop_used, "Forest");
+    assert!(!can_play_land(&drop_used));
+    assert!(can_cast(&drop_used, errand));
+
+    let mut combat = s.clone();
+    combat.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(!can_play_land(&combat));
+
+    let bolt = move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Hand);
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    assert_eq!(s.action_space().actions[0].player(), PlayerId(0));
+    assert!(!can_cast(&s, errand));
+    assert!(!can_play_land(&s));
 }
 
 /// A grant's price names the card's spell face: Kelp Hollow's front is a
@@ -8158,15 +8208,15 @@ fn entering_as_a_copy_of_a_gift_permanent_does_not_promise_the_gift() {
     assert_eq!(s.battlefield_permanents_named(1, "Treasure Token").len(), 1);
 }
 
-/// Inside Information exiles the opponent's top X: lands are played and
-/// spells cast for life equal to mana value plus any tax, never beyond the
-/// life the caster has, and only this turn.
+/// Inside Information plays lands and casts spells at their normal timing
+/// from the opponent's exiled top X. Spells cost life equal to mana value
+/// plus any tax in mana.
 #[test]
 fn inside_information_exiles_opponent_top_x_plays_lands_and_pays_life_with_taxes() {
     use crate::support::{
         game::{force_new_card_in_hand, pin_library_top},
-        inspect::{can_cast, now, top_spell, zone_of},
-        play::{cast_card, choose, spend_colorless, target_opponent},
+        inspect::{can_cast, has_action, now, top_spell, zone_of},
+        play::{cast_card, choose, play_land, spend_colorless, target_opponent},
     };
     use managym::{
         agent::{action::Action, observation_encoder::PLAY_GRANT, observation_layout::fact},
@@ -8236,18 +8286,32 @@ fn inside_information_exiles_opponent_top_x_plays_lands_and_pays_life_with_taxes
     settle(&mut x_spell);
     x_spell.assert_life(1, 20);
 
-    // The land is played normally.
-    choose(
-        &mut s,
-        |a| matches!(a, Action::PlayLand { object, .. } if *object == island),
+    let island_play =
+        |a: &Action| matches!(a, Action::PlayLand { object, .. } if *object == island);
+    assert!(has_action(&s, island_play));
+    let mut drop_used = s.clone();
+    play_land(&mut drop_used, "Forest");
+    assert!(!has_action(&drop_used, island_play));
+
+    let mut combat = s.clone();
+    combat.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    combat.set_player_mana_pool(0, "1");
+    combat.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_cast(&combat, bolt),
+        "an instant can still be cast in combat"
     );
-    assert_eq!(s.battlefield_permanents_named(0, "Island").len(), 1);
+    assert!(!can_cast(&combat, ogre));
+    assert!(!has_action(&combat, island_play));
 
     // Lightning Bolt pays one life and Thalia's {1}.
     let pool = s.game().state.players[0].mana_pool.total();
     cast_card(&mut s, bolt);
     target_opponent(&mut s);
     spend_colorless(&mut s);
+    assert_eq!(s.action_space().actions[0].player(), PlayerId(0));
+    assert!(!can_cast(&s, ogre));
+    assert!(!has_action(&s, island_play));
     settle(&mut s);
     assert_eq!(s.life(0), 3);
     assert_eq!(
@@ -8257,6 +8321,8 @@ fn inside_information_exiles_opponent_top_x_plays_lands_and_pays_life_with_taxes
     );
     assert_eq!(s.life(1), 20 - 3);
 
+    choose(&mut s, island_play);
+    assert_eq!(s.battlefield_permanents_named(0, "Island").len(), 1);
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, ogre));
     cast_card(&mut s, ogre);
@@ -8265,14 +8331,61 @@ fn inside_information_exiles_opponent_top_x_plays_lands_and_pays_life_with_taxes
     assert_eq!(s.life(0), 0);
 }
 
+#[test]
+fn inside_information_disallows_cleave_but_keeps_mandatory_additional_costs() {
+    use crate::support::{
+        game::{move_from_library, pin_library_top},
+        inspect::{card_of, top_spell},
+        play::{
+            cast, cast_card, cast_profiles, castable, choose_mode, select_card, target_opponent,
+        },
+    };
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Inside Information",
+        "Stir Up Trouble",
+        "Dread Fugue",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let hand_fugue = move_from_library(&mut s, 0, "Dread Fugue", ZoneType::Hand);
+    assert!(cast_profiles(&mut s, hand_fugue).contains(&SpellProfile::Cleaved));
+    let top = pin_library_top(&mut s, 1, &["Stir Up Trouble", "Dread Fugue"]);
+    cast(&mut s, "Inside Information");
+    choose_mode(&mut s, 2);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(cast_profiles(&mut s, top[1]), [SpellProfile::Front]);
+
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "");
+    assert!(
+        !castable(&mut s, top[0]),
+        "one life alone cannot cast Stir Up Trouble"
+    );
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_card(&mut s, top[0]);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    let payment = card_of(&s, ogre);
+    select_card(&mut s, payment);
+    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_cast_price(&s, "", 1);
+    s.assert_life(0, 19);
+    assert!(s.game().state.permanents[ogre].is_none());
+    settle(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+}
+
 /// Only a countered permanent spell goes to exile with a free-cast grant;
 /// an instant exiled by another replacement gets none.
 #[test]
-fn thranduils_decree_exiles_permanent_spell_and_rejects_instant_under_rest_in_peace() {
+fn thranduils_decree_exiles_permanent_spells_and_respects_casting_timing() {
     use crate::support::{
         game::force_new_card_in_hand,
         inspect::{can_cast, now, zone_of},
-        play::{cast, cast_card, spend_colorless, target_opponent},
+        play::{cast, cast_card, castable, spend_colorless, target_opponent},
     };
     use managym::state::zone::ZoneType;
 
@@ -8281,6 +8394,7 @@ fn thranduils_decree_exiles_permanent_spell_and_rejects_instant_under_rest_in_pe
         "Gray Ogre",
         "Lightning Bolt",
         "Dryad Militant",
+        "High Fae Trickster",
     ]);
     let ogre = cast(&mut s, "Gray Ogre");
     spend_colorless(&mut s);
@@ -8297,6 +8411,18 @@ fn thranduils_decree_exiles_permanent_spell_and_rejects_instant_under_rest_in_pe
     spend_colorless(&mut s);
     assert!(!can_cast(&s, ogre), "a creature waits for an empty stack");
     settle(&mut s);
+    let mut combat = s.clone();
+    combat.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(
+        !can_cast(&combat, ogre),
+        "a creature normally waits for a main phase"
+    );
+    combat.force_permanent_on_battlefield(0, "High Fae Trickster");
+    assert!(
+        castable(&mut combat, ogre),
+        "a separate flash permission still applies"
+    );
+
     s.set_player_mana_pool(0, "");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, ogre), "free, with no mana");
@@ -8329,6 +8455,88 @@ fn thranduils_decree_exiles_permanent_spell_and_rejects_instant_under_rest_in_pe
         assert!(!can_cast(&s, bolt));
         assert_eq!(s.life(1), 20);
     }
+}
+
+#[test]
+fn thranduils_decree_keeps_additional_costs_but_not_another_alternative_or_positive_x() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{now, permanent, permanent_of, top_spell, zone_of},
+        play::{cast, cast_card, castable, choose, choose_mode, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            ability::{Condition, PaymentCost},
+            card::AdditionalCost,
+            mana::ManaCost,
+            player::ManaPayment,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Thranduil's Decree", "Gnarlid Colony", "Wildwood Scourge"]);
+    let counter_with_decree = |s: &mut crate::support::game::Scenario| {
+        let decree = force_new_card_in_hand(s, 0, "Thranduil's Decree");
+        cast_card(s, decree);
+        spend_colorless(s);
+        settle(s);
+    };
+
+    let mut colony = s.clone();
+    let card = cast(&mut colony, "Gnarlid Colony");
+    choose(&mut colony, |a| matches!(a, Action::Decline { .. }));
+    spend_colorless(&mut colony);
+    counter_with_decree(&mut colony);
+    let card = now(&colony, card);
+    assert_eq!(zone_of(&colony, card), Some(ZoneType::Exile));
+    colony.game_mut().state[card]
+        .additional_costs
+        .push(AdditionalCost::Pay(PaymentCost::Life(2)));
+    colony.game_mut().state.players[0].life = 1;
+    assert!(
+        !castable(&mut colony, card),
+        "the mandatory additional cost still applies"
+    );
+    colony.game_mut().state.players[0].life = 20;
+    colony.game_mut().mana_payment[0] = ManaPayment::Auto;
+    colony.set_player_mana_pool(0, "2G");
+    cast_card(&mut colony, card);
+    choose(&mut colony, |a| matches!(a, Action::PayCost { .. }));
+    assert!(top_spell(&colony).kicked);
+    assert_cast_price(&colony, "2G", 2);
+    colony.assert_life(0, 18);
+    settle(&mut colony);
+    assert_eq!(
+        permanent(&colony, permanent_of(&colony, card).unwrap())
+            .counter_count(CounterKind::PlusOnePlusOne),
+        2
+    );
+
+    let hydra = cast(&mut s, "Wildwood Scourge");
+    choose_mode(&mut s, 3);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).x, 3);
+    counter_with_decree(&mut s);
+    let hydra = now(&s, hydra);
+    assert_eq!(zone_of(&s, hydra), Some(ZoneType::Exile));
+    s.game_mut().state[hydra]
+        .additional_costs
+        .push(AdditionalCost::AlternativeMana {
+            cost: ManaCost::parse("{1}"),
+            condition: Condition::Always,
+        });
+    s.set_player_mana_pool(0, "5G");
+    cast_card(&mut s, hydra);
+    assert_eq!(
+        s.action_space().kind,
+        ActionSpaceKind::Priority,
+        "no second alternative or X choice"
+    );
+    assert_eq!(top_spell(&s).x, 0);
+    assert_cast_price(&s, "", 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, hydra)), Some(ZoneType::Graveyard));
 }
 
 #[test]
