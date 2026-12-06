@@ -43,7 +43,24 @@ BOOSTERS = {
 }
 
 # (set, "paper"|"arena", sheet) -> {flag: value}, each with its evidence.
-OVERRIDES: dict[tuple[str, str, str], dict] = {}
+# MTGJSON flags `balanceColors` only on VOW's commons, but in every Arena
+# Premier Draft the unopened packs' commons cover all five colors
+# (tests/fixtures/collation/17lands_p1p1_sample.json, 10,000 packs per set).
+# Without the flag the five-color share of opened packs was fdn 27%, fin 20%,
+# fra 28%, hob 41%, tla 37% against 17Lands 100%, 100%, 99.4%, 100%, 100%.
+# `fra` and `hob` have one MTGJSON booster for both products, so it stays one.
+OVERRIDES: dict[tuple[str, str, str], dict] = {
+    (code, label, "common"): {"balance_colors": True}
+    for code, label in [
+        ("fdn", "arena"),
+        ("fin", "arena"),
+        ("tla", "arena"),
+        ("fra", "paper"),
+        ("fra", "arena"),
+        ("hob", "paper"),
+        ("hob", "arena"),
+    ]
+}
 
 
 def fetch(code: str) -> tuple[dict, str]:

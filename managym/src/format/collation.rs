@@ -196,25 +196,46 @@ pub fn draw_sheet(
         .iter()
         .fold(0, |colors, &(card, _)| colors | cards[card].colors)
         & ALL_COLORS;
+    // Colorless cards keep their unconditioned rate (17Lands shows Arena packs
+    // hold commons lands as often as the sheet weights say); the colored
+    // draws are what get balanced.
+    // A draw with too few colored slots to cover every color is redrawn.
+    let mut split = (Vec::new(), Vec::new());
+    for _ in 0..BALANCE_ATTEMPTS {
+        split = weighted(sheet, &mut weights.clone(), count, rng)
+            .into_iter()
+            .partition(|&card| cards[card].colors & ALL_COLORS == 0);
+        if split.1.len() >= required.count_ones() as usize {
+            break;
+        }
+    }
+    let (mut drawn, colored) = split;
+    let count = colored.len();
+    for (weight, &(card, _)) in weights.iter_mut().zip(&sheet.cards) {
+        if cards[card].colors & ALL_COLORS == 0 {
+            *weight = 0;
+        }
+    }
     for _ in 0..BALANCE_ATTEMPTS {
         let mut remaining = weights.clone();
-        let drawn = weighted(sheet, &mut remaining, count, rng);
-        if drawn
+        let colored = weighted(sheet, &mut remaining, count, rng);
+        if colored
             .iter()
             .fold(0, |colors, &card| colors | cards[card].colors)
             & required
             == required
         {
+            drawn.extend(colored);
             return drawn;
         }
     }
     // Fallback: one card per color first, then the rest by weight.
-    let mut drawn = Vec::with_capacity(count);
+    let mut balanced = Vec::with_capacity(count);
     let mut covered = 0;
     for bit in 0..5 {
         if required & covered & (1 << bit) != 0
             || required & (1 << bit) == 0
-            || drawn.len() == count
+            || balanced.len() == count
         {
             continue;
         }
@@ -240,11 +261,12 @@ pub fn draw_sheet(
             if !sheet.allow_duplicates {
                 weights[slot] = 0;
             }
-            drawn.push(index);
+            balanced.push(index);
         }
     }
-    let rest = count - drawn.len();
-    drawn.extend(weighted(sheet, &mut weights, rest, rng));
+    let rest = count - balanced.len();
+    balanced.extend(weighted(sheet, &mut weights, rest, rng));
+    drawn.extend(balanced);
     drawn
 }
 

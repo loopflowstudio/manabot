@@ -1,9 +1,12 @@
 """Seeded Play Booster packs: determinism, Limited fit and error handling."""
 
+import json
+
 import pytest
 
 import managym
 from managym.format import BoosterCollation, Limited
+from scripts.cards import validate_collation
 
 
 def _cards(packs: list[managym.CardPool]) -> list[dict[str, int]]:
@@ -69,3 +72,58 @@ def test_hob_booster_pool_comes_from_its_collation() -> None:
     assert hob.cards.sum() >= 193
     assert hob.cards[BoosterCollation.of_set("hob").cards].all()
     assert managym.CARD_DEFINITION_COUNT == len(hob.cards)
+
+
+# 17Lands Arena Premier Draft unopened packs (tests/fixtures/collation) against
+# packs opened here. Residuals are under 0.06 cards per pack; a wrong sheet,
+# weight or rarity shifts a mean by 0.1 or more.
+MEAN_TOLERANCE = 0.07
+OPENED_PACKS = 5_000
+
+
+@pytest.fixture(scope="module")
+def sample() -> dict:
+    return json.loads(validate_collation.FIXTURE.read_text(encoding="utf-8"))["sets"]
+
+
+def _opened(set_code: str) -> dict:
+    collation = validate_collation.load_collation(set_code)
+    packs = validate_collation.opened_packs(set_code, OPENED_PACKS)
+    return validate_collation.summarize(
+        packs, validate_collation.cards_by_name(collation)
+    )
+
+
+@pytest.mark.parametrize("set_code", validate_collation.SETS)
+def test_opened_packs_match_17lands_unopened_packs(set_code: str, sample: dict) -> None:
+    real, opened = sample[set_code], _opened(set_code)
+    assert real["packs"] == validate_collation.PACKS
+    for metric in validate_collation.METRICS:
+        mean_real, _ = validate_collation.histogram_mean_var(real["histograms"][metric])
+        mean_opened, _ = validate_collation.histogram_mean_var(
+            opened["histograms"][metric]
+        )
+        assert mean_opened == pytest.approx(mean_real, abs=MEAN_TOLERANCE), metric
+    # Every Arena pack's commons cover all five colors (fra: 99.4%).
+    assert opened["five_color_commons"] / opened["packs"] == pytest.approx(
+        real["five_color_commons"] / real["packs"], abs=0.01
+    )
+
+
+@pytest.mark.parametrize("set_code", validate_collation.SETS)
+def test_a_rare_card_is_as_many_times_likelier_than_a_mythic_as_in_17lands(
+    set_code: str, sample: dict
+) -> None:
+    cards = validate_collation.cards_by_name(
+        validate_collation.load_collation(set_code)
+    )
+
+    def ratio(appearances: dict[str, int]) -> float:
+        def per_card(rarity: str) -> float:
+            names = [n for n, c in cards.items() if c["rarity"] == rarity]
+            return sum(appearances.get(n, 0) for n in names) / len(names)
+
+        return per_card("rare") / per_card("mythic")
+
+    real, opened = ratio(sample[set_code]["cards"]), ratio(_opened(set_code)["cards"])
+    assert opened == pytest.approx(real, rel=0.2)
