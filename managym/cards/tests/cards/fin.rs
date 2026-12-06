@@ -10277,3 +10277,16 @@ fn diamond_weapon_takes_noncombat_damage() {
     bolt_at(&mut s, Target::Permanent(weapon));
     assert_eq!(permanent(&s, weapon).damage, 3);
 }
+
+/// With two Ancient Adamantoises, damage aimed at the controller is still
+/// dealt only once and the controller's life total is untouched (CR 616.1).
+#[test]
+fn two_adamantoises_still_shield_the_controller() {
+    let mut s = five_color_setup(&["Ancient Adamantoise", "Lightning Bolt"]);
+    let first = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
+    let second = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
+    assert_ne!(first, second);
+    bolt_at(&mut s, Target::Player(PlayerId(0)));
+    s.assert_life(0, 20);
+    assert_eq!(permanent(&s, first).damage + permanent(&s, second).damage, 3);
+}
