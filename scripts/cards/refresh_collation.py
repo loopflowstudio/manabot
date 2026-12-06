@@ -16,9 +16,9 @@ MTGJSON is data to check, not authority: a departure from it goes in
 
 import argparse
 from collections import Counter, defaultdict
+from functools import reduce
 import gzip
 import hashlib
-from functools import reduce
 import json
 from math import gcd
 from pathlib import Path
@@ -167,7 +167,9 @@ def build_booster(code, label, booster, printings, index) -> dict:
     variants: Counter = Counter()
     for variant in booster["boosters"]:
         draws = tuple(
-            sorted((canonical[name], count) for name, count in variant["contents"].items())
+            sorted(
+                (canonical[name], count) for name, count in variant["contents"].items()
+            )
         )
         variants[draws] += variant["weight"]
     rows = reduce_weights(

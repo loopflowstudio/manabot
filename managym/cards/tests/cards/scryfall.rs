@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use managym_cards::{cards_in_booster, cards_printed_in, catalog, token_catalog};
+use managym_cards::{cards_in_booster, collations, cards_printed_in, catalog, token_catalog};
 
 fn well_formed(id: &str) -> bool {
     let groups = id.split('-').collect::<Vec<_>>();
@@ -210,7 +210,7 @@ fn every_vow_definition_is_in_the_vow_booster_pool() {
 
 #[test]
 fn non_limited_products_and_unflagged_sets_have_no_booster_index() {
-    for set in ["acr", "plst", "spg", "tle", "sos", "hob", "msh", "tmt"] {
+    for set in ["acr", "plst", "spg", "tle", "sos", "msh", "tmt"] {
         assert!(
             cards_printed_in(set).is_some(),
             "missing printings for {set}"
@@ -257,4 +257,44 @@ fn unnamed_tokens_are_named_for_their_subtypes() {
         "every named token is in the catalog"
     );
     assert_eq!(default_token_name(&[]), "Token");
+}
+
+/// `boosters.tsv` is Scryfall's booster flags: the cross-check on collation
+/// membership, which `cards_in_booster` answers from for collated sets.
+#[test]
+fn collations_match_scryfall_booster_flags_and_are_well_formed() {
+    let mut flagged: std::collections::HashMap<&str, BTreeSet<&str>> = Default::default();
+    for line in include_str!("../../src/boosters.tsv").lines().skip(1) {
+        let (key, sets) = line.split_once('\t').unwrap();
+        for set in sets.split_ascii_whitespace() {
+            flagged.entry(set).or_default().insert(key);
+        }
+    }
+    let sets: Vec<_> = collations().iter().map(|collation| collation.set).collect();
+    assert_eq!(sets, ["fdn", "fin", "fra", "hob", "tla", "vow"]);
+    for collation in collations() {
+        let set = collation.set;
+        let unadmitted = collation.unadmitted().count();
+        assert_eq!(unadmitted == 0, set != "fin", "{set}: {unadmitted} unadmitted");
+        let members: BTreeSet<_> = collation.keys().collect();
+        assert_eq!(cards_in_booster(set).unwrap(), &members, "{set}");
+        match flagged.get(set) {
+            Some(flagged) => assert_eq!(&members, flagged, "{set} vs Scryfall booster flags"),
+            None => assert_eq!(set, "hob", "{set} has no Scryfall booster flags"),
+        }
+        for booster in [&collation.paper, &collation.arena] {
+            for sheet in &booster.sheets {
+                assert!(!sheet.cards.is_empty(), "{set}: empty sheet");
+                for &(card, weight) in &sheet.cards {
+                    assert!(card < collation.cards.len() && weight > 0, "{set}: bad sheet row");
+                }
+            }
+            for variant in &booster.variants {
+                assert!(variant.weight > 0, "{set}: zero-weight layout");
+                for &(sheet, _) in &variant.draws {
+                    assert!(sheet < booster.sheets.len(), "{set}: unknown sheet");
+                }
+            }
+        }
+    }
 }
