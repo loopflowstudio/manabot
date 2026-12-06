@@ -2028,8 +2028,8 @@ Choose a registered policy, then select **Quick** (16 rollouts per searched
 legal offer) or **Thorough** (128 per offer) in its **Search** control. The
 total rollouts per decision equal the completed worlds multiplied by the number
 of searched offers. With four searched offers, Quick runs 64 rollouts and
-Thorough runs 512. Both presets use depth 12, alpha 0.02, beta 1, a prior floor
-of 0.01 and a 30-second ceiling. **Custom** lets you choose rollouts per searched
+Thorough runs 512. Both presets use depth 12, alpha 0.02, beta 0.02, a prior
+floor of 0.01 and a 30-second ceiling ([beta sweep](../experiments/reports/search_beta_and_heuristic.md)). **Custom** lets you choose rollouts per searched
 offer or a target per decision, and set depth, prior floor, alpha and beta.
 Search rounds a decision target up to try every searched offer in the same
 number of worlds. A target of 1,000 with three searched offers runs 1,002
