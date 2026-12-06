@@ -970,6 +970,7 @@ fn fork_copy_of_a_counterspell_counters_the_original() {
         assert!(s.choose_target(Target::StackSpell(bolt)));
         let original = top_spell(&s).object;
 
+        s.pass_priority(); // the caster holds priority until they pass (CR 117.3c)
         cast(&mut s, "Fork");
         assert!(s.choose_target(Target::StackSpell(original)));
         resolve_top(&mut s);

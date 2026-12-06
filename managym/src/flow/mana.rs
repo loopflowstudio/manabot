@@ -4994,7 +4994,7 @@ impl Game {
                 let payment = self.pending_payment(player)?.clone();
                 return self.advance_payment(player, payment);
             }
-            None => self.state.priority_mut().on_non_pass_action(player),
+            None => self.state.priority_mut().on_non_pass_action(),
             _ => {}
         }
         Ok(())
