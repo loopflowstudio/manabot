@@ -119,12 +119,83 @@ fn beorn_draws_with_three_bears_and_renews_a_keyword_counter_after_loss() {
         .has(Keyword::Trample));
 }
 
+fn assert_cast_price(s: &crate::support::game::Scenario, spent: &str, mana_value: u8) {
+    use crate::support::inspect::top_spell;
+    use managym::state::mana::Mana;
+
+    let spell = top_spell(s);
+    assert_eq!(spell.spent.amounts(), Mana::parse(spent).mana);
+    assert_eq!(
+        s.game().state[spell.object].mana_value_with_x(spell.x),
+        mana_value
+    );
+}
+
+fn grant_alternative_cast(
+    s: &mut crate::support::game::Scenario,
+    object: managym::state::game_object::ObjectId,
+    cost: &str,
+) {
+    use managym::{flow::cast_permission::PlayGrant, state::mana::ManaCost};
+
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        object,
+        PlayerId(0),
+        PlayDuration::WhileInZone,
+        PlayTerms {
+            cost: PlayCost::Mana(ManaCost::parse(cost)),
+            ..Default::default()
+        },
+    ));
+}
+
+#[test]
+fn bilbo_reduces_the_taxed_alternative_cost_only_outside_the_hand() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        play::{cast_card, castable},
+    };
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Bilbo, Thief in the Night",
+        "Thalia, Guardian of Thraben",
+        "Lightning Bolt",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Bilbo, Thief in the Night");
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let hand = move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Hand);
+    let exile = move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Exile);
+    grant_alternative_cast(&mut s, exile, "{U}");
+
+    s.set_player_mana_pool(0, "R");
+    assert!(
+        !castable(&mut s, hand),
+        "the hand cast still owes Thalia's tax"
+    );
+    assert!(
+        !castable(&mut s, exile),
+        "the exile cast still owes blue mana"
+    );
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, exile);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_cast_price(&s, "U", 1);
+    settle(&mut s);
+
+    s.set_player_mana_pool(0, "1R");
+    cast_card(&mut s, hand);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_cast_price(&s, "1R", 1);
+}
+
 #[test]
 fn bilbo_graveyard_adventure_replacement_owns_the_exile_permission() {
     use crate::support::{
         game::{force_lands, move_card, move_from_library},
         inspect::{can_cast, card_of, now, offer_labels, zone_of},
-        play::{attack_with, choose, fork_choosing, fork_stepping},
+        play::{attack_with, cast_profile, choose, fork_choosing, fork_stepping},
     };
     use managym::{agent::action::Action, state::zone::ZoneType};
     let mut s = five_color_setup(&[
@@ -201,6 +272,12 @@ fn bilbo_graveyard_adventure_replacement_owns_the_exile_permission() {
         branch.set_player_mana_pool(0, "5RR");
         branch.game_mut().scenario_refresh_priority().unwrap();
         assert_eq!(can_cast(&branch, smaug), grants);
+        if grants {
+            let mut permanent_cast = branch.clone();
+            cast_profile(&mut permanent_cast, smaug, SpellProfile::Front);
+            settle(&mut permanent_cast);
+            assert_eq!(zone_of(&permanent_cast, smaug), Some(ZoneType::Battlefield));
+        }
         move_card(&mut branch, smaug, ZoneType::Graveyard);
         move_card(&mut branch, smaug, ZoneType::Exile);
         branch.game_mut().scenario_refresh_priority().unwrap();
@@ -742,6 +819,69 @@ fn allure_sacrifices_before_drawing_and_my_precious_charges_both_equip_costs() {
         .agent_permanents
         .iter()
         .any(|p| p.cant_be_blocked_this_turn));
+}
+
+#[test]
+fn glamdring_reduces_a_taxed_bolt_before_the_opponent_can_remove_its_bearer() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::zone_of,
+        play::{cast_card, castable, tap_for_mana},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{player::ManaPayment, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Glamdring, Foe-hammer",
+        "Gray Ogre",
+        "Thalia, Guardian of Thraben",
+        "Lightning Bolt",
+        "Unsummon",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.game_mut().skip_trivial = false;
+    let glamdring = s.force_permanent_on_battlefield(0, "Glamdring, Foe-hammer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, glamdring, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let bolt = move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Hand);
+    let unsummon = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
+    s.set_player_mana_pool(1, "1U");
+    s.set_player_mana_pool(0, "2");
+    assert!(!castable(&mut s, bolt));
+
+    s.set_player_mana_pool(0, "");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    s.game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    cast_card(&mut s, bolt);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(s.action_space().actions.iter().all(|action| !matches!(
+        action,
+        Action::PassPriority { .. } | Action::CastSpell { .. }
+    )));
+    tap_for_mana(&mut s, mountain);
+    assert_cast_price(&s, "R", 1);
+
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    cast_card(&mut s, unsummon);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+    s.assert_life(1, 17);
 }
 
 /// Glamdring takes {X} off instant and sorcery spells, X the equipped
@@ -2845,6 +2985,54 @@ fn green_combat_triggers_grow_wolves_pump_attercop_and_nori_grants_first_strike(
         .has(Keyword::FirstStrike));
 }
 
+#[test]
+fn cantankerous_keepers_affinity_pays_the_tax_but_not_the_green_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        play::{cast_card, castable},
+    };
+    use managym::state::{
+        cost_modification::{CostModification, CostSubject},
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Cantankerous Keepers"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    for _ in 0..5 {
+        s.game_mut()
+            .create_token("token.elf_warrior", PlayerId(0))
+            .unwrap();
+    }
+
+    for (zone, tax, color) in [(ZoneType::Hand, 1, "G"), (ZoneType::Exile, 6, "U")] {
+        let mut s = s.clone();
+        let keepers = move_from_library(&mut s, 0, "Cantankerous Keepers", zone);
+        if zone == ZoneType::Exile {
+            grant_alternative_cast(&mut s, keepers, "{U}");
+        }
+        s.game_mut().state[keepers]
+            .statics
+            .push(CostModification::increase(CostSubject::This, tax).into());
+        s.set_player_mana_pool(0, color);
+        assert!(
+            !castable(&mut s, keepers),
+            "five Elves leave one generic owed"
+        );
+        s.game_mut()
+            .create_token("token.elf_warrior", PlayerId(0))
+            .unwrap();
+        s.set_player_mana_pool(0, "6");
+        assert!(
+            !castable(&mut s, keepers),
+            "six Elves cannot pay colored mana"
+        );
+        s.set_player_mana_pool(0, color);
+        cast_card(&mut s, keepers);
+        assert_cast_price(&s, color, 6);
+    }
+}
+
 /// Cantankerous Keepers costs {1} less per Elf you control and returns every
 /// Elf card it mills; Guardian of the Halls grows by three counters.
 #[test]
@@ -3829,6 +4017,60 @@ fn dain_ironfoot_bard_double_axe_and_equipped_vs_aura() {
     assert!(double_strike(equipped));
     assert!(!double_strike(enchanted), "an Aura does not equip");
     assert!(!double_strike(dain), "Dáin is not equipped");
+}
+
+#[test]
+fn the_eagles_are_coming_adds_kicker_once_before_applying_the_discount() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::top_spell,
+        play::{cast_card, choose},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{player::ManaPayment, zone::ZoneType},
+    };
+
+    let name = "The Eagles Are Coming!";
+    let mut s = five_color_unfunded_setup(&[name, "Glamdring, Foe-hammer", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let sword = s.force_permanent_on_battlefield(0, "Glamdring, Foe-hammer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+
+    for (zone, pool, spent, kicked) in [
+        (ZoneType::Hand, "1WWW", "1WWW", true),
+        (ZoneType::Exile, "2UWWWW", "UWW", true),
+        (ZoneType::Exile, "2UWWWW", "U", false),
+    ] {
+        let mut s = s.clone();
+        let eagles = move_from_library(&mut s, 0, name, zone);
+        if zone == ZoneType::Exile {
+            grant_alternative_cast(&mut s, eagles, "{U}");
+        }
+        s.set_player_mana_pool(0, pool);
+        cast_card(&mut s, eagles);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |action| {
+            if kicked {
+                matches!(action, Action::PayCost { .. })
+            } else {
+                matches!(action, Action::Decline { .. })
+            }
+        });
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        if kicked {
+            assert!(s.choose_target(Target::Permanent(other)));
+        }
+        assert_eq!(top_spell(&s).kicked, kicked);
+        assert_eq!(top_spell(&s).targets.len(), if kicked { 2 } else { 1 });
+        assert_cast_price(&s, spent, 2);
+    }
 }
 
 /// CR 603.7c: kicked, The Eagles Are Coming! counts the creatures that
@@ -6463,6 +6705,81 @@ fn uncover_discards_on_acceptance_even_when_no_mana_was_spent() {
     }
 }
 
+#[test]
+fn the_lord_of_the_eagles_locks_flying_power_before_sacrificing_for_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library, move_to_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, castable, pay_rest, tap_for_mana},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            ability::{Effect, PaymentCost},
+            card::ActivatedAbilityDefinition,
+            cost_modification::{CostModification, CostSubject},
+            mana::Mana,
+            payment::How,
+            player::ManaPayment,
+            zone::ZoneType,
+        },
+    };
+
+    let lord = "The Lord of the Eagles";
+    let mut s = five_color_unfunded_setup(&[lord, "Wind Drake", "Unsummon"]);
+    s.game_mut().skip_trivial = false;
+    s.game_mut().mana_payment = [ManaPayment::Manual, ManaPayment::Auto];
+    let drakes: [_; 3] = std::array::from_fn(|_| s.force_permanent_on_battlefield(0, "Wind Drake"));
+    let fodder = card_of(&s, drakes[0]);
+    s.game_mut().state[fodder]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Sacrificed)],
+            effects: vec![Effect::add_mana(Mana::parse("1"))],
+            ..Default::default()
+        });
+    let unsummon = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
+    s.set_player_mana_pool(1, "U");
+    let lord_in_hand = move_to_hand(&mut s, lord);
+
+    s.set_player_mana_pool(0, "2U");
+    assert!(
+        !castable(&mut s, lord_in_hand),
+        "two blue mana are still required"
+    );
+    s.set_player_mana_pool(0, "UU");
+
+    let mut alternate = s.clone();
+    let lord_in_exile = move_from_library(&mut alternate, 0, lord, ZoneType::Exile);
+    grant_alternative_cast(&mut alternate, lord_in_exile, "{U}{U}");
+    alternate.game_mut().state[lord_in_exile]
+        .statics
+        .push(CostModification::increase(CostSubject::This, 2).into());
+    cast_card(&mut alternate, lord_in_exile);
+    pay_rest(&mut alternate);
+    assert_cast_price(&alternate, "UU", 9);
+    assert_eq!(zone_of(&alternate, fodder), Some(ZoneType::Battlefield));
+
+    cast_card(&mut s, lord_in_hand);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(s.action_space().actions.iter().all(|action| !matches!(
+        action,
+        Action::PassPriority { .. } | Action::CastSpell { .. }
+    )));
+    tap_for_mana(&mut s, drakes[0]);
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
+    assert_cast_price(&s, "1UU", 9);
+
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    cast_card(&mut s, unsummon);
+    assert!(s.choose_target(Target::Permanent(drakes[1])));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Wind Drake"), [drakes[2]]);
+    assert_eq!(s.battlefield_permanents_named(0, lord).len(), 1);
+}
+
 /// The Lord of the Eagles costs {X} less for flyers' total power.
 #[test]
 fn the_lord_of_the_eagles_costs_less_for_flying_power() {
@@ -7830,6 +8147,89 @@ fn radagast_first_creature_each_turn_flash_discount_and_prior_cast_history() {
     s.force_permanent_on_battlefield(0, "Radagast of Rhosgobel");
     s.set_player_mana_pool(0, "R");
     assert!(!castable(&mut s, late));
+
+    let mut s = five_color_unfunded_setup(&["Radagast of Rhosgobel", "Gray Ogre"]);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2GG");
+    cast(&mut s, "Radagast of Rhosgobel");
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    assert!(
+        !castable(&mut s, ogre),
+        "Radagast was the first creature spell"
+    );
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, ogre);
+    assert_cast_price(&s, "2R", 3);
+}
+
+#[test]
+fn radagast_reduces_announced_x_and_alternative_plus_additional_costs() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::{counters_of, permanent_of, top_spell},
+        play::{cast, cast_card, castable, choose_mode},
+    };
+    use managym::state::{
+        ability::PaymentCost,
+        card::AdditionalCost,
+        cost_modification::{CostModification, CostSubject},
+        mana::ManaCost,
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Radagast of Rhosgobel",
+        "Wildwood Scourge",
+        "Gray Ogre",
+        "Divination",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Radagast of Rhosgobel");
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Divination");
+    settle(&mut s);
+
+    let mut alternate = s.clone();
+    let ogre = move_from_library(&mut alternate, 0, "Gray Ogre", ZoneType::Exile);
+    grant_alternative_cast(&mut alternate, ogre, "{R}");
+    alternate.game_mut().state[ogre]
+        .additional_costs
+        .push(AdditionalCost::Pay(PaymentCost::Mana(ManaCost::parse(
+            "{1}",
+        ))));
+    alternate.game_mut().state[ogre]
+        .statics
+        .push(CostModification::increase(CostSubject::This, 1).into());
+    alternate.set_player_mana_pool(0, "3");
+    assert!(!castable(&mut alternate, ogre));
+    alternate.set_player_mana_pool(0, "R");
+    cast_card(&mut alternate, ogre);
+    assert_cast_price(&alternate, "R", 3);
+
+    let scourge = move_from_library(&mut s, 0, "Wildwood Scourge", ZoneType::Hand);
+    s.set_player_mana_pool(0, "3");
+    assert!(!castable(&mut s, scourge));
+    s.set_player_mana_pool(0, "G");
+    cast_card(&mut s, scourge);
+    choose_mode(&mut s, 2);
+    let spell = top_spell(&s);
+    assert_eq!(spell.x, 2);
+    assert_eq!(
+        s.game().state[spell.object].mana_cost,
+        Some(ManaCost::parse("{X}{G}"))
+    );
+    assert_cast_price(&s, "G", 3);
+    settle(&mut s);
+    assert_eq!(
+        counters_of(
+            &s,
+            permanent_of(&s, scourge).unwrap(),
+            CounterKind::PlusOnePlusOne
+        ),
+        2
+    );
 }
 
 /// Walk the attack declaration, declining each creature, and report
