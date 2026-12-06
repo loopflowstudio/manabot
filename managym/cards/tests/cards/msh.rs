@@ -1250,6 +1250,68 @@ fn kang_extra_turn_bars_power_up_for_both_players() {
     assert!(can(&s, quick), "allowed again afterwards");
 }
 
+/// The ban binds the extra turn Kang granted, not Kang: it survives him
+/// dying, and an extra turn taken in between (Alchemist's Gambit, newest
+/// first) allows power-up abilities.
+#[test]
+fn kang_ban_binds_the_granted_turn_not_kang_or_an_intervening_extra_turn() {
+    use crate::support::{
+        game::{enter_battlefield, force_new_card_in_hand},
+        play::{activate, cast_profile, resolve_top},
+    };
+    use managym::{flow::turn::StepKind, state::card::SpellProfile};
+    let next_main = |s: &mut Table| {
+        let turn = s.game().state.turn.turn_number;
+        s.advance_until(
+            |s| s.game().state.turn.turn_number > turn && s.current_step() == StepKind::Main,
+            "failed to reach the next main phase".to_string(),
+        );
+    };
+    let can = |s: &Table, id: PermanentId| {
+        has_action(
+            s,
+            |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == id),
+        )
+    };
+    for kang_dies in [true, false] {
+        let mut s = five_color_unfunded_setup(&[
+            "Kang the Conqueror",
+            "Quicksilver, Brash Blur",
+            "Hero's Downfall",
+            "Alchemist's Gambit",
+        ]);
+        let kang = enter_battlefield(&mut s, "Kang the Conqueror");
+        let quick = enter_battlefield(&mut s, "Quicksilver, Brash Blur");
+        s.set_player_mana_pool(0, "UUU4UU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, kang, 0);
+        settle(&mut s);
+        if kang_dies {
+            s.set_player_mana_pool(0, "1BB");
+            crate::support::play::cast(&mut s, "Hero's Downfall");
+            assert!(s.choose_target(managym::state::game_object::Target::Permanent(kang)));
+            settle(&mut s);
+            assert!(s.battlefield_permanents_named(0, "Kang the Conqueror").is_empty());
+        } else {
+            let gambit = force_new_card_in_hand(&mut s, 0, "Alchemist's Gambit");
+            s.set_player_mana_pool(0, "4UUR");
+            cast_profile(&mut s, gambit, SpellProfile::Cleaved);
+            resolve_top(&mut s);
+            settle(&mut s);
+            // Newest extra turn first: Gambit's turn has no ban.
+            next_main(&mut s);
+            s.set_player_mana_pool(0, "4R");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(can(&s, quick), "the intervening extra turn is unbarred");
+        }
+        next_main(&mut s);
+        assert_eq!(s.active_player(), 0, "Kang's extra turn, kang_dies={kang_dies}");
+        s.set_player_mana_pool(0, "4R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can(&s, quick), "barred in Kang's turn, kang_dies={kang_dies}");
+    }
+}
+
 /// Ultron Drone's power-up puts two counters on it and makes a 2/2 Robot
 /// Villain; Captain Marvel's indestructible counter grants the keyword.
 #[test]
