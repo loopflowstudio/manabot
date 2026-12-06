@@ -533,32 +533,7 @@ impl CoupledSearch<'_, '_> {
                 game.produce_fixed_tap(player, permanent);
             }
             PaymentCandidate::Chosen(permanent) => {
-                if matches!(
-                    game.state.suspended_decision.as_ref().map(|s| &s.decision),
-                    Some(Decision::ManaUpfront {
-                        tap_remaining,
-                        sacrifice_remaining,
-                        ..
-                    }) if *tap_remaining > 0 || *sacrifice_remaining > 0
-                ) {
-                    game.apply_mana_cost_choice(permanent);
-                } else {
-                    // Only a native mana activation owes a chosen sacrifice,
-                    // and its decision records it.
-                    let Some(Obligation::Choose(ChosenObjects {
-                        how: How::Tapped,
-                        candidates,
-                        remaining,
-                    })) = obligations.to_mut().first_mut()
-                    else {
-                        return None;
-                    };
-                    if !candidates.contains(&permanent) {
-                        return None;
-                    }
-                    *remaining = remaining.checked_sub(1)?;
-                    game.tap_permanent(permanent, false);
-                }
+                game.apply_mana_cost_choice(permanent);
             }
             PaymentCandidate::HelpTap(permanent, payment) => {
                 let Some(Obligation::Helped(helped)) = obligations.to_mut().first_mut() else {
@@ -856,8 +831,7 @@ impl CoupledSearch<'_, '_> {
                 .map(|path| prepend(PaymentStep::Spend, path))
             }
             Obligation::Pay { .. } => unreachable!("native search receives unsplit help"),
-            Obligation::Choose(choice) if choice.remaining == 0 => self.visit(game, tail),
-            Obligation::Choose(choice) => self.choose_object(&game, obligations, &model, choice),
+            Obligation::Choose(_) => unreachable!("the native activation owns its cost choices"),
             Obligation::PayLife(amount) => {
                 game.life_budget(player).pay(*amount)?;
                 game.change_life(player, -(*amount as i32));

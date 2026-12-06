@@ -625,10 +625,13 @@ fn mana_trigger_reads_keyword_changed_by_another_activation() {
     assert!(!actions.contains(&remove_counter));
 
     step_action(&mut game, tap).unwrap();
-    assert_eq!(
-        game.pending_payment(player).unwrap().receipt.mana().len(),
-        2
-    );
+    assert!(game
+        .pending_payment(player)
+        .unwrap()
+        .receipt
+        .mana()
+        .is_empty());
+    assert_eq!(game.pooled_mana(player), Mana::parse("RR"));
     step_action(&mut game, remove_counter).unwrap();
     step_action(&mut game, Action::ChooseMode { player, mode: 0 }).unwrap();
     assert!(game.pending_choice.is_none());
@@ -1354,7 +1357,7 @@ fn mana_counter_cost_preserves_enclosing_payment() {
         for _ in 0..2 {
             step_action(game, Action::ChooseMode { player, mode: 0 }).unwrap();
         }
-        if resolving {
+        if resolving || game.pending_choice.is_some() {
             step_action(game, Action::PayCost { player }).unwrap();
         }
         assert_eq!(game.pooled_mana(player), Mana::default());

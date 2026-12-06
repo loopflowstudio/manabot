@@ -23,7 +23,7 @@ use crate::{
         ability::{Effect, ObjectSelector, PaymentCost},
         card::{ActivatedAbilityDefinition, CardType, SacrificeCost, TapCost},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
-        mana::{Color, Mana, ManaCost},
+        mana::{Color, ManaCost},
         payment::{How, PaymentReceipt, Toward},
         permanent::CounterKind,
         predicate::CardPredicate,
@@ -1801,8 +1801,6 @@ impl Game {
                         "tap cost selection cannot complete the activation".into(),
                     ));
                 }
-                self.pending_choice = None;
-                self.tap_permanent(tapped, false);
                 payment.receipt.contribute(object, How::Tapped, toward);
                 if cost.count > 1 {
                     payment.owed[0] = CostComponent::Tap(
@@ -1947,80 +1945,6 @@ impl Game {
         self.advance_payment(player, payment)
     }
 
-    /// Mana `player` just produced while paying an announced cost's mana
-    /// pays toward it at once (CR 601.2g-h): the pool's units from `start`
-    /// on, in the order produced. Each unit is committed to the cost, not to
-    /// a chosen pip: it takes the most flexible pip it can pay whose rest
-    /// stays payable (`ManaCost::paid_with`), joins the receipt with its
-    /// origin and shrinks what is owed, as a convoke tap does. A unit stays
-    /// in the pool when its restriction forbids this cost, when no pip it
-    /// pays leaves the rest payable, so the surplus of a source that makes
-    /// more than is owed floats, or when pooled mana of another class or
-    /// color could pay that pip instead. Mana floating before the
-    /// production is untouched: the spend choice at "Pay the cost" decides
-    /// it.
-    pub(crate) fn commit_produced_mana(&mut self, player: PlayerId, start: usize) {
-        let mut index = start;
-        loop {
-            let Some((payer, payment, CostComponent::Mana { cost, .. })) = self.paying() else {
-                return;
-            };
-            let pool = &self.state.players[player.0].mana_pool;
-            if payer != player || index >= pool.unit_count() || cost.mana_value == 0 {
-                return;
-            }
-            let unit = pool.unit(index);
-            let mut left = self.pooled_mana(player);
-            left.spend(&unit);
-            let rest = self.cost_after_produced_unit(
-                player,
-                cost,
-                payment,
-                &left,
-                &unit,
-                pool.unit_color(index),
-            );
-            let Some(rest) = rest else {
-                index += 1;
-                continue;
-            };
-            let purpose = cost.purpose.clone();
-            let spent = self.state.mana_pool_mut(player).spend_at(index, &purpose);
-            let pooled = self.state.players[player.0].mana_pool.total();
-            if let Some(exposure) = self.card_capture.as_mut().and_then(|c| c.exposure.as_mut()) {
-                exposure.mana[player.0].remove(1, pooled, false);
-                exposure.paid(player, 1);
-            }
-            let Some(PendingChoice::Pay { payment, .. }) = &mut self.pending_choice else {
-                unreachable!("an announced payment is being paid")
-            };
-            let (cost, _, receipt) = payment.mana_step();
-            *cost = rest;
-            receipt.record_mana([spent]);
-        }
-    }
-
-    /// Which pip a newly produced unit commits to. An alternative pooled
-    /// unit that could pay that pip leaves the decision with the payer.
-    pub(super) fn cost_after_produced_unit(
-        &self,
-        player: PlayerId,
-        cost: &ManaCost,
-        payment: &Payment,
-        left: &Mana,
-        unit: &Mana,
-        color: u8,
-    ) -> Option<ManaCost> {
-        if unit.spendable_units(cost) == 0 {
-            return None;
-        }
-        let permissions = payment.mana_permissions();
-        cost.paid_with(color)
-            .into_iter()
-            .find(|rest| self.payable_with_help(player, left, rest, permissions))
-            .filter(|rest| left.other_than(unit).spendable_units(&cost.less(rest)) == 0)
-    }
-
     pub(crate) fn choose_announced_payment_branch(
         &mut self,
         player: PlayerId,
@@ -2113,7 +2037,7 @@ impl Game {
 
     /// Pay the mana the pending payment still owes, then cast the spell or
     /// activate the ability.
-    fn finish_mana_payment(&mut self, player: PlayerId) -> Result<(), AgentError> {
+    pub(super) fn finish_mana_payment(&mut self, player: PlayerId) -> Result<(), AgentError> {
         let payment = self.pending_payment(player)?;
         if !payment.paying_mana() {
             return Err(AgentError("no mana payment pending".into()));
@@ -2149,6 +2073,23 @@ impl Game {
         }
         // Read before the source's own costs join the receipt.
         let exiles = self.reserved_exile_proposals(&payment.receipt)?;
+        let taps = payment
+            .receipt
+            .contributions()
+            .iter()
+            .filter(|paid| {
+                paid.how == How::Tapped && matches!(paid.toward, Toward::Printed | Toward::Station)
+            })
+            .map(|paid| {
+                self.state
+                    .permanent_of(paid.object)
+                    .filter(|&permanent| !self.live_permanent(permanent).tapped)
+                    .ok_or_else(|| {
+                        AgentError("a permanent chosen for a tap cost is no longer untapped".into())
+                    })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        self.commit_cost_taps(taps);
         let life = payment.life();
         self.pay_life_cost(player, life, &mut payment.receipt);
         let tap = payment.owes(&CostComponent::Source(How::Tapped));

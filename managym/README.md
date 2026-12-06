@@ -907,7 +907,10 @@ discarded, exiled or having counters removed for the cost, naming what was done
 
 Every CR 601.2h cost object is reserved on the receipt and commits together in
 receipt order when the payment completes, after all mana abilities (CR 601.2g)
-have run and mana has been spent. For example, casting a spell with Delve or
+have run and mana has been spent. A mana ability adds to the pool without
+reducing the announced cost. Later mana abilities see those unspent units.
+The spending step selects units from the pool and records them on the receipt.
+For example, casting a spell with Delve or
 Convoke beside a mana ability that reads your graveyard or untapped permanents
 leaves the chosen Delve cards in the graveyard and the chosen Convoke creature
 untapped while mana abilities run; choosing help or Delve before or after
