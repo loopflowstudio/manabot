@@ -3277,3 +3277,113 @@ fn crowd_of_true_believers_fizzles_when_another_creature_joins_the_attack() {
     assert_eq!(s.life(0), life, "no life gained");
     assert_eq!(s.game().state.pending_triggers.len(), 0);
 }
+
+fn pt(s: &Table, id: PermanentId) -> (i32, i32) {
+    let c = s.game().characteristics(id);
+    (c.power, c.toughness)
+}
+
+/// The token Equipment attaches to the entering creature and its +1/+2
+/// follows the attachment (CR 301.5).
+#[test]
+fn us_agent_attaches_the_sturdy_shield_it_creates() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["U.S.Agent, John Walker"]);
+    enter_and_settle(&mut s, "U.S.Agent, John Walker");
+    let agent = s.battlefield_permanents_named(0, "U.S.Agent, John Walker")[0];
+    let shield = s.battlefield_permanents_named(0, "Sturdy Shield");
+    assert_eq!(shield.len(), 1);
+    assert!(crate::support::inspect::permanent(&s, shield[0]).attached_to.is_some());
+    assert_eq!(pt(&s, agent), (4, 4));
+}
+
+/// The target opponent, not the Sentry's controller, creates The Void.
+#[test]
+fn the_sentry_gives_the_opponent_the_void() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["The Sentry, Golden Guardian"]);
+    enter_and_settle(&mut s, "The Sentry, Golden Guardian");
+    assert_eq!(s.battlefield_permanents_named(1, "The Void").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "The Void").len(), 0);
+}
+
+/// Pym Particles' draw is part of the targeted instruction: an illegal sole
+/// target skips it (CR 608.2b).
+#[test]
+fn pym_particles_draws_only_while_its_target_is_legal() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{cast, resolve_top},
+    };
+    let mut s = five_color_setup(&["Pym Particles", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Pym Particles");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// X counts every Squirrel you control, Squirrel Girl herself included.
+#[test]
+fn squirrel_girl_makes_a_squirrel_on_entry_and_counts_herself() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, enter_and_settle},
+    };
+    let mut s = five_color_setup(&["The Unbeatable Squirrel Girl"]);
+    enter_and_settle(&mut s, "The Unbeatable Squirrel Girl");
+    let girl = s.battlefield_permanents_named(0, "The Unbeatable Squirrel Girl")[0];
+    assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 1);
+    activate(&mut s, girl, 0);
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    // Girl + 1 Squirrel token = 2 Squirrels, so two more tokens.
+    assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 3);
+}
+
+/// Only attacking creature tokens gain first strike: not a nontoken
+/// attacker, and not a token that is not attacking.
+#[test]
+fn okoye_gives_first_strike_to_attacking_tokens_only() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{attack_with, enter_and_settle, pass_until},
+    };
+    use managym::{flow::combat::AttackTarget, state::{card::Keyword, game_object::PlayerId}};
+    let mut s = five_color_setup(&["Okoye, Dora Milaje Leader", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Okoye, Dora Milaje Leader");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().summoning_sick = false;
+    let idle = s.battlefield_permanents_named(0, "Soldier Token");
+    assert_eq!(idle.len(), 2);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, ogre);
+    s.game_mut()
+        .create_token_attacking("token.soldier_1_1_w", PlayerId(0), AttackTarget::Player(PlayerId(1)))
+        .unwrap();
+    let all = s.battlefield_permanents_named(0, "Soldier Token");
+    let attacking: Vec<_> = all.iter().filter(|id| !idle.contains(id)).collect();
+    assert_eq!(attacking.len(), 1);
+    assert!(keywords(&s, *attacking[0]).has(Keyword::FirstStrike));
+    assert!(!keywords(&s, idle[0]).has(Keyword::FirstStrike));
+    assert!(!keywords(&s, ogre).has(Keyword::FirstStrike));
+}
+
+/// Chapter IV creates Galactus, the 16/16 legendary token.
+#[test]
+fn the_coming_of_galactus_creates_galactus_on_chapter_four() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["The Coming of Galactus"]);
+    let saga = enter_and_settle(&mut s, "The Coming of Galactus");
+    let _ = saga;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..3 {
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+    }
+    assert_eq!(s.battlefield_permanents_named(0, "Galactus").len(), 1);
+}
