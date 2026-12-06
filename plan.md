@@ -95,29 +95,11 @@ Consequences: `conformance_tests.rs` loses its mana, colors, type-line, P/T and 
   - Card or token definitions in `managym/cards/src/` (no rules or `content_digest` changes).
   - Historical notes in `.lf/wave/coverage/research/`.
 
-## Passes
+## Implementation
 
-### Pass 1: Fixture schema, refresher, and live/bulk end-to-end validation (highest risk first)
+- Passes 1–3 landed locally in `d43729b386`: one printing-ID migration for both consumers and CI routing. Bulk regeneration was byte-stable at 2,145 printings (103 tokens, 80 insets), with 0 drift problems. Five Rust conformance tests, 13 catalog Scryfall tests, and 150 focused Python tests passed. Full suites remain for CI.
 
-Prove the schema and exception inventory against the real live catalog and Scryfall `default-cards.jsonl.gz` first — if any of the 163 definitions added since MTG-603 has an unexpected field or text mismatch, this pass surfaces it immediately.
-
-1. Add `printings(ids, bulk)` to `check_scryfall.py` (bulk stream or batched `/cards/collection`) and use it in `main`; rewrite `scripts/refresh_card_fixture.py` on top of `build_entries` + `printings` + `snapshot_printing`.
-2. Create `managym/tests/fixtures/scryfall_exceptions.json` with the 3 known token exceptions.
-3. Update `managym/cards/tests/cards/check_scryfall.py` to apply and stale-check `scryfall_exceptions.json`.
-4. Build the dev `managym` extension (sequentially, `CARGO_BUILD_JOBS=2`), run `scripts/refresh_card_fixture.py --bulk .cache/scryfall/default-cards.jsonl.gz` to regenerate `managym/tests/fixtures/scryfall_cards.json`, and run `check_scryfall.py --bulk .cache/scryfall/default-cards.jsonl.gz` to confirm `checked 2145 definitions, 0 problems`.
-
-### Pass 2: Offline verifiers (Rust `conformance_tests.rs` + Python tests)
-
-1. Rewrite `managym/tests/conformance_tests.rs` for printing-keyed entries: text and keywords only, over cards, back faces, meld results, inset faces and printed tokens (`face_keywords`), shell comparisons deleted, and snapshot-only `naming_catalog_matches_printed_names_and_fixture_back_faces`.
-2. Update `tests/infra/test_check_scryfall.py` to run `check.problems` over every printing in `scryfall_cards.json` (plus unit tests for `scryfall_exceptions.json` matching and stale detection, the batched live reader, `snapshot_printing`, and the refresher's missing-ID exit).
-3. Delete the snapshot-names test and refresher import from `tests/semantic/test_current_content.py`.
-4. Run `cargo nextest run --profile ci --test-threads 2 --test conformance_tests` and pytest on `tests/infra/test_check_scryfall.py`.
-
-### Pass 3: CI routing, authoring docs, and full acceptance check
-
-1. Update `.github/ci/select-tests.sh`, `scripts/verify_plan.py`, `tests/infra/test_ci_selection.py`, and `tests/infra/test_verify_plan.py` so edits to `scryfall_cards.json` trigger both Rust and Python Scryfall checks, and edits to `scryfall_exceptions.json` or `refresh_card_fixture.py` trigger the Python one.
-2. Update the `managym/cards/tests/cards/scryfall.rs` module header (the four Markdown docs below are already updated in `write-docs`).
-3. Run the full acceptance demo command above (plus `tests/infra/test_context_docs.py`, `tests/infra/test_ci_selection.py`, `tests/infra/test_verify_plan.py`, and `ruff check` on touched Python files).
+The first Rust run disproved the assumption that Scryfall's top-level keywords are sufficient for single faces and that all printed token text already compares verbatim. Odric's metadata tags keywords he only mentions, and the M20 Ajani's Pridemate token uses its printed name instead of the creator's “this token.” Scan every face for printed keyword lines and normalize that exact token self-reference in the comparator. The bulk snapshot and engine definitions remain unedited by either normalization.
 
 ## Docs written (`write-docs`)
 

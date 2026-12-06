@@ -21,3 +21,8 @@
    - **Chosen:** `printings(ids, bulk)` serves both the refresher and the live check; the live check moves from per-ID GETs to batched `/cards/collection`. The refresher's `USER_AGENT` with a contact email is dropped for the checker's generic one.
    - **Passed over:** Separate `fetch_collection()`/`load_bulk()`/`registered_printing_ids()` in the refresher beside the checker's `fetch()`/`bulk_printings()`/`build_entries()`.
    - **Reversible:** Yes. If Scryfall asks automated clients for a contact address, restoring one is a one-line change that a person should choose.
+
+# Implementation assumptions (headless)
+
+5. Rust rejects ambiguous same-name token faces. The current 103 printed tokens each have one Scryfall face, but a future double-faced token can be joined by its printed name (allowing the engine's ` Token` suffix). If both Scryfall faces match that name, fail explicitly instead of picking one by text or duplicating Python's shell comparisons. Use a distinct face identity if that case enters the catalog.
+6. Keep the native snapshot and catalog unchanged for the Pridemate self-reference. Rust accepts a token's exact printed name in place of `this token` only in an otherwise identical trailing `on ….` clause. This is comparison normalization, separate from the three pinned shell discrepancies.
