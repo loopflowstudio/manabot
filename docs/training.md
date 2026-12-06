@@ -710,10 +710,9 @@ a budget; they run only from the revision [saved regimes](#saved-regimes) names.
 
 ### Deck schedules
 
-To ramp across deck groups inside one continuous self-play run—keeping one
-`IterationSchedule`, warm Adam moments, and live streams across stage
-transitions—pair a grouped `UniformDecks` source with `SelfPlay.deck_schedule`
-(internal module `manabot.training.deck_schedule`, off `PUBLIC_MODULES`):
+Pair a grouped `UniformDecks` source with `SelfPlay.deck_schedule` to change the
+mix of fresh games during training. The schedule types are internal to manabot.
+The learner, optimizer and iteration schedule continue across stage boundaries.
 
 ```python
 from manabot.training.deck_schedule import (
@@ -748,51 +747,31 @@ for update in (200, 201, 205, 210):
 # 210 [0.25, 0.75]
 ```
 
-Pass `deck_source=source` and `deck_schedule=schedule` on `SelfPlay` (separate
-from `SelfPlay.matchup_curriculum`). `SelfPlay.deck_source` remains the single
-owner of the decks; `DeckSchedule` carries only group labels, per-stage target
-weights and durations, and `same_group_prob` (default `1.0`). Validation
-requires `deck_source` with `sampling="uniform-independent-v1"` and
-`len(deck_schedule.groups) == len(deck_source.group_sizes)`.
+Pass `deck_source=source` and `deck_schedule=schedule` to `SelfPlay`. The source
+owns the decks and uses `uniform-independent-v1` sampling. The schedule names
+each source group in roster order. Its `same_group_prob` defaults to 1, which
+pairs both seats within a group. Use 0 for independent seat draws.
+[Weighted roster sampling](engine-python.md#weighted-and-matched-group-deck-rosters)
 
-- Each `DeckStage` declares a `name`, nonnegative finite `weights` with positive
-  sum aligned to `DeckSchedule.groups`, a stage length `updates` (`None` on the
-  last stage only), and `blend_updates` (default `10`, at most `updates` when
-  `updates` is set so every transition blends from the previous stage's full
-  target).
-- `active_group_weights(schedule, update)` takes the 1-based `update` about to
-  be collected. Stage 0 and stages with `blend_updates=0` return the stage's
-  normalized target weights immediately. Later stages linearly interpolate
-  between the previous and current stages' normalized targets over
-  `blend_updates` updates (`alpha = min(elapsed / blend_updates, 1.0)`, where
-  the first update of the stage has `elapsed=1` and the `blend_updates`-th
-  update reaches `alpha=1.0`).
-- On startup, the collector installs
-  `active_group_weights(schedule, counts.updates + 1)` and
-  `schedule.same_group_prob` before dealing its opening roots. On resume, it
-  replays retained roots with their original decks before installing the
-  upcoming weights for fresh deals. After each update `u`,
-  the loop logs `deck_schedule/stage` (0-based active stage index) and
-  `deck_schedule/weight/<group>` (normalized weights used for update `u`), then
-  calls `set_group_weights` with `active_group_weights(schedule, u + 1)` before
-  `run.save()`. In-flight games finish with their original decks; settled slots
-  deal update `u + 1`'s next roots under the upcoming weights
-  ([weighted and matched-group deck rosters](engine-python.md#weighted-and-matched-group-deck-rosters)).
-- Realized exposure is separate from target weights. The update of a game's
-  first attempted decision counts one `deck_schedule/pairs/<seat0>/<seat1>`
-  and two seat starts under `deck_schedule/started/<group>`. A deal saved
-  before either seat acts counts when played, even after resume. Each
-  `deck_schedule/decisions/<group>` counts nontrivial environment decisions
-  attempted by that group during the update, including recovered failures,
-  not retained learner rows. In-flight games keep their original groups.
-  Replayed actions and snapshot branches do not count. Group labels in
-  metric paths are URL-escaped.
-- Active weights are a pure function of the saved `updates` clock, so `Counts`
-  stores no extra curriculum state and Etude stop-and-resume reproduces
-  identical draws across stage boundaries. `CollectionSettings` records
-  `deck_schedule` when set (omitted when `None`, leaving `inputs_sha256` for
-  unscheduled runs unchanged), and resume refuses an added, removed, or modified
-  schedule.
+Each stage gives one nonnegative finite weight per group with a finite positive
+sum. Only the last stage has `updates=None` and continues indefinitely.
+The first stage uses its normalized target immediately. Each later stage
+interpolates between normalized targets over its first `blend_updates` updates
+(default 10, at most the stage length). Zero switches immediately.
+
+The update row records the zero-based `deck_schedule/stage` and target
+`deck_schedule/weight/<group>`. Realized exposure follows the decks actually in
+play. A game's first attempted decision counts one ordered `deck_schedule/pairs/<seat0>/<seat1>`
+and two seat starts under `deck_schedule/started/<group>`. Each nontrivial
+attempt counts toward the acting seat's `deck_schedule/decisions/<group>`,
+including recovered failures. Replay and snapshot branches are excluded.
+Group labels are URL-escaped.
+
+The saved update clock determines the next weights. Saving deals any settled
+slots at the upcoming mix. Resume replays retained games with their original
+decks before installing that mix for fresh deals. An opening saved before its
+first decision counts as a start when played. Resume refuses an added,
+removed or changed schedule.
 
 ### Learning from both seats
 

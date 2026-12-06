@@ -879,8 +879,6 @@ _ACTION_TYPE_NAMES = {int(member): member.name.lower() for member in ActionEnum}
 @dataclass
 class _DeckExposure:
     group_by_entry: dict[str, int]
-    slot_pairs: dict[int, tuple[int, int]] = field(default_factory=dict)
-    unplayed: set[int] = field(default_factory=set)
     pairs: Counter[tuple[int, int]] = field(default_factory=Counter)
     decisions: Counter[int] = field(default_factory=Counter)
 
@@ -1541,10 +1539,6 @@ def open_weighted_collector(
                 )
 
         _refresh_roots(collector, np.arange(num_envs))
-        if snapshot is not None and deck_exposure is not None:
-            deck_exposure.unplayed.difference_update(
-                root.slot for root in snapshot.streams if root.recipe.actions
-            )
         if sampler is not None:
             for row in range(num_envs):
                 _record_assignment(collector, row)
@@ -1609,17 +1603,6 @@ def _refresh_roots(collector: Collector, rows: np.ndarray) -> None:
     skip_trivial = "true" if collector._env.skip_trivial else "false"
     for row in rows:
         match = collector.stream_matches[row]
-        if (exposure := collector._deck_exposure) is not None:
-            slot = int(row)
-            if collector._episodes and collector._episodes[slot].branch is not None:
-                exposure.slot_pairs.pop(slot, None)
-                exposure.unplayed.discard(slot)
-            else:
-                exposure.slot_pairs[slot] = (
-                    exposure.group_by_entry[match.config.hero],
-                    exposure.group_by_entry[match.config.villain],
-                )
-                exposure.unplayed.add(slot)
         collector._self_play_decks[row] = (
             Deck(match.hero_deck, match.hero_sideboard).identity,
             Deck(match.villain_deck, match.villain_sideboard).identity,
@@ -2139,12 +2122,22 @@ def _advance_step(
         slot = int(row)
         _expose(collector, slot, "environment_decisions")
         if (exposure := collector._deck_exposure) is not None:
-            pair = exposure.slot_pairs.get(slot)
-            if pair is not None:
-                if slot in exposure.unplayed:
-                    exposure.unplayed.remove(slot)
-                    exposure.pairs[pair] += 1
-                exposure.decisions[pair[int(acting[slot])]] += 1
+            if collector._episodes:
+                episode = collector._episodes[slot]
+                if episode.branch is not None:
+                    continue
+                first_decision = episode.choices == 0
+            else:
+                # Resume replays the prefix into this same action list.
+                first_decision = not env.games[slot].actions
+            match = collector.stream_matches[slot].config
+            pair = (
+                exposure.group_by_entry[match.hero],
+                exposure.group_by_entry[match.villain],
+            )
+            if first_decision:
+                exposure.pairs[pair] += 1
+            exposure.decisions[pair[int(acting[slot])]] += 1
     seeds = env.current_game_seeds() if collector.game_errors else []
     annotations = (
         {"annotations": collector._record_annotations}

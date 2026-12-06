@@ -12,7 +12,7 @@ This screen keeps three arms. Train on packed colab-g4-s8, score on mini-r2.
 """
 
 from collections import Counter, defaultdict, deque
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
 import json
@@ -133,10 +133,10 @@ class CardPool:
     decks: tuple[managym.Deck, ...]
 
 
-def _main_frequencies(pools: Sequence[Pool]) -> Counter[str]:
+def _card_copies(mains: Iterable[Mapping[str, int]]) -> Counter[str]:
     copies: Counter[str] = Counter()
-    for pool in pools:
-        copies.update(pool.human_build)
+    for main in mains:
+        copies.update(main)
     return copies
 
 
@@ -222,7 +222,7 @@ def nested_card_pools(
     sizes: tuple[int, int] = (90, 180),
 ) -> tuple[CardPool, ...]:
     """Rank once, then project onto two nested prefixes of the same vocabulary."""
-    frequency = _main_frequencies(pools)
+    frequency = _card_copies(pool.human_build for pool in pools)
     order = _nested_order(cards, frequency)
     if not 0 < sizes[0] < sizes[1] < len(order):
         raise ValueError(
@@ -304,32 +304,30 @@ class PoolAudit:
 
 
 def _spell_curve(
-    mains: Sequence[Mapping[str, int]], cards: Mapping[str, DraftCard]
+    main: Mapping[str, int], cards: Mapping[str, DraftCard]
 ) -> Counter[int]:
     curve: Counter[int] = Counter()
-    for main in mains:
-        for name, copies in main.items():
-            if cards[name].category != "land":
-                curve[cards[name].mana_value] += copies
+    for name, copies in main.items():
+        if cards[name].category != "land":
+            curve[cards[name].mana_value] += copies
     return curve
 
 
 def _land_sources(
-    mains: Sequence[Mapping[str, int]], cards: Mapping[str, DraftCard]
+    main: Mapping[str, int], cards: Mapping[str, DraftCard]
 ) -> Counter[str]:
     sources: Counter[str] = Counter()
-    for main in mains:
-        for name, copies in main.items():
-            card = cards[name]
-            if card.category != "land":
-                continue
-            sources["lands"] += copies
-            if not card.basic:
-                sources["nonbasic"] += copies
-            if len(card.land_mana_colors - {"C"}) > 1:
-                sources["fixing"] += copies
-            for color in card.land_mana_colors:
-                sources[color] += copies
+    for name, copies in main.items():
+        card = cards[name]
+        if card.category != "land":
+            continue
+        sources["lands"] += copies
+        if not card.basic:
+            sources["nonbasic"] += copies
+        if len(card.land_mana_colors - {"C"}) > 1:
+            sources["fixing"] += copies
+        for color in card.land_mana_colors:
+            sources[color] += copies
     return sources
 
 
@@ -348,26 +346,21 @@ def projection_audit(
     cards: Mapping[str, DraftCard],
 ) -> dict[str, PoolAudit]:
     originals = tuple(pool.human_build for pool in pools)
-    base_curve = _spell_curve(originals, cards)
-    base_sources = _land_sources(originals, cards)
+    original_copies = _card_copies(originals)
+    base_curve = _spell_curve(original_copies, cards)
+    base_sources = _land_sources(original_copies, cards)
     base_side = sum(sum(deck(pool).sideboard.values()) for pool in pools)
     deck_count = len(pools)
     audit: dict[str, PoolAudit] = {}
     for group in groups:
         mains = tuple(each.main for each in group.decks)
-        main_copies = sum(sum(main.values()) for main in mains)
-        nonbasic_copies = sum(
-            count
-            for main in mains
-            for name, count in main.items()
-            if not cards[name].basic
-        )
+        copies = _card_copies(mains)
+        main_copies = copies.total()
+        nonbasic_copies = sum(n for name, n in copies.items() if not cards[name].basic)
         main_lists = Counter(tuple(sorted(main.items())) for main in mains)
         side_copies = sum(sum(each.sideboard.values()) for each in group.decks)
         color_counts = [_spell_colors(main, cards) for main in mains]
-        colors: Counter[str] = Counter()
-        for counts in color_counts:
-            colors.update(counts)
+        colors = _spell_colors(copies, cards)
         guilds = Counter(_guild_labels(color_counts))
         audit[group.name] = PoolAudit(
             nonbasic_vocabulary=tuple(sorted(group.nonbasics)),
@@ -397,10 +390,10 @@ def projection_audit(
             / deck_count,
             sideboard_copy_loss_share=(base_side - side_copies) / max(base_side, 1),
             spell_curve_delta_per_deck=_delta(
-                _spell_curve(mains, cards), base_curve, deck_count
+                _spell_curve(copies, cards), base_curve, deck_count
             ),
             land_source_delta_per_deck=_delta(
-                _land_sources(mains, cards), base_sources, deck_count
+                _land_sources(copies, cards), base_sources, deck_count
             ),
             spell_color_share={
                 color: colors[color] / max(colors.total(), 1) for color in COLORS
