@@ -10491,7 +10491,7 @@ fn ardyn_and_sin_copy_x_cards_without_their_prior_x_or_counters() {
 fn resolve_fin_copy(s: &mut Scenario, source: &str, donor: PermanentId) {
     match source {
         "Relm's Sketching" => {
-            s.set_player_mana_pool(0, "2UU");
+            s.set_player_mana_pool(0, "UU");
             cast(s, source);
         }
         "The Fire Crystal" => {
@@ -15775,4 +15775,66 @@ fn raubahn_attacks_and_attaches_your_equipment_to_another_attacker() {
         permanent(&s, heart).attached_object(),
         Some(permanent(&s, ogre).object)
     );
+}
+
+#[test]
+fn travel_the_overworld_costs_one_less_per_town_and_draws_four() {
+    let mut s = five_color_setup(&[
+        "Travel the Overworld",
+        "Capital City",
+        "Gohn, Town of Ruin",
+        "Plains",
+    ]);
+    s.force_permanent_on_battlefield(0, "Capital City");
+    s.force_permanent_on_battlefield(0, "Gohn, Town of Ruin");
+    let spell = force_new_card_in_hand(&mut s, 0, "Travel the Overworld");
+    s.set_player_mana_pool(0, "3UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        castable(&mut s, spell),
+        "two Towns reduce {{5}}{{U}}{{U}} to {{3}}{{U}}{{U}}"
+    );
+    s.set_player_mana_pool(0, "UU");
+    assert!(!castable(&mut s, spell));
+    s.set_player_mana_pool(0, "3UU");
+    let before = hand(&s, 0).len();
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    assert_eq!(s.game().state[top_spell(&s).object].mana_value_with_x(0), 7);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), before - 1 + 4);
+}
+
+#[test]
+fn airship_crash_destroys_artifacts_enchantments_and_fliers_only() {
+    use crate::support::inspect::offered_targets;
+    let mut s = five_color_setup(&[
+        "Airship Crash",
+        "Gray Ogre",
+        "Serra Angel",
+        "Sol Ring",
+        "Pacifism",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let tern = s.force_permanent_on_battlefield(1, "Serra Angel");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let crash = force_new_card_in_hand(&mut s, 0, "Airship Crash");
+    s.set_player_mana_pool(0, "2G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, crash);
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(tern)));
+    assert!(targets.contains(&Target::Permanent(ring)));
+    assert!(!targets.contains(&Target::Permanent(ogre)));
+    let tern_card = card_of(&s, tern);
+    assert!(s.choose_target(Target::Permanent(tern)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, tern_card), Some(ZoneType::Graveyard));
+}
+
+// Release notes: fin/flashback #1, #4 (CR 702.34a), #3 (CR 601.2f)
+#[test]
+fn dreams_of_laguna_pays_flashback_and_exiles_on_any_departure() {
+    crate::support::cards::flashback_cast_and_departure("Dreams of Laguna", "3U", 2);
 }

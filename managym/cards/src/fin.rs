@@ -253,6 +253,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         relentless_x_atm092(),
         sorceresss_schemes(),
         rydia_summoner_of_mist(),
+        travel_the_overworld(),
+        airship_crash(),
+        dreams_of_laguna(),
         sazh_katzroy(),
         town_greeter(),
         gladiolus_amicitia(),
@@ -9090,5 +9093,76 @@ fn rydia_summoner_of_mist() -> CardDefinition {
             text_box: "Landfall \u{2014} Whenever a land you control enters, you may discard a card. If you do, draw a card.\nSummon \u{2014} {X}, {T}: Return target Saga card with mana value X from your graveyard to the battlefield with a finality counter on it. It gains haste until end of turn. Activate only as a sorcery.".into(),
             ..Default::default()
         }),
+    )
+}
+
+fn travel_the_overworld() -> CardDefinition {
+    typed_card(
+        "fin.travel_the_overworld",
+        "aa5086e0-e2f2-498f-9035-1b31e1d21e0a",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Travel the Overworld".into(),
+            mana_cost: Some(ManaCost::parse("{5}{U}{U}")),
+            spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(4))],
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
+                ObjectSelector::each_you_control(CardPredicate::subtype("Town")).count(),
+            )
+            .into()],
+            text_box: "Affinity for Towns (This spell costs {1} less to cast for each Town you control.)\nDraw four cards.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn airship_crash() -> CardDefinition {
+    let spec = TargetSpec::permanent(CardPredicate {
+        any_of: vec![
+            CardPredicate {
+                card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                ..Default::default()
+            },
+            CardPredicate {
+                keyword: Some(Keyword::Flying),
+                ..CardPredicate::creature()
+            },
+        ],
+        ..Default::default()
+    });
+    typed_card(
+        "fin.airship_crash",
+        "ec91c4e4-711f-464d-bc83-e6813f4fdcdb",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Airship Crash".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            spell_effects: vec![Effect::destroy(ObjectSelector::Target(spec))],
+            activated_abilities: vec![ActivatedAbilityDefinition::cycling(ManaCost::parse("{2}"))],
+            text_box: "Destroy target artifact, enchantment, or creature with flying.\nCycling {2} ({2}, Discard this card: Draw a card.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn dreams_of_laguna() -> CardDefinition {
+    typed_card(
+        "fin.dreams_of_laguna",
+        "ba752243-2727-4b8a-8e21-e70becfd4ff3",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Dreams of Laguna".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            spell_effects: vec![
+                Effect::Surveil { count: 1 },
+                Effect::draw_cards(EffectValue::Fixed(1)),
+            ],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{3}{U}"),
+                extra: Vec::new(),
+            }],
+            text_box: "Surveil 1, then draw a card. (To surveil 1, look at the top card of your library. You may put it into your graveyard.)\nFlashback {3}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
+            ..Default::default()
+        },
     )
 }
