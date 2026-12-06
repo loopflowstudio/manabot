@@ -8977,6 +8977,30 @@ fn planisphere_counts_noncreature_casts_but_not_creature_casts() {
     assert_eq!(counters_of(&s, hero, CounterKind::PlusOnePlusOne), 1);
 }
 
+/// Ninja's Blades: the Hero draws then discards, and the damaged player loses
+/// life equal to the discarded card's mana value (read from the discard, not
+/// the draw).
+#[test]
+fn ninjas_blades_loses_life_equal_to_the_discarded_mana_value() {
+    use crate::support::game::force_new_card_in_hand;
+    let mut s = five_color_setup(&["Ninja's Blades", "Hill Giant"]);
+    enter_and_settle(&mut s, "Ninja's Blades");
+    let hero = s.battlefield_permanents_named(0, "Hero Token")[0];
+    clear_summoning_sickness(&mut s, hero);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.declare_attack();
+    s.advance_to_step(StepKind::CombatDamage);
+    let after_combat = s.life(1);
+    assert_eq!(after_combat, 18);
+    s.pass_priority();
+    s.pass_priority();
+    crate::support::play::select_card(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(s.life(1), after_combat - 4); // Hill Giant is {3}{R}
+}
+
 /// Paladin's Arms grants ward {1}: an opponent's spell aimed at the equipped
 /// Hero is countered unless that player pays {1}.
 #[test]
