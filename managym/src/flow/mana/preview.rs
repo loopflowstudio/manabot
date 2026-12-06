@@ -309,6 +309,7 @@ impl Game {
                     position.to_mut().pending_choice = Some(PendingChoice::Pay {
                         player,
                         payment: Box::new(Payment {
+                            stage: Default::default(),
                             owed,
                             operation,
                             receipt: Default::default(),
@@ -393,6 +394,7 @@ impl Game {
                 position.to_mut().pending_choice = Some(PendingChoice::Pay {
                     player,
                     payment: Box::new(Payment {
+                        stage: Default::default(),
                         owed,
                         operation,
                         receipt: Default::default(),

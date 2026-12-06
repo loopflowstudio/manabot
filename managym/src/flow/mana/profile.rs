@@ -303,6 +303,13 @@ impl BoardArithmeticProfile {
         self.reads.graveyard.any
     }
 
+    /// The profile covers every layered mana ability before output and cost finalization.
+    pub(super) fn mana_ability_reads_board(&self, raw: &ActivatedAbilityDefinition) -> bool {
+        let reads = self.stateful_abilities && ability_reads_board(raw);
+        debug_assert_eq!(reads, ability_reads_board(raw));
+        reads
+    }
+
     pub(super) fn activation_mutates(self, facts: ActivationFacts, help: Help) -> bool {
         facts.exhaust_closes_reuse
             || facts.counters

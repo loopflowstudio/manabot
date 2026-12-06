@@ -228,7 +228,11 @@ def test_harmonized_trio_keeps_paid_taps_and_prepares_brainstorm(
 
 
 def check_discard_receipt(
-    scene: _Scene, names: dict[int, str], subject_name: str, card_name: str
+    scene: _Scene,
+    names: dict[int, str],
+    subject_name: str,
+    card_name: str,
+    zone: managym.ZoneEnum = managym.ZoneEnum.GRAVEYARD,
 ) -> None:
     subject = about(scene)
     assert printing(names, scene, subject) == subject_name
@@ -238,7 +242,7 @@ def check_discard_receipt(
         if edge.source == subject and answer(edge, "discarded")
     ]
     assert printing(names, scene, paid) == card_name
-    assert columns(scene, paid)["zone"] == int(managym.ZoneEnum.GRAVEYARD) + 1
+    assert columns(scene, paid)["zone"] == int(zone) + 1
 
 
 @pytest.mark.parametrize(
@@ -288,12 +292,11 @@ def test_discard_activation_pays_before_drawing(
         picked.add(card)
         branch = env.clone_env()
         branch.step(prepared.actions[offer.offered])
-        assert (
-            branch.observation_for_player(actor).agent.zone_counts[
-                managym.ZoneEnum.HAND
-            ]
-            == 2
-        )
+        # The chosen card is discarded once mana abilities are done (CR
+        # 601.2g-h, 602.2b); with no mana owed that is at once.
+        assert branch.observation_for_player(actor).agent.zone_counts[
+            managym.ZoneEnum.HAND
+        ] == (3 if legendary_only else 2)
         if legendary_only:
             paying = observe(branch)
             assert ask_text(paying)[0] == word("variant", "CostComponent::Mana")
@@ -301,11 +304,11 @@ def test_discard_activation_pays_before_drawing(
                 paying.nodes[about(paying)].programs[0]
                 == scene.nodes[subject].programs[0]
             )
-            check_discard_receipt(paying, names, name, card)
+            check_discard_receipt(paying, names, name, card, managym.ZoneEnum.HAND)
             choose(branch, "(Island)")
             spending = observe(branch)
             assert ask_text(spending)[0] == word("variant", "CostComponent::Mana")
-            check_discard_receipt(spending, names, name, card)
+            check_discard_receipt(spending, names, name, card, managym.ZoneEnum.HAND)
             position = activation_policy.prepare(spending)
             spend_logits, _ = activation_policy(position)
             assert spend_logits.shape == (2,) and spend_logits.isfinite().all()

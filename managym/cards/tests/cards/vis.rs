@@ -17,6 +17,7 @@ fn prosperity_has_each_player_draw_x() {
     ];
     choose_mode(&mut s, 2);
     settle(&mut s);
-    s.assert_zone_size(0, ZoneType::Hand, hands[0] - 1 + 2);
+    // Prosperity left the hand as it was announced (CR 601.2a).
+    s.assert_zone_size(0, ZoneType::Hand, hands[0] + 2);
     s.assert_zone_size(1, ZoneType::Hand, hands[1] + 2);
 }
