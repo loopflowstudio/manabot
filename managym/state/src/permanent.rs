@@ -475,7 +475,8 @@ pub struct Permanent {
     pub attached_to: Option<AttachmentTarget>,
     /// Once-per-object abilities (indices into the effective activated
     /// abilities) this object has activated; a new object starts fresh
-    /// (CR 400.7).
+    /// (CR 400.7). Power-up indices repeat once per activation so
+    /// extra-activation grants (e.g. Wonder Man) can count uses.
     #[serde(rename = "exhausted", skip_serializing_if = "<[usize]>::is_empty")]
     pub spent_abilities: Box<[usize]>,
     /// "Once each turn" abilities this object has activated this turn,
@@ -550,7 +551,9 @@ impl Permanent {
     /// Record an activation against the ability's use limits.
     pub fn record_activation(&mut self, index: usize, ability: &ActivatedAbilityDefinition) {
         self.loyalty_activated_this_turn |= ability.loyalty_cost().is_some();
-        if ability.restrictions.once_per_object() {
+        if ability.restrictions.once_per_object()
+            && (ability.restrictions.power_up || !self.spent_abilities.contains(&index))
+        {
             let mut spent = std::mem::take(&mut self.spent_abilities).into_vec();
             spent.push(index);
             spent.sort_unstable();
