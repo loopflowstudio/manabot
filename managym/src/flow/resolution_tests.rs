@@ -3116,7 +3116,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 SuspendedResolution,
             },
             game::PendingChoice,
-            payment::{AnnouncedSpell, CostComponent, Operation, Payment},
+            payment::{CostComponent, Operation, Payment},
         },
         known_decklist::HypothesisError,
         state::{card::ActivationZone, deck::Deck, player::DecklistDisclosure},
@@ -3126,20 +3126,17 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
     let (mut source, _, _) = fixture(owner);
     let spell = fixture_card(&source, owner, "Lightning Bolt");
     source.state.place_object(spell, owner, ZoneType::Hand);
-    let announce = |object| Payment {
-        stage: Default::default(),
-        operation: Operation::Spell(AnnouncedSpell {
-            object,
-            cast: Default::default(),
-            chosen_modes: Vec::new(),
-            targets: Vec::new(),
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
-        }),
-        owed: Vec::new(),
-        receipt: Default::default(),
+    let announce = |game: &mut Game, card| {
+        let (object, cast) = game.announce_spell_on_stack(owner, card, Default::default());
+        Payment {
+            stage: Default::default(),
+            operation: Operation::Spell { object, cast },
+            owed: Vec::new(),
+            receipt: Default::default(),
+        }
     };
-    let payment = announce(spell);
+    let mut casting = source.clone();
+    let payment = announce(&mut casting, spell);
     let activated = source
         .prepare_card_activated_ability(
             owner,
@@ -3171,9 +3168,10 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
         completion: Box::new(completion),
     };
     let casting_or_activating = "cannot sample while the opponent is casting or activating";
-    for (label, completion, resume, expected) in [
+    for (label, root, completion, resume, expected) in [
         (
             "cost step",
+            &casting,
             FrameCompletion::CostStep {
                 payment: Box::new(payment.clone()),
                 delve: None,
@@ -3183,6 +3181,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
         ),
         (
             "paid",
+            &casting,
             FrameCompletion::StateBased {
                 next: Box::new(FrameCompletion::Paid {
                     player: owner,
@@ -3194,6 +3193,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
         ),
         (
             "activated",
+            &source,
             FrameCompletion::Activated {
                 ability: activated,
                 source_after_cost: Some(spell),
@@ -3204,12 +3204,14 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
         ),
         (
             "announced",
+            &casting,
             FrameCompletion::Continue,
-            Some(mana_spend(SpendCompletion::Announced(payment))),
+            Some(mana_spend(SpendCompletion::Announced(payment.clone()))),
             casting_or_activating,
         ),
         (
             "foretell",
+            &source,
             FrameCompletion::Continue,
             Some(mana_spend(SpendCompletion::Foretell(
                 source.state.card_of(spell).unwrap(),
@@ -3217,7 +3219,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             "cannot sample while the opponent is foretelling",
         ),
     ] {
-        let mut game = source.clone();
+        let mut game = root.clone();
         game.state.disclosure = DecklistDisclosure::Closed;
         *game.state.suspended_decision_mut() = Some(SuspendedResolution {
             frame: EffectFrame {
@@ -3277,7 +3279,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
         },
         resume: None,
     };
-    let mut nested = source.clone();
+    let mut nested = casting;
     nested.pending_choice = Some(PendingChoice::Pay {
         player: owner,
         payment: Box::new(Payment {
@@ -3285,7 +3287,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 cost: crate::state::mana::ManaCost::parse("{R}"),
                 help: Default::default(),
             }],
-            ..announce(spell)
+            ..payment.clone()
         }),
     });
     *nested.state.suspended_decision_mut() = Some(SuspendedResolution {
@@ -3299,11 +3301,12 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
     assert!(source.hides_face_down_exile(exiled, viewer));
     for saved_caller in [false, true] {
         let mut game = source.clone();
+        let payment = announce(&mut game, exiled);
         let paid = SuspendedResolution {
             frame: EffectFrame {
                 completion: FrameCompletion::Paid {
                     player: owner,
-                    payment: announce(exiled),
+                    payment,
                 },
                 ..EffectFrame::new(owner, Vec::new())
             },
@@ -8648,29 +8651,15 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                 for card in casts {
                     // CR 601.2a: the announced spell is already on the stack.
                     let card = fixture_card(&game, player, card);
-                    let object = game.push_spell_to_stack(
-                        card,
-                        player,
-                        Vec::new(),
-                        Vec::new(),
-                        Default::default(),
-                    );
+                    let (object, cast) =
+                        game.announce_spell_on_stack(player, card, Default::default());
                     let payment = crate::flow::payment::Payment {
                         stage: Default::default(),
-                        operation: crate::flow::payment::Operation::Spell(
-                            crate::flow::payment::AnnouncedSpell {
-                                object,
-                                cast: Default::default(),
-                                chosen_modes: Vec::new(),
-                                targets: Vec::new(),
-                                target_req_indices: Vec::new(),
-                                target_divisions: Vec::new(),
-                            },
-                        ),
+                        operation: crate::flow::payment::Operation::Spell { object, cast },
                         owed: Vec::new(),
                         receipt: Default::default(),
                     };
-                    game.commit_spell_payment(player, payment);
+                    game.commit_spell_payment(player, payment).unwrap();
                     game.collect_waiting_triggers();
                 }
             }

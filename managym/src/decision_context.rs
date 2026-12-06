@@ -10,6 +10,7 @@ use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::{
     agent::{
         ability_description::{cost_description, predicate_description},
+        action::AgentError,
         continuation::ContinuationFrame,
         effect_execution::{contribution_phrase, spent_mana_phrase},
         observation::spell_profile_code,
@@ -162,101 +163,116 @@ impl Game {
     /// Exact subjects for each one-action offer, in native offer order.
     /// Only already-visible focus objects are eligible for this projection.
     pub fn decision_offer_subjects(&self, viewer: PlayerId) -> Vec<Vec<OfferSubjectView>> {
+        self.try_decision_offer_subjects(viewer)
+            .expect("valid decision offer subjects")
+    }
+
+    pub(crate) fn try_decision_offer_subjects(
+        &self,
+        viewer: PlayerId,
+    ) -> Result<Vec<Vec<OfferSubjectView>>, AgentError> {
         use crate::agent::{action::Action, observation::Observation};
         let Some(space) = self.action_space() else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
         if space.player != Some(viewer) {
-            return Vec::new();
+            return Ok(Vec::new());
         }
         let pending = self.state.suspended_decision.as_ref().map(|s| &s.decision);
-        let observation = std::cell::OnceCell::new();
+        let mut observation: Option<Observation> = None;
         let visible = self.visible_objects(viewer);
-        space
-            .actions
-            .iter()
-            .map(|action| {
-                let target = match (action, pending) {
-                    (Action::ChooseTarget { target, .. }, _) => Some(Some(*target)),
-                    (Action::Decline { .. }, Some(Decision::Retarget { object, chosen, .. })) => {
-                        Some(self.inherited_target(object, chosen.len()))
-                    }
-                    _ => None,
-                };
-                if let Some(target) = target {
-                    return target
+        let mut subjects = Vec::with_capacity(space.actions.len());
+        for action in &space.actions {
+            let target = match (action, pending) {
+                (Action::ChooseTarget { target, .. }, _) => Some(Some(*target)),
+                (Action::Decline { .. }, Some(Decision::Retarget { object, chosen, .. })) => {
+                    Some(self.inherited_target(object, chosen.len()))
+                }
+                _ => None,
+            };
+            if let Some(target) = target {
+                subjects.push(
+                    target
                         .and_then(|target| self.decision_target(target, viewer))
                         .into_iter()
                         .map(|object| OfferSubjectView {
                             role: "target".into(),
                             object,
                         })
-                        .collect();
-                }
-                Observation::action_focus(&visible, action)
+                        .collect(),
+                );
+                continue;
+            }
+            let mut action_subjects = Vec::new();
+            for (index, id) in Observation::action_focus(&visible, action)
+                .iter()
+                .enumerate()
+            {
+                let object = if let Some(player) = self
+                    .state
+                    .players
                     .iter()
-                    .enumerate()
-                    .filter_map(|(index, id)| {
-                        let object = if let Some(player) = self
-                            .state
-                            .players
-                            .iter()
-                            .position(|player| player.id == *id)
-                        {
-                            Some(self.decision_player(PlayerId(player)))
-                        } else if let Some((permanent, _)) = self
-                            .state
-                            .permanents
-                            .iter()
-                            .enumerate()
-                            .find(|(_, permanent)| {
-                                permanent
-                                    .as_ref()
-                                    .is_some_and(|permanent| permanent.id == *id)
-                            })
-                        {
-                            self.decision_target(
-                                Target::Permanent(crate::state::game_object::PermanentId(
-                                    permanent,
-                                )),
-                                viewer,
-                            )
-                        } else {
-                            observation
-                                .get_or_init(|| Observation::for_player(self, viewer))
-                                .object_records()
-                                .find(|card| card.id == id.0 as i32)
-                                .and_then(|_| {
-                                    self.state
-                                        .latest_objects()
-                                        .find(|(_, object)| object.id == *id)
-                                        .and_then(|(object, _)| self.decision_object(object))
-                                })
-                        }?;
-                        let role = match action {
-                            Action::PlayLand { .. }
-                            | Action::CastSpell { .. }
-                            | Action::ActivateAbility { .. }
-                            | Action::ActivateCardAbility { .. }
-                            | Action::TurnFaceUp { .. }
-                            | Action::Foretell { .. } => "source",
-                            Action::DeclareAttacker {
-                                attack: Some(_), ..
-                            } if index == 0 => "source",
-                            Action::DeclareAttacker {
-                                attack: Some(_), ..
-                            } => "target",
-                            Action::DeclareBlocker { .. } if index > 0 => "target",
-                            _ => "choice",
-                        };
-                        Some(OfferSubjectView {
-                            role: role.into(),
-                            object,
+                    .position(|player| player.id == *id)
+                {
+                    Some(self.decision_player(PlayerId(player)))
+                } else if let Some((permanent, _)) =
+                    self.state
+                        .permanents
+                        .iter()
+                        .enumerate()
+                        .find(|(_, permanent)| {
+                            permanent
+                                .as_ref()
+                                .is_some_and(|permanent| permanent.id == *id)
                         })
-                    })
-                    .collect()
-            })
-            .collect()
+                {
+                    self.decision_target(
+                        Target::Permanent(crate::state::game_object::PermanentId(permanent)),
+                        viewer,
+                    )
+                } else {
+                    if observation.is_none() {
+                        observation = Some(Observation::try_for_player(self, viewer)?);
+                    }
+                    observation
+                        .as_ref()
+                        .expect("initialized observation")
+                        .object_records()
+                        .find(|card| card.id == id.0 as i32)
+                        .and_then(|_| {
+                            self.state
+                                .latest_objects()
+                                .find(|(_, object)| object.id == *id)
+                                .and_then(|(object, _)| self.decision_object(object))
+                        })
+                };
+                let Some(object) = object else {
+                    continue;
+                };
+                let role = match action {
+                    Action::PlayLand { .. }
+                    | Action::CastSpell { .. }
+                    | Action::ActivateAbility { .. }
+                    | Action::ActivateCardAbility { .. }
+                    | Action::TurnFaceUp { .. }
+                    | Action::Foretell { .. } => "source",
+                    Action::DeclareAttacker {
+                        attack: Some(_), ..
+                    } if index == 0 => "source",
+                    Action::DeclareAttacker {
+                        attack: Some(_), ..
+                    } => "target",
+                    Action::DeclareBlocker { .. } if index > 0 => "target",
+                    _ => "choice",
+                };
+                action_subjects.push(OfferSubjectView {
+                    role: role.into(),
+                    object,
+                });
+            }
+            subjects.push(action_subjects);
+        }
+        Ok(subjects)
     }
 
     /// Viewer-safe live in-zone folded copies for each one-action offer, in
@@ -379,8 +395,18 @@ impl Game {
     /// Only the decision owner receives announcement/private continuation
     /// details. Other viewers receive the public owner/kind and committed facts.
     pub fn decision_context(&self, viewer: PlayerId) -> Option<DecisionContextView> {
-        let frames = self.build_continuation_frames(viewer, true);
-        let mut view = self.decision_context_from_frames(viewer, &frames)?;
+        self.try_decision_context(viewer)
+            .expect("valid decision context")
+    }
+
+    pub(crate) fn try_decision_context(
+        &self,
+        viewer: PlayerId,
+    ) -> Result<Option<DecisionContextView>, AgentError> {
+        let frames = self.try_build_continuation_frames(viewer, true)?;
+        let Some(mut view) = self.decision_context_from_frames(viewer, &frames) else {
+            return Ok(None);
+        };
         view.recent_facts = self
             .state
             .events
@@ -424,7 +450,7 @@ impl Game {
             .collect();
         let excess = view.recent_facts.len().saturating_sub(12);
         view.recent_facts.drain(..excess);
-        Some(view)
+        Ok(Some(view))
     }
 
     /// Project current facts without the presentation-only event suffix. Capture

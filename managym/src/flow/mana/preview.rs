@@ -3,9 +3,7 @@
 use super::*;
 use crate::agent::ability_description::cost_description;
 use crate::experience::{PooledManaView, SubjectRef};
-use crate::flow::game::CastChoices;
-use crate::flow::payment::AnnouncedSpell;
-use crate::flow::payment::CostComponent;
+use crate::flow::{game::CastChoices, payment::CostComponent};
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -110,24 +108,6 @@ impl PaymentPreview {
 }
 
 impl Game {
-    /// What casting `object` with `cast` would owe.
-    fn spell_owed(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: CastChoices,
-    ) -> Vec<CostComponent> {
-        let operation: Operation = Operation::Spell(AnnouncedSpell {
-            object,
-            cast,
-            chosen_modes: Vec::new(),
-            targets: Vec::new(),
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
-        });
-        self.cost_components(player, &operation)
-    }
-
     /// Query one legal action at its exact semantic authority address.
     pub fn payment_preview(
         &self,
@@ -237,7 +217,7 @@ impl Game {
                         .cast_with_hybrid_side(player, *object, cast, mode)
                         .unwrap();
                 }
-                let owed = self.spell_owed(player, *object, cast);
+                let owed = self.spell_cost_components(player, *object, cast, &[]);
                 if will_owe_a_choice(&owed) {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
@@ -253,7 +233,8 @@ impl Game {
             Action::ChooseTarget { target, .. } => match &self.pending_choice {
                 Some(PendingChoice::ChooseTargets { targeting, .. }) => {
                     let card = targeting.cast.spell(&self.state[targeting.object]);
-                    let owed = self.spell_owed(player, targeting.object, targeting.cast);
+                    let owed =
+                        self.spell_cost_components(player, targeting.object, targeting.cast, &[]);
                     if will_owe_a_choice(&owed) {
                         return Ok(PaymentPreview::needs_additional_cost());
                     }
@@ -300,7 +281,7 @@ impl Game {
                     if let Operation::Activation { targets, .. } = &mut operation {
                         targets.extend(targeting.targets.chosen.iter().copied().chain([*target]));
                     }
-                    let owed = self.cost_components(player, &operation);
+                    let owed = self.cost_components(player, &operation)?;
                     if will_owe_a_choice(&owed) {
                         return Ok(PaymentPreview::needs_additional_cost());
                     }
@@ -385,7 +366,7 @@ impl Game {
                 let source = ActivationSource::Permanent(*permanent);
                 let operation =
                     Operation::activation(source, *ability_index, Box::new(ability.clone()), 0);
-                let owed = self.cost_components(player, &operation);
+                let owed = self.cost_components(player, &operation)?;
                 if ability.mana_cost.x > 0 || will_owe_a_choice(&owed) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
