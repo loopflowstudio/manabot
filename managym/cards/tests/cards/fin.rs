@@ -6030,7 +6030,6 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
         for pay in [true, false, true] {
             resolve_top(&mut s);
             assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
-        eprintln!("{:?}", s.action_space().actions);
             choose(&mut s, |a| match a {
                 Action::PayCost { .. } => pay,
                 Action::Decline { .. } => !pay,
@@ -10494,7 +10493,7 @@ fn ardyn_and_sin_copy_x_cards_without_their_prior_x_or_counters() {
 fn resolve_fin_copy(s: &mut Scenario, source: &str, donor: PermanentId) {
     match source {
         "Relm's Sketching" => {
-            s.set_player_mana_pool(0, "UU");
+            s.set_player_mana_pool(0, "2UU");
             cast(s, source);
         }
         "The Fire Crystal" => {
