@@ -251,6 +251,11 @@ The report totals these only where both are present, names the record count, and
 separately counts explicit skips and records without a loss. Missing retention is
 unavailable, never zero. Optimizer exposures can differ from selected rows because
 recipes can reuse rows or select actor and critic samples differently.
+`source_selection/<source>/eligible`,
+`source_selection/<source>/retained`, and `source_selection/<source>/critic_rows`
+track each source's (`fresh` or `snapshot`) eligible rows, actor-retained rows,
+and rows reaching critic loss (which diverge when `filter_scope="actor"` or
+`snapshot_critic_scope="all"`).
 
 `actor_advantage_abs_mean` records the mean absolute policy advantage on the
 rows retained for the actor, multiplied by `advantage_scale`. Damped updates
@@ -454,6 +459,25 @@ The `ML` overview panels (`manabot.training.panels`) plot **Main-1 pass with
 castable spell** (`cast_timing/main1/advantage_mean` and
 `cast_timing/main1/retention_rate`) immediately after **Retained rows** and
 ahead of the per-module norm charts.
+
+## Fresh critic Brier
+
+Damped-policy updates log `fresh_critic_brier/overall` and each populated
+`fresh_critic_brier/decile_0` through `decile_9` using collection-time
+predictions. Each score is the mean squared error between the predicted win
+probability `clip((V + 1) / 2, 0, 1)` and the observed outcome (loss 0, draw
+0.5, win 1).
+
+Each fresh same-seat trajectory with a terminal win, draw or loss contributes
+one mean overall and one to each decile it visits. Progress runs from its
+first collected decision to its terminal decision. A singleton falls in
+decile 0. With exact quotas, a terminal segment may start partway through a
+game. Snapshot rows and bootstrapped tails contribute nothing. Updates with
+no qualifying trajectories omit these metrics.
+
+Brier includes variance from future draws and policy sampling. The offline
+[real-game value lens](evaluation.md#real-game-value-lens) estimates that
+variance on fixed held-out roots.
 
 ## Checkpoint behaviour against the heuristic
 
