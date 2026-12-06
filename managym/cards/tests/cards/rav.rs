@@ -269,9 +269,7 @@ fn guardian_of_vitu_ghazi_can_activate_airship_engine_room_before_convoking() {
             &mut s,
             |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == convoker),
         );
-        if s.game().state.stack_objects.is_empty() {
-            pay_rest(&mut s);
-        }
+        pay_rest(&mut s);
         let spent = &top_spell(&s).spent;
         assert_eq!(spent.total(), 7);
         assert_eq!(spent.amounts()[Color::Blue as usize], 1);
@@ -463,9 +461,7 @@ fn cr_702_51b_siege_wurm_convokes_after_heartless_summoning() {
             s.step_action(index);
         }
     }
-    if s.game().state.stack_objects.is_empty() {
-        pay_rest(&mut s);
-    }
+    pay_rest(&mut s);
     let spent = &top_spell(&s).spent;
     assert_eq!(spent.total(), 2);
     assert_eq!(

@@ -286,12 +286,10 @@ fn nested_mana_every_offer_completes_replays_and_rolls_back() {
         *nodes += 1;
         assert!(*nodes <= 256, "tiny board node bound");
         assert!(prefix.len() <= 8, "one Treasure, one filter, one spell");
-        let complete = if let Some(spell) = expected.spell {
-            game.state
-                .card_id(spell)
-                .map(|card| game.state.object_of(card))
-                .and_then(|object| game.state.zones.zone_of(object))
-                == Some(ZoneType::Stack)
+        // The spell is on the stack from its announcement (CR 601.2a); it
+        // is complete once cast (CR 601.2i).
+        let complete = if expected.spell.is_some() {
+            !game.state.turn.casts.this_turn[0].is_empty()
         } else {
             game.state.suspended_decision.is_none()
         };
