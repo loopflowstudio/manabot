@@ -426,11 +426,9 @@ impl Env {
         });
         let events = game.take_observation_events();
         let observation = Observation::new(&game, &events);
-        if self.retains_step_events() {
-            self.last_step_events = events;
-        }
         self.game = Some(game);
         drop(_scope);
+        self.remember_step_events(events);
         let (observation, _, _, _, info) =
             self.settle_players(observation, 0.0, false, false, empty_info_dict())?;
         Ok((observation, info))
@@ -1381,30 +1379,34 @@ impl Env {
         &mut self,
         command: &SemanticCommand,
     ) -> Result<SemanticTransition, AgentError> {
-        self.commit_command(command)
-            .map(|(transition, _, _)| transition)
+        let (transition, events) = self.commit_command(command)?;
+        self.remember_step_events(events);
+        Ok(transition)
     }
 
     fn commit_command(
         &mut self,
         command: &SemanticCommand,
-    ) -> Result<(SemanticTransition, Observation, bool), AgentError> {
+    ) -> Result<(SemanticTransition, Vec<GameEvent>), AgentError> {
         self.require_external_chooser()?;
-        let (transition, observation, done, events) = self
+        let result = self
             .game
             .as_mut()
             .ok_or_else(|| AgentError("env.execute_semantic_command called before reset".into()))?
-            .execute_semantic_command_with_observation(command)
+            .execute_semantic_command_with_events(command)
             .map_err(|error| AgentError(error.to_string()))?;
-        if self.retains_step_events() {
-            self.last_step_events = events;
-        }
         if let Some(trace) = &mut self.provenance {
             trace.push(RecordedAction::Command(
                 serde_json::to_string(command).expect("Command serializes"),
             ));
         }
-        Ok((transition, observation, done))
+        Ok(result)
+    }
+
+    fn remember_step_events(&mut self, events: Vec<GameEvent>) {
+        if self.retains_step_events() {
+            self.last_step_events = events;
+        }
     }
 
     pub fn step_semantic_command(
@@ -1416,9 +1418,12 @@ impl Env {
             .as_ref()
             .ok_or_else(|| AgentError("env.step_semantic_command called before reset".into()))?;
         let actor = current_agent(game)?;
-        let (transition, observation, done) = self.commit_command(command)?;
+        let (transition, events) = self.commit_command(command)?;
         let game = self.game.as_ref().expect("committed game");
+        let observation = Observation::new(game, &events);
+        let done = observation.game_over;
         let (reward, info) = game_step_outcome(game, actor, done);
+        self.remember_step_events(events);
         Ok((transition, observation, reward, done, false, info))
     }
 

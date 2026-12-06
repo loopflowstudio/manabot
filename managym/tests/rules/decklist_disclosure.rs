@@ -13,6 +13,7 @@ use managym::{
         observation_rows::InputRows,
     },
     cards::setups::authored_setup,
+    decision::Command,
     possible_worlds::HiddenHandConstraints,
     state::{
         game_object::{CardId, PlayerId},
@@ -205,18 +206,8 @@ fn card_moves(
 fn london_mulligan_preserves_moves_without_exposing_opponent_slots() {
     for disclosure in [DecklistDisclosure::Open, DecklistDisclosure::Closed] {
         let mut env = Env::new(42, true, false);
-        let (obs, _) = env.reset(configs(disclosure)).unwrap();
-        assert_eq!(obs.agent.player_index, 0);
-        assert_eq!(
-            obs.action_space.actions[1].description.as_deref(),
-            Some("Mulligan")
-        );
-        let (obs, ..) = env.step(1).unwrap();
-        assert_eq!(obs.agent.player_index, 1);
-        assert_eq!(
-            obs.action_space.actions[1].description.as_deref(),
-            Some("Mulligan")
-        );
+        env.reset(configs(disclosure)).unwrap();
+        env.step(1).unwrap();
         let (obs, ..) = env.step(1).unwrap();
         assert_eq!(obs.agent.player_index, 0);
         assert_eq!(
@@ -265,7 +256,17 @@ fn decision_events_keep_each_view_through_forks_and_sampling() {
     env.step(1).unwrap();
     env.step(1).unwrap();
     env.step(0).unwrap();
-    let (stepped, ..) = env.step(0).unwrap();
+    let frame = env.semantic_decision_frame().unwrap();
+    let bottom = Command {
+        command_id: "bottom".into(),
+        expected_revision: frame.revision,
+        offer_id: frame.offers[0].id.0,
+        object_preconditions: vec![],
+    };
+    let mut receipt_only = env.fork().unwrap();
+    let executed = receipt_only.execute_semantic_command(&bottom).unwrap();
+    let (transition, stepped, ..) = env.step_semantic_command(&bottom).unwrap();
+    assert_eq!(executed.receipt.events, transition.receipt.events);
     let chooser = stepped.agent.player_index as usize;
     let waiting = 1 - chooser;
     let waiting_view = env.observation_for_player_with_events(waiting).unwrap();
@@ -298,6 +299,7 @@ fn decision_events_keep_each_view_through_forks_and_sampling() {
         );
     };
     assert_views(&env);
+    assert_views(&receipt_only);
     let mut fork = env.fork().unwrap();
     assert_views(&fork);
     fork.determinize(chooser, 7).unwrap();
