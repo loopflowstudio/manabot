@@ -5,8 +5,11 @@
    - Reversible fallback: if any fix turns out to require broader engine vocabulary or breaks unrelated invariants during Pass 1, revert that fix, file a child bug Task, and keep the failing reproducer with `#[ignore = "<6-hex-id>: <reason>"]`.
 
 2. **Two rulings classified as `needs` due to absent catalog mechanics:**
-   - `tla.avatar_aang` `48a3344dab8e` -> `needs: ["cant-put-counters"]` (no catalog card prevents placing counters on permanents).
+   - `tla.avatar_aang` `48a3344dab8e` -> `needs: ["counter-placement-prohibitions"]` (existing slug in `external_scenarios.jsonl`) (no catalog card prevents placing counters on permanents).
    - `tla.secret_of_bloodbending` `70151223eeea` -> `needs: ["master-warcraft"]` (no catalog card delegates a controlled player's normal decision to another player).
    - Reversible fallback: if a catalog card is found during Pass 1 that exercises either rule without test-only cards, replace `needs` with a real witness.
 
 3. **Attacking token defender-choice rulings (`tla.fire_navy_trebuchet` `82b981e7cf44`, `tla.suki_kyoshi_warrior` `6fd03b830921`) classified as `tested`** using player-vs-planeswalker defender choice (matching existing `vow.dorothea_vengeful_victim` `f223d1a76f71` precedent; battles remain tracked by `tla.the_walls_of_ba_sing_se` `f912d4f39238` `needs: ["battles"]`).
+
+4. **`tla.secret_of_bloodbending` `448b81551fd6` ("skips their next combat phase or turn") classified `needs: ["skip-turn"]`** (concept review, 2026-12-06). The engine fix and a combat-phase reproducer (`ptk.empty_city_ruse`) still land, but no catalog card skips a turn, so no test can assert the "or turn" clause and the plan forbids partial witnesses.
+   - Reversible fallback: if the looser precedent of assumption 3 (witness the clauses the catalog can reach) is preferred, flip the row to `tested` citing the combat reproducer; the count stays 826 either way.

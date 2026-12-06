@@ -1,0 +1,96 @@
+<h1>Concept review: closing the TLA Oracle rulings ledger</h1>
+
+<p><strong>Area:</strong> the Oracle rulings ledger (<code>oracle_rulings.jsonl</code>, its offline guard and the live census) and the four engine/card repairs the last 166 TLA rulings exposed. <strong>Setup it serves:</strong> one developer laptop running debug Rust tests with two build jobs, and CI running the same guard. This is a plan review: the branch has no code beyond its base commit, so the fixes below went straight into <code>.lf/scratch/plan.md</code>.</p>
+
+<p><strong>Verdict:</strong> the plan's outcome is right and three of the four repairs point at the correct owner. Five things changed in the plan; one of them is a judgement call recorded as question 4.</p>
+
+<h2>Domain concepts against the plan and code</h2>
+
+<table>
+<thead><tr><th>Domain concept</th><th>Where it lives</th><th>Match?</th></tr></thead>
+<tbody>
+<tr><td>A ruling is witnessed by a test of the rule that governs it</td><td>Ledger row <code>test</code> names one <code>cards::tla::&lt;fn&gt;</code></td><td><strong>Mismatch in the plan.</strong> It planned 12–15 tests for 166 rulings, one per cluster. Three clusters are grab-bags (C12 is "…&amp; misc"), so a test would cover many rules.</td></tr>
+<tr><td>"A player searches their library"</td><td><code>GameEvent::LibrarySearched { player }</code></td><td>The event's doc and one emitter agree. The second emitter names the library's owner when someone else searched. The plan's fix removes the outlier; nothing else needs to change.</td></tr>
+<tr><td>"The next combat phase the player actually takes"</td><td><code>TurnState::advance_step</code> starts control when the step is named <code>BeginningOfCombat</code></td><td><strong>Mismatch.</strong> The step's name is not "a phase taken": skips are decided one layer up, in <code>Game::advance_to_next_step</code>.</td></tr>
+<tr><td>"Do this only once each turn"</td><td><code>TriggerCondition::OnceEachTurn</code> and <code>Effect::MayOnceEachTurn</code>, one shared ledger of spent keys</td><td><strong>Split.</strong> Only the wrapper stops the ability triggering. The plan's fix added a shape precondition instead of one rule.</td></tr>
+<tr><td>"The creatures you attacked with when it triggered"</td><td><code>EffectValue::TriggeringAmount</code> over <code>TriggerMember::AttackBatch</code></td><td>Match. The batch already holds only attackers that met the predicate, so the card edit needs no engine vocabulary.</td></tr>
+<tr><td>A ruling no catalog card can show</td><td><code>needs</code> with a slug shared across ledgers</td><td>One new slug duplicated an existing one; one ruling was marked tested with a clause no card can reach.</td></tr>
+</tbody>
+</table>
+
+<h2>Biggest mismatch: a cluster is a work batch, a test is one rule</h2>
+
+<p>The Task brief asks for "rulings that one rule governs under a single directed test with several assertions". The plan turned its twelve work batches into the tests themselves. C7 alone holds cost reductions, free casts during resolution, alternative-cost exclusion, foretell and cast-from-exile permissions across 12 cards and 25 rulings.</p>
+
+<lf-component name="before-after">
+<div slot="before">
+<p><strong>Plan as written</strong></p>
+<ul>
+<li>~12–15 tests, one per cluster.</li>
+<li>C5: 21 rulings, 14 cards, one function.</li>
+<li>A ledger row for a Heartless Act ruling cites the same test as a Redirect Lightning ruling.</li>
+<li>One broken assertion turns 21 unrelated rows red.</li>
+</ul>
+</div>
+<div slot="after">
+<p><strong>Plan now</strong></p>
+<ul>
+<li>Clusters stay as the pass schedule.</li>
+<li>One test per governing rule inside each cluster, roughly 30–45 in all.</li>
+<li>Each test asserts every clause of every ruling that cites it.</li>
+<li>A ruling whose rule already has a full witness cites that test.</li>
+</ul>
+</div>
+</lf-component>
+
+<p>This costs more test functions and no more assertions. It keeps the ledger's one useful property: a row tells you which rule's test to read.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Control should start on the step actually taken, decided where skips are decided" recommendation="Fix here">
+<p><em>This work.</em> Ruling <code data-no-check>448b81551fd6</code>: "If the targeted player skips their next combat phase or turn, you'll control the next combat phase or turn the affected player actually takes."</p>
+<lf-file path="managym/src/flow/turn.rs" lines="819-832"></lf-file>
+<lf-file path="managym/src/flow/tick.rs" lines="280-301"></lf-file>
+<p>The state layer starts the interval from the step's name before the flow layer checks whether that step is skipped. With combat skipped the control goes active, the loop jumps to end of combat, and the next advance deletes it. The plan now says: <code>advance_step</code> keeps ending intervals and stops starting them; <code>advance_to_next_step</code> starts pending controls once its loop settles. Ending needs no change, because it only removes active records.</p>
+<p><strong>Clash with the plan's own boundary.</strong> No catalog card skips a turn, so no test can assert the "or turn" clause, and the plan forbids partial witnesses. The row is now <code>needs: ["skip-turn"]</code> with the combat reproducer kept as an ordinary test. See question 4.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. One rule for 'once each turn': a spent ability does not trigger" recommendation="Fix here">
+<p><em>This work.</em> Ruling <code data-no-check>840a5c62fa1f</code>: "Once you choose to cast the top card of your library, Planetarium of Wan Shi Tong's ability won't trigger again that turn."</p>
+<lf-file path="managym/src/flow/triggers.rs" lines="1098-1112"></lf-file>
+<lf-file path="managym/src/flow/resolution.rs" lines="3640-3649"></lf-file>
+<p>The plan asked the collector to suppress a "<code>MayOnceEachTurn</code>-only" ability after confirming no card has an unconditional prefix. That is a precondition to guard for three cards. The plan now states the rule without it: a spent key means the ability does not trigger, for either spelling. The key lookup runs first and the program walk only on a hit, so trigger collection pays nothing on turns where nothing is spent.</p>
+<p>The resolution-time check stays. It covers triggers that were already on the stack when the first was taken, and the plan now asks for an assertion on that case too. All three users change behavior (<code>tla.rs:2936</code>, <code>tla.rs:7338</code>, <code>msh.rs:876</code>), so the <code>msh</code> test binary joins verification.</p>
+<p><em>Not verified:</em> I matched this to the ruling text, not to a numbered CR subrule; the repository carries no CR text for it.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Search event: keep one meaning, do not add an owner field" recommendation="Fix here">
+<p><em>This work.</em> Ruling <code data-no-check>d6e79232d938</code>: Wan Shi Tong "won't trigger if you search an opponent's library or if an opponent searches another player's library."</p>
+<lf-file path="managym/src/flow/event.rs" lines="311-314"></lf-file>
+<lf-file path="managym/src/flow/resolution.rs" lines="1738-1756"></lf-file>
+<p>The plan's guard (<code>player == owner</code>) is the right fix. The other emitter fires only for the controller's own library, and target-player-zone searches emit nothing, so after the fix every emission means what the doc comment says. The four consumers (the <code>Performs</code> trigger, <code>searched_library</code> turn history, the public <code>Searched</code> choice and the presentation line) all read it that way already.</p>
+<p><em>Note, not a fix:</em> a search of another player's library now produces no "searched" line or public choice, where it used to produce one naming the wrong player. Carrying both searcher and owner would fix that and would move the record vocabulary; no catalog card needs it.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Reuse the existing slug for the counter-prohibition ruling" recommendation="Fix here">
+<p><em>This work.</em> The plan invented <code>cant-put-counters</code>. <code>external_scenarios.jsonl</code> already has <code>counter-placement-prohibitions</code> for the same missing mechanic, and the ledger rules say to reuse slugs. Plan and questions updated. <code>master-warcraft</code> stays: a card slug goes stale by itself when the card enters the catalog.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Three engine repairs can move recorded games" recommendation="Fix here">
+<p><em>This work.</em> The plan re-records conformance receipts for the Earth King card edit only. Repairs 2–4 change engine behavior for any deck holding those cards. Pass 4 now also runs <code>tests/model/test_pinned_pilot.py</code>. If the recorded game moves, the run stops: re-recording the pinned pilot is a declared break a person decides.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. The Earth King test must tell three counts apart" recommendation="Fix here">
+<p><em>This work.</em> The existing test's name says "once per large attacker". The new witness attacks with at least one creature below power 4 and has a counted attacker leave combat or shrink before resolution, so it separates the trigger-time count from "all attackers" and from "attackers now".</p>
+<lf-file path="managym/cards/src/tla.rs" lines="9159-9170"></lf-file>
+</lf-component>
+
+<h2>Open question</h2>
+
+<div data-choice="q4" data-label="4. Secret of Bloodbending 448b81551fd6 disposition">
+<p>4. The ruling covers a skipped combat phase and a skipped turn. Only the combat half has a catalog card. Assumption 3 from kickoff took the looser line for a similar case (attack-target rulings witnessed without battles).</p>
+<button data-value="needs">4a. needs: skip-turn, combat reproducer kept as a plain test (current plan)</button>
+<button data-value="tested">4b. tested, citing the combat reproducer</button>
+</div>
+
+<p>Either answer keeps the count at 826 and is a one-row edit later.</p>
