@@ -39,8 +39,8 @@ class NameCandidateEncoder(nn.Module):
             torch.from_numpy(program_rows) if program_rows is not None else None,
         )
 
-        # Static catalog routes are prepared once on the host; neither the
-        # route nor the derived mask is checkpoint state or a learned identity.
+        # Static catalog routes are prepared once on the host; neither
+        # `_public_names` nor `_public_rows` is checkpoint state or a learned identity.
         public_names = (self.definitions != 0).nonzero().flatten()
         self.register_buffer("_public_names", public_names, persistent=False)
         self.register_buffer(

@@ -428,6 +428,7 @@ def test_grown_buckets_do_not_recompile_the_bucket_axes() -> None:
         torch.fx.experimental._config.use_duck_shape = prior
         torch._dynamo.reset()
 
+    assert any("size mismatch at index 0" in r for r in reasons), reasons
     mismatches = [r for r in reasons if re.search(r"size mismatch at index [1-9]", r)]
     assert not mismatches, mismatches
 
@@ -437,8 +438,7 @@ def test_public_definitions_adds_each_named_row_once() -> None:
     names = agent.name_candidates
     assert names is not None
     names.onto_definitions = True
-    if names._public_rows is None:
-        pytest.skip("fixture has no definition joins")
+    assert names._public_rows is not None
     programs = torch.zeros(
         int(names._public_rows.max()) + 1, names.embedding.embedding_dim
     )
