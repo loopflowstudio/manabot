@@ -121,84 +121,29 @@
 - **Slice 3 (done: `85dcba270`):** `StaticScope::AttachedToThis(Box<CardPredicate>)` wired through `statics.rs`, `layers.rs`, and `record_vocabulary.rs`, plus `Cloud, Midgar Mercenary` with 4 passing tests (ETB tutor/decline, equipped/unequipped/opponent-Equipment doubling, LKI dies doubling with non-doubled Aura, linked-exile aggregation).
 - **Slice 4 (done: `d389276e7`):** Multi-source `Effect::DealDamage` unification with `GameValueEnv.affected_object`, deletion of `Effect::TargetCreaturesDealPowerDamageToLastTarget` (retired in `token_renames.rs`), migration of all 6 callers (`dmu`, `fdn`, `hob`, `tla`, `vow`) and `heuristic/knowledge.rs` bite scoring, `definitions.rs` `Needs::SOURCE` for `TriggersAdditionalTime` and `Needs::AFFECTED` for `DealDamage.amount`, and 5 new FIN cards (`Bartz and Boko`, `Self-Destruct`, `Nibelheim Aflame`, `Judgment Bolt`, `Slash of Light`) with all migrated, `definitions`, `observability`, `token_renames`, and `resolution_tests` passing. Note for next pass: `cargo-nextest` is not installed on this host — use `CARGO_BUILD_JOBS=2 cargo test ... -- --test-threads=2`; all remaining Slices 5–7 are pure card authoring + tests (no `managym-state` changes, so rebuilds will be fast ~5–10s).
 
-### Slice 5 — Paid-mana & cast/action history triggers (11 FIN cards)
-- **Cards (11):** `The Prima Vista`, `Sahagin`, `Ultros, Obnoxious Octopus`, `Blazing Bomb`, `Prompto Argentum`, `Shantotto, Tactician Magician`, `Tellah, Great Sage`, `Shambling Cie'th`, `Black Waltz No. 3`, `Queen Brahne`, `Matoya, Archon Elder`.
-- **Key scenarios (rulings + XMage/Forge):**
-  - Paid-mana triggers (`The Prima Vista`, `Sahagin`, `Ultros`, `Blazing Bomb`, `Prompto`, `Shantotto`, `Tellah`): actual mana paid (reduced/free spells fail threshold; taxed/X/kicked spells pass threshold); all resolve before and even if triggering spell is countered (`spell_lki.spent` retained).
-  - `Tellah, Great Sage`: 8+ mana creates Hero, draws 2, sacrifices Tellah, and still deals X damage to each opponent even if Tellah already left before resolution (ruling `348b29f9483b`).
-  - `Ultros, Obnoxious Octopus`: 8+ mana triggers both the 4-mana tap/stun ability and the 8-mana +8 counters ability.
-  - `Sahagin`: gaining "can't be blocked" after blockers are declared does not undo existing blocks (ruling `6c76b65e4c29`).
-  - `Blazing Bomb`: sacrifice activation reads LKI power (`ddf0d591bd28`) and sorcery timing.
-  - `Shambling Cie'th`: enters tapped; graveyard trigger offers optional `{B}` payment and returns only that exact graveyard card.
-  - `Matoya, Archon Elder`: draws after scry/surveil completes, including scry 1 / surveil 1 on an empty library (CR 701.22/701.25), and does not trigger on scry 0.
-  - `Queen Brahne`: prowess + attack creates `token.wizard_0_1_b` (distinct source for damage triggers).
-- **Focused checks:**
-  - `(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test fin -E 'test(prima_vista) | test(sahagin) | test(ultros) | test(blazing_bomb) | test(prompto) | test(shantotto) | test(tellah) | test(shambling_cieth) | test(black_waltz) | test(queen_brahne) | test(matoya)')`
+- **Slice 5 (done: `5f7acbace`):** 11 FIN paid-mana & cast/action history cards (`The Prima Vista`, `Sahagin`, `Ultros, Obnoxious Octopus`, `Blazing Bomb`, `Prompto Argentum`, `Shantotto, Tactician Magician`, `Tellah, Great Sage`, `Shambling Cie'th`, `Black Waltz No. 3`, `Queen Brahne`, `Matoya, Archon Elder`) with 11/11 focused FIN tests passing (covering paid-mana thresholds, countered spells resolving triggers first, Sahagin post-block ruling, Blazing Bomb LKI/sorcery timing, Tellah departed-damage ruling, Shambling Cie'th graveyard trigger, Queen Brahne prowess + Wizard token, Matoya scry/surveil including empty library).
+- **Slice 6 (done: `00df8ac1a`):** 14 FIN death, life-gain, combat & turn-history cards (`Aerith Gainsborough`, `Minwu, White Mage`, `G'raha Tia`, `Al Bhed Salvagers`, `Judge Magister Gabranth`, `Sephiroth, Planet's Heir`, `Jenova, Ancient Calamity`, `Galuf's Final Act`, `Kain, Traitorous Dragoon`, `Ultimecia, Temporal Threat`, `Deadly Embrace`, `Hope Estheim`, `Magic Pot`, `Loporrit Scout`) with 14/14 focused FIN tests passing (covering lifelink batching/splitting, simultaneous lethal combat, CR 704.8 `-1/-1` counter LKI on Aerith, G'raha Tia simultaneous self-death + once/turn, Al Bhed noncreature artifact + simultaneous wipe, Jenova combat LKI + indefinite Mutant + own-turn draw, Galuf's Final Act LKI power, Kain control-transfer failure guard, Deadly Embrace fizzle, Hope Estheim gross life gained at resolution).
+- **Slice 7 (done: `795b67442`):** 20 FIN static/CDA/landfall cards (`Adelbert Steiner`, `Gaelicat`, `Snow Villiers`, `You're Not Alone`, `Scorpion Sentinel`, `Demon Wall`, `Barret Wallace`, `Cactuar`, `Gigantoad`, `Gran Pulse Ochu`, `Jumbo Cactuar`, `Ride the Shoopuf`, `Tifa Lockhart`, `Cid, Timeless Artificer`, `Cloud of Darkness`, `Golbez, Crystal Collector`, `Omega, Heartless Evolution`, `Tidus, Blitzball Star`, `Rosa, Resolute White Mage`, `Xande, Dark Mage`) + 1 RAV reprint (`Dark Confidant` in `managym/cards/src/rav.rs`, `rav::dark_confidant_upkeep_reveal_hand_life_loss_x_zero_and_empty_library`) with 20/20 FIN tests, 1/1 RAV test, and 20/20 `catalog::definitions` tests passing. All 54 target cards are now built and verified; only Slice 8 remains.
 
-### Slice 6 — Death, life-gain, combat & turn-history triggers (14 FIN cards)
-- **Cards (14):** `Aerith Gainsborough`, `Minwu, White Mage`, `G'raha Tia`, `Al Bhed Salvagers`, `Judge Magister Gabranth`, `Sephiroth, Planet's Heir`, `Jenova, Ancient Calamity`, `Galuf's Final Act`, `Kain, Traitorous Dragoon`, `Ultimecia, Temporal Threat`, `Deadly Embrace`, `Hope Estheim`, `Magic Pot`, `Loporrit Scout`.
-- **Key scenarios (rulings + XMage/Forge):**
-  - `Aerith Gainsborough` & `Minwu, White Mage`: single "for each" life gain triggers once (`3a7fcfb76356`, `57923fa03d31`); two lifelink creatures trigger twice while one lifelink creature splitting trample/multi-block combat damage triggers once (`e6e666097f17`, `d5e7952a042b`); lethal damage simultaneous with lifelink kills Aerith/Cleric before trigger resolves (`5e65d5595620`, `910be66a8e9c`); Aerith dying to `-1/-1` counters uses pre-annihilation `+1/+1` counter LKI (`68b59d207d26`, CR 704.8).
-  - `G'raha Tia`: simultaneous deaths of G'raha + other creatures/artifacts trigger once (`f5f42f3cecc0`); once-each-turn cap holds across turn and resets on blink; dual-typed artifact creature counts once.
-  - `Al Bhed Salvagers` & `Judge Magister Gabranth`: noncreature artifact dies triggers (`869acc925e33`); simultaneous deaths including Salvagers itself trigger once per dying permanent (`927065af1002`); artifact creature triggers once, not twice.
-  - `Jenova, Ancient Calamity`: combat trigger puts Jenova's power (LKI if departed, `0deb325b7e25`) counters and adds `Mutant` indefinitely (`EffectDuration::Indefinite`) on up to one other creature; own-turn Mutant death draws LKI power (`5cfd6ea0f2e5`); simultaneous death with Jenova triggers for each Mutant including Jenova if Mutant (`fa2355dd6ebf`); opponent-turn Mutant death does not trigger.
-  - `Galuf's Final Act`: granted dies trigger reads departed creature's LKI power including the +1/+0 (`981bac53183d`) and puts counters on up to one target creature.
-  - `Kain, Traitorous Dragoon`: flying only during your turn; combat damage to opponent transfers control and triggers draw + tapped Treasures + life loss equal to damage; if Kain left battlefield before trigger resolves (control does not change -> `Condition::Moved` false), none of the "if they do" effects occur.
-  - `Deadly Embrace`: destroys opponent creature and counts it in `CreaturesDied` this turn; if indestructible or replaced by exile, doesn't add to count; if target illegal, fizzles and draws 0 (`f504e603fe87`).
-  - `Hope Estheim`: end-step mill reads gross `TurnCount::LifeGained` (not net life delta), calculated once at resolution (`60768940f350`).
-- **Focused checks:**
-  - `(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test fin -E 'test(aerith) | test(minwu) | test(graha) | test(al_bhed) | test(gabranth) | test(sephiroth_planets_heir) | test(jenova) | test(galufs_final_act) | test(kain) | test(ultimecia) | test(deadly_embrace) | test(hope_estheim) | test(magic_pot) | test(loporrit)')`
+- **Slice 8 (done: `b314a6171`):** Rebuilt & atomically installed native extension (`scripts/build_managym_extension.py`), refreshed `oracle_ids.tsv` (+54), `reprints.tsv` (+16), `boosters.tsv` (+48), and `managym/tests/fixtures/scryfall_cards.json` (+54 / 2199 printings) from live Scryfall `default-cards.jsonl.gz`, removed all 54 admitted Oracle IDs from `.lf/wave/coverage/review.jsonl`, added 80 WotC rulings (76 `tested`, 4 `out-of-scope`, 0 `needs`, 0 ignored) to `oracle_rulings.jsonl` + 18 zero-ruling keys to `oracle_rulings_none.txt`, updated `CLOSED_SETS` `fin: 615 -> 695` in `oracle_rulings_ledger.rs`, re-recorded conformance & authored-match parity receipts in place (`./scripts/record-conformance`), and refreshed all 5 Academy fixtures (`scripts/refresh_academy_fixtures.py`).
 
-### Slice 7 — Static queries, CDAs, landfall & special triggers (20 FIN cards + 1 RAV reprint)
-- **FIN cards (20):** `Adelbert Steiner`, `Gaelicat`, `Snow Villiers`, `You're Not Alone`, `Scorpion Sentinel`, `Demon Wall`, `Barret Wallace`, `Cactuar`, `Gigantoad`, `Gran Pulse Ochu`, `Jumbo Cactuar`, `Ride the Shoopuf`, `Tifa Lockhart`, `Cid, Timeless Artificer`, `Cloud of Darkness`, `Golbez, Crystal Collector`, `Omega, Heartless Evolution`, `Tidus, Blitzball Star`, `Rosa, Resolute White Mage`, `Xande, Dark Mage`.
-- **RAV reprint (1):** `Dark Confidant` in `managym/cards/src/rav.rs`, tests in `managym/cards/tests/cards/rav.rs` (root `--test n_r`, filter `rav::dark_confidant`).
-- **Key scenarios (rulings + XMage/Forge):**
-  - `Golbez, Crystal Collector` (XMage `GolbezCrystalCollectorTest.java`, rulings `3d966b55b018`, `d2e5abcdeafb`): artifact ETB surveil 1 (not nonartifact, not opponent artifact); end step intervening-if checks 4+ artifacts at trigger AND resolution; 4–7 artifacts returns without life loss; 8+ artifacts returns and opponent loses life equal to returned card's off-battlefield power (including CDA creatures); artifact destroyed in response dropping below 8 skips life loss; target exiled in response fizzles whole ability even with 8+ artifacts.
-  - `Dark Confidant` (rulings `ee8b9edf995b`, `15c4f089f0cb`): reveals top card, moves to hand (not a draw — no draw trigger/replacement), loses life equal to mana value; `{X}` card in library has MV 0; empty library does nothing and does not lose game; DFC uses front-face MV.
-  - `Snow Villiers` (ruling `5fd499d779e9`): CDA power works in hand/graveyard/library/stack as well as battlefield, counting Snow Villiers itself on battlefield.
-  - `Jumbo Cactuar`: attack trigger grants `+9999/+0` until end of turn; verify combat damage, life total arithmetic, and policy observation projection (`test_input_scales.py`).
-  - `Tifa Lockhart` (ruling `9c3633f9cbd9` + 3 shared landfall rulings): landfall doubles current power (including compounding multiple landfalls and negative power CR 701.10b).
-  - `Ride the Shoopuf` (rulings `82cbbcb98ef1`, `bb1b969ba2ca` + 3 shared landfall rulings): indefinite animation stays across turns until departure; summoning sickness applies if not controlled since turn began.
-  - `Cid, Timeless Artificer` (ruling `5bfc44cb6b1d`): counts Artificers on battlefield + in your graveyard; boosts artifact creatures and Heroes (artifact creature Hero boosted once per Artificer); `AnyNumberInDeck` allows >4 copies in constructed deck validation; Cycling `{W}{U}`.
-  - `Omega, Heartless Evolution` (ruling `9f7efb6760e1`): 0 targets chosen still gains X life; 1 chosen target becoming illegal fizzles whole ability (no life gained); nonbasic land count evaluated at resolution.
-  - `Gigantoad` (ruling `b774909c02c2`) & `Scorpion Sentinel` & `Gaelicat` & `Adelbert Steiner` & `Xande, Dark Mage`: live static thresholds/counts; nonlethal damage on Gigantoad becomes lethal when land count drops below 7.
-  - `Gran Pulse Ochu` (ruling `a080fd4f851a`) & `Cloud of Darkness` (ruling `d880f56a8e4e`): bonus/debuff locked once at resolution even if graveyard changes later.
-  - `Demon Wall`: any counter (e.g. +1/+1 or stun) allows attacking despite defender.
-  - `Cactuar`: end-step intervening-if does not trigger on the turn it entered, bounces on the next turn's end step.
-  - `Barret Wallace` (ruling `a20bc7b3c743`): counts equipped *creatures* (one creature with two Equipment = 1 damage), evaluated at resolution, untargeted damage to defending player.
-  - `You're Not Alone`: checks 3+ creatures at resolution.
-- **Focused checks:**
-  - `(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test fin --test n_r -E 'test(dark_confidant) | test(golbez) | test(snow_villiers) | test(jumbo_cactuar) | test(tifa_lockhart) | test(ride_the_shoopuf) | test(cid_timeless) | test(omega_heartless) | test(demon_wall) | test(cactuar) | test(barret_wallace) | test(xande)')`
+### Card-batch handoff check record (tested commit: `b314a6171`)
 
-### Slice 8 — Authoritative Rulings, Metadata Refresh & Card-Batch Handoff Checks
-- **Scryfall fixture & printing metadata:**
-  - Append the 54 Scryfall entries (text append, never JSON re-dump) to `managym/tests/fixtures/scryfall_cards.json` (`Dark Confidant` under `rav` first printing).
-  - Rebuild & atomically install the native Python extension (`maturin build --release` from `managym/`).
-  - Refresh `reprints.tsv`, `boosters.tsv`, `oracle_ids.tsv` via `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>` and run `check_scryfall.py --set fin --key rav.dark_confidant`.
-  - Remove all 54 admitted cards from `.lf/wave/coverage/review.jsonl`.
-  - Refresh Academy fixtures (`uv run --extra dev python scripts/refresh_academy_fixtures.py`) and re-record canonical conformance receipts in place (`./scripts/record-conformance`).
-- **Oracle rulings ledger (80 WotC rulings + 18 zero-ruling cards):**
-  - Run `uv run --no-project python scripts/rulings_census.py --set fin --dump-missing` and add:
-    - **18 zero-ruling keys** to `managym/tests/fixtures/oracle_rulings_none.txt` (sorted): `fin.adelbert_steiner`, `fin.cactuar`, `fin.demon_wall`, `fin.gaelicat`, `fin.judge_magister_gabranth`, `fin.jumbo_cactuar`, `fin.kain_traitorous_dragoon`, `fin.loporrit_scout`, `fin.magic_pot`, `fin.matoya_archon_elder`, `fin.rosa_resolute_white_mage`, `fin.scorpion_sentinel`, `fin.sephiroth_planets_heir`, `fin.tidus_blitzball_star`, `fin.torgal_a_fine_hound`, `fin.ultimecia_temporal_threat`, `fin.xande_dark_mage`, `fin.youre_not_alone`.
-    - **80 ruling rows** to `managym/tests/fixtures/oracle_rulings.jsonl`:
-      - **4 `out-of-scope`**: `fin.aerith_gainsborough` (`6a6a33273819`, Two-Headed Giant), `fin.minwu_white_mage` (`8068f8cb2cbb`, Two-Headed Giant), `fin.cid_timeless_artificer` (`5e94f74d8854`, Commander singleton), `fin.cloud_midgar_mercenary` (`ad92b11cc86d`, shared `informational note`).
-      - **20 shared `tested` hashes** (reusing exact existing summaries from `oracle_rulings.jsonl`, pointing to FIN witnesses or shared witnesses): `Cloud` (`2ae143174978`), `Ether` (`14bfa148ad11`, `587976f81ec6`, `7c3226d1e684`, `b82e19f5458c`, `d26f5a8e1ec1`, `e8311f6d702d`), `Nibelheim Aflame` (`609c641e0e00`, `95eedbc1829c`, `a94cced1597b`, `b0c0a9f0be94`, `e0b1ee4c0f6a`, `f1c2ede49ae2`), `Queen Brahne` (`b36044bb7491`), `Ride the Shoopuf` (`13142a1c4160`, `4c755775b8e7`, `7e5f9c02980a`), `Tifa Lockhart` (`13142a1c4160`, `4c755775b8e7`, `7e5f9c02980a`).
-      - **56 card-specific `tested` rulings** witnessed by the Rust `#[test]` functions in `fin.rs` and `rav.rs` listed in Slices 1–7.
-    - Update `CLOSED_SETS` pinned count for `fin` in `managym/tests/rules/oracle_rulings_ledger.rs` (`615 -> 695`, verified against live census).
-- **Card-batch handoff checks (all must pass and be recorded with tested commit):**
-  ```bash
-  (cd managym && CARGO_BUILD_JOBS=2 cargo test --test conformance_tests)
-  (cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog scryfall::)
-  (cd managym && CARGO_BUILD_JOBS=2 cargo test --test rules_tests oracle_rulings)
-  (cd managym && CARGO_BUILD_JOBS=2 cargo test --test rules_tests mechanic_rulings -- --nocapture)
-  (cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib state_edit)
-  (cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 -p managym-engine -p managym-cards --lib --test observability -E 'test(record_vocabulary) | test(effect_execution) | test(observability::every_effect_variant_reaches_the_learning_tokens)')
-  uv run --no-project python scripts/card_tests.py
-  uv run --no-project python scripts/rulings_census.py --set fin
-  uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
-  uv run --extra dev pytest tests/model/test_input_scales.py -q
-  uv run --extra dev pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q
-  ```
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test conformance_tests -- --test-threads=2)` — **PASS** (5/5)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog scryfall:: -- --test-threads=2)` — **PASS** (13/13)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test rules_tests oracle_rulings -- --test-threads=2)` — **PASS** (1/1)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test rules_tests mechanic_rulings -- --nocapture --test-threads=2)` — **PASS** (2/2)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib state_edit -- --test-threads=2)` — **PASS** (25/25)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib record_vocabulary -- --test-threads=2)` — **PASS** (4/4)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib effect_execution -- --test-threads=2)` — **PASS** (19/19)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test observability every_effect_variant_reaches_the_learning_tokens -- --test-threads=2)` — **PASS** (1/1)
+- `uv run --no-sync pytest tests/infra/test_check_scryfall.py -q` — **PASS** (29/29)
+- `uv run --no-project python scripts/rulings_census.py --set fin` — **PASS** (snapshot `2026-12-06T10:00:32.711+00:00`; 210 FIN cards: 140 with 695 rulings, 70 with none; ledger rows: 649 tested, 0 ignored, 8 needs, 38 out-of-scope; 0 missing rulings, 0 missing zero-ruling cards, 0 stale rows; no new divergences or bug Tasks)
+- `uv run --no-sync pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q` — **PASS** (18/18)
+- `uv run --no-sync pytest tests/model/test_input_scales.py -q` — **PASS** (14/14)
+- `uv run --no-sync pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q` — **PASS** (23/23)
+- `uv run --no-sync python scripts/cards/coverage.py report --set fin` — **PASS** (203/305 Standard admitted/indexed/verified, Problems: None)
+- `scripts/card_tests.py` — **DEFERRED to CI** (`cargo-nextest` is not installed on this host; `card_test_ownership` verified 17 targets with `fin -> fin`, `rav -> n_r`, and all target tests ran directly via `cargo test`).
 
 ---
 
