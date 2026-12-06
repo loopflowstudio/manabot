@@ -481,10 +481,14 @@ fn form_ragnarok(cards: &[&str]) -> Scenario {
 // Release notes: fin/meld #2 (CR 608.2d), #4 (CR 701.42b)
 #[test]
 fn vanille_exiles_the_chosen_fang_but_a_namesake_cannot_meld() {
+    use crate::support::game::{controlled_permanents_named, inject_ability};
+    use managym::state::ability::{Ability, Actor, TriggerCondition, TurnStep};
+
     let mut s = five_color_setup(&[
         VANILLE,
         FANG,
         "Clone",
+        "Graf Rats",
         "Sakashima of a Thousand Faces",
         "Ember Island Production",
     ]);
@@ -510,11 +514,31 @@ fn vanille_exiles_the_chosen_fang_but_a_namesake_cannot_meld() {
         .map(|id| card_of(&s, id))
         .find(|&id| !s.game().state[id].is_card())
         .unwrap();
+    let rats = s.force_permanent_on_battlefield(0, "Graf Rats");
+    let rats = card_of(&s, rats);
+    inject_ability(
+        &mut s,
+        rats,
+        Ability::Triggered {
+            condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+            intervening_if: None,
+            program: vec![Effect::BecomeCopy {
+                what: ObjectSelector::This,
+                of: controlled_permanents_named(FANG),
+                exceptions: vec![],
+                retain_ability: false,
+                duration: Some(EffectDuration::EndOfTurn),
+            }]
+            .into(),
+        },
+    );
     reach_meld_payment(&mut s);
     command(&mut s, |a| matches!(a, Action::PayCost { .. }));
     spend_colorless(&mut s);
-    assert_eq!(offered_cards(&s).len(), 3);
-    for selected in [original, clone, token] {
+    let candidates = offered_cards(&s);
+    assert_eq!(candidates.len(), 4);
+    for selected in [original, clone, token, rats] {
+        assert!(candidates.contains(&selected));
         let mut branch = s.clone();
         command(
             &mut branch,
@@ -527,14 +551,16 @@ fn vanille_exiles_the_chosen_fang_but_a_namesake_cannot_meld() {
         } else {
             assert!(branch.battlefield_permanents_named(0, RAGNAROK).is_empty());
             assert_eq!(zone_of(&branch, vanille), Some(ZoneType::Exile));
-            assert_eq!(
-                zone_of(&branch, clone),
-                Some(if selected == clone {
-                    ZoneType::Exile
-                } else {
-                    ZoneType::Battlefield
-                })
-            );
+            for namesake in [clone, rats] {
+                assert_eq!(
+                    zone_of(&branch, namesake),
+                    Some(if selected == namesake {
+                        ZoneType::Exile
+                    } else {
+                        ZoneType::Battlefield
+                    })
+                );
+            }
             assert_eq!(zone_of(&branch, original), Some(ZoneType::Battlefield));
             if selected == token {
                 assert_eq!(
@@ -773,10 +799,31 @@ fn ragnarok_airbend_orders_both_cast_grants_before_the_lesson_draw() {
 
 // Release notes: fin/meld #8 (CR 202.3c)
 #[test]
-fn ragnarok_token_copy_departs_without_ordering_or_moving_either_card() {
+fn copies_of_ragnarok_have_only_the_combined_face_and_no_meld_components() {
     use managym::{agent::action::ActionSpaceKind, state::target::Target};
-    let mut s = form_ragnarok(&["Lost Days", "Ember Island Production"]);
+    let mut s = form_ragnarok(&["Lost Days", "Ember Island Production", "Hall of Echoes"]);
     let original = s.battlefield_permanents_named(0, RAGNAROK)[0];
+    let mut exact_copy = s.clone();
+    let hall = exact_copy.force_permanent_on_battlefield(0, "Hall of Echoes");
+    set_counters(&mut exact_copy, original, CounterKind::PlusOnePlusOne, 1);
+    activate(&mut exact_copy, hall, 0);
+    assert!(exact_copy.choose_target(Target::Permanent(original)));
+    spend_colorless(&mut exact_copy);
+    settle(&mut exact_copy);
+    assert_eq!(mana_value_seen(&exact_copy, original), 7);
+    assert_eq!(mana_value_seen(&exact_copy, hall), 0);
+    let combined = exact_copy.game().characteristics(original);
+    let copied = exact_copy.game().characteristics(hall);
+    assert_eq!(copied.name, RAGNAROK);
+    assert_eq!(copied.types, combined.types);
+    assert_eq!(copied.subtypes, combined.subtypes);
+    assert_eq!(copied.colors, combined.colors);
+    assert_eq!(copied.keywords, combined.keywords);
+    assert_eq!(copied.triggered_abilities.len(), 1);
+    assert!(copied.mana_abilities.is_empty());
+    assert_eq!(combined.pt(), (8, 7));
+    assert_eq!(copied.pt(), (7, 6));
+
     cast(&mut s, "Ember Island Production");
     command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     assert!(s.choose_target(Target::Permanent(original)));
@@ -811,12 +858,105 @@ fn ragnarok_token_copy_departs_without_ordering_or_moving_either_card() {
     assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 }
 
-// Release notes: fin/meld #1 (CR 713.8a), #5 (CR 713.5a)
+fn assert_uneasy_partings_orders_the_meld_privately(mut s: Scenario) {
+    let (ragnarok, _, cards) = ragnarok_parts(&s);
+    let fronts = cards.map(|card| {
+        let definition = s.game().state.cards[card].definition;
+        managym::cards::content_pack::default_content_pack()
+            .definition(definition)
+            .unwrap()
+            .name
+            .as_str()
+    });
+
+    let owner = PlayerId(0);
+    let caster = PlayerId(1);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "5RU");
+    for spell in ["Act of Treason", "Uneasy Partings"] {
+        let card = force_new_card_in_hand(&mut s, caster.0, spell);
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Permanent(ragnarok)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+    }
+    assert_eq!(permanent(&s, ragnarok).controller, caster);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(owner));
+    let before = library(&s, owner.0);
+
+    for (mode, top) in [(0, true), (1, false)] {
+        let mut placement = s.clone();
+        choose_mode(&mut placement, mode);
+        let pending = placement.game().state.suspended_decision.as_ref().unwrap();
+        assert!(matches!(
+            pending.decision,
+            Decision::OrderMeldedCards { .. }
+        ));
+        assert_eq!(placement.action_space().player, Some(owner));
+        assert!(placement
+            .game()
+            .semantic_observation(caster)
+            .unwrap()
+            .decision
+            .is_none());
+        let labels = mode_labels(&placement);
+        assert_eq!(labels.len(), 2);
+        let mut caster_events = None;
+        for (mode, mut env, cmd) in restored_meld_orders(&placement) {
+            let first = fronts
+                .iter()
+                .position(|name| labels[mode] == format!("Place {name} first"))
+                .unwrap();
+            env.step_semantic_command(&cmd).unwrap();
+            let seen_by_owner = env.observation_for_player(owner.0).unwrap();
+            let seen_by_caster = env.observation_for_player_with_events(caster.0).unwrap();
+            let game = env.fixture_game_mut();
+            let state = &game.state;
+            let first_card = state.object_of(cards[first]);
+            let second_card = state.object_of(cards[1 - first]);
+            let mut expected = before.clone();
+            let insert = if top { before.len() } else { 0 };
+            expected.splice(insert..insert, [second_card, first_card]);
+            assert_eq!(
+                state.zones.zone_objects(ZoneType::Library, owner).to_vec(),
+                expected
+            );
+            assert!(game.permanent_object(ragnarok).is_none());
+
+            let position = if top { 0 } else { before.len() as u32 };
+            for (offset, card) in [(0, first_card), (1, second_card)] {
+                let position = position + offset;
+                assert_eq!(
+                    seen_by_owner.agent.known_library.get(&position),
+                    Some(&state[card].definition_id.0)
+                );
+                assert!(!seen_by_caster
+                    .opponent
+                    .known_library
+                    .contains_key(&position));
+            }
+            if let Some(events) = &caster_events {
+                assert_eq!(&seen_by_caster.recent_events, events);
+            } else {
+                caster_events = Some(seen_by_caster.recent_events);
+            }
+        }
+    }
+}
+
+// Release notes: fin/meld #1 (CR 713.8a) and Uneasy Partings (CR 401.4).
 #[test]
-fn ragnarok_lethal_damage_orders_two_arrivals_and_resolves_one_death_trigger() {
+fn ragnarok_restores_both_cards_and_its_owner_orders_them() {
     use managym::{agent::observation::EventType, state::target::Target};
 
-    let mut s = form_ragnarok(&["Blasphemous Act", "Gray Ogre"]);
+    let mut s = form_ragnarok(&[
+        "Blasphemous Act",
+        "Gray Ogre",
+        "Act of Treason",
+        "Uneasy Partings",
+    ]);
+    assert_uneasy_partings_orders_the_meld_privately(s.clone());
     let (permanent, object, cards) = ragnarok_parts(&s);
     let state = &s.game().state;
     let entity = state.permanents[permanent].as_ref().unwrap().id;
@@ -8485,12 +8625,11 @@ fn fin_double_faced_cards_use_the_shown_face_and_front_mana_value() {
 
         if front.types.is_permanent() {
             check(&s, ZoneType::Battlefield, front);
-            let Some(back) = back else {
-                continue;
-            };
-            let id = permanent_of(&s, card).unwrap();
-            transform(&mut s, id);
-            check(&s, ZoneType::Battlefield, back);
+            if let Some(back) = back {
+                let id = permanent_of(&s, card).unwrap();
+                transform(&mut s, id);
+                check(&s, ZoneType::Battlefield, back);
+            }
         } else {
             let back = back.expect("Esper Origins has a permanent back face");
             check(&s, ZoneType::Graveyard, front);
@@ -8560,32 +8699,32 @@ fn double_faced_cards_enter_front_up_unless_instructed_otherwise() {
     assert_face(&s, card, "Drogskol Armaments", true);
 }
 
-// Release notes: fin/meld #3 (CR 400.7, 713.6), #5–7 (CR 713.5b–c, 204.2),
-// #9 (CR 201.4e, 713.3)
+// Release notes: fin/meld #3 (CR 400.7, 713.6) and #6 (CR 713.5c).
 #[test]
 fn ragnarok_enters_as_a_new_object_with_only_the_combined_face() {
     use crate::support::game::until_end_of_turn;
-    use managym::{
-        cards::content_pack::default_content_pack,
-        state::{
-            card::{EntersUnder, StaticAbility},
-            effect::Modification,
-            game_object::AttachmentTarget,
-            predicate::CardPredicate,
-        },
+    use managym::state::{
+        card::{EntersUnder, StaticAbility},
+        effect::Modification,
+        game_object::AttachmentTarget,
+        predicate::CardPredicate,
     };
 
-    let mut s = vanille_first_main(&["Trusty Boomerang"]);
+    let mut s = vanille_first_main(&["Trusty Boomerang", "Pacifism"]);
     let fang = s.battlefield_permanents_named(0, FANG)[0];
     let vanille = s.battlefield_permanents_named(0, VANILLE)[0];
     let before = [fang, vanille].map(|id| card_of(&s, id));
     let equipment = s.force_permanent_on_battlefield(0, "Trusty Boomerang");
+    let aura = s.force_permanent_on_battlefield(0, "Pacifism");
+    let aura_card = card_of(&s, aura);
     let source = s.force_permanent_on_battlefield(1, "Plains");
     let source = card_of(&s, source);
-    s.game_mut().state.permanents[equipment]
-        .as_mut()
-        .unwrap()
-        .attached_to = Some(AttachmentTarget::Permanent(before[0]));
+    for (attachment, target) in [(equipment, before[0]), (aura, before[1])] {
+        s.game_mut().state.permanents[attachment]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(target));
+    }
     for id in [fang, vanille] {
         set_counters(&mut s, id, CounterKind::PlusOnePlusOne, 1);
         s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
@@ -8595,19 +8734,23 @@ fn ragnarok_enters_as_a_new_object_with_only_the_combined_face() {
     assert_eq!(shown(&s, vanille).name, VANILLE);
 
     // An entry replacement looking for the combined name sees it before entry.
-    let mut enters_tapped = s.clone();
-    enters_tapped.game_mut().state[source]
-        .statics
-        .push(StaticAbility::EntersTapped {
-            under: EntersUnder::AnyPlayer,
-            predicate: CardPredicate {
-                named: Some(RAGNAROK.into()),
-                ..Default::default()
-            },
-        });
-    pay_for_meld(&mut enters_tapped);
-    let tapped = ragnarok_parts(&enters_tapped).0;
-    assert!(permanent(&enters_tapped, tapped).tapped);
+    for name in [RAGNAROK, FANG, VANILLE] {
+        let mut entry = s.clone();
+        entry.game_mut().state[source]
+            .statics
+            .push(StaticAbility::EntersTapped {
+                under: EntersUnder::AnyPlayer,
+                predicate: CardPredicate {
+                    named: Some(name.into()),
+                    ..Default::default()
+                },
+            });
+        pay_for_meld(&mut entry);
+        assert_eq!(
+            permanent(&entry, ragnarok_parts(&entry).0).tapped,
+            name == RAGNAROK
+        );
+    }
 
     pay_for_meld(&mut s);
     let (melded, object, _) = ragnarok_parts(&s);
@@ -8620,22 +8763,61 @@ fn ragnarok_enters_as_a_new_object_with_only_the_combined_face() {
     assert!(!permanent(&s, melded).tapped);
     assert_eq!(counters_of(&s, melded, CounterKind::PlusOnePlusOne), 0);
     assert_eq!(permanent(&s, equipment).attached_object(), None);
+    assert_eq!(zone_of(&s, aura_card), Some(ZoneType::Graveyard));
     let view = s.game().characteristics(melded);
     assert_eq!(view.pt(), (7, 6));
     assert_eq!(view.colors, Colors::from([Color::Black, Color::Green]));
     assert!(view.keywords.has(Keyword::Haste));
     assert!(view.subtypes.iter().any(|t| t == "Beast"));
     assert!(!view.subtypes.iter().any(|t| t == "Human"));
+}
 
+// Release notes: fin/meld #7 (CR 204.2).
+#[test]
+fn melded_permanents_get_colors_only_from_the_combined_face() {
+    let ragnarok = form_ragnarok(&[]);
+    let melded = ragnarok_parts(&ragnarok).0;
+    assert_eq!(
+        ragnarok.game().characteristics(melded).colors,
+        Colors::from([Color::Black, Color::Green])
+    );
+
+    let mut s = five_color_setup(&["Graf Rats", "Midnight Scavengers"]);
+    let (host, _) = crate::support::cards::meld_chittering_host(&mut s, 0);
+    assert_eq!(s.game().characteristics(host).colors, Colors::default());
+}
+
+// Release notes: fin/meld #9 (CR 201.4e, 713.3).
+#[test]
+fn sorcerous_spyglass_can_name_the_public_combined_face_before_it_melds() {
+    use crate::support::play::choose_entry_value;
+    use managym::{cards::content_pack::default_content_pack, state::permanent::EntryChoice};
+
+    let mut s = five_color_setup(&["Sorcerous Spyglass"]);
+    let spell = cast(&mut s, "Sorcerous Spyglass");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, RAGNAROK);
+    let spyglass = permanent_of(&s, spell).unwrap();
+    let public_id = permanent(&s, spyglass).id.0 as i32;
+    let chosen = EntryChoice::CardName(RAGNAROK.into());
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let seen = Observation::for_player(s.game(), viewer);
+        let glass = seen
+            .agent_permanents
+            .iter()
+            .chain(&seen.opponent_permanents)
+            .find(|row| row.id == public_id)
+            .unwrap();
+        assert_eq!(glass.chosen.as_ref(), Some(&chosen));
+    }
     let pack = default_content_pack();
-    let names = pack.name_candidates();
-    let named = names
-        .iter()
-        .find(|candidate| candidate.name == RAGNAROK)
+    let face = pack
+        .definition(pack.definition_id(RAGNAROK).unwrap())
         .unwrap();
-    let face = pack.definition(named.definition.unwrap()).unwrap();
     assert_eq!(face.printed.power, Some(7));
     assert_eq!(face.printed.toughness, Some(6));
+    assert!(!face.printed.text_box.is_empty());
 }
 
 fn esper_maduin(s: &mut Scenario) -> (ObjectId, PermanentId) {

@@ -2199,7 +2199,7 @@ fn confusticate_and_bebother_counters_unless_four_or_draws_two_then_discards() {
 fn uneasy_partings_costs_less_on_an_attacking_nontoken_creature() {
     use crate::support::{
         game::clear_summoning_sickness,
-        inspect::{card_of, library, library_top, zone_of},
+        inspect::{card_of, library, library_top, now, zone_of},
         play::{attack_with, choose_mode},
     };
     use managym::state::{player::ManaPayment, stack_object::StackObject, zone::ZoneType};
@@ -2233,13 +2233,10 @@ fn uneasy_partings_costs_less_on_an_attacking_nontoken_creature() {
             choose_mode(&mut fork, 0);
             settle(&mut fork);
             assert_eq!(zone_of(&fork, card), Some(ZoneType::Library));
-            assert_eq!(fork.game().state[library_top(&fork, 0)].name, "Gray Ogre");
+            assert_eq!(library_top(&fork, 0), now(&fork, card));
             choose_mode(&mut bottom, 1);
             settle(&mut bottom);
-            assert_eq!(
-                bottom.game().state[library(&bottom, 0)[0]].name,
-                "Gray Ogre"
-            );
+            assert_eq!(library(&bottom, 0)[0], now(&bottom, card));
         }
     }
 }
