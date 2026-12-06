@@ -359,7 +359,7 @@ impl Game {
         });
         let power_up = (ability.restrictions.power_up
             && permanent.entered_this_turn(self.state.turn.turn_number))
-        .then(|| self.state[object].mana_cost.as_ref())
+        .then(|| self.copiable_printed(object).mana_cost.as_ref())
         .flatten()
         .map(|cost| (cost.clone(), 0));
         fold_mana_cost(

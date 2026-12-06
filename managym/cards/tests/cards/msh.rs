@@ -1097,3 +1097,42 @@ fn loki_laufeyson_copies_the_next_spell_with_mana_value_at_most_his_power() {
     let frame = s.game().semantic_decision_frame().unwrap();
     assert!(frame.offers.iter().any(|offer| offer.label == "DeclineChoice"), "{:?}", frame.offers);
 }
+
+/// CR 608.2h: Loki's delayed copy still reads his last known power after he
+/// leaves the battlefield.
+#[test]
+fn loki_laufeyson_copy_uses_last_known_power_after_he_dies() {
+    use crate::support::{
+        game::{clear_summoning_sickness, enter_battlefield, force_new_card_in_hand},
+        play::activate,
+    };
+    use managym::state::stack_object::StackObject;
+    let mut s = five_color_unfunded_setup(&["Loki Laufeyson", "Lightning Bolt", "Gray Ogre"]);
+    let loki = enter_battlefield(&mut s, "Loki Laufeyson");
+    clear_summoning_sickness(&mut s, loki);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, loki, 0);
+    settle(&mut s);
+    s.game_mut().state.permanents[loki].as_mut().unwrap().damage = 9;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    s.pass_priority();
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Loki Laufeyson").is_empty());
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    for _ in 0..6 {
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority
+            || s.game().state.stack_objects.iter().all(|o| matches!(o, StackObject::Spell(_)))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    let frame = s.game().semantic_decision_frame().unwrap();
+    assert!(frame.offers.iter().any(|offer| offer.label == "DeclineChoice"), "{:?}", frame.offers);
+}

@@ -1599,7 +1599,10 @@ impl Game {
             legendary_name_you_control: None,
             power: (predicate.source_relation
                 == Some(crate::state::predicate::SourceRelation::ManaValueAtMostSourcePower))
-            .then(|| view.map(|view| view.power))
+            .then(|| {
+                view.map(|view| view.power)
+                    .or_else(|| self.object_lki(object).map(|lki| lki.power))
+            })
             .flatten(),
         })
     }
