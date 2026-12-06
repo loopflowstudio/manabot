@@ -31,6 +31,9 @@ use super::turn::StepKind;
 impl Game {
     /// Record a continuous effect with a new timestamp. Every object in a set
     /// fixed at resolution (CR 611.2c) shares that timestamp.
+    ///
+    /// `Modification::PhasedOut` forwards to [`Game::phase_out`] (always
+    /// indefinite, taking attached permanents along).
     pub fn apply_continuous(
         &mut self,
         source: Option<ObjectId>,
@@ -39,6 +42,9 @@ impl Game {
         modification: Modification,
         duration: EffectDuration,
     ) {
+        if modification == Modification::PhasedOut {
+            return self.phase_out(source, controller, affected);
+        }
         self.record_continuous(source, None, controller, affected, modification, duration);
     }
 
@@ -409,6 +415,25 @@ impl Game {
     pub fn is_phased_out(&self, permanent_id: PermanentId) -> bool {
         self.state.effects.any_phased_out()
             && self.permanent_has_modification(permanent_id, &Modification::PhasedOut)
+    }
+
+    /// Phases `affected` out until its controller's next untap step
+    /// (CR 702.26a), taking attached permanents along (CR 702.26g).
+    pub fn phase_out(
+        &mut self,
+        source: Option<ObjectId>,
+        controller: PlayerId,
+        affected: impl IntoIterator<Item = Affected>,
+    ) {
+        let set = self.phase_out_set(affected.into_iter().collect());
+        self.record_continuous(
+            source,
+            None,
+            controller,
+            set,
+            Modification::PhasedOut,
+            EffectDuration::Indefinite,
+        );
     }
 
     /// The objects a phase-out of `affected` covers: each permanent and,

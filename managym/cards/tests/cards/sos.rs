@@ -775,13 +775,7 @@ fn prepared_inset_stays_castable_after_type_or_copy_change() {
 
 fn phase_out(s: &mut Scenario, permanent: PermanentId) {
     let affected = s.game().affected_permanent(permanent).unwrap();
-    s.game_mut().apply_continuous(
-        None,
-        PlayerId(0),
-        [affected],
-        Modification::PhasedOut,
-        EffectDuration::Indefinite,
-    );
+    s.game_mut().phase_out(None, PlayerId(0), [affected]);
     assert!(s.game().is_phased_out(permanent));
 }
 
