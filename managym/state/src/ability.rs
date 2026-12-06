@@ -4352,6 +4352,9 @@ pub struct TargetRequirement {
     /// (CR 601.2c, 608.2b).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_mana_value: Option<Box<EffectValue>>,
+    /// "With mana value X" (exactly), read like `max_mana_value`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exact_mana_value: Option<Box<EffectValue>>,
 }
 
 /// A rule joining a clause's targets to an earlier clause's (CR 115.3).
@@ -4511,6 +4514,7 @@ impl TargetRequirement {
             division: None,
             relation: None,
             max_mana_value: None,
+            exact_mana_value: None,
         }
     }
 

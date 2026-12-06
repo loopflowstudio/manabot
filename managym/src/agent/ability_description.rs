@@ -1549,6 +1549,7 @@ fn bounded_return_description(
         max: 1,
         another,
         max_mana_value: Some(max),
+        exact_mana_value: None,
         together: None,
         max_x: false,
         up_to_if_kicked: None,

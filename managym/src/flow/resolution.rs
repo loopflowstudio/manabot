@@ -5416,7 +5416,7 @@ impl Game {
             {
                 return false;
             }
-            if let Some(max) = &requirement.max_mana_value {
+            if requirement.max_mana_value.is_some() || requirement.exact_mana_value.is_some() {
                 let mana_value = match target {
                     Target::Permanent(_)
                     | Target::StackSpell(_)
@@ -5424,11 +5424,21 @@ impl Game {
                     | Target::ExiledCard(_) => self.target_mana_value(target),
                     Target::Player(_) | Target::StackAbility(_) => return false,
                 };
-                let limit = mana_value_limit.get_or_insert_with(|| {
+                let (max, exact) = mana_value_limit.get_or_insert_with(|| {
                     let frame = EffectFrame::at_announcement(targeting.controller, source, x);
-                    self.effect_value_in(max, &frame, None, asker)
+                    let read = |bound: &Option<Box<EffectValue>>| {
+                        bound
+                            .as_ref()
+                            .map(|value| self.effect_value_in(value, &frame, None, asker))
+                    };
+                    (
+                        read(&requirement.max_mana_value),
+                        read(&requirement.exact_mana_value),
+                    )
                 });
-                return i64::from(mana_value) <= i64::from(*limit);
+                let mana_value = i64::from(mana_value);
+                return max.is_none_or(|max| mana_value <= i64::from(max))
+                    && exact.is_none_or(|exact| mana_value == i64::from(exact));
             }
             true
         }
