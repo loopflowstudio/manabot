@@ -9116,6 +9116,29 @@ fn ninjas_blades_loses_life_equal_to_the_discarded_mana_value() {
     assert_eq!(s.life(1), after_combat - 4); // Hill Giant is {3}{R}
 }
 
+/// Summoner's Grimoire: the equipped Hero's attack trigger puts a creature card
+/// from hand onto the battlefield untapped and not attacking unless it is an
+/// enchantment card.
+#[test]
+fn summoners_grimoire_puts_a_nonenchantment_creature_in_untapped_and_not_attacking() {
+    use crate::support::game::force_new_card_in_hand;
+    let mut s = five_color_setup(&["Summoner's Grimoire", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Summoner's Grimoire");
+    let hero = s.battlefield_permanents_named(0, "Hero Token")[0];
+    clear_summoning_sickness(&mut s, hero);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.declare_attack();
+    s.pass_priority();
+    s.pass_priority();
+    crate::support::play::select_card(&mut s, ogre);
+    settle(&mut s);
+    let ogre = permanent_of(&s, ogre).expect("put onto the battlefield");
+    assert!(!permanent(&s, ogre).tapped);
+    assert!(!permanent(&s, ogre).attacking);
+}
+
 /// Paladin's Arms grants ward {1}: an opponent's spell aimed at the equipped
 /// Hero is countered unless that player pays {1}.
 #[test]
