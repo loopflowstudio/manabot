@@ -888,7 +888,7 @@ fn ragged_recluse_transforms_after_a_discard_into_an_attacking_witch() {
 /// to its last power, counter included.
 #[test]
 fn hungry_ridgewolf_and_packsong_pup_need_another_wolf() {
-    let mut s = five_color_setup(&["Hungry Ridgewolf", "Packsong Pup", "Pyroclasm"]);
+    let mut s = five_color_setup(&["Hungry Ridgewolf", "Fearful Villager"]);
     let ridgewolf = s.force_permanent_on_battlefield(0, "Hungry Ridgewolf");
     assert_eq!(s.game().characteristics(ridgewolf).pt(), (2, 2));
     assert!(!keywords(&s, ridgewolf).has(Keyword::Trample));
@@ -897,6 +897,9 @@ fn hungry_ridgewolf_and_packsong_pup_need_another_wolf() {
         assert_eq!(s.game().characteristics(id).pt(), (3, 2));
         assert!(keywords(&s, id).has(Keyword::Trample));
     }
+    let werewolf = s.force_permanent_on_battlefield(0, "Fearful Villager");
+    assert!(has_subtype(&s, werewolf, "Werewolf"));
+    assert_eq!(s.game().characteristics(ridgewolf).pt(), (3, 2));
 
     for with_wolf in [false, true] {
         let mut s = five_color_setup(&["Packsong Pup", "Hungry Ridgewolf", "Pyroclasm"]);
@@ -1917,6 +1920,13 @@ fn training_compares_power_at_declaration_and_trains_when_the_counter_lands() {
     let initiate = s.force_permanent_on_battlefield(0, "Hopeful Initiate");
     attack(&mut s, &[savior, initiate]);
     assert_eq!(stack_len(&s), 0, "1/2 beside 1/2 does not train");
+    plus_one(&mut s, initiate, 1);
+    settle(&mut s);
+    assert_eq!(
+        counters(&s, savior),
+        0,
+        "a boost after declaration does not train"
+    );
 
     // A greater co-attacker destroyed in response: the counter still lands.
     let mut s = five_color_setup(&[
@@ -1931,6 +1941,21 @@ fn training_compares_power_at_declaration_and_trains_when_the_counter_lands() {
     let giant_card = s.game().permanent_object(giant).unwrap();
     attack(&mut s, &[savior, ogre]);
     assert_eq!(stack_len(&s), 1, "only Savior has training");
+    let mut reduced = s.clone();
+    until_end_of_turn(
+        &mut reduced,
+        ogre,
+        Modification::ModifyPt {
+            power: -1,
+            toughness: 0,
+        },
+    );
+    resolve_top(&mut reduced);
+    assert_eq!(
+        counters(&reduced, savior),
+        1,
+        "reducing power does not undo training"
+    );
     bolt(&mut s, ogre);
     assert!(s.game().state.permanents[ogre].is_none());
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
@@ -4181,12 +4206,14 @@ fn gluttonous_guest_gains_per_blood_and_blood_hypnotist_once_a_turn() {
     let mut s = five_color_setup(&[
         "Gluttonous Guest",
         "Blood Hypnotist",
+        "Anje, Maid of Dishonor",
         "Gray Ogre",
         "Hill Giant",
         "Llanowar Elves",
     ]);
     play::enter_and_settle(&mut s, "Gluttonous Guest");
     s.force_permanent_on_battlefield(0, "Blood Hypnotist");
+    let anje = s.force_permanent_on_battlefield(0, "Anje, Maid of Dishonor");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     let first = inspect::permanent_named(&s, "Blood Token");
@@ -4198,14 +4225,18 @@ fn gluttonous_guest_gains_per_blood_and_blood_hypnotist_once_a_turn() {
     s.assert_life(0, 21);
     assert!(s.game().cant_block(ogre));
 
-    sacrifice_blood(&mut s, second);
+    s.set_player_mana_pool(0, "CC");
+    let second = card_of(&s, second);
+    activate(&mut s, anje, 0);
+    select_card(&mut s, second);
     assert_eq!(
         s.action_space().kind,
         ActionSpaceKind::Priority,
         "no second Hypnotist target"
     );
     settle(&mut s);
-    s.assert_life(0, 22);
+    s.assert_life(0, 24);
+    s.assert_life(1, 18);
     assert!(!s.game().cant_block(giant));
 }
 
@@ -4647,6 +4678,50 @@ fn bloodtithe_harvester_shrinks_by_twice_your_blood_at_sorcery_speed() {
         s.game().state.permanents[giant].is_none(),
         "-4/-4 for two Blood"
     );
+}
+
+/// Only artifact tokens with the Blood subtype count, and X locks on resolution.
+#[test]
+fn bloodtithe_harvester_counts_blood_tokens_once_on_resolution() {
+    let mut s = response_priority_setup(&[
+        "Bloodtithe Harvester",
+        "Blood Fountain",
+        "Hill Giant",
+        "Gray Ogre",
+        "Llanowar Elves",
+    ]);
+    let harvester = s.force_permanent_on_battlefield(0, "Bloodtithe Harvester");
+    clear_summoning_sickness(&mut s, harvester);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let normal = blood(&mut s, 0);
+    let clue = s
+        .game_mut()
+        .create_token("token.clue", PlayerId(0))
+        .unwrap();
+    let fountain = s.force_permanent_on_battlefield(0, "Blood Fountain");
+    for artifact in [clue, fountain] {
+        until_end_of_turn(
+            &mut s,
+            artifact,
+            Modification::AddSubtypes(vec!["Blood".into()]),
+        );
+    }
+    assert!(has_subtype(&s, clue, "Clue") && has_subtype(&s, clue, "Blood"));
+    assert!(has_subtype(&s, fountain, "Blood"));
+
+    activate(&mut s, harvester, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert_eq!(stack_len(&s), 1);
+    force_new_card_in_hand(&mut s, 0, "Plains");
+    sacrifice_blood(&mut s, normal);
+    assert_eq!(stack_len(&s), 2);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert!(has_subtype(&s, clue, "Blood"));
+    assert_eq!(s.game().characteristics(giant).pt(), (1, 1));
+    blood(&mut s, 0);
+    assert_eq!(s.game().characteristics(giant).pt(), (1, 1));
 }
 
 /// Old Rutstein enters with `top` on top of its library and mills it.
@@ -7305,7 +7380,7 @@ fn angelic_quartermaster_counters_up_to_two_other_creatures() {
 /// Ollenbock Escort sacrifices itself to protect a countered creature you
 /// control; uncountered creatures aren't legal targets.
 #[test]
-fn ollenbock_escort_protects_a_countered_creature() {
+fn ollenbock_escort_protects_a_countered_creature_even_after_counter_removal() {
     let mut s = five_color_setup(&[
         "Ollenbock Escort",
         "Gray Ogre",
@@ -7325,6 +7400,8 @@ fn ollenbock_escort_protects_a_countered_creature() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert!(s.game().state.permanents[escort].is_none());
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 0);
+    assert_eq!(counters(&s, ogre), 0);
     let k = keywords(&s, ogre);
     assert!(k.has(Keyword::Lifelink) && k.has(Keyword::Indestructible));
     assert!(!keywords(&s, giant).has(Keyword::Lifelink));
@@ -10166,22 +10243,32 @@ fn thirst_for_discovery_discards_a_basic_land_or_two_cards() {
     }
 }
 
-/// Bleed Dry's -13/-13 puts even an indestructible creature into exile
-/// instead of its owner's graveyard.
+/// Bleed Dry exiles the creature whether -13/-13 kills it or it dies later.
 #[test]
-fn bleed_dry_exiles_the_creature_it_kills() {
-    let mut s = five_color_setup(&["Bleed Dry", "Gray Ogre"]);
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let card = card_of(&s, ogre);
-    until_end_of_turn(
-        &mut s,
-        ogre,
-        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
-    );
-    cast_paid(&mut s, "Bleed Dry");
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    settle(&mut s);
-    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+fn bleed_dry_exiles_the_creature_if_it_dies_that_turn() {
+    for survives in [false, true] {
+        let mut s = five_color_setup(&["Bleed Dry", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        let modification = if survives {
+            Modification::ModifyPt {
+                power: 12,
+                toughness: 12,
+            }
+        } else {
+            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible]))
+        };
+        until_end_of_turn(&mut s, ogre, modification);
+        cast_paid(&mut s, "Bleed Dry");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        if survives {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+            s.set_player_mana_pool(0, "R");
+            bolt(&mut s, ogre);
+        }
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    }
 }
 
 /// Persistent Specimen returns from the graveyard tapped.

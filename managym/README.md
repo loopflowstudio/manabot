@@ -700,10 +700,10 @@ stale ledger rows: 0
 
 ### Oracle rulings ledger
 
-The ledger accounts for every Wizards of the Coast Oracle (Gatherer) ruling
-attached to a built card in `managym_cards::catalog()`. Built cards with zero
-WotC rulings are listed separately so offline CI can check the whole catalog
-without network calls.
+The ledger tracks Wizards of the Coast Oracle (Gatherer) rulings attached
+to built cards in `managym_cards::catalog()`. Built cards audited to have
+zero WotC rulings are listed separately. During the backfill, the live
+census shows uncovered cards and rulings.
 [Oracle rulings ledger](tests/fixtures/oracle_rulings.jsonl) ·
 [Zero-ruling audited cards](tests/fixtures/oracle_rulings_none.txt) ·
 [Card Oracle IDs](cards/src/oracle_ids.tsv) ·
@@ -713,31 +713,21 @@ without network calls.
 Run the offline guard and the live Scryfall census from the repository root:
 
 ```bash
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --test rules_tests -E 'test(oracle_rulings)' --test-threads 2
+(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci \
+  --ignore-default-filter --test rules_tests -E 'test(oracle_rulings)' --test-threads 2)
 uv run --no-project python scripts/rulings_census.py --set vow
 ```
 
-```text
-    PASS [   0.18s] managym::rules_tests rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid
-     Summary [   0.19s] 1 test run: 1 passed, 0 skipped
-
-rulings snapshot: 2026-12-05T09:05:12+00:00
-scope: vow (272 cards: 149 with 363 rulings, 123 with none)
-ledger rows: 356 tested (2 ignored MTG-), 3 needs, 4 out-of-scope
-missing rulings: 0
-missing zero-ruling cards: 0
-stale rows: 0
-```
+The census prints the snapshot and shows tested, ignored, blocked, and
+out-of-scope counts. A scope is complete when missing rulings, missing
+zero-ruling cards, and stale rows all reach zero.
 
 Each JSON line in `tests/fixtures/oracle_rulings.jsonl` identifies one
 deduplicated WotC ruling by `(card, ruling_hash)`. Sort rows by
-`(card, published_at, ruling_hash)` (illustrative rows):
+`(card, published_at, ruling_hash)`. For example:
 
 ```json
-{"card":"vow.avabruck_caretaker","published_at":"2021-11-19","ruling_hash":"a1b2c3d4e5f6","status":"tested","test":"cards::vow::avabruck_caretaker_gives_other_permanents_hexproof_at_night","summary":"At night, Avabruck Caretaker's back face gives hexproof to every other permanent you control, including noncreatures."}
-{"card":"vow.bloodtithe_harvester","published_at":"2021-11-19","ruling_hash":"b2c3d4e5f6a1","status":"needs","needs":["battles"],"summary":"Rulings that depend on an unimplemented mechanic or card name its shared slug in needs."}
-{"card":"vow.hullbreaker_horror","published_at":"2021-11-19","ruling_hash":"c3d4e5f6a1b2","status":"out-of-scope","reason":"multiplayer","summary":"In a multiplayer game, returning a spell controlled by another player does not change whose turn it is."}
+{"card":"vow.arm_the_cathars","published_at":"2021-11-19","ruling_hash":"396f836acc35","status":"tested","test":"cards::vow::arm_the_cathars_pumps_three_distinct_creatures","summary":"If you choose three targets for Arm the Cathars, each must be a different creature."}
 ```
 
 - **`card`** — `<set>.<name>` definition key in `managym_cards::catalog()`.
@@ -776,8 +766,8 @@ The offline guard in `rules_tests` checks JSON schema, date and hash format,
 row ordering, `(card, ruling_hash)` uniqueness, cross-card consistency for
 shared `ruling_hash` values, `cards/src/oracle_ids.tsv` parity with
 `catalog()`, disjointness between `oracle_rulings.jsonl` and
-`oracle_rulings_none.txt`, test references, and full-catalog coverage
-(`ledger ⊔ none == catalog()`) without network access.
+`oracle_rulings_none.txt` and test references without network access.
+After the backfill it will also require `ledger ⊔ none == catalog()`.
 
 `scripts/rulings_census.py` is stdlib-only and runs outside CI (locally and
 during card-batch authoring/review). On every run it fetches Scryfall's ~5 MB
@@ -798,8 +788,9 @@ When adding new cards:
    `cards/src/oracle_ids.tsv` includes the new definitions alongside
    `reprints.tsv` and `boosters.tsv`:
    `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>`
-2. Generate stubs for unclassified rulings and list unclassified zero-ruling
-   cards (any `ruling_hash` already classified on another card is prefilled):
+2. Generate stubs for unclassified rulings on stdout and list unclassified
+   zero-ruling cards on stderr. Known classifications are prefilled. Check
+   the witness, paraphrase the ruling, and drop the authoring-only `comment`:
    `uv run --no-project python scripts/rulings_census.py --set <set> --dump-missing`
 3. Classify every ruling in `tests/fixtures/oracle_rulings.jsonl`, add
    zero-ruling cards to `tests/fixtures/oracle_rulings_none.txt`, write or
@@ -814,7 +805,7 @@ uv run --no-project python scripts/rulings_census.py
 uv run --no-project python scripts/rulings_census.py --rulings /path/to/rulings.jsonl.gz --set vow
 
 # Inspect one card's rulings, or count rows by set and status.
-jq -r 'select(.card=="vow.avabruck_caretaker")|[.published_at,.ruling_hash,.status,(.test//.reason//(.needs|join(",")))]|@tsv' \
+jq -r 'select(.card=="vow.arm_the_cathars")|[.published_at,.ruling_hash,.status,(.test//.reason//(.needs|join(",")))]|@tsv' \
   managym/tests/fixtures/oracle_rulings.jsonl
 jq -r '[(.card|split(".")[0]), .status] | @tsv' \
   managym/tests/fixtures/oracle_rulings.jsonl | sort | uniq -c
