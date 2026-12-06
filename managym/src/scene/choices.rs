@@ -336,8 +336,7 @@ impl<'game> Projection<'game> {
                         literal(Some(TextTerm::PayCost.word()), pips(&cost)?),
                     );
                 }
-                if cast.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard
-                {
+                if cast.leave_stack == LeaveStack::ExileInsteadOfGraveyard {
                     append_term(
                         &mut operands,
                         literal(
@@ -1997,6 +1996,17 @@ impl<'game> Projection<'game> {
                                 .map(pips)
                                 .transpose()?
                                 .unwrap_or_default();
+                            if price.leave_stack == LeaveStack::Exile {
+                                match route {
+                                    Some(PlayRoute::SelfCard(_)) => {
+                                        terms.push(TextTerm::PrintedFlashback.word());
+                                    }
+                                    Some(PlayRoute::Grant(_) | PlayRoute::Static { .. }) => {
+                                        terms.push(TextTerm::GrantedFlashback.word());
+                                    }
+                                    _ => {}
+                                }
+                            }
                             if !price.additional.is_empty() {
                                 terms.extend(program(&price.additional)?);
                             }

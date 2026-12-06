@@ -293,6 +293,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "tla_scene_l4_parity",
         "tla_scene_object_stats",
         "tla_scene_parity",
+        "tla_scene_scale",
         "tla_scene_throughput",
         "tla_teacher_actor_rows",
         "tla_trophies",
