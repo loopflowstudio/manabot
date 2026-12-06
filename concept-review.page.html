@@ -1,18 +1,18 @@
-<h1>MTG-714 FIN 4: Equipment, Attachments &amp; Replacements — Card Review (Pass 2)</h1>
+<h1>MTG-714 FIN 4: Equipment, Attachments &amp; Replacements — Card Review (Pass 3)</h1>
 
 <p><strong>Area &amp; setup:</strong> <code>MTG-714</code> adds 51 Final Fantasy (<code>fin</code>) cards in the <code>attachments</code> (35) and <code>replacements</code> (16) cohorts plus 9 shared engine mechanisms across <code>managym/state/</code>, <code>managym/src/flow/</code>, <code>managym/src/agent/</code>, <code>managym/src/scene/</code>, <code>manabot/semantic/</code>, and <code>academy/ui/</code>. It serves Managym's single-authority rules engine shared by local Academy browser play, deterministic replay/search forks, LLM text players, and v11/Scene self-play training.</p>
 
 <h2>Verdict</h2>
 
-<p><strong>Decision: <code>iterate</code> (Pass 2).</strong> Strong progress since Pass 1: 8 of 12 Pass 1 review targets are now met — Ninja's Blades (<code>CardsThisWay</code>), Starting Town (<code>Condition::YourTurn</code>), The Wandering Minstrel (<code>ReplacementEffect::EntersUntapped</code> ordered via CR 616.1), Stolen Uniform (delayed-trigger <code>intervening_if</code> checked at trigger and resolution per CR 603.4), Coral Sword (<code>Effect::TargetClause</code>), LLM text &amp; Academy UI rendering for all new modifications and counter-bound durations, <code>job-select</code> mechanic ruling closure (<code>4 / 4 / 0 / 0 / 0</code>), and every cross-consumer handoff check (conformance, Scryfall printings/boosters, archive/input scales, public API, Academy fixtures). However, <strong>3 real rules bugs</strong> and <strong>8 untested live code paths</strong> remain blocking: (1) <strong>The Masamune</strong> was untouched — an unequipped Masamune still doubles Command-zone emblems; (2) <strong>Quina + Kaya, Geist Hunter</strong> (<code>Modification::MultiplyTokens</code>) still runs eagerly before <code>AddTokens</code> and <code>ReplaceTokenCreation</code> skips <code>added</code>; (3) <strong>The Darkness Crystal</strong> still uses non-targeting <code>SelectCards</code>, allowing illegal 0-exiled activations and hiding reanimation targets until resolution; and (4) live code paths on Summoner's Grimoire, Diamond Weapon, Absolute Virtue, Ancient Adamantoise, Lightning, Zack Fair, Stuck in Summoner's Sanctum, and Wind Crystal lack directed tests.</p>
+<p><strong>Decision: <code>blocked</code> (Pass 3 — 3 review passes failed to converge).</strong> Between Pass 2 and Pass 3, only 3 small commits landed (<code>b6dae78249</code>, <code>5b6b5d8383</code>, <code>ada61b8d97</code>): The Masamune's doubling static was moved to Layer 6 <code>GrantStatic</code> with one unattached-emblem test, and one short two-Adamantoises test was added. That edit to <code>managym/cards/src/fin.rs</code> changed the catalog digest without re-recording conformance receipts or rebuilding the native Python extension, leaving <strong>15 of 23 <code>semantic_conformance_tests</code> failing</strong>. Meanwhile, the implementer explicitly <strong>declined Pass 2 Targets 2 and 3 a second consecutive time</strong> (<code>plan.md</code> Pass 47: <em>"Darkness Crystal ExiledCard and MultiplyTokens move stay declined (questions.md)"</em>) and left 7 of the 8 requested live-path tests (plus 3 of 4 Masamune tests) unwritten. Stopping here for human direction on whether to insist on fixing Targets 2 and 3 in <code>MTG-714</code> or file follow-up bug Tasks and finish the conformance/extension/test closure.</p>
 
-<h2>Pass 1 Review Targets — Status</h2>
+<h2>Pass 2 Review Targets — Status</h2>
 
 <table>
   <thead>
     <tr>
       <th>#</th>
-      <th>Pass 1 Target</th>
+      <th>Pass 2 Target</th>
       <th>Status</th>
       <th>Evidence</th>
     </tr>
@@ -20,80 +20,32 @@
   <tbody>
     <tr>
       <td>1</td>
-      <td>The Masamune: Layer 6 <code>GrantStatic</code> + emblem scope guard</td>
-      <td><strong>UNMET</strong></td>
-      <td>Untouched since Pass 1 (<code>fin.rs:6937</code>, <code>triggers.rs:1944</code>); unequipped Masamune still doubles emblems.</td>
+      <td>The Masamune: Layer 6 <code>GrantStatic</code> + <code>triggers.rs</code> scope guard + 4 tests</td>
+      <td><strong>PARTIAL (regressed conformance)</strong></td>
+      <td><code>b6dae78249</code> moved <code>TriggersAdditionalTime</code> inside <code>Modification::GrantStatic</code> on <code>StaticScope::Attached</code> and added <code>unattached_masamune_does_not_double_the_emblem</code> (4/4 <code>masamune</code> tests pass). Missing: <code>triggers.rs:1944</code> scope guard for future direct <code>StaticScope::Attached</code> callers, and 3 directed tests (Layer 6 ability loss on bearer, non-death trigger fires once, simultaneous wipe with bearer + emblem). Side effect: changed catalog digest without running <code>./scripts/record-conformance</code> or rebuilding the Python extension, breaking <strong>15/23 <code>semantic_conformance_tests</code></strong>.</td>
     </tr>
     <tr>
       <td>2</td>
-      <td>Ninja's Blades: <code>CardsThisWay</code> + behavioral test</td>
-      <td><strong>MET</strong></td>
-      <td><code>a3347c2bb5</code>, <code>f2d93dd314</code> (<code>ninjas_blades_loses_life_equal_to_the_discarded_mana_value</code>).</td>
+      <td>Quina &amp; <code>ProposedEvent::CreateTokens</code>: route <code>Modification::MultiplyTokens</code> through CR 616.1 + apply <code>ReplaceTokenCreation</code> to <code>added</code> + 2 tests</td>
+      <td><strong>UNMET (declined 2x)</strong></td>
+      <td>Untouched since Pass 1 (<code>proposed_event.rs:1322-1337</code>, <code>proposed_event.rs:2854</code>). Explicitly declined again in <code>plan.md</code> Pass 47 &amp; <code>questions.md</code>. Comment at <code>proposed_event.rs:1319</code> still falsely claims multiplying commutes with every token replacement.</td>
     </tr>
     <tr>
       <td>3</td>
-      <td>Starting Town: <code>Condition::YourTurn</code> + turn-count test</td>
-      <td><strong>MET</strong></td>
-      <td><code>a3347c2bb5</code>, <code>911a09b6f6</code> (<code>Condition::AllOf([YourTurn, TurnsTaken &lt;= 3])</code> via <code>entry_condition</code>).</td>
+      <td>The Darkness Crystal: <code>Target::ExiledCard</code> + <code>TargetSpec.exiled_with_source</code> + 5 tests</td>
+      <td><strong>UNMET (declined 2x)</strong></td>
+      <td>Untouched since Pass 1 (<code>fin.rs:7455-7479</code>). Explicitly declined again in <code>plan.md</code> Pass 47 &amp; <code>questions.md</code>. Still allows activating with 0 exiled creatures (CR 602.2b / 601.2c), hides the reanimated creature during opponent priority, and skips target legality on resolution (CR 608.2b).</td>
     </tr>
     <tr>
       <td>4</td>
-      <td>The Wandering Minstrel: <code>ReplacementEffect::EntersUntapped</code> candidate</td>
-      <td><strong>MET</strong></td>
-      <td><code>ca8f32767c</code> removed <code>retain</code> hack; Evolving Wilds override and CR 616.1 order vs Starting Town both tested.</td>
-    </tr>
-    <tr>
-      <td>5</td>
-      <td>The Darkness Crystal: <code>Target::ExiledCard</code> + <code>exiled_with_source</code></td>
-      <td><strong>UNMET</strong></td>
-      <td>Skipped in <code>questions.md</code>; still allows illegal 0-exiled activation and hides reanimation choice until resolution.</td>
-    </tr>
-    <tr>
-      <td>6</td>
-      <td>Quina &amp; <code>ProposedEvent::CreateTokens</code></td>
-      <td><strong>UNMET (partial)</strong></td>
-      <td><code>effect_execution.rs</code> projection and Anointed Procession / opponent / sac-Frog tests landed (<code>de87a86a36</code>, <code>a5eb02ee51</code>, <code>b547347c70</code>), but <code>Modification::MultiplyTokens</code> (Kaya, Geist Hunter) still runs eagerly before <code>AddTokens</code> and <code>ReplaceTokenCreation</code> skips <code>added</code>.</td>
-    </tr>
-    <tr>
-      <td>7</td>
-      <td>Stolen Uniform: delayed-trigger <code>intervening_if</code></td>
-      <td><strong>MET</strong></td>
-      <td><code>9cd7c899b2</code> checks <code>intervening_if</code> at trigger time before consuming <code>Once</code> and rechecks at resolution (<code>resolution.rs:1470</code>).</td>
-    </tr>
-    <tr>
-      <td>8</td>
-      <td>Coral Sword: <code>Effect::TargetClause</code> + departed-source test</td>
-      <td><strong>MET</strong></td>
-      <td><code>a3347c2bb5</code>, <code>b458ff3ab7</code> (<code>coral_sword_leaving_before_trigger_resolves_still_grants_first_strike</code>).</td>
-    </tr>
-    <tr>
-      <td>9</td>
-      <td>The Water Crystal: <code>ProposedEvent::Mill</code></td>
-      <td><strong>Deferred</strong></td>
-      <td>Only one card uses <code>ModifyMill</code> (legendary <code>+4</code>); no observable CR 616.1 conflict in current catalog (moved to Deferred findings).</td>
-    </tr>
-    <tr>
-      <td>10</td>
-      <td>LLM text &amp; Academy UI rendering</td>
-      <td><strong>MET</strong></td>
-      <td><code>bac7dfcb10</code>, <code>131ca8671e</code>, <code>8358343ffe</code>; record-level LLM text test passes.</td>
-    </tr>
-    <tr>
-      <td>11</td>
-      <td>Python tests, conformance receipts, printings/boosters, cleanup</td>
-      <td><strong>MET</strong></td>
-      <td><code>semantic_conformance_tests</code>, <code>conformance_tests</code>, <code>catalog scryfall::</code>, <code>state_edit</code>, <code>record_vocabulary</code>/<code>effect_execution</code>/<code>observability</code>, <code>card_tests.py</code>, <code>public_api.py check</code>, <code>coverage.py --set fin</code>, <code>cargo fmt --check</code>, and Python contract/archive/Academy tests all pass.</td>
-    </tr>
-    <tr>
-      <td>12</td>
-      <td><code>job-select</code> ruling 1 &amp; external-engine edge cases</td>
-      <td><strong>UNMET (partial)</strong></td>
-      <td><code>job-select</code> closed (<code>4 / 4 / 0 / 0 / 0</code>, <code>db29dccee7</code>); 8 high-signal untested live paths remain (low-value duplicates moved to Deferred).</td>
+      <td>8 high-signal untested live paths + extension rebuild &amp; handoff re-check</td>
+      <td><strong>UNMET (1/8 partial, handoff red)</strong></td>
+      <td>Only <code>two_adamantoises_still_shield_the_controller</code> (<code>5b6b5d8383</code>) added (does not test CR 615.12 <code>"damage can't be prevented"</code> or CR 616.1 order choice). Still missing: Summoner's Grimoire, Diamond Weapon combat prevention, Absolute Virtue opponent damage prevention / CR 615.12 / SBA Curse falloff, Ancient Adamantoise CR 615.12, Lightning first-strike Stagger + lifelink / double Stagger 4x, Zack Fair <code>test_TwoEquip</code> / departed Equipment, Stuck in Summoner's Sanctum mana ability rejection / enchant artifact, and Wind Crystal CR 616.1 order. Native extension not rebuilt; <code>semantic_conformance_tests</code> FAIL (15/23). Passing checks: <code>conformance_tests</code> (3/3), <code>observability</code> (108/108), <code>catalog scryfall::</code> (12/12), <code>card_tests.py</code>, <code>public_api.py check</code>, <code>coverage.py --set fin</code> (0 missing in cohorts), and Python <code>test_pinned_pilot</code> / <code>test_effect_vocabulary</code> / <code>test_admission</code> / <code>test_text_observation</code> (156/156 against stale wheel).</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Domain vs Code Concepts (Remaining Mismatches)</h2>
+<h2>Domain vs Code Concepts</h2>
 
 <table>
   <thead>
@@ -105,113 +57,97 @@
   </thead>
   <tbody>
     <tr>
-      <td><strong>The Masamune</strong>: Equipment grants trigger doubling to the equipped creature in Layer 6 (CR 613.1f, 603.2d); unequipped Masamune grants nothing</td>
-      <td><code>StaticAbility::TriggersAdditionalTime</code> directly on The Masamune (<code>fin.rs:6937</code>); <code>triggers.rs:1944</code> matches Command-zone emblems without checking <code>scope</code></td>
-      <td><strong>Broken (3 bugs)</strong> — unequipped Masamune doubles emblems; Layer 6 ability loss on bearer fails to remove doubling; stolen bearer checks wrong controller's emblems</td>
+      <td><strong>The Masamune</strong>: Equipment grants trigger doubling to the equipped creature in Layer 6 (CR 613.1f, 603.2d)</td>
+      <td><code>Modification::GrantStatic</code> on <code>StaticScope::Attached</code> (<code>fin.rs:6937-6947</code>); <code>triggers.rs:1944</code> still omits a <code>scope</code> guard on Command-zone emblems</td>
+      <td><strong>Aligned for Masamune</strong> — missing 3 regression tests (ability loss, non-death trigger, simultaneous wipe), and its catalog edit broke <code>semantic_conformance_tests</code> (receipts stale).</td>
     </tr>
     <tr>
       <td><strong>Quina + resolved token multipliers / substitutions</strong>: CR 616.1 affected-player ordering between <code>AddTokens</code>, <code>Modification::MultiplyTokens</code> (Kaya, Geist Hunter), and <code>ReplaceTokenCreation</code> (Draconic Visitor)</td>
-      <td><code>proposed_event.rs:1322-1337</code> applies <code>Modification::MultiplyTokens</code> eagerly before replacement candidates (with a now-false commutativity comment); <code>ReplaceTokenCreation</code> ignores <code>added</code></td>
-      <td><strong>Broken</strong> — Kaya <code>-2</code> + Quina never offers <code>(count + 1 Frog) * 2</code> vs <code>count * 2 + 1 Frog</code>; <code>ReplaceTokenCreation</code> cannot transform added tokens</td>
+      <td><code>proposed_event.rs:1322-1337</code> mutates <code>count</code> eagerly before replacement candidates; <code>proposed_event.rs:2854</code> skips <code>added</code> on <code>ReplaceTokenCreation</code></td>
+      <td><strong>Deadlocked mismatch</strong> — Kaya <code>-2</code> + Quina never offers <code>(count + 1 Frog) * 2</code> vs <code>count * 2 + 1 Frog</code>; Draconic Visitor never replaces added tokens. Declined twice by implementer.</td>
     </tr>
     <tr>
       <td><strong>The Darkness Crystal</strong>: "Put <em>target</em> creature card exiled with The Darkness Crystal onto the battlefield..." (CR 602.2b, 601.2c, 608.2b)</td>
-      <td>Non-targeting <code>Effect::select_cards(ExiledWithSource, ...)</code> (<code>fin.rs:7449</code>)</td>
-      <td><strong>Broken</strong> — legal to activate with 0 exiled cards, hides reanimation choice from opponent priority, does not fizzle if target leaves exile</td>
+      <td>Non-targeting <code>Effect::select_cards(ExiledWithSource, ...)</code> (<code>fin.rs:7455-7479</code>)</td>
+      <td><strong>Deadlocked mismatch</strong> — permits illegal 0-exiled activation, hides reanimation choice from opponent priority, and skips fizzle on target leaving exile. Declined twice by implementer.</td>
     </tr>
     <tr>
-      <td><strong>The Wandering Minstrel, Stolen Uniform, Ninja's Blades, Starting Town, Coral Sword, Ultima, Adamantoise, Zack Fair, Absolute Virtue, Edgar</strong></td>
-      <td>Unified single authorities in <code>proposed_event.rs</code>, <code>triggers.rs</code>, <code>effects.rs</code>, <code>zones.rs</code>, <code>text_observation.py</code>, <code>academy/ui</code></td>
-      <td><strong>Aligned</strong> — remaining work is closing the 8 genuinely untested live paths below</td>
+      <td><strong>All other 49 FIN 4 cards &amp; 7 shared mechanisms</strong> (Job Select, Adamantoise, Lightning, Stolen Uniform, Zidane, Unexpected Request, Magitek Scythe, Zack Fair, Water/Wind Crystals, Minstrel, Starting Town, Sanctum, Absolute Virtue, Ultima, Edgar)</td>
+      <td>Unified single authorities across <code>state/</code>, <code>flow/</code>, <code>agent/</code>, <code>scene/</code>, <code>text_observation.py</code>, and <code>academy/ui/</code></td>
+      <td><strong>Aligned</strong> — remaining gap is the 7.5 missing live-path tests and stale conformance receipts / Python wheel.</td>
     </tr>
   </tbody>
 </table>
 
 <h2>Biggest Remaining Mismatches &amp; Recommendations</h2>
 
-<p><strong>1. The Masamune still doubles emblems while unequipped (untouched from Pass 1).</strong></p>
+<p><strong>1. The Darkness Crystal activation omits targeting (deadlocked across Passes 1–3).</strong></p>
 
-<lf-diff path="managym/cards/src/fin.rs" lines="6924-6945">
-  <lf-note line="6937">Direct static on The Masamune with <code>StaticScope::Attached</code>: unequipped Masamune still carries <code>include_own_emblems: true</code>.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/triggers.rs" lines="1924-1953">
-  <lf-note line="1944">Ignores <code>additional.scope</code> for Command-zone emblems — an unequipped Masamune doubles every Sephiroth emblem you own.</lf-note>
+<lf-diff path="managym/cards/src/fin.rs" lines="7452-7482">
+  <lf-note line="7455">Non-targeting <code>select_cards(ExiledWithSource, ...)</code> allows activating with 0 exiled cards (CR 602.2b) and hides the chosen card until resolution (CR 601.2c / 608.2b).</lf-note>
 </lf-diff>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Current (direct static on Equipment)</h4>
-<pre><code>// fin.rs:6937
-StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
-    on: Some(AdditionalTriggerEvent::CreatureDies),
-    include_own_emblems: true,
-    ..AdditionalTriggers::of(StaticScope::Attached)
-})
-// triggers.rs:1944
-None =&gt; additional.include_own_emblems
-    &amp;&amp; source.controller == grantor.controller</code></pre>
-    <p>Unequipped Masamune doubles emblems; Layer 6 ability loss on bearer leaves doubling active; stolen bearer checks wrong controller.</p>
+    <h4>Current (non-targeting <code>SelectCards</code>)</h4>
+<pre><code>// fin.rs:7455
+effects: vec![Effect::select_cards(
+    ObjectSelector::ExiledWithSource,
+    CardPredicate::creature(),
+    1,
+    EffectValue::Fixed(1),
+    vec![Effect::Move { what: ObjectSelector::Selected, ... }],
+    Vec::new(),
+)]</code></pre>
+    <p>Legal to activate with 0 exiled cards; opponent cannot see which creature is being reanimated before responding.</p>
   </div>
   <div slot="after">
-    <h4>Required (Layer 6 <code>GrantStatic</code> on bearer)</h4>
-<pre><code>// fin.rs (on The Masamune, StaticScope::Attached)
-StaticAbility::continuous(
-    StaticScope::Attached,
-    None,
-    vec![Modification::GrantStatic(Box::new(
-        StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
-            on: Some(AdditionalTriggerEvent::CreatureDies),
-            include_own_emblems: true,
-            ..AdditionalTriggers::of(StaticScope::This)
-        }),
-    ))],
-)
-// triggers.rs: guard StaticScope::Attached against unattached grantors</code></pre>
-    <p><code>statics.rs:517</code> already sets <code>static_kinds.trigger_doubler</code> from evaluated Layer 6 granted statics: unequipped Masamune grants nothing, Layer 6 ability loss removes it, and stolen bearer checks bearer's controller's emblems.</p>
+    <h4>CR-faithful option (<code>Target::ExiledCard</code> + <code>TargetSpec.exiled_with_source</code>)</h4>
+<pre><code>// TargetSpec with zones: Exile, exiled_with_source: true (excluding face-down cards)
+effects: vec![Effect::TargetClause {
+    target: TargetSpec::exiled_with_source(CardPredicate::creature()),
+    effects: vec![Effect::Move { what: ObjectSelector::ClauseTarget(0), ... }],
+    ...
+}]</code></pre>
+    <p>Reuses <code>StackTargetKindData::Card</code> and <code>scene/mod.rs</code> <code>self.cards</code> with zero wire/schema/pinned-pilot breaks. Alternatively, accept current behavior and file a dedicated follow-up Task for <code>Target::ExiledCard</code>.</p>
   </div>
 </lf-component>
 
-<p><strong>2. <code>Modification::MultiplyTokens</code> (Kaya, Geist Hunter) still runs eagerly outside CR 616.1, and <code>ReplaceTokenCreation</code> skips <code>added</code>.</strong></p>
+<p><strong>2. <code>Modification::MultiplyTokens</code> (Kaya, Geist Hunter) runs eagerly outside CR 616.1, and <code>ReplaceTokenCreation</code> skips <code>added</code> (deadlocked across Passes 1–3).</strong></p>
 
 <lf-diff path="managym/src/flow/proposed_event.rs" lines="1320-1337">
-  <lf-note line="1320">Comment claims multiplying commutes with every token replacement — false now that <code>AddTokens</code> exists. Kaya <code>-2</code> + Quina never offers <code>(count + 1 Frog) * 2</code>.</lf-note>
+  <lf-note line="1325">Eager <code>Modification::MultiplyTokens</code> runs in <code>propose</code> before replacement candidates (with a false commutativity comment at line 1319). Kaya <code>-2</code> + Quina cannot order <code>(N + 1 Frog) * 2</code> vs <code>N * 2 + 1 Frog</code>.</lf-note>
 </lf-diff>
 
 <lf-diff path="managym/src/flow/proposed_event.rs" lines="2846-2859">
-  <lf-note line="2854"><code>ReplaceTokenCreation</code> only checks primary <code>definition</code> and skips <code>added</code> entries in both matching and <code>apply_replacement</code>.</lf-note>
+  <lf-note line="2854"><code>ReplaceTokenCreation</code> only inspects primary <code>definition</code> and skips <code>added</code> entries.</lf-note>
 </lf-diff>
 
-<p><strong>3. The Darkness Crystal still skips targeting (CR 602.2b / 601.2c / 608.2b).</strong></p>
+<p><strong>3. Stale conformance receipts &amp; native Python extension after <code>b6dae78249</code>.</strong></p>
 
-<lf-diff path="managym/cards/src/fin.rs" lines="7446-7475">
-  <lf-note line="7449">Non-targeting <code>select_cards(ExiledWithSource, ...)</code> permits activating with 0 exiled cards and hides the reanimated creature from opponent priority.</lf-note>
+<lf-diff path="managym/cards/src/fin.rs" lines="6937-6948">
+  <lf-note line="6937">Changing <code>the_masamune()</code> shifted the catalog digest; <code>semantic_conformance_tests</code> now fails 15/23 frozen cases until <code>./scripts/record-conformance</code> and extension rebuild run.</lf-note>
 </lf-diff>
 
-<h2>Findings &amp; Disposition</h2>
+<h2>Findings &amp; Decisions Needed to Unblock</h2>
 
-<lf-component name="decision" id="f1" title="1. The Masamune: grant TriggersAdditionalTime via Layer 6 GrantStatic + scope guard" recommendation="Fix here">
-  <p><strong>This work (blocking).</strong> Move <code>TriggersAdditionalTime</code> inside <code>Modification::GrantStatic</code> on <code>StaticScope::Attached</code> (with inner <code>StaticScope::This</code>), guard <code>triggers.rs:1944</code> so unattached <code>StaticScope::Attached</code> never matches Command-zone emblems, and add directed tests for: (a) unequipped Masamune does not double your emblem; (b) Layer 6 ability loss on bearer removes both creature and emblem doubling; (c) non-death trigger on bearer triggers only once; (d) simultaneous wipe doubles both bearer and emblem via look-back (<code>TeysaKarlovTest</code>).</p>
+<lf-component name="decision" id="d1" title="Decision A — The Darkness Crystal targeting (Target::ExiledCard)" recommendation="Decide scope">
+  <p><strong>Deadlocked (Pass 1 &amp; Pass 2 required it; implementer declined twice).</strong> Either: (1) require <code>Target::ExiledCard(ObjectId)</code> + <code>TargetSpec.exiled_with_source</code> in <code>MTG-714</code> (moderate scope across targeting/resolution/observation, zero wire/pinned-pilot breaks), OR (2) defer <code>Target::ExiledCard</code> to a follow-up bug Task per <code>managym/cards/AGENTS.md</code> and keep non-targeting <code>SelectCards</code> here (still adding Darkness Crystal's token / Rest in Peace / flicker-unlink tests).</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Quina &amp; CreateTokens: route Modification::MultiplyTokens through CR 616.1 candidates and apply ReplaceTokenCreation to added tokens" recommendation="Fix here">
-  <p><strong>This work (blocking).</strong> Move <code>Modification::MultiplyTokens</code> from eager <code>propose</code> mutation into <code>CreateTokens</code> replacement candidates (matching <code>Modification::DoubleDamageReceived</code>) and make <code>ReplaceTokenCreation</code> check/transform matching entries in both primary <code>definition</code> and <code>added</code> (or unify into <code>specs</code>). Add tests for Kaya, Geist Hunter <code>-2</code> + Quina CR 616.1 order choice and Quina + tapped token creator (CR 614.6).</p>
+<lf-component name="decision" id="d2" title="Decision B — Quina + Kaya / Draconic Visitor CR 616.1 token replacement ordering" recommendation="Decide scope">
+  <p><strong>Deadlocked (Pass 1 &amp; Pass 2 required it; implementer declined twice).</strong> Either: (1) move <code>Modification::MultiplyTokens</code> into <code>CreateTokens</code> replacement candidates and make <code>ReplaceTokenCreation</code> transform <code>added</code> entries in <code>MTG-714</code> (small localized edit in <code>proposed_event.rs</code>), OR (2) defer to a follow-up bug Task and fix the stale commutativity comment at <code>proposed_event.rs:1319</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. The Darkness Crystal: real Target::ExiledCard + TargetSpec.exiled_with_source" recommendation="Fix here">
-  <p><strong>This work (blocking).</strong> Add <code>Target::ExiledCard(ObjectId)</code> (reusing existing <code>StackTargetKindData::Card</code> and <code>scene/mod.rs</code> <code>self.cards</code> — zero wire/schema/pinned-pilot breaks) and <code>TargetSpec.exiled_with_source: bool</code> (skipping face-down exiled cards per CR 406.3 / viewer privacy). Switch <code>the_darkness_crystal</code> activation to <code>Effect::TargetClause</code> and test: illegal activation with 0 exiled creatures, target announcement on stack and reanimation under <code>PlayerId(0)</code>, opponent token dying not replaced, competing Rest in Peace CR 616.1 choice, and flicker unlinking (CR 607.2a).</p>
+<lf-component name="decision" id="d3" title="Required before landing regardless of A/B — Conformance receipts, extension rebuild, and missing live-path tests" recommendation="Fix here">
+  <p><strong>This work (blocking).</strong> (1) Run <code>./scripts/record-conformance</code>, rebuild and atomically install the native Python extension, and refresh Academy fixtures if changed so <code>semantic_conformance_tests</code> (currently 15/23 failing) is green. (2) Add the remaining live-path tests in one batch: Summoner's Grimoire, Diamond Weapon combat prevention, Absolute Virtue opponent damage prevention / CR 615.12 / SBA Curse falloff, Ancient Adamantoise CR 615.12, Lightning first-strike Stagger + lifelink / 4x, Zack Fair <code>test_TwoEquip</code> / departed Equipment, Stuck in Summoner's Sanctum mana ability rejection / enchant artifact, Wind Crystal CR 616.1 order, and Masamune ability-loss / non-death / simultaneous-wipe tests.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. High-signal untested live code paths (batch of 8 scenarios) + handoff re-check" recommendation="Fix here">
-  <p><strong>This work (blocking).</strong> Add the 8 genuinely untested live paths in <code>managym/cards/tests/cards/fin.rs</code> in one batch: (1) Summoner's Grimoire (non-enchantment untapped/non-attacking, enchantment tapped &amp; attacking, decline); (2) Diamond Weapon combat damage prevention; (3) Absolute Virtue opponent damage prevention, CR 615.12 <code>"damage can't be prevented"</code>, and SBA opponent Curse falloff; (4) Ancient Adamantoise under CR 615.12 <code>"damage can't be prevented"</code> and two Adamantoises CR 616.1 order (<code>PalisadeGiantTest</code>); (5) Lightning first-strike Stagger doubling regular combat damage + lifelink (<code>DamageEffectsTest</code>) and double Stagger 4x; (6) Zack Fair <code>test_TwoEquip</code> and departed Equipment excluded (<code>ZackFairTest</code>); (7) Stuck in Summoner's Sanctum rejecting an actual mana ability activation and enchanting an artifact; (8) The Wind Crystal + additive life-gain replacement CR 616.1 order (<code>(3+1)*2=8</code> vs <code>3*2+1=7</code>). Rebuild/reinstall the native extension and re-run affected handoff checks.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="Notes (deferred to ship-review / separate work)" recommendation="Drop">
+<lf-component name="decision" id="d4" title="Notes (deferred to ship-review / separate work)" recommendation="Drop">
   <ul>
-    <li><strong>The Water Crystal (<code>ProposedEvent::Mill</code>):</strong> Currently only legendary Water Crystal (<code>+4</code>) uses <code>ModifyMill</code>, so no CR 616.1 ordering conflict is observable in the catalog; route through <code>ProposedEvent::Mill</code> when a second mill replacement (e.g., Bruvac) lands (or drop unused <code>multiplier</code> in <code>compress</code>).</li>
+    <li><strong><code>triggers.rs:1944</code> scope guard:</strong> Currently safe because Masamune uses Layer 6 <code>GrantStatic</code> with <code>StaticScope::This</code>, but guarding <code>StaticScope::Attached</code> against unattached grantors on Command-zone emblems prevents a future footgun.</li>
+    <li><strong>The Water Crystal (<code>ProposedEvent::Mill</code>):</strong> Only legendary Water Crystal carries <code>ModifyMill</code>; route through <code>ProposedEvent::Mill</code> when a second mill replacement lands.</li>
     <li><strong><code>Effect::Attach.optional</code> dead field &amp; Beatrix <code>Fixed(100)</code> cap:</strong> Clean up in <code>compress</code> or separate task.</li>
-    <li><strong>Low-value duplicate card tests:</strong> Individual granted-trigger tests for White Mage's Staff / Sage's Nouliths / Thief's Knife / Black Mage's Rod / Red Mage's Rapier, Planisphere 3rd-draw, and Starting Town colored tap mode exercise already-covered generic primitives; keep out of the blocking list.</li>
-    <li><strong>Delayed trigger <code>intervening_if</code> on non-<code>Whenever</code> arms &amp; multi-coin Edgar flips:</strong> No current card needs them; extend when a witness card arrives.</li>
-    <li><strong><code>scripts/judge_qa_census.py</code> &amp; Academy UI <code>npm run check</code>:</strong> Local <code>.cache/judge_qa</code> is incomplete and <code>academy/ui/node_modules</code> is unpopulated in this worktree (covered by CI).</li>
+    <li><strong>Checks deferred to CI / local cache:</strong> <code>scripts/judge_qa_census.py check</code> (incomplete local <code>.cache/judge_qa/cranial_insertion/archive_2021.html</code>) and <code>academy/ui</code> <code>npm run check</code> (<code>node_modules</code> unpopulated in worktree).</li>
   </ul>
 </lf-component>

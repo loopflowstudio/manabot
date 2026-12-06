@@ -5,3 +5,7 @@
 - Review item 9 (route MillCards through ProposedEvent::Mill): not done. Only one card carries ModifyMill and The Water Crystal is legendary, so no CR 616.1 order is observable; `modified_mill_count` stays. Reversible.
 - MultiplyTokens stays an inline resolved player effect in proposed_event.rs (not a CR 616.1 candidate): Quina + Anointed Procession test already shows both orders; moving it is risky for no observable gain. Reversible.
 - Stolen Uniform 'no-cleanup-window' test dropped: the two existing tests already cover the revert-unattach and still-attached-to-opposing branches; the third had no distinct rule to pin. Reversible.
+
+- **Pass 3 review block (non-convergence — human decision needed):**
+  - **Decision A (The Darkness Crystal):** Implement `Target::ExiledCard(ObjectId)` + `TargetSpec.exiled_with_source` in `MTG-714` (fixes illegal 0-exiled activation under CR 602.2b, target announcement under CR 601.2c, and resolution legality under CR 608.2b), OR keep non-targeting `SelectCards` for now and file a follow-up bug Task? (Declined twice by implementer across Passes 1–3.)
+  - **Decision B (Quina + Kaya / Draconic Visitor):** Move `Modification::MultiplyTokens` from eager `propose` mutation into CR 616.1 `CreateTokens` replacement candidates and make `ReplaceTokenCreation` transform `added` tokens in `MTG-714`, OR defer to a follow-up bug Task and correct the stale commutativity comment at `proposed_event.rs:1319`? (Declined twice by implementer across Passes 1–3.)
