@@ -2695,8 +2695,7 @@ fn memories_returning_alternates_revealed_picks_handles_short_libraries_and_fork
     assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
 }
 
-#[test]
-fn choco_counts_attacking_birds_separates_hand_and_lands_and_preserves_privacy() {
+fn choco_attacks() -> (Scenario, PermanentId, Vec<ObjectId>) {
     let mut s = five_color_setup(&["Choco, Seeker of Paradise", "Sazh's Chocobo", "Gray Ogre"]);
     let choco = s.force_permanent_on_battlefield(0, "Choco, Seeker of Paradise");
     let birds = [
@@ -2710,9 +2709,13 @@ fn choco_counts_attacking_birds_separates_hand_and_lands_and_preserves_privacy()
     let top = pin_top(&mut s, &["Forest", "Gray Ogre", "Island", "Swamp"]);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with_group(&mut s, &birds);
-    while offered_cards(&s).is_empty() {
-        s.pass_priority();
-    }
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    (s, choco, top)
+}
+
+#[test]
+fn choco_counts_attacking_birds_separates_hand_and_lands_and_preserves_privacy() {
+    let (mut s, choco, top) = choco_attacks();
     // Three Birds attacked: the top three, private to the controller.
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
     let mut looked = offered_cards(&s);
@@ -2760,21 +2763,7 @@ fn choco_counts_attacking_birds_separates_hand_and_lands_and_preserves_privacy()
 
 #[test]
 fn choco_private_look_survives_only_the_choosers_sampled_worlds() {
-    let mut s = five_color_setup(&["Choco, Seeker of Paradise", "Sazh's Chocobo", "Gray Ogre"]);
-    let birds = [
-        s.force_permanent_on_battlefield(0, "Choco, Seeker of Paradise"),
-        s.force_permanent_on_battlefield(0, "Sazh's Chocobo"),
-        s.force_permanent_on_battlefield(0, "Sazh's Chocobo"),
-    ];
-    for bird in birds {
-        clear_summoning_sickness(&mut s, bird);
-    }
-    pin_top(&mut s, &["Forest", "Gray Ogre", "Island", "Swamp"]);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with_group(&mut s, &birds);
-    while offered_cards(&s).is_empty() {
-        s.pass_priority();
-    }
+    let (mut s, _, _) = choco_attacks();
     let check = |s: &Scenario, count: usize| {
         let library = |game: &managym::flow::game::Game| -> Vec<String> {
             let library = game

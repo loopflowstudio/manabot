@@ -1671,10 +1671,7 @@ fn choco_seeker_of_paradise() -> CardDefinition {
     let rest = || Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard);
     let lands = Effect::select_cards(
         ObjectSelector::Unselected,
-        CardPredicate {
-            card_type: Some(CardType::Land),
-            ..Default::default()
-        },
+        CardPredicate::card_type(CardType::Land),
         0,
         ObjectSelector::Unselected.count(),
         vec![
@@ -1714,23 +1711,13 @@ fn choco_seeker_of_paradise() -> CardDefinition {
                     )]
                     .into(),
                 },
-                Ability::Triggered {
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::you_control(CardPredicate {
-                            card_type: Some(CardType::Land),
-                            ..Default::default()
-                        }),
-                    },
-                    intervening_if: None,
-                    program: vec![Effect::until_end_of_turn(
+                Ability::when_enters(
+                    TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+                    vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
-                        Modification::ModifyPt {
-                            power: EffectValue::Fixed(1),
-                            toughness: EffectValue::Fixed(0),
-                        },
-                    )]
-                    .into(),
-                },
+                        Modification::pump(1, 0),
+                    )],
+                ),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -1785,17 +1772,10 @@ fn delivery_moogle() -> CardDefinition {
             power: Some(3),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Flying]),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                intervening_if: None,
-                program: vec![Effect::choose_one(vec![
-                    vec![graveyard(1)],
-                    vec![library_then_graveyard],
-                ])]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::choose_one(vec![
+                vec![graveyard(1)],
+                vec![library_then_graveyard],
+            ])])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -1978,26 +1958,21 @@ fn garnet_princess_of_alexandria() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Lifelink]),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                intervening_if: None,
-                program: vec![Effect::select_cards(
-                    sagas.clone(),
-                    CardPredicate::default(),
-                    0,
-                    sagas.count(),
-                    vec![
-                        Effect::remove_counter(ObjectSelector::Selected, CounterKind::Lore),
-                        Effect::put_counters(
-                            ObjectSelector::This,
-                            CounterKind::PlusOnePlusOne,
-                            EffectValue::CountersRemovedThisWay,
-                        ),
-                    ],
-                    vec![],
-                )]
-                .into(),
-            }],
+            abilities: vec![attack_trigger(vec![Effect::select_cards(
+                sagas.clone(),
+                CardPredicate::default(),
+                0,
+                sagas.count(),
+                vec![
+                    Effect::remove_counter(ObjectSelector::Selected, CounterKind::Lore),
+                    Effect::put_counters(
+                        ObjectSelector::This,
+                        CounterKind::PlusOnePlusOne,
+                        EffectValue::CountersRemovedThisWay,
+                    ),
+                ],
+                vec![],
+            )])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -2244,19 +2219,14 @@ fn ashe_princess_of_dalmasca() -> CardDefinition {
             subtypes: subtypes(&["Human", "Rebel", "Noble"]),
             power: Some(3),
             toughness: Some(2),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                intervening_if: None,
-                program: vec![Effect::look_at_top(
-                    5,
-                    CardPredicate::card_type(CardType::Artifact),
-                    0,
-                    1,
-                    Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
-                    LibraryEnd::BottomRandom,
-                )]
-                .into(),
-            }],
+            abilities: vec![attack_trigger(vec![Effect::look_at_top(
+                5,
+                CardPredicate::card_type(CardType::Artifact),
+                0,
+                1,
+                Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                LibraryEnd::BottomRandom,
+            )])],
             text_box: text_box.into(),
             ..Default::default()
         }),
@@ -2421,11 +2391,7 @@ fn il_mheg_pixie() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                intervening_if: None,
-                program: vec![Effect::Surveil { count: 1 }].into(),
-            }],
+            abilities: vec![attack_trigger(vec![Effect::Surveil { count: 1 }])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -2561,21 +2527,16 @@ fn namazu_trader() -> CardDefinition {
                     },
                     Effect::create_tokens("token.treasure", 1),
                 ]),
-                Ability::Triggered {
-                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                    intervening_if: None,
-                    program: vec![
-                        Effect::may_sacrifice(
-                            CardPredicate {
-                                card_types_any: vec![CardType::Creature, CardType::Artifact],
-                                ..Default::default()
-                            },
-                            true,
-                        ),
-                        Effect::if_you_do(vec![Effect::Surveil { count: 2 }]),
-                    ]
-                    .into(),
-                },
+                attack_trigger(vec![
+                    Effect::may_sacrifice(
+                        CardPredicate {
+                            card_types_any: vec![CardType::Creature, CardType::Artifact],
+                            ..Default::default()
+                        },
+                        true,
+                    ),
+                    Effect::if_you_do(vec![Effect::Surveil { count: 2 }]),
+                ]),
             ],
             text_box: text_box.into(),
             ..Default::default()

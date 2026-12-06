@@ -2962,19 +2962,14 @@ impl Game {
                 frame.moved.clear();
                 frame.moved_from = Default::default();
                 let player = self.selected_player(player, frame)?;
-                let permanents = self.selected_permanents(what, frame);
-                let before: Vec<_> = permanents
-                    .iter()
-                    .map(|&id| {
-                        self.state.permanents[id]
-                            .as_ref()
-                            .map(|permanent| permanent.controller)
-                    })
-                    .collect();
-                let affected: Vec<_> = permanents
-                    .iter()
-                    .filter_map(|&id| self.affected_permanent(id))
-                    .collect();
+                let mut affected = Vec::new();
+                for id in self.selected_permanents(what, frame) {
+                    let permanent = self.live_permanent(id);
+                    affected.push(Affected::Object(permanent.object));
+                    if permanent.controller != player {
+                        frame.moved.push(permanent.object);
+                    }
+                }
                 self.record_continuous(
                     frame.source(),
                     frame.source_ref(),
@@ -2983,16 +2978,11 @@ impl Game {
                     Modification::Control,
                     *duration,
                 );
-                for (id, before) in permanents.into_iter().zip(before) {
-                    if before != Some(player)
-                        && self.state.permanents[id]
-                            .as_ref()
-                            .map(|permanent| permanent.controller)
-                            == Some(player)
-                    {
-                        frame.moved.extend(self.permanent_object(id));
-                    }
-                }
+                frame.moved.retain(|&object| {
+                    self.state
+                        .permanent_of(object)
+                        .is_some_and(|id| self.live_permanent(id).controller == player)
+                });
                 None
             }
             Effect::ExchangeControl { what } => {

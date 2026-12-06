@@ -1703,24 +1703,22 @@ impl Game {
                             .is_some_and(|permanent| permanent.controller == player)
                 })
                 .collect();
-            // A power budget is checked per pick against the signed remaining
-            // total (`available_selections`), so the whole pool stays offered:
-            // a negative-power pick can make room for one over the budget.
-            let candidates = pool.clone();
             let mut bound = |value: &crate::state::ability::EffectValue| {
                 self.effect_value_for(value, frame, player).max(0) as usize
             };
             let min = bound(&walk.min);
-            let max = walk.max.as_ref().map(&mut bound);
-            if candidates.len() > min && max != Some(0) {
-                let max = max.unwrap_or(candidates.len());
+            let max = walk.max.as_ref().map(&mut bound).unwrap_or(pool.len());
+            if pool.len() > min && max > 0 {
+                // A power budget is checked per pick against the signed remaining
+                // total (`available_selections`), so the whole pool stays offered:
+                // a negative-power pick can make room for one over the budget.
                 return Some(Decision::SelectCards {
                     origin: SelectionOrigin::Other,
                     player,
                     from: None,
+                    candidates: pool.clone(),
                     pool,
                     look: None,
-                    candidates,
                     selected: Vec::new(),
                     min,
                     max,
@@ -1731,10 +1729,11 @@ impl Game {
                     walk: Some(Box::new(walk)),
                 });
             }
-            let forced = if min > 0 { candidates } else { Vec::new() };
-            walk.unchosen
-                .extend(pool.into_iter().filter(|object| !forced.contains(object)));
-            walk.chosen.extend(forced);
+            if min > 0 {
+                walk.chosen.extend(pool);
+            } else {
+                walk.unchosen.extend(pool);
+            }
         }
         let SelectionWalk {
             chosen,
