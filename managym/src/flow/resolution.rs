@@ -146,6 +146,7 @@ impl TargetingSource {
         match quality {
             SourceQuality::Everything => true,
             SourceQuality::ChosenColor => false,
+            SourceQuality::Color(Color::Colorless) => self.colors == 0,
             SourceQuality::Color(color) => (self.colors & color.bit()) != 0,
             SourceQuality::CardType(card_type) => (self.types & card_type_bit(card_type)) != 0,
             SourceQuality::Subtype(subtype) => self.subtypes.contains(subtype),
