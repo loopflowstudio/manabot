@@ -431,17 +431,34 @@ fn tomekeeper_prepares_once_unprepares_and_cannot_prepare_without_an_inset() {
         response_priority_setup(&["Goblin Glasswright", "Biblioplex Tomekeeper", "Gray Ogre"]);
     let glasswright = enter_battlefield(&mut s, "Goblin Glasswright");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let is_prepared = |s: &Scenario, permanent| {
+        s.game()
+            .state
+            .effects
+            .on(card_of(s, permanent))
+            .any(|effect| effect.modification == Modification::Prepared)
+    };
     let original = only_exiled(&s, "Craft with Pride");
     apply(&mut s, 0, glasswright);
     assert_eq!(only_exiled(&s, "Craft with Pride"), original);
 
+    let mut no_inset = s.clone();
+    apply(&mut no_inset, 0, ogre);
+    assert_eq!(only_exiled(&no_inset, "Craft with Pride"), original);
+    assert!(!is_prepared(&no_inset, ogre));
+
     let mut unprepared = s.clone();
-    apply(&mut unprepared, 1, glasswright);
-    unprepared.assert_zone_size(0, ZoneType::Exile, 0);
-    assert!(!castable(&mut unprepared, original));
-    apply(&mut unprepared, 0, ogre);
-    unprepared.assert_zone_size(0, ZoneType::Exile, 0);
-    assert!(unprepared.game().permanent_object(ogre).is_some());
+    for _ in 0..2 {
+        apply(&mut unprepared, 1, glasswright);
+        assert!(!is_prepared(&unprepared, glasswright));
+        assert_eq!(zone_of(&unprepared, original), None);
+        unprepared.assert_zone_size(0, ZoneType::Exile, 0);
+        assert!(!castable(&mut unprepared, original));
+    }
+    apply(&mut unprepared, 0, glasswright);
+    let refreshed = only_exiled(&unprepared, "Craft with Pride");
+    assert_ne!(refreshed, original);
+    assert!(castable(&mut unprepared, refreshed));
 
     cast_card(&mut s, original);
     settle(&mut s);
@@ -456,21 +473,29 @@ fn tomekeeper_prepares_once_unprepares_and_cannot_prepare_without_an_inset() {
 #[test]
 fn prepared_copy_follows_its_controllers_cast_permission() {
     use crate::support::{inspect::top_spell, play::spend_colorless};
-    use managym::flow::turn::StepKind;
 
-    let mut s = response_priority_setup(&["Goblin Glasswright", "Act of Treason"]);
+    let mut s = response_priority_setup(&["Goblin Glasswright", "Confiscate"]);
     let glasswright = enter_battlefield(&mut s, "Goblin Glasswright");
     let copy = only_exiled(&s, "Craft with Pride");
+    assert!(castable(&mut s, copy));
     s.advance_to_active_step(1, StepKind::Main);
-    let treason = move_from_library(&mut s, 1, "Act of Treason", ZoneType::Hand);
-    s.set_player_mana_pool(1, "CCR");
-    cast_card(&mut s, treason);
+    let aura = move_from_library(&mut s, 1, "Confiscate", ZoneType::Hand);
+    s.set_player_mana_pool(1, "CCCCUU");
+    cast_card(&mut s, aura);
     if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
         assert!(s.choose_target(Target::Permanent(glasswright)));
     }
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(only_exiled(&s, "Craft with Pride"), copy);
+
+    let mut owner_turn = s.clone();
+    owner_turn.advance_to_active_step(0, StepKind::Main);
+    owner_turn.set_player_mana_pool(0, "R");
+    assert_eq!(owner_turn.action_space().player, Some(PlayerId(0)));
+    assert_eq!(only_exiled(&owner_turn, "Craft with Pride"), copy);
+    assert!(!castable(&mut owner_turn, copy));
+
     s.set_player_mana_pool(1, "R");
     assert!(castable(&mut s, copy));
     cast_card(&mut s, copy);
@@ -496,10 +521,24 @@ fn prepared_copy_survives_only_if_cast_before_its_source_leaves() {
     let copy = only_exiled(&setup, "Craft with Pride");
     let source = card_of(&setup, glasswright);
 
+    // Priority and cleanup check state-based actions without removing this copy.
+    let mut persisted = setup.clone();
+    persisted.advance_to_active_step(1, StepKind::Main);
+    persisted.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(only_exiled(&persisted, "Craft with Pride"), copy);
+    assert!(castable(&mut persisted, copy));
+
     for cast_first in [false, true] {
         let mut s = setup.clone();
         if cast_first {
             cast_card(&mut s, copy);
+            s.assert_zone_size(0, ZoneType::Exile, 0);
+            assert!(!s
+                .game()
+                .state
+                .effects
+                .on(source)
+                .any(|effect| effect.modification == Modification::Prepared));
         }
         let bolt = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
         s.set_player_mana_pool(1, "R");

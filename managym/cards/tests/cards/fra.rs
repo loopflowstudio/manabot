@@ -6113,26 +6113,50 @@ fn wordsmith_reads_actual_noncombat_damage_and_arena_can_prepare_it_again() {
 fn bloodline_recollector_prepares_after_three_creature_deaths() {
     use crate::support::{
         game::{enter_battlefield, five_color_setup},
-        inspect::find_owned_card_off_battlefield,
+        inspect::{card_of, find_owned_card_off_battlefield},
         play::{cast_card, settle},
     };
     use managym::{
         flow::turn::StepKind,
         state::{
             game_object::{PlayerId, Target},
+            stack_object::StackObject,
             zone::ZoneType,
         },
     };
     let mut s = five_color_setup(&["Bloodline Recollector", "Gray Ogre"]);
-    enter_battlefield(&mut s, "Bloodline Recollector");
-    for player in [0, 1, 1] {
-        let dead = s.force_permanent_on_battlefield(player, "Gray Ogre");
-        let object = s.game().permanent_object(dead).unwrap();
-        s.game_mut().move_object(object, ZoneType::Graveyard);
-    }
-    s.advance_to_active_step(0, StepKind::End);
-    settle(&mut s);
+    let recollector = enter_battlefield(&mut s, "Bloodline Recollector");
+    let source = card_of(&s, recollector);
+    let resolve_after_deaths = |s: &mut Scenario, active| {
+        for player in [0, 1, 1] {
+            let dead = s.force_permanent_on_battlefield(player, "Gray Ogre");
+            let object = s.game().permanent_object(dead).unwrap();
+            s.game_mut().move_object(object, ZoneType::Graveyard);
+        }
+        s.advance_to_active_step(active, StepKind::End);
+        assert!(matches!(
+            s.game().state.stack_objects.as_slice(),
+            [ability @ StackObject::TriggeredAbility(_)] if ability.source_object() == source
+        ));
+        settle(s);
+    };
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+    resolve_after_deaths(&mut s, 0);
     let craving = find_owned_card_off_battlefield(&s, 0, "Ancestral Craving");
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    resolve_after_deaths(&mut s, 1);
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+    assert_eq!(
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Exile, PlayerId(0))[0],
+        craving,
+        "the second trigger leaves the original copy alone"
+    );
+    s.advance_to_active_step(0, StepKind::Main);
     let life = s.life(1);
     let cards = crate::support::inspect::hand(&s, 1).len();
     s.set_player_mana_pool(0, "B");
