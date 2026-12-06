@@ -6795,8 +6795,17 @@ fn clive_counts_the_mana_symbols_a_token_copy_copies() {
     let mut s = five_color_setup(&["Clive, Ifrit's Dominant", "The Fire Crystal", "Gray Ogre"]);
     let crystal = s.force_permanent_on_battlefield(0, "The Fire Crystal");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let opposing = s.force_permanent_on_battlefield(1, "Gray Ogre");
     s.set_player_mana_pool(0, "RRRRRR");
     activate(&mut s, crystal, 0);
+    assert!(
+        !s.clone().choose_target(Target::Permanent(opposing)),
+        "your creature only"
+    );
+    assert!(
+        !s.clone().choose_target(Target::Permanent(crystal)),
+        "a creature only"
+    );
     assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
     settle(&mut s);
@@ -7255,6 +7264,46 @@ fn firion_still_copies_an_equipment_destroyed_in_response() {
     assert!(is_token(&s, copies[0]));
 }
 
+#[test]
+fn firion_copies_copy_artifacts_equipment_with_the_equip_discount() {
+    let mut s = five_color_setup(&[
+        "Firion, Wild Rose Warrior",
+        "Colossus Hammer",
+        "Copy Artifact",
+        "Gray Ogre",
+    ]);
+    let hammer = s.force_permanent_on_battlefield(1, "Colossus Hammer");
+    s.force_permanent_on_battlefield(0, "Firion, Wild Rose Warrior");
+    let ogre = enter_and_settle(&mut s, "Gray Ogre");
+    let ogre = permanent_of(&s, ogre).unwrap();
+    let opposing = force_new_card_in_hand(&mut s, 1, "Colossus Hammer");
+    move_and_settle(&mut s, opposing, ZoneType::Battlefield);
+    assert!(
+        battlefield_tokens(&s, 0).is_empty(),
+        "no copy of their Equipment or our Ogre"
+    );
+
+    let artifact = cast(&mut s, "Copy Artifact");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(hammer)));
+    settle(&mut s);
+    let donor = permanent_of(&s, artifact).unwrap();
+    let [copy] = battlefield_tokens(&s, 0)[..] else {
+        panic!("only the nontoken Equipment triggered Firion");
+    };
+    assert_eq!(name_of(&s, donor), "Colossus Hammer");
+    assert_eq!(name_of(&s, copy), "Colossus Hammer");
+    assert_eq!(mana_value_seen(&s, copy), 1);
+    s.set_player_mana_pool(0, "6");
+    assert!(!offers_ability(&mut s, donor, 0));
+    activate(&mut s, copy, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(attached_to(&s, copy, ogre));
+}
+
 /// A token Equipment entering does not trigger Firion again.
 #[test]
 fn firion_ignores_token_equipment() {
@@ -7499,6 +7548,86 @@ fn emperor_of_palamecia_grows_on_four_mana_spells_and_transforms_at_three_counte
         20 - 4 - 6,
         "four from Starfall, then 6 combat damage with its counters"
     );
+}
+
+#[test]
+fn the_fire_crystal_reduces_only_generic_red_spell_costs_after_kicker_or_flashback() {
+    let mut s = five_color_setup(&[
+        "The Fire Crystal",
+        "Call the Mountain Chocobo",
+        "Burst Lightning",
+        "Divination",
+    ]);
+    s.force_permanent_on_battlefield(0, "The Fire Crystal");
+
+    let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.set_player_mana_pool(0, "1U");
+    assert!(
+        !castable(&mut s, divination),
+        "nonred spells get no reduction"
+    );
+    let burst = force_new_card_in_hand(&mut s, 0, "Burst Lightning");
+    s.set_player_mana_pool(0, "4");
+    assert!(!castable(&mut s, burst), "the red pip still has to be paid");
+    s.set_player_mana_pool(0, "5R");
+    cast_card(&mut s, burst);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    let spell = top_spell(&s);
+    assert!(spell.kicked);
+    assert_eq!(
+        spell.spent.total(),
+        4,
+        "one red plus four generic minus one"
+    );
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 1);
+    resolve_top(&mut s);
+    s.assert_life(1, 16);
+
+    let chocobo = plant_in_graveyard(&mut s, 0, "Call the Mountain Chocobo");
+    s.set_player_mana_pool(0, "6R");
+    cast_card(&mut s, chocobo);
+    spend_colorless(&mut s);
+    let spell = top_spell(&s);
+    assert_eq!(spell.cast_from, ZoneType::Graveyard);
+    assert_eq!(spell.spent.total(), 5);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 4);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, chocobo), Some(ZoneType::Exile));
+}
+
+#[test]
+fn relms_sketching_targets_artifacts_creatures_or_lands_but_not_plain_enchantments() {
+    let mut s = five_color_setup(&[
+        "Relm's Sketching",
+        "The Fire Crystal",
+        "Gray Ogre",
+        "Sidequest: Raise a Chocobo",
+    ]);
+    let [artifact, creature, land, enchantment] = [
+        "The Fire Crystal",
+        "Gray Ogre",
+        "Forest",
+        "Sidequest: Raise a Chocobo",
+    ]
+    .map(|name| s.force_permanent_on_battlefield(1, name));
+    cast(&mut s, "Relm's Sketching");
+    assert!(!s.clone().choose_target(Target::Permanent(enchantment)));
+    for (target, name) in [
+        (artifact, "The Fire Crystal"),
+        (creature, "Gray Ogre"),
+        (land, "Forest"),
+    ] {
+        let mut branch = s.clone();
+        assert!(branch.choose_target(Target::Permanent(target)));
+        spend_colorless(&mut branch);
+        settle(&mut branch);
+        let [copy] = battlefield_tokens(&branch, 0)[..] else {
+            panic!("one token copy");
+        };
+        assert_eq!(name_of(&branch, copy), name);
+    }
 }
 
 /// Put the lore counter that makes `chapter` trigger, leaving the chapter on
@@ -8264,12 +8393,22 @@ fn esper_terra_copies_a_saga_with_chosen_lore_then_sacrifices_it_at_your_end_ste
         "Lightning Bolt",
     ]);
     let original = s.force_permanent_on_battlefield(0, "Summon: Knights of Round");
+    let opposing = s.force_permanent_on_battlefield(1, "Summon: Knights of Round");
+    let land = s.force_permanent_on_battlefield(0, "Forest");
     let terra = awaken(&mut s, "Terra, Magical Adept", "RRGGGG");
     assert_eq!(name_of(&s, terra), "Esper Terra");
     let mut probe = s.clone();
     assert!(
         !probe.choose_target(Target::Permanent(terra)),
         "nonlegendary only"
+    );
+    assert!(
+        !probe.choose_target(Target::Permanent(opposing)),
+        "your enchantment only"
+    );
+    assert!(
+        !probe.choose_target(Target::Permanent(land)),
+        "an enchantment only"
     );
     assert!(s.choose_target(Target::Permanent(original)));
     resolve_top(&mut s);
@@ -8304,6 +8443,50 @@ fn esper_terra_copies_a_saga_with_chosen_lore_then_sacrifices_it_at_your_end_ste
         s.game().state.permanents[copy].is_none(),
         "sacrificed at your end step"
     );
+}
+
+#[test]
+fn esper_terras_fourth_chapter_waits_on_the_stack_before_making_mana() {
+    let mut s = five_color_setup(&[
+        "Terra, Magical Adept",
+        "Sidequest: Raise a Chocobo",
+        "Lightning Bolt",
+    ]);
+    let target = s.force_permanent_on_battlefield(0, "Sidequest: Raise a Chocobo");
+    let terra = awaken(&mut s, "Terra, Magical Adept", "4RG");
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+
+    let card = card_of(&s, terra);
+    let physical = s.game().state.card_of(card).unwrap();
+    pin_top(&mut s, &["Forest"; 5]);
+    reach_chapter(&mut s, terra, 4);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert!(matches!(
+        &s.game().state.stack_objects[..],
+        [StackObject::TriggeredAbility(trigger)] if trigger.source_object() == card
+    ));
+
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    pass_to_player(&mut s, 1);
+    s.set_player_mana_pool(1, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    s.assert_life(0, 17);
+    assert_eq!(name_of(&s, terra), "Esper Terra");
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        Mana::parse("WWUUBBRRGG")
+    );
+    let returned = s.game().state.object_of(physical);
+    assert_ne!(returned, card);
+    assert_eq!(s.game().state[returned].name, "Terra, Magical Adept");
+    assert_eq!(zone_of(&s, returned), Some(ZoneType::Battlefield));
 }
 
 /// "It gains haste" is an effect on each new token, not a copy exception, so
@@ -9452,6 +9635,273 @@ fn ardyn_and_sin_copy_x_cards_without_their_prior_x_or_counters() {
             fork.game().characteristics(copy).pt(),
             if card == ARDYN { (5, 5) } else { (1, 1) }
         );
+    }
+}
+
+/// Announce and resolve the real targeted copy effect, stopping at entry choices.
+fn resolve_fin_copy(s: &mut Scenario, source: &str, donor: PermanentId) {
+    match source {
+        "Relm's Sketching" => {
+            s.set_player_mana_pool(0, "2UU");
+            cast(s, source);
+        }
+        "The Fire Crystal" => {
+            let crystal = s.force_permanent_on_battlefield(0, source);
+            s.set_player_mana_pool(0, "4RR");
+            activate(s, crystal, 0);
+        }
+        "Terra, Magical Adept" => {
+            awaken(s, source, "4RG");
+        }
+        _ => unreachable!(),
+    }
+    assert!(s.choose_target(Target::Permanent(donor)));
+    spend_colorless(s);
+    resolve_top(s);
+}
+
+#[test]
+fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state() {
+    use crate::support::{game::until_end_of_turn, play::choose_entry_value};
+    use managym::state::{
+        ability::Ability,
+        card::{CardType, CardTypes, EntryChoiceKind, EntryScope, ReplacementEffect},
+        game_object::AttachmentTarget,
+        permanent::EntryChoice,
+    };
+
+    fn choose_color(s: &mut Scenario, color: &str) {
+        loop {
+            match s
+                .game()
+                .state
+                .suspended_decision
+                .as_ref()
+                .map(|d| &d.decision)
+            {
+                Some(Decision::OrderReplacement { .. }) => s.step_action(0),
+                Some(Decision::ChooseEntryValue { .. }) => choose_entry_value(s, color),
+                _ => break,
+            }
+        }
+    }
+
+    const FIRION: &str = "Firion, Wild Rose Warrior";
+    for source in [
+        FIRION,
+        "Relm's Sketching",
+        "Terra, Magical Adept",
+        "The Fire Crystal",
+    ] {
+        let mut s = five_color_setup(&[source, "Wildwood Scourge", "Trusty Boomerang", "Pacifism"]);
+        if source == FIRION {
+            s.force_permanent_on_battlefield(0, FIRION);
+        }
+
+        // Wildwood Scourge supplies the X replacement. Give this fixture
+        // eligible types for all four copy effects and both other entry abilities.
+        let types = CardTypes::new([
+            CardType::Creature,
+            CardType::Artifact,
+            CardType::Enchantment,
+        ]);
+        let donor_card = force_new_card_in_hand(&mut s, 0, "Wildwood Scourge");
+        let fixture = &mut s.game_mut().state[donor_card];
+        fixture.types = types.clone();
+        fixture.subtypes.push("Equipment".into());
+        fixture.power = Some(2);
+        fixture.toughness = Some(3);
+        fixture
+            .replacement_effects
+            .push(ReplacementEffect::AsEntersChoose {
+                kind: EntryChoiceKind::Color,
+                look_at_opponent_hand: false,
+            });
+        fixture
+            .replacement_effects
+            .push(ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::Charge,
+                count: 2.into(),
+                condition: None,
+            });
+        fixture.abilities = vec![Ability::enters(vec![Effect::draw_cards(1.into())])];
+        s.set_player_mana_pool(0, "4G");
+        cast_card(&mut s, donor_card);
+        choose_mode(&mut s, 4);
+        spend_colorless(&mut s);
+        assert_eq!(top_spell(&s).x, 4);
+        resolve_top(&mut s);
+        choose_color(&mut s, "Red");
+        let donor = permanent_of(&s, donor_card).expect("original entered");
+        assert_eq!(counters_of(&s, donor, CounterKind::PlusOnePlusOne), 4);
+        assert_eq!(counters_of(&s, donor, CounterKind::Charge), 2);
+        assert_eq!(
+            permanent(&s, donor).chosen.as_deref(),
+            Some(&EntryChoice::Color(Color::Red))
+        );
+        if source != FIRION {
+            settle(&mut s);
+        }
+
+        let donor_object = card_of(&s, donor);
+        let attachments = ["Trusty Boomerang", "Pacifism"].map(|name| {
+            let id = s.force_permanent_on_battlefield(0, name);
+            s.game_mut().state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .attached_to = Some(AttachmentTarget::Permanent(donor_object));
+            id
+        });
+        tap(&mut s, donor);
+        set_counters(&mut s, donor, CounterKind::Charge, 5);
+        until_end_of_turn(&mut s, donor, Modification::AddTypes(vec![CardType::Land]));
+        until_end_of_turn(&mut s, donor, Modification::SetColors([Color::Blue].into()));
+        until_end_of_turn(&mut s, donor, Modification::pump(5, 5));
+        let changed = s.game().characteristics(donor);
+        assert!(changed.types.is_land());
+        assert_eq!(changed.colors, [Color::Blue].into());
+        assert!(changed.power > 6);
+
+        if source == FIRION {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+            s.step_action(0);
+            // Resolve the donor's draw first if it is above Firion's trigger.
+            if s.game().state.stack_objects.last().unwrap().source_object() == donor_object {
+                resolve_top(&mut s);
+            }
+            resolve_top(&mut s);
+        } else {
+            resolve_fin_copy(&mut s, source, donor);
+        }
+        let before_draw = hand(&s, 0).len();
+        assert!(
+            battlefield_tokens(&s, 0).is_empty(),
+            "{source}: choice before entry"
+        );
+        choose_color(&mut s, "Blue");
+        let [copy] = battlefield_tokens(&s, 0)[..] else {
+            panic!("{source}: one new token");
+        };
+        let values = s.game().characteristics(copy);
+        assert_eq!(values.name, "Wildwood Scourge", "{source}");
+        assert_eq!(values.types, types, "{source}");
+        assert_eq!(values.colors, [Color::Green].into(), "{source}");
+        assert_eq!(values.pt(), (2, 3), "{source}");
+        assert_eq!(mana_value_seen(&s, copy), 1, "{source}");
+        assert!(!permanent(&s, copy).tapped, "{source}");
+        assert_eq!(
+            counters_of(&s, copy, CounterKind::Charge),
+            2,
+            "{source}: enters with counters"
+        );
+        assert!(permanent(&s, copy).attached_to.is_none(), "{source}");
+        assert_eq!(
+            counters_of(&s, copy, CounterKind::PlusOnePlusOne),
+            0,
+            "{source}"
+        );
+        assert_eq!(
+            permanent(&s, copy).chosen.as_deref(),
+            Some(&EntryChoice::Color(Color::Blue)),
+            "{source}"
+        );
+        for attachment in attachments {
+            assert!(attached_to(&s, attachment, donor), "{source}");
+            assert!(!attached_to(&s, attachment, copy), "{source}");
+        }
+
+        assert_eq!(
+            hand(&s, 0).len(),
+            before_draw,
+            "{source}: entry is not the draw"
+        );
+        assert!(
+            matches!(
+                s.game().state.stack_objects.last(),
+                Some(StackObject::TriggeredAbility(trigger))
+                    if trigger.source_object() == card_of(&s, copy)
+            ),
+            "{source}: the copy's own trigger is on the stack"
+        );
+        resolve_top(&mut s);
+        assert_eq!(hand(&s, 0).len(), before_draw + 1, "{source}");
+    }
+}
+
+#[test]
+fn fin_permanent_copies_use_a_tokens_created_characteristics() {
+    use crate::support::{game::until_end_of_turn, play::play_land};
+    use managym::state::card::CardType;
+
+    for source in [
+        "Relm's Sketching",
+        "Terra, Magical Adept",
+        "The Fire Crystal",
+    ] {
+        let mut s = five_color_setup(&[source, "Sidequest: Raise a Chocobo"]);
+        enter_and_settle(&mut s, "Sidequest: Raise a Chocobo");
+        let [bird] = battlefield_tokens(&s, 0)[..] else {
+            panic!("Sidequest created one Bird");
+        };
+        let bird_name = name_of(&s, bird);
+        // Make the Bird an eligible target for Terra without changing its copiable values.
+        until_end_of_turn(
+            &mut s,
+            bird,
+            Modification::AddTypes(vec![CardType::Enchantment]),
+        );
+        set_counters(&mut s, bird, CounterKind::PlusOnePlusOne, 1);
+        resolve_fin_copy(&mut s, source, bird);
+        let tokens = battlefield_tokens(&s, 0);
+        assert_eq!(tokens.len(), 2, "{source}");
+        let copy = tokens.into_iter().find(|id| *id != bird).unwrap();
+        let values = s.game().characteristics(copy);
+        assert_eq!(values.name, bird_name, "{source}");
+        assert_eq!(values.types.types, [CardType::Creature].into(), "{source}");
+        assert_eq!(values.subtypes, ["Bird"], "{source}");
+        assert_eq!(values.colors, [Color::Green].into(), "{source}");
+        assert_eq!(values.pt(), (2, 2), "{source}");
+        assert_eq!(
+            counters_of(&s, copy, CounterKind::PlusOnePlusOne),
+            0,
+            "{source}"
+        );
+
+        play_land(&mut s, "Forest");
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(bird).pt(), (4, 3), "{source}");
+        assert_eq!(s.game().characteristics(copy).pt(), (3, 2), "{source}");
+    }
+}
+
+#[test]
+fn fin_permanent_copies_see_the_values_imposed_by_clone() {
+    use crate::support::play::cast_clone_as;
+
+    const SAGA: &str = "Summon: Knights of Round";
+    for source in [
+        "Relm's Sketching",
+        "Terra, Magical Adept",
+        "The Fire Crystal",
+    ] {
+        let mut s = five_color_setup(&[source, SAGA, "Clone"]);
+        let original = s.force_permanent_on_battlefield(1, SAGA);
+        let clone = cast_clone_as(&mut s, original);
+        let donor = permanent_of(&s, clone).unwrap();
+        assert_eq!(name_of(&s, donor), SAGA);
+        set_counters(&mut s, donor, CounterKind::Lore, 4);
+        let before = battlefield_tokens(&s, 0);
+        resolve_fin_copy(&mut s, source, donor);
+        if source == "Terra, Magical Adept" {
+            crate::support::play::choose_entry_value(&mut s, "0");
+        }
+        let copy = battlefield_tokens(&s, 0)
+            .into_iter()
+            .find(|id| !before.contains(id) && name_of(&s, *id) == SAGA)
+            .expect("the new token is the Saga, not Clone");
+        assert!(keywords(&s, copy).has(Keyword::Indestructible));
+        assert_eq!(counters_of(&s, copy, CounterKind::Lore), 1);
     }
 }
 
