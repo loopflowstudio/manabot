@@ -24,6 +24,8 @@ class ArchetypeReadout:
     prototypes: Tensor | None
     macro: Tensor | None  # source-centered, standardized non-land profile
     log_slot_probs: Tensor | None
+    log_slot_color: Tensor | None
+    log_slot_type_mv: Tensor | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,9 +85,15 @@ class ArchetypeHead(nn.Module):
             if settings.bridge == "slot"
             else None
         )
+        initial_bridge_scale = math.log(math.expm1(0.5))
         self.bridge_scale = (
-            nn.Parameter(torch.tensor(math.log(math.expm1(0.5))))
+            nn.Parameter(torch.tensor(initial_bridge_scale))
             if settings.bridge != "none"
+            else None
+        )
+        self.slot_macro_scale = (
+            nn.Parameter(torch.tensor(initial_bridge_scale))
+            if self.slot_head is not None and settings.color
             else None
         )
         self.register_buffer(
@@ -120,15 +128,18 @@ class ArchetypeHead(nn.Module):
         if pips is None:
             assert stats is not None
             pips, stats = stats.split((COLOR_DIM, len(MACRO_SCALES)), dim=-1)
-        log_slot_probs = None
+        log_slot_probs = log_slot_color = log_slot_type_mv = None
         if self.slot_head is not None:
             slot_logits = self.slot_head(prototypes)
-            if color is not None:
-                log_color = F.log_softmax(color, dim=-1)
-                log_type_mv = F.log_softmax(slot_logits, dim=-1)
-                spell = log_color[..., :, None] + log_type_mv[..., None, :-1]
-                slot_logits = torch.cat(
-                    (spell.flatten(-2), log_type_mv[..., -1:]), dim=-1
+            if color is None:
+                log_slot_probs = F.log_softmax(slot_logits, dim=-1)
+            else:
+                log_slot_color = F.log_softmax(color, dim=-1)
+                log_slot_type_mv = F.log_softmax(slot_logits, dim=-1)
+                spell = log_slot_color[..., :, None] + log_slot_type_mv[..., None, :-1]
+                log_slot_probs = torch.cat(
+                    (spell.flatten(-2), log_slot_type_mv[..., -1:]), dim=-1
                 )
-            log_slot_probs = F.log_softmax(slot_logits, dim=-1)
-        return h, ArchetypeReadout(pips, prototypes, stats, log_slot_probs)
+        return h, ArchetypeReadout(
+            pips, prototypes, stats, log_slot_probs, log_slot_color, log_slot_type_mv
+        )
