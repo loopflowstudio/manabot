@@ -683,7 +683,21 @@ def heuristic_panel(
     return Curve(title=heuristic_title, matches=heuristic), tuple(include)
 
 
-def control_report(name: str, preset: Preset, *, version: str) -> Report:
+def control_report(
+    name: str,
+    preset: Preset,
+    *,
+    version: str,
+    title: str | None = None,
+    summary: str | None = None,
+    tier: str = "experiment",
+    verdict: str | None = None,
+    tags: tuple[str, ...] = (),
+    sources: tuple[str, ...] = (),
+    revisit: tuple[str, ...] = (),
+    lead: object | None = None,
+    body: tuple[object, ...] = (),
+) -> Report:
     from manabot.training.panels import ML, PERF
     from manabot.training.report import head_to_head
 
@@ -695,7 +709,28 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
         tag = family_tag(version, preset, name, family)
         return tuple(deal_name(tag, index) for index in range(ENDPOINT_DEALS))
 
+    editorial: dict[str, object] = {}
+    if title is not None:
+        editorial["title"] = title
+    if summary is not None:
+        editorial["summary"] = summary
+    if tier != "experiment":
+        editorial["tier"] = tier
+    if verdict is not None:
+        editorial["verdict"] = verdict
+    if tags:
+        editorial["tags"] = tags
+    if sources:
+        editorial["sources"] = sources
+    if revisit:
+        editorial["revisit"] = revisit
+    if lead is not None:
+        editorial["lead"] = lead
+    if body:
+        editorial["body"] = body
+
     return Report(
+        **editorial,
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
         evals=(
