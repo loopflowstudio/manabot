@@ -19,13 +19,14 @@ use crate::support::game::move_card;
 use crate::support::inspect::{current_object, zone_of};
 use crate::support::{
     game::{
-        clear_summoning_sickness, deck, five_color_setup, force_new_card_in_hand, five_color_unfunded_setup, move_to_hand,
-        put_onto_battlefield, until_end_of_turn, ur_lessons_setup, Scenario,
+        clear_summoning_sickness, deck, five_color_setup, five_color_unfunded_setup,
+        force_new_card_in_hand, move_to_hand, put_onto_battlefield, until_end_of_turn,
+        ur_lessons_setup, Scenario,
     },
     inspect::{card_of, library_card},
     play::{
-        activate, cast, cast_card, choose, choose_mode, pass_until, resolve_top, settle, spend_colorless,
-        tap_for_mana, target_opponent,
+        activate, cast, cast_card, choose, choose_mode, pass_until, resolve_top, settle,
+        spend_colorless, tap_for_mana, target_opponent,
     },
 };
 use managym::agent::observation_layout::{
@@ -8084,7 +8085,13 @@ fn a_return_to_hand_kicker_reaches_the_learning_tokens_and_the_offer() {
         .clear();
     assert_ne!(tokens_of(&card), tokens_of(&stripped));
 
-    let mut s = five_color_unfunded_setup(&["Chocobo Kick", "Forest", "Mountain", "Hill Giant", "Gray Ogre"]);
+    let mut s = five_color_unfunded_setup(&[
+        "Chocobo Kick",
+        "Forest",
+        "Mountain",
+        "Hill Giant",
+        "Gray Ogre",
+    ]);
     s.force_permanent_on_battlefield(0, "Forest");
     s.force_permanent_on_battlefield(0, "Mountain");
     s.force_permanent_on_battlefield(0, "Gray Ogre");

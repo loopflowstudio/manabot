@@ -4346,7 +4346,10 @@ impl Game {
                 }
                 let (object, profile) = (*object_id, *profile);
                 let SuspendedResolution {
-                    decision: Decision::CastDuringResolution { mut offer, spends, .. },
+                    decision:
+                        Decision::CastDuringResolution {
+                            mut offer, spends, ..
+                        },
                     frame,
                 } = suspended
                 else {
@@ -5274,7 +5277,8 @@ impl Game {
         match offer.leftover {
             Leftover::Stay => {}
             Leftover::Hand => {
-                if let OfferedCards::Exiled(objects) | OfferedCards::Objects(objects) = offer.cards {
+                if let OfferedCards::Exiled(objects) | OfferedCards::Objects(objects) = offer.cards
+                {
                     for object in objects {
                         if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
                             let owner = self.state[object].owner;

@@ -93,9 +93,10 @@ fn walk_values(
                     (_, "FlashIf")
                     | ("AlternativeMana" | "Prohibit", "condition")
                     | ("Modes", "up_to") => Needs::default(),
-                    // An exact-object grant can keep its source to ask about
-                    // it; other play permissions ask the player alone.
-                    ("GrantPlay", "terms") => Needs::SOURCE,
+                    // An exact-object grant, or a static permission, keeps its
+                    // source to ask about it; other play permissions ask the
+                    // player alone.
+                    ("GrantPlay" | "PlayPermission", "terms") => Needs::SOURCE,
                     (_, "terms") => Needs::default(),
                     ("Restriction", "unless")
                     | ("ControllerHas" | "CastSpellsAsThoughFlash", "condition") => Needs::SOURCE,

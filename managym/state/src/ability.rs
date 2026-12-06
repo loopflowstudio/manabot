@@ -4790,7 +4790,10 @@ impl Effect {
             | Effect::ShuffleIntoLibrary { what: selector, .. }
             | Effect::GrantPlay { what: selector, .. }
             | Effect::MayCast(CastWindow {
-                from: CastFrom::Exiled(selector) | CastFrom::Objects(selector) | CastFrom::CopiesOf(selector),
+                from:
+                    CastFrom::Exiled(selector)
+                    | CastFrom::Objects(selector)
+                    | CastFrom::CopiesOf(selector),
                 ..
             })
             | Effect::Prepare { what: selector }

@@ -4896,17 +4896,25 @@ fn vaynes_treachery() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             spell_effects: vec![Effect::If {
                 condition: Condition::Kicked,
-                then: vec![Effect::until_end_of_turn(target(), Modification::pump(-6, -6))],
-                otherwise: vec![Effect::until_end_of_turn(target(), Modification::pump(-2, -2))],
+                then: vec![Effect::until_end_of_turn(
+                    target(),
+                    Modification::pump(-6, -6),
+                )],
+                otherwise: vec![Effect::until_end_of_turn(
+                    target(),
+                    Modification::pump(-2, -2),
+                )],
             }],
-            additional_costs: vec![AdditionalCost::Kicker(PaymentCost::Sacrifice(SacrificeCost {
-                count: 1,
-                predicate: CardPredicate {
-                    card_types_any: vec![CardType::Artifact, CardType::Creature],
-                    ..Default::default()
+            additional_costs: vec![AdditionalCost::Kicker(PaymentCost::Sacrifice(
+                SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate {
+                        card_types_any: vec![CardType::Artifact, CardType::Creature],
+                        ..Default::default()
+                    },
+                    another: false,
                 },
-                another: false,
-            }))],
+            ))],
             text_box: text_box.into(),
             ..Default::default()
         },

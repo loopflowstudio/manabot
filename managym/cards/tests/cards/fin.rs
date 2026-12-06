@@ -10,10 +10,10 @@ use crate::support::{
         offered_cards, permanent, permanent_of, top_spell, zone_of,
     },
     play::{
-        activate, activate_card, attack_with, attack_with_group, cast, cast_card, castable, choose, enter_until_target,
-        choose_mode, command, enter_and_settle, flicker_permanent, move_and_settle, offers_ability,
-        resolve_everything, resolve_top, select_card, settle, spend_colorless, tap_for_mana,
-        target_opponent,
+        activate, activate_card, attack_with, attack_with_group, cast, cast_card, castable, choose,
+        choose_mode, command, enter_and_settle, enter_until_target, flicker_permanent,
+        move_and_settle, offers_ability, resolve_everything, resolve_top, select_card, settle,
+        spend_colorless, tap_for_mana, target_opponent,
     },
 };
 use managym::flow::zones::TransformCause;
@@ -10781,7 +10781,7 @@ fn town_subtype_has_no_intrinsic_mana_ability() {
     let towns = managym_cards::catalog()
         .iter()
         .filter(|card| card.key.starts_with("fin.") && card.printed.has_subtype("Town"));
-    assert_eq!(towns.clone().count(), 17);
+    assert_eq!(towns.clone().count(), 23);
     for definition in towns {
         let name = &definition.printed.name;
         let mut s = five_color_setup(&[name, "PuPu UFO"]);
@@ -15101,7 +15101,11 @@ fn buster_sword_free_cast_of_a_tiered_spell_still_chooses_and_pays_a_tier() {
     s.pass_priority();
     s.pass_priority();
     select_card(&mut s, fire);
-    assert_eq!(offered_modes(&s), vec![0], "only the {{0}} tier is affordable");
+    assert_eq!(
+        offered_modes(&s),
+        vec![0],
+        "only the {{0}} tier is affordable"
+    );
     choose_mode(&mut s, 0);
     settle(&mut s);
     assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 1);
@@ -15131,10 +15135,19 @@ fn overture_mills_half_then_exiles_jidoor_to_be_played_as_a_land() {
     use managym::state::card::SpellProfile;
     let mut s = five_color_setup(&["Jidoor, Aristocratic Capital"]);
     let library_size = library(&s, 1).len();
-    let card = land_adventure_cast(&mut s, "Jidoor, Aristocratic Capital", SpellProfile::Adventure);
+    let card = land_adventure_cast(
+        &mut s,
+        "Jidoor, Aristocratic Capital",
+        SpellProfile::Adventure,
+    );
     let spell = top_spell(&s).object;
     assert_eq!(s.game().state[spell].name, "Overture");
-    assert_eq!(s.game().state[spell].mana_value_cost().map(|c| c.mana_value), Some(6));
+    assert_eq!(
+        s.game().state[spell]
+            .mana_value_cost()
+            .map(|c| c.mana_value),
+        Some(6)
+    );
     target_opponent(&mut s);
     resolve_everything(&mut s);
     assert_eq!(library(&s, 1).len(), library_size - library_size / 2);
@@ -15142,7 +15155,10 @@ fn overture_mills_half_then_exiles_jidoor_to_be_played_as_a_land() {
     assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
     let object = &s.game().state[exiled];
     assert_eq!(object.name, "Jidoor, Aristocratic Capital");
-    assert_eq!(object.mana_value_cost().map(|c| c.mana_value).unwrap_or(0), 0);
+    assert_eq!(
+        object.mana_value_cost().map(|c| c.mana_value).unwrap_or(0),
+        0
+    );
     assert!(object.types.is_land());
     // CR 305.2: it is an ordinary land play from exile.
     assert!(can_play_land_from(&mut s, exiled));
@@ -15181,7 +15197,11 @@ fn lasting_fayth_counts_lands_for_the_heros_counters() {
     for _ in 0..3 {
         s.force_permanent_on_battlefield(0, "Forest");
     }
-    land_adventure_cast(&mut s, "Zanarkand, Ancient Metropolis", SpellProfile::Adventure);
+    land_adventure_cast(
+        &mut s,
+        "Zanarkand, Ancient Metropolis",
+        SpellProfile::Adventure,
+    );
     resolve_everything(&mut s);
     let hero = s.battlefield_permanents_named(0, "Hero Token")[0];
     assert_eq!(counters_of(&s, hero, CounterKind::PlusOnePlusOne), 3);
@@ -15203,7 +15223,10 @@ fn lightning_security_sergeant_plays_the_exiled_card_only_while_controlled() {
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     let forest = now(&s, forest);
     assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
-    assert!(can_play_land_from(&mut s, forest), "land timing, controlled");
+    assert!(
+        can_play_land_from(&mut s, forest),
+        "land timing, controlled"
+    );
 
     cast_test_instant(
         &mut s,
@@ -15236,7 +15259,10 @@ fn reno_and_rude_plays_the_exiled_card_only_after_sacrificing_another_permanent(
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     let forest = now(&s, forest);
     assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
-    assert!(!can_play_land_from(&mut s, forest), "no sacrifice, no grant");
+    assert!(
+        !can_play_land_from(&mut s, forest),
+        "no sacrifice, no grant"
+    );
 
     let mut s = five_color_setup(&["Reno and Rude", "Elixir"]);
     let elixir = s.force_permanent_on_battlefield(0, "Elixir");
@@ -15246,7 +15272,10 @@ fn reno_and_rude_plays_the_exiled_card_only_after_sacrificing_another_permanent(
     attack_with(&mut s, reno);
     crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let offered = offered_cards(&s);
-    assert!(!offered.contains(&card_of(&s, reno)), "another permanent only");
+    assert!(
+        !offered.contains(&card_of(&s, reno)),
+        "another permanent only"
+    );
     let elixir_card = card_of(&s, elixir);
     select_card(&mut s, elixir_card);
     settle(&mut s);
@@ -15262,13 +15291,19 @@ fn lunar_whale_plays_the_top_card_only_after_the_whale_attacked() {
     let ogre = ready(&mut s, 0, "Gray Ogre");
     let top = pin_top(&mut s, &["Forest"])[0];
     s.advance_to_active_step(0, StepKind::Main);
-    assert!(!can_play_land_from(&mut s, top), "the Whale has not attacked");
+    assert!(
+        !can_play_land_from(&mut s, top),
+        "the Whale has not attacked"
+    );
 
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, ogre);
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
-    assert!(!can_play_land_from(&mut s, top), "another attacker does not count");
+    assert!(
+        !can_play_land_from(&mut s, top),
+        "another attacker does not count"
+    );
     let _ = whale;
 
     let mut s = five_color_setup(&["The Lunar Whale", "Gray Ogre"]);
@@ -15333,7 +15368,9 @@ fn vaan_casts_the_exiled_card_or_makes_a_treasure_and_grows_when_casting_what_he
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(counters_of(&s, vaan, CounterKind::PlusOnePlusOne), 1);
-    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
 }
 
 #[test]
@@ -15346,7 +15383,10 @@ fn quistis_trepe_casts_any_graveyard_spell_spending_any_mana_and_exiles_it() {
     enter_until_target(&mut s, "Quistis Trepe");
     assert!(s.choose_target(Target::GraveyardCard(bolt)));
     resolve_top(&mut s);
-    command(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == bolt));
+    command(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == bolt),
+    );
     assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
     resolve_everything(&mut s);
@@ -15379,7 +15419,10 @@ fn seifer_almasy_gives_a_lone_attacker_double_strike_and_casts_a_cheap_spell_fre
     crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::GraveyardCard(bolt)));
     resolve_top(&mut s);
-    command(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == bolt));
+    command(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == bolt),
+    );
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     let before = s.life(1);
     resolve_everything(&mut s);
@@ -15447,9 +15490,14 @@ fn hideaway_with_legends(count: usize, exile: &str) -> (Scenario, PermanentId, O
     select_card(&mut s, top[0]);
     settle(&mut s);
     let hideaway = permanent_of(&s, now(&s, entered)).expect("entered");
-    for name in ["Quistis Trepe", "Seifer Almasy", "Vaan, Street Thief", "Reno and Rude"]
-        .into_iter()
-        .take(count)
+    for name in [
+        "Quistis Trepe",
+        "Seifer Almasy",
+        "Vaan, Street Thief",
+        "Reno and Rude",
+    ]
+    .into_iter()
+    .take(count)
     {
         s.force_permanent_on_battlefield(0, name);
     }
@@ -15477,7 +15525,10 @@ fn clives_hideaway_plays_the_exiled_land_only_with_four_legendary_creatures() {
     spend_colorless(&mut s);
     resolve_top(&mut s);
     let exiled = now(&s, card);
-    command(&mut s, |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled));
+    command(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled),
+    );
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
 }
@@ -15489,9 +15540,33 @@ fn triple_triad_lets_you_cast_a_land_adventure_for_free_or_play_the_land() {
     let (mut s, mine, _) = triple_triad_upkeep("Midgar, City of Mako", "Elixir");
     let mine = now(&s, mine);
     assert_eq!(zone_of(&s, mine), Some(ZoneType::Exile));
-    assert!(can_play_land_from(&mut s, mine), "the land face is playable");
+    assert!(
+        can_play_land_from(&mut s, mine),
+        "the land face is playable"
+    );
     assert!(
         crate::support::play::cast_profiles(&mut s, mine).contains(&SpellProfile::Adventure),
         "the Adventure face is castable without paying its mana cost"
     );
+}
+
+#[test]
+fn mage_siege_makes_a_wizard_and_faith_and_grief_returns_artifacts_and_enchantments() {
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Lindblum, Industrial Regency"]);
+    land_adventure_cast(
+        &mut s,
+        "Lindblum, Industrial Regency",
+        SpellProfile::Adventure,
+    );
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Wizard Token").len(), 1);
+
+    let mut s = five_color_setup(&["Ishgard, the Holy See", "Elixir"]);
+    let elixir = plant_in_graveyard(&mut s, 0, "Elixir");
+    land_adventure_cast(&mut s, "Ishgard, the Holy See", SpellProfile::Adventure);
+    assert!(s.choose_target(Target::GraveyardCard(elixir)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, elixir)), Some(ZoneType::Hand));
 }
