@@ -3144,7 +3144,14 @@ fn teyo_lightshield_expert_grants_hexproof_and_counters() {
     assert_eq!(counters_of(&s, ajani, CounterKind::PlusOnePlusOne), 0);
     assert_eq!(counters_of(&s, ajani, CounterKind::Loyalty), 3);
 
-    // 3. Target dual-type planeswalker creature -> BOTH counters + hexproof!
+    // 3. Ajani becomes a creature after targeting and gets both counters.
+    let teyo_old = s.battlefield_permanents_named(0, "Teyo, Lightshield Expert")[0];
+    let teyo_old_obj = s.game().permanent_object(teyo_old).unwrap();
+    s.game_mut().move_object(teyo_old_obj, ZoneType::Graveyard);
+    let teyo3 = force_new_card_in_hand(&mut s, 0, "Teyo, Lightshield Expert");
+    cast_card(&mut s, teyo3);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ajani)));
     until_end_of_turn(&mut s, ajani, Modification::BecomeCreature);
     until_end_of_turn(
         &mut s,
@@ -3154,13 +3161,6 @@ fn teyo_lightshield_expert_grants_hexproof_and_counters() {
             toughness: Some(3),
         },
     );
-    let teyo_old = s.battlefield_permanents_named(0, "Teyo, Lightshield Expert")[0];
-    let teyo_old_obj = s.game().permanent_object(teyo_old).unwrap();
-    s.game_mut().move_object(teyo_old_obj, ZoneType::Graveyard);
-    let teyo3 = force_new_card_in_hand(&mut s, 0, "Teyo, Lightshield Expert");
-    cast_card(&mut s, teyo3);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(ajani)));
     settle(&mut s);
     assert_eq!(counters_of(&s, ajani, CounterKind::PlusOnePlusOne), 1);
     assert_eq!(counters_of(&s, ajani, CounterKind::Loyalty), 4);
@@ -3633,8 +3633,8 @@ fn awaken_the_inferno_damage_counter_and_landcycling() {
 #[test]
 fn craftwork_crusher_etb_choose_two() {
     use crate::support::{
-        game::{force_new_card_in_hand, set_counters},
-        inspect::{counters_of, has_action},
+        game::{force_new_card_in_hand, move_card, set_counters},
+        inspect::{card_of, counters_of, has_action},
         play::{cast_card, choose, pass_until, settle},
     };
     use managym::{
@@ -3663,27 +3663,46 @@ fn craftwork_crusher_etb_choose_two() {
         !has_action(&s, |a| matches!(a, Action::Decline { .. })),
         "cannot decline with only one mode chosen"
     );
-    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
-    assert!(s.choose_target(Target::Permanent(opp_pw)));
-    settle(&mut s);
-    assert_eq!(counters_of(&s, opp_pw, CounterKind::Loyalty), 1);
-    assert_eq!(
-        s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
-        hand_before + 1,
-    );
-    assert!(s.battlefield_permanents_named(0, "Cadet").is_empty());
+    let target_card = card_of(&s, opp_pw);
+    for second_mode in [1, 2] {
+        let mut legal = s.clone();
+        choose(
+            &mut legal,
+            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == second_mode),
+        );
+        assert!(legal.choose_target(Target::Permanent(opp_pw)));
+        let mut illegal = legal.clone();
+        move_card(&mut illegal, target_card, ZoneType::Graveyard);
+        settle(&mut illegal);
+        assert!(illegal.battlefield_permanents_named(0, "Cadet").is_empty());
+        assert_eq!(
+            illegal.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
+            hand_before
+        );
+
+        settle(&mut legal);
+        assert_eq!(counters_of(&legal, opp_pw, CounterKind::Loyalty), 1);
+        assert_eq!(
+            legal.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
+            hand_before + usize::from(second_mode == 2)
+        );
+        assert_eq!(
+            legal.battlefield_permanents_named(0, "Cadet").len(),
+            usize::from(second_mode == 1)
+        );
+    }
 }
 
 #[test]
 fn compel_brutality_creature_and_planeswalker_modes() {
     use crate::support::{
-        game::{force_new_card_in_hand, set_counters},
-        inspect::counters_of,
+        game::{force_new_card_in_hand, move_card, set_counters, until_end_of_turn},
+        inspect::{card_of, counters_of, permanent},
         play::{cast_card, choose, settle},
     };
     use managym::{
         agent::action::Action,
-        state::{permanent::CounterKind, target::Target},
+        state::{effect::Modification, permanent::CounterKind, target::Target, zone::ZoneType},
     };
 
     let mut s = auto_setup(&[
@@ -3701,13 +3720,25 @@ fn compel_brutality_creature_and_planeswalker_modes() {
     choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     assert!(s.choose_target(Target::Permanent(own_deathtouch)));
     assert!(s.choose_target(Target::Permanent(opp_giant)));
+
+    let mut weakened = s.clone();
+    until_end_of_turn(&mut weakened, own_deathtouch, Modification::pump(-1, 0));
+    settle(&mut weakened);
+    assert_eq!(permanent(&weakened, opp_giant).damage, 0);
+
+    let mut departed = s.clone();
+    let mabel_card = card_of(&departed, own_deathtouch);
+    move_card(&mut departed, mabel_card, ZoneType::Graveyard);
+    settle(&mut departed);
+    assert_eq!(permanent(&departed, opp_giant).damage, 0);
+
     settle(&mut s);
     assert!(
         s.game().state.permanents[opp_giant].is_none(),
         "source attribution preserves deathtouch on creature bite"
     );
 
-    // Mode 1: own planeswalker with 4 loyalty deals 4 damage to opp planeswalker with 5 loyalty.
+    // Mode 1: the source's loyalty at resolution determines the damage.
     let own_pw = place_pw(&mut s, 0, "Vivien Reid");
     set_counters(&mut s, own_pw, CounterKind::Loyalty, 4);
     let opp_pw = place_pw(&mut s, 1, "Vivien Reid");
@@ -3717,8 +3748,16 @@ fn compel_brutality_creature_and_planeswalker_modes() {
     choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
     assert!(s.choose_target(Target::Permanent(own_pw)));
     assert!(s.choose_target(Target::Permanent(opp_pw)));
+
+    let mut departed = s.clone();
+    let vivien_card = card_of(&departed, own_pw);
+    move_card(&mut departed, vivien_card, ZoneType::Graveyard);
+    settle(&mut departed);
+    assert_eq!(counters_of(&departed, opp_pw, CounterKind::Loyalty), 5);
+
+    set_counters(&mut s, own_pw, CounterKind::Loyalty, 2);
     settle(&mut s);
-    assert_eq!(counters_of(&s, opp_pw, CounterKind::Loyalty), 1);
+    assert_eq!(counters_of(&s, opp_pw, CounterKind::Loyalty), 3);
 }
 
 #[test]
@@ -9592,7 +9631,7 @@ fn desperate_futurescribe_checks_scry_history_on_resolution() {
     };
     use managym::{flow::turn::StepKind, state::target::Target};
 
-    let mut s = five_color_setup(&["Desperate Futurescribe", "Gray Ogre", "Opt"]);
+    let mut s = five_color_setup(&["Desperate Futurescribe", "Gray Ogre", "Opt", "Consider"]);
     let scribe = s.force_permanent_on_battlefield(0, "Desperate Futurescribe");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.advance_to_step(StepKind::BeginningOfCombat);
@@ -9605,6 +9644,16 @@ fn desperate_futurescribe_checks_scry_history_on_resolution() {
     settle(&mut untouched);
     assert_eq!(counters(&untouched, ogre), 0);
     assert_eq!(observed(&untouched, ogre).power, 3);
+
+    let mut both = s.clone();
+    both.set_player_mana_pool(0, "UU");
+    cast_owned(&mut both, "Consider");
+    cast_owned(&mut both, "Opt");
+    settle(&mut both);
+    assert!(both.game().state.turn.history[0].scried);
+    assert!(both.game().state.turn.history[0].surveilled);
+    assert_eq!(counters(&both, ogre), 1);
+    assert_eq!(observed(&both, ogre).power, 3);
 
     s.set_player_mana_pool(0, "U");
     cast_owned(&mut s, "Opt");
@@ -11603,6 +11652,16 @@ fn cryotheory_adept_has_prowess_and_a_sorcery_speed_graveyard_activation() {
     assert!(!can_activate_card(&upkeep, dead));
 
     s.set_player_mana_pool(0, "3U");
+    let mut already_tapped = s.clone();
+    already_tapped.game_mut().state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    activate_card(&mut already_tapped, dead, 0);
+    assert!(already_tapped.choose_target(Target::Permanent(ogre)));
+    settle(&mut already_tapped);
+    assert_eq!(counters_of(&already_tapped, ogre, CounterKind::Stun), 1);
+
     activate_card(&mut s, dead, 0);
     assert!(s.choose_target(Target::Permanent(ogre)));
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
@@ -13479,40 +13538,51 @@ fn vraska_soul_of_stone_creates_its_token_before_its_spell_and_after_a_counter()
 #[test]
 fn vraska_the_cutting_glare_needs_six_lands_and_pays_the_targets_controller() {
     use crate::support::{
-        game::{five_color_setup, force_lands, until_end_of_turn},
-        inspect::offered_targets,
-        play::{cast, settle},
+        game::{five_color_setup, force_lands, move_card, until_end_of_turn},
+        inspect::{card_of, offered_targets},
+        play::{cast, resolve_top, settle},
     };
     use managym::state::{
         card::{Keyword, Keywords},
         effect::Modification,
         game_object::Target,
+        zone::ZoneType,
     };
 
     let mut s = five_color_setup(&["Vraska, the Cutting Glare", "Gray Ogre"]);
     force_lands(&mut s, 0, "Forest", 5);
     let enemy = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    until_end_of_turn(
-        &mut s,
-        enemy,
-        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
-    );
     s.set_player_mana_pool(0, "BBG");
 
     // Five lands: the intervening "if" stops the trigger (CR 603.4).
     let mut five = s.clone();
     cast(&mut five, "Vraska, the Cutting Glare");
-    settle(&mut five);
+    resolve_top(&mut five);
+    assert!(five.game().state.stack_objects.is_empty());
     assert!(five
         .battlefield_permanents_named(1, "Treasure Token")
         .is_empty());
 
-    force_lands(&mut s, 0, "Forest", 1);
+    let sixth_land = s.force_permanent_on_battlefield(0, "Forest");
     cast(&mut s, "Vraska, the Cutting Glare");
-    s.pass_priority();
-    s.pass_priority();
+    resolve_top(&mut s);
     assert_eq!(offered_targets(&s), [Target::Permanent(enemy)]);
     assert!(s.choose_target(Target::Permanent(enemy)));
+
+    let mut lost_land = s.clone();
+    let land_card = card_of(&lost_land, sixth_land);
+    move_card(&mut lost_land, land_card, ZoneType::Graveyard);
+    settle(&mut lost_land);
+    assert!(lost_land.game().state.permanents[enemy].is_some());
+    assert!(lost_land
+        .battlefield_permanents_named(1, "Treasure Token")
+        .is_empty());
+
+    until_end_of_turn(
+        &mut s,
+        enemy,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+    );
     settle(&mut s);
     // Indestructible survives, and its controller still gets the Treasure.
     assert!(s.game().state.permanents[enemy].is_some());
