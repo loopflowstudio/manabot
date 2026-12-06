@@ -978,12 +978,12 @@ fn two_creatures_and_a_phased_out_creature() -> (Scenario, [PermanentId; 3]) {
     (s, creatures)
 }
 
-/// Bounded phase-outs would expire through `end_effects` and skip phase-in.
-#[cfg(debug_assertions)]
+/// Bounded phase-out requests still route through `Game::phase_out`: they stay
+/// phased out past cleanup and other players' turns, phasing in only at the
+/// permanent's controller's untap step (CR 702.26a).
 #[test]
-fn cr_702_26_phasing_out_with_a_bounded_duration_is_rejected() {
+fn cr_702_26_bounded_phase_out_request_phases_in_at_controllers_untap_step() {
     use managym::state::effect::{EffectDuration, Modification};
-    use std::panic::{catch_unwind, AssertUnwindSafe};
     for duration in [
         EffectDuration::EndOfTurn,
         EffectDuration::UntilYourNextTurn,
@@ -993,19 +993,28 @@ fn cr_702_26_phasing_out_with_a_bounded_duration_is_rejected() {
         EffectDuration::UntilSourceCastFromExile,
     ] {
         let (mut s, creatures) = two_creatures_and_a_phased_out_creature();
-        let affected = s.game().affected_permanent(creatures[0]).unwrap();
-        let outcome = catch_unwind(AssertUnwindSafe(|| {
-            s.game_mut().apply_continuous(
-                None,
-                PlayerId(0),
-                [affected],
-                Modification::PhasedOut,
-                duration,
-            );
-        }));
+        let ogre = creatures[0];
+        let affected = s.game().affected_permanent(ogre).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(1),
+            [affected],
+            Modification::PhasedOut,
+            duration,
+        );
         assert!(
-            outcome.is_err(),
-            "{duration:?} must be rejected for PhasedOut"
+            s.game().is_phased_out(ogre),
+            "{duration:?} should still phase the permanent out"
+        );
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(
+            s.game().is_phased_out(ogre),
+            "{duration:?} must not expire before the permanent's controller's untap step"
+        );
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert!(
+            !s.game().is_phased_out(ogre),
+            "{duration:?} must phase in at the permanent's controller's untap step"
         );
     }
 }

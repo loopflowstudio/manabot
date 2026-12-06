@@ -1946,10 +1946,6 @@ impl Game {
         duration: EffectDuration,
     ) {
         if modification == Modification::PhasedOut {
-            debug_assert!(
-                duration == EffectDuration::Indefinite,
-                "Modification::PhasedOut must use EffectDuration::Indefinite so phase-in runs through Game::phase_in (got {duration:?})"
-            );
             return self.phase_out(frame.source(), frame.controller, affected);
         }
         let source_object = match duration {

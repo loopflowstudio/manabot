@@ -31,6 +31,9 @@ use super::turn::StepKind;
 impl Game {
     /// Record a continuous effect with a new timestamp. Every object in a set
     /// fixed at resolution (CR 611.2c) shares that timestamp.
+    ///
+    /// `Modification::PhasedOut` forwards to [`Game::phase_out`] (always
+    /// indefinite, taking attached permanents along).
     pub fn apply_continuous(
         &mut self,
         source: Option<ObjectId>,
@@ -39,6 +42,9 @@ impl Game {
         modification: Modification,
         duration: EffectDuration,
     ) {
+        if modification == Modification::PhasedOut {
+            return self.phase_out(source, controller, affected);
+        }
         self.record_continuous(source, None, controller, affected, modification, duration);
     }
 
@@ -53,10 +59,6 @@ impl Game {
         modification: Modification,
         duration: EffectDuration,
     ) {
-        debug_assert!(
-            modification != Modification::PhasedOut || duration == EffectDuration::Indefinite,
-            "Modification::PhasedOut must use EffectDuration::Indefinite so phase-in runs through Game::phase_in (got {duration:?})"
-        );
         // CR 611.2b: the effect cannot start if its duration has already ended.
         let source_object = if duration == EffectDuration::WhileYouControlSource {
             let Some(source) = source_object.filter(|source| {
