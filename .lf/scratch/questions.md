@@ -49,3 +49,17 @@
     expired while fetching origin history per arm. The retry shared one
     verified `SourcePosition` for the unchanged revision across all seven
     requests. It did not change the job definitions or run addresses.
+
+22. **Gate tolerance (reverses 15, needs approval).** Review at `5d965edb85`
+    recommends bounding the regrouped BF16 critic at `1e-2` instead of `2e-3`,
+    keeping `2e-3` for same-grouping agreement and for regrouped legal
+    log-probabilities, and giving v11 the same regrouped check. Evidence: every
+    shape that failed the Blackwell gate on one source passed on the other, and
+    CPU BF16 at initial weights is already 0.0028–0.0037 from float32 in five of
+    six shapes. Alternative passed over: keep tracing the board path for a site
+    to move to float32. No paid launch should rely on the new bound before a
+    person agrees.
+23. **Screen length and ceiling (open).** A seven-arm u800 cohort quoted
+    USD 11.16 and fits under USD 20 with the scoring reserve only if settled
+    spend is below USD 4.84. Best guess: run to u400 with saves every 50
+    updates. Raising the ceiling to USD 25 keeps u800 and needs a person.
