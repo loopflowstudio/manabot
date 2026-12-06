@@ -5095,3 +5095,44 @@ fn robot_domination_pays_out_three_robots_on_the_third_counter() {
         .battlefield_permanents_named(0, "Robot Domination")
         .is_empty());
 }
+
+/// Wolverine heals damage already marked when new damage is dealt (CR 120.3):
+/// two separate Bolts leave 3 marked on a 3/5, not a lethal 6.
+#[test]
+fn wolverine_heals_prior_damage_when_dealt_new_damage() {
+    use crate::support::play::spend_colorless;
+    let mut s = five_color_unfunded_setup(&["Wolverine, Fierce Fighter", "Lightning Bolt"]);
+    let wolverine = s.force_permanent_on_battlefield(0, "Wolverine, Fierce Fighter");
+    for _ in 0..2 {
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(wolverine)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+    }
+    assert_eq!(s.game().state.permanents[wolverine].as_ref().unwrap().damage, 3);
+}
+
+/// Equip worthy accepts a legendary red creature and offers nothing else.
+#[test]
+fn mjolnir_equips_only_worthy_creatures() {
+    use crate::support::play::{activate, spend_colorless};
+    let mut s = five_color_unfunded_setup(&[
+        "Mjölnir, Hammer of Thor",
+        "Wolverine, Fierce Fighter",
+        "Gray Ogre",
+    ]);
+    let hammer = s.force_permanent_on_battlefield(0, "Mjölnir, Hammer of Thor");
+    let host = s.force_permanent_on_battlefield(0, "Wolverine, Fierce Fighter");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "8");
+    activate(&mut s, hammer, 0);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(host)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let attached = s.game().state.permanents[hammer].as_ref().unwrap().attached_object();
+    assert_eq!(attached, s.game().permanent_object(host));
+}

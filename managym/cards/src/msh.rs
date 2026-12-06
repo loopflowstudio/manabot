@@ -8,13 +8,14 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-        CardDefinition, CardType, CardTypes, EntryChoiceKind, EntryScope, Keyword, Keywords,
+        CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
+        EntryChoiceKind, EntryScope, Keyword, Keywords,
         ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticKeywordGrant,
         StaticScope,
     },
     cost_modification::{CostModification, CostSubject},
     effect::{EffectDuration, Modification},
-    mana::{Mana, ManaCost, ManaRestriction},
+    mana::{Color, Mana, ManaCost, ManaRestriction},
     payment::{How, Toward},
     permanent::CounterKind,
     predicate::{CardPredicate, SourceRelation},
@@ -66,6 +67,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         death_to_our_enemies(),
         political_triumph(),
         mister_fantastic_reed_richards(),
+        wolverine_fierce_fighter(),
+        mjolnir_hammer_of_thor(),
+        doc_samson_super_psychiatrist(),
+        hawkeye_young_avenger(),
+        red_hulk(),
         captain_americas_shield(),
         falcons_wing_harness(),
         luke_cage_power_man(),
@@ -3654,6 +3660,209 @@ fn the_thing_ben_grimm() -> CardDefinition {
                 .into(),
             }],
             text_box: "Trample\nWhenever one or more Heroes you control deal damage to a player, put two +1/+1 counters on The Thing.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn wolverine_fierce_fighter() -> CardDefinition {
+    legendary_creature(
+        "msh.wolverine_fierce_fighter",
+        "c1c7aa22-51b0-45ee-9a8e-5493a1820d8c",
+        "Wolverine, Fierce Fighter",
+        "{2}{R}{G}",
+        &["Mutant", "Berserker", "Hero"],
+        (3, 5),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Haste]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        another: true,
+                        ..TargetRequirement::up_to(1, TargetSpec::permanent(CardPredicate::creature()))
+                    },
+                    effects: vec![Effect::Fight {
+                        first: ObjectSelector::This,
+                        second: ObjectSelector::Target(TargetSpec::permanent(CardPredicate::creature())),
+                    }],
+                }]
+                .into(),
+            }],
+            replacement_effects: vec![ReplacementEffect::ModifyDamage {
+                source: DamageSource::any(Actor::AnyPlayer),
+                recipient: DamageRecipient::this(),
+                combat: None,
+                transform: DamageTransform::HealPriorDamage,
+            }],
+            text_box: "Haste\nWhen Wolverine enters, he fights up to one other target creature.\nIf damage would be dealt to Wolverine, instead that damage is dealt, but all other damage already dealt to him is healed.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn mjolnir_hammer_of_thor() -> CardDefinition {
+    let worthy = CardPredicate {
+        supertype: Some("Legendary".into()),
+        colors_any: vec![Color::Red, Color::White],
+        none_of: vec![CardPredicate::subtype("Villain")],
+        ..Default::default()
+    };
+    let mut card = equipment_card(
+        "msh.mjolnir_hammer_of_thor",
+        "e0c7f566-5351-44e3-a346-b84b0eb10209",
+        "Mjölnir, Hammer of Thor",
+        "{3}{R}",
+        "{1}",
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![up_to_one(
+                    TargetSpec::permanent(CardPredicate::creature()),
+                    vec![Effect::deal_damage(
+                        4,
+                        ObjectSelector::Target(TargetSpec::permanent(CardPredicate::creature())),
+                    )],
+                )]
+                .into(),
+            }],
+            replacement_effects: vec![ReplacementEffect::ModifyDamage {
+                source: DamageSource::attached(),
+                recipient: DamageRecipient::any(Actor::AnyPlayer),
+                combat: None,
+                transform: DamageTransform::Double,
+            }],
+            text_box: "When Mjölnir enters, it deals 4 damage to up to one target creature.\nDouble all damage equipped creature would deal.\nEquip worthy {1} (A creature is worthy if it's a legendary non-Villain that's red and/or white.)\n{2}{R}, Discard this card: It deals 2 damage to each creature.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.activated_abilities = vec![
+        ActivatedAbilityDefinition::equip_matching(ManaCost::parse("{1}"), worthy),
+        ActivatedAbilityDefinition {
+            zone: ActivationZone::Hand,
+            costs: vec![PaymentCost::source(How::Discarded)],
+            mana_cost: ManaCost::parse("{2}{R}"),
+            effects: vec![Effect::deal_damage(
+                2,
+                ObjectSelector::each(ObjectClause::permanent(CardPredicate::creature())),
+            )],
+            ..Default::default()
+        },
+    ];
+    card
+}
+
+fn doc_samson_super_psychiatrist() -> CardDefinition {
+    legendary_creature(
+        "msh.doc_samson_super_psychiatrist",
+        "19dc5fcc-d05d-41a0-84c5-2dec996f3e4f",
+        "Doc Samson, Super Psychiatrist",
+        "{4}{G}",
+        &["Gamma", "Doctor", "Hero"],
+        (3, 6),
+        PrintedCharacteristics {
+            replacement_effects: vec![ReplacementEffect::ModifyCounters {
+                effects_only: false,
+                kind: None,
+                predicate: CardPredicate::default(),
+                multiplier: 1,
+                additional: 1,
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::AddOneColorManaValue {
+                    chosen_color: false,
+                    restriction: None,
+                    creature_purposes: vec![],
+                    amount: EffectValue::Property {
+                        of: Box::new(ObjectSelector::This),
+                        property: ObjectProperty::Power,
+                        aggregate: Aggregate::Sum,
+                    },
+                }],
+                ..Default::default()
+            }],
+            text_box: "If you would put one or more counters on a permanent you control, put that many plus one of each of those kinds of counters on that permanent instead.\n{T}: Add X mana of any one color, where X is Doc Samson's power.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn hawkeye_young_avenger() -> CardDefinition {
+    legendary_creature(
+        "msh.hawkeye_young_avenger",
+        "3cebccbb-dde2-41fe-bfdc-0a46ee185749",
+        "Hawkeye, Young Avenger",
+        "{3}{R}",
+        &["Human", "Archer", "Hero"],
+        (2, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach]),
+            replacement_effects: vec![ReplacementEffect::ModifyDamage {
+                source: DamageSource::any(Actor::You),
+                recipient: DamageRecipient::any(Actor::Opponent),
+                combat: Some(false),
+                transform: DamageTransform::add(EffectValue::Property {
+                    of: Box::new(ObjectSelector::This),
+                    property: ObjectProperty::Power,
+                    aggregate: Aggregate::Sum,
+                }),
+            }],
+            text_box: "Reach\nIf a source you control would deal noncombat damage to an opponent or a permanent an opponent controls, instead it deals that much damage plus X, where X is Hawkeye's power.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn red_hulk() -> CardDefinition {
+    legendary_creature(
+        "msh.red_hulk",
+        "e25468e2-17c6-47b2-8eb6-fcb8ae6f4c17",
+        "Red Hulk",
+        "{4}{R}{R}",
+        &["Gamma", "Berserker", "Villain"],
+        (6, 7),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Trample]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::IsDealtDamage {
+                    subject: TriggerSubject::This,
+                    kind: managym_state::ability::DamageKind::Any,
+                },
+                intervening_if: None,
+                program: vec![
+                    counters(1),
+                    Effect::if_you_do(vec![Effect::WhenYouDo {
+                        x: None,
+                        program: vec![Effect::TargetClause {
+                            requirement: TargetRequirement {
+                                another: true,
+                                ..TargetRequirement::one(TargetSpec::any_target())
+                            },
+                            effects: vec![Effect::deal_damage(
+                                EffectValue::Property {
+                                    of: Box::new(ObjectSelector::This),
+                                    property: ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
+                                    aggregate: Aggregate::Sum,
+                                },
+                                ObjectSelector::Target(TargetSpec::any_target()),
+                            )],
+                        }]
+                        .into(),
+                    }]),
+                ]
+                .into(),
+            }],
+            text_box: "Reach, trample\nEnrage — Whenever Red Hulk is dealt damage, put a +1/+1 counter on him. When you do, he deals damage equal to the number of +1/+1 counters on him to any other target.".into(),
             ..Default::default()
         },
     )
