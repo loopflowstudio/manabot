@@ -74,11 +74,11 @@ def _equal(
 def _load_authority() -> tuple[dict[str, Any], str]:
     try:
         raw = AUTHORITY_RECEIPT_PATH.read_bytes()
-    except FileNotFoundError as error:
+        receipt = json.loads(raw)
+    except (FileNotFoundError, ValueError) as error:
         raise RuntimeError(
-            f"authored match receipt is missing at {AUTHORITY_RECEIPT_PATH}; run `./scripts/record-conformance`"
+            f"authored match receipt is missing or unreadable at {AUTHORITY_RECEIPT_PATH}; run `./scripts/record-conformance`"
         ) from error
-    receipt = json.loads(raw)
     decisions = receipt["decisions"]
     count = len(decisions)
     _equal("input", 0, "version", 1, receipt["version"])
@@ -743,9 +743,9 @@ def write_receipt() -> dict[str, Any]:
 def verify_receipt() -> dict[str, Any]:
     try:
         checked = json.loads(RECEIPT_PATH.read_bytes())
-    except FileNotFoundError as error:
+    except (FileNotFoundError, ValueError) as error:
         raise RuntimeError(
-            f"authored-match parity receipt is missing at {RECEIPT_PATH}; run `./scripts/record-conformance`"
+            f"authored-match parity receipt is missing or unreadable at {RECEIPT_PATH}; run `./scripts/record-conformance`"
         ) from error
     if build_receipt() != checked:
         raise RuntimeError(

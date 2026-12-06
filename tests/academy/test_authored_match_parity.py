@@ -89,6 +89,17 @@ def test_verify_rejects_authority_or_behavior_drift_without_writing(
     assert receipt_path.read_bytes() == original
 
 
+@pytest.mark.parametrize("path_name", ["AUTHORITY_RECEIPT_PATH", "RECEIPT_PATH"])
+def test_verify_names_the_recorder_for_a_conflicted_receipt(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, path_name: str
+) -> None:
+    path = tmp_path / "conflicted.json"
+    path.write_text("<<<<<<< HEAD\n")
+    monkeypatch.setattr(authored_match_parity, path_name, path)
+    with pytest.raises(RuntimeError, match="conflicted.json.*record-conformance"):
+        verify_receipt()
+
+
 def test_authority_digest_comes_from_the_receipt_being_replayed(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
