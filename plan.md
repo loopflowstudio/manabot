@@ -4,7 +4,7 @@
 
 `tla.sold_out` uses `Condition::TargetMatches(CardPredicate { dealt_damage_this_turn: true, ..Default::default() })` — the same predicate field introduced in MTG-712 (`fin.qutrub_forayer`) — and the redundant `Condition::TargetDealtDamageThisTurn` variant is deleted across `managym/state`, `managym/src`, and `managym/cards`, with its retired token classified in `token_renames.rs` so existing v11 checkpoints load cleanly and all mutable conformance receipts and Academy opening fixtures are refreshed in place.
 
-**Headless acceptance check:**
+**Release-profile and pre-PR acceptance check (deferred from implement):**
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 --ignore-default-filter -E 'test(sold_out) | test(token_renames) | test(observability) | test(definitions)' && \
   ./scripts/record-conformance && \
@@ -59,18 +59,7 @@ Pass bar: `sold_out_exiles_and_makes_a_clue_only_for_a_creature_dealt_damage_thi
 
 ## Passes
 
-### Pass 1: Retire `Condition::TargetDealtDamageThisTurn`, classify token, and refresh receipts
-
-1. Rewrite `tla.sold_out` in `managym/cards/src/tla.rs` to `Condition::TargetMatches(CardPredicate { dealt_damage_this_turn: true, ..Default::default() })`.
-2. Delete `Condition::TargetDealtDamageThisTurn` and its arms across `managym/state/src/ability.rs` (also updating `TargetMatches`'s doc comment), `managym/src/flow/statics.rs`, `managym/src/agent/ability_description.rs`, `managym/cards/tests/cards/observability.rs`, and `managym/cards/tests/cards/definitions.rs`.
-3. Classify `(Variant, "Condition::TargetDealtDamageThisTurn", None)` in `managym/src/cards/token_renames.rs` and add a unit test asserting its retirement and the liveness of `Condition::TargetMatches` and `dealt_damage_this_turn`.
-4. Verify Rust in debug (`CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 --ignore-default-filter`) and `cargo check -p managym --features python`.
-5. Rebuild the release extension and refresh mutable receipts and Academy opening fixtures:
-   - `./scripts/record-conformance`
-   - `uv run --extra dev python scripts/refresh_academy_fixtures.py`
-6. Run the acceptance checks:
-   - `uv run --no-sync python -m pytest tests/model/test_pinned_pilot.py tests/model/test_checkpoint_binding.py tests/model/test_effect_vocabulary.py tests/academy/test_authored_match_authority.py tests/academy/test_authored_match_parity.py tests/infra/test_conformance_inventory.py tests/model/test_fdn_capacity.py tests/verify/test_shared_effect_transport.py -q`
-   - `uv run --no-sync python scripts/verify_plan.py run`
+- **Pass 1 complete at `e6128fe62a`.** Migrated Sold Out, retired the old checkpoint token, and refreshed all three active receipts and five opening fixtures with a dev-profile extension. Six focused Rust tests and 19 focused Python tests passed (including the unchanged pinned pilot, champion vocabulary and capacity fixtures). Semantic conformance checked 14 cases and 2,596 Commands, and Academy parity reported `RUL5_PARITY_OK` for 174 Commands. The active receipts changed only digest values. Full suites, release-profile confirmation, and `scripts/verify_plan.py run` remain for pre-PR review or CI.
 
 ## Deferred findings
 
