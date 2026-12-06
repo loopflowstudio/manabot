@@ -187,8 +187,8 @@ fn esper_origins_flashes_back_through_exile_and_finishes_its_saga() {
 }
 
 #[test]
-fn esper_origins_reveals_a_sorcery_and_stays_exiled_on_an_ordinary_return() {
-    let mut s = five_color_setup(&["Esper Origins"]);
+fn esper_origins_reveals_a_sorcery_and_only_returns_from_exile_transformed() {
+    let mut s = five_color_setup(&["Esper Origins", "Lightning Bolt"]);
     // A creature-entry replacement must inspect the Saga face while it is still in exile.
     let land = s.force_permanent_on_battlefield(1, "Plains");
     let land_object = crate::support::inspect::card_of(&s, land);
@@ -215,12 +215,46 @@ fn esper_origins_reveals_a_sorcery_and_stays_exiled_on_an_ordinary_return() {
         &s,
         permanent_of(&s, saga).unwrap()
     ));
-    let exiled = s.game_mut().move_object(saga, ZoneType::Exile);
-    assert_eq!(
-        s.game_mut().move_object(exiled, ZoneType::Battlefield),
-        exiled
-    );
-    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    let permanent_id = permanent_of(&s, saga).unwrap();
+    s.game_mut()
+        .transform_permanent(permanent_id, TransformCause::Instruction);
+    assert_eq!(name_of(&s, permanent_id), "Summon: Esper Maduin");
+    assert_eq!(permanent(&s, permanent_id).transforms, 0);
+
+    for transformed in [false, true] {
+        let mut branch = s.clone();
+        // The fixture spell runs one effect containing the exile and return.
+        let instant = force_new_card_in_hand(&mut branch, 0, "Lightning Bolt");
+        let spec = TargetSpec::creature();
+        let mut return_card = Effect::return_to_owner(ObjectSelector::Moved, false, None);
+        let Effect::Move {
+            transformed: back_face_up,
+            ..
+        } = &mut return_card
+        else {
+            unreachable!("a zone move")
+        };
+        *back_face_up = transformed;
+        branch.game_mut().state[instant].targeting = vec![TargetRequirement::one(spec.clone())];
+        branch.game_mut().state[instant].spell_effects =
+            vec![Effect::exile(ObjectSelector::Target(spec)), return_card];
+        branch.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut branch, instant);
+        assert!(branch.choose_target(Target::Permanent(permanent_id)));
+        spend_colorless(&mut branch);
+        settle(&mut branch);
+        let current = now(&branch, saga);
+        if transformed {
+            let returned = permanent_of(&branch, current).expect("returned to the battlefield");
+            assert_eq!(branch.game().state[current].name, "Summon: Esper Maduin");
+            assert!(permanent(&branch, returned).tapped);
+            assert_eq!(counters_of(&branch, returned, CounterKind::Lore), 1);
+        } else {
+            assert_eq!(zone_of(&branch, current), Some(ZoneType::Exile));
+            assert_eq!(branch.game().state[current].name, "Esper Origins");
+            assert!(!branch.game().state[current].is_face_down());
+        }
+    }
 }
 
 #[test]
@@ -5752,29 +5786,45 @@ fn a_new_zenos_forgets_the_creature_chosen_before() {
     assert_eq!(permanent(&s, zenos).transforms, 0);
 }
 
-/// Entering with the back face up is not transforming (CR 712.14a).
+/// Entering with the back face up is not transforming (CR 712.11a, 701.27a), for
+/// both "when this transforms" triggers and "as this transforms" effects.
 #[test]
-fn sephiroth_entering_transformed_gets_no_emblem() {
-    let mut s = five_color_setup(&["Sephiroth, Fabled SOLDIER", "Lightning Bolt"]);
-    let card = plant_in_graveyard(&mut s, 0, "Sephiroth, Fabled SOLDIER");
-    let spec = TargetSpec::graveyard_card(Default::default());
-    let mut enter = Effect::move_to(ObjectSelector::Target(spec.clone()), ZoneType::Battlefield);
-    let Effect::Move { transformed, .. } = &mut enter else {
-        unreachable!("a zone move")
-    };
-    *transformed = true;
-    let instant = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
-    s.game_mut().state[instant].targeting = vec![TargetRequirement::one(spec)];
-    s.game_mut().state[instant].spell_effects = vec![enter];
-    s.game_mut().scenario_refresh_priority().unwrap();
-    cast_card(&mut s, instant);
-    assert!(s.choose_target(Target::GraveyardCard(card)));
-    spend_colorless(&mut s);
-    settle(&mut s);
-    let sephiroth = permanent_of(&s, now(&s, card)).expect("Sephiroth entered");
-    let source = s.game().permanent_object(sephiroth).unwrap();
-    assert_eq!(s.game().state[source].name, "Sephiroth, One-Winged Angel");
-    assert_eq!(emblem_count(&s), 0);
+fn entering_back_face_up_does_not_trigger_or_apply_transform_abilities() {
+    for (front, back) in [
+        ("Sephiroth, Fabled SOLDIER", "Sephiroth, One-Winged Angel"),
+        ("Sidequest: Raise a Chocobo", "Black Chocobo"),
+        ("Zenos yae Galvus", "Shinryu, Transcendent Rival"),
+    ] {
+        let mut s = five_color_setup(&[front, "Lightning Bolt", "Forest"]);
+        let card = plant_in_graveyard(&mut s, 0, front);
+        cast_test_instant(
+            &mut s,
+            0,
+            TargetSpec::graveyard_card(Default::default()),
+            Target::GraveyardCard(card),
+            |what| {
+                let mut enter = Effect::move_to(what, ZoneType::Battlefield);
+                let Effect::Move { transformed, .. } = &mut enter else {
+                    unreachable!("a zone move")
+                };
+                *transformed = true;
+                enter
+            },
+        );
+        let entered = permanent_of(&s, now(&s, card)).expect("the back face entered");
+        assert_eq!(name_of(&s, entered), back);
+        assert_eq!(permanent(&s, entered).transforms, 0);
+        assert_eq!(emblem_count(&s), 0, "Sephiroth grants no emblem");
+        assert!(
+            permanent(&s, entered).chosen.is_none(),
+            "Shinryu chooses no opponent"
+        );
+        assert!(
+            s.game().state.stack_objects.is_empty(),
+            "Black Chocobo doesn't trigger a search"
+        );
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    }
 }
 
 /// Put Summon: Brynhildr onto the battlefield with `top` for chapter I to

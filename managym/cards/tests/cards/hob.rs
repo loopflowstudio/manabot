@@ -3143,6 +3143,62 @@ fn amass_creates_an_army_only_when_you_control_none() {
     assert!(view.has_subtype("Goblin") && view.has_subtype("Army"));
 }
 
+/// CR 111.13: a permanent spell copy resolves as a token, but the token is
+/// not created. The same Bard does double explicitly created tokens.
+#[test]
+fn bard_doubles_created_tokens_but_not_permanent_spell_copies() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{card_of, now, offered_cards_with_aliases, permanent_of},
+        play::{cast, cast_card, resolve_top, spend_colorless},
+    };
+    use managym::state::ability::{
+        CopyTargets, Effect, ObjectSelector, TargetRequirement, TargetSpec,
+    };
+
+    let mut s = five_color_setup(&[
+        "Bard, King of Dale",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Goblin-town Flunkies",
+    ]);
+    enter_and_settle(&mut s, "Bard, King of Dale");
+    let copier = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let spec = TargetSpec::spell();
+    s.game_mut().state[copier].targeting = vec![TargetRequirement::one(spec.clone())];
+    s.game_mut().state[copier].spell_effects = vec![Effect::CopySpell {
+        what: ObjectSelector::Target(spec),
+        exceptions: Vec::new(),
+        targets: CopyTargets::MayChooseNew,
+    }];
+
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    let original = now(&s, ogre);
+    cast_card(&mut s, copier);
+    assert!(s.choose_target(Target::StackSpell(original)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    let [copy] = s.battlefield_permanents_named(0, "Gray Ogre")[..] else {
+        panic!("one resolving copy becomes one token");
+    };
+    assert!(!s.game().state[card_of(&s, copy)].is_card());
+    assert!(
+        permanent_of(&s, ogre).is_none(),
+        "the original is still a spell"
+    );
+    resolve_top(&mut s);
+    assert!(permanent_of(&s, ogre).is_some());
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+
+    // Creating an Army offers two candidates before the unchosen 0/0 dies.
+    enter_until_decision(&mut s, "Goblin-town Flunkies");
+    assert_eq!(offered_cards_with_aliases(&s).len(), 2);
+    settle(&mut s);
+}
+
 /// Bard doubles the amassed Army token (CR 701.47a creates "a" token, and
 /// Bard's replacement makes two). The controller chooses which receives the
 /// counter; Goblin Plate Mail attaches to that one, and the other 0/0 dies.
@@ -3150,6 +3206,7 @@ fn amass_creates_an_army_only_when_you_control_none() {
 fn amass_under_bard_chooses_the_army_goblin_plate_mail_attaches_to() {
     use crate::support::inspect::{offered_cards_with_aliases, permanent};
     use crate::support::play::select_card;
+    use managym::{flow::event::GameEvent, state::zone::ZoneType};
     let mut s = five_color_setup(&["Bard, King of Dale", "Goblin Plate Mail"]);
     enter_and_settle(&mut s, "Bard, King of Dale");
     enter_until_decision(&mut s, "Goblin Plate Mail");
@@ -3159,6 +3216,18 @@ fn amass_under_bard_chooses_the_army_goblin_plate_mail_attaches_to() {
     assert_eq!(armies.len(), 2, "both created Armies are offered");
     select_card(&mut s, armies[0]);
     settle(&mut s);
+    assert!(
+        s.game().state.events.iter().any(|event| matches!(
+            event,
+            GameEvent::CardMoved {
+                departed: Some(object),
+                from: Some(ZoneType::Battlefield),
+                to: ZoneType::Graveyard,
+                ..
+            } if *object == armies[1]
+        )),
+        "the unchosen 0/0 goes to the graveyard before ceasing to exist"
+    );
     let survivors = s.battlefield_permanents_named(0, ARMY);
     assert_eq!(survivors.len(), 1, "the unchosen 0/0 Army dies");
     let chosen = survivors[0];
@@ -6630,14 +6699,18 @@ fn hob_lands_tap_for_two_colors_grow_their_tribe_and_make_dwarves() {
 fn thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links() {
     use crate::support::{
         game::{
-            clear_summoning_sickness, five_color_unfunded_setup, move_card, plant_in_graveyard,
-            until_end_of_turn,
+            clear_summoning_sickness, five_color_unfunded_setup, move_card, pin_top,
+            plant_in_graveyard, until_end_of_turn,
         },
-        play::tap_for_mana,
+        inspect::zone_of,
+        play::{resolve_top, tap_for_mana},
     };
-    use managym::{
-        flow::trigger::ExileLink,
-        state::{ability::AbilitySet, effect::Modification, zone::ZoneType},
+    use managym::state::{
+        ability::{Aggregate, Effect, LinkedExile, ObjectProperty, ObjectSelector},
+        card::ActivatedAbilityDefinition,
+        effect::Modification,
+        game_object::ObjectId,
+        zone::ZoneType,
     };
 
     let mut s = five_color_unfunded_setup(&[
@@ -6645,6 +6718,9 @@ fn thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links() {
         "Viridian Joiner",
         "Elvish Archdruid",
         "Shivan Dragon",
+        "Opt",
+        "Hill Giant",
+        "Lightning Bolt",
     ]);
     let thranduil = s.force_permanent_on_battlefield(0, "Thranduil, the Elvenking");
     clear_summoning_sickness(&mut s, thranduil);
@@ -6665,7 +6741,7 @@ fn thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links() {
             .collect::<Vec<_>>()
     };
 
-    let dragon = plant_in_graveyard(&mut s, 0, "Shivan Dragon");
+    plant_in_graveyard(&mut s, 0, "Shivan Dragon");
     plant_in_graveyard(&mut s, 1, "Viridian Joiner");
     s.force_permanent_on_battlefield(0, "Elvish Archdruid");
     assert!(inherited(&s).is_empty(), "no Elf card in your graveyard");
@@ -6675,47 +6751,77 @@ fn thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links() {
     assert_eq!(keys.len(), 1);
     assert_eq!(keys[0].donor, Some(joiner));
 
-    // "{T}: Add {G} equal to this creature's power" reads Thranduil, which
-    // Elvish Archdruid makes 6/7.
+    // Viridian Joiner's original printing uses its own name. The acquired
+    // ability reads Thranduil's power (6 with the Archdruid), not Joiner's 1.
     assert_eq!(s.game().characteristics(thranduil).pt(), (6, 7));
     s.allow_priority_floats();
     s.game_mut().scenario_refresh_priority().unwrap();
     tap_for_mana(&mut s, thranduil);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 6);
 
-    let exiled = move_card(&mut s, dragon, ZoneType::Exile);
-    let source = s.game().permanent_object(thranduil).unwrap();
-    let link = |key| ExileLink {
-        source,
-        ability_set: AbilitySet::Acquired(key),
-        exiled_object: exiled,
-        returns: false,
+    // No cataloged Elf donates a linked exile pair. Put both halves on the
+    // same graveyard object so the real static grants them as a set.
+    let pair = [
+        ActivatedAbilityDefinition {
+            effects: vec![Effect::exile_linked(
+                ObjectSelector::LibraryTop(Box::new(1.into())),
+                LinkedExile::WithSource,
+            )],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition {
+            effects: vec![Effect::gain_life(
+                ObjectSelector::ExiledWithSource
+                    .property(ObjectProperty::ManaValue, Aggregate::Sum),
+            )],
+            ..Default::default()
+        },
+    ];
+    let give_pair = |s: &mut crate::support::game::Scenario, donor: ObjectId| {
+        s.game_mut().state[donor].activated_abilities = pair.to_vec();
     };
-    let first = link(keys[0]);
-    s.game_mut().state.exile_links.push(first);
+    give_pair(&mut s, joiner);
+    let gain = |s: &mut crate::support::game::Scenario, expected, why| {
+        let life = s.life(0);
+        activate(s, thranduil, 1);
+        resolve_top(s);
+        assert_eq!(s.life(0) - life, expected, "{why}");
+    };
+    let exile = |s: &mut crate::support::game::Scenario, name| {
+        let card = pin_top(s, &[name])[0];
+        activate(s, thranduil, 0);
+        resolve_top(s);
+        assert_eq!(zone_of(s, card), Some(ZoneType::Exile));
+        card
+    };
+    let old_exile = exile(&mut s, "Opt");
     next_step(&mut s);
-    assert_eq!(
-        s.game().state.exile_links.len(),
-        1,
-        "the set is still there"
+    gain(&mut s, 1, "both abilities remain linked across priorities");
+
+    let mut donor_returns = s.clone();
+    let away = move_card(&mut donor_returns, joiner, ZoneType::Exile);
+    next_step(&mut donor_returns);
+    let returned = move_card(&mut donor_returns, away, ZoneType::Graveyard);
+    give_pair(&mut donor_returns, returned);
+    gain(
+        &mut donor_returns,
+        0,
+        "a new donor object starts a new link",
     );
 
-    // The donor leaves the graveyard and returns as a new object: a new set.
-    let away = move_card(&mut s, joiner, ZoneType::Exile);
-    let joiner = move_card(&mut s, away, ZoneType::Graveyard);
-    let keys = inherited(&s);
-    assert_eq!(keys.len(), 1);
-    assert_eq!(keys[0].donor, Some(joiner));
-    next_step(&mut s);
-    assert!(s.game().state.exile_links.is_empty());
-
-    // Losing all abilities ends the current set's link too.
-    let second = link(keys[0]);
-    s.game_mut().state.exile_links.push(second);
     until_end_of_turn(&mut s, thranduil, Modification::LoseAllAbilities);
     assert!(inherited(&s).is_empty());
     next_step(&mut s);
-    assert!(s.game().state.exile_links.is_empty());
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    gain(&mut s, 0, "the same donor did not restore the old link");
+    exile(&mut s, "Hill Giant");
+    gain(
+        &mut s,
+        4,
+        "only the card exiled by the regained pair counts",
+    );
+    assert_eq!(zone_of(&s, old_exile), Some(ZoneType::Exile));
 }
 
 /// Thranduil's draw-two-then-discard triggers on another legendary Elf you
