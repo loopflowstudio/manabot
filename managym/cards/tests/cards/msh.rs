@@ -6830,3 +6830,46 @@ fn spider_woman_lock_ends_when_she_changes_control() {
     s.advance_to_active_step(1, StepKind::Main);
     assert!(!tapped(&s, ogre), "the lock ended with the control change");
 }
+
+/// Shang-Chi lets a summoning-sick Llanowar Elves tap for mana, and his own
+/// {T} mana pays a creature's activated ability but not a creature spell or
+/// an Equipment's equip ability.
+#[test]
+fn shang_chi_mana_pays_creature_abilities_only_and_unlocks_sick_mana_dorks() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate, castable, offers_ability},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Shang-Chi, Master of Kung Fu",
+        "Llanowar Elves",
+        "Shivan Dragon",
+        "Glider Staff",
+        "Gray Ogre",
+    ]);
+    s.allow_priority_floats();
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let taps_for_mana = |s: &mut Table, id: PermanentId| {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        has_action(s, |a| {
+            matches!(a, Action::TapForMana { permanent, .. }
+                | Action::ActivateAbility { permanent, .. } if *permanent == id)
+        })
+    };
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!taps_for_mana(&mut s, elves), "summoning sick");
+    let shang = s.force_permanent_on_battlefield(0, "Shang-Chi, Master of Kung Fu");
+    clear_summoning_sickness(&mut s, shang);
+    assert!(taps_for_mana(&mut s, elves), "Shang-Chi grants haste to its tap");
+
+    let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    let staff = s.force_permanent_on_battlefield(0, "Glider Staff");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, shang, 0);
+    choose_mode(&mut s, Color::Red as usize);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(offers_ability(&mut s, dragon, 0), "pays a creature ability");
+    assert!(!offers_ability(&mut s, staff, 0), "not Equipment's equip");
+    assert!(!castable(&mut s, ogre), "not a creature spell");
+}
