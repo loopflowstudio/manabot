@@ -5500,6 +5500,22 @@ impl Game {
             ActivationSource::Card(card) => Some(self.card_activation_cost(player, card, ability)),
             ActivationSource::Permanent(_) => None,
         };
+        let cost = card_cost.as_ref().unwrap_or(&ability.mana_cost);
+        if ability.waterbend
+            && ability.costs.is_empty()
+            && cost.x == 0
+            && self.pending_choice.is_none()
+            && self.state.suspended_decision.is_none()
+            && !self.activation_priced_by_targets(player, ability)
+        {
+            // The finalized mana cost is the entire bill. Its source can
+            // waterbend too, and each tap can contribute only once.
+            let permissions = CostPermissionContext::from_help(Help {
+                waterbend: cost.generic(),
+                ..Default::default()
+            });
+            return self.payable_with_help(player, &self.pooled_mana(player), cost, permissions);
+        }
         if !ability.announces_x()
             && !ability.waterbend
             && ability.costs.iter().all(|cost| {
@@ -5523,7 +5539,6 @@ impl Game {
                 )
             })
         {
-            let cost = card_cost.as_ref().unwrap_or(&ability.mana_cost);
             // The offer already checked its tap, counters and crew. With no
             // mana or life owed there is no competition for payment sources.
             if cost.mana_value == 0

@@ -1051,6 +1051,7 @@ impl Game {
         actions: &mut Vec<Action>,
         floats: &mut Vec<Action>,
     ) {
+        let limits = std::cell::LazyCell::new(|| self.activation_limits(player));
         for permanent_id in self.iter_battlefield_permanents(player) {
             let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
                 continue;
@@ -1095,11 +1096,7 @@ impl Game {
                     .check_permanent_activation_terms(player, permanent_id, ability)
                     .is_err()
                     || !self.can_pay_ability_counters(player, permanent_id, ability)
-                    || permanent.activation_used(
-                        ability_index,
-                        ability,
-                        self.activation_limits(player),
-                    )
+                    || permanent.activation_used(ability_index, ability, *limits)
                 {
                     continue;
                 }
@@ -1116,11 +1113,9 @@ impl Game {
                     }
                     continue;
                 }
-                if !self.activation_costs_payable(player, permanent.object, ability) {
-                    continue;
-                }
                 if (ability.taps_source() && !self.permanent_can_pay_tap_cost(permanent_id))
                     || !self.can_tap_grantor(ability)
+                    || !self.activation_costs_payable(player, permanent.object, ability)
                 {
                     continue;
                 }

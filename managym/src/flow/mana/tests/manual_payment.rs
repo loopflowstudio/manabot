@@ -191,6 +191,49 @@ fn resolving_cast_payornot_mana_ability() {
 }
 
 #[test]
+fn rallier_counts_each_waterbend_or_mana_tap_once_at_priority() {
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        343,
+        [
+            ("Forest", 38),
+            ("Water Tribe Rallier", 1),
+            ("Llanowar Elves", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    let rallier = game
+        .scenario_force_battlefield(player, "Water Tribe Rallier", false)
+        .unwrap();
+    let elves = game
+        .scenario_force_battlefield(player, "Llanowar Elves", true)
+        .unwrap();
+    game.mana_payment[player.0] = ManaPayment::Auto;
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("2"), None);
+    game.tick().unwrap();
+    let activate = Action::ActivateAbility {
+        player,
+        permanent: rallier,
+        ability_index: 0,
+    };
+    assert!(!game.action_space().unwrap().actions.contains(&activate));
+
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("1"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_action(&mut game, activate).unwrap();
+    assert!(matches!(
+        game.state.stack_objects.last(),
+        Some(StackObject::ActivatedAbility(_))
+    ));
+    assert!(game.live_permanent(rallier).tapped && game.live_permanent(elves).tapped);
+    assert_eq!(game.pooled_mana(player), Mana::default());
+}
+
+#[test]
 fn non_x_activation_can_waterbend_before_committing_multiple_sacrifices() {
     let player = PlayerId(0);
     let mut game = payment_game(343, [("Gray Ogre", 4), ("Forest", 36)]);
