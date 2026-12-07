@@ -1,6 +1,7 @@
 //! Rank legal plays, then use the same printed effects at subsequent prompts.
 
 use super::{
+    combat,
     impact::{development, predicate, uncertain_target, EffectContext},
     knowledge::{profile, Effects, Removal},
     mana::{Mana, Price},
@@ -12,9 +13,10 @@ use crate::{
         continuation::{kind, ContinuationFrame},
         observation::ActionOption,
     },
+    flow::turn::StepKind,
     state::{
         ability::EffectValue,
-        card::{Keyword, ReplacementEffect},
+        card::{CardType, Keyword, ReplacementEffect},
         mana::Color,
         zone::ZoneType,
     },
@@ -25,7 +27,14 @@ struct Play<'a> {
     object: i32,
     price: Price<'a>,
     impact: f32,
-    wait_until_after_combat: bool,
+    timing: Timing,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Timing {
+    Now,
+    AfterCombat,
+    Hold,
 }
 
 pub(super) fn select(board: &Board<'_>) -> Option<usize> {
@@ -52,19 +61,41 @@ pub(super) fn select(board: &Board<'_>) -> Option<usize> {
                 _ => None,
             }
         })
-        .filter(|play| play.impact > 0.65)
+        .filter(|play| play.timing != Timing::Hold && play.impact > 0.65)
         .collect();
     // Consider only the strongest dozen eligible first and second plays.
     // Stable ordering picks the earlier native offer whenever ranks tie.
     plays.sort_by(|a, b| b.impact.total_cmp(&a.impact));
     plays.truncate(12);
+    let reserve = if can_follow_up && board.levers.open_mana {
+        reactive_prices(board, &mana)
+    } else {
+        Vec::new()
+    };
+    let mana_charge = |first: &Play<'_>, second: Option<&Play<'_>>| {
+        if reserve.is_empty()
+            || reserve.iter().any(|&(id, price)| {
+                id == first.object
+                    || second.is_some_and(|play| play.object == id)
+                    || match second {
+                        Some(play) => mana.covers([first.price, play.price, price]),
+                        None => mana.covers([first.price, price]),
+                    }
+            })
+        {
+            0.0
+        } else {
+            1.35
+        }
+    };
     let mut best = None;
     let mut best_score = 0.0;
-    for first in plays.iter().filter(|p| !p.wait_until_after_combat) {
+    for first in plays.iter().filter(|p| p.timing == Timing::Now) {
         // Two casts require an empty stack in a main phase. An activation
         // can consume a mana source or the target of a second play, so
         // only pack casts, through two distinct offered card identities.
-        let followup = if can_follow_up
+        let alone = first.impact - mana_charge(first, None);
+        let score = if can_follow_up
             && board.actions[first.index].action_type == Action::PriorityCastSpell
         {
             plays
@@ -72,20 +103,52 @@ pub(super) fn select(board: &Board<'_>) -> Option<usize> {
                 .filter(|second| {
                     first.object != second.object
                         && board.actions[second.index].action_type == Action::PriorityCastSpell
-                        && mana.fits(first.price, second.price)
+                        && mana.covers([first.price, second.price])
                 })
-                .map(|p| 0.76 * p.impact)
-                .fold(0.0, f32::max)
+                .map(|p| first.impact + 0.76 * p.impact - mana_charge(first, Some(p)))
+                .fold(alone, f32::max)
         } else {
-            0.0
+            alone
         };
-        let score = first.impact + followup;
         if score > best_score {
             best = Some(first.index);
             best_score = score;
         }
     }
     best.or_else(|| board.first(Action::PriorityPassPriority))
+}
+
+fn reactive_prices(board: &Board<'_>, mana: &Mana) -> Vec<(i32, Price<'static>)> {
+    board
+        .hand()
+        .filter_map(|card| {
+            let p = profile(card.registry_key, 0)?;
+            if !p.printed.is_instant_speed() {
+                return None;
+            }
+            let ctx = EffectContext {
+                board,
+                profile: p,
+                source: None,
+                x: 1,
+            };
+            let flash = p.printed.types.types.contains(&CardType::Creature);
+            let reacts = |e: &Effects| {
+                e.parts().any(|part| part.counter)
+                    || e.is_combat_trick() && board.creatures(true).next().is_some()
+                    || e.is_removal() && ctx.impact(e) > 0.65
+            };
+            if !flash && !reacts(&p.spell) && !p.spell.modes.iter().any(reacts) {
+                return None;
+            }
+            let cost = p.printed.mana_cost.as_ref()?;
+            let mut price = Price::printed(cost);
+            price.total += i32::from(cost.x); // keep enough to announce a nonzero X
+            (p.printed.additional_costs.is_empty() && mana.covers([price]))
+                .then_some((card.id, price))
+        })
+        .take(6)
+        .collect()
 }
 
 fn cast<'a>(board: &Board<'a>, mana: &Mana, index: usize, id: i32) -> Option<Play<'a>> {
@@ -142,17 +205,24 @@ fn cast<'a>(board: &Board<'a>, mana: &Mana, index: usize, id: i32) -> Option<Pla
     if let Some(kick) = p
         .printed
         .optional_cost()
-        .filter(|kick| mana.fits(price, Price::printed(kick)) && ctx.wants_kicker(kick))
+        .filter(|kick| mana.covers([price, Price::printed(kick)]) && ctx.wants_kicker(kick))
     {
         price.total += i32::from(kick.mana_value);
         price.kicker = Some(kick);
     }
 
     let effects = p.spell(price.kicker.is_some());
-    let (impact, wait_until_after_combat) = if let Some(top) = board.raw.stack_objects.first() {
+    let flash = board.levers.flash_ambush
+        && p.printed.keywords.has(Keyword::Flash)
+        && p.printed.types.types.contains(&CardType::Creature);
+    let ambush = flash
+        && !board.own_turn()
+        && board.raw.turn.step == StepKind::DeclareAttackers
+        && combat::flash_block(board, p);
+    let (mut impact, wait_until_after_combat) = if let Some(top) = board.raw.stack_objects.first() {
         (ctx.response(effects, top), false)
     } else {
-        if !ctx.playable_now(effects) {
+        if !ctx.playable_now(effects) && !ambush {
             return None;
         }
         let body = development(p, board);
@@ -177,12 +247,66 @@ fn cast<'a>(board: &Board<'a>, mana: &Mana, index: usize, id: i32) -> Option<Pla
         };
         (impact, wait)
     };
+    let mut timing = if wait_until_after_combat {
+        Timing::AfterCombat
+    } else {
+        Timing::Now
+    };
+    if board.levers.own_end_step
+        && board.own_turn()
+        && board.raw.turn.step == StepKind::End
+        && board.raw.agent.mana.iter().all(|&n| n == 0)
+    {
+        timing = Timing::Hold;
+    } else if (flash
+        || board.levers.sweeper_patience
+        || board.levers.trick_timing
+        || board.levers.removal_timing)
+        && board.raw.stack_objects.is_empty()
+        && impact < 10_000.0
+        && !ctx.lethal(effects)
+    {
+        if board.levers.sweeper_patience && ctx.poor_sweep(effects)
+            || flash && !ambush && (board.own_turn() || board.raw.turn.step != StepKind::End)
+        {
+            timing = Timing::Hold;
+        } else if p.printed.is_instant_speed() {
+            let step = board.raw.turn.step;
+            let before_attack =
+                board.own_turn() && matches!(step, StepKind::Main | StepKind::BeginningOfCombat);
+            let after_blocks = matches!(
+                step,
+                StepKind::DeclareBlockers | StepKind::FirstStrikeCombatDamage
+            );
+            if board.levers.trick_timing && effects.is_combat_trick() && !after_blocks {
+                let boost =
+                    if before_attack || board.own_turn() && step == StepKind::DeclareAttackers {
+                        ctx.preattack_boost(effects, before_attack)
+                    } else {
+                        0.0
+                    };
+                if boost > 0.0 {
+                    impact += boost;
+                    timing = Timing::Now;
+                } else {
+                    timing = Timing::Hold;
+                }
+            }
+            if board.levers.removal_timing
+                && board.own_turn()
+                && effects.is_removal()
+                && !((before_attack || after_blocks) && ctx.removal_matters(effects, before_attack))
+            {
+                timing = Timing::Hold;
+            }
+        }
+    }
     Some(Play {
         index,
         object: id,
         price,
         impact,
-        wait_until_after_combat,
+        timing,
     })
 }
 
@@ -211,7 +335,7 @@ fn activate(board: &Board<'_>, mana: &Mana, index: usize, id: i32) -> Option<Pla
         object: id,
         price: Price::printed(cost),
         impact: ctx.activation(activation),
-        wait_until_after_combat: false,
+        timing: Timing::Now,
     })
 }
 
@@ -427,6 +551,9 @@ pub(super) fn mode(board: &Board<'_>) -> Option<usize> {
             return None;
         }
         let mode = effects.modes.get(offer.mode_index?)?;
+        if board.levers.sweeper_patience && !ctx.lethal(mode) && ctx.poor_sweep(mode) {
+            return None;
+        }
         Some(
             board
                 .raw

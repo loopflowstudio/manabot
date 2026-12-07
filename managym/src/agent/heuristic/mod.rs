@@ -162,6 +162,13 @@ pub struct Levers {
     pub attack_ties: bool,
     pub wide_search: bool,
     pub combat_triggers: bool,
+    pub trick_timing: bool,
+    pub removal_timing: bool,
+    pub own_end_step: bool,
+    pub sweeper_patience: bool,
+    pub flash_ambush: bool,
+    pub open_mana: bool,
+    pub doomed_sacrifice: bool,
 }
 
 /// Keep one selector per chooser. Env clones it when it forks and clears
@@ -185,6 +192,34 @@ impl Heuristic {
     pub fn reset(&mut self) {
         self.declaration = None;
         self.damage_assignment = None;
+    }
+
+    /// Instant-speed offers the benchmark can track after a main-phase pass.
+    /// The benchmark samples this outside the timed selector for both seats.
+    #[doc(hidden)]
+    pub fn main_phase_instants(obs: &Observation, max_actions: usize) -> Vec<(i32, u8)> {
+        let board = Board {
+            raw: obs,
+            actions: &obs.action_space.actions[..max_actions.min(obs.action_space.actions.len())],
+            levers: Levers::default(),
+        };
+        if !board.main_phase() || !obs.stack_objects.is_empty() {
+            return Vec::new();
+        }
+        board
+            .actions
+            .iter()
+            .filter_map(|offer| {
+                if offer.action_type != Action::PriorityCastSpell {
+                    return None;
+                }
+                let id = *offer.focus.first()?;
+                let p = knowledge::profile(board.object(id)?.registry_key, offer.spell_profile)?;
+                p.printed
+                    .is_instant_speed()
+                    .then_some((id, offer.spell_profile))
+            })
+            .collect()
     }
 
     /// Return an original legal-offer index. The first-legal cap is opt-in.
@@ -227,7 +262,9 @@ impl Heuristic {
             Prompt::Scry(frame) => choices::scry(&board, frame),
             Prompt::Surveil => choices::surveil(&board),
             Prompt::OrderLibrary => choices::order_library(&board),
-            Prompt::SelectForLoss => choices::select_for_loss(&board),
+            Prompt::SelectForLoss { announced_cost } => {
+                choices::select_for_loss(&board, announced_cost)
+            }
             Prompt::Stun => choices::place_stun_counter(&board),
             Prompt::TapForCost => choices::tap_for_cost(&board),
             Prompt::Declare(declaration) => {

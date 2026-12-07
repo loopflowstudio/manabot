@@ -155,7 +155,7 @@ impl EffectContext<'_, '_> {
         )
     }
 
-    fn lethal(&self, effects: &Effects) -> bool {
+    pub(super) fn lethal(&self, effects: &Effects) -> bool {
         effects.parts().map(|e| self.face_damage(e)).sum::<i32>() >= self.board.raw.opponent.life
     }
 
@@ -168,6 +168,122 @@ impl EffectContext<'_, '_> {
             } else {
                 0
             }
+    }
+
+    pub(super) fn preattack_boost(&self, effects: &Effects, before_attack: bool) -> f32 {
+        let board = self.board;
+        effects
+            .parts()
+            .filter(|e| e.pump.present())
+            .map(|e| {
+                board
+                    .creatures(true)
+                    .filter(|p| {
+                        e.target(0)
+                            .is_none_or(|spec| accepts(spec, p, board.raw.agent.id))
+                    })
+                    .take(12)
+                    .map(|p| combat::preblock_boost(board, p, e.pump, before_attack))
+                    .fold(0.0, f32::max)
+            })
+            .chain(
+                effects
+                    .modes
+                    .iter()
+                    .map(|mode| self.preattack_boost(mode, before_attack)),
+            )
+            .fold(0.0, f32::max)
+    }
+
+    pub(super) fn removal_matters(&self, effects: &Effects, precombat: bool) -> bool {
+        let board = self.board;
+        effects.parts().any(|e| {
+            e.target(0).is_some_and(|spec| {
+                board
+                    .creatures(false)
+                    .filter(|p| {
+                        accepts(spec, p, board.raw.agent.id)
+                            && !p.keywords.has(Keyword::Hexproof)
+                            && p.ward_life < board.raw.agent.life
+                    })
+                    .any(|p| {
+                        if precombat {
+                            self.precombat_removal(e, p)
+                        } else {
+                            self.removes_creature(e, p)
+                                && combat::live_gain(board, p, Change::Remove) > 0.0
+                                || e.pump.power < 0
+                                    && combat::live_gain(board, p, Change::Boost(e.pump)) > 0.0
+                        }
+                    })
+            })
+        }) || effects
+            .modes
+            .iter()
+            .any(|mode| self.removal_matters(mode, precombat))
+    }
+
+    fn precombat_removal(&self, effects: &Effects, p: &PermanentData) -> bool {
+        !p.tapped
+            && value::is_creature(p)
+            && (self.removes_creature(effects, p)
+                || matches!(effects.removal, Some(Removal::Tap | Removal::CantBlock)))
+            && combat::blocker_relief(self.board, p) > 0.0
+    }
+
+    fn removes_creature(&self, effects: &Effects, p: &PermanentData) -> bool {
+        kills(effects, p, self.damage(&effects.damage))
+            || matches!(
+                effects.removal,
+                Some(Removal::Bounce | Removal::Airbend | Removal::Control)
+            )
+            || effects.fight
+                && self
+                    .board
+                    .creatures(true)
+                    .take(12)
+                    .any(|own| combat::fight_gain(own, p, true) > 0.0)
+            || effects.bite
+                && self
+                    .board
+                    .creatures(true)
+                    .take(12)
+                    .any(|own| combat::fight_gain(own, p, false) > 0.0)
+            || effects.bite_sources > 0 && self.bite_gain(effects, p, &[], None) > 0.0
+    }
+
+    pub(super) fn poor_sweep(&self, effects: &Effects) -> bool {
+        let life = self.board.raw.agent.life;
+        let threshold = if life <= 6 { 0.5 } else { 1.5 };
+        let mut has_sweep = false;
+        let mut swing = 0.0;
+        for (e, sweep) in effects.parts().filter_map(|e| Some((e, e.sweep?))) {
+            if e.polarity != Polarity::Harmful && !e.damage.present() && e.removal.is_none() {
+                continue;
+            }
+            has_sweep = true;
+            let damage = self.damage(&e.damage);
+            let target_ours = target_side(e.target(0)).unwrap_or(false);
+            swing += self
+                .sweep_victims(sweep, target_ours)
+                .filter(|p| {
+                    kills(e, p, damage)
+                        || matches!(e.removal, Some(Removal::Bounce | Removal::Airbend))
+                })
+                .map(|p| {
+                    let weight = if matches!(e.removal, Some(Removal::Bounce | Removal::Airbend))
+                        && !p.is_token
+                    {
+                        0.45
+                    } else {
+                        1.0
+                    };
+                    weight * value::permanent(p) * if self.board.own(p) { -1.0 } else { 1.0 }
+                })
+                .sum::<f32>();
+        }
+        has_sweep && swing < threshold
+            || !effects.modes.is_empty() && effects.modes.iter().all(|mode| self.poor_sweep(mode))
     }
 
     pub(super) fn playable_now(&self, effects: &Effects) -> bool {
@@ -235,35 +351,7 @@ impl EffectContext<'_, '_> {
         }
         // A targeting spell or ability loses this target to hexproof.
         // Otherwise the boost must actually keep the creature alive.
-        let definition = if stack.kind == StackObjectKindData::TriggeredAbility {
-            self.board
-                .raw
-                .stack_objects
-                .iter()
-                .zip(&self.board.raw.continuation)
-                .find(|(entry, _)| entry.stack_object_id == stack.stack_object_id)
-                .and_then(|(_, frame)| frame.ability_definition())
-                .unwrap_or(stack.source_card_registry_key)
-        } else {
-            stack.source_card_registry_key
-        };
-        let hostile = profile(definition, 0)
-            .and_then(|p| match stack.kind {
-                StackObjectKindData::Spell => Some(p.spell(stack.kicked)),
-                StackObjectKindData::ActivatedAbility => Some(
-                    &p.ability(stack.ability_index.and_then(|i| usize::try_from(i).ok()))?
-                        .effects,
-                ),
-                StackObjectKindData::TriggeredAbility => {
-                    p.trigger(stack.ability_index.and_then(|i| usize::try_from(i).ok()))
-                }
-            })
-            .map(|p| {
-                stack
-                    .chosen_mode
-                    .and_then(|mode| p.modes.get(mode))
-                    .unwrap_or(p)
-            });
+        let hostile = stack_effects(self.board, stack);
         let savable = effects.pump.keywords.has(Keyword::Hexproof)
             || hostile.is_some_and(|hostile| {
                 hostile.parts().any(|e| {
@@ -477,21 +565,22 @@ impl EffectContext<'_, '_> {
         base
     }
 
-    fn sweep_impact(&self, effects: &Effects, sweep: Sweep, target_ours: bool) -> f32 {
+    fn sweep_victims(
+        &self,
+        sweep: Sweep,
+        target_ours: bool,
+    ) -> impl Iterator<Item = &PermanentData> {
         let board = self.board;
-        let harmful = effects.polarity == Polarity::Harmful
-            || effects.damage.present()
-            || effects.removal.is_some();
         let you = PlayerId(board.raw.agent.id as usize);
         [true, false]
             .into_iter()
-            .filter(|&own| match sweep.controller {
+            .filter(move |&own| match sweep.controller {
                 None => true,
                 Some(BoundController::TargetPlayer) => target_ours == own,
                 _ => false,
             })
-            .flat_map(|own| board.permanents(own))
-            .filter(|p| {
+            .flat_map(move |own| board.permanents(own))
+            .filter(move |p| {
                 sweep
                     .clause
                     .permanent_predicates(
@@ -506,6 +595,14 @@ impl EffectContext<'_, '_> {
                         _ => true,
                     }
             })
+    }
+
+    fn sweep_impact(&self, effects: &Effects, sweep: Sweep, target_ours: bool) -> f32 {
+        let board = self.board;
+        let harmful = effects.polarity == Polarity::Harmful
+            || effects.damage.present()
+            || effects.removal.is_some();
+        self.sweep_victims(sweep, target_ours)
             .map(|p| {
                 if harmful {
                     self.harm(effects, p) * if board.own(p) { -1.0 } else { 1.0 }
@@ -653,14 +750,7 @@ impl EffectContext<'_, '_> {
         let damage = self.damage(&effects.damage);
         let v = value::permanent(p);
         let shrinks = effects.pump.power < 0 || effects.pump.toughness < 0;
-        let kills = value::is_creature(p)
-            && (p.toughness + effects.pump.toughness <= 0
-                || !p.keywords.has(Keyword::Indestructible)
-                    && damage > 0
-                    && damage >= p.toughness - p.damage)
-            || matches!(effects.removal, Some(Removal::Destroy))
-                && !p.keywords.has(Keyword::Indestructible)
-            || matches!(effects.removal, Some(Removal::Exile));
+        let kills = kills(effects, p, damage);
         let live = matches!(
             board.raw.turn.step,
             StepKind::DeclareAttackers
@@ -973,8 +1063,31 @@ impl EffectContext<'_, '_> {
             }
             let material = value::permanent(p);
             return match (polarity, own) {
-                (Polarity::Beneficial, true) => self.benefit(effects, p) + 0.05 * material,
-                (Polarity::Harmful, false) => self.harm(effects, p) + 0.02 * material,
+                (Polarity::Beneficial, true) => {
+                    let before_attack = board.precombat_main()
+                        || board.own_turn() && board.raw.turn.step == StepKind::BeginningOfCombat;
+                    let boost = if board.levers.trick_timing
+                        && self.profile.printed.is_instant_speed()
+                        && effects.pump.present()
+                        && board.raw.stack_objects.is_empty()
+                    {
+                        combat::preblock_boost(board, p, effects.pump, before_attack)
+                    } else {
+                        0.0
+                    };
+                    self.benefit(effects, p) + 0.05 * material + boost
+                }
+                (Polarity::Harmful, false) => {
+                    let lane = board.levers.removal_timing
+                        && self.profile.printed.is_instant_speed()
+                        && board.own_turn()
+                        && matches!(
+                            board.raw.turn.step,
+                            StepKind::Main | StepKind::BeginningOfCombat
+                        )
+                        && self.precombat_removal(effects, p);
+                    self.harm(effects, p) + 0.02 * material + if lane { 10.0 } else { 0.0 }
+                }
                 (Polarity::Beneficial, false) => -10.0 - self.benefit(effects, p).max(0.0),
                 (Polarity::Harmful, true) => {
                     -10.0 - self.harm(effects, p).max(0.0) - 0.02 * material
@@ -1051,6 +1164,80 @@ impl EffectContext<'_, '_> {
             0.0
         }
     }
+}
+
+fn kills(effects: &Effects, p: &PermanentData, damage: i32) -> bool {
+    value::is_creature(p)
+        && (p.toughness + effects.pump.toughness <= 0
+            || !p.keywords.has(Keyword::Indestructible)
+                && damage > 0
+                && damage >= p.toughness - p.damage)
+        || matches!(effects.removal, Some(Removal::Destroy))
+            && !p.keywords.has(Keyword::Indestructible)
+        || matches!(effects.removal, Some(Removal::Exile))
+}
+
+fn stack_effects(board: &Board<'_>, stack: &StackObjectData) -> Option<&'static Effects> {
+    let definition = if stack.kind == StackObjectKindData::TriggeredAbility {
+        board
+            .raw
+            .stack_objects
+            .iter()
+            .zip(&board.raw.continuation)
+            .find(|(entry, _)| entry.stack_object_id == stack.stack_object_id)
+            .and_then(|(_, frame)| frame.ability_definition())
+            .unwrap_or(stack.source_card_registry_key)
+    } else {
+        stack.source_card_registry_key
+    };
+    let p = profile(definition, 0)?;
+    let index = stack.ability_index.and_then(|i| usize::try_from(i).ok());
+    let effects = match stack.kind {
+        StackObjectKindData::Spell => p.spell(stack.kicked),
+        StackObjectKindData::ActivatedAbility => &p.ability(index)?.effects,
+        StackObjectKindData::TriggeredAbility => p.trigger(index)?,
+    };
+    Some(
+        stack
+            .chosen_mode
+            .and_then(|mode| effects.modes.get(mode))
+            .unwrap_or(effects),
+    )
+}
+
+pub(super) fn doomed_to_removal(board: &Board<'_>, p: &PermanentData) -> bool {
+    if p.keywords.has(Keyword::Hexproof)
+        || !p.protection_from.is_empty()
+        || !p.hexproof_from.is_empty()
+        || p.counters.get("shield").is_some_and(|&n| n > 0)
+    {
+        return false;
+    }
+    board.raw.stack_objects.iter().any(|stack| {
+        // Do not apply one clause's damage to another clause's target.
+        stack.controller_id != board.raw.agent.id
+            && matches!(stack.targets.as_slice(), [target] if target.permanent_id == Some(p.id))
+            && stack_effects(board, stack).is_some_and(|effects| {
+                effects.parts().any(|e| {
+                    e.target(0)
+                        .is_some_and(|spec| accepts(spec, p, stack.controller_id))
+                        && kills(
+                            e,
+                            p,
+                            e.damage.amount(
+                                board.raw.opponent.graveyard_lessons,
+                                board.creatures(false).count() as i32,
+                                board
+                                    .permanents(false)
+                                    .iter()
+                                    .filter(|p| p.card_types.is_land)
+                                    .count() as i32,
+                                stack.x,
+                            ),
+                        )
+                })
+            })
+    })
 }
 
 fn target_side(spec: Option<&TargetSpec>) -> Option<bool> {

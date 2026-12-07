@@ -198,7 +198,7 @@ pub(super) fn choose_object(board: &Board<'_>, frame: &ContinuationFrame) -> Opt
     let untap = match chosen_object_action(frame) {
         ChosenObjectAction::Untap => true,
         ChosenObjectAction::Prepare => false,
-        ChosenObjectAction::Other => return select_for_loss(board),
+        ChosenObjectAction::Other => return select_for_loss(board, false),
     };
     board.permanent_choice(|p| {
         let gain = if !untap || p.tapped {
@@ -210,8 +210,12 @@ pub(super) fn choose_object(board: &Board<'_>, frame: &ContinuationFrame) -> Opt
     })
 }
 
-pub(super) fn select_for_loss(board: &Board<'_>) -> Option<usize> {
+pub(super) fn select_for_loss(board: &Board<'_>, announced_cost: bool) -> Option<usize> {
     let decline = board.first(Action::DeclineChoice);
+    // The announcement for a sacrifice offers battlefield objects without a
+    // source focus. Counter-removal choices retain the source in focus.
+    let sacrifice =
+        board.levers.doomed_sacrifice && announced_cost && board.raw.action_space.focus.is_empty();
     board
         .actions
         .iter()
@@ -219,7 +223,17 @@ pub(super) fn select_for_loss(board: &Board<'_>) -> Option<usize> {
         .filter_map(|(i, a)| {
             let id = *a.focus.first()?;
             let score = if let Some(p) = board.permanent_object(id) {
-                value::permanent(p) * if board.own(p) { -1.0 } else { 1.0 }
+                let mut price = value::permanent(p);
+                if sacrifice
+                    && board.own(p)
+                    && p.object_id == Some(id)
+                    && value::is_creature(p)
+                    && (super::combat::doomed(board, p)
+                        || super::impact::doomed_to_removal(board, p))
+                {
+                    price *= 0.01;
+                }
+                price * if board.own(p) { -1.0 } else { 1.0 }
             } else {
                 let c = board.object(id)?;
                 value::card(c.characteristics, c.registry_key)

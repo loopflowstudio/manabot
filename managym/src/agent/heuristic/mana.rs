@@ -43,22 +43,20 @@ impl Mana {
         available
     }
 
-    pub(super) fn fits(&self, first: Price<'_>, second: Price<'_>) -> bool {
-        if first.total + second.total > self.total {
+    pub(super) fn covers<const N: usize>(&self, prices: [Price<'_>; N]) -> bool {
+        if prices.iter().map(|price| price.total).sum::<i32>() > self.total {
             return false;
         }
-        let costs = [first.cost, first.kicker, second.cost, second.kicker];
-        let fixed: [i32; 6] = std::array::from_fn(|color| {
-            costs
+        let costs = || {
+            prices
                 .iter()
+                .flat_map(|price| [price.cost, price.kicker])
                 .flatten()
-                .map(|cost| i32::from(cost.cost[color]))
-                .sum()
-        });
+        };
+        let fixed: [i32; 6] =
+            std::array::from_fn(|color| costs().map(|cost| i32::from(cost.cost[color])).sum());
         let hybrid = || {
-            costs
-                .iter()
-                .flatten()
+            costs()
                 .flat_map(|cost| cost.hybrid.iter())
                 .map(|[a, b]| a.bit() | b.bit())
         };
@@ -133,9 +131,9 @@ mod tests {
             colors: [0, 0, 0, 0, 0, 1],
             flexible: vec![Color::Red.bit() | Color::Blue.bit()],
         };
-        assert!(!mana.fits(Price::printed(&red), Price::printed(&blue)));
-        assert!(!mana.fits(Price::printed(&red), Price::printed(&hybrid)));
+        assert!(!mana.covers([Price::printed(&red), Price::printed(&blue)]));
+        assert!(!mana.covers([Price::printed(&red), Price::printed(&hybrid)]));
         mana.colors[Color::Blue as usize] += 1;
-        assert!(mana.fits(Price::printed(&red), Price::printed(&hybrid)));
+        assert!(mana.covers([Price::printed(&red), Price::printed(&hybrid)]));
     }
 }

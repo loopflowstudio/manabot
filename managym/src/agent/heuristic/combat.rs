@@ -2,7 +2,7 @@
 //! Search spends a fixed number of fight evaluations even on wide boards.
 
 use super::{
-    knowledge::{profile, Boost, Effects, Removal},
+    knowledge::{profile, Boost, Effects, Profile, Removal},
     prompt::Declaration,
     value, Board,
 };
@@ -84,7 +84,7 @@ impl<'a> Fighter<'a> {
     fn attacks(self) -> bool {
         !self.body.tapped
             && !self.body.keywords.has(Keyword::Defender)
-            && (!self.body.is_summoning_sick || self.body.keywords.has(Keyword::Haste))
+            && (!self.body.is_summoning_sick || self.keyword(Keyword::Haste))
     }
 
     fn protected_from(self, source: Self) -> bool {
@@ -1322,6 +1322,146 @@ fn attacks(board: &Board<'_>) -> Plan {
 pub(super) enum Change {
     Boost(Boost),
     Remove,
+}
+
+pub(super) fn preblock_boost(
+    board: &Board<'_>,
+    target: &PermanentData,
+    boost: Boost,
+    before_attack: bool,
+) -> f32 {
+    let declared = board.raw.turn.step == StepKind::DeclareAttackers;
+    if !before_attack && !(board.own_turn() && declared) {
+        return 0.0;
+    }
+    let hits = |f: Fighter<'_>| {
+        if !(if declared {
+            f.body.attacking && f.body.attacked_permanent.is_none()
+        } else {
+            f.attacks()
+        }) {
+            return 0;
+        }
+        let needed = if f.keyword(Keyword::Menace) { 2 } else { 1 };
+        if board
+            .creatures(false)
+            .filter(|b| !b.tapped && Fighter::new(b).can_block(f))
+            .take(needed)
+            .count()
+            == needed
+        {
+            return 0;
+        }
+        f.power
+            * if f.keyword(Keyword::DoubleStrike) {
+                2
+            } else {
+                1
+            }
+    };
+    let fighter = Fighter::new(target);
+    let current = hits(fighter);
+    let boosted = hits(fighter.boosted(boost));
+    let added = boosted - current;
+    if added <= 0 {
+        return 0.0;
+    }
+    let face = current
+        + board
+            .creatures(true)
+            .filter(|p| p.id != target.id)
+            .take(BOARD_WIDTH)
+            .map(|p| hits(Fighter::new(p)))
+            .sum::<i32>();
+    if face < board.raw.opponent.life && face + added >= board.raw.opponent.life {
+        return 10_000.0;
+    }
+    if before_attack
+        && current == 0
+        && [Keyword::Flying, Keyword::Menace, Keyword::Haste]
+            .into_iter()
+            .any(|k| boost.keywords.has(k))
+    {
+        return 0.65 + 0.24 * added as f32;
+    }
+    0.0
+}
+
+pub(super) fn flash_block(board: &Board<'_>, profile: &Profile) -> bool {
+    let Some(toughness) = profile.printed.toughness.filter(|&t| t > 0) else {
+        return false;
+    };
+    let body = PermanentData {
+        controller_id: board.raw.agent.id,
+        characteristics: crate::agent::observation::CharacteristicsData {
+            power: profile.printed.power.unwrap_or(0),
+            toughness,
+            keywords: crate::agent::observation::KeywordData(profile.printed.keywords),
+            ..Default::default()
+        },
+        is_animated: true,
+        ..Default::default()
+    };
+    let blocker = Fighter {
+        colors: profile.color_bits,
+        ..Fighter::new(&body)
+    };
+    board
+        .creatures(false)
+        .filter(|p| p.attacking)
+        .take(BOARD_WIDTH)
+        .any(|p| {
+            let attack = declared_attack(Fighter::new(p));
+            if !blocker.can_block(attack.fighter)
+                || p.keywords.has(Keyword::Menace)
+                    && !board
+                        .creatures(true)
+                        .any(|b| !b.tapped && Fighter::new(b).can_block(attack.fighter))
+            {
+                return false;
+            }
+            let mut dead = [false];
+            let blocked = outcome(
+                attack.fighter,
+                &[blocker],
+                true,
+                &mut dead,
+                CombatOutcome::default(),
+            );
+            blocked.attacker_died
+                || !dead[0]
+                || p.attacked_permanent.is_none()
+                    && attack.fighter.power >= board.raw.agent.life
+                    && blocked.face_damage < board.raw.agent.life
+        })
+}
+
+pub(super) fn doomed(board: &Board<'_>, victim: &PermanentData) -> bool {
+    if board.raw.turn.step != StepKind::DeclareBlockers {
+        return false;
+    }
+    let Some(attacker) = (if victim.attacking {
+        Some(victim)
+    } else {
+        victim.blocking.and_then(|id| board.permanent(id))
+    }) else {
+        return false;
+    };
+    let blockers = board
+        .creatures(!board.own(attacker))
+        .filter(|p| p.blocking == Some(attacker.id))
+        .map(Fighter::new)
+        .collect();
+    let fight = Fight::new(declared_attack(Fighter::new(attacker)), blockers, false);
+    if victim.attacking {
+        fight.outcome.attacker_died
+    } else {
+        fight
+            .blockers
+            .iter()
+            .zip(fight.dead)
+            .any(|(p, dead)| p.body.id == victim.id && dead)
+    }
 }
 
 /// Return the material and race gain of changing one participant. The attack

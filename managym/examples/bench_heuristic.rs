@@ -33,7 +33,22 @@ use std::{
 const MAX_ACTIONS: usize = 64;
 const MAX_DECISIONS: usize = 10_000;
 const USAGE: &str =
-    "usage: bench_heuristic --split train|held_out --deals N [--sets tla,fdn] [--levers reply_losses,attack_ties,wide_search,combat_triggers]";
+    "usage: bench_heuristic --split train|held_out --deals N [--sets tla,fdn] [--levers name,...]";
+
+type LeverField = fn(&mut Levers) -> &mut bool;
+const LEVERS: &[(&str, LeverField)] = &[
+    ("reply_losses", |l| &mut l.reply_losses),
+    ("attack_ties", |l| &mut l.attack_ties),
+    ("wide_search", |l| &mut l.wide_search),
+    ("combat_triggers", |l| &mut l.combat_triggers),
+    ("trick_timing", |l| &mut l.trick_timing),
+    ("removal_timing", |l| &mut l.removal_timing),
+    ("own_end_step", |l| &mut l.own_end_step),
+    ("sweeper_patience", |l| &mut l.sweeper_patience),
+    ("flash_ambush", |l| &mut l.flash_ambush),
+    ("open_mana", |l| &mut l.open_mana),
+    ("doomed_sacrifice", |l| &mut l.doomed_sacrifice),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -118,14 +133,11 @@ impl Args {
                 "--levers" if levers.is_none() => {
                     let mut selected = Levers::default();
                     for name in value.split(',') {
-                        let enabled = match name {
-                            "reply_losses" => &mut selected.reply_losses,
-                            "attack_ties" => &mut selected.attack_ties,
-                            "wide_search" => &mut selected.wide_search,
-                            "combat_triggers" => &mut selected.combat_triggers,
-                            _ => return Err(format!("unknown lever {name:?}").into()),
-                        };
-                        if std::mem::replace(enabled, true) {
+                        let (_, field) = LEVERS
+                            .iter()
+                            .find(|&&(key, _)| key == name)
+                            .ok_or_else(|| format!("unknown lever {name:?}"))?;
+                        if std::mem::replace(field(&mut selected), true) {
                             return Err(format!("duplicate lever {name}").into());
                         }
                     }
@@ -263,6 +275,8 @@ struct Play {
     own_main_casts: u64,
     off_turn_casts: u64,
     casts_at_or_after_blocks: u64,
+    held_instants: u64,
+    held_instants_cast: u64,
     decision_ns: Vec<u64>,
 }
 
@@ -315,7 +329,45 @@ impl Play {
                 "off_turn": self.off_turn_casts,
                 "combat_at_or_after_blocks": self.casts_at_or_after_blocks,
             },
+            "main_phase_holds": {
+                "instants": self.held_instants,
+                "cast_before_next_own_untap": self.held_instants_cast,
+                "rate": rate(self.held_instants_cast, self.held_instants),
+            },
         })
+    }
+}
+
+fn probe_holds(
+    pending: &mut [BTreeMap<(i32, u8), u32>; 2],
+    metrics: &mut Play,
+    obs: &Observation,
+    action: usize,
+) {
+    // No priority in untap. Expire this player's holds at the first
+    // observation of their next turn, even if the other player is choosing.
+    let seat = obs.agent.player_index as usize;
+    let active = seat ^ usize::from(obs.turn.active_player_id != obs.agent.id);
+    let turn = obs.turn.turn_number;
+    pending[active].retain(|_, held_at| *held_at == turn);
+    let chosen = &obs.action_space.actions[action];
+    match chosen.action_type {
+        ActionType::PriorityPassPriority => {
+            for key in Heuristic::main_phase_instants(obs, MAX_ACTIONS) {
+                if let std::collections::btree_map::Entry::Vacant(entry) = pending[seat].entry(key)
+                {
+                    entry.insert(turn);
+                    metrics.held_instants += 1;
+                }
+            }
+        }
+        ActionType::PriorityCastSpell => {
+            if let Some(&id) = chosen.focus.first() {
+                metrics.held_instants_cast +=
+                    u64::from(pending[seat].remove(&(id, chosen.spell_profile)).is_some());
+            }
+        }
+        _ => {}
     }
 }
 
@@ -348,6 +400,7 @@ fn play_leg(
     let mut setup = GameSetup::from(leg.decks.map(|deck| pair[deck].clone()).to_vec());
     setup.decklists = DecklistDisclosure::Closed.into();
     let (mut obs, _) = env.reset(setup)?;
+    let mut holds = Default::default();
     digest.update(&seed.to_le_bytes());
     for deck in leg.decks.map(|deck| &pair[deck].name) {
         digest.update(&(deck.len() as u64).to_le_bytes());
@@ -360,6 +413,7 @@ fn play_leg(
         let action = selectors[policy].select_action(&obs, Some(MAX_ACTIONS))?;
         let elapsed = start.elapsed().as_nanos() as u64;
         metrics[policy].choice(&obs, action, elapsed);
+        probe_holds(&mut holds, &mut metrics[policy], &obs, action);
         let chosen = &obs.action_space.actions[action];
         for value in [
             seat,
@@ -483,15 +537,11 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let manifest: Manifest =
         serde_json::from_slice(&fs::read(root.join("experiments/data.manifest.json"))?)?;
-    let levers: Vec<_> = [
-        (args.levers.reply_losses, "reply_losses"),
-        (args.levers.attack_ties, "attack_ties"),
-        (args.levers.wide_search, "wide_search"),
-        (args.levers.combat_triggers, "combat_triggers"),
-    ]
-    .into_iter()
-    .filter_map(|(on, name)| on.then_some(name))
-    .collect();
+    let mut selected = args.levers;
+    let levers: Vec<_> = LEVERS
+        .iter()
+        .filter_map(|&(name, field)| field(&mut selected).then_some(name))
+        .collect();
     let policies = [Heuristic::with_levers(args.levers), Heuristic::default()];
     for set in args.sets {
         let path = set.corpus_path();
@@ -533,6 +583,14 @@ fn main() -> ExitCode {
     let mut argv = std::env::args().skip(1).peekable();
     if argv.peek().is_some_and(|arg| arg == "--help") {
         println!("{USAGE}");
+        println!(
+            "levers: {}",
+            LEVERS
+                .iter()
+                .map(|&(name, _)| name)
+                .collect::<Vec<_>>()
+                .join(",")
+        );
         return ExitCode::SUCCESS;
     }
     match Args::parse(argv).and_then(run) {
@@ -558,19 +616,14 @@ mod tests {
                     .map(str::to_owned),
             )
         };
-        assert!(!parse(&[]).unwrap().levers.reply_losses);
-        let levers = parse(&[
-            "--levers",
-            "reply_losses,attack_ties,wide_search,combat_triggers",
-        ])
-        .unwrap()
-        .levers;
-        assert!(
-            levers.reply_losses
-                && levers.attack_ties
-                && levers.wide_search
-                && levers.combat_triggers
-        );
+        let mut default = parse(&[]).unwrap().levers;
+        for &(name, field) in LEVERS {
+            assert!(!*field(&mut default));
+            let mut selected = parse(&["--levers", name]).unwrap().levers;
+            for &(other, read) in LEVERS {
+                assert_eq!(*read(&mut selected), name == other);
+            }
+        }
         for invalid in ["", "reply_loses", "reply_losses,reply_losses"] {
             assert!(parse(&["--levers", invalid]).is_err());
         }
@@ -616,9 +669,44 @@ mod tests {
             "attackers_declared",
             "attackers_committed",
             "casts",
+            "main_phase_holds",
         ] {
             assert_eq!(result["candidate"][probe], result["control"][probe]);
         }
+    }
+
+    #[test]
+    fn instant_conversion_stops_at_the_next_own_turn() {
+        let deck = |name| PlayerConfig::new(name, BTreeMap::from([("Mountain".into(), 40)]));
+        let (mut obs, _) = Env::new(1, true, false)
+            .reset(vec![deck("a"), deck("b")])
+            .unwrap();
+        assert_eq!(obs.agent.player_index, 0);
+        let active = obs.agent.id;
+        obs.turn.turn_number = 3;
+        obs.turn.active_player_id = active;
+        obs.action_space.actions[0].action_type = ActionType::PriorityCastSpell;
+        obs.action_space.actions[0].focus = vec![101];
+        obs.action_space.actions[0].spell_profile = 0;
+        let mut pending = [
+            BTreeMap::from([((101, 0), 3), ((102, 0), 3)]),
+            BTreeMap::new(),
+        ];
+        let mut totals = Play::default();
+        probe_holds(&mut pending, &mut totals, &obs, 0);
+        assert_eq!(totals.held_instants_cast, 1);
+        obs.turn.turn_number = 4;
+        obs.turn.active_player_id = obs.opponent.id;
+        obs.action_space.actions[0].action_type = ActionType::PriorityPassPriority;
+        probe_holds(&mut pending, &mut totals, &obs, 0);
+        assert!(pending[0].contains_key(&(102, 0)));
+        obs.turn.turn_number = 5;
+        obs.turn.active_player_id = active;
+        obs.action_space.actions[0].action_type = ActionType::PriorityCastSpell;
+        obs.action_space.actions[0].focus = vec![102];
+        probe_holds(&mut pending, &mut totals, &obs, 0);
+        assert_eq!(totals.held_instants_cast, 1);
+        assert!(pending[0].is_empty());
     }
 
     #[test]

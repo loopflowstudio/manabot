@@ -855,6 +855,239 @@ fn priority_offers(obs: &mut Observation, spells: &[i32]) {
 }
 
 #[test]
+fn heuristic_trick_timing_waits_for_blocks_but_can_set_up_lethal() {
+    let mut obs = board(Space::Priority);
+    obs.agent.mana[4] = 1;
+    obs.agent_cards.push(card(1, "Snakeskin Veil", 1));
+    obs.agent_permanents.push(creature(101, 10, 3, 3));
+    obs.opponent_permanents.push(creature(102, 20, 4, 4));
+    priority_offers(&mut obs, &[1]);
+    let mut h = Heuristic::with_levers(Levers {
+        trick_timing: true,
+        ..Levers::default()
+    });
+    assert_eq!(choose(&obs), 1);
+    assert_eq!(h.select_action(&obs, None).unwrap(), 0);
+    assert_eq!(Heuristic::main_phase_instants(&obs, 64), vec![(1, 0)]);
+    assert!(Heuristic::main_phase_instants(&obs, 1).is_empty());
+
+    obs.turn.step = StepKind::DeclareBlockers;
+    obs.agent_permanents[0].attacking = true;
+    obs.agent_permanents[0].blocked = true;
+    obs.opponent_permanents[0].blocking = Some(101);
+    assert_eq!(h.select_action(&obs, None).unwrap(), 1);
+    assert!(Heuristic::main_phase_instants(&obs, 64).is_empty());
+
+    obs.turn.step = StepKind::Main;
+    obs.agent_permanents[0].attacking = false;
+    obs.agent_permanents[0].blocked = false;
+    obs.opponent_permanents[0].tapped = true;
+    obs.opponent.life = 5;
+    obs.agent_cards[0] = card(1, "Giant Growth", 1);
+    assert_eq!(h.select_action(&obs, None).unwrap(), 1);
+}
+
+#[test]
+fn heuristic_removal_timing_uses_burn_for_an_open_lane_live_combat_or_lethal() {
+    let mut obs = board(Space::Priority);
+    obs.agent.mana[3] = 1;
+    obs.agent_cards.push(card(1, "Lightning Bolt", 1));
+    obs.agent_permanents.push(creature(101, 10, 2, 2));
+    obs.opponent_permanents.push(creature(102, 20, 3, 3));
+    priority_offers(&mut obs, &[1]);
+    let mut h = Heuristic::with_levers(Levers {
+        removal_timing: true,
+        ..Levers::default()
+    });
+    assert_eq!(h.select_action(&obs, None).unwrap(), 1);
+    obs.opponent_permanents[0].tapped = true;
+    assert_eq!(choose(&obs), 1);
+    assert_eq!(h.select_action(&obs, None).unwrap(), 0);
+
+    obs.turn.step = StepKind::DeclareBlockers;
+    obs.opponent_permanents[0].tapped = false;
+    assert_eq!(h.select_action(&obs, None).unwrap(), 0);
+    obs.agent_permanents[0].attacking = true;
+    obs.agent_permanents[0].blocked = true;
+    obs.opponent_permanents[0].blocking = Some(101);
+    assert_eq!(h.select_action(&obs, None).unwrap(), 1);
+
+    obs.turn.step = StepKind::PostcombatMain;
+    obs.opponent.life = 3;
+    assert_eq!(h.select_action(&obs, None).unwrap(), 1);
+}
+
+#[test]
+fn heuristic_own_end_step_saves_untapped_sources_but_spends_floating_mana() {
+    let mut obs = board(Space::Priority);
+    obs.turn.step = StepKind::End;
+    obs.agent_cards.push(card(1, "Think Twice", 2));
+    obs.agent_permanents = (2..4)
+        .map(|id| {
+            let mut land = PermanentData {
+                id,
+                registry_key: definition("Island"),
+                controller_id: 10,
+                ..Default::default()
+            };
+            land.characteristics.card_types.is_land = true;
+            land
+        })
+        .collect();
+    priority_offers(&mut obs, &[1]);
+    let mut h = Heuristic::with_levers(Levers {
+        own_end_step: true,
+        ..Levers::default()
+    });
+    assert_eq!(choose(&obs), 1);
+    assert_eq!(h.select_action(&obs, None).unwrap(), 0);
+    obs.agent.mana[1] = 1;
+    assert_eq!(h.select_action(&obs, None).unwrap(), 1);
+    obs.agent.mana[1] = 0;
+    obs.turn.active_player_id = 20;
+    assert_eq!(h.select_action(&obs, None).unwrap(), 1);
+}
+
+#[test]
+fn heuristic_sweeper_patience_requires_material_and_relaxes_under_pressure() {
+    let mut obs = board(Space::Priority);
+    obs.agent.mana[0] = 4;
+    obs.agent_cards.push(card(1, "Day of Judgment", 4));
+    priority_offers(&mut obs, &[1]);
+    obs.agent_permanents.push(creature(2, 10, 2, 2));
+    obs.opponent_permanents.push(creature(3, 20, 3, 2));
+    let mut h = Heuristic::with_levers(Levers {
+        sweeper_patience: true,
+        ..Levers::default()
+    });
+    assert_eq!(choose(&obs), 1);
+    assert_eq!(h.select_action(&obs, None).unwrap(), 0);
+    obs.agent.life = 6;
+    assert_eq!(h.select_action(&obs, None).unwrap(), 1);
+    obs.agent.life = 20;
+    obs.opponent_permanents.push(creature(4, 20, 3, 3));
+    assert_eq!(h.select_action(&obs, None).unwrap(), 1);
+}
+
+#[test]
+fn heuristic_flash_ambush_waits_for_a_block_or_their_end_step() {
+    let mut obs = board(Space::Priority);
+    obs.agent.mana[1] = 1;
+    obs.agent_cards.push(card(1, "Spectral Sailor", 1));
+    priority_offers(&mut obs, &[1]);
+    let mut h = Heuristic::with_levers(Levers {
+        flash_ambush: true,
+        ..Levers::default()
+    });
+    assert_eq!(choose(&obs), 1);
+    assert_eq!(h.select_action(&obs, None).unwrap(), 0);
+    obs.turn.active_player_id = 20;
+    obs.turn.step = StepKind::DeclareAttackers;
+    let mut enemy = creature(2, 20, 2, 1);
+    enemy.attacking = true;
+    obs.opponent_permanents.push(enemy);
+    assert_eq!(choose(&obs), 0);
+    assert_eq!(h.select_action(&obs, None).unwrap(), 1);
+    obs.opponent_permanents[0].toughness = 3;
+    assert_eq!(h.select_action(&obs, None).unwrap(), 0);
+    obs.turn.step = StepKind::End;
+    assert_eq!(h.select_action(&obs, None).unwrap(), 1);
+}
+
+#[test]
+fn heuristic_open_mana_preserves_a_payable_counter_not_just_two_mana() {
+    let mut obs = board(Space::Priority);
+    obs.turn.step = StepKind::PostcombatMain;
+    obs.agent.mana[1] = 2;
+    obs.agent_cards = vec![card(1, "Think Twice", 2), card(2, "Counterspell", 2)];
+    priority_offers(&mut obs, &[1]); // No target for Counterspell yet.
+    let mut h = Heuristic::with_levers(Levers {
+        open_mana: true,
+        ..Levers::default()
+    });
+    assert_eq!(choose(&obs), 1);
+    assert_eq!(h.select_action(&obs, None).unwrap(), 0);
+    obs.agent.mana[1] = 3;
+    obs.agent.mana[5] = 1;
+    assert_eq!(h.select_action(&obs, None).unwrap(), 1);
+    obs.agent.mana[1] = 1;
+    obs.agent.mana[5] = 1; // Enough to draw, but no counter to keep up.
+    assert_eq!(h.select_action(&obs, None).unwrap(), 1);
+}
+
+#[test]
+fn heuristic_doomed_sacrifice_pays_with_a_creature_already_losing_combat() {
+    let mut obs = board(Space::LookAndSelect);
+    obs.turn.step = StepKind::DeclareBlockers;
+    obs.action_space.focus.clear();
+    let mut doomed = creature(101, 10, 3, 3);
+    doomed.object_id = Some(31);
+    doomed.attacking = true;
+    doomed.blocked = true;
+    let mut spare = creature(102, 10, 1, 1);
+    spare.object_id = Some(32);
+    obs.agent_permanents = vec![doomed, spare];
+    let mut blocker = creature(103, 20, 4, 4);
+    blocker.blocking = Some(101);
+    obs.opponent_permanents.push(blocker);
+    obs.continuation.push(ContinuationFrame {
+        kind: kind::ANNOUNCEMENT,
+        ..Default::default()
+    });
+    obs.action_space.actions = vec![
+        offer(Action::SelectCard, &[31], None),
+        offer(Action::SelectCard, &[32], None),
+    ];
+    let mut h = Heuristic::with_levers(Levers {
+        doomed_sacrifice: true,
+        ..Levers::default()
+    });
+    assert_eq!(choose(&obs), 1);
+    assert_eq!(h.select_action(&obs, None).unwrap(), 0);
+    obs.opponent_permanents[0].power = 2;
+    assert_eq!(h.select_action(&obs, None).unwrap(), 1);
+
+    use crate::agent::observation::{
+        StackObjectData, StackObjectKindData, StackTargetData, StackTargetKindData,
+    };
+    obs.turn.step = StepKind::PostcombatMain;
+    obs.stack_objects.push(StackObjectData {
+        kind: StackObjectKindData::Spell,
+        controller_id: 20,
+        source_card_registry_key: definition("Lightning Bolt"),
+        targets: vec![StackTargetData {
+            kind: StackTargetKindData::Permanent,
+            permanent_id: Some(101),
+            player_id: None,
+            stack_object_id: None,
+            card_id: None,
+        }],
+        combat_damage_to_players: Vec::new(),
+        source_power: None,
+        paid_amount: None,
+        mana_spent: 1,
+        ability_resolutions: 0,
+        description: None,
+        stack_object_id: 4,
+        source_permanent_id: None,
+        chosen_mode: None,
+        ability_index: None,
+        x: 0,
+        granted_keywords: None,
+        kicked: false,
+        from_prepared: false,
+        flashback: false,
+        spell: None,
+    });
+    assert_eq!(h.select_action(&obs, None).unwrap(), 0);
+    obs.agent_permanents[0]
+        .keywords
+        .0
+        .insert(Keyword::Indestructible);
+    assert_eq!(h.select_action(&obs, None).unwrap(), 1);
+}
+
+#[test]
 fn heuristic_priority_packs_two_casts_before_the_more_expensive_draw() {
     let mut obs = board(Space::Priority);
     obs.turn.step = StepKind::PostcombatMain;

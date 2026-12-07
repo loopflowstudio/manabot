@@ -307,6 +307,32 @@ impl Effects {
             .any(|effects| effects.polarity == Polarity::Harmful)
     }
 
+    pub(super) fn is_combat_trick(&self) -> bool {
+        self.modes.iter().all(Self::is_combat_trick)
+            && (self.modes.first().is_some()
+                || self
+                    .parts()
+                    .any(|e| e.polarity != Polarity::Harmful && e.pump.present()))
+            && !self.has_harm()
+    }
+
+    pub(super) fn is_removal(&self) -> bool {
+        self.modes.iter().all(Self::is_removal)
+            && (self.modes.first().is_some()
+                || self.parts().any(|e| {
+                    e.sweep.is_none()
+                        && (e.burn.present()
+                            || e.polarity == Polarity::Harmful
+                                && (e.damage.present()
+                                    || e.removal.is_some()
+                                    || e.pump.power < 0
+                                    || e.pump.toughness < 0
+                                    || e.fight
+                                    || e.bite
+                                    || e.bite_sources > 0))
+                }))
+    }
+
     fn set_targeting(&mut self, requirements: &[TargetRequirement]) {
         if self.clauses.is_empty() {
             self.targeting = requirements.to_vec();

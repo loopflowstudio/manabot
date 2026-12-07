@@ -21,7 +21,7 @@ pub(super) enum Prompt<'a> {
     AssignCombatDamage,
     Declare(Declaration),
     ChooseObject(&'a ContinuationFrame),
-    SelectForLoss,
+    SelectForLoss { announced_cost: bool },
     TapForCost,
     Stun,
     Name,
@@ -99,7 +99,9 @@ impl<'a> Prompt<'a> {
             && current.is_some_and(|f| f.kind == kind::ANNOUNCEMENT)
             && actions.iter().any(|a| a.action_type == Action::SelectCard)
         {
-            return Self::SelectForLoss;
+            return Self::SelectForLoss {
+                announced_cost: true,
+            };
         }
         if let Some(frame) = obligation {
             match frame.decision {
@@ -112,7 +114,11 @@ impl<'a> Prompt<'a> {
                 }
                 obligation::DISCARD_FROM_REVEALED_HAND
                 | obligation::EXILE_LINKED
-                | obligation::EACH_PLAYER_CHOOSES => return Self::SelectForLoss,
+                | obligation::EACH_PLAYER_CHOOSES => {
+                    return Self::SelectForLoss {
+                        announced_cost: false,
+                    }
+                }
                 obligation::DISTRIBUTE_COUNTERS => return Self::Stun,
                 _ => (),
             }
