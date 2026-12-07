@@ -11299,6 +11299,37 @@ fn the_kingpin_of_crime_extort_drains_only_when_paid() {
     assert_eq!((s.life(0), s.life(1)), (20, 17));
 }
 
+/// Serum's attack trigger attaches any number of Equipment you control.
+#[test]
+fn super_soldier_serum_attack_attaches_two_equipment() {
+    use crate::support::{
+        inspect::permanent,
+        play::{attack_with, cast},
+    };
+    let mut s = five_color_setup(&["Super-Soldier Serum", "Gray Ogre", "Colossus Hammer"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hammer_a = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    let hammer_b = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    assert_ne!(hammer_a, hammer_b);
+    cast(&mut s, "Super-Soldier Serum");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    ready_id(&mut s, ogre);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(hammer_a)));
+    assert!(s.choose_target(Target::Permanent(hammer_b)));
+    resolve_top(&mut s);
+    for hammer in [hammer_a, hammer_b] {
+        assert_eq!(
+            permanent(&s, hammer).attached_to.and_then(|t| t.object()),
+            Some(card_of(&s, ogre)),
+        );
+    }
+}
+
 /// Paying 2 life makes only creatures whose toughness exceeds their power
 /// assign toughness; others keep power (CR 510.1a), and declining changes nothing.
 #[test]
