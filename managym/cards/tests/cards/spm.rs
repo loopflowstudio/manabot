@@ -879,7 +879,6 @@ fn rocket_powered_goblin_glider_attaches_only_when_cast_from_the_graveyard() {
         inspect::{card_of, permanent, permanent_named},
         play::{cast_card, resolve_top, settle},
     };
-    use managym::state::game_object::Target;
     for mayhem in [false, true] {
         let mut s = five_color_setup(&[
             "Thrill of Possibility",
