@@ -3915,7 +3915,9 @@ impl Game {
                 let frame = entry.replacement_frame(controller, source);
                 // Only the entering object's own replacement reads its prospective choice.
                 let asker = match &entry.chosen {
-                    Some(chosen) if source == *object_id && candidate.effect_controller.is_none() => {
+                    Some(chosen)
+                        if source == *object_id && candidate.effect_controller.is_none() =>
+                    {
                         Asker::Entering(source, chosen)
                     }
                     _ => Asker::Frame(&frame),

@@ -95,11 +95,8 @@ pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
             seat.graveyard.push("Snow Villiers".into());
             seat.graveyard
                 .extend(std::iter::repeat_n("Lightning Bolt".into(), size));
-            seat.hand.extend([
-                "Snow Villiers".into(),
-                "Plains".into(),
-                "Gray Ogre".into(),
-            ]);
+            seat.hand
+                .extend(["Snow Villiers".into(), "Plains".into(), "Gray Ogre".into()]);
         }
         "bartz-bird-damage" => {
             let hawks = size / 2;
@@ -328,7 +325,11 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
             let mut before_damage = unblocked_damage(root);
             let cactuar = permanents(&mut before_damage, "Jumbo Cactuar")[0];
             assert_eq!(
-                before_damage.fixture_game_mut().characteristics(cactuar).pt().0,
+                before_damage
+                    .fixture_game_mut()
+                    .characteristics(cactuar)
+                    .pt()
+                    .0,
                 10_000
             );
             vec![("damage".into(), before_damage)]

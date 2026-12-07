@@ -562,12 +562,14 @@ impl ValueEnv for GameValueEnv<'_> {
         let target = |target| game.target_property(target, property);
         if matches!(super::value::selector_base(of), ObjectSelector::Affected) {
             if let Some(object) = self.affected_object {
-                return Some(aggregate.properties(
-                    self.matches_affected_object(of, object)
-                        .then(|| live_or_lki(object))
-                        .flatten()
-                        .into_iter(),
-                ));
+                return Some(
+                    aggregate.properties(
+                        self.matches_affected_object(of, object)
+                            .then(|| live_or_lki(object))
+                            .flatten()
+                            .into_iter(),
+                    ),
+                );
             }
             let (printing, mana_value) = self.affected_printing()?;
             return Some(

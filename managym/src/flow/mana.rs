@@ -4082,7 +4082,8 @@ impl Game {
                                 counters: remove_counters.is_some()
                                     || ability.add_counters().is_some(),
                                 life: life_cost > 0 || !is_payment_inert_mana_suffix(suffix),
-                                sacrifices: source_departure.is_some() || ability.sacrifice().is_some(),
+                                sacrifices: source_departure.is_some()
+                                    || ability.sacrifice().is_some(),
                                 rule_source,
                                 unverified_suffix: life_delta.is_none(),
                                 reads: board

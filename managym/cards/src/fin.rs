@@ -2,8 +2,8 @@
 use managym_state::ability::AbilityTarget;
 use managym_state::ability::{
     Aggregate, CastFrom, CastManaValue, CastWindow, CompareOp, DamageKind, DamageRecipientFilter,
-    EntryCounters, HistoryTurn, KeywordAction, Modes, ObjectProperty, PlayerQuantity, TargetsTogether,
-    TriggerProgram, TurnCount,
+    EntryCounters, HistoryTurn, KeywordAction, Modes, ObjectProperty, PlayerQuantity,
+    TargetsTogether, TriggerProgram, TurnCount,
 };
 use managym_state::card::{AdditionalTriggerEvent, AdditionalTriggers};
 use managym_state::cost_modification::{ActivatedKind, CostModification, CostSubject, CostTarget};
@@ -12,16 +12,16 @@ use managym_state::{
     ability::{
         Ability, Actor, Condition, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency,
         Effect, EffectValue, Except, LibraryEnd, ObjectClause, ObjectSelector, PaymentCost, Per,
-        PlayerSelector, SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnOccurrence, TurnStep, Whose,
+        PlayerSelector, SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec,
+        TriggerCondition, TriggerSubject, TurnOccurrence, TurnStep, Whose,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CombatRule, CardDefinition,
-        CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind,
-        EntryScope, EntryUnless, Keyword, Keywords, ManaAbility, MeldResultDefinition,
-        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, StaticAbility,
-        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope, TransformAction,
-        TriggeredManaAbility, TriggeredManaOutput,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
+        CardType, CardTypes, CombatRule, DamageRecipient, DamageSource, DamageTransform,
+        EntryChoiceKind, EntryScope, EntryUnless, Keyword, Keywords, ManaAbility,
+        MeldResultDefinition, PrintedCharacteristics, ReplacementEffect, Restriction,
+        SacrificeCost, StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction,
+        StaticScope, TransformAction, TriggeredManaAbility, TriggeredManaOutput,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction, SpendPredicate},
@@ -6946,8 +6946,10 @@ fn judgment_bolt() -> CardDefinition {
                     Effect::deal_damage(5, ObjectSelector::ClauseTarget(0)),
                     Effect::DealDamageToPlayer {
                         player: PlayerSelector::TargetController,
-                        amount: ObjectSelector::each_you_control(CardPredicate::subtype("Equipment"))
-                            .count(),
+                        amount: ObjectSelector::each_you_control(CardPredicate::subtype(
+                            "Equipment",
+                        ))
+                        .count(),
                         by: None,
                     },
                 ],
@@ -7673,7 +7675,10 @@ fn galufs_final_act() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{G}")),
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             spell_effects: vec![
-                Effect::until_end_of_turn(ObjectSelector::ClauseTarget(0), Modification::pump(1, 0)),
+                Effect::until_end_of_turn(
+                    ObjectSelector::ClauseTarget(0),
+                    Modification::pump(1, 0),
+                ),
                 Effect::until_end_of_turn(
                     ObjectSelector::ClauseTarget(0),
                     Modification::GrantTriggered(Box::new(granted)),
@@ -7780,7 +7785,9 @@ fn deadly_embrace() -> CardDefinition {
             name: "Deadly Embrace".into(),
             mana_cost: Some(ManaCost::parse("{3}{B}{B}")),
             spell_effects: vec![
-                Effect::destroy(ObjectSelector::Target(TargetSpec::creature_opponent_controls())),
+                Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::creature_opponent_controls(),
+                )),
                 Effect::draw_cards(EffectValue::TurnHistory {
                     who: PlayerSelector::EachPlayer,
                     count: TurnCount::CreaturesDied,
@@ -7840,7 +7847,10 @@ fn magic_pot() -> CardDefinition {
             subtypes: subtypes(&["Goblin", "Construct"]),
             power: Some(1),
             toughness: Some(4),
-            abilities: vec![dies_trigger(vec![Effect::create_tokens("token.treasure", 1)])],
+            abilities: vec![dies_trigger(vec![Effect::create_tokens(
+                "token.treasure",
+                1,
+            )])],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
                 costs: vec![PaymentCost::source(How::Tapped)],
@@ -7856,7 +7866,8 @@ fn magic_pot() -> CardDefinition {
 }
 
 fn loporrit_scout() -> CardDefinition {
-    let text_box = "Whenever another creature you control enters, this creature gets +1/+1 until end of turn.";
+    let text_box =
+        "Whenever another creature you control enters, this creature gets +1/+1 until end of turn.";
     typed_card(
         "fin.loporrit_scout",
         "a182bc66-bfda-4bf5-bd12-3de5dba60945",
@@ -7937,7 +7948,8 @@ fn gaelicat() -> CardDefinition {
 }
 
 fn snow_villiers() -> CardDefinition {
-    let text_box = "Vigilance\nSnow Villiers's power is equal to the number of creatures you control.";
+    let text_box =
+        "Vigilance\nSnow Villiers's power is equal to the number of creatures you control.";
     typed_card(
         "fin.snow_villiers",
         "399bb699-e61d-4b41-b6e9-e594cbad6194",
@@ -8252,8 +8264,7 @@ fn tifa_lockhart() -> CardDefinition {
                 vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::ModifyPt {
-                        power: ObjectSelector::This
-                            .property(ObjectProperty::Power, Aggregate::Sum),
+                        power: ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
                         toughness: 0.into(),
                     },
                 )],

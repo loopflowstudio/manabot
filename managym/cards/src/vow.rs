@@ -872,7 +872,8 @@ fn wolf_strike() -> CardDefinition {
                     otherwise: vec![],
                 },
                 Effect::DealDamage {
-                    amount: ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum),
+                    amount: ObjectSelector::Affected
+                        .property(ObjectProperty::Power, Aggregate::Sum),
                     what: ObjectSelector::ClauseTarget(1),
                     by: Some(ObjectSelector::ClauseTarget(0)),
                 },

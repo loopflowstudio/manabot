@@ -553,7 +553,11 @@ fn dark_confidant_upkeep_reveal_hand_life_loss_x_zero_and_empty_library() {
     s.advance_to_active_step(0, StepKind::Upkeep);
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, top_comet), Some(ZoneType::Hand));
-    assert_eq!(s.life(0), life_before - 2, "Choco-Comet {{X}}{{R}}{{R}} has MV 2 (X=0)");
+    assert_eq!(
+        s.life(0),
+        life_before - 2,
+        "Choco-Comet {{X}}{{R}}{{R}} has MV 2 (X=0)"
+    );
 
     // 3) Land has MV 0 -> 0 life lost.
     s.advance_to_active_step(1, StepKind::Main);
@@ -579,7 +583,10 @@ fn dark_confidant_upkeep_reveal_hand_life_loss_x_zero_and_empty_library() {
     let hand_before = hand(&s, 0).len();
     s.advance_to_active_step(0, StepKind::Upkeep);
     resolve_everything(&mut s);
-    assert!(!s.game().is_game_over(), "empty library does not lose game at upkeep");
+    assert!(
+        !s.game().is_game_over(),
+        "empty library does not lose game at upkeep"
+    );
     assert_eq!(s.life(0), life_before);
     assert_eq!(hand(&s, 0).len(), hand_before);
 }
