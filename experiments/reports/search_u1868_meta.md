@@ -12,6 +12,8 @@ per set on a shared L40S. Intervals bootstrap whole deals.
 | --- | --- | ---: | ---: | ---: | ---: |
 | Sampled u1868 | Native-v4 | 63.3% | 59.4% | 61.3% [55.9, 66.8] | — |
 | Greedy u1868 | Native-v4 | 71.9% | 62.5% | 67.2% [62.1, 72.3] | +5.9 [+0.8, +11.3] |
+| 96 total rollouts, β = 0.02 | Native-v4 | 68.0% | 69.5% | 68.8% [64.1, 73.4] | +7.4 [+2.3, +12.9] |
+| 32 worlds, β = 0.02 | Native-v4 | 70.3% | 69.5% | 69.9% [64.8, 74.6] | +8.6 [+3.5, +14.1] |
 | End-of-turn | Sampled u1868 | 65.6% | 56.2% | 60.9% [56.6, 65.6] | — |
 | End-of-turn | Native-v4 | 75.0% | 72.7% | 73.8% [68.8, 78.9] | +12.5 [+6.6, +18.8] |
 
@@ -19,7 +21,11 @@ Against native-v4, end-of-turn averaged 0.186 s per decision with a p95 of
 0.752 s. Sampled u1868 averaged 0.020 s with a p95 of 0.023 s.
 
 Greedy u1868 recovered about half of the lift against native-v4 at 0.029 s
-mean decision time. The fresh β = 0.02 controls are still in progress.
+mean decision time. End-of-turn gained another 6.6 pp [1.6, 12.1] against the
+same opponent. It led the 96-rollout and 32-world β = 0.02 controls by
+5.1 pp [0.4, 10.2] and 3.9 pp [−1.6, 9.0], respectively. Those fixed-depth
+controls averaged 0.304 s and 0.284 s, with p95 of 0.722 s and 0.718 s. Their
+L40S rental ran more search shards concurrently than the original confirmation.
 
 ## Where the trajectories split
 
@@ -43,6 +49,16 @@ The `attribute` reader emits every observed bucket, overrides versus argmax,
 eligible Q-lift counts, terminal fraction, and realized plies by turn phase.
 Use the four native-v4 run IDs in `Core confirmation` below to
 reproduce the table with [the documented command](../README.md#strong-policy-search-meta-sweep-and-attribution).
+
+At fixed depth 12 with 32 worlds and β = 0.02, early main sequencing was
+the first differing action in 29 improved and 14 regressive legs. The arm
+overrode the sampled prior at 29–31% of searched early main roots, with
+66–71% split agreement. The end-of-turn arm overrode at 11–12% with 97–98%
+agreement. Late mana payments at depth 12 showed +0.033 to +0.042 in held-out
+value and no first-divergence flips. Their live leaves averaged 0.26–0.36 full
+turns past the root. The decision to skip mana search comes from the
+matched end-of-turn gate, since changing β and the cutoff changes the
+rollout estimates.
 
 ## Selective search
 
@@ -291,6 +307,11 @@ choices more consequential. This comparison shares the USD 20 study cap.
 - The five selective gates and their all-search references used one shared
   Blackwell with scoring revision `b40fdc55bb`. All 1,152 legs replay-verified.
   Etude confirmed rental release.
+- The fresh controls used the same scoring revision on L40S. Warm greedy
+  runs replaced two cold attempts that reached their elapsed limits.
+  The TLA β = 0.02 attempts retained 22 and 27 verified deals. Their
+  same-rental retries filled the remaining 10 and five deals. All
+  1,280 legs in the final native-v4 panel replay-verified.
 
 | Candidate | TLA held run | FDN held run |
 | --- | --- | --- |
@@ -324,6 +345,12 @@ choices more consequential. This comparison shares the USD 20 study cap.
 | Sampled u1868 vs native-v4 | `evals-2384632fc3ea` | `evals-3599cadf9557` |
 | End-of-turn vs sampled u1868 | `evals-eb37f382e1bb` | `evals-fe8c5ed3f228` |
 | End-of-turn vs native-v4 | `evals-91faed1ae7de` | `evals-973a891ece99` |
+
+| Fresh control vs native-v4 | TLA held runs | FDN held runs |
+| --- | --- | --- |
+| Greedy u1868 | `evals-b8b0e32a0a3d-2` | `evals-22587f1c6edd-2` |
+| 96 total rollouts, β = 0.02 | `evals-ba6609a8047a`, `evals-28ea6c4c3076` | `evals-c181da56abac` |
+| 32 worlds, β = 0.02 | `evals-f851aff1de43`, `evals-9d9444935207` | `evals-c97bbe7a1a0d` |
 
 | Selective screen vs sampled u1868 | TLA held run | FDN held run |
 | --- | --- | --- |

@@ -1033,6 +1033,40 @@ def test_u1868_pairs_heuristic_anchors_by_code_digest_across_declaration_commits
     assert search_u1868_meta.paired_control(different, [raw, different]) is None
 
 
+def test_u1868_retry_fills_missing_deals_from_its_own_delivery():
+    complete = search.DealResult(seed=1, run="first", score=0.75)
+    missing = search.DealResult(seed=2, run="first", missing="no delivery")
+    first = search_u1868_meta.SearchEvidence(
+        "tla",
+        search.SearchRun(
+            name="confirm",
+            pass_id="confirm",
+            candidate=FLAT,
+            opponent=search.RAW,
+            checkpoint=search_u1868_meta.U1868_CHECKPOINT,
+            environment=Environment(name="confirm", files="a" * 64),
+            deals=(complete, missing),
+        ),
+        {(1, 0): [{"action": 1}]},
+        {(1, 0): 1.0},
+    )
+    delivered = search.DealResult(seed=2, run="retry", score=0.5)
+    retry = replace(
+        first,
+        run=replace(first.run, deals=(delivered,)),
+        decisions={(2, 0): [{"action": 2}]},
+        scores={(2, 0): 0.0},
+    )
+
+    (merged,) = search_u1868_meta.merge_retries((first, retry))
+    assert merged.run.deals == (
+        complete,
+        replace(delivered, original_failure="no delivery"),
+    )
+    assert merged.decisions == first.decisions | retry.decisions
+    assert merged.scores == first.scores | retry.scores
+
+
 def test_u1868_horizons_play_both_fixed_depths_and_report_the_duel(
     tmp_path, monkeypatch
 ):

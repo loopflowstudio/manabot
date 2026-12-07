@@ -4,7 +4,7 @@ import argparse
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from functools import partial
 import json
@@ -426,7 +426,53 @@ def read_runs(
                         evidence=evidence,
                     )
                 )
-    return results
+    return merge_retries(results)
+
+
+def merge_retries(records: Sequence[SearchEvidence]) -> list[SearchEvidence]:
+    """Join verified whole deals from the explicitly named tournament deliveries."""
+    tournaments: dict[tuple[Population, str], SearchEvidence] = {}
+    for record in records:
+        run = record.run
+        key = (record.population, run.name)
+        previous = tournaments.get(key)
+        if previous is None:
+            tournaments[key] = record
+            continue
+        if (
+            not comparable(previous, record)
+            or previous.run.candidate != run.candidate
+            or previous.run.pass_id != run.pass_id
+        ):
+            raise ValueError(f"{run.name}: retry changed the comparison")
+        deals = {deal.key: deal for deal in previous.run.deals}
+        updated = set()
+        for deal in run.deals:
+            original = deals.get(deal.key)
+            if original is not None and original.score is not None:
+                if deal.score is not None and deal.score != original.score:
+                    raise ValueError(
+                        f"{run.name}: retry changed the score of deal {deal.seed}"
+                    )
+                if deal.score is None or not original.timing_issue or deal.timing_issue:
+                    continue
+            if original is not None and deal.score is not None:
+                deal = replace(
+                    deal, original_failure=original.missing or original.timing_issue
+                )
+            deals[deal.key] = deal
+            updated.add(deal.seed)
+        tournaments[key] = SearchEvidence(
+            record.population,
+            replace(previous.run, deals=tuple(deals.values())),
+            previous.decisions
+            | {
+                leg: rows for leg, rows in record.decisions.items() if leg[0] in updated
+            },
+            previous.scores
+            | {leg: score for leg, score in record.scores.items() if leg[0] in updated},
+        )
+    return list(tournaments.values())
 
 
 def score_text(
