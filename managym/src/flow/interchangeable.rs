@@ -2648,26 +2648,24 @@ impl Game {
     }
 
     fn reads_first_tap_this_turn(&self) -> bool {
-        (0..self.state.players.len())
-            .map(PlayerId)
-            .any(|player| {
-                self.iter_battlefield_permanents(player).any(|id| {
-                    self.characteristics(id)
-                        .triggered_abilities
-                        .iter()
-                        .any(|t| {
-                            matches!(
-                                t.ability.trigger_rule().event,
-                                TriggerEvent::Condition(
-                                    crate::state::ability::TriggerCondition::BecomesTapped {
-                                        first_this_turn: true,
-                                        ..
-                                    }
-                                )
+        (0..self.state.players.len()).map(PlayerId).any(|player| {
+            self.iter_battlefield_permanents(player).any(|id| {
+                self.characteristics(id)
+                    .triggered_abilities
+                    .iter()
+                    .any(|t| {
+                        matches!(
+                            t.ability.trigger_rule().event,
+                            TriggerEvent::Condition(
+                                crate::state::ability::TriggerCondition::BecomesTapped {
+                                    first_this_turn: true,
+                                    ..
+                                }
                             )
-                        })
-                })
+                        )
+                    })
             })
+        })
     }
 
     fn same_combat_role(&self, left: PermanentId, right: PermanentId) -> bool {
