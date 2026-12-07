@@ -44,6 +44,7 @@ from manabot.scene.input import (
     PreparedScene,
     ProgramRanges,
     ProgramTable,
+    prepare_card_batch,
 )
 from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
@@ -476,26 +477,14 @@ def test_scene_printing_layout_cost(device: str, encoder: str) -> None:
     with runtime.scoped(1, precision, device), torch.no_grad():
         torch.manual_seed(609)
         model = ScenePolicy(160, 5, depth=8, encoder=encoder).to(device)
-        ranges = ProgramRanges(model.config.encoder, model.vocabulary.catalog)
-        card_rows = []
-        program_rows = []
-        for index, definition in enumerate(definitions):
-            for program in model.vocabulary.catalog.card_bank[definition]:
-                card_rows.append(index)
-                program_rows.append(ranges.expanded_reference(program, 0, len(program)))
-        array = partial(torch.as_tensor, device=device)
-        table = ranges.table(array)
-        card = array(card_rows)
-        program = array(program_rows)
-
-        def grouped() -> torch.Tensor:
-            vectors = model.pool_programs(table, model.encode_program_tokens(table))
-            return vectors.new_zeros((len(definitions), model.config.width)).index_add(
-                0, card, vectors[program]
-            )
-
+        batch = prepare_card_batch(
+            definitions,
+            model.vocabulary.catalog,
+            partial(torch.as_tensor, device=device),
+            model.config.encoder,
+        )
         modes = {
-            "grouped": grouped,
+            "grouped": partial(model.encode_card_rules, definitions, batch=batch),
             "encode_card_rules": partial(model.encode_card_rules, definitions),
         }
         samples: dict[str, list[float]] = {name: [] for name in modes}
@@ -520,7 +509,7 @@ def test_scene_printing_layout_cost(device: str, encoder: str) -> None:
                     else device,
                     "precision": precision,
                     "definitions": len(definitions),
-                    "program_references": len(program_rows),
+                    "program_references": len(batch.program_rows),
                     "prepared_sha256": parity_digest(definitions),
                     "weights_sha256": parity_digest(tuple(model.state_dict().items())),
                     "samples_ms": samples,

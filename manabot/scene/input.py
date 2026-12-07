@@ -250,8 +250,8 @@ class CardBatch[A](NamedTuple):
     """Map each pooled program occurrence to its definition's slot."""
 
     programs: ProgramTable[A]
-    text: A
-    card: A
+    program_rows: A
+    card_slots: A
 
 
 class ProgramRanges:
@@ -313,9 +313,7 @@ class ProgramRanges:
         row = 1 + len(self.ranges) + len(self.cards)
         return self.ranges.setdefault((program, start, end), row)
 
-    def table[A](
-        self, array: Callable[[np.ndarray], A], *, prepare_cards: bool = False
-    ) -> ProgramTable[A]:
+    def table[A](self, array: Callable[[np.ndarray], A]) -> ProgramTable[A]:
         words, numbers = [], []
         offsets = [0]
         long_tokens: list[int] = []
@@ -344,12 +342,6 @@ class ProgramRanges:
             # instruction spans use the mean of contextual token states.
             if offsets[program + 1] - offsets[program] > 2:
                 divisor[row] = end - start
-        definitions = tuple(self.cards)
-        card_batch = (
-            prepare_card_batch(definitions, self.catalog, array, self.encoder)
-            if prepare_cards and definitions
-            else None
-        )
         return ProgramTable(
             array(np.asarray(words, np.int64)),
             array(signed_log(np.asarray(numbers))),
@@ -357,11 +349,10 @@ class ProgramRanges:
             array(np.asarray(pool_tokens, np.int64)),
             array(np.fromiter(accumulate(pool_lengths, initial=0), np.int64, rows + 1)),
             array(np.asarray(divisor, np.float32)),
-            definitions,
+            tuple(self.cards),
             array(
                 np.fromiter(self.cards.values(), dtype=np.int64, count=len(self.cards))
             ),
-            card_batch,
         )
 
 
@@ -373,15 +364,15 @@ def prepare_card_batch[A](
 ) -> CardBatch[A]:
     """Pack every distinct card-rules program across `definitions` into one batch."""
     ranges = ProgramRanges(encoder, catalog)
-    text, card = [], []
-    for row, definition in enumerate(definitions):
+    program_rows, card_slots = [], []
+    for slot, definition in enumerate(definitions):
         for program in catalog.card_bank[definition]:
-            text.append(ranges.expanded_reference(program, 0, len(program)))
-            card.append(row)
+            program_rows.append(ranges.expanded_reference(program, 0, len(program)))
+            card_slots.append(slot)
     return CardBatch(
         ranges.table(array),
-        array(np.asarray(text, dtype=np.int64)),
-        array(np.asarray(card, dtype=np.int64)),
+        array(np.asarray(program_rows, dtype=np.int64)),
+        array(np.asarray(card_slots, dtype=np.int64)),
     )
 
 
@@ -643,7 +634,13 @@ def bind_rows[A](
         prepare_nodes(scene, vocabulary, ranges, array, node_features=node_features)
         for scene in scenes
     )
-    return nodes, ranges.table(array, prepare_cards=prepare_cards)
+    table = ranges.table(array)
+    if prepare_cards and table.card_definitions:
+        batch = prepare_card_batch(
+            table.card_definitions, vocabulary.catalog, array, encoder
+        )
+        table = table._replace(card_batch=batch)
+    return nodes, table
 
 
 def read_node_values(

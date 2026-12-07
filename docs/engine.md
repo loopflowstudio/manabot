@@ -3256,16 +3256,13 @@ name choices keep a public name literal so printings with identical rules text
 self-play retains the chooser's native decision with the sampled action and its
 behavior probability. Flat
 tables hold nodes, answer edges, native action metadata, and interned
-programs. Because no stochastic identity dropout runs during forward passes,
-a saved Scene policy reproduces its collection log-probabilities and value
-within numerical batching tolerance in both training and evaluation modes at
-fixed weights and precision. Each collection scope, loaded evaluator, scalar
-player, and Academy session caches its own pooled card-rules vectors at fixed
-weights, device, and precision, packing all cache-miss definitions into one
-batched program-encoder pass. Collection discards those vectors before the
-optimizer updates the policy. Learner minibatches prepare that `CardBatch` once
-on the host and encode all cards in the batch together through the same program
-encoder and pooling, with gradients retained for the learner.
+programs. Each collection scope, loaded evaluator, scalar player and Academy
+session caches card-rules vectors at fixed weights, device and precision.
+The encoder processes all cache misses in one pass. Collection discards its
+cache before the optimizer step. The learner recomputes the vectors with
+gradients. Scene uses no stochastic identity dropout, so at fixed weights and
+precision both training and evaluation reproduce collection log-probabilities
+and values within batching tolerance.
 
 Scene applies the same action capacity as v11. A first-legal prefix keeps
 the engine's original indexes, and the native action kinds determine the

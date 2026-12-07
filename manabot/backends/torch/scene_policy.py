@@ -431,7 +431,7 @@ class ScenePolicy(nn.Module):
             batch.programs, self.encode_program_tokens(batch.programs)
         )
         cards = programs.new_zeros((len(definitions), self.config.width))
-        return cards.index_add(0, batch.card, programs[batch.text])
+        return cards.index_add(0, batch.card_slots, programs[batch.program_rows])
 
     def encode_nodes(self, scene: SceneGraph[Tensor], programs: Tensor) -> Tensor:
         nodes = self.words(scene.node_kind)
@@ -600,8 +600,7 @@ class SceneInference:
         )
         if missing:
             encoded = self.policy.encode_card_rules(missing)
-            for definition, vector in zip(missing, encoded.unbind(0), strict=True):
-                self.card_vectors[definition] = vector
+            self.card_vectors.update(zip(missing, encoded.unbind(), strict=True))
         return torch.stack(
             [self.card_vectors[definition] for definition in definitions]
         )
