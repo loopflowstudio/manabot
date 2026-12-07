@@ -473,7 +473,7 @@ fn anointed_procession_doubles_each_kind_in_one_entry_batch() {
                 assert_eq!(s.game().characteristics(token), view);
                 assert!(keywords(&s, token).has(Keyword::Haste));
                 // Every Unicorn can see every other member of the batch enter.
-                assert_eq!(counters(&s, token), expected_counters as i32);
+                assert_eq!(counters(&s, token), expected_counters);
             }
         }
     }

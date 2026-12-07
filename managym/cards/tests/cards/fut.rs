@@ -645,8 +645,8 @@ fn muraganda_petroglyphs_withholds_the_bonus_from_creatures_with_any_ability() {
         &mut s,
         forest,
         Modification::SetBasePt {
-            power: Some(3.into()),
-            toughness: Some(3.into()),
+            power: Some(3),
+            toughness: Some(3),
         },
     );
     let view = s.game().characteristics(forest);
