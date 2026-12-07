@@ -1,0 +1,2 @@
+- PR #866 CI repair: Treat worker-process orchestration as Etude-owned. Keep one real four-leg replay for the discovered chooser and use fixed stored deliveries to test retry selection. Reuse the existing native artifact for identical engine sources locally to avoid a rebuild.
+- Local validation used the cached MTG-738 engine from before the latest native zone-move change. The main checkout\x27s cached extension was stale and failed collection. GitHub will validate the exact rebuilt engine.
