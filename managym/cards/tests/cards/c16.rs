@@ -86,3 +86,32 @@ fn bruse_tarl_grants_double_strike_and_lifelink_on_entry() {
     let k = keywords(&s, ogre);
     assert!(k.has(Keyword::DoubleStrike) && k.has(Keyword::Lifelink));
 }
+
+/// Attacking retargets the grant: the attack trigger may pick another creature.
+#[test]
+fn bruse_tarl_attack_trigger_grants_to_a_chosen_creature() {
+    use crate::support::play::attack_with;
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+
+    let mut s = five_color_setup(&["Bruse Tarl, Boorish Herder", "Gray Ogre"]);
+    let bruse = s.force_permanent_on_battlefield(0, "Bruse Tarl, Boorish Herder");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, bruse);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, bruse);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let k = keywords(&s, ogre);
+    assert!(k.has(Keyword::DoubleStrike) && k.has(Keyword::Lifelink));
+    assert!(!keywords(&s, bruse).has(Keyword::DoubleStrike));
+}
+
+/// The controller's own spells add no counter.
+#[test]
+fn ishai_ignores_its_controllers_own_spells() {
+    let mut s = five_color_setup(&["Ishai, Ojutai Dragonspeaker", "Opt"]);
+    let ishai = s.force_permanent_on_battlefield(0, "Ishai, Ojutai Dragonspeaker");
+    cast(&mut s, "Opt");
+    settle(&mut s);
+    assert_eq!(counters(&s, ishai), 0);
+}
