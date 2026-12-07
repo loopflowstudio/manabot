@@ -8,7 +8,7 @@ use crate::{
     cards::{deck_admission::deck_definition, world_pool},
     flow::{
         decision::{
-            CastOffer, Decision, EffectFrame, OfferedCards, SelectionDomain, SelectionOrigin,
+            CastOffer, Decision, EffectFrame, Leftover, OfferedCards, SelectionDomain, SelectionOrigin,
         },
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         turn::{PhaseKind, PlayerControl},
@@ -614,6 +614,40 @@ fn hypothesize_decklist_rebinds_an_opponents_private_library_top_cast() {
         );
     }
     assert!(moved, "the fixture must replace the inspected object");
+}
+
+#[test]
+fn hypothesize_decklist_rebinds_the_bottom_leftover_of_a_looked_library_cast() {
+    let mut game = game(&[("Gray Ogre", 30)], &[]);
+    game.run_frame(EffectFrame::new(
+        OWNER,
+        vec![Effect::MayCast(
+            CastWindow::new(CastFrom::LookLibraryTop(Box::new(3.into()))).free(),
+        )],
+    ));
+    game.tick().unwrap();
+    let known = game.known_decklist(VIEWER).unwrap();
+    let deck = Deck::new(counts(&[("Hill Giant", 30)]), counts(&[]));
+
+    for seed in 0..4 {
+        let mut branch = game.hypothesize_decklist(&known, &deck, seed).unwrap();
+        let looked: Vec<_> = branch.library_from_top(OWNER).take(3).collect();
+        let suspended = branch.state.suspended_decision.as_ref().unwrap();
+        let Decision::CastDuringResolution { offer, .. } = &suspended.decision else {
+            panic!("the look-at cast offer stays suspended");
+        };
+        assert!(matches!(&offer.cards, OfferedCards::Library(o) if *o == looked));
+        assert!(matches!(&offer.leftover, Leftover::Bottom(b) if *b == looked));
+
+        choose(&mut branch, |act| matches!(act, Action::Decline { .. }));
+        let library: Vec<_> = branch.library_from_top(OWNER).collect();
+        let bottom: Vec<_> = library[library.len() - 3..].to_vec();
+        let mut expected = looked.clone();
+        expected.sort();
+        let mut actual = bottom;
+        actual.sort();
+        assert_eq!(actual, expected, "uncast cards go to the bottom");
+    }
 }
 
 #[test]
