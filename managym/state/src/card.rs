@@ -2434,7 +2434,7 @@ impl StaticAbility {
     ) -> Option<(std::borrow::Cow<'_, StaticPlay>, Option<PlayKeyword>)> {
         use std::borrow::Cow;
         let (terms, keyword) = match self {
-            Self::PlayPermission(play) => return Some((Cow::Borrowed(play), None)),
+            Self::PlayPermission(play) => return Some((Cow::Borrowed(play), play.keyword)),
             Self::Flashback { mana, extra } => (
                 PlayTerms {
                     additional_costs: extra.clone(),

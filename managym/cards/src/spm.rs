@@ -1,4 +1,6 @@
 //! Marvel’s Spider-Man.
+use std::sync::Arc;
+
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, EntryCounters,
@@ -12,11 +14,12 @@ use managym_state::{
         ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction,
         StaticScope,
     },
+    cost_modification::{CastOrigin, CostModification, CostSubject},
     effect::Modification,
     mana::{Color, Mana, ManaCost},
     payment::{How, Toward},
     permanent::CounterKind,
-    permission::PlayKeyword,
+    permission::{PlayCost, PlayKeyword, PlayScope, PlayTerms, StaticPlay},
     predicate::CardPredicate,
     zone::ZoneType,
 };
@@ -66,6 +69,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         ultimate_green_goblin(),
         carnage_crimson_chaos(),
         oscorp_industries(),
+        norman_osborn(),
     ]
 }
 
@@ -1348,5 +1352,78 @@ fn oscorp_industries() -> CardDefinition {
             ..Default::default()
         },
         ..Default::default()
+    }
+}
+
+fn norman_osborn() -> CardDefinition {
+    let front_text = "Norman Osborn can't be blocked.\nWhenever Norman Osborn deals combat damage to a player, he connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)\n{1}{U}{B}{R}: Transform Norman Osborn. Activate only as a sorcery.";
+    let back_text = "Flying, menace\nSpells you cast from your graveyard cost {2} less to cast.\nGoblin Formula — Each nonland card in your graveyard has mayhem. The mayhem cost is equal to its mana cost. (You may cast a card from your graveyard for its mayhem cost if you discarded it this turn. Timing rules still apply.)";
+    CardDefinition {
+        key: "spm.norman_osborn",
+        scryfall_id: "d5c53af9-7150-4e78-8771-2de7980aa307",
+        printed: PrintedCharacteristics {
+            name: "Norman Osborn".into(),
+            modal_back: true,
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Scientist".into(), "Villain".into()],
+            power: Some(1),
+            toughness: Some(1),
+            statics: vec![StaticAbility::CantBeBlockedIf(Condition::Always)],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::This,
+                    to: Some(Actor::AnyPlayer),
+                    per: Per::Batch,
+                },
+                intervening_if: None,
+                program: vec![Effect::connive(ObjectSelector::This)].into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                restrictions: ActivationRestrictions::sorcery(),
+                mana_cost: ManaCost::parse("{1}{U}{B}{R}"),
+                effects: vec![Effect::transform_this()],
+                ..Default::default()
+            }],
+            text_box: front_text.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Green Goblin".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}{B}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Goblin".into(), "Human".into(), "Villain".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Menace]),
+            statics: vec![
+                CostModification::reduce(
+                    CostSubject::Spells {
+                        predicate: CardPredicate::default(),
+                        origin: CastOrigin::Graveyard,
+                    },
+                    2,
+                )
+                .into(),
+                StaticAbility::PlayPermission(Arc::new(StaticPlay {
+                    keyword: Some(PlayKeyword::Mayhem),
+                    ..StaticPlay::new(
+                        PlayScope::Zone {
+                            zone: ZoneType::Graveyard,
+                            owner: Actor::You,
+                        },
+                        PlayTerms {
+                            predicate: CardPredicate::nonland().discarded_this_turn(),
+                            cost: PlayCost::OwnManaCost,
+                            ..PlayTerms::default()
+                        },
+                    )
+                })),
+            ],
+            text_box: back_text.into(),
+            ..Default::default()
+        })),
     }
 }

@@ -768,7 +768,7 @@ impl Game {
                 (
                     PermissionTerms::Static(Arc::clone(&play.ability)),
                     play.ability.from,
-                    None,
+                    play.ability.keyword,
                     play.ability.limit,
                 )
             }

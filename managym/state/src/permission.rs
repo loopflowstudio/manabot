@@ -56,6 +56,10 @@ pub struct StaticPlay {
     pub who: Actor,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub limit: PlayLimit,
+    /// The keyword this grant stands for ("has mayhem"), read by
+    /// `Condition::CastWithKeyword` and shown in the offer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keyword: Option<PlayKeyword>,
     pub terms: PlayTerms,
 }
 
@@ -65,6 +69,7 @@ impl StaticPlay {
             from,
             who: Actor::You,
             limit: PlayLimit::Unlimited,
+            keyword: None,
             terms,
         }
     }

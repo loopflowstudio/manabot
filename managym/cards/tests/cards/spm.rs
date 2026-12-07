@@ -1029,3 +1029,58 @@ fn oscorp_industries_plays_from_graveyard_tapped_and_costs_life() {
     assert!(tapped(&s, land));
     assert_eq!(s.life(0), life - 2);
 }
+
+/// Green Goblin gives each nonland card discarded this turn mayhem at its own
+/// mana cost, and spells cast from the graveyard cost {2} less. The grant is
+/// read live, so a discard before Green Goblin transforms in still counts
+/// (XMage #16660); a card that was not discarded this turn gets only the
+/// discount, never permission.
+#[test]
+fn green_goblin_grants_mayhem_and_discounts_graveyard_casts() {
+    use crate::support::{
+        game::{clear_hand, force_lands, plant_in_graveyard},
+        inspect::can_cast,
+        play::castable,
+    };
+    use managym::{flow::zones::TransformCause, state::player::ManaPayment};
+    // Gray Ogre costs {2}{R}: {R} with the discount, {2}{R} without.
+    for (goblin_first, spare_lands, expect) in [
+        (false, 1, true),
+        (true, 1, true),
+        (true, 0, false),
+        (false, 0, false),
+    ] {
+        let mut s =
+            five_color_unfunded_setup(&["Thrill of Possibility", "Norman Osborn", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        clear_hand(&mut s, 0);
+        // Thrill costs {1}{R}.
+        force_lands(&mut s, 0, "Mountain", 2 + spare_lands);
+        let norman = s.force_permanent_on_battlefield(0, "Norman Osborn");
+        let become_goblin = |s: &mut crate::support::game::Scenario| {
+            s.game_mut()
+                .transform_permanent(norman, TransformCause::Instruction);
+            s.game_mut().scenario_refresh_priority().unwrap();
+        };
+        if goblin_first {
+            become_goblin(&mut s);
+        }
+        let ogre = discard_for_mayhem(&mut s, "Gray Ogre");
+        if !goblin_first {
+            become_goblin(&mut s);
+        }
+        assert_eq!(
+            castable(&mut s, ogre),
+            expect,
+            "{goblin_first} {spare_lands}"
+        );
+        if spare_lands == 1 && goblin_first {
+            let stale = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(
+                !can_cast(&s, stale),
+                "not discarded this turn: no permission"
+            );
+        }
+    }
+}
