@@ -172,13 +172,15 @@ impl Game {
     /// Whether `player` controls a creature that is tapped, or can be tapped
     /// for mana, by the time web-slinging returns it (CR 702.188a, 601.2h).
     pub(crate) fn has_tapped_creature(&self, player: PlayerId) -> bool {
-        self.iter_battlefield_permanents(player).any(|id| {
-            self.permanent_is_battlefield_creature(id)
-                && (self.state.permanents[id]
-                    .as_ref()
-                    .is_some_and(|permanent| permanent.tapped)
-                    || self.can_tap_for_mana(player, id))
-        })
+        let creatures = || {
+            self.iter_battlefield_permanents(player)
+                .filter(|id| self.permanent_is_battlefield_creature(*id))
+        };
+        creatures().any(|id| self.state.permanents[id].as_ref().is_some_and(|p| p.tapped))
+            || {
+                let tappable = self.permanents_tappable_for_mana(player);
+                creatures().any(|id| tappable.contains(&id))
+            }
     }
 
     /// Tapped creatures the opponent of `player` controls.

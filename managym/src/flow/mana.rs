@@ -4395,15 +4395,22 @@ impl Game {
         result
     }
 
-    /// Whether `permanent` offers any mana ability to `player` right now.
-    pub(crate) fn can_tap_for_mana(&self, player: PlayerId, permanent: PermanentId) -> bool {
+    /// Permanents `player` can tap for mana right now and still have on the
+    /// battlefield afterwards (a tapping mana ability that does not sacrifice
+    /// or otherwise remove its source).
+    pub(crate) fn permanents_tappable_for_mana(&self, player: PlayerId) -> Vec<PermanentId> {
         self.payment_model(player, None)
             .sources
             .iter()
-            .any(|source| {
-                source.permanent == permanent
-                    && (source.fixed.is_some() || !source.abilities.is_empty())
+            .filter(|source| {
+                source.untapped
+                    && (source.fixed.is_some()
+                        || source.abilities.iter().any(|ability| {
+                            ability.tap_source && ability.source_departure.is_none()
+                        }))
             })
+            .map(|source| source.permanent)
+            .collect()
     }
 
     pub(crate) fn can_activate_mana_ability(
