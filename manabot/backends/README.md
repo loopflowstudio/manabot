@@ -21,13 +21,13 @@ one-row default.
 
 PyTorch (`manabot/backends/torch/`) runs training, belief models, and local
 scalar evaluation. Apple Silicon MLX (`manabot/backends/mlx/`) scores supported
-v11 `.safetensors` checkpoints for managed evaluation and Academy search over
-the same `Prepared` host contract.
+v11 and Scene `.safetensors` checkpoints for managed evaluation and Academy
+sessions over the same `Prepared` (`PreparedScene` for Scene) host contract.
 
 | Backend | Role | Guide |
 | --- | --- | --- |
 | `torch` | training, belief/deck/hand models, evaluation, local scalar eval, CLI and Academy | [below](#the-torch-backend) |
-| `mlx` | forward-only Apple Silicon Metal evaluation and Academy search for supported v11 `.safetensors` checkpoints | [mlx.md](mlx.md) |
+| `mlx` | forward-only Apple Silicon Metal evaluation and Academy sessions for supported v11 and Scene `.safetensors` checkpoints | [mlx.md](mlx.md) |
 
 ## Which backend on Apple Silicon
 
@@ -37,10 +37,11 @@ the same `Prepared` host contract.
   [Training precision](../../docs/training.md#reduced-precision)
 - **Managed evaluation:** `manabot.eval.agent_loader` selects `cuda`, `mlx`,
   `mps`, or `cpu` in order. On Apple Silicon with `--extra mlx`, supported v11
-  checkpoints run on MLX Metal (`bf16` at `hidden_dim >= 160`). The standalone
-  vector runner uses up to two MLX workers by default. Scene checkpoints and
-  v11 checkpoints with a nondefault unsupported `ModelConfig` field fall back
-  to Torch MPS or CPU on a Mac.
+  and Scene checkpoints run on MLX Metal (`bf16` at width ≥ 160: v11
+  `hidden_dim >= 160` or Scene `width >= 160`). The standalone vector runner
+  uses up to two MLX workers by default. Non-safetensors checkpoints and v11
+  checkpoints with a nondefault unsupported `ModelConfig` field fall back to
+  Torch MPS or CPU on a Mac.
   [Etude evaluation](../../docs/evaluation.md#etude-evaluation) ·
   [MLX Metal evaluation](mlx.md)
 
@@ -67,17 +68,18 @@ backend:
 | `hand_prediction.py`, `hand_prediction_fit.py` | closed-decklist `OpponentHandPredictor` inference/checkpointing and `HandPredictionTrainer` co-training |
 | `bot.py`, `decision_memory_probe.py`, `verify_decision_memory.py` | single-observation evaluation (`evaluate_observation`) and decision-memory probes |
 
-`manabot/backends/mlx/` holds seven forward-only Metal inference files
+`manabot/backends/mlx/` holds eight forward-only Metal inference files
 (`__init__.py`, `arrays.py`, `checkpoint.py`, `decision_memory.py`, `gru.py`,
-`object_attention.py`, `policy.py`). Backends never import each other
-(`tests/test_package_boundaries.py` enforces it).
+`object_attention.py`, `policy.py`, `scene_policy.py`). Backends never import
+each other (`tests/test_package_boundaries.py` enforces it).
 
-Model changes land in PyTorch (`manabot/backends/torch/policy.py`); if a new
-`ModelConfig` field should evaluate on Metal, implement it in
-`manabot/backends/mlx/policy.py` as well. A test in
-`tests/eval/test_etude_agents.py` requires every `ModelConfig` field to be
-classified as either MLX-supported or Torch-only (falling back to MPS on Mac
-auto-selection).
+Model changes land in PyTorch (`manabot/backends/torch/policy.py`,
+`manabot/backends/torch/scene_policy.py`); if a new `ModelConfig` field or
+Scene architecture change should evaluate on Metal, implement it in
+`manabot/backends/mlx/policy.py` or `manabot/backends/mlx/scene_policy.py` as
+well. A test in `tests/eval/test_etude_agents.py` requires every `ModelConfig`
+field to be classified as either MLX-supported or Torch-only (falling back to
+MPS on Mac auto-selection).
 
 The `v3-parity-rerun` job in `experiments/tla_compile.py` compares compiled and
 eager CUDA forwards on the same captured Torch update. `torch/capture.py`
@@ -117,8 +119,8 @@ policy, space = backend.load_policy(".runs/example/self-play-raw.safetensors")
 - `resolve("mlx", precision=...)` returns `MLXBackend` for Metal evaluation
   (exposing only `name`, `precision`, `gpu_available()`,
   `clear_allocator_cache()`, and `load_policy(path)`). Omitting `precision`
-  follows each loaded policy's width (`bfloat16` at `hidden_dim >= 160`,
-  `float32` below).
+  follows each loaded policy's width (`bfloat16` at `hidden_dim >= 160` for v11
+  or `width >= 160` for Scene, `float32` below).
 - Missing optional extras raise `ImportError` naming the extra; unknown names
   raise `ValueError` listing the available backends.
 
@@ -346,8 +348,8 @@ agent, obs_space = load_checkpoint("policy.safetensors")
 ```
 
 A policy is saved as one `.safetensors` file, loaded by Torch and by MLX Metal
-evaluation for supported v11 architectures. Training writes its policy files
-with the `.safetensors` suffix (`self-play-raw.safetensors`,
+evaluation for supported v11 and Scene architectures. Training writes its policy
+files with the `.safetensors` suffix (`self-play-raw.safetensors`,
 `monitor-3.safetensors`). The file is a
 [safetensors](https://huggingface.co/docs/safetensors) archive holding:
 
