@@ -6197,3 +6197,41 @@ fn hawkeyes_bow_pings_when_equipped_creature_attacks() {
     settle(&mut s);
     assert_eq!(s.life(1), 19);
 }
+
+/// Ant-Man, Colony Commander: paying {1} on attack creates a reflexive trigger
+/// that targets a creature; the counter then makes an Insect once per turn.
+#[test]
+fn ant_man_pays_then_targets_and_counter_makes_insect() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::counters_of,
+        play::{attack_with, pass_until},
+    };
+    use managym::agent::action::{ActionSpaceKind, ActionType};
+    use crate::support::game::five_color_setup;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ant-Man, Colony Commander", "Gray Ogre"]);
+    let ant = s.force_permanent_on_battlefield(0, "Ant-Man, Colony Commander");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ant);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, ant);
+    s.set_player_mana_pool(0, "1");
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    let pending = s.game().clone();
+
+    // Declining: no counter, no Insect.
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 0);
+
+    // Paying: choose the Ogre as the reflexive trigger's target.
+    *s.game_mut() = pending;
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 1);
+}
