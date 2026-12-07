@@ -2193,7 +2193,8 @@ ActivatedAbilityDefinition {
 - **Boundaries and validation.** Rules outside CR 601.2f / 602.2b / 606.5
   stay outside `CostModification`: mana-spending permissions
   (`StaticAbility::SpendAnyManaToCast` and `PlayTerms.spending`, CR 601.2h),
-  attack taxes (`StaticAbility::AttackTax`, CR 508.1d), granted payment
+  life-for-mana payment substitution (`StaticAbility::PayLifeForMana`, CR
+  118.3), attack taxes (`StaticAbility::AttackTax`, CR 508.1d), granted payment
   keywords (`StaticAbility::SpellsHave`), and the once-per-object
   `ActivationRestrictions::power_up` keyword. The catalog definition test
   rejects any `CostModification` combination the pricing fold does not
@@ -2227,6 +2228,59 @@ These construct the canonical `CardPredicate::subtype(name)`. The policy's
 player columns represent four classes exactly (Lesson spells, Lesson or Shrine
 spells, Ally spells or abilities, and Powerstone mana). Other restrictions
 appear in `pooled_mana_classes` facts.
+
+### Phyrexian mana and life-for-mana substitution
+
+`ManaCost::parse` accepts monocolored Phyrexian mana symbols (`{W/P}`, `{U/P}`,
+`{B/P}`, `{R/P}`, `{G/P}`, CR 107.4f), and `StaticAbility::PayLifeForMana {
+color }` lets its controller pay 2 life for each mana symbol of that color in
+any cost. K'rrik, Son of Yawgmoth ([`managym/cards/src/c19.rs`](../managym/cards/src/c19.rs))
+uses both:
+
+```rust
+mana_cost: Some(ManaCost::parse("{4}{B/P}{B/P}{B/P}")),
+statics: vec![StaticAbility::PayLifeForMana { color: Color::Black }],
+```
+
+K'rrik has mana value 7, is black, and contributes 3 to devotion to black even
+when all three `{B/P}` pips are paid with life (CR 202.2, 202.3, 700.5). With
+four Plains, three Swamps and 20 life, its caster can pay `{4}{B}{B}{B}` (0
+life), `{4}{B}` plus 4 life, `{4}` plus 6 life, or any mix. Once K'rrik is on
+the battlefield, its controller may pay 2 life for any `{B}` pip — or the `{B}`
+half of a `{B/R}` or `{2/B}` hybrid cost — across spell casts, activated
+abilities, mana abilities, resolution payments (such as ward or turning face
+up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
+
+- **Characteristics and serialization.** `ManaCost.phyrexian` holds five counts
+  in WUBRG order (`[0, 0, 3, 0, 0]` for K'rrik). Each pip adds 1 to
+  `mana_value`, adds its color to the object's colors, counts once toward
+  devotion, and can be convoked by a creature of that color. Generic reductions
+  never reduce Phyrexian pips (CR 118.7). Observation JSON omits `phyrexian`
+  when all counts are zero (and defaults an absent field in historical JSON to
+  `[0, 0, 0, 0, 0]`); Python exposes it as `ManaCost.phyrexian: list[int]`.
+  `phyrexian_any` counts pips payable with any mana or 2 life and defaults to
+  zero. Payment prompts display them as `{P}`.
+- **Static rule (`StaticAbility::PayLifeForMana { color }`).** Functions on the
+  battlefield for its controller and obeys Layer 6 ability loss, phasing and
+  control changes. Because it changes how a pip may be paid rather than
+  modifying the cost (CR 118.3), it does not reduce mana value or interact with
+  `CostModification` floors.
+- **Timing and life checks.** Paying 2 life for a pip requires at least 2 life
+  and a life total that can change (CR 119.4, 119.8); paying down to 0 life is
+  legal, with state-based actions checked after the payment completes. Choosing
+  `"Pay 2 life for {B/P}"` (or `{B}` / `{B/R}`) removes that pip and adds 2 to
+  the payment's deferred life cost without closing mana abilities, then deducts
+  the life at completion (CR 601.2h) onto `PaymentReceipt.life` rather than
+  `SpentMana`. Sacrificing K'rrik during a CR 601.2g mana ability revokes
+  `PayLifeForMana` before completion; sacrificing K'rrik as part of the spell's
+  own CR 601.2h cost remains legal.
+- **Spending relaxations and scope limits.** Under "spend mana as though it
+  were mana of any color/type" grants (`StaticAbility::SpendAnyManaToCast` /
+  `PlayTerms.spending`), Phyrexian pips and colors covered by `PayLifeForMana`
+  keep their 2-life option alongside any-mana payment. Pricing locks in that
+  option for the converted pips, even if K'rrik leaves during mana production.
+  Two-color hybrid Phyrexian symbols (`{G/W/P}`, etc.) and colored cost
+  reductions over Phyrexian pips are not modeled.
 
 ### Maximum hand size
 

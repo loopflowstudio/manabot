@@ -304,7 +304,9 @@ uv run --extra artifacts --extra evaluation python -m experiments.search_u1868_m
   sharpening control (marking 16-deal screens and single-set 32-deal slices
   preliminary). The allocation summary shows mean and p95 decision latency
   and ratios against the matched depth-12 reference. The turn-boundary arms
-  also show matched-deal lift against depth 24.
+  also show matched-deal lift against depth 24. Selective gate rows report
+  paired lift and latency ratios against the all-search arm on common deals
+  in the same evaluation environment.
 - `attribute` slices stored `search_decisions` rows across
   `turn_phase × decision_kind`, computes held-out split-half Q-lift (even worlds
   select, odd worlds score), replays `beta ∈ {0.02, 0.05, 0.1, 0.25, 0.5}`
@@ -317,11 +319,13 @@ Etude declares the beta screen by default. `MANABOT_SEARCH_WAVE=allocation`
 reads the selected `MANABOT_SEARCH_BETA`. `MANABOT_SEARCH_WAVE=horizons` uses
 the same beta and screen deals to play each turn-boundary arm directly against
 fixed depths 12 and 24. `MANABOT_SEARCH_WAVE=confirm` and `gates` read
-`MANABOT_SEARCH_WINNER` as a JSON `SearchArm`. Pass each held
-launch to the reader with a separate `--run` to pool TLA and FDN and pair
-matched controls from earlier launches. The tree starts at 1,536 Commands.
-Set `MANABOT_SEARCH_TREE_COMMANDS` from screen latency measurements and report
-the observed latency ratio.
+`END_OF_TURN_SEARCH` from `manabot.eval.search_benchmark` as the u1868
+reference. Set `MANABOT_SEARCH_WINNER` to a JSON `SearchArm` for a different
+reference. Pass each held launch to the reader with a separate `--run` to pool
+TLA and FDN and pair matched controls from earlier launches. When a retry
+filled missing deals, pass both held run IDs to recover the complete panel.
+The tree starts at 1,536 Commands. Set `MANABOT_SEARCH_TREE_COMMANDS` from
+screen latency measurements and report the observed latency ratio.
 
 ### Automatic mana payment in search rollouts and live evals
 

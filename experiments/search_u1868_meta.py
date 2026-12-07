@@ -4,7 +4,7 @@ import argparse
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from functools import partial
 import json
@@ -18,7 +18,7 @@ from etude.eval.records import Code, Match, TournamentRun, assemble
 from etude.eval.result import Result, Row
 from etude.jobs import EvalJob, ExperimentState
 from etude.records import ArtifactRef
-from etude.report import Report, Score
+from etude.report import Report, Score, markdown_file
 from etude.run import RunListing
 from etude.spec import Input, Resources
 from etude.storage import storage_from_uri
@@ -33,6 +33,7 @@ from manabot.eval.agents import resident_policies
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.root_attribution import attribute_root
 from manabot.eval.search_benchmark import (
+    END_OF_TURN_SEARCH,
     RAW,
     DealResult,
     SearchArm,
@@ -206,7 +207,12 @@ def comparisons(wave: str) -> tuple[Comparison, ...]:
         raise ValueError(
             "MANABOT_SEARCH_WAVE must be beta, allocation, horizons, confirm or gates"
         )
-    winner = SearchArm.model_validate_json(os.environ["MANABOT_SEARCH_WINNER"])
+    winner_override = os.environ.get("MANABOT_SEARCH_WINNER")
+    winner = (
+        SearchArm.model_validate_json(winner_override)
+        if winner_override
+        else END_OF_TURN_SEARCH
+    )
     if wave == "confirm":
         candidates = {
             "greedy": RAW_GREEDY,
@@ -421,7 +427,53 @@ def read_runs(
                         evidence=evidence,
                     )
                 )
-    return results
+    return merge_retries(results)
+
+
+def merge_retries(records: Sequence[SearchEvidence]) -> list[SearchEvidence]:
+    """Join verified whole deals from the explicitly named tournament deliveries."""
+    tournaments: dict[tuple[Population, str], SearchEvidence] = {}
+    for record in records:
+        run = record.run
+        key = (record.population, run.name)
+        previous = tournaments.get(key)
+        if previous is None:
+            tournaments[key] = record
+            continue
+        if (
+            not comparable(previous, record)
+            or previous.run.candidate != run.candidate
+            or previous.run.pass_id != run.pass_id
+        ):
+            raise ValueError(f"{run.name}: retry changed the comparison")
+        deals = {deal.key: deal for deal in previous.run.deals}
+        updated = set()
+        for deal in run.deals:
+            original = deals.get(deal.key)
+            if original is not None and original.score is not None:
+                if deal.score is not None and deal.score != original.score:
+                    raise ValueError(
+                        f"{run.name}: retry changed the score of deal {deal.seed}"
+                    )
+                if deal.score is None or not original.timing_issue or deal.timing_issue:
+                    continue
+            if original is not None and deal.score is not None:
+                deal = replace(
+                    deal, original_failure=original.missing or original.timing_issue
+                )
+            deals[deal.key] = deal
+            updated.add(deal.seed)
+        tournaments[key] = SearchEvidence(
+            record.population,
+            replace(previous.run, deals=tuple(deals.values())),
+            previous.decisions
+            | {
+                leg: rows for leg, rows in record.decisions.items() if leg[0] in updated
+            },
+            previous.scores
+            | {leg: score for leg, score in record.scores.items() if leg[0] in updated},
+        )
+    return list(tournaments.values())
 
 
 def score_text(
@@ -450,9 +502,16 @@ def score_text(
 
 
 def comparable(a: SearchEvidence, b: SearchEvidence) -> bool:
+    left, right = a.run.opponent, b.run.opponent
+    same_opponent = left == right
+    if isinstance(left, Code) and isinstance(right, Code) and left.version.source:
+        # Etude records the declaration commit as well as the opponent's code digest.
+        same_opponent = (
+            left.key == right.key and left.version.source == right.version.source
+        )
     return (
         a.population == b.population
-        and a.run.opponent == b.run.opponent
+        and same_opponent
         and a.run.checkpoint == b.run.checkpoint
         and a.run.environment.identity == b.run.environment.identity
     )
@@ -478,6 +537,14 @@ def paired_control(
             or (
                 run.pass_id.startswith("gates-")
                 and other.run.pass_id == "confirm-winner"
+                and other.run.candidate.params.get("gate", "all") == "all"
+                and run.candidate
+                == other.run.candidate.model_copy(
+                    update={
+                        "params": other.run.candidate.params
+                        | {"gate": run.candidate.params["gate"]}
+                    }
+                )
             )
             or (
                 run.pass_id.startswith("allocation-")
@@ -519,7 +586,7 @@ def summary_row(
     timing = Timing.measure(seconds) if seconds else None
     latency = f"{timing.mean:.4f} / {timing.p95:.4f}" if timing else "—"
     ratio = "—"
-    if label.startswith("allocation-"):
+    if label.startswith(("allocation-", "gates-")):
         timed_reference = {
             deal.key: deal
             for deal in reference
@@ -548,7 +615,7 @@ def opponent_name(opponent: SearchArm | Code) -> str:
 def summarize(records: Sequence[SearchEvidence]) -> str:
     groups = defaultdict(list)
     lines = [
-        "| Population | Variant | Opponent | Score [95% whole-deal CI] | Paired lift | Paired lift vs depth 24 | Mean / p95 decision s | Mean / p95 ratio vs depth 12 |",
+        "| Population | Variant | Opponent | Score [95% whole-deal CI] | Paired lift | Paired lift vs depth 24 | Mean / p95 decision s | Mean / p95 ratio vs control |",
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
 
@@ -594,9 +661,17 @@ def summarize(records: Sequence[SearchEvidence]) -> str:
         lines.extend(
             [
                 "",
-                "Allocation lifts use the depth-12 reference in the Paired lift column. Timing ratios use deals with verified timing in both arms.",
+                "Allocation rows use depth 12 as the paired control.",
             ]
         )
+    if any(record.run.pass_id.startswith("gates-") for record in records):
+        lines.extend(
+            ["", "Gate rows use the matched all-search arm as the paired control."]
+        )
+    if any(
+        record.run.pass_id.startswith(("allocation-", "gates-")) for record in records
+    ):
+        lines.extend(["", "Timing ratios use deals with verified timing in both arms."])
     if missing:
         lines.extend(["", "### Missing deals and timing provenance", "", *missing])
     return "\n".join(lines)
@@ -823,6 +898,21 @@ def attribute(records: Sequence[SearchEvidence]) -> str:
 
 def report() -> Report:
     return Report(
+        title="Where search helps the u1868 policy",
+        summary=(
+            "End-of-turn search at β = 0.05 with 32 worlds per offer scored 60.9% "
+            "against sampled u1868 and lifted its score against native-v4 by 12.5 pp "
+            "across 64 fresh TLA and FDN deals."
+        ),
+        tier="experiment",
+        verdict="kept",
+        tags=("search", "open-deck", "u1868"),
+        revisit=("new policy checkpoint", "interactive latency", "selective search"),
+        body=markdown_file(
+            "reports/search_u1868_meta.md",
+            section="Where search helps the u1868 policy",
+            include_heading=False,
+        ),
         score=Score(table="plays", value="score", reference=0.5, unit="legs"),
     )
 

@@ -154,6 +154,18 @@ class DecisionContext:
 
 type Chooser = Callable[[DecisionContext, SearchArm], SearchChoice]
 RAW = SearchArm(algorithm="raw")
+# Pin the measured u1868 reference independently of flat mirror defaults.
+END_OF_TURN_SEARCH = SearchArm(
+    algorithm="flat_mirror",
+    params={
+        "beta": 0.05,
+        "worlds": 32,
+        "turns": 1,
+        "depth": 48,
+        "gate": "all",
+        "rollout_mana_payment": "manual",
+    },
+)
 STANDARD_ANCHORS = (RAW, None)  # None seats the versioned native trophy heuristic.
 
 
@@ -174,7 +186,7 @@ def gate_skips(ctx: DecisionContext, gate: JsonValue) -> bool:
 
 
 def flat_mirror_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
-    """Floor-gated plain-interior flat mirror search (MTG-720) with MTG-794 beta=0.02 default."""
+    """Run floor-gated flat mirror search with the arm's allocation and cutoff."""
     mana_payment = arm.params.get("rollout_mana_payment", "auto")
     if mana_payment is not None and mana_payment not in ("auto", "manual"):
         raise ValueError("rollout_mana_payment must be 'auto' or 'manual'")

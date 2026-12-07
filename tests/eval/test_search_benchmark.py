@@ -9,7 +9,13 @@ import sys
 from time import perf_counter
 
 from etude.errors import EtudeError
-from etude.eval.records import CheckpointPlayer, Code, Environment, TournamentRun
+from etude.eval.records import (
+    CheckpointPlayer,
+    Code,
+    Environment,
+    TournamentRun,
+    Version,
+)
 from etude.eval.result import Result
 from etude.jobs import ExperimentState
 from etude.reconciler.declarations import asked, read_experiment
@@ -935,6 +941,144 @@ def test_u1868_allocation_summary_pairs_turn_cutoffs_with_fixed_depth(monkeypatc
     assert " | +25.0%" in row
     assert " | -25.0%" in row
     assert row.endswith(" | 0.2000 / 0.2900 | 0.50× / 0.50× |")
+
+
+def test_u1868_gate_summary_uses_matching_strength_and_verified_timing(monkeypatch):
+    monkeypatch.delenv("MANABOT_SEARCH_WINNER", raising=False)
+    environment = Environment(name="blackwell", files="0" * 64)
+    reference_arm = next(
+        arm.arm
+        for arm in search_u1868_meta.comparisons("confirm")
+        if arm.label == "winner"
+    )
+    gate_arm = next(
+        arm.arm
+        for arm in search_u1868_meta.comparisons("gates")
+        if arm.label == "no-mana-payment"
+    )
+    assert reference_arm is search.END_OF_TURN_SEARCH
+    assert reference_arm.params["gate"] == "all"
+    assert reference_arm.params["rollout_mana_payment"] == "manual"
+    assert gate_arm.params == {**reference_arm.params, "gate": "no_mana_payment"}
+
+    def deal(seed, score, seconds, timing_issue=None):
+        return search.DealResult(
+            seed=seed, score=score, times=((seconds,), ()), timing_issue=timing_issue
+        )
+
+    def record(label, arm, *deals):
+        return search_u1868_meta.SearchEvidence(
+            "fdn",
+            search.SearchRun(
+                name=label,
+                pass_id=label,
+                candidate=arm,
+                opponent=search.RAW,
+                checkpoint=search_u1868_meta.U1868_CHECKPOINT,
+                environment=environment,
+                deals=deals,
+            ),
+            {},
+            {},
+        )
+
+    gate = record(
+        "gates-no-mana-payment", gate_arm, deal(1, 0.75, 0.1), deal(2, 0.25, 0.2)
+    )
+    reference = record(
+        "confirm-winner",
+        reference_arm,
+        deal(1, 0.5, 0.2),
+        deal(2, 0.5, 0.8, "unverified timing"),
+        deal(3, 1.0, 1.0),
+    )
+    l40s = replace(
+        reference,
+        run=replace(
+            reference.run, environment=Environment(name="l40s", files="0" * 64)
+        ),
+    )
+    fixed_depth = replace(
+        reference,
+        run=replace(reference.run, candidate=search_u1868_meta.flat(0.05)),
+    )
+    summary = search_u1868_meta.summarize((gate, reference, l40s, fixed_depth))
+    row = next(
+        line for line in summary.splitlines() if "| gates-no-mana-payment |" in line
+    )
+    assert " | +0.0% [-25.0%, +25.0%], 2/2 deals preliminary | " in row
+    assert row.endswith(" | 0.50× / 0.50× |")
+    assert "matched all-search arm" in summary
+
+
+def test_u1868_pairs_heuristic_anchors_by_code_digest_across_declaration_commits():
+    raw = search_u1868_meta.SearchEvidence(
+        "tla",
+        search.SearchRun(
+            name="sampled",
+            pass_id="confirm-raw",
+            candidate=search.RAW,
+            opponent=Code(
+                name="heuristic", version=Version(commit="a" * 40, source="b" * 64)
+            ),
+            checkpoint=search_u1868_meta.U1868_CHECKPOINT,
+            environment=Environment(name="confirm", files="c" * 64),
+            deals=(),
+        ),
+        {},
+        {},
+    )
+    opponent = raw.run.opponent
+    assert isinstance(opponent, Code)
+    version = opponent.version.model_copy(update={"commit": "d" * 40})
+    greedy = replace(
+        raw,
+        run=replace(
+            raw.run,
+            candidate=search_u1868_meta.RAW_GREEDY,
+            opponent=opponent.model_copy(update={"version": version}),
+        ),
+    )
+    assert search_u1868_meta.paired_control(greedy, [raw, greedy]) is raw
+    changed_opponent = opponent.model_copy(
+        update={"version": version.model_copy(update={"source": "e" * 64})}
+    )
+    different = replace(greedy, run=replace(greedy.run, opponent=changed_opponent))
+    assert search_u1868_meta.paired_control(different, [raw, different]) is None
+
+
+def test_u1868_retry_fills_missing_deals_from_its_own_delivery():
+    complete = search.DealResult(seed=1, run="first", score=0.75)
+    missing = search.DealResult(seed=2, run="first", missing="no delivery")
+    first = search_u1868_meta.SearchEvidence(
+        "tla",
+        search.SearchRun(
+            name="confirm",
+            pass_id="confirm",
+            candidate=FLAT,
+            opponent=search.RAW,
+            checkpoint=search_u1868_meta.U1868_CHECKPOINT,
+            environment=Environment(name="confirm", files="a" * 64),
+            deals=(complete, missing),
+        ),
+        {(1, 0): [{"action": 1}]},
+        {(1, 0): 1.0},
+    )
+    delivered = search.DealResult(seed=2, run="retry", score=0.5)
+    retry = replace(
+        first,
+        run=replace(first.run, deals=(delivered,)),
+        decisions={(2, 0): [{"action": 2}]},
+        scores={(2, 0): 0.0},
+    )
+
+    (merged,) = search_u1868_meta.merge_retries((first, retry))
+    assert merged.run.deals == (
+        complete,
+        replace(delivered, original_failure="no delivery"),
+    )
+    assert merged.decisions == first.decisions | retry.decisions
+    assert merged.scores == first.scores | retry.scores
 
 
 def test_u1868_horizons_play_both_fixed_depths_and_report_the_duel(
