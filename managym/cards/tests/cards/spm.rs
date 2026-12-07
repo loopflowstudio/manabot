@@ -195,3 +195,48 @@ fn amazing_spider_man_grants_web_slinging_to_colored_legendary_spells() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_cast(&s, teval), "transforming back loses the grant");
 }
+
+#[test]
+fn aunt_may_gains_life_for_others_and_grows_entering_spiders() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{permanent, permanent_named},
+        play::enter_and_settle,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Aunt May", "Gray Ogre", "Spider-Man, Web-Slinger"]);
+    enter_and_settle(&mut s, "Aunt May");
+    s.assert_life(0, 20);
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(0, 21);
+    let ogre = permanent_named(&s, "Gray Ogre");
+    assert_eq!(permanent(&s, ogre).counters.get(CounterKind::PlusOnePlusOne), 0);
+    enter_and_settle(&mut s, "Spider-Man, Web-Slinger");
+    s.assert_life(0, 22);
+    let spider = permanent_named(&s, "Spider-Man, Web-Slinger");
+    assert_eq!(permanent(&s, spider).counters.get(CounterKind::PlusOnePlusOne), 1);
+}
+
+#[test]
+fn the_spots_portal_costs_life_unless_you_control_a_villain() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    for (villain, life) in [(false, 18), (true, 20)] {
+        let mut s = five_color_setup(&["The Spot's Portal", "Gray Ogre", "Common Crook"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        if villain {
+            s.force_permanent_on_battlefield(0, "Common Crook");
+        }
+        let card = card_of(&s, ogre);
+        cast(&mut s, "The Spot's Portal");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+        s.assert_life(0, life);
+    }
+}
