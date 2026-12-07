@@ -1275,3 +1275,24 @@ fn biorganic_carapace_draws_for_each_modified_creature_on_connect() {
         "equipped host and the countered buddy are both modified"
     );
 }
+
+/// Araña's attack trigger adds a counter that makes the attacker modified,
+/// so it then exiles the top card when it connects.
+#[test]
+fn arana_counter_makes_the_attacker_modified_and_it_exiles_on_connect() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with_group, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Araña, Heart of the Spider"]);
+    let arana = s.force_permanent_on_battlefield(0, "Araña, Heart of the Spider");
+    clear_summoning_sickness(&mut s, arana);
+    let exiled = s.zone_size(0, ZoneType::Exile);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[arana]);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    s.assert_life(1, 20 - 4);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), exiled + 1);
+}
