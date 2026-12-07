@@ -6148,3 +6148,28 @@ fn night_nurse_returns_a_permanent_card_put_into_the_graveyard_this_turn() {
     settle(&mut s);
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1);
 }
+
+/// Ares returns an attacking creature that dies, reading its last known
+/// attacking state; a creature that dies while not attacking stays put.
+#[test]
+fn ares_returns_a_dying_attacker_to_its_owners_hand() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::zone_of,
+        play::{attack_with, bolt, enter_and_settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Ares, God of War", "Gray Ogre", "Lightning Bolt"]);
+    enter_and_settle(&mut s, "Ares, God of War");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let object = card_of(&s, ogre);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    let lethal = s.game().characteristics(ogre).toughness - 1;
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().damage = lethal;
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Hand));
+}
