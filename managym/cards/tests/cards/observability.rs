@@ -3740,6 +3740,23 @@ fn adventure_learning_tokens_encode_damage_without_printed_identity() {
 fn object_replacements_project_whose_in_printed_programs() {
     use managym::state::card::{DamageRecipient, DamageSource};
 
+    let assert_control_scope = |card: &ObjectDefinition, variant: &str, actor: &str| {
+        let expected = [
+            (TokenKind::Variant, name_value(variant)),
+            (TokenKind::Field, name_value("whose")),
+            (TokenKind::Structure, name_value("Whose")),
+            (TokenKind::Field, name_value("controlled_by")),
+            (TokenKind::Variant, name_value(actor)),
+            (TokenKind::Structure, name_value("/Whose")),
+        ];
+        assert!(
+            tokens_of(card)
+                .windows(expected.len())
+                .any(|w| w == expected),
+            "{variant} on {}",
+            card.registry_name()
+        );
+    };
     for (name, variant, actor) in [
         ("Head of the Hunt", "ExileIfWouldDie", "Actor::Opponent"),
         (
@@ -3751,24 +3768,7 @@ fn object_replacements_project_whose_in_printed_programs() {
         ("Leader, Super-Genius", "ConniveInstead", "Actor::You"),
     ] {
         let card = card_definition(name);
-        let expected = [
-            (
-                TokenKind::Variant,
-                name_value(&format!("ReplacementEffect::{variant}")),
-            ),
-            (TokenKind::Field, name_value("whose")),
-            (TokenKind::Structure, name_value("Whose")),
-            (TokenKind::Field, name_value("controlled_by")),
-            (TokenKind::Variant, name_value(actor)),
-            (TokenKind::Structure, name_value("/Whose")),
-        ];
-        assert!(
-            tokens_of(&card)
-                .windows(expected.len())
-                .any(|w| w == expected),
-            "{name}"
-        );
-
+        assert_control_scope(&card, &format!("ReplacementEffect::{variant}"), actor);
         let [effect] = card.printed.replacement_effects.as_slice() else {
             panic!("{name} should have one printed replacement");
         };
@@ -3786,39 +3786,12 @@ fn object_replacements_project_whose_in_printed_programs() {
         ("Twinflame Tyrant", "DamageSource::Matching"),
         ("Crystal Barricade", "DamageRecipient::Matching"),
     ] {
-        let expected = [
-            (TokenKind::Variant, name_value(variant)),
-            (TokenKind::Field, name_value("whose")),
-            (TokenKind::Structure, name_value("Whose")),
-            (TokenKind::Field, name_value("controlled_by")),
-            (TokenKind::Variant, name_value("Actor::You")),
-            (TokenKind::Structure, name_value("/Whose")),
-        ];
-        assert!(
-            tokens_of(&card_definition(name))
-                .windows(expected.len())
-                .any(|w| w == expected),
-            "{name}"
-        );
+        assert_control_scope(&card_definition(name), variant, "Actor::You");
     }
 
     assert_eq!(
-        serde_json::to_value(DamageSource::controlled_by(Actor::You)).unwrap(),
-        serde_json::to_value(DamageSource::matching(
-            Whose::controlled_by(Actor::You),
-            CardPredicate::default(),
-        ))
-        .unwrap(),
-    );
-    assert_eq!(
-        serde_json::to_value(DamageRecipient::player_or_their_permanents(Actor::You)).unwrap(),
-        serde_json::to_value(DamageRecipient::player_or_permanents(
-            Actor::You,
-            Whose::controlled_by(Actor::You),
-            CardPredicate::default(),
-            false,
-        ))
-        .unwrap(),
+        DamageSource::matching(Whose::controlled_by(Actor::You), CardPredicate::default()),
+        DamageSource::controlled_by(Actor::You),
     );
     assert_eq!(
         serde_json::to_value(DamageRecipient::player(Actor::You)).unwrap(),

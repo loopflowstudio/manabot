@@ -3263,6 +3263,12 @@ impl Game {
                 _ => false,
             })
             .collect();
+        let unfiltered_damage = |transform| ReplacementEffect::ModifyDamage {
+            source: DamageSource::any(),
+            recipient: DamageRecipient::any(),
+            combat: None,
+            transform,
+        };
         // A resolved "prevent all damage that would be dealt by it" record
         // on the damage source is likewise an effect record, not one of its
         // abilities (CR 615.1a).
@@ -3276,12 +3282,7 @@ impl Game {
                         ReplacementCandidate::effect_replacement(
                             dealer,
                             effect,
-                            ReplacementEffect::ModifyDamage {
-                                source: DamageSource::any(),
-                                recipient: DamageRecipient::any(),
-                                combat: None,
-                                transform: DamageTransform::PreventAll,
-                            },
+                            unfiltered_damage(DamageTransform::PreventAll),
                         )
                     }),
             );
@@ -3299,12 +3300,7 @@ impl Game {
                     Some(ReplacementCandidate::effect_replacement(
                         object,
                         effect,
-                        ReplacementEffect::ModifyDamage {
-                            source: DamageSource::any(),
-                            recipient: DamageRecipient::any(),
-                            combat: None,
-                            transform: DamageTransform::Double,
-                        },
+                        unfiltered_damage(DamageTransform::Double),
                     ))
                 }),
         );
@@ -3315,26 +3311,21 @@ impl Game {
         };
         let id = self.state.permanent_of(object).expect("live damage target");
         let view = self.layer_view(id);
-        let source_controller =
-            LazyCell::new(|| damage_source.and_then(|id| self.source_controller(id)));
+        let targeting_source = LazyCell::new(|| {
+            let source = damage_source?;
+            Some(self.targeting_source(self.source_controller(source)?, source))
+        });
         for (index, ability) in view.static_abilities.iter().enumerate() {
             if ability.protects_from(|quality| {
-                damage_source
-                    .zip(*source_controller)
-                    .is_some_and(|(source, controller)| {
-                        self.targeting_source(controller, source).matches(quality)
-                    })
+                targeting_source
+                    .as_ref()
+                    .is_some_and(|source| source.matches(quality))
             }) {
                 out.push(ReplacementCandidate::printed_static(
                     object,
                     index,
                     ability,
-                    ReplacementEffect::ModifyDamage {
-                        source: DamageSource::any(),
-                        recipient: DamageRecipient::any(),
-                        combat: None,
-                        transform: DamageTransform::PreventAll,
-                    },
+                    unfiltered_damage(DamageTransform::PreventAll),
                 ));
             }
         }
@@ -3356,12 +3347,7 @@ impl Game {
                     ReplacementCandidate::effect_replacement(
                         object,
                         effect,
-                        ReplacementEffect::ModifyDamage {
-                            source: DamageSource::any(),
-                            recipient: DamageRecipient::any(),
-                            combat: None,
-                            transform: DamageTransform::PreventAll,
-                        },
+                        unfiltered_damage(DamageTransform::PreventAll),
                     )
                 }),
         );
@@ -3667,16 +3653,13 @@ impl Game {
                     .and_then(|id| self.permanent_object(id));
                 damage_source.is_some() && damage_source == host
             }
-            DamageSource::Matching { whose, predicate } => match damage_source {
-                Some(source) => self.damage_source_in_scope(
-                    *whose,
-                    predicate.as_deref(),
-                    controller,
-                    replacement_source,
-                    source,
-                ),
-                None => whose.is_any() && predicate.is_none(),
-            },
+            DamageSource::Matching { whose, predicate } => self.damage_source_in_scope(
+                *whose,
+                predicate.as_deref(),
+                controller,
+                replacement_source,
+                damage_source,
+            ),
         }
     }
 
@@ -3700,16 +3683,18 @@ impl Game {
                     players.is_some_and(|actor| actor.includes(controller, player))
                 }
                 ProposedDamageTarget::Object(object) => {
+                    let Some(predicate) = permanents else {
+                        return false;
+                    };
                     (!another || object != replacement_source)
-                        && permanents.as_deref().is_some_and(|predicate| {
-                            whose.matches(controller, affected_controller, || {
-                                self.object_owner(object)
-                            }) && self.object_matches_predicate(
-                                object,
-                                predicate,
-                                Asker::Source(replacement_source),
-                            )
+                        && whose.matches(controller, affected_controller, || {
+                            self.object_owner(object)
                         })
+                        && self.object_matches_predicate(
+                            object,
+                            predicate,
+                            Asker::Source(replacement_source),
+                        )
                 }
             },
         }
@@ -4731,6 +4716,7 @@ mod tests {
             CardPredicate, DamageRecipient, DamageSource, DamageTransform, ReplacementEffect,
         };
         use crate::state::ability::{Actor, Whose};
+        use ProposedDamageTarget::{Object, Player};
 
         let (mut game, watcher) = game_with_ogre();
         let you = PlayerId(0);
@@ -4740,8 +4726,6 @@ mod tests {
         let opposing = game.create_token("token.soldier", opponent).unwrap();
         let opposing = game.permanent_object(opposing).unwrap();
 
-        let permanent = |id| ProposedDamageTarget::Object(id);
-        let player = |id| ProposedDamageTarget::Player(id);
         let split = Whose {
             controlled_by: Actor::Opponent,
             owned_by: Actor::You,
@@ -4760,15 +4744,15 @@ mod tests {
         let cases: [(DamageRecipient, &[(ProposedDamageTarget, bool)]); 4] = [
             (
                 DamageRecipient::player(Actor::You),
-                &[(player(you), true), (permanent(watcher), false)],
+                &[(Player(you), true), (Object(watcher), false)],
             ),
             (
                 DamageRecipient::permanents(split, CardPredicate::creature(), false),
                 &[
-                    (permanent(stolen), true),
-                    (permanent(opposing), false),
-                    (permanent(watcher), false),
-                    (player(you), false),
+                    (Object(stolen), true),
+                    (Object(opposing), false),
+                    (Object(watcher), false),
+                    (Player(you), false),
                 ],
             ),
             (
@@ -4777,7 +4761,7 @@ mod tests {
                     CardPredicate::creature(),
                     true,
                 ),
-                &[(permanent(watcher), false), (permanent(stolen), true)],
+                &[(Object(watcher), false), (Object(stolen), true)],
             ),
             (
                 DamageRecipient::player_or_permanents(
@@ -4787,9 +4771,9 @@ mod tests {
                     false,
                 ),
                 &[
-                    (player(you), true),
-                    (player(opponent), false),
-                    (permanent(stolen), true),
+                    (Player(you), true),
+                    (Player(opponent), false),
+                    (Object(stolen), true),
                 ],
             ),
         ];
@@ -4809,14 +4793,10 @@ mod tests {
                     combat: false,
                     amount: 1,
                 }));
-                let amount = game
-                    .state
-                    .events
-                    .iter()
-                    .find_map(|event| match event {
-                        GameEvent::DamageDealt { amount, .. } => Some(*amount),
-                        _ => None,
-                    });
+                let amount = game.state.events.iter().find_map(|event| match event {
+                    GameEvent::DamageDealt { amount, .. } => Some(*amount),
+                    _ => None,
+                });
                 assert_eq!(
                     amount,
                     Some(if matches { 2 } else { 1 }),

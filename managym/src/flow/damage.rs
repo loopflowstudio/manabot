@@ -6,6 +6,7 @@ use crate::{
         event::{CombatPlayerHit, DamageTarget, EventSubject, GameEvent},
         game::Game,
         proposed_event::{EventResult, ProposedDamageTarget, ProposedEvent},
+        statics::Asker,
     },
     state::{
         ability::{DelayedExpiry, Whose},
@@ -15,8 +16,6 @@ use crate::{
         predicate::CardPredicate,
     },
 };
-
-use super::statics::Asker;
 
 /// Life a lifelink source's damage gains its controller, committed by the
 /// damage's simultaneous batch.
@@ -351,11 +350,14 @@ impl Game {
         predicate: Option<&CardPredicate>,
         you: PlayerId,
         asker_source: ObjectId,
-        damage_source: ObjectId,
+        damage_source: Option<ObjectId>,
     ) -> bool {
         if whose.is_any() && predicate.is_none() {
             return true;
         }
+        let Some(damage_source) = damage_source else {
+            return false;
+        };
         self.source_controller(damage_source)
             .is_some_and(|controller| {
                 whose.matches(you, controller, || {

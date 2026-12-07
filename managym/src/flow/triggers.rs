@@ -3989,7 +3989,7 @@ impl Game {
                         Some(predicate),
                         source_controller,
                         source_object,
-                        damage_source,
+                        Some(damage_source),
                     )
             }
             TriggerSubject::Attached
