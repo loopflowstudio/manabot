@@ -641,17 +641,6 @@ impl LayerBoard {
             .unwrap_or_else(|| Arc::clone(default_characteristics_slot()))
     }
 
-    /// Fixed mana and waterbend can read just the payer's permanents. Layer
-    /// changes, activation restrictions and triggered output can couple seats.
-    pub(super) fn has_local_payment_taps(&self, player: PlayerId) -> bool {
-        !self.reads.tapped
-            && !self.reads.mana
-            && !self.needs_finalization_for(player)
-            && self.restrictions.is_empty()
-            && self.play_rules[player.0].activation_haste.is_empty()
-            && self.mana_trigger_sources.iter().all(Vec::is_empty)
-    }
-
     #[inline]
     fn needs_finalization(&self) -> bool {
         self.dynamic_activations

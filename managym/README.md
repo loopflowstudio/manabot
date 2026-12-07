@@ -1354,10 +1354,8 @@ On a board where every mana ability requires tapping its source, the scan
 also counts the most each permanent can contribute in mana or a waterbend
 tap. An independent payment that exceeds this total plus the ordinary mana
 pool can skip building the index. Saved mana outputs still count toward
-their caller's payment. A scan limited to fixed sources and waterbend survives
-pool changes, event bookkeeping and opposing taps when the board has no
-rules coupling those writes to its sources. Each payment applies its own
-reservations.
+their caller's payment. Rules writes invalidate the affected state's cache.
+Each payment applies its own reservations.
 
 The matcher can prove a payment with the sources it understands. It can reject
 a payment only if its supply accounts for every way to fund it. For effects

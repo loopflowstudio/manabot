@@ -1904,14 +1904,13 @@ impl DirectTap<'_> {
 #[derive(Debug)]
 pub(super) struct ScannedSources {
     sources: Arc<Vec<ManaSource>>,
-    pub(super) local_taps_only: bool,
     tap_ceiling: Option<u64>,
     supply: OnceLock<SupplyIndex>,
     fixed_supply: OnceLock<SupplyIndex>,
 }
 
 impl ScannedSources {
-    fn new(sources: Vec<ManaSource>, local_taps_only: bool) -> Self {
+    fn new(sources: Vec<ManaSource>) -> Self {
         // A permanent can contribute its best mana output or one help tap.
         // A non-tapping activation can produce more, even on a tapped source.
         let tap_ceiling = sources.iter().try_fold(0, |total, source| {
@@ -1929,7 +1928,6 @@ impl ScannedSources {
         });
         Self {
             sources: Arc::new(sources),
-            local_taps_only,
             tap_ceiling,
             supply: OnceLock::new(),
             fixed_supply: OnceLock::new(),
@@ -3840,9 +3838,7 @@ impl Game {
         }
         // With no prior source reservations, equal power and mana profiles
         // leave the same supply, even across different printed creatures.
-        let reps = if independent
-            && Arc::ptr_eq(&model.sources, &self.shared_payment_sources(player).sources)
-        {
+        let reps = if independent && model.unmodified_scan().is_some() {
             let mut classes = SourceClassCache::new(&model, &[], &[]);
             let mut sources = model.sources.iter().enumerate();
             Some(
@@ -3928,15 +3924,14 @@ impl Game {
     fn shared_payment_sources(&self, player: PlayerId) -> &ScannedSources {
         let slot = &self.state.payment_sources[player.0];
         if let Some(scan) = slot.get() {
-            #[cfg(debug_assertions)]
-            {
-                let fresh = self.payment_sources(player);
-                debug_assert_eq!(scan.sources, fresh.sources, "stale payment sources");
-                debug_assert_eq!(scan.local_taps_only, fresh.local_taps_only);
-            }
+            debug_assert_eq!(
+                *scan.sources,
+                self.payment_sources(player),
+                "stale payment sources"
+            );
             return scan;
         }
-        slot.get_or_init(|| Arc::new(self.payment_sources(player)))
+        slot.get_or_init(|| Arc::new(ScannedSources::new(self.payment_sources(player))))
     }
 
     /// Resolve the fixed payer-local suffixes through the actual event path,
@@ -3991,12 +3986,9 @@ impl Game {
 
     /// Every permanent `player` controls as a mana source, before any
     /// reservation: a function of the game alone.
-    fn payment_sources(&self, player: PlayerId) -> ScannedSources {
+    fn payment_sources(&self, player: PlayerId) -> Vec<ManaSource> {
         let limits = std::cell::LazyCell::new(|| self.activation_limits(player));
         let board = self.layer_board();
-        let mut local_taps_only = self.state.effects.is_empty()
-            && self.state.delayed_triggers.is_empty()
-            && board.has_local_payment_taps(player);
         let triggers = std::cell::LazyCell::new(|| self.mana_triggers(&board));
         let mut sources = Vec::with_capacity(self.state.zones.battlefield_objects(player).len());
         for permanent in self.iter_battlefield_permanents(player) {
@@ -4024,8 +4016,6 @@ impl Game {
                 let Some((output, suffix)) = ability.mana_parts() else {
                     continue;
                 };
-                // Even an unavailable activation can become legal after a write.
-                local_taps_only = false;
                 let tap_source = ability.taps_source();
                 if (tap_source && !*can_tap)
                     || *prohibited
@@ -4110,7 +4100,7 @@ impl Game {
                 waterbend: !source.tapped && raw.has_waterbend_type(),
             });
         }
-        ScannedSources::new(sources, local_taps_only)
+        sources
     }
 
     /// What a mana ability's chosen tap or sacrifice cost may pick on this

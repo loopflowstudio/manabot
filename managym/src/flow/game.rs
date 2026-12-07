@@ -777,22 +777,6 @@ impl TrackedState {
         self.note_debug_write();
     }
 
-    /// A fixed-source scan survives payment bookkeeping, pool writes and
-    /// taps on the other battlefield. A scan with rules-dependent outputs
-    /// can run an effect frame while pricing a source and must be refreshed.
-    fn note_payment_write(&mut self, tapped_by: Option<PlayerId>) {
-        for (seat, slot) in self.payment_sources.iter_mut().enumerate() {
-            if slot
-                .get()
-                .is_some_and(|scan| !scan.local_taps_only || tapped_by == Some(PlayerId(seat)))
-            {
-                slot.take();
-            }
-        }
-        self.help_taps.take();
-        self.note_debug_write();
-    }
-
     #[inline(always)]
     fn note_debug_write(&mut self) {
         #[cfg(debug_assertions)]
@@ -893,17 +877,17 @@ impl TrackedState {
     /// Ids are read from the objects and records that carry them, never
     /// from the generator.
     pub(crate) fn id_gen_mut(&mut self) -> &mut IdGenerator {
-        self.note_payment_write(None);
+        self.note_write();
         &mut self.state.id_gen
     }
 
     pub(crate) fn events_mut(&mut self) -> &mut EventLedger {
-        self.note_payment_write(None);
+        self.note_write();
         &mut self.state.events
     }
 
     pub(crate) fn pending_events_mut(&mut self) -> &mut Vec<GameEvent> {
-        self.note_payment_write(None);
+        self.note_write();
         &mut self.state.pending_events
     }
 
@@ -929,7 +913,7 @@ impl TrackedState {
     }
 
     pub(super) fn unplaced_triggers_mut(&mut self) -> impl Iterator<Item = &mut PendingTrigger> {
-        self.note_payment_write(None);
+        self.note_write();
         let placing = self
             .state
             .trigger_placement
@@ -945,17 +929,17 @@ impl TrackedState {
     }
 
     pub(crate) fn pending_triggers_mut(&mut self) -> &mut Vec<PendingTrigger> {
-        self.note_payment_write(None);
+        self.note_write();
         &mut self.state.pending_triggers
     }
 
     pub(crate) fn trigger_placement_mut(&mut self) -> &mut Option<Box<TriggerPlacement>> {
-        self.note_payment_write(None);
+        self.note_write();
         &mut self.state.trigger_placement
     }
 
     pub(crate) fn trigger_enqueue_counter_mut(&mut self) -> &mut u64 {
-        self.note_payment_write(None);
+        self.note_write();
         &mut self.state.trigger_enqueue_counter
     }
 
@@ -1032,12 +1016,12 @@ impl TrackedState {
     }
 
     pub(crate) fn object_lki_mut(&mut self) -> &mut ObjectLkiLog {
-        self.note_payment_write(None);
+        self.note_write();
         &mut self.state.object_lki
     }
 
     pub(crate) fn spell_lki_mut(&mut self) -> &mut BTreeMap<ObjectId, SpellLki> {
-        self.note_payment_write(None);
+        self.note_write();
         &mut self.state.spell_lki
     }
 
@@ -1076,17 +1060,17 @@ impl TrackedState {
 
     /// Step progress flags, which only the game loop reads.
     pub(crate) fn set_step_initialized(&mut self, value: bool) {
-        self.note_payment_write(None);
+        self.note_write();
         self.state.turn.step_initialized = value;
     }
 
     pub(crate) fn set_turn_based_actions_complete(&mut self, value: bool) {
-        self.note_payment_write(None);
+        self.note_write();
         self.state.turn.turn_based_actions_complete = value;
     }
 
     pub(crate) fn set_cleanup_priority(&mut self, value: bool) {
-        self.note_payment_write(None);
+        self.note_write();
         self.state.turn.cleanup_priority = value;
     }
 
@@ -1117,49 +1101,44 @@ impl TrackedState {
 
     /// Returns whether the permanent was untapped.
     pub(crate) fn tap(&mut self, permanent_id: PermanentId) -> bool {
+        self.note_write();
         self.revisions.tapped += 1;
-        let Some(permanent) = self.permanent_untracked(permanent_id) else {
-            self.note_debug_write();
-            return false;
-        };
-        let controller = permanent.controller;
-        let untapped = !permanent.tapped;
-        permanent.tap();
-        self.note_payment_write(Some(controller));
-        untapped
+        match self.permanent_untracked(permanent_id) {
+            Some(permanent) if !permanent.tapped => {
+                permanent.tap();
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Untap (CR 122.1d): a removed stun counter advances `counters`.
     /// Returns whether the permanent went from tapped to untapped.
     pub(crate) fn untap(&mut self, permanent_id: PermanentId) -> bool {
+        self.note_write();
         self.revisions.tapped += 1;
         let Some(permanent) = self.permanent_untracked(permanent_id) else {
-            self.note_debug_write();
             return false;
         };
-        let controller = permanent.controller;
         let removes_stun = permanent.tapped && permanent.counter_count(CounterKind::Stun) > 0;
         let untapped = permanent.untap();
         if removes_stun {
             self.revisions.counters += 1;
-            self.note_write();
-        } else {
-            self.note_payment_write(Some(controller));
         }
         untapped
     }
 
     /// Direct tap-state edit without a rules untap or a stun-counter spend.
     pub(super) fn set_tapped(&mut self, permanent: PermanentId, tapped: bool) {
+        self.note_write();
         self.revisions.tapped += 1;
-        let permanent = self.permanent_untracked(permanent).expect("live permanent");
-        permanent.tapped = tapped;
-        let controller = permanent.controller;
-        self.note_payment_write(Some(controller));
+        self.permanent_untracked(permanent)
+            .expect("live permanent")
+            .tapped = tapped;
     }
 
     pub(super) fn set_damage(&mut self, permanent: PermanentId, damage: i32) {
-        self.note_payment_write(None);
+        self.note_write();
         let permanent = self.permanent_untracked(permanent).expect("live permanent");
         permanent.damage = damage;
         if damage == 0 {
@@ -1201,7 +1180,7 @@ impl TrackedState {
     /// Trigger matching and resolution read hits directly. Neither the layer
     /// board nor the index of potential trigger sources depends on them.
     pub(crate) fn damage_history_mut(&mut self) -> &mut DamageHistory {
-        self.note_payment_write(None);
+        self.note_write();
         &mut self.state.turn.damage_pairs
     }
 
@@ -1295,7 +1274,7 @@ impl TrackedState {
     }
 
     pub(crate) fn clear_damage(&mut self, permanent_id: PermanentId) {
-        self.note_payment_write(None);
+        self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             permanent.clear_damage();
         }
@@ -1334,7 +1313,7 @@ impl TrackedState {
     // Mana pools feed `mana_pools` only.
 
     pub(crate) fn mana_pool_mut(&mut self, player: PlayerId) -> &mut ManaPool {
-        self.note_payment_write(None);
+        self.note_write();
         self.revisions.mana_pools += 1;
         &mut self.state.players[player.0].mana_pool
     }
