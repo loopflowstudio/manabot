@@ -110,7 +110,6 @@ fn web_slinging_returns_a_tapped_creature_for_the_alternative_cost() {
         inspect::{can_cast, top_spell},
         play::{cast_card, pay_rest},
     };
-    use managym::agent::action::ActionSpaceKind;
     let mut s =
         five_color_unfunded_setup(&["Spider-Man, Web-Slinger", "Gray Ogre", "Peter Parker"]);
     s.force_permanent_on_battlefield(0, "Plains");
@@ -133,12 +132,7 @@ fn web_slinging_returns_a_tapped_creature_for_the_alternative_cost() {
         "granting {{G}}{{W}}{{U}} keeps the printed {{W}} payable"
     );
     cast_card(&mut s, spider);
-    for _ in 0..4 {
-        if s.action_space().kind == ActionSpaceKind::Priority {
-            break;
-        }
-        pay_rest(&mut s);
-    }
+    pay_rest(&mut s);
     assert_eq!(top_spell(&s).spent.total(), 1);
     assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
 }
@@ -152,7 +146,7 @@ fn scarlet_spider_enters_with_counters_only_when_web_slung() {
         inspect::{can_cast, permanent_named},
         play::{cast_card, pay_rest, resolve_top},
     };
-    use managym::{agent::action::ActionSpaceKind, state::permanent::CounterKind};
+    use managym::state::permanent::CounterKind;
     let mut s = five_color_unfunded_setup(&["Scarlet Spider, Ben Reilly", "Gray Ogre"]);
     s.force_permanent_on_battlefield(0, "Mountain");
     s.force_permanent_on_battlefield(0, "Forest");
@@ -163,12 +157,7 @@ fn scarlet_spider_enters_with_counters_only_when_web_slung() {
     assert!(can_cast(&s, spider), "web-slinging for {{R}}{{G}}");
 
     cast_card(&mut s, spider);
-    for _ in 0..6 {
-        if s.action_space().kind == ActionSpaceKind::Priority {
-            break;
-        }
-        pay_rest(&mut s);
-    }
+    pay_rest(&mut s);
     resolve_top(&mut s);
     let id = permanent_named(&s, "Scarlet Spider, Ben Reilly");
     let counters = s.game().state.permanents[id]
@@ -187,7 +176,7 @@ fn scarlet_spider_counts_x_as_zero_and_normal_cast_adds_none() {
         inspect::{can_cast, permanent_named},
         play::{cast_card, pay_rest, resolve_top},
     };
-    use managym::{agent::action::ActionSpaceKind, state::permanent::CounterKind};
+    use managym::state::permanent::CounterKind;
     let counters_after = |normal: bool| {
         let mut s = five_color_unfunded_setup(&["Scarlet Spider, Ben Reilly", "Guiding Hydra"]);
         for land in ["Mountain", "Forest"] {
@@ -208,12 +197,7 @@ fn scarlet_spider_counts_x_as_zero_and_normal_cast_adds_none() {
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(can_cast(&s, spider));
         cast_card(&mut s, spider);
-        for _ in 0..8 {
-            if s.action_space().kind == ActionSpaceKind::Priority {
-                break;
-            }
-            pay_rest(&mut s);
-        }
+        pay_rest(&mut s);
         resolve_top(&mut s);
         let id = permanent_named(&s, "Scarlet Spider, Ben Reilly");
         s.game().state.permanents[id]
@@ -329,12 +313,7 @@ fn web_slinging_composes_with_an_optional_additional_cost() {
     assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
     assert!(!web(&s), "then the kicker");
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    for _ in 0..6 {
-        if s.action_space().kind == ActionSpaceKind::Priority {
-            break;
-        }
-        pay_rest(&mut s);
-    }
+    pay_rest(&mut s);
     let spell = top_spell(&s);
     assert!(spell.kicked);
     assert_eq!(spell.spent.total(), 4, "{{G}}{{W}}{{U}} plus kicker {{R}}");
@@ -1656,7 +1635,6 @@ fn spiders_man_rewards_only_a_web_slung_cast() {
         game::force_new_card_in_hand,
         play::{cast_card, pay_rest, resolve_top, settle},
     };
-    use managym::agent::action::ActionSpaceKind;
     let cast = |web_slung: bool| {
         let mut s = five_color_unfunded_setup(&["Spiders-Man, Heroic Horde", "Gray Ogre"]);
         let lands = if web_slung { 6 } else { 2 };
@@ -1670,12 +1648,7 @@ fn spiders_man_rewards_only_a_web_slung_cast() {
         let spider = force_new_card_in_hand(&mut s, 0, "Spiders-Man, Heroic Horde");
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, spider);
-        for _ in 0..8 {
-            if s.action_space().kind == ActionSpaceKind::Priority {
-                break;
-            }
-            pay_rest(&mut s);
-        }
+        pay_rest(&mut s);
         resolve_top(&mut s);
         settle(&mut s);
         s
@@ -1703,7 +1676,6 @@ fn silk_makes_a_citizen_for_each_creature_spell_cast() {
         game::force_new_card_in_hand,
         play::{cast_card, pay_rest, resolve_top, settle},
     };
-    use managym::agent::action::ActionSpaceKind;
     let mut s = five_color_unfunded_setup(&["Silk, Web Weaver", "Gray Ogre"]);
     s.force_permanent_on_battlefield(0, "Silk, Web Weaver");
     for _ in 0..3 {
@@ -1712,12 +1684,7 @@ fn silk_makes_a_citizen_for_each_creature_spell_cast() {
     let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, ogre);
-    for _ in 0..4 {
-        if s.action_space().kind == ActionSpaceKind::Priority {
-            break;
-        }
-        pay_rest(&mut s);
-    }
+    pay_rest(&mut s);
     settle(&mut s);
     resolve_top(&mut s);
     settle(&mut s);
@@ -2057,7 +2024,6 @@ fn web_slinging_taps_a_mana_creature_then_returns_it() {
         inspect::{can_cast, top_spell},
         play::{cast_card, pay_rest},
     };
-    use managym::agent::action::ActionSpaceKind;
     let mut s = five_color_unfunded_setup(&["Scarlet Spider, Ben Reilly", "Llanowar Elves"]);
     s.force_permanent_on_battlefield(0, "Mountain");
     let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
@@ -2070,12 +2036,7 @@ fn web_slinging_taps_a_mana_creature_then_returns_it() {
         "{{R}}{{G}}, Elves tapped for the {{G}}"
     );
     cast_card(&mut s, spider);
-    for _ in 0..6 {
-        if s.action_space().kind == ActionSpaceKind::Priority {
-            break;
-        }
-        pay_rest(&mut s);
-    }
+    pay_rest(&mut s);
     assert_eq!(top_spell(&s).spent.total(), 2);
     assert_eq!(zone_of(&s, elves_object), Some(ZoneType::Hand));
 }
@@ -2107,7 +2068,6 @@ fn web_slinging_taps_an_unneeded_mana_creature_to_return_it() {
         inspect::{can_cast, top_spell},
         play::{cast_card, pay_rest},
     };
-    use managym::agent::action::ActionSpaceKind;
     let mut s = five_color_unfunded_setup(&["Spider-Man, Web-Slinger", "Llanowar Elves"]);
     s.force_permanent_on_battlefield(0, "Plains");
     let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
@@ -2117,16 +2077,7 @@ fn web_slinging_taps_an_unneeded_mana_creature_to_return_it() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, spider));
     cast_card(&mut s, spider);
-    for _ in 0..8 {
-        if s.action_space().kind == ActionSpaceKind::Priority {
-            break;
-        }
-        assert!(
-            !s.action_space().actions.is_empty(),
-            "payment offers a choice"
-        );
-        pay_rest(&mut s);
-    }
+    pay_rest(&mut s);
     assert_eq!(top_spell(&s).spent.total(), 1);
     assert_eq!(zone_of(&s, elves_object), Some(ZoneType::Hand));
 }
@@ -2167,22 +2118,7 @@ fn web_slinging_with_a_mana_creature_completes_in_both_mana_modes() {
             let label = format!("{spell_name} with {creature} in {mode:?}");
             assert!(can_cast(&s, spell), "{label}: not castable");
             cast_card(&mut s, spell);
-            for _ in 0..10 {
-                if s.action_space().kind == ActionSpaceKind::Priority {
-                    break;
-                }
-                assert!(
-                    !s.action_space().actions.is_empty(),
-                    "{label}: empty action space"
-                );
-                let pay = s
-                    .action_space()
-                    .actions
-                    .iter()
-                    .position(|a| matches!(a, managym::agent::action::Action::PayCost { .. }))
-                    .unwrap_or(0);
-                s.step_action(pay);
-            }
+            crate::support::play::pay_rest(&mut s);
             assert_eq!(s.action_space().kind, ActionSpaceKind::Priority, "{label}");
             assert_eq!(top_spell(&s).spent.total(), spent, "{label}");
             assert_eq!(
@@ -2259,18 +2195,7 @@ fn web_slinging_land_taps_before_the_mana_creature_never_strand_the_return() {
                 });
             s.step_action(tap);
         }
-        for _ in 0..6 {
-            if s.action_space().kind == ActionSpaceKind::Priority {
-                break;
-            }
-            let pay = s
-                .action_space()
-                .actions
-                .iter()
-                .position(|a| matches!(a, Action::PayCost { .. }))
-                .unwrap_or(0);
-            s.step_action(pay);
-        }
+        crate::support::play::pay_rest(&mut s);
         assert_eq!(
             s.action_space().kind,
             ActionSpaceKind::Priority,
@@ -2290,7 +2215,7 @@ fn web_slinging_land_taps_before_the_mana_creature_never_strand_the_return() {
 fn web_slinging_keeps_other_mana_sources_offered_while_awaiting_the_return() {
     use crate::support::{
         game::{clear_summoning_sickness, force_new_card_in_hand},
-        play::cast_card,
+        play::{cast_card, choose, pay_rest},
     };
     use managym::{agent::action::Action, state::player::ManaPayment};
     let mut s = five_color_unfunded_setup(&[
@@ -2323,35 +2248,27 @@ fn web_slinging_keeps_other_mana_sources_offered_while_awaiting_the_return() {
         1,
         "sanctuary offered once before elves"
     );
-    assert!(offers(&s, elves) >= 1, "elves offered");
-    let tap = s
-        .action_space()
-        .actions
-        .iter()
-        .position(|a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == elves))
-        .unwrap();
-    // Tap the land first, then the creature, and finish the cast.
+    assert_eq!(
+        offers(&s, elves),
+        1,
+        "elves offered once before sanctuary taps"
+    );
     let elves_object = s.game().state.permanents[elves].as_ref().unwrap().object;
-    let sanctuary_tap = s
-        .action_space()
-        .actions
-        .iter()
-        .position(|a| matches!(a, Action::TapForMana { permanent, .. } | Action::ActivateAbility { permanent, .. } if *permanent == sanctuary))
-        .unwrap();
-    s.step_action(sanctuary_tap);
-    let tap = s
-        .action_space()
-        .actions
-        .iter()
-        .position(|a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == elves))
-        .unwrap_or(tap);
-    s.step_action(tap);
-    for _ in 0..6 {
-        if s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
-            break;
-        }
-        crate::support::play::pay_rest(&mut s);
-    }
+    choose(&mut s, |action| {
+        matches!(action,
+            Action::TapForMana { permanent, .. } | Action::ActivateAbility { permanent, .. } if *permanent == sanctuary
+        )
+    });
+    // Sanctuary's second output is white, the spell's remaining mana cost.
+    choose(&mut s, |action| {
+        matches!(action, Action::ChooseMode { mode: 1, .. })
+    });
+    choose(&mut s, |action| {
+        matches!(action,
+            Action::TapForMana { permanent, .. } if *permanent == elves
+        )
+    });
+    pay_rest(&mut s);
     assert_eq!(
         s.action_space().kind,
         managym::agent::action::ActionSpaceKind::Priority
@@ -2459,19 +2376,7 @@ fn web_slinging_with_a_tap_cost_mana_ability_completes() {
         let label = format!("Parents + Ogre in {mode:?}");
         assert!(can_cast(&s, spell), "{label}: not castable");
         cast_card(&mut s, spell);
-        for _ in 0..10 {
-            if s.action_space().kind == ActionSpaceKind::Priority {
-                break;
-            }
-            assert!(!s.action_space().actions.is_empty(), "{label}: empty");
-            let pay = s
-                .action_space()
-                .actions
-                .iter()
-                .position(|a| matches!(a, managym::agent::action::Action::PayCost { .. }))
-                .unwrap_or(0);
-            s.step_action(pay);
-        }
+        crate::support::play::pay_rest(&mut s);
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority, "{label}");
     }
 }
@@ -2484,7 +2389,7 @@ fn web_slinging_return_trigger_resolves_before_the_spell() {
         game::force_new_card_in_hand,
         play::{cast_card, pay_rest},
     };
-    use managym::{agent::action::ActionSpaceKind, state::stack_object::StackObject};
+    use managym::state::stack_object::StackObject;
     let mut s = five_color_unfunded_setup(&["Spider-Man, Web-Slinger", "City Pigeon"]);
     s.force_permanent_on_battlefield(0, "Plains");
     let pigeon = s.force_permanent_on_battlefield(0, "City Pigeon");
@@ -2495,12 +2400,7 @@ fn web_slinging_return_trigger_resolves_before_the_spell() {
     let spider = force_new_card_in_hand(&mut s, 0, "Spider-Man, Web-Slinger");
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, spider);
-    for _ in 0..4 {
-        if s.action_space().kind == ActionSpaceKind::Priority {
-            break;
-        }
-        pay_rest(&mut s);
-    }
+    pay_rest(&mut s);
     assert!(matches!(
         s.game().state.stack_objects.as_slice(),
         [StackObject::Spell(_), StackObject::TriggeredAbility(_)]

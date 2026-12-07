@@ -656,17 +656,23 @@ fn taxi_driver() -> CardDefinition {
     }
 }
 
-fn ominous_asylum() -> CardDefinition {
+fn surveil_land(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    colors: [&str; 2],
+) -> CardDefinition {
+    let [first, second] = colors;
     CardDefinition {
-        key: "spm.ominous_asylum",
-        scryfall_id: "4329f94a-9110-4f07-b4a6-f1ccae97ccc9",
+        key,
+        scryfall_id,
         printed: PrintedCharacteristics {
-            name: "Ominous Asylum".into(),
+            name: name.into(),
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
                     costs: vec![PaymentCost::source(How::Tapped)],
-                    effects: vec![Effect::mana_choice(["B", "R"].map(Mana::parse))],
+                    effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
@@ -677,123 +683,56 @@ fn ominous_asylum() -> CardDefinition {
                 },
             ],
             replacement_effects: vec![ReplacementEffect::enters_tapped()],
-            text_box: "This land enters tapped.\n{T}: Add {B} or {R}.\n{4}, {T}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)".into(),
+            text_box: format!("This land enters tapped.\n{{T}}: Add {{{first}}} or {{{second}}}.\n{{4}}, {{T}}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)").into(),
             ..Default::default()
         },
         ..Default::default()
     }
+}
+
+fn ominous_asylum() -> CardDefinition {
+    surveil_land(
+        "spm.ominous_asylum",
+        "4329f94a-9110-4f07-b4a6-f1ccae97ccc9",
+        "Ominous Asylum",
+        ["B", "R"],
+    )
 }
 
 fn savage_mansion() -> CardDefinition {
-    CardDefinition {
-        key: "spm.savage_mansion",
-        scryfall_id: "855f59a5-17a8-4aca-8a4d-f98111eba14c",
-        printed: PrintedCharacteristics {
-            name: "Savage Mansion".into(),
-            types: CardTypes::new([CardType::Land]),
-            activated_abilities: vec![
-                ActivatedAbilityDefinition {
-                    costs: vec![PaymentCost::source(How::Tapped)],
-                    effects: vec![Effect::mana_choice(["R", "G"].map(Mana::parse))],
-                    ..Default::default()
-                },
-                ActivatedAbilityDefinition {
-                    mana_cost: ManaCost::parse("{4}"),
-                    costs: vec![PaymentCost::source(How::Tapped)],
-                    effects: vec![Effect::Surveil { count: 1 }],
-                    ..Default::default()
-                },
-            ],
-            replacement_effects: vec![ReplacementEffect::enters_tapped()],
-            text_box: "This land enters tapped.\n{T}: Add {R} or {G}.\n{4}, {T}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)".into(),
-            ..Default::default()
-        },
-        ..Default::default()
-    }
+    surveil_land(
+        "spm.savage_mansion",
+        "855f59a5-17a8-4aca-8a4d-f98111eba14c",
+        "Savage Mansion",
+        ["R", "G"],
+    )
 }
 
 fn sinister_hideout() -> CardDefinition {
-    CardDefinition {
-        key: "spm.sinister_hideout",
-        scryfall_id: "23190d7e-5165-49bd-b307-bf81877d228d",
-        printed: PrintedCharacteristics {
-            name: "Sinister Hideout".into(),
-            types: CardTypes::new([CardType::Land]),
-            activated_abilities: vec![
-                ActivatedAbilityDefinition {
-                    costs: vec![PaymentCost::source(How::Tapped)],
-                    effects: vec![Effect::mana_choice(["U", "B"].map(Mana::parse))],
-                    ..Default::default()
-                },
-                ActivatedAbilityDefinition {
-                    mana_cost: ManaCost::parse("{4}"),
-                    costs: vec![PaymentCost::source(How::Tapped)],
-                    effects: vec![Effect::Surveil { count: 1 }],
-                    ..Default::default()
-                },
-            ],
-            replacement_effects: vec![ReplacementEffect::enters_tapped()],
-            text_box: "This land enters tapped.\n{T}: Add {U} or {B}.\n{4}, {T}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)".into(),
-            ..Default::default()
-        },
-        ..Default::default()
-    }
+    surveil_land(
+        "spm.sinister_hideout",
+        "23190d7e-5165-49bd-b307-bf81877d228d",
+        "Sinister Hideout",
+        ["U", "B"],
+    )
 }
 
 fn suburban_sanctuary() -> CardDefinition {
-    CardDefinition {
-        key: "spm.suburban_sanctuary",
-        scryfall_id: "467df77a-a99c-4cfd-9af4-502eaa2eb2e3",
-        printed: PrintedCharacteristics {
-            name: "Suburban Sanctuary".into(),
-            types: CardTypes::new([CardType::Land]),
-            activated_abilities: vec![
-                ActivatedAbilityDefinition {
-                    costs: vec![PaymentCost::source(How::Tapped)],
-                    effects: vec![Effect::mana_choice(["G", "W"].map(Mana::parse))],
-                    ..Default::default()
-                },
-                ActivatedAbilityDefinition {
-                    mana_cost: ManaCost::parse("{4}"),
-                    costs: vec![PaymentCost::source(How::Tapped)],
-                    effects: vec![Effect::Surveil { count: 1 }],
-                    ..Default::default()
-                },
-            ],
-            replacement_effects: vec![ReplacementEffect::enters_tapped()],
-            text_box: "This land enters tapped.\n{T}: Add {G} or {W}.\n{4}, {T}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)".into(),
-            ..Default::default()
-        },
-        ..Default::default()
-    }
+    surveil_land(
+        "spm.suburban_sanctuary",
+        "467df77a-a99c-4cfd-9af4-502eaa2eb2e3",
+        "Suburban Sanctuary",
+        ["G", "W"],
+    )
 }
 
 fn university_campus() -> CardDefinition {
-    CardDefinition {
-        key: "spm.university_campus",
-        scryfall_id: "2752f21c-f535-4772-a8b3-e97e1339e9c9",
-        printed: PrintedCharacteristics {
-            name: "University Campus".into(),
-            types: CardTypes::new([CardType::Land]),
-            activated_abilities: vec![
-                ActivatedAbilityDefinition {
-                    costs: vec![PaymentCost::source(How::Tapped)],
-                    effects: vec![Effect::mana_choice(["W", "U"].map(Mana::parse))],
-                    ..Default::default()
-                },
-                ActivatedAbilityDefinition {
-                    mana_cost: ManaCost::parse("{4}"),
-                    costs: vec![PaymentCost::source(How::Tapped)],
-                    effects: vec![Effect::Surveil { count: 1 }],
-                    ..Default::default()
-                },
-            ],
-            replacement_effects: vec![ReplacementEffect::enters_tapped()],
-            text_box: "This land enters tapped.\n{T}: Add {W} or {U}.\n{4}, {T}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)".into(),
-            ..Default::default()
-        },
-        ..Default::default()
-    }
+    surveil_land(
+        "spm.university_campus",
+        "2752f21c-f535-4772-a8b3-e97e1339e9c9",
+        "University Campus",
+        ["W", "U"],
+    )
 }
 
 fn combatant() -> TargetSpec {

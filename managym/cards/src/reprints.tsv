@@ -822,11 +822,66 @@ sos.tragedy_feaster	psos
 sos.vastlands_scavenger	psos
 sos.wildgrowth_archaic	psos
 sos.withering_curse	psos
+spm.agent_venom	om1 pspm
+spm.arana_heart_of_the_spider	om1 pspm
+spm.aunt_may	msc om1
+spm.biorganic_carapace	om1 pspm
+spm.carnage_crimson_chaos	om1 pspm pw25
+spm.city_pigeon	msc om1
+spm.common_crook	msc om1
+spm.costume_closet	msc om1
+spm.doc_ock_s_henchmen	msc om1
+spm.electro_s_bolt	om1
+spm.ezekiel_sims_spider_totem	om1
+spm.guy_in_the_chair	om1
+spm.merciless_enforcers	om1
+spm.mob_lookout	msc om1
+spm.mysterio_s_phantasm	om1
+spm.norman_osborn	om1 pspm
+spm.ominous_asylum	om1
+spm.oscorp_industries	om1 pspm
+spm.oscorp_research_team	om1
+spm.peter_parker	om1 pmei pspm
+spm.prison_break	om1
+spm.prowler_clawed_thief	msc om1
+spm.raging_goblinoids	om1
+spm.rocket_powered_goblin_glider	msc om1 pspm
+spm.sandmans_quicksand	om1
+spm.savage_mansion	om1
+spm.scarlet_spider_ben_reilly	om1 pspm
+spm.scarlet_spider_kaine	om1
+spm.scorpions_sting	om1
+spm.silk_web_weaver	om1 pspm
+spm.silver_sable_mercenary_leader	om1
+spm.sinister_hideout	om1
+spm.skyward_spider	om1
+spm.sp_dr_piloted_by_peni	om1
+spm.spectacular_spider_man	lmar om1 pspl pspm
+spm.spider_byte_web_warden	om1
+spm.spider_islanders	om1
+spm.spider_man_brooklyn_visionary	om1
+spm.spider_man_india	om1
+spm.spider_man_web_slinger	msc om1
+spm.spider_sense	om1 pspm
+spm.spiders_man_heroic_horde	om1
+spm.starling_aerial_ally	msc om1
+spm.suburban_sanctuary	om1
+spm.sudden_strike	msc om1
 spm.supportive_parents	om1
+spm.swarm_being_of_bees	msc om1
+spm.taxi_driver	msc om1
+spm.the_soul_stone	om1 pspm
+spm.the_spot_s_portal	msc om1
+spm.ultimate_green_goblin	om1 pspm pw25
+spm.university_campus	om1
+spm.unstable_experiment	msc om1
+spm.venomized_cat	msc om1
 spm.web_up	msh om1
+spm.wild_pack_squad	msc om1
 sth.fling	akh dci dka eld j25 jmp m11 m12 otp pal01 pc2 pca plst prm sld
 sth.intruder_alarm	8ed plst sld tle wot
 sth.mulch	c15 cma dbl dsc isd plst tpr vow
+sth.shock	10e 6ed 7ed 8ed 9ed aer anb bbd btd ddn dpa fnm j25 m12 m14 m19 m20 m21 mar mkm msc om1 omb ons plst pmei prm ps11 psal spm sta wc98 wc99
 sth.wall_of_tears	plst
 sth.youthful_knight	10e ath e01 eld mm3 plst ps11 tpr
 stx.burrog_befuddler	fdn

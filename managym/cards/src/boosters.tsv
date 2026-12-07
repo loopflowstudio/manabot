@@ -532,11 +532,66 @@ som.mimic_vat	som
 som.painful_quandary	bro som
 som.quicksilver_gargantuan	som
 som.steel_hellkite	som
+spm.agent_venom	spm
+spm.arana_heart_of_the_spider	spm
+spm.aunt_may	spm
+spm.biorganic_carapace	spm
+spm.carnage_crimson_chaos	spm
+spm.city_pigeon	spm
+spm.common_crook	spm
+spm.costume_closet	spm
+spm.doc_ock_s_henchmen	spm
+spm.electro_s_bolt	spm
+spm.ezekiel_sims_spider_totem	spm
+spm.guy_in_the_chair	spm
+spm.merciless_enforcers	spm
+spm.mob_lookout	spm
+spm.mysterio_s_phantasm	spm
+spm.norman_osborn	spm
+spm.ominous_asylum	spm
+spm.oscorp_industries	spm
+spm.oscorp_research_team	spm
+spm.peter_parker	spm
+spm.prison_break	spm
+spm.prowler_clawed_thief	spm
+spm.raging_goblinoids	spm
+spm.rocket_powered_goblin_glider	spm
+spm.sandmans_quicksand	spm
+spm.savage_mansion	spm
+spm.scarlet_spider_ben_reilly	spm
+spm.scarlet_spider_kaine	spm
+spm.scorpions_sting	spm
+spm.silk_web_weaver	spm
+spm.silver_sable_mercenary_leader	spm
+spm.sinister_hideout	spm
+spm.skyward_spider	spm
+spm.sp_dr_piloted_by_peni	spm
+spm.spectacular_spider_man	spm
+spm.spider_byte_web_warden	spm
+spm.spider_islanders	spm
+spm.spider_man_brooklyn_visionary	spm
+spm.spider_man_india	spm
+spm.spider_man_web_slinger	spm
+spm.spider_sense	spm
+spm.spiders_man_heroic_horde	spm
+spm.starling_aerial_ally	spm
+spm.suburban_sanctuary	spm
+spm.sudden_strike	spm
 spm.supportive_parents	spm
+spm.swarm_being_of_bees	spm
+spm.taxi_driver	spm
+spm.the_soul_stone	spm
+spm.the_spot_s_portal	spm
+spm.ultimate_green_goblin	spm
+spm.university_campus	spm
+spm.unstable_experiment	spm
+spm.venomized_cat	spm
 spm.web_up	spm
+spm.wild_pack_squad	spm
 sth.fling	akh dka eld jmp m11 m12 sth
 sth.intruder_alarm	8ed sth woe
 sth.mulch	dbl isd sth tpr
+sth.shock	10e 6ed 7ed 8ed 9ed aer bbd m12 m14 m19 m20 m21 mkm ons spm sth stx
 sth.wall_of_tears	sth
 sth.youthful_knight	10e eld mm3 sth tpr
 stx.burrog_befuddler	stx

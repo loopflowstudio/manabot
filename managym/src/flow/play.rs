@@ -36,8 +36,8 @@ use crate::{
     state::{
         ability::{Effect, Modes, TargetRequirement, TurnOccurrence},
         card::{
-            ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardType, Keyword,
-            PrintedCharacteristics, ProhibitedAction, SpellProfile, StaticAbility,
+            ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardType, CastOption,
+            Keyword, PrintedCharacteristics, ProhibitedAction, SpellProfile, StaticAbility,
         },
         effect::{CopyException, Modification},
         game_object::{AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target},
@@ -1631,9 +1631,7 @@ impl Game {
                 || !self.can_pay_cast(player, object, paid))
             .then_some(cast);
         }
-        let Some(cast) = self.settle_web_slinging(player, object, cast) else {
-            return None;
-        };
+        let cast = self.settle_web_slinging(player, object, cast)?;
         let kicked = CastChoices {
             kicked: true,
             ..cast
@@ -1688,15 +1686,26 @@ impl Game {
 
     /// The web-slinging cost the pending cost choice asks about: absent once
     /// web-slinging is decided, so the next choice is the optional cost.
-    pub(crate) fn granted_web_slinging(
-        &self,
-        object: ObjectId,
-        cast: CastChoices,
-    ) -> Option<ManaCost> {
+    fn pending_web_slinging(&self, object: ObjectId, cast: CastChoices) -> Option<ManaCost> {
         if cast.web_slinging.is_some() {
             return None;
         }
         self.web_slinging_cost(object, cast)
+    }
+
+    pub(crate) fn describe_cast_option<T>(
+        &self,
+        object: ObjectId,
+        cast: CastChoices,
+        describe: impl FnOnce(Option<CastOption<'_>>) -> T,
+    ) -> T {
+        let web_slinging = self.pending_web_slinging(object, cast);
+        describe(
+            web_slinging
+                .as_ref()
+                .map(CastOption::WebSlinging)
+                .or_else(|| cast.spell(&self.state[object]).cast_option()),
+        )
     }
 
     /// Apply the answer to the pending cost choice: web-slinging while it is
@@ -1707,7 +1716,7 @@ impl Game {
         cast: CastChoices,
         pay: bool,
     ) -> CastChoices {
-        if self.granted_web_slinging(object, cast).is_some() {
+        if self.pending_web_slinging(object, cast).is_some() {
             CastChoices {
                 web_slinging: Some(pay),
                 ..cast
@@ -1740,7 +1749,7 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Option<CastChoices> {
-        if cast.web_slinging.is_some() || self.web_slinging_cost(object, cast).is_none() {
+        if self.pending_web_slinging(object, cast).is_none() {
             return Some(cast);
         }
         let with = |pay| CastChoices {
@@ -1770,11 +1779,7 @@ impl Game {
     /// own, else one granted to it by `SpellsHave` ("each legendary spell you
     /// cast has web-slinging {G}{W}{U}", CR 702.188b). A grant never replaces
     /// an alternative cost (CR 118.9a); it composes with additional costs.
-    pub(crate) fn web_slinging_cost(
-        &self,
-        object: ObjectId,
-        cast: CastChoices,
-    ) -> Option<ManaCost> {
+    fn web_slinging_cost(&self, object: ObjectId, cast: CastChoices) -> Option<ManaCost> {
         let spell = cast.spell(&self.state[object]);
         let has_costs = !spell.additional_costs.is_empty();
         if has_costs {
@@ -1889,12 +1894,11 @@ impl Game {
             return Err(AgentError("wrong player for kicker choice".to_string()));
         }
         self.pending_choice = None;
-        let web_slinging_answer = self.granted_web_slinging(object, cast).is_some();
-        let cast = self.with_cost_choice(object, cast, pay);
-        if web_slinging_answer {
-            self.begin_kicker_choice(player, object, cast)
+        let answered = self.with_cost_choice(object, cast, pay);
+        if answered.web_slinging != cast.web_slinging {
+            self.begin_kicker_choice(player, object, answered)
         } else {
-            self.begin_mode_selection(player, object, cast)
+            self.begin_mode_selection(player, object, answered)
         }
     }
 
