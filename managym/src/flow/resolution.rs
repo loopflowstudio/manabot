@@ -4714,7 +4714,6 @@ impl Game {
         let cards = match &window.from {
             CastFrom::Hand => OfferedCards::Zone(ZoneType::Hand),
             CastFrom::Graveyard => OfferedCards::Zone(ZoneType::Graveyard),
-            CastFrom::Exiled(what) => OfferedCards::Exiled(self.select(what, frame)),
             CastFrom::Objects(what) => OfferedCards::Objects(self.select(what, frame)),
             CastFrom::CopiesOf(what) => {
                 let mut copies = Vec::new();
@@ -4731,7 +4730,7 @@ impl Game {
                         ));
                     }
                 }
-                OfferedCards::Exiled(copies)
+                OfferedCards::Objects(copies)
             }
             CastFrom::ExiledWithSource => {
                 OfferedCards::ExiledWith(self.linked_ability_source(frame)?)
@@ -4757,14 +4756,14 @@ impl Game {
                         objects.push(moved.arrival.into_id());
                     }
                 }
-                OfferedCards::Exiled(objects)
+                OfferedCards::Objects(objects)
             }
             CastFrom::UntilNonland => {
                 let hit = self
                     .exile_until(player, |game, top| !game.state[top].types.is_land())
                     .1?;
                 leftover = Leftover::Hand;
-                OfferedCards::Exiled(vec![hit])
+                OfferedCards::Objects(vec![hit])
             }
             CastFrom::Cascade => {
                 // CR 702.85a / CR 608.2h: if the spell with cascade left the stack
@@ -4780,7 +4779,7 @@ impl Game {
                 });
                 below = Some(source_value);
                 leftover = Leftover::Bottom(exiled);
-                OfferedCards::Exiled(hit.into_iter().collect())
+                OfferedCards::Objects(hit.into_iter().collect())
             }
         };
         let mut budget = None;

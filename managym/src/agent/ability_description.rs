@@ -2680,7 +2680,7 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
     let (found, cards) = match &window.from {
         CastFrom::Hand => (String::new(), format!("a {spell} from your hand")),
         CastFrom::Graveyard => (String::new(), format!("a {spell} from your graveyard")),
-        CastFrom::Exiled(what) | CastFrom::Objects(what) => {
+        CastFrom::Objects(what) => {
             (String::new(), selector_description(triggering, what))
         }
         CastFrom::CopiesOf(what) => (

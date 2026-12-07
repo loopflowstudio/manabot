@@ -2489,14 +2489,15 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     out.field("cast from graveyard", &offer.predicate)
                 }
                 OfferedCards::Zone(_) => out.field("cast from hand", &offer.predicate),
-                OfferedCards::Exiled(objects) => {
-                    for object in objects {
-                        out.object_id("cast from exile", *object);
-                    }
-                }
                 OfferedCards::Objects(objects) => {
-                    for object in objects {
-                        out.object_id("cast from graveyard", *object);
+                    for &object in objects {
+                        match game.state.zones.zone_of(object) {
+                            Some(ZoneType::Exile) => out.object_id("cast from exile", object),
+                            Some(ZoneType::Graveyard) => {
+                                out.object_id("cast from graveyard", object)
+                            }
+                            _ => {}
+                        }
                     }
                 }
                 OfferedCards::LibraryTop(object_id) => {

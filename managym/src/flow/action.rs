@@ -2345,7 +2345,7 @@ mod identity_tests {
                 offer: CastOffer {
                     free: true,
                     remaining: None,
-                    ..CastOffer::new(OfferedCards::Exiled(vec![exiled]))
+                    ..CastOffer::new(OfferedCards::Objects(vec![exiled]))
                 },
             },
         });

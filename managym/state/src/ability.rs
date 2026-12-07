@@ -2824,8 +2824,6 @@ impl CastWindow {
 pub enum CastFrom {
     Hand,
     Graveyard,
-    /// The exact exiled objects `what` names.
-    Exiled(ObjectSelector),
     /// The exact cards `what` names, still in a graveyard or in exile.
     Objects(ObjectSelector),
     /// Copies of the exiled cards `what` names, made in exile as the
@@ -4904,10 +4902,7 @@ impl Effect {
             | Effect::ShuffleIntoLibrary { what: selector, .. }
             | Effect::GrantPlay { what: selector, .. }
             | Effect::MayCast(CastWindow {
-                from:
-                    CastFrom::Exiled(selector)
-                    | CastFrom::Objects(selector)
-                    | CastFrom::CopiesOf(selector),
+                from: CastFrom::Objects(selector) | CastFrom::CopiesOf(selector),
                 ..
             })
             | Effect::Prepare { what: selector }

@@ -38,7 +38,7 @@ use crate::{
         payment::{How, Toward},
         permission::{LeaveStack, PlayKeyword},
         predicate::CardPredicate,
-        zone::ZoneType,
+        zone::{ZoneSet, ZoneType},
     },
 };
 use serde::Serialize;
@@ -263,39 +263,48 @@ impl<'game> Projection<'game> {
     ) -> Result<(), SceneReadError> {
         self.ask_term = Some(AskTerm::CastSpell);
         let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
-        let zone = match &offer.cards {
-            OfferedCards::Zone(zone) => *zone,
-            OfferedCards::Exiled(objects) | OfferedCards::Objects(objects) => {
+        let zones = match &offer.cards {
+            OfferedCards::Zone(zone) => ZoneSet::single(*zone),
+            OfferedCards::Objects(objects) => {
+                let mut zones = ZoneSet::EMPTY;
                 for object in objects {
-                    if let Some(&card) = self.cards.get(object) {
-                        self.context.push((answer(AnswerLabel::From), card));
+                    if let Some(zone @ (ZoneType::Exile | ZoneType::Graveyard)) =
+                        self.game.state.zones.zone_of(*object)
+                    {
+                        zones = zones.union(ZoneSet::single(zone));
+                        if let Some(&card) = self.cards.get(object) {
+                            self.context.push((answer(AnswerLabel::From), card));
+                        }
                     }
                 }
-                if matches!(offer.cards, OfferedCards::Objects(_)) {
-                    ZoneType::Graveyard
-                } else {
-                    ZoneType::Exile
-                }
+                zones
             }
             OfferedCards::LibraryTop(object) => {
                 self.inspected_cards(node, std::slice::from_ref(object))?;
-                ZoneType::Library
+                ZoneSet::single(ZoneType::Library)
             }
             OfferedCards::ExiledWith(source) => {
                 if let Some(&creator) = self.cards.get(&source.creator) {
                     self.context.push((answer(AnswerLabel::From), creator));
                 }
-                ZoneType::Exile
+                ZoneSet::single(ZoneType::Exile)
             }
         };
-        self.ask_text = program(&(
-            zone,
-            &offer.predicate,
-            offer.below,
-            offer.budget,
-            offer.remaining,
-            offer.free,
-        ))?;
+        let CastOffer {
+            predicate,
+            below,
+            budget,
+            remaining,
+            free,
+            ..
+        } = offer;
+        let mut listed = zones.iter();
+        let first = listed.next().unwrap_or(ZoneType::Exile);
+        self.ask_text = if listed.next().is_none() {
+            program(&(first, predicate, below, budget, remaining, free))?
+        } else {
+            program(&(zones, predicate, below, budget, remaining, free))?
+        };
         let mut decline = match &offer.leftover {
             Leftover::Stay => Vec::new(),
             Leftover::Hand => program(&ZoneType::Hand)?,

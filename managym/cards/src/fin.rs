@@ -10507,7 +10507,7 @@ fn vaan_street_thief() -> CardDefinition {
                         },
                         Effect::MayCast(CastWindow {
                             if_none_cast: vec![Effect::create_tokens("token.treasure", 1)],
-                            ..CastWindow::new(CastFrom::Exiled(ObjectSelector::Remembered))
+                            ..CastWindow::new(CastFrom::Objects(ObjectSelector::Remembered))
                         }),
                     ]
                     .into(),

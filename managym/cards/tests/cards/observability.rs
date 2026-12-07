@@ -1316,7 +1316,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::MayCast(CastWindow {
             if_none_cast: vec![Effect::gain_life(1)],
-            ..CastWindow::new(CastFrom::Exiled(ObjectSelector::Moved))
+            ..CastWindow::new(CastFrom::Objects(ObjectSelector::Moved))
         }),
         Effect::MayCast(
             CastWindow {

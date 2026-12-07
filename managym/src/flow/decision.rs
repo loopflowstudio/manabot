@@ -787,8 +787,6 @@ pub struct CastOffer {
 pub enum OfferedCards {
     /// The deciding player's hand or graveyard.
     Zone(ZoneType),
-    /// Exact appearances in exile.
-    Exiled(#[serde(serialize_with = "crate::state::game_object::exact")] Vec<ObjectId>),
     /// Exact appearances in a graveyard or in exile.
     Objects(#[serde(serialize_with = "crate::state::game_object::exact")] Vec<ObjectId>),
     /// The top card of the deciding player's library, which they have looked
@@ -813,7 +811,7 @@ pub enum Leftover {
 
 impl CastOffer {
     fn record_play(&mut self, object: ObjectId) {
-        if let OfferedCards::Exiled(objects) | OfferedCards::Objects(objects) = &mut self.cards {
+        if let OfferedCards::Objects(objects) = &mut self.cards {
             objects.retain(|offered| *offered != object);
         }
         if let Some(remaining) = &mut self.remaining {
@@ -4952,11 +4950,6 @@ impl Game {
                 .zone_cards(*zone, player)
                 .map(|card| self.state.object_of(card))
                 .collect(),
-            OfferedCards::Exiled(objects) => objects
-                .iter()
-                .copied()
-                .filter(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile))
-                .collect(),
             OfferedCards::Objects(objects) => objects
                 .iter()
                 .copied()
@@ -5302,8 +5295,7 @@ impl Game {
         match offer.leftover {
             Leftover::Stay => {}
             Leftover::Hand => {
-                if let OfferedCards::Exiled(objects) | OfferedCards::Objects(objects) = offer.cards
-                {
+                if let OfferedCards::Objects(objects) = offer.cards {
                     for object in objects {
                         if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
                             let owner = self.state[object].owner;

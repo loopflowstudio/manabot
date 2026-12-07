@@ -77,6 +77,75 @@ fn hand_card(game: &mut Game, player: PlayerId, name: &str) -> ObjectId {
         .unwrap()
 }
 
+#[test]
+fn cast_from_objects_projects_each_live_zone() {
+    use crate::{
+        agent::{
+            continuation::kind, observation::Observation,
+            observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
+        },
+        flow::decision::EffectFrame,
+        state::ability::{CastFrom, CastWindow},
+    };
+
+    let player = PlayerId(0);
+    for (exile, graveyard) in [(true, false), (false, true), (true, true)] {
+        let mut game = priority_fixture(&["Gray Ogre", "Lightning Bolt", "Giant Growth"]);
+        let ogre = hand_card(&mut game, player, "Gray Ogre");
+        let bolt = hand_card(&mut game, player, "Lightning Bolt");
+        let growth = hand_card(&mut game, player, "Giant Growth");
+        let mut frame = EffectFrame::new(
+            player,
+            vec![Effect::MayCast(
+                CastWindow::new(CastFrom::Objects(ObjectSelector::Selected)).free(),
+            )],
+        );
+        let departed = game.move_object(growth, ZoneType::Exile);
+        game.move_object(departed, ZoneType::Hand);
+        frame.selected.push(departed);
+        if exile {
+            frame.selected.push(game.move_object(ogre, ZoneType::Exile));
+        }
+        if graveyard {
+            frame
+                .selected
+                .push(game.move_object(bolt, ZoneType::Graveyard));
+        }
+        game.run_frame(frame);
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+        let scene = project(&game).unwrap().admit().unwrap();
+        let observation = Observation::for_player(&game, player);
+        InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
+        let frames = game.build_continuation_frames(player, true);
+        let decision = frames
+            .iter()
+            .find(|frame| frame.kind == kind::OBLIGATION)
+            .unwrap();
+        let description = decision.effect_execution_description.as_deref().unwrap();
+        for (zone, name, expected) in [
+            (ZoneType::Exile, "cast from exile", exile),
+            (ZoneType::Graveyard, "cast from graveyard", graveyard),
+        ] {
+            let zone = program(&zone).unwrap();
+            assert_eq!(
+                ask_text(&scene)
+                    .windows(zone.len())
+                    .any(|part| part == zone),
+                expected
+            );
+            let token = (TokenKind::Text as u16, name_value(name));
+            let references = decision
+                .effect_execution
+                .iter()
+                .filter(|word| **word == token)
+                .count();
+            assert_eq!(references, usize::from(expected));
+            assert_eq!(description.contains(name), expected);
+        }
+    }
+}
+
 fn flashback_fixture(card: &str, mana: &str, iroh: bool) -> (Game, ObjectId) {
     let player = PlayerId(0);
     let mut game = priority_fixture(&[card, "Iroh, Grand Lotus", "Forest"]);
