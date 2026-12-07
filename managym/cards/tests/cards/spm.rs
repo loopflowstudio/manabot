@@ -1163,7 +1163,7 @@ fn costume_closet_counts_modified_creatures_that_leave_together() {
 
 /// Costume Closet's {T} moves one +1/+1 counter onto your creature.
 #[test]
-fn costume_closet_moves_a_counter_and_then_has_none_to_move() {
+fn costume_closet_moves_a_counter_onto_your_creature() {
     use crate::support::{
         game::{five_color_setup, set_counters},
         inspect::permanent,
@@ -1180,6 +1180,34 @@ fn costume_closet_moves_a_counter_and_then_has_none_to_move() {
     let count = |s: &_, p| permanent(s, p).counter_count(CounterKind::PlusOnePlusOne);
     assert_eq!(count(&s, closet), 0);
     assert_eq!(count(&s, ogre), 1);
+}
+
+/// Silver Sable's attack trigger gives lifelink to a modified creature you
+/// control; the lifelinking attacker's damage gains you life.
+#[test]
+fn silver_sable_attack_gives_a_modified_creature_lifelink() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        play::{attack_with_group, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+    let mut s = five_color_setup(&["Silver Sable, Mercenary Leader", "Gray Ogre"]);
+    let sable = s.force_permanent_on_battlefield(0, "Silver Sable, Mercenary Leader");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    clear_summoning_sickness(&mut s, sable);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[sable, ogre]);
+    // A lone legal target may be chosen for us; a false return means it was.
+    s.choose_target(Target::Permanent(ogre));
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    s.assert_life(0, 23);
+    s.assert_life(1, 20 - 2 - 3);
 }
 
 /// SP//dr draws once per modified creature that connects; an unmodified
