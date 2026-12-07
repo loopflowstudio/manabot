@@ -343,7 +343,7 @@ def test_scene_allocation_collection_and_learner_agree(
         )
 
 
-def test_bf16_regrouping_only_relaxes_critic_roundoff() -> None:
+def test_bf16_regrouping_and_kernel_changes_only_relax_critic_roundoff() -> None:
     legal = torch.ones((2, 1), dtype=torch.bool)
     logs = torch.zeros((2, 1))
     values = torch.tensor([[0.10], [0.16]])
@@ -358,7 +358,13 @@ def test_bf16_regrouping_only_relaxes_critic_roundoff() -> None:
     regroup = (1, 0)
     regrouped = values.flip(0)
 
-    def check(logs: torch.Tensor, values: torch.Tensor, order: tuple[int, ...]) -> None:
+    def check(
+        logs: torch.Tensor,
+        values: torch.Tensor,
+        order: tuple[int, ...] = (),
+        *,
+        different_kernel: bool = False,
+    ) -> None:
         assert_grouping_parity(
             sampled,
             logs,
@@ -368,9 +374,15 @@ def test_bf16_regrouping_only_relaxes_critic_roundoff() -> None:
             atol=2e-3,
             precision="bf16",
             regroup=order,
+            different_kernel=different_kernel,
         )
 
     check(logs, regrouped + 4e-3, regroup)
+    check(logs, values + 4e-3, different_kernel=True)
+    with pytest.raises(AssertionError):
+        check(logs, values + 1.1e-2, different_kernel=True)
+    with pytest.raises(AssertionError):
+        check(logs + 4e-3, values, different_kernel=True)
     with pytest.raises(AssertionError):
         check(logs, values + 4e-3, ())  # Same grouping stays strict.
     with pytest.raises(AssertionError):

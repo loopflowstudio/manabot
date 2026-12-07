@@ -15,7 +15,7 @@ from manabot.backends.torch.checkpoint import TorchBackend
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.rl import policy_logs
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.infra.identity import file_sha256
 from manabot.infra.profiler import Profiler
 from manabot.scene.input import JaggedPrograms, PreparedScene
@@ -27,6 +27,7 @@ from managym._managym import _scene
 from managym.decision import DecisionFrame
 
 PARITY_REGROUP = (13, 3, 8, 1, 15)
+BF16_KERNEL_VALUE_ATOL = 1e-2
 
 
 def reordered_opt_rows(*, card_frames: bool = False) -> SceneRows:
@@ -67,6 +68,7 @@ def assert_grouping_parity(
     precision: Precision,
     regroup: tuple[int, ...] = (),
     cache_split: bool = False,
+    different_kernel: bool = False,
 ) -> None:
     """Compare corresponding legal offers and scalar values in learner row order."""
     collector_logs = torch.from_numpy(sampled.log_probabilities)
@@ -86,7 +88,12 @@ def assert_grouping_parity(
     torch.testing.assert_close(collector_logs, learner_logs, atol=atol, rtol=0)
     # BF16 changes rounding when retained rows or incremental card-cache misses
     # run a different GEMM batch shape than the learner's full minibatch.
-    value_atol = 1e-2 if (regroup or cache_split) and precision == "bf16" else atol
+    # Compiled collection also changes kernels even when the batch is identical.
+    value_atol = (
+        BF16_KERNEL_VALUE_ATOL
+        if precision == "bf16" and (regroup or cache_split or different_kernel)
+        else atol
+    )
     torch.testing.assert_close(
         collector_values, learner_values, atol=value_atol, rtol=0
     )
@@ -100,6 +107,7 @@ def report_critic_roundoff[T](
     subset_values: torch.Tensor,
     *,
     label: str,
+    comparison: tuple[str, str] = ("full", "regrouped"),
 ) -> None:
     """Report BF16 drift when a float32 reference is available."""
     # CUDA FlashAttention is BF16 here. Use math SDPA for the float32 reference.
@@ -112,7 +120,7 @@ def report_critic_roundoff[T](
             sdpa_kernel(SDPBackend.MATH),
         ):
             _, full_reference = forward(full)
-            _, subset_reference = forward(subset)
+            subset_reference = full_reference if subset is full else forward(subset)[1]
         full_error = (full_values.detach().float() - full_reference).abs().max().item()
         subset_error = (
             (subset_values.detach().float() - subset_reference).abs().max().item()
@@ -127,8 +135,65 @@ def report_critic_roundoff[T](
     finally:
         torch.set_float32_matmul_precision(matmul_precision)
     print(
-        f"{label} critic vs float32: full={full_error:.8g} regrouped={subset_error:.8g}",
+        f"{label} critic vs float32: {comparison[0]}={full_error:.8g} "
+        f"{comparison[1]}={subset_error:.8g}",
         flush=True,
+    )
+
+
+@torch.no_grad()
+def _assert_compiled_board(
+    inference: SceneInference,
+    obs: PreparedScene[torch.Tensor],
+    *,
+    label: str,
+    atol: float,
+    precision: Precision,
+) -> None:
+    """Change only the board scorer, feeding the very same cache and graph tensors."""
+    model = inference.policy
+    programs = model.encode_programs(obs.programs, inference)
+    max_nodes = max(obs.graph.node_lengths)
+    eager_logits, eager_values = model._score_board(obs.graph, programs, max_nodes)
+    compiled_logits, compiled_values = inference.score_board(
+        obs.graph, programs, max_nodes
+    )
+
+    def legal_logs(logits: torch.Tensor) -> torch.Tensor:
+        dense = (
+            logits.float()
+            .new_zeros(obs.legal.numel())
+            .index_copy(0, obs.offer_slots, logits.float())
+        )
+        return policy_logs(dense.view_as(obs.legal), obs.legal, check_numerics=True)[
+            obs.legal
+        ]
+
+    eager_logs, compiled_logs = map(legal_logs, (eager_logits, compiled_logits))
+    print(
+        f"{label} same-input rows={len(obs.legal)} "
+        f"log-prob error={(eager_logs - compiled_logs).abs().max().item():.8g} "
+        f"value error={(eager_values - compiled_values).abs().max().item():.8g}",
+        flush=True,
+    )
+    if precision == "bf16":
+        # Re-encode in float32 without the BF16 printing cache. Both BF16
+        # scorers used the exact same graph and programs above.
+        report_critic_roundoff(
+            model.forward_distribution,
+            obs,
+            obs,
+            eager_values[:, None],
+            compiled_values[:, None],
+            label=label,
+            comparison=("eager", "compiled"),
+        )
+    torch.testing.assert_close(compiled_logs, eager_logs, atol=atol, rtol=0)
+    torch.testing.assert_close(
+        compiled_values,
+        eager_values,
+        atol=BF16_KERNEL_VALUE_ATOL if precision == "bf16" else atol,
+        rtol=0,
     )
 
 
@@ -167,9 +232,30 @@ def assert_scene_parity(
     )
     for step in range(2):
         collected = {}
+        compiled = False
         if regrouped is not None:
             with session.scope(model) as collection:
                 collected["cold"] = collection.sample(rows, Profiler())
+                inference = collection.inference
+                assert isinstance(inference, SceneInference)
+                compiled = inference._compiled_board is not None
+                if compiled:
+                    with learner.forward_precision():
+                        # Reuse the prepared collection route, not learner-only
+                        # card program schedules or tensors with attached gradients.
+                        for subset, grouping in (
+                            (rows, "cold"),
+                            (rows.select(np.asarray(regroup)), "regrouped"),
+                        ):
+                            prepared = collection._prepare(subset)
+                            assert isinstance(prepared, PreparedScene)
+                            _assert_compiled_board(
+                                inference,
+                                prepared,
+                                label=f"{shape} Adam={step} {grouping}",
+                                atol=atol,
+                                precision=precision,
+                            )
         with (
             session.scope(model) as collection,
             patch.object(
@@ -188,6 +274,20 @@ def assert_scene_parity(
             encode.reset_mock()
             collected["warm"] = collection.sample(rows, Profiler())
             encode.assert_not_called()
+            inference = collection.inference
+            assert isinstance(inference, SceneInference)
+            compiled = inference._compiled_board is not None
+            if compiled:
+                with learner.forward_precision():
+                    prepared = collection._prepare(rows)
+                    assert isinstance(prepared, PreparedScene)
+                    _assert_compiled_board(
+                        inference,
+                        prepared,
+                        label=f"{shape} Adam={step} warm",
+                        atol=atol,
+                        precision=precision,
+                    )
         admitted = on_device(model.prepare_admitted(rows), device)
         assert isinstance(admitted, PreparedScene)
         if encoder == "transformer":
@@ -212,6 +312,7 @@ def assert_scene_parity(
                 atol=atol,
                 precision=precision,
                 cache_split=cache != "cold",
+                different_kernel=compiled,
             )
         if regrouped is not None:
             with learner.forward_precision():
