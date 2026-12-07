@@ -254,3 +254,104 @@ fn cr_707_2_clone_copies_chimeric_staff_without_its_animation() {
     animate(&mut s, copy, 3);
     assert_eq!(s.game().characteristics(copy).pt(), (3, 3));
 }
+
+/// Telepathy shows its controller the opponent's hand while it is on the
+/// battlefield, and the hand is hidden again once it leaves.
+#[test]
+fn telepathy_reveals_the_opponents_hand_only_while_on_the_battlefield() {
+    use crate::support::{game::force_new_card_in_hand, inspect::card_of};
+    use managym::{agent::observation::Observation, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Telepathy", "Plains"]);
+    force_new_card_in_hand(&mut s, 1, "Plains");
+    let seen = |s: &crate::support::game::Scenario| {
+        Observation::for_player(s.game(), PlayerId(0))
+            .opponent_cards
+            .iter()
+            .filter(|c| c.zone == ZoneType::Hand)
+            .count()
+    };
+    assert_eq!(seen(&s), 0);
+    let telepathy = s.force_permanent_on_battlefield(0, "Telepathy");
+    assert_eq!(seen(&s), s.zone_size(1, ZoneType::Hand));
+    let card = card_of(&s, telepathy);
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(seen(&s), 0);
+}
+
+#[test]
+fn confiscate_changes_controllers_without_moving_attachments() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{card_of, permanent, permanent_of},
+        play::{activate, cast, cast_card, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Confiscate", "Gray Ogre", "Goldvein Pick", "Pacifism"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let equipment = s.force_permanent_on_battlefield(0, "Goldvein Pick");
+    activate(&mut s, equipment, 0);
+    settle(&mut s);
+    let pacifism = cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let aura = permanent_of(&s, pacifism).unwrap();
+    let ogre_object = card_of(&s, ogre);
+    s.advance_to_active_step(1, StepKind::Main);
+    for target in [ogre, equipment, aura] {
+        s.set_player_mana_pool(1, "4UU");
+        let confiscate = force_new_card_in_hand(&mut s, 1, "Confiscate");
+        cast_card(&mut s, confiscate);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, target).controller, PlayerId(1));
+        for attachment in [equipment, aura] {
+            assert_eq!(
+                permanent(&s, attachment).attached_object(),
+                Some(ogre_object)
+            );
+        }
+        if target == ogre {
+            assert_eq!(permanent(&s, equipment).controller, PlayerId(0));
+            assert_eq!(permanent(&s, aura).controller, PlayerId(0));
+        }
+    }
+}
+
+#[test]
+fn fog_bank_requires_lethal_assignment_before_trample_can_hit_the_player() {
+    use crate::support::{game::until_end_of_turn, inspect::permanent, play::choose_mode};
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+
+    let mut s = five_color_setup(&["Fog Bank", "Wind Drake"]);
+    let flyer = s.force_permanent_on_battlefield(0, "Wind Drake");
+    let fog = s.force_permanent_on_battlefield(1, "Fog Bank");
+    set_counters(&mut s, flyer, CounterKind::PlusOnePlusOne, 3);
+    until_end_of_turn(
+        &mut s,
+        flyer,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+    );
+    clear_summoning_sickness(&mut s, flyer);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, flyer);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.advance_to_step(StepKind::CombatDamage);
+    let amounts: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .map(|action| match action {
+            Action::ChooseMode { mode, .. } => *mode,
+            _ => panic!("expected a damage amount"),
+        })
+        .collect();
+    assert_eq!(amounts, [2, 3, 4, 5]);
+    choose_mode(&mut s, 2);
+    assert_eq!(permanent(&s, fog).damage, 0);
+    s.assert_life(1, 17);
+}

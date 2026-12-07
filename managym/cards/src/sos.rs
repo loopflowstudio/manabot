@@ -5,7 +5,7 @@ use managym_cards_shared::{
 };
 use managym_state::ability::Modes;
 use managym_state::ability::TriggerProgram;
-use managym_state::ability::{CompareOp, PlayerQuantity, Scope};
+use managym_state::ability::{CompareOp, ObjectClause, PlayerQuantity};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
@@ -1016,6 +1016,7 @@ fn biblioplex_tomekeeper() -> CardDefinition {
                     min: 0,
                     up_to: Some(1.into()),
                     unchosen: false,
+                    when_kicked: None,
                     modes: vec![
                         vec![Effect::Prepare {
                             what: ObjectSelector::Target(TargetSpec::creature()),
@@ -1054,7 +1055,7 @@ fn emeritus_of_truce() -> CardDefinition {
                     },
                     Effect::If {
                         condition: Condition::compare(
-                            ObjectSelector::each(Scope::controlled_by(Actor::Opponent), CardPredicate::creature())
+                            ObjectSelector::each(ObjectClause::creature_opponent_controls())
                                 .count(),
                             CompareOp::Gt,
                             ObjectSelector::each_you_control(CardPredicate::creature()).count(),

@@ -1,11 +1,11 @@
-use crate::ability::Modes;
-use crate::cost_modification::CostModification;
+use crate::ability::{Modes, ObjectClause};
+use crate::cost_modification::{ActivatedKind, CostModification};
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 
 use super::{
     ability::{
         effect_target_requirements, Ability, Actor, Condition, Effect, EffectValue, ObjectSelector,
-        PaymentCost, TargetRequirement, TargetSpec,
+        PaymentCost, TargetRequirement, TargetSpec, Whose,
     },
     game_object::ObjectId,
     mana::{Color, Colors, Mana, ManaCost},
@@ -174,6 +174,10 @@ pub struct TriggeredManaAbility {
 pub enum TriggeredManaOutput {
     /// "add an additional {G}" (Badgermole Cub).
     Fixed(Mana),
+    /// "taps a land for {C}, add an additional {C}" (Ultima): adds `mana`
+    /// only when the triggering production included `produced` mana, once
+    /// however much of it there was (CR 106.12a).
+    FixedIfProduced { produced: Color, mana: Mana },
     /// "adds one mana of any type that [permanent] produced" (Heartbeat of
     /// Spring): one mana of a type, colorless included, among the mana the
     /// triggering ability actually produced (CR 106.12a). The tapping player
@@ -190,6 +194,17 @@ impl TriggeredManaOutput {
         }
         match self {
             Self::Fixed(mana) => vec![mana.clone()],
+            Self::FixedIfProduced {
+                produced: wanted,
+                mana,
+            } => {
+                let slot = *wanted as usize;
+                if produced.unrestricted_colors()[slot] + produced.restricted_colors()[slot] == 0 {
+                    Vec::new()
+                } else {
+                    vec![mana.clone()]
+                }
+            }
             Self::OneProducedType => {
                 let restricted = produced.restricted_colors();
                 let unrestricted = produced.unrestricted_colors();
@@ -246,6 +261,8 @@ macro_rules! for_each_keyword {
             /// artifacts, legendaries and/or Sagas, they have an enduring
             /// story for the rest of the game.
             Storied => storied,
+            /// CR 702.18 — Can't be the target of spells or abilities.
+            Shroud => shroud,
         }
     };
 }
@@ -397,22 +414,17 @@ impl<'de> serde::Deserialize<'de> for Keywords {
 /// Which battlefield permanents a static ability applies to.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum StaticScope {
-    /// Every matching permanent, regardless of controller.
-    All(CardPredicate),
-    /// Every matching permanent except the source, regardless of controller.
-    Other(CardPredicate),
+    /// Matching permanents in the current layer context.
+    Matching {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        predicate: Box<CardPredicate>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        another: bool,
+    },
     /// The source permanent itself ("This creature gets +1/+1 as long as
     /// ..." — First-Time Flyer).
     This,
-    /// "Other [predicate] you control" (anthem — White Lotus
-    /// Reinforcements). Predicates read the current layer context.
-    OtherYouControl(CardPredicate),
-    /// "[predicate] you control", including the source (Air Nomad Legacy's
-    /// "creatures you control with flying", Badgermole's "with +1/+1
-    /// counters on them").
-    YouControl(CardPredicate),
-    /// Matching permanents controlled by an opponent of the source's controller (CR 109.5).
-    OpponentsControl(CardPredicate),
     /// "Equipped creature" / "enchanted creature": the exact creature the
     /// source Equipment or Aura is attached to.
     Attached,
@@ -428,6 +440,48 @@ pub enum StaticScope {
     /// attacking creature whose declared attack target is the player the
     /// source Aura enchants, not a planeswalker or battle (CR 506.2).
     AttackingEnchantedPlayer,
+}
+
+impl StaticScope {
+    pub fn matching(whose: Whose, predicate: CardPredicate, another: bool) -> Self {
+        Self::Matching {
+            whose,
+            predicate: Box::new(predicate),
+            another,
+        }
+    }
+
+    /// Predicate for exactly this ownership and control scope, including the source.
+    pub fn inclusive_predicate(&self, whose: Whose) -> Option<&CardPredicate> {
+        match self {
+            Self::Matching {
+                whose: restriction,
+                predicate,
+                another: false,
+            } if *restriction == whose => Some(predicate),
+            _ => None,
+        }
+    }
+
+    pub fn all(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::ANY, predicate, false)
+    }
+
+    pub fn other(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::ANY, predicate, true)
+    }
+
+    pub fn you_control(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::controlled_by(Actor::You), predicate, false)
+    }
+
+    pub fn other_you_control(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::controlled_by(Actor::You), predicate, true)
+    }
+
+    pub fn opponents_control(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::controlled_by(Actor::Opponent), predicate, false)
+    }
 }
 
 /// A static type-adding effect (CR 613.1d layer 4): "[scope] are [types] in
@@ -535,6 +589,11 @@ pub enum Restriction {
     CantAttackAlone,
     /// "Can't attack" (CR 508.1c), checked only as attackers are declared.
     CantAttack,
+    /// "Its activated abilities can't be activated" (CR 602.5): mana
+    /// abilities included, unlike `CantActivateNonmanaAbilities`.
+    CantActivateAbilities,
+    /// "Must be blocked if able" (CR 509.1c).
+    MustBeBlocked,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -553,6 +612,11 @@ pub enum DamageTransform {
         kind: CounterKind,
         then: Vec<Effect>,
     },
+    /// "If damage would be dealt to [recipient], prevent that damage. This
+    /// deals that much damage to this permanent instead": a redirection
+    /// (CR 614.9) that survives "damage can't be prevented" and applies only
+    /// while the source is still on the battlefield.
+    RedirectToSource,
 }
 
 impl DamageTransform {
@@ -565,12 +629,19 @@ impl DamageTransform {
     pub fn prevents(&self) -> bool {
         match self {
             Self::Prevent(_) | Self::PreventAll | Self::PreventAndRemoveCounters { .. } => true,
-            Self::Double | Self::Add(_) => false,
+            Self::Double | Self::Add(_) | Self::RedirectToSource => false,
         }
     }
 }
 
 impl ReplacementEffect {
+    /// This object enters the battlefield tapped (CR 614.1c).
+    pub fn enters_tapped() -> Self {
+        Self::EntersTapped {
+            on: EntryScope::This,
+        }
+    }
+
     /// Whether this replacement prevents damage (CR 615.1).
     pub fn prevents_damage(&self) -> bool {
         match self {
@@ -579,6 +650,20 @@ impl ReplacementEffect {
             _ => false,
         }
     }
+
+    /// Whether this is a shield counter's damage prevention (CR 122.1c).
+    pub fn removes_shield_counter(&self) -> bool {
+        matches!(
+            self,
+            Self::ModifyDamage {
+                transform: DamageTransform::PreventAndRemoveCounters {
+                    kind: CounterKind::Shield,
+                    ..
+                },
+                ..
+            }
+        )
+    }
 }
 
 /// Which object a graveyard replacement applies to (CR 400.6).
@@ -586,11 +671,48 @@ impl ReplacementEffect {
 pub enum GraveyardMover {
     This,
     ThisPermanent,
-    Matching(CardPredicate),
-    /// "A card or token [owner] owns": any object put into that player's
-    /// graveyard from anywhere (Necrodominance), relative to the source's
-    /// controller. Ownership, not control, names the graveyard (CR 400.3).
-    OwnedBy(Actor),
+    /// A card (or a card or token, when `include_tokens` is set) put into a
+    /// graveyard from anywhere, filtered by `whose` (the graveyard's owner,
+    /// CR 400.3, or a permanent's or spell's controller) and `predicate`.
+    Matching {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        predicate: Box<CardPredicate>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        include_tokens: bool,
+    },
+}
+
+impl GraveyardMover {
+    /// Matching cards (never tokens) put into a graveyard from anywhere.
+    pub fn cards(whose: Whose, predicate: CardPredicate) -> Self {
+        Self::Matching {
+            whose,
+            predicate: Box::new(predicate),
+            include_tokens: false,
+        }
+    }
+
+    /// Matching cards put into any graveyard from anywhere (Dryad Militant).
+    pub fn all_cards(predicate: CardPredicate) -> Self {
+        Self::cards(Whose::ANY, predicate)
+    }
+
+    /// Matching cards or tokens put into a graveyard from anywhere
+    /// (Rest in Peace).
+    pub fn cards_or_tokens(whose: Whose, predicate: CardPredicate) -> Self {
+        Self::Matching {
+            whose,
+            predicate: Box::new(predicate),
+            include_tokens: true,
+        }
+    }
+
+    /// "A card or token [owner] owns" (Necrodominance, Hades), relative to the
+    /// source's controller.
+    pub fn cards_or_tokens_owned_by(owner: Actor) -> Self {
+        Self::cards_or_tokens(Whose::owned_by(owner), CardPredicate::default())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -609,19 +731,65 @@ pub enum Redirect {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum EntryScope {
     This,
-    OtherYouControl(Box<CardPredicate>),
+    /// A battlefield source modifies another permanent's entry.
+    Matching {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        predicate: Box<CardPredicate>,
+    },
+    /// Matching permanents entering under the player this Aura enchants (CR 303.4).
+    EnchantedPlayer(Box<CardPredicate>),
+}
+
+impl EntryScope {
+    pub fn matching(whose: Whose, predicate: CardPredicate) -> Self {
+        Self::Matching {
+            whose,
+            predicate: Box::new(predicate),
+        }
+    }
+
+    pub fn all(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::ANY, predicate)
+    }
+
+    pub fn opponents_control(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::controlled_by(Actor::Opponent), predicate)
+    }
+
+    pub fn enchanted_player(predicate: CardPredicate) -> Self {
+        Self::EnchantedPlayer(Box::new(predicate))
+    }
+
+    pub fn other_you_control(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::controlled_by(Actor::You), predicate)
+    }
 }
 
 /// Which permanent enters as whose copy (CR 614.12, 707.5).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum EntryCopyScope {
     /// This permanent may copy a matching model chosen by its controller.
-    This {
-        scope: crate::ability::Scope,
-        predicate: CardPredicate,
+    This(ObjectClause),
+    /// Matching permanents enter as copies of this battlefield source.
+    Matching {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        predicate: Box<CardPredicate>,
     },
-    /// Other matching permanents you control enter as copies of this one.
-    OtherYouControl(Box<CardPredicate>),
+}
+
+impl EntryCopyScope {
+    pub fn matching(whose: Whose, predicate: CardPredicate) -> Self {
+        Self::Matching {
+            whose,
+            predicate: Box::new(predicate),
+        }
+    }
+
+    pub fn other_you_control(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::controlled_by(Actor::You), predicate)
+    }
 }
 
 /// A damage source filter, relative to the replacement's source permanent.
@@ -713,6 +881,19 @@ pub enum EntryChoiceKind {
     Parity,
 }
 
+/// What a permanent's controller does as it transforms.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum TransformAction {
+    /// "You get an emblem" (CR 114.4).
+    CreateEmblem {
+        #[serde(rename = "emblem_key")]
+        emblem: String,
+    },
+    /// "Choose an opponent": in a two-seat game, the other player. The
+    /// answer replaces whatever this permanent chose before.
+    ChooseOpponent,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum EntryUnless {
     Condition(Condition),
@@ -731,16 +912,24 @@ pub enum ReplacementEffect {
         look_at_opponent_hand: bool,
     },
     AdventureExile,
-    /// "If a [predicate] [controlled_by] controls would die, exile it instead"
+    /// "If a [predicate] matching [whose] would die, exile it instead"
     /// (CR 614.6): applies while this permanent is on the battlefield.
     /// `then` is "When you do, [effects]": a reflexive trigger of this
     /// permanent, created only when the replaced move puts the creature in
     /// exile (CR 603.12).
     ExileIfWouldDie {
-        controlled_by: super::ability::Actor,
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
         predicate: CardPredicate,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         then: Vec<Effect>,
+        /// The exiled card is linked to this permanent (CR 607.2a).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        linked: bool,
+        /// "and you gain N life": the replacement's controller gains it as
+        /// the creature is exiled, with no stack (CR 614.6).
+        #[serde(skip_serializing_if = "crate::is_zero")]
+        gain_life: i32,
     },
     GraveyardInstead {
         what: GraveyardMover,
@@ -763,14 +952,42 @@ pub enum ReplacementEffect {
         except_first_in_draw_step: bool,
         effects: Vec<Effect>,
     },
+    /// "If a creature matching [whose] would connive, [effects] instead"
+    /// (CR 614.1a). The effects run as the source's controller with the
+    /// conniving creature remembered; connive inside them is the creature's
+    /// own connive, which this replacement cannot apply to again (CR 614.5).
+    ConniveInstead {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        predicate: CardPredicate,
+        effects: Vec<Effect>,
+    },
     /// Combat damage that would be dealt to the protected permanent is
     /// prevented (CR 615.1a). Only a resolved `Modification::PreventCombatDamage`
     /// record offers it; no definition prints it.
     PreventCombatDamage,
+    /// "As this creature transforms into [this face], ..." (CR 614.1c): part
+    /// of the transform of a permanent already on the battlefield, read from
+    /// the face it turns to. Nothing uses the stack, and a permanent entering
+    /// transformed has not transformed (CR 712.14a).
+    AsTransforms(TransformAction),
+    /// Life gained becomes `gained * multiplier + additional` (CR 614.1a).
     ModifyLifeGain {
         who: super::ability::Actor,
+        #[serde(skip_serializing_if = "is_one_multiplier")]
+        multiplier: i32,
         additional: i32,
     },
+    /// Cards milled become `milled * multiplier + additional` (CR 614.1a).
+    ModifyMill {
+        who: super::ability::Actor,
+        #[serde(skip_serializing_if = "is_one_multiplier")]
+        multiplier: i32,
+        additional: i32,
+    },
+    /// Set an entering permanent's tapped status to untapped
+    /// (granted by `StaticAbility::EntersUntapped`).
+    EntersUntapped,
     ModifyDamage {
         source: DamageSource,
         recipient: DamageRecipient,
@@ -778,8 +995,12 @@ pub enum ReplacementEffect {
         combat: Option<bool>,
         transform: DamageTransform,
     },
-    /// This object enters the battlefield tapped (CR 614.1c).
-    EntersTapped,
+    /// Matching permanents enter the battlefield tapped (CR 614.1c): `on`
+    /// names this object (own entry) or a scope a battlefield source applies
+    /// (CR 614.12).
+    EntersTapped {
+        on: EntryScope,
+    },
     /// This object enters tapped unless its entering controller meets the
     /// stated exception (CR 614.1c, 614.12).
     EntersTappedUnless(EntryUnless),
@@ -810,6 +1031,15 @@ pub enum ReplacementEffect {
     /// (CR 616.1g). Entry and copy terms belong to every resulting token.
     MultiplyTokens {
         multiplier: i32,
+    },
+    /// "If one or more tokens that are creatures would be created under your
+    /// control, those tokens plus `count` `token` are created instead"
+    /// (CR 614.1a); the addition is created once, however many were.
+    AddTokens {
+        predicate: CardPredicate,
+        #[serde(rename = "token_name")]
+        token: String,
+        count: i32,
     },
     ReplaceTokenCreation {
         predicate: CardPredicate,
@@ -870,13 +1100,17 @@ pub fn materialize_one_color_mana(
     let chosen_type = (!creature_purposes.is_empty()).then(|| {
         let mut purposes = BTreeSet::new();
         if let Some(EntryChoice::CreatureType(t)) = chosen {
+            let creature_of_type = || CardPredicate {
+                card_type: Some(CardType::Creature),
+                ..CardPredicate::subtype(t)
+            };
             for p in creature_purposes {
                 purposes.insert(match p {
                     crate::mana::CreatureManaPurpose::Cast => {
-                        SpendPredicate::CastCreatureSubtype(t.clone())
+                        SpendPredicate::Spell(creature_of_type())
                     }
                     crate::mana::CreatureManaPurpose::Activate => {
-                        SpendPredicate::ActivateCreatureSubtype(t.clone())
+                        SpendPredicate::activated(creature_of_type())
                     }
                 });
             }
@@ -1005,6 +1239,14 @@ fn is_mana_output(effect: &Effect) -> bool {
 }
 
 impl ActivatedAbilityDefinition {
+    /// Whether this is an ability of the given keyword kind.
+    pub fn is_kind(&self, kind: ActivatedKind) -> bool {
+        match kind {
+            ActivatedKind::Equip => self.equip,
+            ActivatedKind::PowerUp => self.restrictions.power_up,
+        }
+    }
+
     /// Cycling (CR 702.29a). Discard this card to draw a card.
     pub fn cycling(mana_cost: ManaCost) -> Self {
         Self::discard_from_hand(mana_cost, vec![Effect::draw_cards(1.into())])
@@ -1506,6 +1748,10 @@ pub struct ActivatedAbilityDefinition {
     /// The least X the activation may announce ("X can't be 0", CR 107.3).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x_min: u8,
+    /// "This ability can't be copied." It stays a legal target; an effect
+    /// copying it makes nothing (CR 101.2).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cant_be_copied: bool,
     /// When and how often the ability may be activated (CR 602.5).
     #[serde(skip_serializing_if = "ActivationRestrictions::is_none")]
     pub restrictions: ActivationRestrictions,
@@ -1708,23 +1954,24 @@ pub enum CombatRule {
     StationWithToughnessWhenGreater,
 }
 
-/// Whose control an entering permanent must enter under for an "enters
-/// tapped" static to apply, relative to the static's source.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum EntersUnder {
-    AnyPlayer,
-    /// An opponent of the source's controller.
-    Opponent,
-    /// The player the source Aura enchants (CR 303.4).
-    EnchantedPlayer,
-}
-
 /// Which triggered abilities trigger an additional time (CR 603.2d), with
 /// an optional condition such as "as long as you have an enduring story".
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AdditionalTriggers {
     pub scope: StaticScope,
     pub condition: Option<crate::ability::Condition>,
+    /// Only triggers caused by this event count; `None` covers every cause.
+    pub on: Option<AdditionalTriggerEvent>,
+    /// Also covers the triggered abilities of the grantor controller's own
+    /// emblems, which are not permanents the scope can match (CR 603.2d).
+    pub include_own_emblems: bool,
+}
+
+/// The event whose causing of a trigger makes it trigger an additional time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum AdditionalTriggerEvent {
+    /// "If a creature dying causes a triggered ability ... to trigger".
+    CreatureDies,
 }
 
 impl AdditionalTriggers {
@@ -1732,6 +1979,8 @@ impl AdditionalTriggers {
         Self {
             scope,
             condition: None,
+            on: None,
+            include_own_emblems: false,
         }
     }
 }
@@ -1741,14 +1990,28 @@ impl serde::Serialize for AdditionalTriggers {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
         let Some(condition) = &self.condition else {
-            return match &self.scope {
-                StaticScope::YouControl(predicate) => predicate.serialize(serializer),
-                scope => scope.serialize(serializer),
+            if self.on.is_some() || self.include_own_emblems {
+                let mut state = serializer.serialize_struct("AdditionalTriggers", 3)?;
+                state.serialize_field("scope", &self.scope)?;
+                state.serialize_field("on", &self.on)?;
+                state.serialize_field("include_own_emblems", &self.include_own_emblems)?;
+                return state.end();
+            }
+            return match self
+                .scope
+                .inclusive_predicate(Whose::controlled_by(Actor::You))
+            {
+                Some(predicate) => predicate.serialize(serializer),
+                None => self.scope.serialize(serializer),
             };
         };
-        let mut state = serializer.serialize_struct("AdditionalTriggers", 2)?;
+        let mut state = serializer.serialize_struct("AdditionalTriggers", 4)?;
         state.serialize_field("scope", &self.scope)?;
         state.serialize_field("condition", condition)?;
+        if self.on.is_some() || self.include_own_emblems {
+            state.serialize_field("on", &self.on)?;
+            state.serialize_field("include_own_emblems", &self.include_own_emblems)?;
+        }
         state.end()
     }
 }
@@ -1765,8 +2028,12 @@ pub enum InheritedAbilitySource {
 /// A static ability (CR 604), interpreted by the rules engine.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum StaticAbility {
+    /// "The first time you flip a coin each turn, you win the flip."
+    FirstCoinFlipWins,
     /// During your turn, reuse an exhaust ability if you have begun none this turn.
     ReuseExhaustOnceEachTurn,
+    /// You may activate each power-up ability of your permanents one more time (CR 702.193).
+    ExtraPowerUpActivation,
     HasChosenCreatureType,
     BeginOnBattlefield,
     /// "A deck can have any number of cards named [this card]." Functions
@@ -1862,9 +2129,13 @@ pub enum StaticAbility {
     /// This permanent's controller sees their opponents' hands (CR 402.3).
     OpponentsRevealHands,
     /// `who` can't cast spells that match `spells` after proposal choices (CR 601.3a).
+    /// `condition` ("during your turn") is read from the controller as each
+    /// cast is proposed.
     CantCast {
         who: crate::ability::Actor,
         spells: CardPredicate,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
     },
     SpendAnyManaToCast(CardPredicate),
     /// "Equipped creature has \"...\"": an activated ability the creature
@@ -1900,14 +2171,15 @@ pub enum StaticAbility {
     },
     /// Matching objects entering the battlefield don't cause abilities to trigger (CR 603.6a).
     SuppressEntersTriggers(CardPredicate),
-    /// "[predicate] permanents enter tapped" when they enter under the
-    /// control of the player `under` names (CR 614.1c): Zhao, the Moon
-    /// Slayer's nonbasic lands for anyone, Authority of the Consuls'
-    /// creatures for opponents, Radiant Restraints' for the enchanted player.
-    EntersTapped {
-        under: EntersUnder,
+    /// "[predicate] permanents you control enter untapped" (CR 614.1c):
+    /// Wandering Minstrel's lands. The entering controller orders this with
+    /// any other applicable replacements (CR 616.1).
+    EntersUntapped {
         predicate: CardPredicate,
     },
+    /// Damage marked on this permanent isn't removed as the turn's cleanup
+    /// step ends (CR 514.2).
+    KeepMarkedDamage,
     /// "As long as this has [threshold], [predicate] lands are [subtype]"
     /// (CR 305.7): they lose all other land types and abilities and have
     /// that basic land type's mana ability.
@@ -1988,7 +2260,9 @@ impl StaticAbility {
     pub fn coverage_rating(&self) -> AbilityRating {
         use crate::effect::Modification;
         match self {
-            Self::EntersTapped { .. } | Self::Protection(_) => AbilityRating::Application,
+            Self::EntersUntapped { .. } | Self::KeepMarkedDamage | Self::Protection(_) => {
+                AbilityRating::Application
+            }
             Self::AttachedHas(_)
             | Self::GrantsAnyColorManaAbility(_)
             | Self::HasActivatedAbilitiesOf { .. }
@@ -2183,6 +2457,11 @@ pub enum AdditionalCost {
     /// Improvise (CR 702.126): each artifact its caster taps while casting
     /// it pays for {1}.
     Improvise,
+    /// Teamwork (CR 702.194): "As you cast this spell, you may tap any
+    /// number of untapped creatures you control with total power N or
+    /// more." Chosen like kicker, which marks the spell kicked ("if this
+    /// spell was cast using teamwork").
+    Teamwork(u8),
     /// Delve (CR 702.66): each card its caster exiles from their graveyard
     /// while casting it pays for {1}.
     Delve,
@@ -2383,6 +2662,8 @@ pub struct CardSets {
     pub meld_results: fn() -> Vec<MeldResultDefinition>,
     pub cards_printed_in: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
     pub cards_in_booster: fn(&str) -> Option<&'static BTreeSet<&'static str>>,
+    /// Every set's Play Booster table, sorted by set code.
+    pub collations: fn() -> &'static [crate::collation::SetCollation],
 }
 
 /// The definition a catalog row or snapshot holds. Its object kind is
@@ -2663,6 +2944,8 @@ pub enum CastOption<'a> {
     ExileFromHand,
     /// Promise an opponent a gift (CR 702.174a).
     Gift(GiftKind),
+    /// Tap creatures with total power N or more (CR 702.194a).
+    Teamwork(u8),
 }
 
 impl CastOption<'_> {
@@ -2673,6 +2956,7 @@ impl CastOption<'_> {
             Self::Kicker => ("kicked", "kicker"),
             Self::FlashSurcharge(_) => ("cast as though it had flash", "flash surcharge"),
             Self::Bargain => ("bargained", "bargain"),
+            Self::Teamwork(_) => ("cast using teamwork", "teamwork"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
             Self::AlternativeMana(_) | Self::ExileFromHand => {
                 ("cast for its alternative cost", "alternative cost")
@@ -2749,6 +3033,7 @@ impl PrintedCharacteristics {
             | AdditionalCost::Replicate(_)
             | AdditionalCost::Convoke
             | AdditionalCost::Improvise
+            | AdditionalCost::Teamwork(_)
             | AdditionalCost::Delve
             | AdditionalCost::Bargain
             | AdditionalCost::Gift(_)
@@ -2769,6 +3054,8 @@ impl PrintedCharacteristics {
             Some(CastOption::AlternativeMana(cost))
         } else if let Some(cost) = self.flash_surcharge() {
             Some(CastOption::FlashSurcharge(cost))
+        } else if let Some(power) = self.teamwork() {
+            Some(CastOption::Teamwork(power))
         } else if self.bargain() {
             Some(CastOption::Bargain)
         } else if let Some(gift) = self.gift() {
@@ -2789,6 +3076,14 @@ impl PrintedCharacteristics {
     pub fn gift(&self) -> Option<GiftKind> {
         self.additional_costs.iter().find_map(|cost| match cost {
             AdditionalCost::Gift(gift) => Some(*gift),
+            _ => None,
+        })
+    }
+
+    /// The total power teamwork asks (CR 702.194a).
+    pub fn teamwork(&self) -> Option<u8> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::Teamwork(power) => Some(*power),
             _ => None,
         })
     }
@@ -3046,4 +3341,8 @@ mod keyword_tests {
             assert!(!Keywords::default().has(keyword));
         }
     }
+}
+
+fn is_one_multiplier(multiplier: &i32) -> bool {
+    *multiplier == 1
 }

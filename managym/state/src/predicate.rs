@@ -34,6 +34,10 @@ pub enum SourceRelation {
     /// Mana value of the parity the source chose (CR 107.1b, 202.3e: zero is
     /// even, and a spell's X counts on the stack).
     ChosenParity,
+    /// Mana value at most the asking source's current power (Loki
+    /// Laufeyson's "mana value less than or equal to Loki's power"). Read
+    /// from the source's battlefield power; a source that left reads nothing.
+    ManaValueAtMostSourcePower,
 }
 
 #[derive(Clone, Copy)]
@@ -47,6 +51,8 @@ pub struct PredicateSource<'a> {
     /// Whether the asking source's controller controls a legendary
     /// permanent with the given name, as its characteristics are now.
     pub legendary_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
+    /// The asking source's current power, when it is on the battlefield.
+    pub power: Option<i32>,
 }
 
 impl SourceRelation {
@@ -89,6 +95,9 @@ impl SourceRelation {
             }
             Self::ChosenParity => matches!(source.chosen,
                 Some(EntryChoice::Parity(parity)) if Parity::of(u32::from(mana_value())) == *parity),
+            Self::ManaValueAtMostSourcePower => source
+                .power
+                .is_some_and(|power| i32::from(mana_value()) <= power),
         }
     }
 }
@@ -133,6 +142,10 @@ pub struct CardPredicate {
     /// permanents are in combat, so card-only matching ignores it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub in_combat: bool,
+    /// "attacking alone" (CR 506.5): the only creature still attacking.
+    /// Battlefield-only, like `in_combat`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attacking_alone: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub token: bool,
     /// "with a [kind] counter on it": a permanent, or one as it last
@@ -226,6 +239,29 @@ impl CardPredicate {
 
     /// Whether effective card types suffice to answer this predicate.
     pub fn only_card_types(&self) -> bool {
+        self.subtype.is_none()
+            && self.subtypes_any.is_empty()
+            && self.children().next().is_none()
+            && self.type_fields_only()
+    }
+
+    /// Whether card types and subtypes suffice, including all alternatives and exclusions.
+    pub fn only_types_and_subtypes(&self) -> bool {
+        self.type_fields_only() && self.children().all(Self::only_types_and_subtypes)
+    }
+
+    /// Return the subtype of the canonical subtype-only predicate.
+    pub fn sole_subtype(&self) -> Option<&str> {
+        self.subtype.as_deref().filter(|_| {
+            self.card_type.is_none()
+                && self.card_types_any.is_empty()
+                && self.subtypes_any.is_empty()
+                && self.children().next().is_none()
+                && self.type_fields_only()
+        })
+    }
+
+    fn type_fields_only(&self) -> bool {
         matches!(
             self,
             Self {
@@ -234,6 +270,7 @@ impl CardPredicate {
                 keyword: None,
                 no_counters: false,
                 in_combat: false,
+                attacking_alone: false,
                 token: false,
                 with_counter: None,
                 attacking: false,
@@ -241,36 +278,38 @@ impl CardPredicate {
                 entered_this_turn: false,
                 from_battlefield_this_turn: false,
                 put_into_graveyard_this_turn: false,
-                subtypes_any,
+                subtypes_any: _,
                 colors_any,
                 no_abilities: false,
                 even_mana_value: false,
                 supertype: None,
-                any_of,
-                none_of,
+                any_of: _,
+                none_of: _,
                 min_power: None,
                 min_toughness: None,
                 max_toughness: None,
                 toughness_greater_than_power: false,
                 card_type: _,
                 card_types_any: _,
-                subtype: None,
+                subtype: _,
                 max_power: None,
                 attacked_this_turn: false,
                 dealt_damage_this_turn: false,
                 equipped: false,
                 min_mana_value: None,
                 max_mana_value: None,
-            } if subtypes_any.is_empty()
-                && colors_any.is_empty()
-                && any_of.is_empty()
-                && none_of.is_empty()
+            } if colors_any.is_empty()
         )
     }
 
     pub fn matches_card_types(&self, has_type: impl Fn(CardType) -> bool) -> bool {
         self.card_type.is_none_or(&has_type)
             && (self.card_types_any.is_empty() || self.card_types_any.iter().copied().any(has_type))
+    }
+
+    pub(crate) fn matches_subtypes(&self, has_subtype: impl Fn(&str) -> bool) -> bool {
+        self.subtype.as_deref().is_none_or(&has_subtype)
+            && (self.subtypes_any.is_empty() || self.subtypes_any.iter().any(|s| has_subtype(s)))
     }
 
     pub fn card_type(card_type: CardType) -> Self {
@@ -486,7 +525,10 @@ impl CardPredicate {
     /// Whether matching compares mana value, here or in an alternative.
     pub fn reads_mana_value(&self) -> bool {
         self.even_mana_value
-            || self.source_relation == Some(SourceRelation::ChosenParity)
+            || matches!(
+                self.source_relation,
+                Some(SourceRelation::ChosenParity | SourceRelation::ManaValueAtMostSourcePower)
+            )
             || self.min_mana_value.is_some()
             || self.max_mana_value.is_some()
             || self.children().any(Self::reads_mana_value)
@@ -532,6 +574,7 @@ impl CardPredicate {
         self.matches(source, |p| {
             p.with_counter.is_none()
                 && !p.attacking
+                && !p.attacking_alone
                 && !p.attacked_this_turn
                 && !p.dealt_damage_this_turn
                 && !p.equipped
@@ -549,14 +592,12 @@ impl CardPredicate {
                 && (!p.toughness_greater_than_power || object.toughness.unwrap_or(0) > power)
                 && p.accepts_name(&object.name)
                 && (!p.token || kind == ObjectKind::Token)
-                && (p.subtypes_any.is_empty()
-                    || p.subtypes_any.iter().any(|s| object.has_subtype(s)))
+                && p.matches_subtypes(|s| object.has_subtype(s))
                 && (p.colors_any.is_empty() || p.colors_any.iter().copied().any(has_color))
                 && p.supertype
                     .as_ref()
                     .is_none_or(|s| object.supertypes.iter().any(|t| t.eq_ignore_ascii_case(s)))
                 && p.matches_card_types(has_type)
-                && p.subtype.as_ref().is_none_or(|s| object.has_subtype(s))
                 && p.min_power.is_none_or(|min| power >= min)
                 && p.max_power.is_none_or(|max| power <= max)
                 && p.min_mana_value.is_none_or(|min| mana_value >= min)
@@ -623,6 +664,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            power: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches =
@@ -718,6 +760,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            power: None,
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
@@ -735,6 +778,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            power: None,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));

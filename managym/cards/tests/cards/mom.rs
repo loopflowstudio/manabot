@@ -75,6 +75,15 @@ fn foundations_5g_elspeths_smite() {
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 
+    // A nonlethal hit also replaces a later non-damage death that turn.
+    let (mut s, wurm, _, _) = combat("Craw Wurm", false);
+    let card = card_of(&s, wurm);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    let sacrificed = move_card(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, sacrificed), Some(ZoneType::Exile));
+
     // Unblocked, it survives the turn and the replacement ends at cleanup.
     let (mut s, wurm, _, _) = combat("Craw Wurm", false);
     let card = card_of(&s, wurm);

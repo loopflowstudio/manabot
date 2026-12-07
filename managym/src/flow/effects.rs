@@ -31,6 +31,9 @@ use super::turn::StepKind;
 impl Game {
     /// Record a continuous effect with a new timestamp. Every object in a set
     /// fixed at resolution (CR 611.2c) shares that timestamp.
+    ///
+    /// `Modification::PhasedOut` forwards to [`Game::phase_out`] (always
+    /// indefinite, taking attached permanents along).
     pub fn apply_continuous(
         &mut self,
         source: Option<ObjectId>,
@@ -39,6 +42,9 @@ impl Game {
         modification: Modification,
         duration: EffectDuration,
     ) {
+        if modification == Modification::PhasedOut {
+            return self.phase_out(source, controller, affected);
+        }
         self.record_continuous(source, None, controller, affected, modification, duration);
     }
 
@@ -73,8 +79,26 @@ impl Game {
             Some(source)
         } else if duration == EffectDuration::UntilSourceCastFromExile {
             source_object
+        } else if matches!(modification, Modification::MultiplyTokens(_)) {
+            source_object.or(source)
         } else {
             None
+        };
+        let affected: Vec<Affected> = match duration {
+            // CR 611.2b: an effect bound to a counter never starts on an
+            // object that has none.
+            EffectDuration::WhileAffectedHasCounter(kind) => affected
+                .into_iter()
+                .filter(|affected| match *affected {
+                    Affected::Object(object) => self
+                        .lookup_current_permanent(object)
+                        .ok()
+                        .and_then(|id| self.state.permanents[id].as_ref())
+                        .is_some_and(|permanent| permanent.counter_count(kind) > 0),
+                    _ => false,
+                })
+                .collect(),
+            _ => affected.into_iter().collect(),
         };
         let changes_control = modification == Modification::Control;
         let source = source.and_then(|object| self.observed_source_definition(object));
@@ -230,6 +254,10 @@ impl Game {
     /// abilities and fixed mana taps included.
     pub fn activations_prohibited(&self, permanent_id: PermanentId) -> bool {
         self.permanent_has_modification(permanent_id, &Modification::CantActivateAbilities)
+            || self.has_restriction(
+                permanent_id,
+                crate::state::card::Restriction::CantActivateAbilities,
+            )
     }
 
     /// "If it would die this turn, exile it instead."
@@ -361,6 +389,20 @@ impl Game {
     }
 
     /// Player rules granted by records and by effective battlefield abilities.
+    /// Whether `player` is protected from a source `source_controller`
+    /// controls (CR 702.16j-k): from everything, or from their opponents.
+    pub(crate) fn player_protected_from(
+        &self,
+        player: PlayerId,
+        source_controller: Option<PlayerId>,
+    ) -> bool {
+        self.player_has(player, &Modification::ProtectionFromEverything)
+            || source_controller.is_some_and(|controller| {
+                controller != player
+                    && self.player_has(player, &Modification::ProtectionFromOpponents)
+            })
+    }
+
     pub fn player_has(&self, player: PlayerId, modification: &Modification) -> bool {
         self.player_effects(player)
             .any(|effect| &effect.modification == modification)
@@ -409,6 +451,25 @@ impl Game {
     pub fn is_phased_out(&self, permanent_id: PermanentId) -> bool {
         self.state.effects.any_phased_out()
             && self.permanent_has_modification(permanent_id, &Modification::PhasedOut)
+    }
+
+    /// Phases `affected` out until its controller's next untap step
+    /// (CR 702.26a), taking attached permanents along (CR 702.26g).
+    pub fn phase_out(
+        &mut self,
+        source: Option<ObjectId>,
+        controller: PlayerId,
+        affected: impl IntoIterator<Item = Affected>,
+    ) {
+        let set = self.phase_out_set(affected.into_iter().collect());
+        self.record_continuous(
+            source,
+            None,
+            controller,
+            set,
+            Modification::PhasedOut,
+            EffectDuration::Indefinite,
+        );
     }
 
     /// The objects a phase-out of `affected` covers: each permanent and,
@@ -496,6 +557,7 @@ impl Game {
         self.end_effects(|effect| {
             effect.duration == EffectDuration::UntilYourNextTurn && effect.controller == player
         });
+        self.state.effects.begin_end_of_your_next_turn(player);
         if self.state.delayed_triggers.iter().any(|trigger| {
             trigger.expiry == crate::state::ability::DelayedExpiry::UntilYourNextTurn
                 && trigger.controller == player

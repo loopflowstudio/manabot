@@ -4,8 +4,8 @@ use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, Actor, CompareOp, Condition, Effect, EffectValue, Except, ObjectSelector,
-        PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, CompareOp, Condition, Effect, EffectValue, Except, ObjectClause, ObjectSelector,
+        PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
@@ -66,8 +66,8 @@ fn liliana_dreadhorde_general() -> CardDefinition {
         .chain([Effect::Sacrifice {
             who: PlayerSelector::You,
             what: ObjectSelector::Each {
-                of: Scope::controlled_by(Actor::You),
-                predicate: CardPredicate::permanent(),
+                clause: ObjectClause::permanent_you_control(CardPredicate::permanent()),
+                controller: None,
                 except: Some(Except::Remembered),
                 max_mana_value: None,
                 exact_mana_value: None,
@@ -138,7 +138,7 @@ fn finale_of_revelation() -> CardDefinition {
                         Effect::ShuffleGraveyardIntoLibrary,
                         Effect::draw_cards(EffectValue::X),
                         Effect::select_cards(
-                            ObjectSelector::each(Scope::BATTLEFIELD, land),
+                            ObjectSelector::each(ObjectClause::permanent(land)),
                             CardPredicate::default(),
                             0,
                             5.into(),

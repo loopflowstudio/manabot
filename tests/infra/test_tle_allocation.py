@@ -15,11 +15,13 @@ def test_tle_allocation_covers_pinned_source() -> None:
     assert sum(len(card.clauses) for card in cards) == 411
 
 
-def test_tle_bonus_sheet_is_collector_numbers_one_to_sixty_one() -> None:
-    cards = bonus_sheet(check_allocation())
-    assert len({card.card_name for card in cards}) == 61
-    assert cards[0].card_name == "Brought Back"
-    assert cards[-1].card_name == "Valakut, the Molten Pinnacle"
+def test_tle_bonus_sheet_joins_collation_to_pinned_inventory() -> None:
+    inventory = check_allocation()
+    names = {card.card_name for card in bonus_sheet(inventory)}
+    assert len(names) == 61
+    assert {"Brought Back", "Valakut, the Molten Pinnacle"} <= names
+    with pytest.raises(ValueError, match="bonus cards missing from TLE inventory"):
+        bonus_sheet([card for card in inventory if card.card_name != "Brought Back"])
 
 
 @pytest.mark.parametrize("mutation", ["omit", "duplicate", "owner", "source"])

@@ -25,12 +25,18 @@ pub fn cards_printed_in(set: &str) -> Option<&'static BTreeSet<&'static str>> {
 }
 
 /// Definition keys in the booster pool for the given set code.
+///
+/// A set with a collation answers from it (its admitted cards); other sets
+/// answer from `boosters.tsv`.
 pub fn cards_in_booster(set: &str) -> Option<&'static BTreeSet<&'static str>> {
     static BOOSTERS: OnceLock<PrintingIndex> = OnceLock::new();
     BOOSTERS
         .get_or_init(|| {
             let mut sets = PrintingIndex::new();
             add_printings(&mut sets, include_str!("boosters.tsv"));
+            for collation in crate::collations() {
+                sets.insert(collation.set, collation.keys().collect());
+            }
             sets
         })
         .get(set)

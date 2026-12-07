@@ -172,6 +172,18 @@ fn foundations_permanent_arcanis_the_omnipotent() {
     assert_eq!(zone_of(&removed, card), Some(ZoneType::Graveyard));
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+    for zone in [ZoneType::Hand, ZoneType::Graveyard, ZoneType::Exile] {
+        let mut off_board = s.clone();
+        let object = crate::support::game::move_card(&mut off_board, card, zone);
+        off_board.set_player_mana_pool(0, "2UU");
+        off_board.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!crate::support::inspect::has_action(
+            &off_board,
+            |a| matches!(
+                a, managym::agent::action::Action::ActivateCardAbility { object: source, .. } if *source == object
+            )
+        ));
+    }
 }
 
 #[test]
@@ -220,4 +232,10 @@ fn gratuitous_violence_doubles_combat_damage_to_a_player() {
     attack_with(&mut s, bear);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.assert_life(1, 16);
+}
+
+/// Glory Seeker is a vanilla 2/2.
+#[test]
+fn glory_seeker_is_a_vanilla_two_two() {
+    crate::printed_creature_combat("Glory Seeker", 2, 2, &[]);
 }

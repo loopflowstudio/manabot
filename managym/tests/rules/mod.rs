@@ -38,4 +38,6 @@ pub mod event_observations;
 mod external_scenarios_ledger;
 mod judge_qa_ledger;
 mod ledger_guard;
+mod mechanic_rulings_ledger;
+mod oracle_rulings_ledger;
 pub mod presentation_events;

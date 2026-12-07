@@ -31,7 +31,7 @@ use crate::{
     infra::profiler::{empty_info_dict, insert_info, InfoDict, InfoValue, Profiler},
     known_decklist::{HiddenSlotClass, HypothesisError, KnownDecklist},
     possible_worlds::{MaterializeMode, PossibleWorldSpace, PossibleWorldSpaceProjection},
-    search_state::{witness, SearchStateWitness},
+    search_state::{try_witness, SearchStateWitness},
     state::{
         deck::Deck,
         game_object::PlayerId,
@@ -93,17 +93,17 @@ fn finish_game_step(
     agent: PlayerId,
     done: bool,
     retain_events: Option<&mut Vec<GameEvent>>,
-) -> (Observation, f64, bool, bool, InfoDict) {
+) -> Result<(Observation, f64, bool, bool, InfoDict), AgentError> {
     #[cfg(feature = "benchmark")]
     let _timer = crate::benchmark_search::Timer::new("returned_observation_build");
     let events = game.take_observation_events();
-    let observation = Observation::new(game, &events);
+    let observation = Observation::try_new(game, &events)?;
     if let Some(retained) = retain_events {
         *retained = events;
     }
 
     let (reward, info) = game_step_outcome(game, agent, done);
-    (observation, reward, done, false, info)
+    Ok((observation, reward, done, false, info))
 }
 
 fn game_step_outcome(game: &Game, agent: PlayerId, done: bool) -> (f64, InfoDict) {
@@ -425,7 +425,7 @@ impl Env {
             interventions: Arc::default(),
         });
         let events = game.take_observation_events();
-        let observation = Observation::new(&game, &events);
+        let observation = Observation::try_new(&game, &events)?;
         self.game = Some(game);
         drop(_scope);
         self.remember_step_events(events);
@@ -838,7 +838,7 @@ impl Env {
             agent,
             done,
             retain_events.then_some(&mut self.last_step_events),
-        );
+        )?;
         if done {
             self.add_profiler_info(&mut result.4);
         }
@@ -899,7 +899,7 @@ impl Env {
                 agent,
                 done,
                 retain_events.then_some(&mut self.last_step_events),
-            )
+            )?
         };
         if result.2 {
             self.add_profiler_info(&mut result.4);
@@ -1051,11 +1051,10 @@ impl Env {
         if viewer >= 2 {
             return Err(AgentError("viewer out of bounds".into()));
         }
-        Ok(self
-            .game
+        self.game
             .as_ref()
             .ok_or_else(|| AgentError("no active game".into()))?
-            .decision_offer_subjects(PlayerId(viewer)))
+            .try_decision_offer_subjects(PlayerId(viewer))
     }
 
     pub fn player_controls(&self) -> Result<Vec<crate::experience::PlayerControlView>, AgentError> {
@@ -1088,11 +1087,10 @@ impl Env {
         if viewer >= 2 {
             return Err(AgentError("viewer out of bounds".into()));
         }
-        Ok(self
-            .game
+        self.game
             .as_ref()
             .ok_or_else(|| AgentError("no active game".into()))?
-            .decision_context(PlayerId(viewer)))
+            .try_decision_context(PlayerId(viewer))
     }
 
     /// Identical for both viewers: only committed public turn/phase state.
@@ -1420,7 +1418,7 @@ impl Env {
         let actor = current_agent(game)?;
         let (transition, events) = self.commit_command(command)?;
         let game = self.game.as_ref().expect("committed game");
-        let observation = Observation::new(game, &events);
+        let observation = Observation::try_new(game, &events)?;
         let done = observation.game_over;
         let (reward, info) = game_step_outcome(game, actor, done);
         self.remember_step_events(events);
@@ -1594,7 +1592,7 @@ impl Env {
             edits: edits.into(),
         })?;
         let game = self.game.as_ref().expect("edited live game");
-        Ok(Observation::for_player(game, game.agent_player()))
+        Observation::try_for_player(game, game.agent_player())
     }
 
     pub fn restore_frame_candidates(
@@ -1674,7 +1672,7 @@ impl Env {
             .game
             .as_ref()
             .ok_or_else(|| AgentError("env.selected_witness called before reset".to_string()))?;
-        Ok(witness(game))
+        try_witness(game)
     }
 
     /// Complete native support, independent of any policy tensor cutoff.
@@ -1813,11 +1811,7 @@ impl Env {
                 "player index {player_index} is out of bounds"
             )));
         }
-        Ok(Observation::for_player_with_events(
-            game,
-            PlayerId(player_index),
-            events,
-        ))
+        Observation::try_for_player_with_events(game, PlayerId(player_index), events)
     }
 
     pub fn is_game_over(&self) -> bool {
@@ -1940,7 +1934,7 @@ impl Env {
         game.scenario_refresh_priority()?;
         // A constructed position tells nothing: it starts with no events.
         game.take_presentation_positions();
-        Ok(Observation::new(game, &[]))
+        Observation::try_new(game, &[])
     }
 
     /// Resample hidden information from `perspective`'s point of view.
@@ -2134,29 +2128,21 @@ impl Env {
 
         for world_index in 0..worlds {
             let (world, world_seed) = prepare(game, hero, world_index)?;
-            #[allow(clippy::needless_range_loop)] // action is a semantic index
-            for action in 0..num_actions {
+            for (action, total) in totals.iter_mut().enumerate() {
                 for rollout in 0..rollouts {
-                    let mut sim = world.clone();
                     let stream = if share_rollout_streams {
                         rollout + 1
                     } else {
                         action * rollouts + rollout + 1
                     };
-                    sim.reseed(mix_seed(world_seed, stream as u64));
-                    let done = sim.step(action)?;
-                    let outcome = if done {
-                        sim.winner_index()
-                    } else {
-                        let mut hit_cap = false;
-                        let result = sim.random_playout(max_steps, Some(&mut hit_cap))?;
-                        if hit_cap {
-                            cap_hits += 1;
-                        }
-                        result
-                    };
+                    let (outcome, hit_cap) = world.action_playout(
+                        action,
+                        mix_seed(world_seed, stream as u64),
+                        max_steps,
+                    )?;
+                    cap_hits += u64::from(hit_cap);
                     simulations += 1;
-                    totals[action] += match outcome {
+                    *total += match outcome {
                         Some(winner) if winner == hero.0 => 1.0,
                         Some(_) => 0.0,
                         None => 0.5,
@@ -2317,7 +2303,7 @@ mod terminal_tests {
                 for seat in 0..2 {
                     let done = game.is_game_over();
                     let (_, reward, done, _, info) =
-                        finish_game_step(&mut game, PlayerId(seat), done, None);
+                        finish_game_step(&mut game, PlayerId(seat), done, None).unwrap();
                     assert!(done);
                     assert_eq!(reward, if seat == winner { 1.0 } else { -1.0 });
                     assert_eq!(info["winner_index"], InfoValue::Int(winner as i64));
@@ -2350,7 +2336,8 @@ mod terminal_tests {
                 position.perform_state_based_actions();
                 for seat in 0..2 {
                     let (_, reward, done, _, info) =
-                        finish_game_step(position, PlayerId(seat), position.is_game_over(), None);
+                        finish_game_step(position, PlayerId(seat), position.is_game_over(), None)
+                            .unwrap();
                     assert!(done);
                     assert_eq!(
                         reward,

@@ -552,7 +552,8 @@ pub fn encode_rows(
     let mut next = continuation_rows;
     for source in obs.agent_permanents.iter().chain(&obs.opponent_permanents) {
         let pairs = (source.damaged_permanents.iter().map(|&target| (11, target)))
-            .chain(source.crewed_vehicles.iter().map(|&vehicle| (12, vehicle)));
+            .chain(source.crewed_vehicles.iter().map(|&vehicle| (12, vehicle)))
+            .chain(source.chosen_permanents.iter().map(|&chosen| (13, chosen)));
         for (kind, target) in pairs {
             check_capacity("turn history relations", next + 1, limits.relations)?;
             let mut row = [Cell::ZERO; relation::WIDTH];
@@ -625,6 +626,7 @@ fn turn_state_row(player: &PlayerData, turn: &TurnData) -> [Cell; TURN_STATE_DIM
     row[turn_state::MAX_ATTACK_BATCH_POWER] = Integer(i64::from(history.max_attack_batch_power));
     row[turn_state::COMBAT_PHASES] = Integer(i64::from(history.combat_phases));
     row[turn_state::END_STEPS] = Integer(i64::from(history.end_steps));
+    row[turn_state::FLIPPED_COIN] = flag(history.flipped_coin);
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN] =
         Integer(i64::from(player.noncombat_damage_taken_last_turn));
     row[turn_state::LIFE_LOST] = Scalar(player.turn_history.life_lost as f32 / 20.0);
@@ -1139,8 +1141,9 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     .catalog_name(s)
                     .map(|name| (FactKind::ChosenName, name_value(name))),
                 // A number is chosen only while an instruction resolves
-                // (`Effect::ChooseValue`); no permanent records one.
-                EntryChoice::Number(_) => None,
+                // (`Effect::ChooseValue`); no permanent records one. Chosen
+                // objects are relation rows (`chosen_permanents`).
+                EntryChoice::Number(_) | EntryChoice::Objects(_) => None,
             };
             if let Some((kind, id)) = fact {
                 push(object, kind, id, 1);
@@ -1689,6 +1692,7 @@ mod tests {
                     game.state[object].replacement_effects =
                         vec![ReplacementEffect::ModifyLifeGain {
                             who: Actor::You,
+                            multiplier: 1,
                             additional,
                         }];
                     replacements
@@ -1834,9 +1838,8 @@ mod tests {
                 proposed_event::{EventBinding, ZoneEntry},
             },
             state::{
-                ability::Scope,
+                ability::ObjectClause,
                 card::{EntryCopyScope, ReplacementEffect},
-                predicate::CardPredicate,
             },
         };
         let mut game = focus_game();
@@ -1846,10 +1849,7 @@ mod tests {
         let token = game.prepare_token("token.food", player, None).unwrap();
         game.state.entry_object_mut(token).replacement_effects =
             vec![ReplacementEffect::EntersAsCopy {
-                on: EntryCopyScope::This {
-                    scope: Scope::BATTLEFIELD,
-                    predicate: CardPredicate::creature(),
-                },
+                on: EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: Vec::new(),
                 additional_counters: None,
             }];

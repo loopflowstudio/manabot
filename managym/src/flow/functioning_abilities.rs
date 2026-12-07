@@ -157,10 +157,13 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
         | StaticAbility::ReuseExhaustOnceEachTurn
+        | StaticAbility::ExtraPowerUpActivation
+        | StaticAbility::FirstCoinFlipWins
         | StaticAbility::CombatRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
-        | StaticAbility::EntersTapped { .. }
+        | StaticAbility::EntersUntapped { .. }
+        | StaticAbility::KeepMarkedDamage
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::TriggeredGrant(_)
@@ -199,10 +202,12 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Trains { .. }
         | TriggerCondition::NoCounters { .. }
         | TriggerCondition::State(_)
+        | TriggerCondition::ChosenPlayerLoses
         | TriggerCondition::Expend(_)
         | TriggerCondition::SpellTargetsOnlyThis { .. }
         | TriggerCondition::EntersTheBattlefield { .. }
         | TriggerCondition::Transforms { .. }
+        | TriggerCondition::ControlChanged { .. }
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. }
         | TriggerCondition::Attacks { .. }
@@ -248,38 +253,48 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             ..
         } => FunctionZones::AllZones,
         ReplacementEffect::DiscardedInstead { .. } => FunctionZones::InZone(ZoneType::Hand),
-        ReplacementEffect::DrawInstead { .. } => FunctionZones::Default,
+        ReplacementEffect::DrawInstead { .. } | ReplacementEffect::ConniveInstead { .. } => {
+            FunctionZones::Default
+        }
         ReplacementEffect::EntersPrepared
         | ReplacementEffect::AsEntersChoose { .. }
-        | ReplacementEffect::EntersTapped
+        | ReplacementEffect::EntersTapped {
+            on: EntryScope::This,
+        }
+        | ReplacementEffect::EntersUntapped
         | ReplacementEffect::EntersTappedUnless(_)
         | ReplacementEffect::EntersWithCounters {
             on: EntryScope::This,
             ..
         }
         | ReplacementEffect::EntersAsCopy {
-            on: EntryCopyScope::This { .. },
+            on: EntryCopyScope::This(_),
             ..
         } => FunctionZones::EnteringBattlefield,
         ReplacementEffect::ExileIfWouldDie { .. }
         | ReplacementEffect::GraveyardInstead {
-            what:
-                GraveyardMover::ThisPermanent | GraveyardMover::Matching(_) | GraveyardMover::OwnedBy(_),
+            what: GraveyardMover::ThisPermanent | GraveyardMover::Matching { .. },
             ..
         }
+        | ReplacementEffect::EntersTapped {
+            on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
+        }
         | ReplacementEffect::EntersWithCounters {
-            on: EntryScope::OtherYouControl(_),
+            on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
             ..
         }
         | ReplacementEffect::EntersAsCopy {
-            on: EntryCopyScope::OtherYouControl(_),
+            on: EntryCopyScope::Matching { .. },
             ..
         }
         | ReplacementEffect::ModifyLifeGain { .. }
+        | ReplacementEffect::ModifyMill { .. }
         | ReplacementEffect::PreventCombatDamage
         | ReplacementEffect::ModifyDamage { .. }
         | ReplacementEffect::UnspentManaBecomesRed
+        | ReplacementEffect::AsTransforms(_)
         | ReplacementEffect::ModifyCounters { .. }
+        | ReplacementEffect::AddTokens { .. }
         | ReplacementEffect::ReplaceTokenCreation { .. }
         | ReplacementEffect::MultiplyTokens { .. } => FunctionZones::Default,
     }
@@ -568,13 +583,7 @@ mod tests {
 
     fn phase_out(game: &mut Game, permanent: PermanentId) {
         let affected = game.affected_permanent(permanent).unwrap();
-        game.apply_continuous(
-            None,
-            PlayerId(0),
-            [affected],
-            Modification::PhasedOut,
-            EffectDuration::EndOfTurn,
-        );
+        game.phase_out(None, PlayerId(0), [affected]);
     }
 
     fn install_test_abilities(
@@ -584,7 +593,7 @@ mod tests {
         block_life_gain: bool,
     ) {
         let mut statics = vec![StaticAbility::continuous(
-            StaticScope::YouControl(CardPredicate::creature()),
+            StaticScope::you_control(CardPredicate::creature()),
             None,
             vec![Modification::ModifyPt {
                 power: EffectValue::Fixed(pt_bonus),
@@ -832,13 +841,9 @@ mod tests {
         game.state
             .place_object(spell_card, PlayerId(0), ZoneType::Hand);
         assert!(!game.static_ability_functions(spell_card, &StaticAbility::CantBeCountered));
-        let spell_on_stack = game.push_spell_to_stack(
-            spell_card,
-            PlayerId(0),
-            Vec::new(),
-            Vec::new(),
-            CastChoices::default(),
-        );
+        let (spell_on_stack, _) = game
+            .announce_spell_on_stack(PlayerId(0), spell_card, CastChoices::default())
+            .unwrap();
         assert!(game.static_ability_functions(spell_on_stack, &StaticAbility::CantBeCountered));
         let mut batch = game.counter_spells([spell_on_stack], None, |_| false);
         let _ = game.advance_event_batch(&mut batch, None);

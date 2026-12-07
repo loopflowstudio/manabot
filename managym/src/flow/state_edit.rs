@@ -13,7 +13,7 @@ use crate::{
     },
     cards::content_pack::{default_content_pack, ContentPack, DefinitionKind},
     flow::{
-        combat::DeclarationKind, game::Game, proposed_event::ZoneEntry,
+        combat::DeclarationKind, game::Game, identity::LatestAppearance, proposed_event::ZoneEntry,
         trigger::DelayedTriggerEvent,
     },
     state::{
@@ -411,7 +411,8 @@ impl Game {
                 let token = self
                     .prepare_token(key, controller, None)
                     .expect("validated token key");
-                self.quiet_enter(token, controller, ready, tapped, None);
+                let appearance = self.latest_appearance(token).expect("new token");
+                self.quiet_enter(appearance, controller, ready, tapped, None);
             }
             GameStateEdit::MoveToBattlefield {
                 player,
@@ -442,8 +443,9 @@ impl Game {
                 if zone.is_none() && card.from == ZoneType::Hand {
                     hand_refills.push(player);
                 }
+                let appearance = self.latest_appearance(object).expect("selected card");
                 self.quiet_depart(card, ZoneType::Battlefield);
-                self.quiet_enter(object, controller, ready, tapped, host);
+                self.quiet_enter(appearance, controller, ready, tapped, host);
             }
             GameStateEdit::ClearHand { player } => {
                 let player = edit_player(player, seats)?;
@@ -459,10 +461,13 @@ impl Game {
                         from: ZoneType::Hand,
                         preserve_hand_minimum: false,
                     };
+                    let appearance = self.latest_appearance(object).expect("hand card");
                     self.quiet_depart(card, ZoneType::Library);
-                    let arrival =
-                        self.state
-                            .mint_appearance(object, player, ZoneType::Library, false);
+                    let arrival = self
+                        .state
+                        .mint_appearance(appearance, player, ZoneType::Library, false)
+                        .arrival
+                        .into_id();
                     self.state
                         .zones
                         .reposition(ZoneType::Library, player, arrival, 0);
@@ -513,18 +518,24 @@ impl Game {
                 if zone.is_none() && from == ZoneType::Hand {
                     hand_refills.push(player);
                 }
+                let appearance = self.latest_appearance(object).expect("selected card");
                 let known = self.quiet_depart(card, to_zone);
-                let arrival = self.state.mint_appearance(object, player, to_zone, false);
+                let arrival = self
+                    .state
+                    .mint_appearance(appearance, player, to_zone, false)
+                    .arrival
+                    .into_id();
                 if to == CardDestination::LibraryBottom {
                     self.state
                         .zones
                         .reposition(ZoneType::Library, player, arrival, 0);
                 } else if to == CardDestination::Hand {
-                    if let Some(known_def) = known {
+                    let entered_definition = self.state[arrival].definition_id;
+                    if known == Some(entered_definition) {
                         *self
                             .state
                             .known_hand_mut(player)
-                            .entry(known_def)
+                            .entry(entered_definition)
                             .or_default() += 1;
                     }
                 }
@@ -715,10 +726,13 @@ impl Game {
             from: ZoneType::Library,
             preserve_hand_minimum: false,
         };
+        let appearance = self.latest_appearance(object).expect("library card");
         let known = self.quiet_depart(card, ZoneType::Hand);
         let arrival = self
             .state
-            .mint_appearance(object, player, ZoneType::Hand, false);
+            .mint_appearance(appearance, player, ZoneType::Hand, false)
+            .arrival
+            .into_id();
         if let Some(definition) = known {
             *self
                 .state
@@ -760,12 +774,13 @@ impl Game {
 
     fn quiet_enter(
         &mut self,
-        object: ObjectId,
+        appearance: LatestAppearance,
         controller: PlayerId,
         ready: bool,
         tapped: bool,
         attached_to: Option<AttachmentTarget>,
     ) {
+        let object = appearance.id();
         let from = self.state.zones.zone_of(object);
         let mut entry = ZoneEntry {
             tapped,
@@ -784,7 +799,9 @@ impl Game {
         }
         let arrival = self
             .state
-            .mint_appearance(object, controller, ZoneType::Battlefield, false);
+            .mint_appearance(appearance, controller, ZoneType::Battlefield, false)
+            .arrival
+            .into_id();
         let entry_turn = if ready {
             0
         } else {
@@ -798,6 +815,7 @@ impl Game {
         let object = self
             .permanent_object(permanent)
             .expect("validated permanent");
+        let appearance = self.latest_appearance(object).expect("live permanent");
         let lki = self
             .snapshot_departing_permanent(object)
             .expect("live permanent");
@@ -822,31 +840,34 @@ impl Game {
         policy_history::expire_links(self, id, Some(alias));
 
         if physical_card {
-            self.place_edited_card(object, to, controller, shown, owner_knows_card);
+            self.place_edited_card(appearance, to, controller, shown, owner_knows_card);
             if let Some(partner) = partner {
                 self.place_edited_card(partner, to, controller, None, true);
             }
         } else {
-            self.state.zones.remove_object(object);
-            self.capture_object_move(object, Some(ZoneType::Battlefield), None, controller);
+            self.cease_object(appearance, Some(ZoneType::Battlefield), controller);
         }
     }
 
     fn place_edited_card(
         &mut self,
-        object: ObjectId,
+        appearance: LatestAppearance,
         to: PermanentDestination,
         controller: PlayerId,
         shown: Option<CardDefId>,
         owner_knows_card: bool,
     ) {
-        let owner = self.state.entry_object(object).owner;
+        let owner = self.state.entry_object(appearance.id()).owner;
         let zone = match to {
             PermanentDestination::Graveyard => ZoneType::Graveyard,
             PermanentDestination::Exile => ZoneType::Exile,
             PermanentDestination::LibraryBottom => ZoneType::Library,
         };
-        let arrival = self.state.mint_appearance(object, owner, zone, false);
+        let arrival = self
+            .state
+            .mint_appearance(appearance, owner, zone, false)
+            .arrival
+            .into_id();
         self.capture_object_move(arrival, Some(ZoneType::Battlefield), Some(zone), controller);
         if to == PermanentDestination::LibraryBottom {
             self.state.library_order_pins_mut(owner).insert(arrival);

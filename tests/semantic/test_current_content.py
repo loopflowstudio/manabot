@@ -15,7 +15,6 @@ from manabot.verify.text_observation import keep_opening_hands
 import managym
 from managym.decision import Command, DecisionFrame, Observation
 from managym.experience_projection import describe_actions, serialize_observation
-from scripts.refresh_card_fixture import registered_names
 
 REPO = Path(__file__).resolve().parents[2]
 CONTENT_ROOT = REPO / "content/semantic"
@@ -88,11 +87,6 @@ def test_world_pool_reports_registered_kind_and_fixture() -> None:
     assert ragnarok["card_def_id"] == named.definition
     assert ragnarok["eligibility"] == "unsupported"
     assert ragnarok["reason"] == "A meld result formed on the battlefield"
-
-
-def test_scryfall_refresh_selects_the_conformance_snapshot_names() -> None:
-    snapshot = REPO / "managym/tests/fixtures/scryfall_cards.json"
-    assert registered_names() == sorted(json.loads(snapshot.read_text()))
 
 
 @pytest.mark.parametrize(

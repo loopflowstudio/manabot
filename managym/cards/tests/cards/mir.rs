@@ -166,3 +166,34 @@ fn cr_704_4_maro_reads_its_controllers_hand_in_each_zone() {
     assert_eq!(s.game().object_pt(card_of(&s, on_board)), (3, 3));
     assert_eq!(s.game().characteristics(on_board).pt(), (3, 3));
 }
+
+/// Quirion Elves taps for {G} or for one mana of the color chosen as it
+/// entered.
+#[test]
+fn quirion_elves_taps_for_green_or_its_chosen_color() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::permanent_of,
+        play::{activate, cast, choose_entry_value, resolve_top, settle},
+    };
+    use managym::state::mana::Mana;
+    for (index, expected) in [(0, "G"), (1, "R")] {
+        let mut s = five_color_setup(&["Quirion Elves"]);
+        s.set_player_mana_pool(0, "1G");
+        let spell = cast(&mut s, "Quirion Elves");
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, "Red");
+        settle(&mut s);
+        let elves = permanent_of(&s, spell).expect("entered");
+        clear_summoning_sickness(&mut s, elves);
+        s.set_player_mana_pool(0, "");
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, elves, index);
+        settle(&mut s);
+        let pool = &s.game().state.players[0].mana_pool;
+        assert_eq!(pool.total(), 1);
+        let want: managym::state::mana::ManaPool = Mana::parse(expected).into();
+        assert_eq!(pool.mana, want.mana, "ability {index}");
+    }
+}

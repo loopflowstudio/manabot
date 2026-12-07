@@ -262,3 +262,35 @@ fn cr_606_5_combined_loyalty_cost_sets_offers_and_trigger_thresholds() {
         assert!(!has_action(&s, offered));
     }
 }
+
+/// Tireless Provisioner makes a Food or a Treasure, as chosen, whenever a land
+/// enters under its controller.
+#[test]
+fn tireless_provisioner_makes_the_chosen_token_on_landfall() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{choose_mode, settle},
+    };
+    for (mode, token) in [(0, "Food Token"), (1, "Treasure Token")] {
+        let mut s = five_color_setup(&["Tireless Provisioner", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Tireless Provisioner");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let forest = crate::support::inspect::library_card(&s, 0, "Forest");
+        crate::support::game::move_card(
+            &mut s,
+            forest,
+            managym::state::zone::ZoneType::Battlefield,
+        );
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, token).len(), 1, "{token}");
+        let other = if mode == 0 {
+            "Treasure Token"
+        } else {
+            "Food Token"
+        };
+        assert!(s.battlefield_permanents_named(0, other).is_empty());
+    }
+}

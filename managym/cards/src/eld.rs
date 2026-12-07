@@ -422,7 +422,7 @@ fn heraldic_banner() -> CardDefinition {
                 ..Default::default()
             }],
             statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::YouControl(
+                scope: StaticScope::you_control(
                     CardPredicate::creature().with_source(SourceRelation::ChosenColor),
                 ),
                 condition: None,
@@ -459,6 +459,7 @@ fn charming_prince() -> CardDefinition {
                 program: TriggerProgram::Modes(Modes {
                     min: 0,
                     unchosen: false,
+                    when_kicked: None,
                     up_to: None,
                     modes: vec![
                         vec![Effect::Scry { count: 2 }],

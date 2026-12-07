@@ -8,6 +8,7 @@ use crate::state::{
         PlayerSelector, ValueNeeds,
     },
     game_object::{PlayerId, Target},
+    mana::Colors,
     predicate::CardPredicate,
     zone::ZoneType,
 };
@@ -35,6 +36,20 @@ pub(super) trait ValueEnv {
         self.game().player_quantity(player, quantity)
     }
     fn atom(&self, value: &EffectValue) -> Option<i32>;
+}
+
+impl Game {
+    /// Devotion (CR 700.5): the symbols of `colors` in the mana costs of the
+    /// player's permanents, read from their copiable faces. Back faces,
+    /// face-down permanents and tokens that aren't copies have no mana cost.
+    fn devotion(&self, player: PlayerId, colors: &Colors) -> i32 {
+        self.iter_battlefield_permanents(player)
+            .map(|id| self.live_permanent(id).object)
+            .filter(|&object| !self.state[object].is_face_down())
+            .filter_map(|object| self.copiable_printed(object).mana_cost.as_ref())
+            .map(|cost| cost.symbols_of(colors) as i32)
+            .sum()
+    }
 }
 
 pub(super) fn evaluate_value(env: &impl ValueEnv, value: &EffectValue) -> i32 {
@@ -81,6 +96,11 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
                     .count() as i32,
             )
         }
+        EffectValue::Devotion { who, colors } => Some(
+            env.players(who)?
+                .map(|player| env.game().devotion(player, colors))
+                .sum(),
+        ),
         EffectValue::Player { who, quantity } => Some(
             env.players(who)?
                 .map(|player| env.player_quantity(player, *quantity))
@@ -125,6 +145,7 @@ impl Game {
             PlayerQuantity::LifeTotal => self.state.players[player.0].life,
             PlayerQuantity::StartingLife => self.state.players[player.0].starting_life,
             PlayerQuantity::CardsInHand => self.hand_size(player),
+            PlayerQuantity::TurnsTaken => self.state.turn.own_turn_round(player.0) as i32,
             PlayerQuantity::CreaturesAttackedThisTurn => {
                 if self.active_player() == player {
                     self.state.turn.attacks_this_turn.len() as i32
@@ -134,6 +155,18 @@ impl Game {
             }
         }
     }
+}
+
+pub(super) fn matches_mana_value(
+    exact: Option<i32>,
+    max: Option<i32>,
+    read: impl FnOnce() -> i32,
+) -> bool {
+    if exact.is_none() && max.is_none() {
+        return true;
+    }
+    let value = read();
+    exact.is_none_or(|exact| value == exact) && max.is_none_or(|max| value <= max)
 }
 
 /// A chain of Matching selectors filters one underlying selection.
@@ -180,8 +213,8 @@ pub(super) fn assert_read_availability(env: &impl ValueEnv, bindings: ValueNeeds
     use crate::agent::ability_description::value_tests::effect_value_witnesses;
 
     let each_with_bound = ObjectSelector::Each {
-        of: crate::state::ability::Scope::BATTLEFIELD,
-        predicate: CardPredicate::default(),
+        clause: crate::state::ability::ObjectClause::permanent(CardPredicate::default()),
+        controller: None,
         except: None,
         max_mana_value: Some(Box::new(ObjectSelector::Affected.count())),
         exact_mana_value: None,

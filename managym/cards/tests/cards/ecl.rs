@@ -108,8 +108,8 @@ fn appeal_to_eirdu_convokes_for_generic_and_for_white() {
             |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
         );
         if creature == lions {
-            // The committed list is in the order paid: the Elves's {G},
-            // then the Lions.
+            // The Elves's mana is still in the pool. Only the chosen
+            // convoke creature belongs to the pending receipt.
             let paid: Vec<_> = s
                 .game()
                 .decision_context(PlayerId(0))
@@ -119,7 +119,7 @@ fn appeal_to_eirdu_convokes_for_generic_and_for_white() {
                 .map(|paid| paid.phrase)
                 .collect();
             assert!(
-                matches!(&paid[..], [elves, lions] if elves.contains("Llanowar Elves") && lions.contains("Savannah Lions")),
+                matches!(&paid[..], [lions] if lions.contains("Savannah Lions")),
                 "{paid:?}"
             );
         }

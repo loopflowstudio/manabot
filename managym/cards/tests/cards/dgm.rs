@@ -29,6 +29,7 @@ fn mazes_end_enters_tapped_and_produces_colorless_after_untapping() {
     );
 }
 
+// Release notes: fdn/gates #1 (CR 205.3i)
 #[test]
 fn mazes_end_counts_distinct_gate_names_after_the_search() {
     let gates = [
@@ -46,6 +47,7 @@ fn mazes_end_counts_distinct_gate_names_after_the_search() {
     let mut cards = gates.to_vec();
     cards.extend(["Maze's End", "Herald of Eternal Dawn"]);
     for (distinct, find, protected, wins) in [
+        (8, true, false, false),
         (9, false, false, false),
         (9, true, false, true),
         (10, false, false, true),
@@ -81,6 +83,14 @@ fn mazes_end_counts_distinct_gate_names_after_the_search() {
             assert_eq!(zone_of(&s, selected), Some(ZoneType::Battlefield));
         } else {
             command(&mut s, |action| matches!(action, Action::Decline { .. }));
+        }
+        if find && !wins {
+            assert!(crate::support::inspect::can_play_land(
+                &s,
+                crate::support::inspect::now(&s, source)
+            ));
+            let replayed = play_land(&mut s, "Maze's End");
+            assert!(tapped(&s, replayed));
         }
         assert_eq!(s.game().is_game_over(), wins);
         assert_eq!(s.game().winner_index(), wins.then_some(0));
@@ -760,4 +770,15 @@ fn melek_copies_an_x_spell_with_the_same_x() {
     assert_eq!(s.game().state.stack_objects.len(), 2, "Melek triggers");
     settle(&mut s);
     assert_eq!(s.zone_size(1, ZoneType::Hand), 2);
+}
+
+#[test]
+fn unflinching_courage_does_not_duplicate_lifelink() {
+    let mut s = crate::support::game::five_color_setup(&["Unflinching Courage", "Healer's Hawk"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+    crate::support::play::cast(&mut s, "Unflinching Courage");
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(attacker)));
+    crate::support::play::spend_colorless(&mut s);
+    crate::support::play::settle(&mut s);
+    crate::support::cards::assert_one_lifelink_gain(&mut s, attacker, 3);
 }

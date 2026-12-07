@@ -165,6 +165,7 @@ fn demonic_pact() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: true,
+                    when_kicked: None,
                     modes: vec![
                         vec![Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::any_target())), Effect::gain_life(4)],
                         vec![Effect::Discard { what: ObjectSelector::Target(TargetSpec::opponent()), count: 2 }],
@@ -313,7 +314,7 @@ fn dwynen_gilt_leaf_daen() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Reach]),
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate {
+                StaticScope::other_you_control(CardPredicate {
                     card_type: Some(CardType::Creature),
                     ..elf.clone()
                 }),

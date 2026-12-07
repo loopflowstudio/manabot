@@ -215,6 +215,7 @@ fn source_relative_cast_prohibition_filters_announced_x() {
                 ..Default::default()
             }
             .and_not(CardPredicate::default().with_source(SourceRelation::ChosenColor)),
+            condition: None,
         }];
         s.set_player_mana_pool(0, "1RR");
         s.game_mut().scenario_refresh_priority().unwrap();
@@ -297,4 +298,65 @@ fn void_winnower_beside_a_creature_that_cant_block_reports_each_source_once() {
     let mut sources = cant_block_sources(&s, interloper);
     sources.sort();
     assert_eq!(sources, [None, Some("Void Winnower".to_owned())]);
+}
+
+#[test]
+fn stasis_snare_exiles_its_target_until_it_leaves_and_binds_both_appearances() {
+    crate::support::cards::assert_linked_exile_departure("Stasis Snare", false, 0);
+}
+
+#[test]
+fn stasis_snare_breaks_attachments_and_returns_a_new_nontoken_object() {
+    use crate::support::{
+        game::{five_color_setup, move_card, set_counters},
+        inspect::{card_of, counters, now, permanent, permanent_of, zone_of},
+        play::{settle, stack_departures},
+    };
+    use managym::state::{
+        game_object::{AttachmentTarget, PlayerId, Target},
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
+
+    for token in [false, true] {
+        let mut s =
+            five_color_setup(&["Stasis Snare", "Gray Ogre", "Pacifism", "Trusty Boomerang"]);
+        let creature = if token {
+            s.game_mut()
+                .create_token("token.soldier", PlayerId(1))
+                .unwrap()
+        } else {
+            s.force_permanent_on_battlefield(1, "Gray Ogre")
+        };
+        let card = card_of(&s, creature);
+        let aura = s.force_permanent_on_battlefield(1, "Pacifism");
+        let equipment = s.force_permanent_on_battlefield(1, "Trusty Boomerang");
+        let aura_card = card_of(&s, aura);
+        for attached in [aura, equipment] {
+            s.game_mut().state.permanents[attached]
+                .as_mut()
+                .unwrap()
+                .attached_to = Some(AttachmentTarget::Permanent(card));
+        }
+        set_counters(&mut s, creature, CounterKind::PlusOnePlusOne, 1);
+        let snare = crate::support::game::enter_battlefield(&mut s, "Stasis Snare");
+        stack_departures(&mut s);
+        assert!(s.choose_target(Target::Permanent(creature)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), (!token).then_some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, aura_card), Some(ZoneType::Graveyard));
+        assert_eq!(permanent(&s, equipment).attached_to, None);
+        let exiled = (!token).then(|| now(&s, card));
+        let source = card_of(&s, snare);
+        move_card(&mut s, source, ZoneType::Hand);
+        settle(&mut s);
+        if token {
+            assert_eq!(zone_of(&s, card), None);
+        } else {
+            assert_ne!(now(&s, card), card);
+            assert_ne!(Some(now(&s, card)), exiled);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+            assert_eq!(counters(&s, permanent_of(&s, card).unwrap()), 0);
+        }
+    }
 }

@@ -164,7 +164,7 @@ fn fiend_artisan_can_tap_a_creature_for_mana_before_sacrificing_it() {
     activate(&mut s, source, 0);
     assert_eq!(s.game().state.stack_objects.len(), 1);
     assert!(s.game().state.events.iter().any(|event| matches!(event,
-        GameEvent::PermanentTapped { permanent, for_mana: true } if *permanent == elves
+        GameEvent::PermanentTapped { permanent, for_mana: true, .. } if *permanent == elves
     )));
     assert!(tapped(&s, source));
     assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
@@ -401,4 +401,19 @@ fn foundations_5f_voracious_greatshark() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
     s.assert_life(1, 17);
+}
+
+#[test]
+fn voracious_greatshark_can_enter_without_a_spell_to_counter() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Voracious Greatshark"]);
+    let shark = cast(&mut s, "Voracious Greatshark");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, shark), Some(ZoneType::Battlefield));
+    assert!(s.game().state.stack_objects.is_empty());
 }

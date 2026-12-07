@@ -60,6 +60,11 @@ fn foundations_5f_eaten_by_piranhas() {
     );
 }
 
+#[test]
+fn eaten_by_piranhas_base_setter_respects_other_power_toughness_layers() {
+    crate::assert_aura_power_toughness_layers("Eaten by Piranhas");
+}
+
 /// The Skeleton loses its other creature types, colors and abilities
 /// (CR 205.1a): Llanowar Elves becomes a black 1/1 that taps for nothing.
 #[test]
@@ -115,4 +120,43 @@ fn eaten_by_piranhas_stops_a_hasty_creature_attacking_the_turn_it_entered() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
+}
+
+/// Self-Reflection copies a creature you control (not an opponent's), and
+/// flashback casts it from the graveyard and exiles it.
+#[test]
+fn self_reflection_copies_your_creature_and_flashback_exiles_it() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{now, zone_of},
+        play::{cast, cast_card, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Self-Reflection", "Gray Ogre", "Craw Wurm"]);
+    s.set_player_mana_pool(0, "20WWWWUUUUUUBBBBBBRRRRRRGGGGGG");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let spell = cast(&mut s, "Self-Reflection");
+    assert!(!s.choose_target(Target::Permanent(theirs)));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+    assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Graveyard));
+
+    let card = now(&s, spell);
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 3);
+    assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Exile));
+}
+
+#[test]
+fn self_reflection_copies_values_and_replays_entry() {
+    crate::support::cards::check_creature_token_copy("Self-Reflection", false);
+}
+
+#[test]
+fn eaten_by_piranhas_strips_an_animated_vehicles_artifact_subtype() {
+    crate::assert_vehicle_subtype_replaced("Eaten by Piranhas", "Skeleton");
 }

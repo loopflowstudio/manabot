@@ -60,6 +60,7 @@ fn sublime_epiphany() -> CardDefinition {
                 count: 1.into(),
                 of: ObjectSelector::Target(TargetSpec::creature_you_control()),
                 exceptions: vec![],
+                tapped: false,
                 tapped_and_attacking: false,
             },
         ),
@@ -83,6 +84,7 @@ fn sublime_epiphany() -> CardDefinition {
                 up_to: Some(5.into()),
                 modes: clauses.into_iter().map(|clause| vec![clause]).collect(),
                 unchosen: false,
+                when_kicked: None,
             })],
             text_box: "Choose one or more —\n• Counter target spell.\n• Counter target activated or triggered ability.\n• Return target nonland permanent to its owner's hand.\n• Create a token that's a copy of target creature you control.\n• Target player draws a card.".into(),
             ..Default::default()
@@ -161,7 +163,7 @@ fn mazemind_tome() -> CardDefinition {
                     4,
                 )),
                 program: vec![
-                    Effect::exile(ObjectSelector::This),
+                    Effect::exile(ObjectSelector::ExactSource),
                     Effect::if_you_do(vec![Effect::gain_life(4)]),
                 ]
                 .into(),
@@ -302,7 +304,7 @@ fn garruks_uprising() -> CardDefinition {
                 Ability::when_enters(TriggerSubject::you_control(powerful), vec![draw]),
             ],
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::YouControl(CardPredicate::creature()),
+                scope: StaticScope::you_control(CardPredicate::creature()),
                 condition: None,
                 keywords: Keywords::of(&[Keyword::Trample]),
             })],

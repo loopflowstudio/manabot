@@ -163,6 +163,7 @@ _STAGES = frozenset(
         "order_library_bottom",
         "order_library_top",
         "order_spell_copies",
+        "choose_conniver",
     )
 )
 
@@ -267,6 +268,7 @@ _OBLIGATIONS = (
     "attach as it enters",
     "each player chooses",
     "behold",
+    "choose next conniver",
 )
 _TRIGGER_CLASSES = ("none", "ordinary trigger", "ability-triggered trigger")
 _PLACEMENT_GROUPS = (
@@ -416,6 +418,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append("surveilled")
     if history.proliferated:
         parts.append("proliferated")
+    if history.flipped_coin:
+        parts.append("flipped a coin")
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"
@@ -544,6 +548,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "DoesntUntap": "doesn't untap during its controller's untap step",
         "Saddled": "saddled",
         "Prepared": "prepared",
+        "Harnessed": "harnessed",
         "CantActivateAbilities": "its activated abilities can't be activated",
         "MustBeBlocked": "must be blocked if able",
         "MustBeBlockedByAllAble": "all creatures able to block it do so",
@@ -558,8 +563,12 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         ),
         "SkipsCombatPhasesNextTurn": "skips all combat phases of their next turn",
         "LifeTotalCantChange": "life total can't change",
+        "CantActivatePowerUp": "can't activate power-up abilities",
         "Hexproof": "has hexproof",
         "ProtectionFromEverything": "protection from everything",
+        "ProtectionFromOpponents": "protection from opponents",
+        "DoubleDamageReceived": "damage it would be dealt is doubled",
+        "LoseLandTypes": "loses all land types",
         "PhasedOut": "phased out (treated as though it doesn't exist)",
         "Control": "controlled by the effect’s controller",
         "ControlChanged": f"control changed from seat {(effect.amount or 0) + 1}",
@@ -1183,6 +1192,8 @@ class _Renderer:
             terms.append("as a land play")
         if permission.pay_life:
             terms.append("paying life equal to mana value instead of the mana cost")
+        if permission.put_lore_counter_on_source:
+            terms.append("they put a lore counter on its source this turn")
         if permission.flashback:
             terms.append("with flashback, exiling the spell when it leaves the stack")
         if permission.on_adventure:
@@ -1342,6 +1353,8 @@ class _Renderer:
             parts.append(f"dealt damage to {self.name(target)} this turn")
         for vehicle in permanent.crewed_vehicles:
             parts.append(f"crewed {self.name(vehicle)} this turn")
+        for chosen in permanent.chosen_permanents:
+            parts.append(f"chose {self.name(chosen)}")
         if permanent.dealt_damage_this_turn:
             parts.append("dealt damage this turn")
         if permanent.copy is not None:
@@ -1397,10 +1410,13 @@ class _Renderer:
             "EndOfTurn": "until end of turn: ",
             "WhileYouControlSource": "while its source's controller controls it: ",
             "UntilYourNextTurn": "until its controller's next turn: ",
+            "UntilEndOfYourNextTurn": "until the end of its controller's next turn: ",
             "UntilSourceCastFromExile": "until its source card is cast from exile: ",
             "ControllersNextUntapStep": "through its controller's next untap step: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
         }.get(effect.duration, "")
+        if effect.duration.startswith("WhileAffectedHasCounter("):
+            until = "while it has the counter: "
         source = (
             f" (from {self.definition(effect.source_registry_key)})"
             if effect.source_registry_key is not None
@@ -1698,6 +1714,11 @@ class _Renderer:
             )
         if context.mana_cost is not None:
             lines.append(f"Outstanding mana cost: {context.mana_cost}.")
+        if context.mana_progress is not None:
+            progress = context.mana_progress
+            lines.append(
+                f"Mana to produce: {progress.remaining} left · {progress.floating} floating."
+            )
         lines += ["", "Bound public card definitions:"]
         lines.extend(self._definitions_lines())
         lines += [

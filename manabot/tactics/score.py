@@ -15,8 +15,7 @@ from manabot.env.observation import encode_policy_batch
 from manabot.model.world import validate_agent_setup
 from manabot.policy.protocol import BackendPolicy, InferenceScope
 from manabot.sim.anchors import RandomMatchupPlayer
-from manabot.sim.heuristic import HEURISTIC_VERSION, HeuristicPlayer
-from manabot.sim.players import build_code_player
+from manabot.sim.heuristic import HeuristicPlayer
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 from manabot.tactics.adversary import NODE_LIMIT, Search, adversary, refute
 from manabot.tactics.choices import HERO, PlayedAction, PositionError
@@ -80,8 +79,7 @@ def baseline_solver(kind: Baseline, position: Position, seed: int) -> Solver:
     if kind == "flat_mc":
         tla = not deck_issues(position, tla=True)
         return flat_mc_solver(seed, UniformDeckBelief(suite_format(tla=tla)))
-    player = build_code_player({"kind": kind, "version": HEURISTIC_VERSION}, seed=seed)
-    assert isinstance(player, (HeuristicPlayer, RandomMatchupPlayer))
+    player = HeuristicPlayer() if kind == "heuristic" else RandomMatchupPlayer(seed=seed)
 
     # Both scalar anchors read only the observation and ignore the Env wrapper.
     return cast(Solver, player.act)

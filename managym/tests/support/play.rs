@@ -17,6 +17,7 @@ use managym::{
     },
     state::{
         ability::{Effect, ObjectSelector, TargetSpec},
+        card::SpellProfile,
         game_object::{ObjectId, PermanentId, PlayerId},
         payment::{How, Toward},
         player::ManaPayment,
@@ -154,7 +155,7 @@ impl Scenario {
         let direct = |action: &Action| matches!(action, Action::ChooseTarget { target: t, .. } if *t == target);
         let alias_object = match target {
             Target::Permanent(id) => self.game.state.permanents[id].as_ref().map(|p| p.object),
-            Target::GraveyardCard(obj) => Some(obj),
+            Target::GraveyardCard(obj) | Target::ExiledCard(obj) => Some(obj),
             _ => None,
         };
         let index = match alias_object {
@@ -623,6 +624,28 @@ pub fn castable(s: &mut Scenario, id: ObjectId) -> bool {
 /// Play player 0's library copy of a land with the ordinary land action.
 pub fn play_land(s: &mut Scenario, name: &str) -> PermanentId {
     let id = move_to_hand(s, name);
+    let i = find_object_action(
+        s,
+        id,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == id),
+        |a| matches!(a, Action::PlayLand { .. }),
+    );
+    let actual = match s.action_space().actions[i] {
+        Action::PlayLand { object, .. } => object,
+        _ => id,
+    };
+    s.step_action(i);
+    s.game()
+        .state
+        .permanent_of(now(s, actual))
+        .expect("land entered")
+}
+
+/// Play `player`'s library copy of a land with the ordinary land action;
+/// the player must hold priority in their own main phase.
+pub fn play_land_as(s: &mut Scenario, player: usize, name: &str) -> PermanentId {
+    let id = crate::game::force_new_card_in_hand(s, player, name);
+    s.game_mut().scenario_refresh_priority().unwrap();
     let i = find_object_action(
         s,
         id,
@@ -1133,12 +1156,26 @@ pub fn counter_stacked_ability(s: &mut Scenario) {
     settle(s);
 }
 
+/// Refresh priority and collect the offered spell profiles for this card.
+pub fn cast_profiles(s: &mut Scenario, object: ObjectId) -> Vec<SpellProfile> {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let object = now(s, object);
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::CastSpell {
+                object: offered,
+                profile,
+                ..
+            } if *offered == object => Some(*profile),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Select a printed spell on the card's current appearance.
-pub fn cast_profile(
-    s: &mut Scenario,
-    object: ObjectId,
-    profile: managym::state::card::SpellProfile,
-) {
+pub fn cast_profile(s: &mut Scenario, object: ObjectId, profile: SpellProfile) {
     s.game_mut().scenario_refresh_priority().unwrap();
     let object = now(s, object);
     let i = find_object_action(
@@ -1151,4 +1188,12 @@ pub fn cast_profile(
         |action| matches!(action, Action::CastSpell { profile: offered, .. } if *offered == profile),
     );
     s.step_action(i);
+}
+
+/// Flush real zone-move triggers from a constructed position before passing.
+pub fn stack_departures(s: &mut Scenario) {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !s.game().state.pending_triggers.is_empty() {
+        s.pass_priority();
+    }
 }

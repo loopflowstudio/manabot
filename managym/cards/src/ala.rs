@@ -54,8 +54,8 @@ fn death_baron() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             statics: vec![
-                grant(StaticScope::YouControl(CardPredicate::subtype("Skeleton"))),
-                grant(StaticScope::OtherYouControl(
+                grant(StaticScope::you_control(CardPredicate::subtype("Skeleton"))),
+                grant(StaticScope::other_you_control(
                     CardPredicate::subtype("Zombie").and_not(CardPredicate::subtype("Skeleton")),
                 )),
             ],

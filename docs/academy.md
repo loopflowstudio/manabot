@@ -1112,6 +1112,11 @@ and always stop.
 
 **Mana payment** defaults to **Manual**. Choose **Automatic** to have the engine select sources, colors and spending after you accept a cost. You still choose whether to pay optional costs, which spells to cast, and which abilities to activate.
 
+When you tap a Mountain toward a spell that costs {1}{R}, the payment prompt
+reads “{1} left · {R} floating”. The red mana stays in your pool until you
+pay. Restricted mana that cannot pay this cost still appears in the pool
+without reducing the balance.
+
 Under **Mana floats**, **Off** is the default. Choose **Only when the mana could be used** to float when a legal action can spend mana or tapping the source
 can trigger an ability. Usable also offers an activation that pays life,
 sacrifices a permanent or has another effect. **All** offers every legal
@@ -2023,8 +2028,8 @@ Choose a registered policy, then select **Quick** (16 rollouts per searched
 legal offer) or **Thorough** (128 per offer) in its **Search** control. The
 total rollouts per decision equal the completed worlds multiplied by the number
 of searched offers. With four searched offers, Quick runs 64 rollouts and
-Thorough runs 512. Both presets use depth 12, alpha 0.02, beta 1, a prior floor
-of 0.01 and a 30-second ceiling. **Custom** lets you choose rollouts per searched
+Thorough runs 512. Both presets use depth 12, alpha 0.02, beta 0.02, a prior
+floor of 0.01 and a 30-second ceiling ([beta sweep](../experiments/reports/search_beta_and_heuristic.md)). **Custom** lets you choose rollouts per searched
 offer or a target per decision, and set depth, prior floor, alpha and beta.
 Search rounds a decision target up to try every searched offer in the same
 number of worlds. A target of 1,000 with three searched offers runs 1,002

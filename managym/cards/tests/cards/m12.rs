@@ -1,4 +1,8 @@
 //! Tests for cards filed in `src/m12.rs`, in card order.
+use crate::support::game::move_card;
+use crate::support::inspect::permanent_of;
+use crate::support::play::stack_departures;
+use managym::state::card::Keyword;
 
 #[test]
 fn rusted_sentinel_enters_tapped_without_a_copy_replacement() {
@@ -99,6 +103,40 @@ fn foundations_grant_swiftfoot_boots() {
 }
 
 #[test]
+fn swiftfoot_boots_allow_only_the_current_new_wearer_to_attack() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, settle, spend_colorless},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::game_object::Target};
+    let mut s = five_color_setup(&["Swiftfoot Boots", "Gray Ogre", "Hill Giant"]);
+    let boots = s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    for target in [ogre, giant] {
+        activate(&mut s, boots, 0);
+        assert!(s.choose_target(Target::Permanent(target)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let attackers: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::DeclareAttacker {
+                permanent,
+                attack: Some(_),
+                ..
+            } => Some(*permanent),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(attackers, [giant]);
+}
+
+#[test]
 fn foundations_5d_rune_scarred_demon() {
     use managym::state::zone::ZoneType;
     crate::assert_required_library_search("Rune-Scarred Demon", ZoneType::Hand);
@@ -110,12 +148,24 @@ fn entry_choice_adaptive_automaton() {
         inspect::permanent_named,
         play::{choose_entry_value, resolve_top, spend_colorless},
     };
-    let mut s = five_color_setup(&["Adaptive Automaton", "Llanowar Elves"]);
+    let mut s = five_color_setup(&["Adaptive Automaton", "Llanowar Elves", "Gate Colossus"]);
+    let construct = s.force_permanent_on_battlefield(0, "Gate Colossus");
     let elf = s.force_permanent_on_battlefield(0, "Llanowar Elves");
     cast(&mut s, "Adaptive Automaton");
     spend_colorless(&mut s);
     resolve_top(&mut s);
+    let types = managym::state::subtype::creature_type_names();
+    assert!(types.contains(&"Human"));
+    assert!(!types.contains(&"Artifact") && !types.contains(&"Legendary"));
+    assert!(s
+        .battlefield_permanents_named(0, "Adaptive Automaton")
+        .is_empty());
     choose_entry_value(&mut s, "Elf");
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::Priority
+    );
+    assert_eq!(s.game().characteristics(construct).toughness, 8);
     let first = permanent_named(&s, "Adaptive Automaton");
     assert!(s.game().characteristics(first).has_subtype("Elf"));
     assert_eq!(s.game().characteristics(first).power, 2);
@@ -125,6 +175,7 @@ fn entry_choice_adaptive_automaton() {
     resolve_top(&mut s);
     choose_entry_value(&mut s, "Construct");
     assert_eq!(s.game().characteristics(first).power, 3);
+    assert_eq!(s.game().characteristics(construct).toughness, 9);
     cast(&mut s, "Adaptive Automaton");
     spend_colorless(&mut s);
     resolve_top(&mut s);
@@ -313,6 +364,24 @@ fn angelic_destiny_returns_to_its_owners_hand_when_the_enchanted_creature_dies()
 /// CR 301.5c: equipment controlled by another player stays attached, so the
 /// creature keeps its bonus after Master Thief's control effect ends.
 #[test]
+fn angelic_destiny_does_not_return_if_it_never_enchanted_its_target() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{bolt, cast, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Angelic Destiny", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let aura = cast(&mut s, "Angelic Destiny");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+}
+
+#[test]
 fn master_thief_control_ends_when_it_leaves_and_an_attached_artifact_stays() {
     use crate::support::{
         game::five_color_setup,
@@ -350,5 +419,98 @@ fn master_thief_control_ends_when_it_leaves_and_an_attached_artifact_stays() {
         assert_eq!(permanent(&s, collar).controller, PlayerId(1));
         assert_eq!(keywords(&s, bear).has(Keyword::Deathtouch), equipped);
         assert_eq!(keywords(&s, bear).has(Keyword::Lifelink), equipped);
+    }
+}
+
+#[test]
+fn departure_angelic_destiny_and_enchanted_creature_die_together() {
+    use crate::support::{game::until_end_of_turn, inspect::zone_of, play::cast};
+    use managym::state::{effect::Modification, game_object::Target};
+    let mut s = five_color_setup(&["Angelic Destiny", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let aura = cast(&mut s, "Angelic Destiny");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let enchanted = s.game().characteristics(ogre);
+    assert_eq!(enchanted.pt(), (6, 6));
+    assert!(
+        enchanted.has_subtype("Angel")
+            && enchanted.keywords.has(Keyword::FirstStrike)
+            && enchanted.keywords.has(Keyword::Flying)
+    );
+    let attached = s.snapshot();
+    // The animated Aura has zero toughness in the same SBA batch that
+    // destroys the lethally damaged creature it enchants.
+    let id = permanent_of(&s, aura).unwrap();
+    until_end_of_turn(&mut s, id, Modification::BecomeCreature);
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().damage = 6;
+    s.pass_priority();
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let stacked = s.snapshot();
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Hand));
+
+    // A later graveyard appearance of the Aura is a new object (CR 400.7).
+    s.restore(&stacked);
+    let in_hand = move_card(&mut s, aura, ZoneType::Hand);
+    move_card(&mut s, in_hand, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+
+    // The Aura leaving alone does not trigger its enchanted-creature death.
+    s.restore(&attached);
+    move_card(&mut s, aura, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.permanents[ogre].is_some());
+}
+
+/// Garruk's Horde reveals the top of its controller's library to both players
+/// and offers only creature spells from there.
+#[test]
+fn garruks_horde_reveals_the_top_and_casts_only_creatures_from_it() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::has_action,
+        play::pay_rest,
+    };
+    use managym::{
+        agent::{action::Action, observation::Observation},
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+    for (top, castable) in [("Gray Ogre", true), ("Giant Growth", false)] {
+        let mut s = five_color_setup(&["Garruk's Horde", top]);
+        s.force_permanent_on_battlefield(0, "Garruk's Horde");
+        let tops = pin_top(&mut s, &[top]);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let obs = Observation::for_player(s.game(), viewer);
+            let shown: Vec<_> = obs
+                .agent_cards
+                .iter()
+                .chain(&obs.opponent_cards)
+                .filter(|c| c.zone == ZoneType::Library)
+                .map(|c| c.characteristics.name.as_str())
+                .collect();
+            assert_eq!(shown, [top]);
+        }
+        assert_eq!(
+            has_action(
+                &s,
+                |a| matches!(a, Action::CastSpell { object, .. } if *object == tops[0])
+            ),
+            castable,
+            "{top}"
+        );
+        if castable {
+            crate::support::play::cast_card(&mut s, tops[0]);
+            pay_rest(&mut s);
+            assert_eq!(
+                crate::support::inspect::top_spell(&s).cast_from,
+                ZoneType::Library
+            );
+        }
     }
 }

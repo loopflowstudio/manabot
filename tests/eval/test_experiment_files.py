@@ -89,7 +89,22 @@ FRONTIER_JOBS = {"tla-frontier-c5fba4-w64": 1, "tla-frontier-c5fba4-w160l8": 1}
 # Each file, the flags its declaration needs, and its runs per job.
 DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     (batched_baseline, (), {"batched_baseline": 1}),
-    (cross_set_deck_belief, (), {"e0-tla": 1, "e0-rotate": 1}),
+    (
+        cross_set_deck_belief,
+        (),
+        {
+            "e0-tla-s0": 1,
+            "e0-tla-s1": 1,
+            "e0-tla-s2": 1,
+            "e0-tla-s3": 1,
+            "e0-fdn-s0": 1,
+            "e0-fdn-s1": 1,
+            "e0-vow-s0": 1,
+            "e0-vow-s1": 1,
+            "e0-fra-s0": 1,
+            "e0-fra-s1": 1,
+        },
+    ),
     (
         collection_overlap,
         (),
@@ -276,7 +291,9 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "jace_vs_manabot_search",
         "mana_taps",
         "opponent_memory",
+        "search_beta_and_heuristic",
         "search_filtering",
+        "search_ladder",
         "search_sweep",
         "search_tree_architecture",
         "search_world_sampling",
@@ -1703,26 +1720,47 @@ def test_deck_curriculum_resolves_endpoint_deals_and_cross_seed_seats(
     assert (score.table, score.value) == ("plays", "score")
     updates = ladder_updates[-1]
     state = _curriculum_state(tmp_path, arms, updates)
-    jobs = {job.name: job for job in asked(declared.eval, state)}
+    declared_jobs = asked(declared.eval, state)
+    assert all(len(job.checkpoints) == 1 for job in declared_jobs)
+    jobs = {job.name: job for job in declared_jobs}
+    assert len(jobs) == len(declared_jobs)
     assert {name.split("-", 1)[0] for name in jobs} == set(populations)
+    lines = state.lines
     for population in populations:
-        ladder = jobs[f"{population}-native-v4-32-{arms[0]}"]
-        assert Counter(int(c.at["updates"]) for c in ladder.checkpoints) == {
-            update: 2 for update in ladder_updates
+        prefix = f"{population}-native-v4-32-"
+        ladders = {name: job for name, job in jobs.items() if name.startswith(prefix)}
+        assert {
+            name: (job.checkpoints[0].run, job.checkpoints[0].at["updates"])
+            for name, job in ladders.items()
+        } == {
+            f"{prefix}{run.name}-u{update}": (run.name, update)
+            for run in state.runs
+            for update in ladder_updates
         }
-        assert len(ladder.tournament.seatings) == 32
-        assert all(
-            isinstance(seat.players[1], Code)
-            and seat.players[1].config["version"] == "native-v4"
-            for seat in ladder.tournament.seatings
-        )
+        for ladder in ladders.values():
+            assert len(ladder.tournament.seatings) == 32
+            assert all(
+                seat.games == 2
+                and isinstance(seat.players[1], Code)
+                and seat.players[1].config["version"] == "native-v4"
+                and seat.tags == (f"{population}-native-v4",)
+                for seat in ladder.tournament.seatings
+            )
+        for seed in (40901, 40902):
+            ladder = ladders[f"{prefix}{arms[0]}@{seed}-u{updates}"]
+            (resolved,) = evaluation_group(ladder.lower(state, lines=lines)).evaluations
+            assert set(resolved.files) == {ladder.checkpoints[0].key}
+            assert len(resolved.matches) == 32
+            assert {match.config["seed"] for match in resolved.matches} == {
+                seat.config.seed
+                for seat in ladder.tournament.seatings
+                if isinstance(seat.config, deck_schedule_eval.Deal)
+            }
         assert len([n for n in jobs if n.startswith(f"{population}-h2h-")]) == 9
         for arm in arms:
             name = f"{population}-h2h-{arm}-40901-vs-{arm}-40902-u{updates}"
             job = jobs[name]
-            (resolved,) = evaluation_group(
-                job.lower(state, lines=state.lines)
-            ).evaluations
+            (resolved,) = evaluation_group(job.lower(state, lines=lines)).evaluations
             assert len(resolved.matches) == 32
             assert {match.config["seed"] for match in resolved.matches} == {
                 seat.config.seed
@@ -1746,12 +1784,9 @@ def test_deck_curriculum_resolves_endpoint_deals_and_cross_seed_seats(
                     f"{population}-native-v4-extra-128-{arm}-{seed}-u{updates}"
                 ]
                 assert len(extra.tournament.seatings) == 128
-                assert len(extra.checkpoints) == 1
                 assert extra.checkpoints[0].at["updates"] == updates
     name = f"tla-h2h-{arms[0]}-40902-vs-{arms[-1]}-40902-u{updates}"
-    (resolved,) = evaluation_group(
-        jobs[name].lower(state, lines=state.lines)
-    ).evaluations
+    (resolved,) = evaluation_group(jobs[name].lower(state, lines=lines)).evaluations
     assert len(resolved.matches) == 32
     left, right = resolved.matches[0].players
     assert isinstance(left, CheckpointPlayer) and isinstance(right, CheckpointPlayer)

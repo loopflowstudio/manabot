@@ -302,6 +302,7 @@ columns! { turn_state {
     30: MAX_ATTACK_BATCH_POWER => ("max_attack_batch_power", ValueLayout::COUNT),
     31: COMBAT_PHASES => ("combat_phases", ValueLayout::COUNT),
     32: END_STEPS => ("end_steps", ValueLayout::COUNT),
+    33: FLIPPED_COIN => ("flipped_coin", ValueLayout::FLAG),
 } }
 
 columns! { card {
@@ -694,7 +695,7 @@ columns! { fact {
     5: DETAIL_LOW => ("detail_low", ValueLayout::TOKEN_HALF),
     6: VALUE => ("value", ValueLayout::new(ValueKind::Tagged, "Kind-dependent payload; see row_kinds. Counts and effect power/toughness / 10; program kinds/ordinals and transforms unscaled", "signed; no fixed bound")),
     7: VALUE_2 => ("value_2", ValueLayout::new(ValueKind::Tagged, "Kind-dependent payload; see row_kinds. Counts and effect power/toughness / 10; program kinds/ordinals and transforms unscaled", "signed; no fixed bound")),
-    8: DURATION => ("duration", ValueLayout::new(ValueKind::Category { size: 7 }, "0 absent, 1 end of turn, 2 indefinite, 3 while source controlled, 4 until your next turn, 5 until source cast from exile, 6 controller's next untap step, 7 while source on the battlefield", "0..7")),
+    8: DURATION => ("duration", ValueLayout::new(ValueKind::Category { size: 8 }, "0 absent, 1 end of turn, 2 indefinite, 3 while source controlled, 4 until your next turn, 5 until source cast from exile, 6 controller's next untap step, 7 while source on the battlefield, 8 while the affected object has a counter", "0..8")),
     9: TIMESTAMP => ("timestamp", ValueLayout::TIMESTAMP),
     10: SOURCE_DEFINITION => ("source_definition", ValueLayout::DEFINITION),
     11: VALID => ("valid", ValueLayout::FLAG),
@@ -709,7 +710,7 @@ columns! { effect {
     5: HAS_POWER => ("has_power", ValueLayout::FLAG),
     6: HAS_TOUGHNESS => ("has_toughness", ValueLayout::FLAG),
     7: HAS_AMOUNT => ("has_amount", ValueLayout::FLAG),
-    8: DURATION => ("duration", ValueLayout::new(ValueKind::Category { size: 7 }, "1 end of turn, 2 indefinite, 3 while source controlled, 4 until your next turn, 5 until source cast from exile, 6 controller's next untap step, 7 while source on the battlefield", "1..7; 0 padding")),
+    8: DURATION => ("duration", ValueLayout::new(ValueKind::Category { size: 8 }, "1 end of turn, 2 indefinite, 3 while source controlled, 4 until your next turn, 5 until source cast from exile, 6 controller's next untap step, 7 while source on the battlefield, 8 while the affected object has a counter", "1..8; 0 padding")),
     9: TIMESTAMP => ("timestamp", ValueLayout::TIMESTAMP),
     10: CONTROLLER => ("controller", ValueLayout::OBJECT_REFERENCE),
     11: SOURCE_DEFINITION => ("source_definition", ValueLayout::DEFINITION),
@@ -785,6 +786,7 @@ columns! { relation {
     49: SPELL_PROFILE => ("spell_profile", ValueLayout::new(ValueKind::Category {size:5}, "Printed spell an announcement frame casts (spell_profile_code): 1 Adventure, 2 Omen, 3 back face, 4 cleaved", "0 front face or no spell; 1..4")),
     50: UNTIL_NEXT_TURN => ("until_next_turn", ValueLayout::FLAG),
     51: DIVISION => ("division", ValueLayout::COUNT),
+    52: MANA_REMAINING => ("mana_remaining", ValueLayout { encoding: "Mana still needed after matching eligible floating mana to the cost", ..ValueLayout::COUNT }),
 } }
 
 #[derive(Clone, Debug)]
@@ -1115,8 +1117,12 @@ pub fn observation_layout(policy_history: bool) -> BTreeMap<String, ArrayLayout>
         12,
         "Crewed this turn: source is the crewer permanent row, reference is the crewed Vehicle permanent row",
     );
-    relations.columns[relation::KIND].value.kind = ValueKind::Category { size: 12 };
-    relations.columns[relation::KIND].value.range = "1..12; 0 padding";
+    relations.row_kinds.insert(
+        13,
+        "Chosen permanent: source chose the reference permanent row, for its linked abilities",
+    );
+    relations.columns[relation::KIND].value.kind = ValueKind::Category { size: 13 };
+    relations.columns[relation::KIND].value.range = "1..13; 0 padding";
     layout.insert("relations".into(), relations);
     layout.insert(
         "decklists".into(),
@@ -1212,7 +1218,7 @@ mod tests {
                 ("agent_player", player::WIDTH, 80),
                 ("agent_cards", card::WIDTH, 58),
                 ("agent_permanents", permanent::WIDTH, 66),
-                ("player_turn_state", turn_state::WIDTH, 33),
+                ("player_turn_state", turn_state::WIDTH, 34),
                 ("actions", action::WIDTH, 31),
                 (
                     "events",
@@ -1223,7 +1229,7 @@ mod tests {
                     },
                     if policy_history { 12 } else { 7 },
                 ),
-                ("relations", super::super::continuation::RELATION_DIM, 52),
+                ("relations", super::super::continuation::RELATION_DIM, 53),
                 ("facts", FACT_DIM, 12),
                 ("effects", effect::WIDTH, 18),
                 ("effect_details", detail::WIDTH, 3),

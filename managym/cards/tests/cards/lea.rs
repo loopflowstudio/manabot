@@ -406,7 +406,7 @@ fn clone_copy_survives_suspended_entry_and_keeps_its_printed_base() {
     let villager = s.force_permanent_on_battlefield(1, "Wolf Cove Villager");
     let source = s.game().state.permanents[villager].as_ref().unwrap().object;
     s.game_mut().state[source].replacement_effects = vec![
-        ReplacementEffect::EntersTapped,
+        ReplacementEffect::enters_tapped(),
         ReplacementEffect::EntersWithCounters {
             on: EntryScope::This,
             condition: None,
@@ -977,6 +977,39 @@ fn mind_twist_discards_through_necrodominance_into_exile() {
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
 }
 
+/// CR 707.10a: a resolved spell copy ceases to exist rather than moving to a
+/// graveyard, so graveyard replacements never redirect it. The original card
+/// is redirected (Dryad Militant for an instant, Necrodominance for any card).
+#[test]
+fn spell_copies_are_not_redirected_by_graveyard_replacements() {
+    use crate::support::{inspect::top_spell, play::target_opponent};
+    use managym::state::game_object::ObjectKind;
+    for replacer in ["Necrodominance", "Dryad Militant"] {
+        let mut s = five_color_setup(&["Lightning Bolt", "Fork", replacer]);
+        s.force_permanent_on_battlefield(0, replacer);
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let bolt = top_spell(&s).object;
+        cast(&mut s, "Fork");
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        resolve_top(&mut s);
+        settle(&mut s);
+
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile), "{replacer}");
+        let exiled = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Exile, PlayerId(0));
+        assert!(
+            exiled
+                .iter()
+                .all(|&object| s.game().state[object].kind() != ObjectKind::SpellCopy),
+            "{replacer}"
+        );
+    }
+}
+
 /// Fork's copy of a counterspell may target the original counterspell. The
 /// copy counters it (Force of Negation exiles it), and Lightning Bolt resolves.
 #[test]
@@ -1001,6 +1034,7 @@ fn fork_copy_of_a_counterspell_counters_the_original() {
         assert!(s.choose_target(Target::StackSpell(bolt)));
         let original = top_spell(&s).object;
 
+        s.pass_priority(); // the caster holds priority until they pass (CR 117.3c)
         cast(&mut s, "Fork");
         assert!(s.choose_target(Target::StackSpell(original)));
         resolve_top(&mut s);
@@ -1011,4 +1045,158 @@ fn fork_copy_of_a_counterspell_counters_the_original() {
         s.assert_life(1, 17);
         s.assert_life(0, 20);
     }
+}
+
+/// Giant Spider's reach lets it stop a flyer; Savannah Lions, Fire Elemental
+/// and War Mammoth deal their printed combat damage.
+#[test]
+fn vanilla_creatures_deal_their_printed_combat_damage() {
+    use managym::state::card::Keyword;
+    crate::printed_creature_combat("Savannah Lions", 2, 1, &[]);
+    crate::printed_creature_combat("Fire Elemental", 5, 4, &[]);
+    crate::printed_creature_combat("War Mammoth", 3, 3, &[Keyword::Trample]);
+    crate::printed_creature_combat("Giant Spider", 2, 4, &[Keyword::Reach]);
+}
+
+/// Wall of Stone is a 0/8 defender: it is never offered as an attacker, and it
+/// blocks and survives combat.
+#[test]
+fn wall_of_stone_is_a_zero_eight_defender_that_cannot_attack() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{pass_until, play_and_settle},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Wall of Stone", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "20WWWWWWUUUUUUBBBBBBRRRRRRGGGGGG");
+    play_and_settle(&mut s, "Wall of Stone");
+    let wall = permanent_named(&s, "Wall of Stone");
+    clear_summoning_sickness(&mut s, wall);
+    let face = s.game().characteristics(wall);
+    assert_eq!(face.pt(), (0, 8));
+    assert!(face.keywords.has(Keyword::Defender));
+    let only_wall = s.snapshot();
+    let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ally);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
+    assert!(!s.action_space().actions.iter().any(|action| matches!(
+        action,
+        Action::DeclareAttacker {
+            permanent,
+            attack: Some(_),
+            ..
+        } if *permanent == wall
+    )));
+    s.restore(&only_wall);
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, foe);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    s.declare_attack();
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    assert!(s.action_space().actions.iter().any(|action| matches!(
+        action,
+        Action::DeclareBlocker {
+            blocker,
+            attacker: Some(_),
+            ..
+        } if *blocker == wall
+    )));
+    s.declare_block();
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    s.assert_life(0, 20);
+    assert!(s.game().permanent_object(wall).is_some());
+}
+
+/// Disenchant destroys an artifact or an enchantment and rejects a creature.
+#[test]
+fn disenchant_destroys_an_artifact_or_enchantment_but_not_a_creature() {
+    crate::check_targeted_removal("Disenchant", "Sol Ring", "Gray Ogre", ZoneType::Graveyard);
+    crate::check_targeted_removal(
+        "Disenchant",
+        "Copy Artifact",
+        "Gray Ogre",
+        ZoneType::Graveyard,
+    );
+}
+
+#[test]
+fn disenchant_destroys_its_target_even_if_it_switches_types() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{card::CardType, effect::Modification};
+    for (start, finish) in [
+        ("Sol Ring", CardType::Enchantment),
+        ("Impact Tremors", CardType::Artifact),
+    ] {
+        let mut s = five_color_setup(&["Disenchant", start]);
+        let target = s.force_permanent_on_battlefield(1, start);
+        let object = card_of(&s, target);
+        cast(&mut s, "Disenchant");
+        assert!(s.choose_target(Target::Permanent(target)));
+        until_end_of_turn(
+            &mut s,
+            target,
+            Modification::SetTypes {
+                types: vec![finish],
+                subtypes: vec![],
+            },
+        );
+        settle(&mut s);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    }
+}
+
+#[test]
+fn juggernaut_does_not_attack_when_unable_or_when_a_tax_is_declined() {
+    use crate::support::{
+        game::{clear_summoning_sickness, until_end_of_turn},
+        play::attack_with,
+    };
+    use managym::state::{card::StaticAbility, effect::Modification, mana::ManaCost};
+    for (ready, tapped, taxed, ends_at) in [
+        (false, false, false, 18),
+        (true, true, false, 18),
+        (true, false, true, 20),
+    ] {
+        let mut s = five_color_setup(&["Juggernaut", "Gray Ogre"]);
+        let juggernaut = s.force_permanent_on_battlefield(0, "Juggernaut");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        if ready {
+            clear_summoning_sickness(&mut s, juggernaut);
+        }
+        s.game_mut().state.permanents[juggernaut]
+            .as_mut()
+            .unwrap()
+            .tapped = tapped;
+        if taxed {
+            let source = s.force_permanent_on_battlefield(1, "Forest");
+            until_end_of_turn(
+                &mut s,
+                source,
+                Modification::GrantStatic(Box::new(StaticAbility::AttackTax {
+                    cost: ManaCost::parse("{1}"),
+                    condition: None,
+                })),
+            );
+            s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+            s.force_permanent_on_battlefield(0, "Forest");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        if taxed {
+            while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+                s.decline_attack();
+            }
+        } else {
+            attack_with(&mut s, ogre);
+        }
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(1, ends_at);
+    }
+}
+
+/// Giant Growth gives +3/+3 until end of turn.
+#[test]
+fn giant_growth_gives_three_three_until_end_of_turn() {
+    crate::assert_targeted_pump("Giant Growth", "Gray Ogre", 0, (5, 5), &[], 0, 0);
 }

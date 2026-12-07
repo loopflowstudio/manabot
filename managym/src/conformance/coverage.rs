@@ -493,6 +493,7 @@ fn combat_trigger(condition: &TriggerCondition) -> bool {
             | TriggerCondition::BecomesBlocked { .. }
             | TriggerCondition::BecomesTapped {
                 subject: TriggerSubject::This,
+                ..
             }
             | TriggerCondition::SourceDealsDamage
             | TriggerCondition::SourceDealsCombatDamage
@@ -618,7 +619,7 @@ fn transforming_chapter(front: &PrintedCharacteristics) -> Option<u8> {
             else {
                 return None;
             };
-            let transforms = effects.contains(&Effect::TransformSource)
+            let transforms = effects.contains(&Effect::transform_this())
                 || effects.windows(2).any(|pair| {
                     matches!(
                         pair,
@@ -856,6 +857,7 @@ fn life_history_need(
         TriggerCondition::BeginningOf {
             step: TurnStep::End,
             whose: Actor::You | Actor::AnyPlayer,
+            ..
         } => match (who, count) {
             (PlayerSelector::EachOpponent, TurnCount::LifeLost) => {
                 Some(Need::BurnOpponent(BurnTiming::BeforeEndStep(minimum)))
@@ -896,6 +898,7 @@ impl PriorCasts {
                 TriggerCondition::BeginningOf {
                     step: TurnStep::Upkeep,
                     whose: Actor::AnyPlayer,
+                    ..
                 },
             intervening_if: Some(Condition::Compare { left, op, right }),
             ..
@@ -916,7 +919,7 @@ impl PriorCasts {
             .trigger_rule()
             .program
             .all_effects()
-            .any(|effect| *effect == Effect::TransformSource)
+            .any(|effect| *effect == Effect::transform_this())
         {
             return None;
         }
@@ -1128,10 +1131,11 @@ fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Op
         EffectValue::Objects { of, in_zone: None }
             if minimum == 1
                 && *op != CompareOp::Eq
-                && matches!(of.as_ref(),
-                ObjectSelector::ZoneMatching {
-                    except: None, zone: ZoneType::Exile, owner: Actor::You, predicate,
-                } if *predicate == CardPredicate::default()) =>
+                && of
+                    .as_each_zone_card(ZoneType::Exile)
+                    .is_some_and(|(owner, predicate)| {
+                        owner == Actor::You && predicate.is_default()
+                    }) =>
         {
             Some(Need::ExileGraveyard)
         }
@@ -1271,7 +1275,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                     .trigger_rule()
                     .program
                     .all_effects()
-                    .any(|effect| *effect == Effect::TransformSource)
+                    .any(|effect| *effect == Effect::transform_this())
                     .then_some((AbilityKind::Triggered, index))
             });
         let activation =
@@ -1281,7 +1285,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 .filter_map(|(index, ability)| {
                     ability
                         .effects
-                        .contains(&Effect::TransformSource)
+                        .contains(&Effect::transform_this())
                         .then_some((AbilityKind::Activated, index))
                 });
         for (kind, index) in trigger.chain(activation) {
@@ -1352,12 +1356,14 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
     };
     if spell.is_some_and(|spell| {
         spell.target_requirements().iter().any(|target| {
-            let spec = &target.spec;
             target.min > 0
-                && spec.targets_zone(ZoneType::Battlefield)
-                && (spec.whose.controlled_by.is_you() || spec.whose.owned_by.is_you())
-                && spec.predicate.card_type == Some(CardType::Creature)
-                && spec.predicate.none_of.iter().any(|p| p.subtype.is_some())
+                && target.spec.permanent_clause().is_some_and(|clause| {
+                    clause.branches_in(ZoneType::Battlefield).any(|branch| {
+                        (branch.whose.controlled_by.is_you() || branch.whose.owned_by.is_you())
+                            && branch.predicate.card_type == Some(CardType::Creature)
+                            && branch.predicate.none_of.iter().any(|p| p.subtype.is_some())
+                    })
+                })
         })
     }) {
         needs.push(Need::NonChangelingTarget);
@@ -1387,8 +1393,8 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 });
             }
             StaticAbility::Continuous(effect)
-                if matches!(&effect.scope, StaticScope::YouControl(p) | StaticScope::OtherYouControl(p)
-                    if *p == planeswalker) =>
+                if matches!(&effect.scope, StaticScope::Matching { whose, predicate, .. }
+                    if whose.controlled_by == Actor::You && **predicate == planeswalker) =>
             {
                 for change in &effect.modifications {
                     if let Modification::GrantActivated(ability) = change {
@@ -1455,13 +1461,18 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             ..
         } = ability;
         for target in ability.trigger_rule().target_requirements(None).iter() {
-            let spec = &target.spec;
-            if target.min > 0
-                && spec.targets_zone(ZoneType::Battlefield)
-                && spec.predicate == planeswalker
+            if target.min == 0 {
+                continue;
+            }
+            for branch in target
+                .spec
+                .permanent_clause()
+                .into_iter()
+                .flat_map(|clause| clause.branches_in(ZoneType::Battlefield))
+                .filter(|branch| branch.predicate == planeswalker)
             {
                 needs.push(Need::Planeswalker {
-                    who: if spec.whose.controlled_by.is_you() || spec.whose.owned_by.is_you() {
+                    who: if branch.whose.controlled_by.is_you() || branch.whose.owned_by.is_you() {
                         Actor::You
                     } else {
                         Actor::Opponent
@@ -3519,7 +3530,7 @@ mod tests {
             ("Paradise Plume", false, Triggered, 0, Hand),
             ("Honest Work", false, Static, 1, Hand),
             ("Imprisoned in the Moon", false, Static, 0, Hand),
-            ("Zhao, the Moon Slayer", false, Static, 1, Battlefield),
+            ("Zhao, the Moon Slayer", false, Static, 0, Battlefield),
         ] {
             let id = pack.definition_id(card).unwrap();
             let face = if is_back {

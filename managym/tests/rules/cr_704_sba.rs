@@ -619,7 +619,8 @@ fn audit_sba_toughness_damage_indestructible_boundary_matrix() {
 }
 
 /// Witness Protection on a Gray Ogre equipped with Leyline Axe.
-fn enchanted_and_equipped_ogre() -> (Scenario, [managym::state::game_object::PermanentId; 3]) {
+pub(crate) fn enchanted_and_equipped_ogre(
+) -> (Scenario, [managym::state::game_object::PermanentId; 3]) {
     use crate::support::play::{activate, cast, settle};
     use managym::state::target::Target;
 

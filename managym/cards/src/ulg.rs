@@ -52,7 +52,7 @@ fn treetop_village() -> CardDefinition {
         printed: PrintedCharacteristics {
             name: "Treetop Village".into(),
             types: CardTypes::new([CardType::Land]),
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             mana_abilities: vec![ManaAbility {
                 mana: Mana::parse("G"),
             }],

@@ -48,6 +48,20 @@ fn lathril_makes_elves_from_combat_damage_and_drains_by_tapping_ten() {
         .unwrap();
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_activate(&s, lathril));
+    let mut new_lathril = s.clone();
+    let object = card_of(&new_lathril, lathril);
+    crate::support::game::move_card(
+        &mut new_lathril,
+        object,
+        managym::state::zone::ZoneType::Hand,
+    );
+    let new =
+        crate::support::game::enter_battlefield(&mut new_lathril, "Lathril, Blade of the Elves");
+    new_lathril.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !can_activate(&new_lathril, new),
+        "the source has a tap symbol"
+    );
     let elves = s.battlefield_permanents_named(0, "Elf Warrior Token");
     assert_eq!(elves.len(), 10);
     activate(&mut s, lathril, 0);

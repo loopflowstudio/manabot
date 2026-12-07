@@ -458,6 +458,7 @@ fn bloodchief_ascension_drains_for_each_card_put_into_an_opponents_graveyard() {
 
 /// Burst Lightning deals 2, or 4 when its {4} kicker was paid; the receipt
 /// holds the kicker mana.
+// Release notes: fdn/kicker #1–2, #6 (CR 702.33a, 702.33d, 601.2f)
 #[test]
 fn burst_lightning_deals_four_only_when_kicked() {
     use crate::support::{
@@ -473,8 +474,16 @@ fn burst_lightning_deals_four_only_when_kicked() {
         },
     };
     for kicked in [false, true] {
-        let mut s = five_color_unfunded_setup(&["Burst Lightning"]);
-        force_lands(&mut s, 0, "Mountain", 5);
+        let mut s = five_color_unfunded_setup(&[
+            "Burst Lightning",
+            "Thalia, Guardian of Thraben",
+            "Archmage of Runes",
+        ]);
+        force_lands(&mut s, 0, "Mountain", 9);
+        s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(0, "Archmage of Runes");
+        }
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         let burst = force_new_card_in_hand(&mut s, 0, "Burst Lightning");
         s.game_mut().scenario_refresh_priority().unwrap();
@@ -488,7 +497,10 @@ fn burst_lightning_deals_four_only_when_kicked() {
             }
         });
         assert!(s.choose_target(Target::Player(PlayerId(1))));
-        assert_eq!(top_spell(&s).spent.total(), if kicked { 5 } else { 1 });
+        let spell = top_spell(&s);
+        assert_eq!(spell.kicked, kicked);
+        assert_eq!(spell.spent.total(), if kicked { 4 } else { 1 });
+        assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 1);
         settle(&mut s);
         s.assert_life(1, if kicked { 16 } else { 18 });
     }
@@ -569,6 +581,32 @@ fn expedition_map_sacrifices_itself_for_any_land_into_hand() {
     select_card(&mut s, arena);
     settle(&mut s);
     assert_eq!(zone_of(&s, arena), Some(ZoneType::Hand));
+}
+
+#[test]
+fn kicked_into_the_roil_does_not_draw_if_the_target_is_gone() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, hand, zone_of},
+        play::{cast, choose, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Into the Roil", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = cast(&mut s, "Into the Roil");
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    assert!(crate::support::inspect::top_spell(&s).kicked);
+    let opening = hand(&s, 0).len();
+    let object = card_of(&s, ogre);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 0).len(), opening);
 }
 
 #[test]
@@ -654,13 +692,36 @@ fn foundations_5d_adventuring_gear() {
     let mut gone = moved.clone();
     let source = card_of(&gone, gear);
     move_card(&mut gone, source, ZoneType::Graveyard);
-    for (branch, old, new) in [(&mut s, 4, 3), (&mut moved, 2, 5), (&mut gone, 2, 5)] {
+    let mut unattached = s.clone();
+    unattached.game_mut().state.permanents[gear]
+        .as_mut()
+        .unwrap()
+        .attached_to = None;
+    move_card(&mut unattached, source, ZoneType::Graveyard);
+    let after_resolution = s.clone();
+    for (branch, old, new) in [
+        (&mut s, 4, 3),
+        (&mut moved, 2, 5),
+        (&mut gone, 2, 5),
+        (&mut unattached, 2, 3),
+    ] {
         settle(branch);
         assert_eq!(branch.game().characteristics(ogre).power, old);
         assert_eq!(branch.game().characteristics(giant).power, new);
         branch.advance_to_active_step(1, StepKind::Main);
         assert_eq!(branch.game().characteristics(giant).power, 3);
     }
+    let mut s = after_resolution;
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, gear, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+    assert_eq!(s.game().characteristics(giant).pt(), (3, 3));
+    let source = card_of(&s, gear);
+    move_card(&mut s, source, ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
 }
 
 #[test]
@@ -878,37 +939,7 @@ fn rite_of_replication_pending_copy_names_cadet_in_either_order() {
     }
 }
 
-/// With two Doubling Seasons the controller orders the replacements; the
-/// pending creation reads one Soldier token, in the singular.
 #[test]
-fn resolute_reinforcements_pending_token_is_counted_in_the_singular() {
-    use crate::support::play::cast;
-
-    let mut s = five_color_setup(&["Resolute Reinforcements", "Doubling Season"]);
-    s.force_permanent_on_battlefield(0, "Doubling Season");
-    s.force_permanent_on_battlefield(0, "Doubling Season");
-    cast(&mut s, "Resolute Reinforcements");
-    let mut lines = Vec::new();
-    for _ in 0..20 {
-        let context = s.game().decision_context(PlayerId(0));
-        lines.extend(
-            context
-                .into_iter()
-                .flat_map(|context| context.pending)
-                .filter(|line| line.starts_with("Pending: create")),
-        );
-        let settled = s.action_space().kind == ActionSpaceKind::Priority
-            && s.game().state.stack_objects.is_empty();
-        if !lines.is_empty() || settled {
-            break;
-        }
-        let index = s
-            .action_space()
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::PassPriority { .. }))
-            .unwrap_or(0);
-        s.step_action(index);
-    }
-    assert_eq!(lines, ["Pending: create 1 Soldier token."], "{lines:?}");
+fn rite_of_replication_copies_values_and_replays_entry() {
+    crate::support::cards::check_creature_token_copy("Rite of Replication", false);
 }

@@ -379,24 +379,28 @@ impl Game {
         };
         let object = self.state.object_of(card);
         let owner = self.state[object].owner;
-        let exiled = self.move_object_with_entry(object, ZoneType::Exile, face_down);
-        self.grant_if_exiled(exiled, |object| PlayGrant {
-            granted_turn: Some(turn),
-            keyword: Some(PlayKeyword::Foretold),
-            ..PlayGrant::new(
-                object,
-                player,
-                PlayDuration::WhileInZone,
-                PlayTerms {
-                    face: PlayFace::FrontOnly,
-                    cost: PlayCost::Foretell,
-                    ..PlayTerms::default()
-                },
-            )
-        });
-        self.let_look_at_face_down(exiled, owner, None);
+        if let Some(exiled) = self.latest_appearance(object).and_then(|appearance| {
+            self.move_object_with_entry(appearance, ZoneType::Exile, face_down)
+        }) {
+            let exiled = exiled.arrival.into_id();
+            self.grant_if_exiled(exiled, |object| PlayGrant {
+                granted_turn: Some(turn),
+                keyword: Some(PlayKeyword::Foretold),
+                ..PlayGrant::new(
+                    object,
+                    player,
+                    PlayDuration::WhileInZone,
+                    PlayTerms {
+                        face: PlayFace::FrontOnly,
+                        cost: PlayCost::Foretell,
+                        ..PlayTerms::default()
+                    },
+                )
+            });
+            self.let_look_at_face_down(exiled, owner, None);
+        }
         self.complete_announcement(Announcement::Foretell);
-        self.restart_priority_round();
+        self.state.priority_mut().on_non_pass_action();
     }
 
     /// Whether `object` is a foretold card: cast for its foretell cost, and
@@ -579,25 +583,20 @@ impl Game {
             .retain(|restriction| restriction.until_turn_of != active);
     }
 
-    /// The grants naming this exact card in its current zone appearance (CR 400.7).
-    fn grants_naming(&self, object_id: ObjectId) -> impl Iterator<Item = &PlayGrant> {
+    /// Grants issued to an exact appearance, including the one a spell left
+    /// when it moved to the stack during announcement (CR 601.2a).
+    pub(super) fn issued_grants(&self, object: ObjectId) -> impl Iterator<Item = &PlayGrant> {
         self.state
             .cast_permissions
             .grants
             .iter()
-            .filter(move |grant| {
-                grant.object == object_id && self.state.zones.zone_of(object_id).is_some()
-            })
+            .filter(move |grant| grant.object == object)
     }
 
-    /// A selected grant remains the spell's authority after it leaves its
-    /// old appearance (CR 601.2a).
-    pub(super) fn issued_grant(&self, object: ObjectId, key: usize) -> Option<&PlayGrant> {
-        self.state
-            .cast_permissions
-            .grants
-            .iter()
-            .find(|grant| grant.object == object && grant.key == key)
+    /// The grants naming this exact card in its current zone appearance (CR 400.7).
+    fn grants_naming(&self, object: ObjectId) -> impl Iterator<Item = &PlayGrant> {
+        self.issued_grants(object)
+            .filter(move |_| self.state.zones.zone_of(object).is_some())
     }
 
     pub(crate) fn grant_by_key(&self, object: ObjectId, key: usize) -> Option<&PlayGrant> {
@@ -681,7 +680,8 @@ impl Game {
         let route = cast.route?;
         if let (Some(origin), PlayRoute::Grant(key)) = (cast.origin, route) {
             return self
-                .issued_grant(origin.object, key)
+                .issued_grants(origin.object)
+                .find(|grant| grant.key == key)
                 .map(PlayGrant::permission);
         }
         self.resolve_play_permission(object, route)
@@ -886,7 +886,7 @@ mod tests {
                                 ..
                             },
                             None,
-                            PlayLimit::OncePerPermanentTypeEachTurn,
+                            PlayLimit::OncePerPermanentTypeEachTurn | PlayLimit::Unlimited,
                         ) => 7,
                         (PlayScope::ExiledWithCounter { .. }, None, PlayLimit::Unlimited) => 8,
                         (PlayScope::ThisCard(ZoneType::Graveyard), None, PlayLimit::Unlimited) => 9,

@@ -2,8 +2,8 @@
 use managym_state::ability::Modes;
 use managym_state::ability::TriggerProgram;
 use managym_state::ability::{
-    Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
-    PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Aggregate, Condition, Effect, EffectValue, ObjectClause, ObjectProperty,
+    ObjectSelector, PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
@@ -66,6 +66,7 @@ fn felidar_retreat() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: false,
+                    when_kicked: None,
                     modes: vec![
                         vec![Effect::create_tokens("token.cat_beast_2_2_w", 1)],
                         vec![
@@ -289,7 +290,7 @@ toughness: Some(2),
 additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{2}{G}"))],
 replacement_effects: vec![ReplacementEffect::EntersWithCounters { on: EntryScope::This, kind: CounterKind::PlusOnePlusOne, count: 2.into(), condition: Some(Condition::Kicked) }],
 statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-scope: StaticScope::YouControl(CardPredicate { with_counter: Some(CounterKind::PlusOnePlusOne), ..CardPredicate::creature() }),
+scope: StaticScope::you_control(CardPredicate { with_counter: Some(CounterKind::PlusOnePlusOne), ..CardPredicate::creature() }),
 keywords: Keywords::of(&[Keyword::Trample]), condition: None,
 })],
 text_box: "Kicker {2}{G} (You may pay an additional {2}{G} as you cast this spell.)\nIf this creature was kicked, it enters with two +1/+1 counters on it.\nEach creature you control with a +1/+1 counter on it has trample. (It can deal excess combat damage to the player or planeswalker it's attacking.)".into(),
@@ -314,10 +315,9 @@ fn glasspool_mimic() -> CardDefinition {
             toughness: Some(0),
             modal_back: true,
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::controlled_by(Actor::You),
-                    predicate: CardPredicate::creature(),
-                },
+                on: managym_state::card::EntryCopyScope::This(ObjectClause::permanent_you_control(
+                    CardPredicate::creature(),
+                )),
                 exceptions: vec![CopyException::AddSubtypes(vec![
                     "Shapeshifter".into(),
                     "Rogue".into(),
@@ -330,7 +330,7 @@ fn glasspool_mimic() -> CardDefinition {
         back_face: Some(Box::new(PrintedCharacteristics {
             name: "Glasspool Shore".into(),
             types: CardTypes::new([CardType::Land]),
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             mana_abilities: vec![ManaAbility {
                 mana: Mana::single(Color::Blue),
             }],

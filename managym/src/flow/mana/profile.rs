@@ -91,16 +91,22 @@ impl BoardArithmeticProfile {
                 profile.writes_non_pt = true;
             }
             CostModification(modifier) => {
-                let CostSubject::Activated { source, equip } = &modifier.subject else {
-                    return None;
+                let (source, keyword) = match &modifier.subject {
+                    CostSubject::Activated {
+                        source, ability, ..
+                    } => (Some(source), ability.is_some()),
+                    CostSubject::ThisActivated { ability } => (None, ability.is_some()),
+                    CostSubject::This | CostSubject::Spells { .. } => return None,
                 };
                 if matches!(modifier.change, CostChange::Loyalty(_)) {
                     return None;
                 }
-                // An equip ability is never a mana ability, so no payment
+                // Equip and power-up are never mana abilities, so no payment
                 // step reads its price or the state that gates it.
-                if !equip {
-                    reads.predicate(source);
+                if !keyword {
+                    if let Some(source) = source {
+                        reads.predicate(source);
+                    }
                     reads.cost_modification(modifier);
                 }
                 profile.writes_non_pt = true;
@@ -114,7 +120,11 @@ impl BoardArithmeticProfile {
                 profile.writes_non_pt = true;
             }
             PlayersCantGainLife => profile.life_replacements = true,
-            ReuseExhaustOnceEachTurn | HasChosenCreatureType | AttachedSetsCharacteristics(_) => {
+            ReuseExhaustOnceEachTurn
+            | ExtraPowerUpActivation
+            | FirstCoinFlipWins
+            | HasChosenCreatureType
+            | AttachedSetsCharacteristics(_) => {
                 profile.writes_non_pt = true;
             }
             // Cast prices and permissions are settled before the first mana
@@ -149,7 +159,8 @@ impl BoardArithmeticProfile {
             | CombatRule { .. }
             | AttackTax { .. }
             | SuppressEntersTriggers(_)
-            | EntersTapped { .. }
+            | EntersUntapped { .. }
+            | KeepMarkedDamage
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
@@ -172,10 +183,14 @@ impl BoardArithmeticProfile {
                 self.writes_non_pt |= keywords.has(Keyword::Haste);
             }
             LifeTotalCantChange => self.life_replacements = true,
+            CantActivatePowerUp => {}
             DamageCantBePrevented
             | ProtectionFromEverything
+            | ProtectionFromOpponents
             | PreventCombatDamage
-            | PreventDamageDealtBy => {
+            | PreventDamageDealtBy
+            | PreventDamageTo(_)
+            | DoubleDamageReceived => {
                 self.damage_replacements = true;
             }
             ExileIfWouldDie | ExileIfWouldLeave => self.counter_or_zone_replacements = true,
@@ -191,6 +206,7 @@ impl BoardArithmeticProfile {
             | GrantActivated(_)
             | GrantStatic(_)
             | AddSubtypes(_)
+            | LoseLandTypes
             | BecomeCreature
             | Nonlegendary
             | LoseAllAbilities
@@ -210,6 +226,7 @@ impl BoardArithmeticProfile {
             | DoesntUntap
             | Saddled
             | Prepared
+            | Harnessed
             | MustBeBlockedByAllAble
             | MustBeBlocked
             | KeepUnspentMana(_)
@@ -220,6 +237,7 @@ impl BoardArithmeticProfile {
             | CantBeCountered
             | SkipsCombatPhasesNextTurn
             | Hexproof
+            | EntersWithCounters { .. }
             | ModeChosen { .. }
             | MultiplyTokens(_) => {}
         }
@@ -261,13 +279,18 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::AdventureExile
             | ReplacementEffect::DiscardedInstead { .. }
             | ReplacementEffect::DrawInstead { .. }
+            | ReplacementEffect::ModifyMill { .. }
+            | ReplacementEffect::ConniveInstead { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::PreventCombatDamage
-            | ReplacementEffect::EntersTapped
+            | ReplacementEffect::EntersTapped { .. }
+            | ReplacementEffect::EntersUntapped
             | ReplacementEffect::EntersTappedUnless(_)
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed
+            | ReplacementEffect::AsTransforms(_)
             | ReplacementEffect::MultiplyTokens { .. }
+            | ReplacementEffect::AddTokens { .. }
             | ReplacementEffect::ReplaceTokenCreation { .. }
             | ReplacementEffect::EntersAsCopy { .. } => {}
         }
@@ -312,6 +335,7 @@ impl BoardArithmeticProfile {
 
     pub(super) fn activation_mutates(self, facts: ActivationFacts, help: Help) -> bool {
         facts.exhaust_closes_reuse
+            || facts.funded_tap_cost
             || facts.counters
             || facts.unverified_suffix
             || facts.life
@@ -332,6 +356,8 @@ impl BoardArithmeticProfile {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct ActivationFacts {
+    /// A chosen tap must survive the nested activations that fund its fee.
+    pub(super) funded_tap_cost: bool,
     /// This payment step can make previously used exhaust abilities unavailable.
     pub(super) exhaust_closes_reuse: bool,
     pub(super) counters: bool,

@@ -1769,6 +1769,8 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub pay_life: bool,
     #[pyo3(get)]
+    pub put_lore_counter_on_source: bool,
+    #[pyo3(get)]
     pub until_your_next_end_step: bool,
     #[pyo3(get)]
     pub condition: Option<String>,
@@ -1795,6 +1797,7 @@ impl From<CastPermissionData> for PyCastPermission {
             face_down: value.face_down,
             play_lands: value.play_lands,
             pay_life: value.pay_life,
+            put_lore_counter_on_source: value.put_lore_counter_on_source,
             until_your_next_end_step: value.until_your_next_end_step,
             condition: value.condition,
         }
@@ -2005,6 +2008,8 @@ impl PyPermanent {
             EntryChoice::CardName(s) => format!("card name {s}"),
             EntryChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
             EntryChoice::Number(number) => format!("number {number}"),
+            // Never projected here: see `chosen_permanents`.
+            EntryChoice::Objects(_) => "creatures".into(),
             EntryChoice::Parity(parity) => match parity {
                 crate::state::permanent::Parity::Odd => "odd".into(),
                 crate::state::permanent::Parity::Even => "even".into(),
@@ -2106,6 +2111,10 @@ impl PyPermanent {
     #[getter]
     fn crewed_vehicles(&self) -> Vec<i32> {
         self.data.crewed_vehicles.clone()
+    }
+    #[getter]
+    fn chosen_permanents(&self) -> Vec<i32> {
+        self.data.chosen_permanents.clone()
     }
     #[getter]
     fn ability_resolutions(&self) -> Vec<(usize, u32)> {
@@ -5245,6 +5254,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<crate::agent::continuation::ClauseTarget>()?;
     m.add_class::<crate::agent::continuation::ManaOutput>()?;
     m.add_class::<crate::agent::continuation::ContinuationFrame>()?;
+    m.add_class::<crate::agent::continuation::UnfundedMana>()?;
     m.add_class::<PyPlayer>()?;
     m.add_class::<PyTurn>()?;
     m.add_class::<PyCard>()?;
