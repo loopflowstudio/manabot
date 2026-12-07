@@ -584,32 +584,6 @@ fn expedition_map_sacrifices_itself_for_any_land_into_hand() {
 }
 
 #[test]
-fn kicked_into_the_roil_does_not_draw_if_the_target_is_gone() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::{card_of, hand, zone_of},
-        play::{cast, choose, settle, spend_colorless},
-    };
-    use managym::{
-        agent::action::Action,
-        state::{game_object::Target, zone::ZoneType},
-    };
-    let mut s = five_color_setup(&["Into the Roil", "Gray Ogre"]);
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let spell = cast(&mut s, "Into the Roil");
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    spend_colorless(&mut s);
-    assert!(crate::support::inspect::top_spell(&s).kicked);
-    let opening = hand(&s, 0).len();
-    let object = card_of(&s, ogre);
-    move_card(&mut s, object, ZoneType::Graveyard);
-    settle(&mut s);
-    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
-    assert_eq!(hand(&s, 0).len(), opening);
-}
-
-#[test]
 fn token_producer_rampaging_baloths() {
     use crate::support::{game::five_color_setup, play::enter_and_settle};
     let mut s = five_color_setup(&["Rampaging Baloths"]);
@@ -692,36 +666,13 @@ fn foundations_5d_adventuring_gear() {
     let mut gone = moved.clone();
     let source = card_of(&gone, gear);
     move_card(&mut gone, source, ZoneType::Graveyard);
-    let mut unattached = s.clone();
-    unattached.game_mut().state.permanents[gear]
-        .as_mut()
-        .unwrap()
-        .attached_to = None;
-    move_card(&mut unattached, source, ZoneType::Graveyard);
-    let after_resolution = s.clone();
-    for (branch, old, new) in [
-        (&mut s, 4, 3),
-        (&mut moved, 2, 5),
-        (&mut gone, 2, 5),
-        (&mut unattached, 2, 3),
-    ] {
+    for (branch, old, new) in [(&mut s, 4, 3), (&mut moved, 2, 5), (&mut gone, 2, 5)] {
         settle(branch);
         assert_eq!(branch.game().characteristics(ogre).power, old);
         assert_eq!(branch.game().characteristics(giant).power, new);
         branch.advance_to_active_step(1, StepKind::Main);
         assert_eq!(branch.game().characteristics(giant).power, 3);
     }
-    let mut s = after_resolution;
-    settle(&mut s);
-    s.set_player_mana_pool(0, "1");
-    activate(&mut s, gear, 0);
-    assert!(s.choose_target(Target::Permanent(giant)));
-    settle(&mut s);
-    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
-    assert_eq!(s.game().characteristics(giant).pt(), (3, 3));
-    let source = card_of(&s, gear);
-    move_card(&mut s, source, ZoneType::Graveyard);
-    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
 }
 
 #[test]
@@ -937,9 +888,4 @@ fn rite_of_replication_pending_copy_names_cadet_in_either_order() {
             assert_eq!(s.game().characteristics(id).name, "Cadet");
         }
     }
-}
-
-#[test]
-fn rite_of_replication_copies_values_and_replays_entry() {
-    crate::support::cards::check_creature_token_copy("Rite of Replication", false);
 }

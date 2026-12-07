@@ -25,19 +25,18 @@ use crate::{
     flow::{
         event::GameEvent,
         game::{CastChoices, Game},
-        identity::LatestAppearance,
         knowledge::Announcement,
         payment::{CostComponent, Payment, PaymentProgress},
         proposed_event::{
             BatchProgress, DiscardCause, EntryFace, EventBatch, EventBinding, EventResult,
-            ProposedEvent, ReplacementCandidate, ZoneEntry,
+            ReplacementCandidate, ZoneEntry,
         },
         retarget::Retargeted,
         sba::SbaProgress,
         statics::Asker,
     },
     state::{
-        ability::{Condition, Effect, LibraryEnd, ObjectClause, ObjectSelector},
+        ability::{Effect, LibraryEnd, ObjectClause, ObjectSelector},
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         effect::CopyException,
         game_object::{AbilitySource, CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
@@ -162,12 +161,6 @@ pub enum FrameCompletion {
     ManaOutput(Box<PendingManaOutput>),
     /// An iteration child returns to its interrupted scope.
     Frame(Box<EffectFrame>),
-    /// After this connive finishes, choose from the remaining permanents (CR 701.50c).
-    Connive {
-        frame: Box<EffectFrame>,
-        #[serde(serialize_with = "crate::state::game_object::exact")]
-        remaining: Vec<ObjectId>,
-    },
     /// A selection's scope returns to its caller. When the caller is one
     /// pass of a repeated process, what the selection moved is that pass's
     /// movement ("you may put a land card ... If you do, ... repeat this
@@ -210,7 +203,6 @@ impl FrameCompletion {
             Self::Frame(parent)
             | Self::Selection(parent)
             | Self::Pass(parent)
-            | Self::Connive { frame: parent, .. }
             | Self::Event { frame: parent, .. } => parent.completion.resolving_ability(),
             _ => None,
         }
@@ -234,7 +226,6 @@ impl FrameCompletion {
             | Self::Activated { .. }
             | Self::ManaOutput(_)
             | Self::Frame(_)
-            | Self::Connive { .. }
             | Self::Selection(_)
             | Self::Pass(_)
             | Self::ResolutionPayment(_)
@@ -247,10 +238,9 @@ impl FrameCompletion {
         match self {
             Self::Continue => *self = completion,
             Self::StateBased { next } => next.then(completion),
-            Self::Frame(frame)
-            | Self::ResolutionPayment(frame)
-            | Self::Event { frame, .. }
-            | Self::Connive { frame, .. } => frame.completion.then(completion),
+            Self::Frame(frame) | Self::ResolutionPayment(frame) | Self::Event { frame, .. } => {
+                frame.completion.then(completion)
+            }
             Self::Decision(caller) => caller.frame.completion.then(completion),
             Self::ManaOutput(output) => output.caller.completion.then(completion),
             _ => panic!("rule continuation must return to its caller"),
@@ -360,11 +350,11 @@ pub struct EffectFrame {
     /// instructions; a child scope starts its own count.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub counters_removed: i32,
-    /// Inside a draw or connive replacement's instructions: the replacements
-    /// already applied to the event they replace, which never apply to the
-    /// events those instructions make (CR 614.5).
-    #[serde(rename = "draw_applied", skip_serializing_if = "Option::is_none")]
-    pub(crate) applied_replacements: Option<Box<Vec<crate::flow::proposed_event::ReplacementId>>>,
+    /// Inside a draw replacement's instructions: the replacements already
+    /// applied to the draw they replace, which never apply to the draws
+    /// those instructions make (CR 614.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) draw_applied: Option<Box<Vec<crate::flow::proposed_event::ReplacementId>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) chosen_value: Option<Box<EntryChoice>>,
     #[serde(skip_serializing_if = "is_no_acceptance")]
@@ -515,14 +505,6 @@ impl EffectFrame {
         }
     }
 
-    pub(super) fn remember_conniver(&mut self, object: ObjectId) {
-        self.remembered = vec![ObjectBinding {
-            object,
-            selection: None,
-            known_to: [false; 2],
-        }];
-    }
-
     /// Give the current instruction an isolated scope and retain its suffix.
     /// Completing the scope emits its fact exactly once through `run_frame`.
     pub(crate) fn complete_with_event(&mut self, event: GameEvent) {
@@ -557,7 +539,7 @@ impl EffectFrame {
             life_lost: 0,
             cards_drawn: 0,
             counters_removed: 0,
-            applied_replacements: None,
+            draw_applied: None,
             chosen_value: None,
             accepting: [false; 2],
             this_way: Vec::new(),
@@ -617,7 +599,7 @@ impl EffectFrame {
             ability_key: self.ability_key,
             ability_face: self.ability_face,
             acquired: self.acquired,
-            applied_replacements: self.applied_replacements.clone(),
+            draw_applied: self.draw_applied.clone(),
             created: self.created.clone(),
             ..Self::new(self.controller, effects)
         }
@@ -1125,14 +1107,6 @@ pub enum Decision {
         optional: bool,
         effect: Box<Effect>,
     },
-    /// Choose which of this seat's permanents connives next.
-    ChooseConniver {
-        player: PlayerId,
-        #[serde(serialize_with = "crate::state::game_object::exact")]
-        candidates: Vec<ObjectId>,
-        #[serde(serialize_with = "crate::state::game_object::exact")]
-        others: Vec<ObjectId>,
-    },
     /// Place one of `remaining` `kind` counters on a tapped creature an
     /// opponent of `player` controls; candidates are read at each placement.
     DistributeCounters {
@@ -1377,7 +1351,6 @@ impl Decision {
             | Decision::ManaChoice { player, .. }
             | Decision::ManaSpend { player, .. }
             | Decision::ChooseObject { player, .. }
-            | Decision::ChooseConniver { player, .. }
             | Decision::Retarget { player, .. }
             | Decision::DistributeCounters { player, .. } => *player,
             Decision::SelectCards { player, .. }
@@ -1461,7 +1434,6 @@ impl Decision {
             | Self::ManaChoice { .. }
             | Self::ManaSpend { .. }
             | Self::ChooseObject { .. }
-            | Self::ChooseConniver { .. }
             | Self::Retarget { .. }
             | Self::DistributeCounters { .. }
             | Self::OpponentSplitsRevealed { .. }
@@ -1604,7 +1576,6 @@ impl SuspendedResolution {
                 | FrameCompletion::Selection(parent)
                 | FrameCompletion::Pass(parent)
                 | FrameCompletion::ResolutionPayment(parent)
-                | FrameCompletion::Connive { frame: parent, .. }
                 | FrameCompletion::Event { frame: parent, .. } => frame_chain(parent, out),
                 FrameCompletion::Decision(caller)
                 | FrameCompletion::DiscardDuringResolution(caller) => {
@@ -1994,76 +1965,6 @@ impl Game {
             .expect("only a discard payment resumes an announced cost");
     }
 
-    fn conniver_controller(&self, object: ObjectId) -> Option<PlayerId> {
-        match self.lookup_current_permanent(object) {
-            Ok(id) => self.state.permanents[id].as_ref().map(|p| p.controller),
-            Err(_) => self
-                .object_lki(object)
-                .filter(|lki| lki.from_zone == ZoneType::Battlefield)
-                .map(|lki| lki.controller),
-        }
-    }
-
-    pub(super) fn next_conniver(
-        &self,
-        frame: &mut EffectFrame,
-        connivers: Vec<ObjectId>,
-    ) -> Option<Decision> {
-        // Re-read controllers after each completed connive. Its replacements
-        // can change control or move another permanent (CR 701.50b–c).
-        let active = self.active_player();
-        let (mut active_objects, mut other_objects) = (Vec::new(), Vec::new());
-        for object in connivers {
-            match self.conniver_controller(object) {
-                Some(player) if player == active => active_objects.push(object),
-                Some(_) => other_objects.push(object),
-                None => {}
-            }
-        }
-        let (player, candidates, others) = if active_objects.is_empty() {
-            (self.non_active_player(), other_objects, active_objects)
-        } else {
-            (active, active_objects, other_objects)
-        };
-        match candidates.as_slice() {
-            [] => None,
-            &[object] => {
-                self.start_conniver(frame, player, object, others);
-                None
-            }
-            _ => Some(Decision::ChooseConniver {
-                player,
-                candidates,
-                others,
-            }),
-        }
-    }
-
-    fn start_conniver(
-        &self,
-        frame: &mut EffectFrame,
-        controller: PlayerId,
-        conniver: ObjectId,
-        remaining: Vec<ObjectId>,
-    ) {
-        if !remaining.is_empty() {
-            let child = frame.child_scope(Vec::new());
-            let parent = std::mem::replace(frame, child);
-            frame.completion = FrameCompletion::Connive {
-                frame: Box::new(parent),
-                remaining,
-            };
-        }
-        frame.batch = Some(self.event_with_inherited_replacements(
-            frame,
-            EventBinding::Connive,
-            Some(ProposedEvent::Connive {
-                conniver,
-                controller,
-            }),
-        ));
-    }
-
     pub(crate) fn run_payment_frame(&mut self, mut frame: EffectFrame) -> Result<(), AgentError> {
         while !self.is_game_over() {
             self.refresh_control();
@@ -2121,18 +2022,6 @@ impl Game {
                     }
                     FrameCompletion::Frame(parent) | FrameCompletion::Pass(parent) => {
                         frame = *parent;
-                        continue;
-                    }
-                    FrameCompletion::Connive {
-                        frame: parent,
-                        remaining,
-                    } => {
-                        frame = *parent;
-                        if let Some(decision) = self.next_conniver(&mut frame, remaining) {
-                            *self.state.suspended_decision_mut() =
-                                Some(SuspendedResolution { frame, decision });
-                            return Ok(());
-                        }
                         continue;
                     }
                     FrameCompletion::Selection(mut parent) => {
@@ -2429,15 +2318,13 @@ impl Game {
                     continue;
                 }
                 frame.moved.extend(result.arrivals());
-                if let (
-                    ProposedEvent::ZoneMove {
-                        from: Some(ZoneType::Battlefield),
-                        ..
-                    },
-                    Some(departed),
-                ) = (&pending.event, result.departed())
+                if let crate::flow::proposed_event::ProposedEvent::ZoneMove {
+                    object_id,
+                    from: Some(ZoneType::Battlefield),
+                    ..
+                } = pending.event
                 {
-                    departures.push(RetainedDeparture::new(departed.id()));
+                    departures.push(RetainedDeparture::new(object_id));
                 }
             }
             frame.moved_from = departures.into();
@@ -2451,13 +2338,15 @@ impl Game {
             EventBinding::Countered { by, ref exiled } => {
                 frame.moved.clear();
                 for (event, result) in batch.events.iter().zip(results) {
-                    if let (ProposedEvent::ZoneMove { to, .. }, Some(departed)) =
-                        (&event.event, result.departed())
+                    if let super::proposed_event::ProposedEvent::ZoneMove {
+                        object_id, to, ..
+                    } = event.event
                     {
-                        let object_id = departed.id();
-                        self.emit(GameEvent::SpellCountered { object_id, by });
-                        if *to == ZoneType::Exile && exiled.contains(&object_id) {
-                            frame.moved.extend(result.arrivals());
+                        if result.committed {
+                            self.emit(GameEvent::SpellCountered { object_id, by });
+                            if to == ZoneType::Exile && exiled.contains(&object_id) {
+                                frame.moved.extend(result.arrivals());
+                            }
                         }
                     }
                 }
@@ -2562,40 +2451,6 @@ impl Game {
                     frame.enter_child(*instead);
                 }
             }
-            EventBinding::Connive => {
-                let Some(pending) = batch.events.into_iter().next() else {
-                    return;
-                };
-                // This event was replaced (CR 614.6). The replacement's
-                // own connive, if any, announces its own completion.
-                if let Some(instead) = pending.instead {
-                    frame.enter_child(*instead);
-                } else if let ProposedEvent::Connive {
-                    conniver,
-                    controller,
-                } = pending.event
-                {
-                    // Connive still completes when nothing was drawn or
-                    // discarded (CR 701.50f).
-                    frame.complete_with_event(GameEvent::Connived { player: controller });
-                    frame.resolve_for(controller);
-                    frame.remember_conniver(conniver);
-                    frame.queue = vec![
-                        Effect::draw_cards(1.into()),
-                        Effect::discard(),
-                        Effect::If {
-                            condition: Condition::CardsThisWayMatch(CardPredicate::nonland()),
-                            then: vec![Effect::put_counters(
-                                ObjectSelector::Remembered,
-                                CounterKind::PlusOnePlusOne,
-                                1,
-                            )],
-                            otherwise: Vec::new(),
-                        },
-                    ]
-                    .into();
-                }
-            }
             EventBinding::ExileLinked {
                 grantee,
                 source,
@@ -2620,19 +2475,6 @@ impl Game {
         let source_focus = || visible.source_focus(suspended.frame.source());
         let entry_focus = |object| visible.focus_id(object).into_iter().collect();
         let space = match &suspended.decision {
-            Decision::ChooseConniver {
-                player, candidates, ..
-            } => ActionSpace {
-                player: Some(*player),
-                kind: ActionSpaceKind::Modal,
-                actions: (0..candidates.len())
-                    .map(|mode| Action::ChooseMode {
-                        player: *player,
-                        mode,
-                    })
-                    .collect(),
-                focus: source_focus(),
-            },
             Decision::OrderMeldedCards { player, .. } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
@@ -3477,25 +3319,6 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (
-                Decision::ChooseConniver {
-                    player,
-                    candidates,
-                    others,
-                },
-                Action::ChooseMode { mode, .. },
-            ) if *mode < candidates.len() => {
-                let conniver = candidates.remove(*mode);
-                candidates.append(others);
-                self.start_conniver(
-                    &mut suspended.frame,
-                    *player,
-                    conniver,
-                    std::mem::take(candidates),
-                );
-                self.run_frame(suspended.frame);
-                Ok(())
-            }
             (Decision::OrderMeldedCards { .. }, Action::ChooseMode { mode, .. }) if *mode < 2 => {
                 let batch = suspended
                     .frame
@@ -3644,13 +3467,7 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("illegal named-search card".into()));
                 }
-                let moved = self
-                    .latest_appearance(*object_id)
-                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile));
-                if moved.is_none() {
-                    *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(AgentError("named-search card did not move".into()));
-                }
+                self.move_object(*object_id, ZoneType::Exile);
                 if let Some(remaining) = remaining {
                     *remaining -= 1;
                 }
@@ -4629,9 +4446,7 @@ impl Game {
                 }
                 let definition = self.state.entry_object(*object_id).retained_base().0;
                 self.remember_sideboard_card(*player, definition);
-                if let Some(appearance) = self.latest_appearance(*object_id) {
-                    let _ = self.reveal_object_to_hand(appearance, *player, ZoneEntry::default());
-                }
+                self.reveal_object_to_hand(*object_id, *player, ZoneEntry::default());
                 self.run_frame(suspended.frame);
                 Ok(())
             }
@@ -4931,11 +4746,9 @@ impl Game {
                 }
                 _ => {
                     for object in objects {
-                        if let Some(appearance) = self.latest_appearance(object) {
-                            let renewed = self.reorder_in_library(appearance, end);
-                            if end == LibraryEnd::Top {
-                                self.remember_placed_top(renewed.into_id(), object, frame);
-                            }
+                        let renewed = self.reorder_in_library(object, end);
+                        if end == LibraryEnd::Top {
+                            self.remember_placed_top(renewed, object, frame);
                         }
                     }
                 }
@@ -4963,8 +4776,7 @@ impl Game {
                 // Everyone can track a single top card moving to the bottom.
                 let bottom = self.state.zones.size(ZoneType::Library, player) - 1;
                 self.state.known_library_mut(player).move_top_to(bottom);
-                let appearance = self.latest_appearance(*object).expect("library top");
-                *object = self.place_in_library(player, appearance, 0).into_id();
+                *object = self.place_in_library(player, *object, 0);
                 self.assert_library_knowledge();
                 return;
             }
@@ -5129,13 +4941,7 @@ impl Game {
             if self.was_revealed_in_library(player, *object)
                 && self.library_from_top(player).nth(position) != Some(*object)
             {
-                let appearance = self
-                    .latest_appearance(*object)
-                    .expect("revealed library object");
-                *object = self
-                    .renew_library_appearance(player, appearance)
-                    .arrival
-                    .into_id();
+                *object = self.renew_library_appearance(player, *object);
             }
         }
         let knowledge = self.state.known_library_mut(player);
@@ -5163,34 +4969,20 @@ impl Game {
                     for object in objects {
                         if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
                             let owner = self.state[object].owner;
-                            if let Some(appearance) = self.latest_appearance(object) {
-                                let _ = self.reveal_object_to_hand(
-                                    appearance,
-                                    owner,
-                                    ZoneEntry::default(),
-                                );
-                            }
+                            self.reveal_object_to_hand(object, owner, ZoneEntry::default());
                         }
                     }
                 }
             }
             Leftover::Bottom(mut objects) => {
-                objects.retain_mut(|object| {
-                    if self.state.zones.zone_of(*object) != Some(ZoneType::Exile) {
-                        return false;
-                    }
-                    let Some(moved) = self.latest_appearance(*object).and_then(|appearance| {
-                        self.move_object_with_entry(
-                            appearance,
-                            ZoneType::Library,
-                            ZoneEntry::default(),
-                        )
-                    }) else {
-                        return false;
-                    };
-                    *object = moved.arrival.into_id();
-                    true
-                });
+                objects.retain(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile));
+                for object in &mut objects {
+                    *object = self.move_object_with_entry(
+                        *object,
+                        ZoneType::Library,
+                        ZoneEntry::default(),
+                    );
+                }
                 for (owner, mut arrivals) in self.by_library_owner(objects) {
                     self.place_library_order(owner, &mut arrivals, LibraryEnd::BottomRandom);
                 }
@@ -5235,13 +5027,7 @@ impl Game {
             if self.was_revealed_in_library(player, *object)
                 && (random || index_of(self, *object) != before)
             {
-                let appearance = self
-                    .latest_appearance(*object)
-                    .expect("revealed library object");
-                *object = self
-                    .renew_library_appearance(player, appearance)
-                    .arrival
-                    .into_id();
+                *object = self.renew_library_appearance(player, *object);
             }
         }
         self.state
@@ -5252,14 +5038,10 @@ impl Game {
     /// Put a card already in its owner's library at one end: a reorder
     /// within one zone, so no zone change (CR 400.7) and no zone-move
     /// inverse applies. Index 0 is the bottom; the last card is the top.
-    pub(crate) fn reorder_in_library(
-        &mut self,
-        appearance: LatestAppearance,
-        end: LibraryEnd,
-    ) -> LatestAppearance {
-        let owner = self.state[appearance.id()].owner;
+    pub(crate) fn reorder_in_library(&mut self, object: ObjectId, end: LibraryEnd) -> ObjectId {
+        let owner = self.state[object].owner;
         let index = self.library_index(owner, end, 1);
-        self.reposition_library_object(owner, appearance, index)
+        self.reposition_library_object(owner, object, index)
     }
 
     /// A card the resolution put on top of its owner's library: the
@@ -5314,15 +5096,13 @@ impl Game {
     pub(crate) fn reposition_library_object(
         &mut self,
         owner: PlayerId,
-        appearance: LatestAppearance,
+        object: ObjectId,
         index: usize,
-    ) -> LatestAppearance {
+    ) -> ObjectId {
         self.forget_library_order(owner);
-        let arrival = self.place_in_library(owner, appearance, index);
-        self.state
-            .library_order_pins_mut(owner)
-            .insert(arrival.id());
-        arrival
+        let object = self.place_in_library(owner, object, index);
+        self.state.library_order_pins_mut(owner).insert(object);
+        object
     }
 }
 
@@ -6620,11 +6400,7 @@ mod event_result_tests {
             .library_from_top(player)
             .find(|&object| root.state[object].definition_id != root.state[top].definition_id)
             .unwrap();
-        root.reposition_library_object(
-            player,
-            root.latest_appearance(different).unwrap(),
-            usize::MAX,
-        );
+        root.reposition_library_object(player, different, usize::MAX);
         let library = root.library_top_objects(player, 40);
         let [first, second] = [library[0], library[1]];
         let discard = root.state.zones.zone_objects(ZoneType::Hand, player)[0];
@@ -6639,17 +6415,25 @@ mod event_result_tests {
                     game.discard_proposal(discard, DiscardCause::effect(&frame)),
                 ],
             );
-            let mut results = game.complete_immediate_batch(batch.clone());
-            let moved = results[0].transition.as_mut().unwrap();
-            let first = moved.arrival.id();
-            moved.meld_arrival = game.latest_appearance(second);
-            results[0].meld_partner_first = reverse;
+            let first = game.move_object(first, ZoneType::Library);
             let pair = if reverse {
                 [second, first]
             } else {
                 [first, second]
             };
-            let discarded = results[1].arrivals().next().unwrap();
+            let discarded = game.move_object(discard, ZoneType::Graveyard);
+            let results = [
+                EventResult {
+                    committed: true,
+                    moved: pair.map(Some),
+                    ..Default::default()
+                },
+                EventResult {
+                    committed: true,
+                    moved: [Some(discarded), None],
+                    ..Default::default()
+                },
+            ];
             batch.binding = EventBinding::Moved {
                 linked: None,
                 shuffle: false,

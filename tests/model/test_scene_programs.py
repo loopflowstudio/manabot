@@ -9,7 +9,7 @@ import torch
 
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.scene_policy import ScenePolicy, message_weights
-from manabot.scene.config import Encoder
+from manabot.scene.config import Encoder, SceneConfig
 from manabot.scene.input import (
     JaggedPrograms,
     ProgramRanges,
@@ -67,9 +67,12 @@ def test_span_reads_the_preceding_context_only_in_contextual_encoders(
     assert torch.count_nonzero(result[0]) == 0
 
 
-def test_transformer_packs_long_programs_with_independent_rotary_positions() -> None:
+@pytest.mark.parametrize("program_depth", [2, 6])
+def test_transformer_packs_long_programs_with_independent_rotary_positions(
+    program_depth: int,
+) -> None:
     torch.manual_seed(609)
-    model = ScenePolicy(30, 5, depth=0, encoder="transformer")
+    model = ScenePolicy(30, 5, depth=0, program_depth=program_depth)
     kind = TOKEN_KINDS["integer"]
     program = tuple((kind, n) for n in (1, -2, 3, 4))
     neighbor = tuple((kind, n) for n in (5, 6, 7))
@@ -86,7 +89,7 @@ def test_transformer_packs_long_programs_with_independent_rotary_positions() -> 
     assert jagged.gather.tolist() == [*range(4), *range(5, 12)]
     assert jagged.offsets.tolist() == [0, 4, 7, 11]
     assert jagged.positions.tolist() == [0, 1, 2, 3, 0, 1, 2, 0, 1, 2, 3]
-    assert [layer.heads for layer in model.transformer] == [5, 5]
+    assert [layer.heads for layer in model.transformer] == [5] * program_depth
 
     singleton = ProgramRanges("transformer", model.vocabulary.catalog)
     only = singleton.reference(program)
@@ -110,6 +113,23 @@ def test_transformer_packs_long_programs_with_independent_rotary_positions() -> 
         atol=0,
         rtol=0,
     )
+
+
+def test_scene_allocation_keeps_independent_program_and_board_widths() -> None:
+    default = ScenePolicy(16, 2, depth=1)
+    custom = ScenePolicy(16, 2, depth=1, program_depth=6, mlp_mult=4)
+    assert default.blocks[0].mlp[0].weight.shape == (32, 16)
+    assert custom.blocks[0].mlp[0].weight.shape == (64, 16)
+    assert custom.blocks[0].mlp[2].weight.shape == (16, 64)
+    assert len(custom.transformer) == 6
+    assert custom.transformer[-1].mlp[0].weight.shape == (32, 16)
+
+    with pytest.raises(ValueError, match="program_depth must be positive"):
+        SceneConfig(16, 2, depth=1, program_depth=0)
+    with pytest.raises(ValueError, match="program_depth can only change"):
+        SceneConfig(16, 2, depth=1, encoder="gru", program_depth=6)
+    with pytest.raises(ValueError, match="mlp_mult must be positive"):
+        SceneConfig(16, 2, depth=1, mlp_mult=0)
 
 
 @pytest.mark.parametrize("encoder", ["gru", "transformer"])
@@ -306,12 +326,17 @@ def test_card_bank_reuses_inference_states_and_refreshes_after_weight_changes() 
 
     with (
         closing(model.scene_inference()) as inference,
-        patch.object(model, "encode_printing", wraps=model.encode_printing) as encode,
+        patch.object(model, "encode_printings", wraps=model.encode_printings) as encode,
+        patch.object(
+            model, "encode_program_tokens", wraps=model.encode_program_tokens
+        ) as encode_tokens,
     ):
         cold = inference.evaluate_rows(rows)
-        assert tuple(call.args[0] for call in encode.call_args_list) == (
-            inputs.programs.card_definitions
-        )
+        assert len(inputs.programs.card_definitions) > 1
+        assert len(encode.call_args_list) == 1
+        assert encode.call_args_list[0].args[0] == inputs.programs.card_definitions
+        # One call for runtime programs, one batched call for all printed cards.
+        assert encode_tokens.call_count == 2
         encode.reset_mock()
         torch.testing.assert_close(inference.evaluate_rows(rows), cold)
         encode.assert_not_called()

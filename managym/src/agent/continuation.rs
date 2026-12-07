@@ -29,7 +29,7 @@ use crate::{
     },
     state::{
         ability::{
-            single_mode, DelayedExpiry, DelayedFrequency, Effect, TriggerCondition, TriggerEvent,
+            single_mode, DelayedExpiry, DelayedFrequency, TriggerCondition, TriggerEvent,
             TriggerProgram, TriggerRuleBody,
         },
         game_object::{ObjectId, PlayerId, PublicId, Target},
@@ -88,7 +88,6 @@ pub(crate) mod obligation {
     /// resolving effect's, not the code's.
     pub(crate) const EACH_PLAYER_CHOOSES: u8 = 45;
     pub const BEHOLD: u8 = 46;
-    pub const CHOOSE_CONNIVER: u8 = 47;
 }
 
 pub(crate) mod opening {
@@ -338,32 +337,6 @@ impl ProgramProjection {
     }
 }
 
-/// The last captured effect program in this viewer's append-only frame list.
-#[derive(Default)]
-struct FramePrograms<'a> {
-    previous: Option<(&'a [Effect], usize)>,
-}
-
-impl<'a> FramePrograms<'a> {
-    fn write(
-        &mut self,
-        effects: &'a [Effect],
-        frames: &[ContinuationFrame],
-        next: &mut ContinuationFrame,
-    ) {
-        if effects.is_empty() {
-            return;
-        }
-        if let Some((_, index)) = self.previous.filter(|(previous, _)| *previous == effects) {
-            next.program = frames[index].program.clone();
-            next.program_description = frames[index].program_description.clone();
-        } else {
-            next.program(effects);
-            self.previous = Some((effects, frames.len()));
-        }
-    }
-}
-
 impl ContinuationFrame {
     pub(super) fn ability_definition(&self) -> Option<i32> {
         self.inherited_from
@@ -559,7 +532,7 @@ impl<'a> VisibleObjects<'a> {
                     _ => None,
                 }),
             },
-            Target::GraveyardCard(object) | Target::ExiledCard(object) => self.reference(object),
+            Target::GraveyardCard(object) => self.reference(object),
         };
         VisibleTarget { reference, stack }
     }
@@ -688,15 +661,14 @@ impl Game {
     ) -> Result<Vec<ContinuationFrame>, AgentError> {
         // Same top-to-bottom ordering as Observation.stack_objects.
         let mut frames = Vec::new();
-        let mut programs = FramePrograms::default();
         if let Some(opening) = self.state.opening() {
             frames.extend(opening.frames());
         }
         for object in self.state.stack_objects.iter().rev() {
-            frames.push(self.stack_frame(object, viewer, &frames, &mut programs));
+            frames.push(self.stack_frame(object, viewer));
         }
         if self.action_space().and_then(|s| s.player) == Some(viewer) && !self.is_game_over() {
-            self.append_private_frames(viewer, &mut frames, &mut programs)?;
+            self.append_private_frames(viewer, &mut frames)?;
         }
         frames.extend(
             self.state
@@ -874,15 +846,14 @@ impl Game {
     }
 
     /// The acting viewer's announcement, resolution and placement frames.
-    fn append_private_frames<'a>(
-        &'a self,
+    fn append_private_frames(
+        &self,
         viewer: PlayerId,
         frames: &mut Vec<ContinuationFrame>,
-        programs: &mut FramePrograms<'a>,
     ) -> Result<(), AgentError> {
         let mut parent = None;
         if let Some(caller) = &self.state.cast_caller {
-            self.append_suspended_frames(caller, viewer, frames, programs, None);
+            self.append_suspended_frames(caller, viewer, frames, None);
             parent = frames.len().checked_sub(1);
         }
         if let Some(pending) = &self.pending_choice {
@@ -892,7 +863,7 @@ impl Game {
             parent = frames.len().checked_sub(1);
         }
         if let Some(suspended) = &self.state.suspended_decision {
-            self.append_suspended_frames(suspended, viewer, frames, programs, parent);
+            self.append_suspended_frames(suspended, viewer, frames, parent);
         }
         if let Some(placement) = &self.state.trigger_placement {
             let parent = frames.len();
@@ -999,13 +970,7 @@ impl Game {
         )
     }
 
-    fn stack_frame<'a>(
-        &self,
-        object: &'a StackObject,
-        viewer: PlayerId,
-        frames: &[ContinuationFrame],
-        programs: &mut FramePrograms<'a>,
-    ) -> ContinuationFrame {
+    fn stack_frame(&self, object: &StackObject, viewer: PlayerId) -> ContinuationFrame {
         let mut frame = ContinuationFrame {
             controller: object.controller().0,
             ability: object.ability_index(),
@@ -1026,7 +991,7 @@ impl Game {
             StackObject::ActivatedAbility(ability) => {
                 frame.kind = kind::ACTIVATED_ABILITY;
                 if ability.program {
-                    programs.write(&ability.effects, frames, &mut frame);
+                    frame.program(&ability.effects);
                 }
                 frame.source = self.visible_reference(ability.source_object(), viewer);
                 frame.inherited_from = ability.inherited_from.map(|id| VisibleReference {
@@ -1236,21 +1201,16 @@ impl Game {
         Ok(frame)
     }
 
-    fn append_suspended_frames<'a>(
+    fn append_suspended_frames(
         &self,
-        suspended: &'a SuspendedResolution,
+        suspended: &SuspendedResolution,
         viewer: PlayerId,
         frames: &mut Vec<ContinuationFrame>,
-        programs: &mut FramePrograms<'a>,
         mut parent: Option<usize>,
     ) {
         for part in suspended.continuation() {
             let mut frame = match part {
-                ResolutionRef::Frame(effect) => {
-                    let mut frame = self.effect_frame(effect, viewer);
-                    programs.write(&effect.program, frames, &mut frame);
-                    frame
-                }
+                ResolutionRef::Frame(effect) => self.effect_frame(effect, viewer),
                 ResolutionRef::Decision(decision) => {
                     self.resolution_decision_frame(decision, viewer)
                 }
@@ -1262,7 +1222,7 @@ impl Game {
     }
 
     fn effect_frame(&self, effect: &EffectFrame, viewer: PlayerId) -> ContinuationFrame {
-        ContinuationFrame {
+        let mut frame = ContinuationFrame {
             kind: kind::RESOLUTION,
             controller: effect.controller.0,
             source: effect
@@ -1301,7 +1261,9 @@ impl Game {
             remembered: self.remembered_references(&effect.remembered, viewer),
             context: effect.context.map(|t| self.target_reference(t, viewer)),
             ..ContinuationFrame::default()
-        }
+        };
+        frame.program(&effect.program);
+        frame
     }
 
     fn resolution_decision_frame(
@@ -1464,7 +1426,7 @@ impl Game {
 
 /// Highest obligation code `decision_code` assigns. Captured continuation
 /// frames are validated against it; raise it with each new code.
-pub const MAX_DECISION_CODE: u8 = obligation::CHOOSE_CONNIVER;
+pub const MAX_DECISION_CODE: u8 = obligation::BEHOLD;
 
 /// A suspended obligation's stable code in `ContinuationFrame::decision`
 /// (1..=`MAX_DECISION_CODE`). Codes are part of retained captures: append
@@ -1472,7 +1434,6 @@ pub const MAX_DECISION_CODE: u8 = obligation::CHOOSE_CONNIVER;
 pub fn decision_code(decision: &Decision) -> u8 {
     match decision {
         Decision::AssignCombatDamage { .. } => obligation::ASSIGN_COMBAT_DAMAGE,
-        Decision::ChooseConniver { .. } => obligation::CHOOSE_CONNIVER,
         Decision::OrderMeldedCards { .. } => 34,
         Decision::OrderEntryChoices { .. } => 35,
         Decision::PartitionPiles { .. } => 37,
@@ -1700,46 +1661,6 @@ mod tests {
     use std::collections::HashMap;
 
     #[test]
-    fn nested_resolution_rows_keep_their_own_program_and_context() {
-        use crate::state::player::PlayerConfig;
-
-        let players =
-            ["a", "b"].map(|name| PlayerConfig::new(name, [("Forest".into(), 40)].into()));
-        let mut game = Game::new(Vec::from(players), 23, false);
-        game.keep_opening_hands();
-        let actor = game.agent_player();
-        let gain = vec![Effect::gain_life(1)];
-        let programs = [gain.clone(), gain, vec![Effect::gain_life(2)], vec![]];
-        let mut frame = EffectFrame::new(actor, vec![]);
-        frame.program = programs[0].clone();
-        for (index, program) in programs.iter().enumerate().skip(1) {
-            frame.choose_value_scope(vec![]);
-            frame.program = program.clone();
-            frame.x = index as i32;
-        }
-        game.continue_resolution(
-            frame,
-            Some(Decision::ChoosePaymentX {
-                player: actor,
-                if_paid: vec![],
-            }),
-        );
-
-        let frames = game.continuation_frames(actor);
-        assert_eq!(frames.len(), programs.len() + 1);
-        for (index, (row, program)) in frames.iter().zip(programs).enumerate() {
-            let expected = ProgramProjection::of(&program);
-            assert_eq!(row.kind, kind::RESOLUTION);
-            assert_eq!(row.parent, index.checked_sub(1));
-            assert_eq!(row.x, index as i32);
-            assert_eq!(row.program, expected.tokens);
-            assert_eq!(row.program_description, expected.description);
-        }
-        assert_eq!(frames.last().unwrap().parent, Some(frames.len() - 2));
-        assert!(game.continuation_frames(game.next_player(actor)).is_empty());
-    }
-
-    #[test]
     fn departed_sources_and_stack_targets_never_follow_new_incarnations() {
         use crate::state::player::PlayerConfig;
         let deck = [("Forest".into(), 20), ("Gray Ogre".into(), 20)].into();
@@ -1868,11 +1789,6 @@ mod tests {
                     end: 5,
                     artifact_only: false,
                 },
-            },
-            Decision::ChooseConniver {
-                player,
-                candidates: Vec::new(),
-                others: Vec::new(),
             },
             Decision::OrderMeldedCards {
                 player,

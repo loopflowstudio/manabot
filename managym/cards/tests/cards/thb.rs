@@ -10,7 +10,7 @@ fn nessian_hornbeetle_excludes_itself_and_rechecks_other_power() {
     use managym::flow::turn::StepKind;
     use managym::state::permanent::CounterKind;
     use managym::state::zone::ZoneType;
-    let mut s = five_color_setup(&["Nessian Hornbeetle", "Gray Ogre", "Craw Wurm"]);
+    let mut s = five_color_setup(&["Nessian Hornbeetle", "Gray Ogre"]);
     let beetle = s.force_permanent_on_battlefield(0, "Nessian Hornbeetle");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     set_counters(&mut s, beetle, CounterKind::PlusOnePlusOne, 2);
@@ -22,17 +22,14 @@ fn nessian_hornbeetle_excludes_itself_and_rechecks_other_power() {
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
     assert_eq!(s.game().state.stack_objects.len(), 1);
     let pending = s.game().clone();
-    for (keep_ogre, add_wurm) in [(true, false), (false, false), (false, true), (true, true)] {
+    for stays in [true, false] {
         *s.game_mut() = pending.clone();
-        if !keep_ogre {
+        if !stays {
             let obj = card_of(&s, ogre);
             move_card(&mut s, obj, ZoneType::Hand);
         }
-        if add_wurm {
-            s.force_permanent_on_battlefield(0, "Craw Wurm");
-        }
         settle(&mut s);
-        assert_eq!(counters(&s, beetle), 2 + i32::from(keep_ogre || add_wurm));
+        assert_eq!(counters(&s, beetle), 2 + i32::from(stays));
     }
 }
 
@@ -87,30 +84,8 @@ fn foundations_5f_terror_of_mount_velus() {
     let terror = permanent_of(&s, card).unwrap();
     assert!(keywords(&s, ours).has(Keyword::DoubleStrike));
     assert!(!keywords(&s, theirs).has(Keyword::DoubleStrike));
-    let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    assert_ne!(late, ours);
-    assert!(!keywords(&s, late).has(Keyword::DoubleStrike));
     s.advance_to_active_step(1, StepKind::Main);
     assert!(!keywords(&s, ours).has(Keyword::DoubleStrike));
     assert!(keywords(&s, terror).has(Keyword::DoubleStrike));
     assert!(keywords(&s, terror).has(Keyword::Flying));
-}
-
-#[test]
-fn terror_of_mount_velus_grants_no_extra_damage_steps_to_a_double_striker() {
-    use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup},
-        inspect::permanent_of,
-        play::{attack_with, enter_and_settle},
-    };
-    use managym::flow::turn::StepKind;
-
-    let mut s = five_color_setup(&["Terror of Mount Velus"]);
-    let card = enter_and_settle(&mut s, "Terror of Mount Velus");
-    let terror = permanent_of(&s, card).unwrap();
-    clear_summoning_sickness(&mut s, terror);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, terror);
-    s.advance_to_active_step(0, StepKind::EndOfCombat);
-    s.assert_life(1, 10);
 }

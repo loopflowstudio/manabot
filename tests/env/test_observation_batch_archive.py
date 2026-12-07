@@ -45,7 +45,7 @@ def test_archive_roundtrip_preserves_live_rows_and_layout(
     batch: managym.ObservationBatch,
 ) -> None:
     fields = batch.layout.csr_fields["player_turn_state"]
-    assert fields[-1][:2] == ("flipped_coin", "uint8")
+    assert fields[-1][:2] == ("end_steps", "int32")
     dtype = np.dtype([(name, kind) for name, kind, _ in fields])
     values = batch.tables()["player_turn_state"][2]
     rows = np.frombuffer(values, dtype).reshape(-1, 2)
@@ -100,10 +100,11 @@ def test_format_one_archive_without_new_limits() -> None:
 
 # Each writer stored a prefix of today's packed row. Keep the suffixes in
 # wire order so the fixture also detects a reordered or renamed column.
+# All but the most recent historical writer also predate turn occurrences.
 OCCURRENCES = {
     "agent_player": ("additional_end_steps",),
     "opponent_player": ("additional_end_steps",),
-    "player_turn_state": ("combat_phases", "end_steps", "flipped_coin"),
+    "player_turn_state": ("combat_phases", "end_steps"),
 }
 TURN_BEFORE_EQUIP = ("equip_abilities_activated", "max_attack_batch_power")
 TURN_BEFORE_COMBAT_DAMAGE = ("combat_damage_taken", *TURN_BEFORE_EQUIP)
@@ -141,39 +142,20 @@ FRA_TABLE_SUFFIXES = {
 }
 
 
-def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: str):
-    suffixes = {"relations": ("mana_remaining",)}
-    suffixes.update(
-        (key, (*older.get(key, ()), *OCCURRENCES.get(key, ())))
-        for key in older.keys() | OCCURRENCES.keys()
-    )
-    return pytest.param(schema, suffixes, id=id)
-
-
 @pytest.mark.parametrize(
-    ("schema", "suffixes"),
+    ("schema", "added_fields"),
     [
         pytest.param(
-            "ecdc3b4b37ae8548c587aa52748c6b5e562503e97d8bdc8601fedc3a3348f18b",
-            {"player_turn_state": ("flipped_coin",)},
-            id="pre-flipped-coin",
-        ),
-        pytest.param(
-            "a55ed29157d50f9017821852d3c38d98a84e811af0c24b8090e34ea5e843a61c",
-            {"relations": ("mana_remaining",)},
+            "01b52e6527f79fc325177b99bb564aae29d8567d0196fc4625724342c16da5b5",
+            None,
             id="pre-mana-remaining",
         ),
         pytest.param(
-            "01b52e6527f79fc325177b99bb564aae29d8567d0196fc4625724342c16da5b5",
-            {"relations": ("mana_remaining",), "player_turn_state": ("flipped_coin",)},
-            id="pre-coin-and-mana-remaining",
-        ),
-        before_occurrences(
             "881f44c61f973f89aa400d3c4c2db8dfdfa15b742ddf53bb9f6caa7b2eccfee2",
             {},
             id="pre-turn-occurrences",
         ),
-        before_occurrences(
+        pytest.param(
             "f50b325cae172c6168bd78836b4bf17acbf407b2f4dd6104282ea459d48bf2e7",
             {
                 **FRA_TABLE_SUFFIXES,
@@ -200,12 +182,12 @@ def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: st
             },
             id="pre-fra",
         ),
-        before_occurrences(
+        pytest.param(
             "3861acf3b93fba8c636de929181cb0274297711e532fe0fc002419846e0eae28",
             {**FRA_TABLE_SUFFIXES, "player_turn_state": TURN_BEFORE_LAST_TURN_FIELDS},
             id="fra",
         ),
-        before_occurrences(
+        pytest.param(
             "af9b62781fe2a9588ed776bc070ed2c2225bb8d46c62b4e8fc369024e6b3ed60",
             {
                 **DAY_NIGHT,
@@ -214,7 +196,7 @@ def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: st
             },
             id="pre-vow-and-proliferate",
         ),
-        before_occurrences(
+        pytest.param(
             "df9ded6e1356188c0b90f4cbde667b44f9cb1854accdccc5664796f5668364df",
             {
                 **STORY,
@@ -223,7 +205,7 @@ def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: st
             },
             id="pre-proliferate",
         ),
-        before_occurrences(
+        pytest.param(
             "90bfdfa6122573b6cbaef97a382586207f4a3242170ff9c0fd46e03a3fae6e13",
             {
                 **DAY_NIGHT,
@@ -232,12 +214,12 @@ def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: st
             },
             id="pre-vow",
         ),
-        before_occurrences(
+        pytest.param(
             "e126e507e9dc554e4f121a8563c6fb0394a29e7b03b979fe135a2bfb6a15bf73",
             {**STORY, **PERMANENT_SUFFIXES, "player_turn_state": TURN_BEFORE_COUNTERS},
             id="pre-counters",
         ),
-        before_occurrences(
+        pytest.param(
             "c990e2eb9ef1fa7b5562e021e94747b255f529ac73950e980146b094adbcc8aa",
             {
                 **STORY,
@@ -246,12 +228,12 @@ def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: st
             },
             id="pre-attached-player-and-combat-damage",
         ),
-        before_occurrences(
+        pytest.param(
             "d211a69815147b61a304fc10cb0d208de911448765f3f76b02acaa252284ee0d",
             {**STORY, "player_turn_state": TURN_BEFORE_COMBAT_DAMAGE},
             id="pre-combat-damage",
         ),
-        before_occurrences(
+        pytest.param(
             "dcd2612b1a4a1160dea665298ffe7979b50ff03769aada7bdd7538ffbc44c220",
             {**STORY, **PERMANENT_SUFFIXES},
             id="pre-attached-player",
@@ -261,8 +243,14 @@ def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: st
 def test_archive_reads_historical_v11_rows(
     batch: managym.ObservationBatch,
     schema: str,
-    suffixes: dict[str, tuple[str, ...]],
+    added_fields: dict[str, tuple[str, ...]] | None,
 ) -> None:
+    suffixes = {"relations": ("mana_remaining",)}
+    if added_fields is not None:
+        suffixes.update(
+            (key, (*added_fields.get(key, ()), *OCCURRENCES.get(key, ())))
+            for key in added_fields.keys() | OCCURRENCES.keys()
+        )
     header = json.loads(batch.to_bytes().split(b"\n", 1)[0])
     # Use the historical shape identity independently of the current encoder.
     header["schema"] = schema

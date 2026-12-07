@@ -494,9 +494,7 @@ fn target_reference(
             })
         }
         Target::Permanent(id) => game.permanent_object(id),
-        Target::StackSpell(object) | Target::GraveyardCard(object) | Target::ExiledCard(object) => {
-            Some(object)
-        }
+        Target::StackSpell(object) | Target::GraveyardCard(object) => Some(object),
         Target::StackAbility(id) => game.stack_ability_source(id),
     };
     object

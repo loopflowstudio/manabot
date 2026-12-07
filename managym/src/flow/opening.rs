@@ -127,19 +127,12 @@ impl Game {
             .zone_objects(ZoneType::Hand, player)
             .to_vec()
         {
-            if let Some(appearance) = self.latest_appearance(object) {
-                let _ = self.move_appearance(appearance, ZoneType::Library);
-            }
+            self.move_object(object, ZoneType::Library);
         }
         self.shuffle_library(player);
         for _ in 0..7 {
-            if let Some(appearance) = self
-                .state
-                .zones
-                .top(ZoneType::Library, player)
-                .and_then(|object| self.latest_appearance(object))
-            {
-                let _ = self.move_appearance(appearance, ZoneType::Hand);
+            if let Some(object) = self.state.zones.top(ZoneType::Library, player) {
+                self.move_object(object, ZoneType::Hand);
             }
         }
     }
@@ -219,17 +212,8 @@ impl Game {
                 self.record_public_choice(player, choice, u32::from(opening.mulligans[seat]), 0);
             }
             OpeningChoice::Bottom(object) => {
-                let moved = self
-                    .latest_appearance(object)
-                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Library))
-                    .ok_or_else(|| {
-                        AgentError("mulligan card did not move to the library".into())
-                    })?;
-                self.reposition_library_object(
-                    player,
-                    moved.arrival,
-                    usize::from(opening.bottomed),
-                );
+                let object = self.move_object(object, ZoneType::Library);
+                self.reposition_library_object(player, object, usize::from(opening.bottomed));
                 opening.bottomed += 1;
                 let bottom: Vec<_> = self
                     .state
@@ -254,9 +238,7 @@ impl Game {
                     .is_empty();
             }
             OpeningChoice::Enter(object) => {
-                if let Some(appearance) = self.latest_appearance(object) {
-                    let _ = self.move_appearance(appearance, ZoneType::Battlefield);
-                }
+                self.move_object(object, ZoneType::Battlefield);
             }
             OpeningChoice::Finish => opening.seat += 1,
         }

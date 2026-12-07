@@ -563,13 +563,11 @@ pub fn player_effect(
 
 /// Set a permanent's counters of one kind, without events (scenario setup).
 pub fn set_counters(s: &mut Scenario, id: PermanentId, kind: CounterKind, count: i32) {
-    let current = s.game().state.permanents[id]
-        .as_ref()
-        .expect("permanent on the battlefield")
-        .counter_count(kind);
-    s.game_mut()
-        .state
-        .change_counters(id, kind, count - current);
+    let permanent = s.game_mut().state.permanents[id]
+        .as_mut()
+        .expect("permanent on the battlefield");
+    let current = permanent.counter_count(kind);
+    permanent.change_counters(kind, count - current);
 }
 
 pub fn controlled_permanents_named(name: &str) -> ObjectSelector {

@@ -81,9 +81,6 @@ fn walk_values(
                         | "restrictions"
                         | "triggered_mana_abilities",
                     ) => Needs::default(),
-                    // A delayed trigger checks its condition with the frame
-                    // that created it (`EffectFrame::for_delayed_check`).
-                    ("CreateDelayedTrigger", "intervening_if") => Needs::RESOLUTION,
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
                     ("Prohibit", "condition")
                         if fields.get("what").is_some_and(|what| what == "CastSource") =>

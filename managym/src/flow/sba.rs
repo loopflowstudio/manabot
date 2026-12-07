@@ -12,6 +12,7 @@ use crate::{
     state::{
         ability::{Ability, TargetSpec, TriggerCondition},
         card::{Keyword, StateBasedAction, StaticAbility},
+        effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
         permanent::CounterKind,
         stack_object::StackObject,
@@ -368,9 +369,6 @@ impl Game {
             }
         }
         for (object_id, owner) in tokens_to_remove {
-            let Some(appearance) = self.latest_appearance(object_id) else {
-                continue;
-            };
             let from = self.state.zones.zone_of(object_id);
             match from {
                 Some(ZoneType::Library) => {
@@ -391,8 +389,9 @@ impl Game {
                 }
                 _ => {}
             }
-            self.cease_object(appearance, from, owner);
+            self.state.zones.remove_object(object_id);
             self.assert_library_knowledge();
+            self.capture_object_move(object_id, from, None, owner);
             performed = true;
         }
 
@@ -454,7 +453,7 @@ impl Game {
         enchant: &TargetSpec,
         controller: PlayerId,
     ) -> bool {
-        !self.player_protected_from(player, Some(controller))
+        !self.player_has(player, &Modification::ProtectionFromEverything)
             && enchant.matches_player(controller, player)
     }
 

@@ -5543,7 +5543,6 @@ fn mischievous_catgeist() -> CardDefinition {
 /// of this turn's end of combat step (CR 511.2) for the remembered object.
 fn sacrifice_at_end_of_combat(remember: ObjectSelector) -> Effect {
     Effect::CreateDelayedTrigger {
-        intervening_if: None,
         x: None,
         remember: Some(remember),
         event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
@@ -6136,7 +6135,7 @@ fn fleeting_spirit() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     costs: vec![PaymentCost::Discard],
                     effects: vec![
-                        Effect::exile(ObjectSelector::ExactSource),
+                        Effect::exile(ObjectSelector::This),
                         Effect::at_next_end_step(
                             ObjectSelector::Moved,
                             vec![Effect::return_to_owner(
@@ -6675,7 +6674,6 @@ fn heron_of_hope() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             replacement_effects: vec![ReplacementEffect::ModifyLifeGain {
                 who: Actor::You,
-                multiplier: 1,
                 additional: 1,
             }],
             activated_abilities: vec![gains_until_end_of_turn("{1}{W}", Keyword::Lifelink)],
@@ -7557,7 +7555,6 @@ fn alchemists_gambit() -> CardDefinition {
         )];
         if lose {
             during.push(Effect::CreateDelayedTrigger {
-                intervening_if: None,
                 x: None,
                 event: DelayedEvent::EndStep { your_turn: true },
                 frequency: DelayedFrequency::Once,
@@ -8783,7 +8780,7 @@ fn boarded_window() -> CardDefinition {
                     4,
                 )),
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
-                program: vec![Effect::exile(ObjectSelector::ExactSource)].into(),
+                program: vec![Effect::exile(ObjectSelector::This)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

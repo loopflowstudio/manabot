@@ -316,15 +316,8 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
         "kaya-tokens" => {
             // The −2's doubling record, already applied this turn.
             let game = env.fixture_game_mut();
-            let kaya = game
-                .state
-                .permanents
-                .iter()
-                .flatten()
-                .find(|permanent| game.state[permanent.object].name == "Kaya, Geist Hunter")
-                .map(|permanent| permanent.object);
             game.apply_continuous(
-                kaya,
+                None,
                 PlayerId(0),
                 [Affected::Player(PlayerId(0))],
                 Modification::MultiplyTokens(2),

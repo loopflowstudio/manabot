@@ -709,8 +709,8 @@ stale ledger rows: 0
 ### Oracle rulings ledger
 
 The ledger records Wizards rulings attached to deck-entry cards in
-`managym_cards::catalog()`. VOW, FRA, HOB, TLA, FDN, and built FIN cards are
-closed, including reprints.
+`managym_cards::catalog()`. VOW, FRA, HOB, TLA, and built FIN cards are closed,
+including reprints.
 Meld rulings appear on the component cards. General release-note rulings have
 their own ledger below. [Oracle rulings](tests/fixtures/oracle_rulings.jsonl) ·
 [Audited cards with zero rulings](tests/fixtures/oracle_rulings_none.txt) ·
@@ -758,7 +758,7 @@ Run both checks from the repository root.
 ```bash
 (cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci \
   --ignore-default-filter --test rules_tests -E 'test(oracle_rulings)' --test-threads 2)
-uv run --no-project python scripts/rulings_census.py --set vow --set fra --set hob --set fin --set tla --set fdn
+uv run --no-project python scripts/rulings_census.py --set vow --set fra --set hob --set fin --set tla
 ```
 
 The offline guard checks row schema, identities, ordering, shared classifications,
@@ -1021,46 +1021,6 @@ action space. It does not take another action. Timeout receipts report
 `reproduced` with the timed-out step and its measured time, or
 `no longer times out` with the slowest recorded step. Other failure receipts
 compare the original step, action tape, last matching checkpoint and error.
-
-### Differential conformance checks
-
-The conformance runner checks the same properties in `fuzz`, `coverage`, and
-failure-receipt `replay`. Each receipt records the action tape and the failed
-property. These checks run outside the engine's normal game loop.
-
-- **History.** At setup and after each command, fold the committed event
-  ledger and compare it with current and previous turn history, casts, damage,
-  attacks, graveyard arrivals, step draws, and day/night. Life totals start
-  from the post-setup values so scenario life edits work. The fold also checks
-  ordinals recorded in events, including draw number and mana spent casting.
-- **No-op writes.** At setup, every 16 commands, and at the final boundary,
-  apply no-op writes to a clone. Tapping a tapped permanent, removing an
-  absent counter, and other no-ops must preserve the entire checkpoint,
-  including the state hash and committed, pending, and observation event counts.
-- **Replacements.** At those same boundaries, audit automatic replacements
-  and player choices on clones. Candidate identities must be distinct, each
-  effect may apply only once (CR 614.5), and a prohibition must leave the
-  checkpoint intact with no replacement applied (CR 614.17). Constructed
-  boards check precedence (CR 616.1c–g), affected players, and APNAP order.
-
-The ledger omits some event-time characteristics. Combat-hit snapshots need
-matching source appearances and recipients in ledger order. Land-entry and
-+1/+1 counter history use bounds from recorded entries and placements. Meld
-departures account for the second card's graveyard arrival. The exhaustive
-`PlayerTurnHistory` comparison in `src/conformance/differential.rs` identifies
-the fields that have no ledger event.
-
-Run the checks in debug mode.
-
-```bash
-CARGO_BUILD_JOBS=2 cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
-  fuzz --root conformance/semantic-kernel-w17-v6 --seed 24301 --cases 32 \
-  --max-commands 512 --failure-dir target/semantic-conformance/failures
-
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --profile ci --test-threads 2 --ignore-default-filter \
-  -E 'test(differential) | binary(semantic_conformance_tests)'
-```
 
 ### Native allocator
 

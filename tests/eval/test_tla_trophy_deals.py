@@ -104,24 +104,6 @@ def test_evaluation_environment_binds_the_loaded_catalog(
     assert changed.identity != original.identity
 
 
-def test_scorer_source_paths_match_in_the_etude_archive(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    tracked = {
-        path.relative_to(tla_trophy_deals.ROOT)
-        for path in tla_trophy_deals.scoring_sources()
-    }
-    for relative in tracked:
-        path = tmp_path / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.touch()
-    monkeypatch.setattr(tla_trophy_deals, "ROOT", tmp_path)
-    archived = {
-        path.relative_to(tmp_path) for path in tla_trophy_deals.scoring_sources()
-    }
-    assert archived == tracked
-
-
 @pytest.mark.parametrize("delivered", [False, True], ids=["checkout", "delivered"])
 def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, delivered: bool

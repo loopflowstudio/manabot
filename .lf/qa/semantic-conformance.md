@@ -7,10 +7,11 @@ Read when the change touches `conformance/`, its record/verify scripts, the `sem
   semantic_conformance`, then call `managym/target/debug/semantic_conformance`
   directly from a directory under `.runs/`. `semantic_conformance --help` lists
   every command's options.
-- Start with `coverage --cards tla.water_tribe_rallier,lea.lightning_bolt`
-  and `--sets jou` before `--sets tla` and `--sets all`. Budget a few minutes
-  for a full debug sweep. Run `--sets all` at a second seed too; the selector's
-  heuristics were tuned at 24301. `--sets` includes reprints.
+- Quick journeys: `coverage --cards tla.water_tribe_rallier,lea.lightning_bolt`
+  (0.2 s), `--sets jou` plus CI's four-card canary (about 0.3 s each),
+  `--sets tla` (286 cases, about 13 s, 54 MB peak RSS) and `--sets all`
+  (1,843 cases, about 90 s, 54 MB). Run `--sets all` at a second seed too; the
+  selector's heuristics were tuned at 24301. `--sets` includes reprints.
   Compare repeated reports without `elapsed_ms` to check determinism. Compare
   front and back rows from `--cards` and `--sets` to check scope stability.
 - The injected-clock test `coverage_watchdog_writes_completed_cases_and_the_stopped_card`

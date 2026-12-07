@@ -121,8 +121,7 @@ impl Game {
             self.state.place_object(object, player, ZoneType::Library);
             // move_object pushes to the top (end); rotate to the bottom so the
             // cleared hand is not immediately drawn back.
-            let appearance = self.latest_appearance(object).expect("placed library card");
-            self.reposition_library_object(player, appearance, 0);
+            self.reposition_library_object(player, object, 0);
         }
     }
 

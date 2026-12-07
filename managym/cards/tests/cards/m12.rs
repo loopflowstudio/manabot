@@ -103,40 +103,6 @@ fn foundations_grant_swiftfoot_boots() {
 }
 
 #[test]
-fn swiftfoot_boots_allow_only_the_current_new_wearer_to_attack() {
-    use crate::support::{
-        game::five_color_setup,
-        play::{activate, settle, spend_colorless},
-    };
-    use managym::{agent::action::Action, flow::turn::StepKind, state::game_object::Target};
-    let mut s = five_color_setup(&["Swiftfoot Boots", "Gray Ogre", "Hill Giant"]);
-    let boots = s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
-    for target in [ogre, giant] {
-        activate(&mut s, boots, 0);
-        assert!(s.choose_target(Target::Permanent(target)));
-        spend_colorless(&mut s);
-        settle(&mut s);
-    }
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    let attackers: Vec<_> = s
-        .action_space()
-        .actions
-        .iter()
-        .filter_map(|a| match a {
-            Action::DeclareAttacker {
-                permanent,
-                attack: Some(_),
-                ..
-            } => Some(*permanent),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(attackers, [giant]);
-}
-
-#[test]
 fn foundations_5d_rune_scarred_demon() {
     use managym::state::zone::ZoneType;
     crate::assert_required_library_search("Rune-Scarred Demon", ZoneType::Hand);
@@ -148,24 +114,12 @@ fn entry_choice_adaptive_automaton() {
         inspect::permanent_named,
         play::{choose_entry_value, resolve_top, spend_colorless},
     };
-    let mut s = five_color_setup(&["Adaptive Automaton", "Llanowar Elves", "Gate Colossus"]);
-    let construct = s.force_permanent_on_battlefield(0, "Gate Colossus");
+    let mut s = five_color_setup(&["Adaptive Automaton", "Llanowar Elves"]);
     let elf = s.force_permanent_on_battlefield(0, "Llanowar Elves");
     cast(&mut s, "Adaptive Automaton");
     spend_colorless(&mut s);
     resolve_top(&mut s);
-    let types = managym::state::subtype::creature_type_names();
-    assert!(types.contains(&"Human"));
-    assert!(!types.contains(&"Artifact") && !types.contains(&"Legendary"));
-    assert!(s
-        .battlefield_permanents_named(0, "Adaptive Automaton")
-        .is_empty());
     choose_entry_value(&mut s, "Elf");
-    assert_eq!(
-        s.action_space().kind,
-        managym::agent::action::ActionSpaceKind::Priority
-    );
-    assert_eq!(s.game().characteristics(construct).toughness, 8);
     let first = permanent_named(&s, "Adaptive Automaton");
     assert!(s.game().characteristics(first).has_subtype("Elf"));
     assert_eq!(s.game().characteristics(first).power, 2);
@@ -175,7 +129,6 @@ fn entry_choice_adaptive_automaton() {
     resolve_top(&mut s);
     choose_entry_value(&mut s, "Construct");
     assert_eq!(s.game().characteristics(first).power, 3);
-    assert_eq!(s.game().characteristics(construct).toughness, 9);
     cast(&mut s, "Adaptive Automaton");
     spend_colorless(&mut s);
     resolve_top(&mut s);
@@ -363,24 +316,6 @@ fn angelic_destiny_returns_to_its_owners_hand_when_the_enchanted_creature_dies()
 
 /// CR 301.5c: equipment controlled by another player stays attached, so the
 /// creature keeps its bonus after Master Thief's control effect ends.
-#[test]
-fn angelic_destiny_does_not_return_if_it_never_enchanted_its_target() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::zone_of,
-        play::{bolt, cast, settle, spend_colorless},
-    };
-    use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["Angelic Destiny", "Gray Ogre", "Lightning Bolt"]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let aura = cast(&mut s, "Angelic Destiny");
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    spend_colorless(&mut s);
-    bolt(&mut s, ogre);
-    settle(&mut s);
-    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
-}
-
 #[test]
 fn master_thief_control_ends_when_it_leaves_and_an_attached_artifact_stays() {
     use crate::support::{

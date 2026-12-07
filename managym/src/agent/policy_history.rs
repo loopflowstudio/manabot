@@ -113,9 +113,7 @@ fn target_reference(game: &Game, target: Target) -> HistoryReference {
             .stack_ability_source(id)
             .map(|object_id| object_reference(game, object_id))
             .unwrap_or(HistoryReference::Unavailable),
-        Target::GraveyardCard(object) | Target::ExiledCard(object) => {
-            object_reference(game, object)
-        }
+        Target::GraveyardCard(object) => object_reference(game, object),
         Target::Permanent(id) => game
             .permanent_object(id)
             .map(|exact| object_reference(game, exact))
@@ -536,9 +534,8 @@ mod tests {
             let (source, destination) = (objects[source], objects[destination]);
             game.scenario_clear_hand(PlayerId(0));
             game.scenario_clear_hand(PlayerId(1));
-            let (source, _) = game
-                .announce_spell_on_stack(PlayerId(0), source, Default::default())
-                .unwrap();
+            let source =
+                game.push_spell_to_stack(source, PlayerId(0), vec![], vec![], Default::default());
             let destination = game.move_object(destination, ZoneType::Battlefield);
             let target = game.state.permanent_of(destination).unwrap();
             game.emit(GameEvent::SpellCast {

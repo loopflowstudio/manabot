@@ -44,7 +44,7 @@ impl Game {
                 continue;
             };
             if amount <= 0
-                || self.damage_is_prevented(Some(source), target)
+                || self.damage_is_prevented(target)
                 || !self.source_keywords(source).has(Keyword::Lifelink)
             {
                 continue;
@@ -65,9 +65,8 @@ impl Game {
         totals
     }
 
-    fn damage_is_prevented(&self, source: Option<ObjectId>, target: ProposedDamageTarget) -> bool {
-        matches!(target, ProposedDamageTarget::Player(player)
-            if self.player_protected_from(player, source.and_then(|object| self.source_controller(object))))
+    fn damage_is_prevented(&self, target: ProposedDamageTarget) -> bool {
+        matches!(target, ProposedDamageTarget::Player(player) if self.player_has(player, &crate::state::effect::Modification::ProtectionFromEverything))
             && self.damage_can_be_prevented()
     }
 
@@ -110,7 +109,7 @@ impl Game {
         combat: bool,
     ) -> EventResult {
         let mut result = EventResult::default();
-        if amount <= 0 || self.damage_is_prevented(source, target) {
+        if amount <= 0 || self.damage_is_prevented(target) {
             return result;
         }
         let keywords = source
@@ -283,17 +282,8 @@ impl Game {
         new_life - old_life
     }
     pub(crate) fn clear_damage(&mut self) {
-        let mut keepers = Vec::new();
-        self.for_each_functioning_static(None, |source, ability| {
-            if matches!(ability, StaticAbility::KeepMarkedDamage) {
-                keepers.extend(source.permanent);
-            }
-        });
         for index in 0..self.state.permanents.len() {
             let permanent_id = PermanentId(index);
-            if keepers.contains(&permanent_id) {
-                continue;
-            }
             self.state.clear_damage(permanent_id);
         }
     }
@@ -351,9 +341,6 @@ impl Game {
     /// "once each turn" limits and "dealt damage this turn" reset.
     pub(crate) fn end_turn_modifiers(&mut self) {
         self.end_turn_effects();
-        // "Until end of turn" control reverting is seen by this turn's delayed
-        // watchers before they expire (CR 514.2, 603.7).
-        self.process_game_events();
         self.expire_turn_cast_grants();
         self.end_skipped_combat_phases(self.active_player());
         if self

@@ -31,9 +31,8 @@ the combined catalog. CI checks the corpus directories and their JSON files.
 
 - **`semantic-kernel-w17-v6/`** — seeded cases (`manifest.json`) whose
   regenerated traces must match the per-case `trace_sha256` in `evidence.json`,
-  plus property, Phase-matrix (`phase-overlap.json`), and
-  [differential conformance](../managym/README.md#differential-conformance-checks)
-  checks (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing, and
+  plus property and Phase-matrix (`phase-overlap.json`) checks
+  (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing, and
   [ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing)).
   A drifted case is written to
   `target/semantic-conformance/semantic-kernel-w17-v6/`; inspect a drifted case

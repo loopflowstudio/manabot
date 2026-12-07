@@ -129,8 +129,6 @@ pub(crate) fn chosen_object_action(frame: &ContinuationFrame) -> ChosenObjectAct
 /// Keep this vocabulary beside the writer: fresh catalog policies reject unknown tokens.
 pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "X",
-    "connive",
-    "conniving creature",
     "ability",
     "activation source",
     "accepted instructions",
@@ -351,8 +349,6 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "zone move",
     "resume payment after its costs",
     "delve",
-    "choose the next conniver",
-    "still to connive",
 ];
 
 /// The text products of a walk: every fact in `name: value` form for the LLM
@@ -380,7 +376,6 @@ fn characteristic_values(lki: &ObjectLki) -> impl Serialize + std::fmt::Debug + 
         creature_types,
         battlefield,
         attached_to: _,
-        attachments: _,
         meld_partner: _, // Physical components have their own viewer references on arrival.
         abilities_lost,
         dealt_damage_this_turn,
@@ -470,19 +465,19 @@ impl<'a> Projection<'a> {
     /// values delimit themselves, so no tuple wrapper is needed. The first
     /// fact opens the occurrence with a marker that separates it from the
     /// frame's captured program, which shares the fact id.
-    fn field<T: Serialize + std::fmt::Debug>(&mut self, name: &'static str, value: &T) {
+    fn field<T: Serialize + std::fmt::Debug>(&mut self, name: &str, value: &T) {
         self.field_tokens(name, value);
         self.note(|| format!("{name}: {value:?}"));
     }
 
-    fn field_tokens<T: Serialize>(&mut self, name: &'static str, value: &T) {
+    fn field_tokens<T: Serialize>(&mut self, name: &str, value: &T) {
         self.field_name(name);
         self.tokens
             .append_rules(value)
             .expect("projected rules tokens");
     }
 
-    fn field_name(&mut self, name: &'static str) {
+    fn field_name(&mut self, name: &str) {
         debug_assert!(
             EXECUTION_TEXT.contains(&name),
             "unregistered execution field: {name}"
@@ -491,7 +486,9 @@ impl<'a> Projection<'a> {
             self.started = true;
             self.field("effect execution", &true);
         }
-        self.tokens.append_static_text(name);
+        self.tokens
+            .append_rules(&name)
+            .expect("projected rules tokens");
     }
 
     fn reference_slot(&mut self, reference: VisibleReference) -> usize {
@@ -505,7 +502,7 @@ impl<'a> Projection<'a> {
             })
     }
 
-    fn reference(&mut self, name: &'static str, reference: VisibleReference) {
+    fn reference(&mut self, name: &str, reference: VisibleReference) {
         let slot = self.reference_slot(reference);
         self.field(name, &slot);
         self.note(|| format!("{name}: E{slot}"));
@@ -525,7 +522,7 @@ impl<'a> Projection<'a> {
             .unwrap_or_else(|| "an unrevealed object".into())
     }
 
-    fn object(&mut self, name: &'static str, object: ObjectId) {
+    fn object(&mut self, name: &str, object: ObjectId) {
         self.reference(name, self.visible.reference(object));
         self.retained_object(object);
     }
@@ -624,7 +621,7 @@ impl<'a> Projection<'a> {
     }
 
     /// An attachment names its object, or the enchanted player's seat.
-    fn attachment(&mut self, name: &'static str, attachment: AttachmentTarget) {
+    fn attachment(&mut self, name: &str, attachment: AttachmentTarget) {
         self.attachment_reference(name, attachment);
         if let AttachmentTarget::Permanent(object) = attachment {
             self.retained_object(object);
@@ -632,7 +629,7 @@ impl<'a> Projection<'a> {
     }
 
     /// An attachment's reference without retaining its object.
-    fn attachment_reference(&mut self, name: &'static str, attachment: AttachmentTarget) {
+    fn attachment_reference(&mut self, name: &str, attachment: AttachmentTarget) {
         let reference = match attachment {
             AttachmentTarget::Permanent(object) => self.visible.reference(object),
             AttachmentTarget::Player(seat) => VisibleReference::player(seat as usize),
@@ -640,15 +637,15 @@ impl<'a> Projection<'a> {
         self.reference(name, reference);
     }
 
-    fn object_id(&mut self, name: &'static str, object_id: ObjectId) {
+    fn object_id(&mut self, name: &str, object_id: ObjectId) {
         self.reference(name, self.visible.object_reference(object_id));
     }
 
-    fn target(&mut self, name: &'static str, target: Target) {
+    fn target(&mut self, name: &str, target: Target) {
         self.reference(name, self.visible.target(target).reference);
     }
 
-    fn objects(&mut self, name: &'static str, objects: &[ObjectId]) {
+    fn objects(&mut self, name: &str, objects: &[ObjectId]) {
         if objects.is_empty() {
             return;
         }
@@ -669,7 +666,7 @@ impl<'a> Projection<'a> {
         }
     }
 
-    fn object_ids(&mut self, name: &'static str, object_ids: &[ObjectId]) {
+    fn object_ids(&mut self, name: &str, object_ids: &[ObjectId]) {
         if object_ids.is_empty() {
             return;
         }
@@ -687,7 +684,7 @@ impl<'a> Projection<'a> {
         self.object_id_fields(name, object_ids);
     }
 
-    fn object_id_fields(&mut self, name: &'static str, object_ids: &[ObjectId]) {
+    fn object_id_fields(&mut self, name: &str, object_ids: &[ObjectId]) {
         if object_ids.is_empty() {
             return;
         }
@@ -697,7 +694,7 @@ impl<'a> Projection<'a> {
         }
     }
 
-    fn effects(&mut self, name: &'static str, effects: &[Effect]) {
+    fn effects(&mut self, name: &str, effects: &[Effect]) {
         if !effects.is_empty() {
             if let Some(text) = &mut self.text {
                 let description = format!("{name}: {}", effects_description(effects));
@@ -774,9 +771,6 @@ impl<'a> Projection<'a> {
                 self.field("return", &"finish state-based actions");
                 self.completion(next)?;
             }
-            FrameCompletion::Connive { remaining, .. } => {
-                self.objects("still to connive", remaining);
-            }
             FrameCompletion::Frame(_)
             | FrameCompletion::Selection(_)
             | FrameCompletion::Pass(_)
@@ -806,7 +800,6 @@ impl<'a> Projection<'a> {
                     GameEvent::Scried { player }
                     | GameEvent::Proliferated { player }
                     | GameEvent::Surveilled { player }
-                    | GameEvent::Connived { player }
                     | GameEvent::LibrarySearched { player } => {
                         self.field("event", event);
                         self.note(|| {
@@ -1321,20 +1314,6 @@ impl<'a> Projection<'a> {
                     self.field("draw", &(player, draw_step));
                     self.summary(|| format!("Pending: player {} draws a card.", player.0));
                 }
-                ProposedEvent::Connive {
-                    conniver,
-                    controller,
-                } => {
-                    self.object("conniving creature", *conniver);
-                    self.field("connive", &controller);
-                    let visible = self.visible;
-                    self.summary(|| {
-                        format!(
-                            "Pending: {} connives.",
-                            Self::label(visible.reference(*conniver))
-                        )
-                    });
-                }
                 ProposedEvent::CounterChange {
                     provenance,
                     target,
@@ -1390,7 +1369,6 @@ impl<'a> Projection<'a> {
                     definition,
                     controller,
                     count,
-                    added,
                     entry,
                 } => {
                     self.field("create tokens", &(controller, count));
@@ -1441,37 +1419,6 @@ impl<'a> Projection<'a> {
                                 )
                             });
                         }
-                    }
-                    // Tokens a replacement adds to this creation (CR 614.1a).
-                    for (extra, extra_count) in added
-                        .as_deref()
-                        .into_iter()
-                        .flatten()
-                        .filter(|(_, n)| *n > 0)
-                    {
-                        let TokenSource::Registered { key, .. } = extra else {
-                            continue;
-                        };
-                        let content = default_content_pack();
-                        self.reference(
-                            "added token definition",
-                            VisibleReference {
-                                definition: content.token_id(key).map(|id| id.0),
-                                ..Default::default()
-                            },
-                        );
-                        self.field("added tokens", extra_count);
-                        self.summary(|| {
-                            format!(
-                                "Also creating: {}.",
-                                pending_tokens_description(
-                                    *extra_count,
-                                    &content.token_noun(key),
-                                    entry,
-                                    attacking,
-                                )
-                            )
-                        });
                     }
                 }
                 ProposedEvent::Destroy { .. } | ProposedEvent::Sacrifice { .. } => {
@@ -2104,12 +2051,6 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             });
             out.decision_instructions(decision);
         }
-        Decision::ChooseConniver {
-            candidates, others, ..
-        } => {
-            out.objects("choose the next conniver", candidates);
-            out.objects("still to connive", others);
-        }
         Decision::OrderMeldedCards { cards, .. } => {
             for (mode, card) in cards.iter().enumerate() {
                 let definition = game.state.cards[*card].definition;
@@ -2620,7 +2561,6 @@ mod tests {
                 }),
                 controller: source.owner,
                 count: 1,
-                added: None,
                 entry: ZoneEntry::default(),
             }],
         )
@@ -3141,9 +3081,7 @@ mod tests {
             },
         }));
 
-        let (object, cast) = game
-            .announce_spell_on_stack(viewer, spell, CastChoices::default())
-            .unwrap();
+        let (object, cast) = game.announce_spell_on_stack(viewer, spell, CastChoices::default());
         let mut receipt = PaymentReceipt::default();
         receipt.contribute(departed[1], How::Tapped, Toward::Waterbend);
         game.pending_choice = Some(PendingChoice::Pay {

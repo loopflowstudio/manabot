@@ -302,7 +302,6 @@ columns! { turn_state {
     30: MAX_ATTACK_BATCH_POWER => ("max_attack_batch_power", ValueLayout::COUNT),
     31: COMBAT_PHASES => ("combat_phases", ValueLayout::COUNT),
     32: END_STEPS => ("end_steps", ValueLayout::COUNT),
-    33: FLIPPED_COIN => ("flipped_coin", ValueLayout::FLAG),
 } }
 
 columns! { card {
@@ -695,7 +694,7 @@ columns! { fact {
     5: DETAIL_LOW => ("detail_low", ValueLayout::TOKEN_HALF),
     6: VALUE => ("value", ValueLayout::new(ValueKind::Tagged, "Kind-dependent payload; see row_kinds. Counts and effect power/toughness / 10; program kinds/ordinals and transforms unscaled", "signed; no fixed bound")),
     7: VALUE_2 => ("value_2", ValueLayout::new(ValueKind::Tagged, "Kind-dependent payload; see row_kinds. Counts and effect power/toughness / 10; program kinds/ordinals and transforms unscaled", "signed; no fixed bound")),
-    8: DURATION => ("duration", ValueLayout::new(ValueKind::Category { size: 8 }, "0 absent, 1 end of turn, 2 indefinite, 3 while source controlled, 4 until your next turn, 5 until source cast from exile, 6 controller's next untap step, 7 while source on the battlefield, 8 while the affected object has a counter", "0..8")),
+    8: DURATION => ("duration", ValueLayout::new(ValueKind::Category { size: 7 }, "0 absent, 1 end of turn, 2 indefinite, 3 while source controlled, 4 until your next turn, 5 until source cast from exile, 6 controller's next untap step, 7 while source on the battlefield", "0..7")),
     9: TIMESTAMP => ("timestamp", ValueLayout::TIMESTAMP),
     10: SOURCE_DEFINITION => ("source_definition", ValueLayout::DEFINITION),
     11: VALID => ("valid", ValueLayout::FLAG),
@@ -710,7 +709,7 @@ columns! { effect {
     5: HAS_POWER => ("has_power", ValueLayout::FLAG),
     6: HAS_TOUGHNESS => ("has_toughness", ValueLayout::FLAG),
     7: HAS_AMOUNT => ("has_amount", ValueLayout::FLAG),
-    8: DURATION => ("duration", ValueLayout::new(ValueKind::Category { size: 8 }, "1 end of turn, 2 indefinite, 3 while source controlled, 4 until your next turn, 5 until source cast from exile, 6 controller's next untap step, 7 while source on the battlefield, 8 while the affected object has a counter", "1..8; 0 padding")),
+    8: DURATION => ("duration", ValueLayout::new(ValueKind::Category { size: 7 }, "1 end of turn, 2 indefinite, 3 while source controlled, 4 until your next turn, 5 until source cast from exile, 6 controller's next untap step, 7 while source on the battlefield", "1..7; 0 padding")),
     9: TIMESTAMP => ("timestamp", ValueLayout::TIMESTAMP),
     10: CONTROLLER => ("controller", ValueLayout::OBJECT_REFERENCE),
     11: SOURCE_DEFINITION => ("source_definition", ValueLayout::DEFINITION),
@@ -1218,7 +1217,7 @@ mod tests {
                 ("agent_player", player::WIDTH, 80),
                 ("agent_cards", card::WIDTH, 58),
                 ("agent_permanents", permanent::WIDTH, 66),
-                ("player_turn_state", turn_state::WIDTH, 34),
+                ("player_turn_state", turn_state::WIDTH, 33),
                 ("actions", action::WIDTH, 31),
                 (
                     "events",

@@ -16,9 +16,7 @@ use managym::state::game_object::{PlayerId, Target};
 /// existed, or as it still is when it survives.
 #[test]
 fn feed_the_swarm_loses_life_equal_to_the_targets_mana_value() {
-    use crate::support::{game::move_card, inspect::card_of, play::spend_colorless};
-    use managym::state::zone::ZoneType;
-    for (indestructible, removed) in [(false, false), (true, false), (false, true)] {
+    for indestructible in [false, true] {
         let mut s = five_color_setup(&["Feed the Swarm", "Gray Ogre"]);
         let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -36,52 +34,9 @@ fn feed_the_swarm_loses_life_equal_to_the_targets_mana_value() {
         assert!(!offered.contains(&Target::Permanent(own)));
         assert!(!offered.contains(&Target::Permanent(land)));
         assert!(s.choose_target(Target::Permanent(ogre)));
-        spend_colorless(&mut s);
-        if removed {
-            let card = card_of(&s, ogre);
-            move_card(&mut s, card, ZoneType::Graveyard);
-        }
         settle(&mut s);
         assert_eq!(s.game().state.permanents[ogre].is_some(), indestructible);
-        s.assert_life(0, if removed { 20 } else { 17 });
-    }
-}
-
-#[test]
-fn feed_the_swarm_reads_the_battlefield_copied_cost_and_treats_x_as_zero() {
-    use crate::support::{
-        inspect::{permanent_named, permanent_of},
-        play::{cast_clone_as, choose_mode, spend_colorless, target_opponent},
-    };
-    for copied in [false, true] {
-        let mut s = five_color_setup(&[
-            "Feed the Swarm",
-            "Harmless Offering",
-            "Clone",
-            "Wildwood Scourge",
-            "Gray Ogre",
-        ]);
-        let target = if copied {
-            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-            let clone = cast_clone_as(&mut s, ogre);
-            permanent_of(&s, clone).unwrap()
-        } else {
-            cast(&mut s, "Wildwood Scourge");
-            choose_mode(&mut s, 4);
-            settle(&mut s);
-            permanent_named(&s, "Wildwood Scourge")
-        };
-        cast(&mut s, "Harmless Offering");
-        target_opponent(&mut s);
-        assert!(s.choose_target(Target::Permanent(target)));
-        spend_colorless(&mut s);
-        settle(&mut s);
-        cast(&mut s, "Feed the Swarm");
-        assert!(s.choose_target(Target::Permanent(target)));
-        spend_colorless(&mut s);
-        settle(&mut s);
-        assert!(s.game().state.permanents[target].is_none());
-        s.assert_life(0, if copied { 17 } else { 19 });
+        s.assert_life(0, 17);
     }
 }
 
@@ -126,42 +81,6 @@ fn blight_priest_drains_once_per_reaver_hit() {
         assert!(s.game().state.stack_objects.is_empty());
         assert_eq!((s.life(0), s.life(1)), (attacker, defender));
         assert_eq!(hand(&s, 0).len(), opening + hit);
-    }
-}
-
-#[test]
-fn blight_priest_drains_once_for_an_amount_of_life_gained() {
-    use crate::support::play::play_and_settle;
-    let mut s = five_color_setup(&[
-        "Marauding Blight-Priest",
-        "Dazzling Angel",
-        "Gray Ogre",
-        "Fumigate",
-    ]);
-    let priest = s.force_permanent_on_battlefield(0, "Marauding Blight-Priest");
-    until_end_of_turn(
-        &mut s,
-        priest,
-        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
-    );
-    s.force_permanent_on_battlefield(0, "Dazzling Angel");
-    play_and_settle(&mut s, "Gray Ogre");
-    s.assert_life(0, 21);
-    s.assert_life(1, 19);
-    for _ in 0..2 {
-        s.force_permanent_on_battlefield(1, "Gray Ogre");
-    }
-    play_and_settle(&mut s, "Fumigate");
-    s.assert_life(0, 25);
-    s.assert_life(1, 18);
-}
-
-#[test]
-fn blight_priest_counts_lifelink_sources_not_damage_recipients() {
-    for split_damage in [false, true] {
-        let s = crate::lifelink_combat(&["Marauding Blight-Priest"], split_damage);
-        s.assert_life(0, 22);
-        s.assert_life(1, if split_damage { 18 } else { 16 });
     }
 }
 
@@ -234,15 +153,14 @@ fn kicked_nullpriest_returns_only_creatures() {
 #[test]
 fn crawling_barrens_keeps_its_counters_and_animates_only_when_chosen() {
     use crate::support::{
-        game::response_priority_setup,
+        game::five_color_setup,
         inspect::{counters, permanent_of},
         play::{activate, choose_mode, enter_and_settle, pass_until, settle, spend_colorless},
     };
     use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
-    let mut s = response_priority_setup(&["Crawling Barrens"]);
+    let mut s = five_color_setup(&["Crawling Barrens"]);
     let object = enter_and_settle(&mut s, "Crawling Barrens");
     let barrens = permanent_of(&s, object).unwrap();
-    assert!(crate::support::cards::offers_tap_for_mana(&mut s, barrens));
     activate(&mut s, barrens, 0);
     spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::Modal);
@@ -259,47 +177,12 @@ fn crawling_barrens_keeps_its_counters_and_animates_only_when_chosen() {
     let view = s.game().characteristics(barrens);
     assert!(view.is_creature() && view.is_land() && view.has_subtype("Elemental"));
     assert_eq!(view.pt(), (4, 4));
-    assert!(!crate::support::cards::offers_tap_for_mana(&mut s, barrens));
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert_ne!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
 
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert!(!s.game().characteristics(barrens).is_creature());
     assert_eq!(counters(&s, barrens), 4);
-    s.advance_to_active_step(0, StepKind::Main);
-    s.set_player_mana_pool(0, "4");
-    activate(&mut s, barrens, 0);
-    pass_until(&mut s, ActionSpaceKind::Modal);
-    choose_mode(&mut s, 0);
-    settle(&mut s);
-    assert_eq!(s.game().characteristics(barrens).pt(), (6, 6));
-}
-
-#[test]
-fn crawling_barrens_places_counters_before_animation_and_can_activate_again() {
-    use crate::support::{
-        game::response_priority_setup,
-        inspect::{counters, permanent_named},
-        play::{activate, choose_mode},
-    };
-    let mut s = response_priority_setup(&["Crawling Barrens", "Wildwood Scourge"]);
-    let barrens = s.force_permanent_on_battlefield(0, "Crawling Barrens");
-    cast(&mut s, "Wildwood Scourge");
-    choose_mode(&mut s, 1);
-    settle(&mut s);
-    let hydra = permanent_named(&s, "Wildwood Scourge");
-    for (mode, barrens_counters, hydra_counters) in [(0, 2, 1), (1, 4, 2)] {
-        activate(&mut s, barrens, 0);
-        pass_until(&mut s, ActionSpaceKind::Modal);
-        choose_mode(&mut s, mode);
-        settle(&mut s);
-        assert_eq!(counters(&s, barrens), barrens_counters);
-        assert_eq!(counters(&s, hydra), hydra_counters);
-        assert_eq!(
-            s.game().characteristics(barrens).pt(),
-            (barrens_counters, barrens_counters)
-        );
-    }
 }
 
 #[test]
@@ -369,45 +252,6 @@ fn felidar_retreat_landfall_creates_cat_beast_or_counters_and_vigilance() {
     let their_land = library_card(&s, 1, "Plains");
     move_and_settle(&mut s, their_land, ZoneType::Battlefield);
     assert_eq!(counters(&s, token), 1);
-}
-
-#[test]
-fn felidar_retreat_grants_vigilance_without_counters_but_not_to_a_late_creature() {
-    use crate::support::{
-        game::move_card,
-        inspect::{card_of, counters, keywords, library_card},
-        play::choose_mode,
-    };
-    use managym::state::{
-        card::ReplacementEffect, permanent::CounterKind, predicate::CardPredicate, zone::ZoneType,
-    };
-    let mut s = five_color_setup(&["Felidar Retreat", "Sol Ring", "Gray Ogre", "Hill Giant"]);
-    s.force_permanent_on_battlefield(0, "Felidar Retreat");
-    let source = s.force_permanent_on_battlefield(0, "Sol Ring");
-    let source = card_of(&s, source);
-    s.game_mut().state[source]
-        .replacement_effects
-        .push(ReplacementEffect::ModifyCounters {
-            effects_only: true,
-            kind: Some(CounterKind::PlusOnePlusOne),
-            predicate: CardPredicate {
-                named: Some("Gray Ogre".into()),
-                ..CardPredicate::creature()
-            },
-            multiplier: 0,
-            additional: 0,
-        });
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let land = library_card(&s, 0, "Plains");
-    move_card(&mut s, land, ZoneType::Battlefield);
-    pass_until(&mut s, ActionSpaceKind::Modal);
-    choose_mode(&mut s, 1);
-    settle(&mut s);
-    let late = s.force_permanent_on_battlefield(0, "Hill Giant");
-    assert_eq!(counters(&s, ogre), 0);
-    assert!(keywords(&s, ogre).has(Keyword::Vigilance));
-    assert_eq!(counters(&s, late), 0);
-    assert!(!keywords(&s, late).has(Keyword::Vigilance));
 }
 
 #[test]

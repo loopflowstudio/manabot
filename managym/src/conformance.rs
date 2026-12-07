@@ -34,7 +34,6 @@ use crate::{
 
 mod bounded;
 mod coverage;
-mod differential;
 mod invariants;
 
 use bounded::replay_failure_receipt;
@@ -255,7 +254,6 @@ pub struct CheckSummary {
 pub struct FuzzSummary {
     pub cases: usize,
     pub commands: usize,
-    pub probe_samples: usize,
 }
 
 #[derive(Clone)]

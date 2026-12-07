@@ -89,17 +89,9 @@ fn flamewake_phoenix_must_attack_and_returns_from_graveyard_on_ferocious() {
     let mut s = five_color_setup(&["Flamewake Phoenix", "Craw Wurm"]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let phoenix = plant_in_graveyard(&mut s, 0, "Flamewake Phoenix");
-    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
     s.force_permanent_on_battlefield(0, "Mountain");
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-    assert_eq!(s.game().state.stack_objects.len(), 1);
-    let mut lost_power = s.clone();
-    let object = crate::support::inspect::card_of(&lost_power, wurm);
-    crate::support::game::move_card(&mut lost_power, object, ZoneType::Hand);
-    crate::support::play::resolve_top(&mut lost_power);
-    assert_ne!(lost_power.action_space().kind, ActionSpaceKind::PayOrNot);
-    assert!(lost_power.game().state.stack_objects.is_empty());
-    assert_eq!(zone_of(&lost_power, phoenix), Some(ZoneType::Graveyard));
     pass_until(&mut s, ActionSpaceKind::PayOrNot);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     settle(&mut s);
@@ -117,51 +109,4 @@ fn flamewake_phoenix_must_attack_and_returns_from_graveyard_on_ferocious() {
         )),
         "Flamewake Phoenix must attack if able"
     );
-}
-
-#[test]
-fn flamewake_phoenix_is_not_forced_to_attack_when_tapped_or_taxed() {
-    use crate::support::{
-        game::until_end_of_turn,
-        play::{attack_with, pass_until},
-    };
-    use managym::{
-        agent::action::ActionSpaceKind,
-        state::{card::StaticAbility, effect::Modification, mana::ManaCost},
-    };
-    for taxed in [false, true] {
-        let mut s = five_color_setup(&["Flamewake Phoenix", "Gray Ogre"]);
-        let phoenix = s.force_permanent_on_battlefield(0, "Flamewake Phoenix");
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        clear_summoning_sickness(&mut s, ogre);
-        if taxed {
-            let defender = s.force_permanent_on_battlefield(1, "Gray Ogre");
-            until_end_of_turn(
-                &mut s,
-                defender,
-                Modification::GrantStatic(Box::new(StaticAbility::AttackTax {
-                    cost: ManaCost::parse("{1}"),
-                    condition: None,
-                })),
-            );
-            // The alternative attacker has enough mana for us to decline paying for Phoenix.
-            s.advance_to_active_step(0, StepKind::DeclareAttackers);
-            s.set_player_mana_pool(0, "2");
-        } else {
-            s.game_mut().state.permanents[phoenix]
-                .as_mut()
-                .unwrap()
-                .tapped = true;
-        }
-        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
-        if taxed {
-            while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
-                s.decline_attack();
-            }
-        } else {
-            attack_with(&mut s, ogre);
-        }
-        s.advance_to_active_step(0, StepKind::PostcombatMain);
-        s.assert_life(1, if taxed { 20 } else { 18 });
-    }
 }

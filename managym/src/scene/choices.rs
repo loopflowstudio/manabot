@@ -1639,23 +1639,6 @@ impl<'game> Projection<'game> {
                     }
                     return self.target_offers(actions);
                 }
-                Decision::ChooseConniver { candidates, .. } => {
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                    self.ask_term = Some(AskTerm::Order);
-                    return self.offers(actions, |view, action| {
-                        let Action::ChooseMode { mode, .. } = action else {
-                            return Err(unsupported(action));
-                        };
-                        let object = candidates[*mode];
-                        let node = view.replacement_object(object).unwrap_or_else(|| {
-                            view.reference_node(
-                                object,
-                                view.game.visible_reference(object, view.viewer),
-                            )
-                        });
-                        Ok((Vec::new(), Some(node)))
-                    });
-                }
                 Decision::OrderMeldedCards { cards, .. } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::Order);

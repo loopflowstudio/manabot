@@ -1403,9 +1403,7 @@ fn action_key(game: &Game, label: &str, action: &Action) -> String {
                 .permanent_object(id)
                 .map(|o| object_signature(game, o))
                 .unwrap_or_default(),
-            Target::StackSpell(o) | Target::GraveyardCard(o) | Target::ExiledCard(o) => {
-                object_signature(game, o)
-            }
+            Target::StackSpell(o) | Target::GraveyardCard(o) => object_signature(game, o),
             Target::StackAbility(_) => "stack_ability".into(),
         },
         Action::ChooseTrigger { .. }

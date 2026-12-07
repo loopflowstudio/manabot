@@ -39,6 +39,19 @@ RECIPE_VERSION = "tla-v3"
 TEACHER = LARGE_40902.player(2000)
 
 
+def trophy_observation() -> ObservationConfig:
+    return ObservationConfig(
+        policy_input_version=11,
+        max_facts=2048,
+        max_cards_per_player=128,
+        max_permanents_per_player=96,
+        max_actions=64,
+        action_overflow="first-legal",
+        max_focus_objects=2,
+        max_events=32,
+    )
+
+
 class Config(SelfPlayRecipe):
     device: Literal["cpu", "mps", "cuda"] = "cuda"
     updates: int = Field(default=MEDIUM.updates, ge=1)
@@ -137,16 +150,7 @@ def settings(
     return SelfPlay(
         deck_source=deck_source,
         deck_schedule=deck_schedule,
-        observation=ObservationConfig(
-            policy_input_version=11,
-            max_facts=2048,
-            max_cards_per_player=128,
-            max_permanents_per_player=96,
-            max_actions=64,
-            action_overflow="first-legal",
-            max_focus_objects=2,
-            max_events=32,
-        ),
+        observation=trophy_observation(),
         model=model,
         scene=scene,
         learning=learning,

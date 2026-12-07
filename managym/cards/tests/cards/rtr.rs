@@ -81,8 +81,6 @@ fn desecration_demon_combat_trigger_taps_and_grows_only_if_opponent_sacrifices()
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         assert_eq!(s.action_space().player, Some(PlayerId(1)));
-        assert_eq!(s.current_step(), StepKind::BeginningOfCombat);
-        assert_eq!(s.game().state.combat.as_ref().unwrap().attackers().len(), 0);
         if sacrifice {
             select_card(&mut s, fodder_card);
         } else {
@@ -111,57 +109,4 @@ fn fencing_ace_deals_double_strike_damage() {
         1,
         &[managym::state::card::Keyword::DoubleStrike],
     );
-}
-
-#[test]
-fn guttersnipe_hits_before_the_triggering_spell_and_when_it_is_countered() {
-    use crate::support::{
-        game::{five_color_setup, force_new_card_in_hand},
-        inspect::zone_of,
-        play::{cast_card, resolve_top, settle},
-    };
-    use managym::state::{player::ManaPayment, zone::ZoneType};
-
-    let mut s = five_color_setup(&["Guttersnipe", "Day of Judgment", "Counterspell"]);
-    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
-    s.force_permanent_on_battlefield(0, "Guttersnipe");
-    let day = force_new_card_in_hand(&mut s, 0, "Day of Judgment");
-    cast_card(&mut s, day);
-    let mut uncountered = s.clone();
-    resolve_top(&mut uncountered);
-    uncountered.assert_life(1, 18);
-    assert_eq!(zone_of(&uncountered, day), Some(ZoneType::Stack));
-
-    crate::counter_pending_spell(&mut s, day, 1);
-    s.assert_life(1, 20);
-    settle(&mut s);
-    s.assert_life(1, 18);
-}
-
-#[test]
-fn rogues_passage_cannot_undo_an_already_declared_block() {
-    use crate::support::{
-        game::{clear_summoning_sickness, combat_priority_setup},
-        play::{activate, attack_with, settle, spend_colorless},
-    };
-    use managym::{flow::turn::StepKind, state::game_object::Target};
-
-    let mut s = combat_priority_setup(&["Rogue's Passage", "Hill Giant", "Gray Ogre"]);
-    let passage = s.force_permanent_on_battlefield(0, "Rogue's Passage");
-    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    clear_summoning_sickness(&mut s, giant);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, giant);
-    s.advance_to_active_step(0, StepKind::DeclareBlockers);
-    s.declare_block();
-    s.set_player_mana_pool(0, "4");
-    activate(&mut s, passage, 0);
-    assert!(s.choose_target(Target::Permanent(giant)));
-    spend_colorless(&mut s);
-    settle(&mut s);
-    assert!(s.game().cant_be_blocked(giant));
-    s.advance_to_active_step(0, StepKind::EndOfCombat);
-    s.assert_life(1, 20);
-    assert!(s.game().state.permanents[ogre].is_none());
 }

@@ -6,9 +6,7 @@ use crate::{
     state::{game_object::PlayerId, zone::ZoneType},
 };
 
-use super::differential::{check_history_views, LifeBaseline};
-
-pub(super) fn check(game: &Game, life_baseline: &LifeBaseline) -> Result<(), String> {
+pub(super) fn check(game: &Game) -> Result<(), String> {
     game.assert_stack_consistent();
     let mut objects = HashSet::new();
     for seat in [PlayerId(0), PlayerId(1)] {
@@ -49,5 +47,5 @@ pub(super) fn check(game: &Game, life_baseline: &LifeBaseline) -> Result<(), Str
     for seat in [PlayerId(0), PlayerId(1)] {
         Observation::try_for_player(game, seat).map_err(|error| error.to_string())?;
     }
-    check_history_views(game, life_baseline)
+    Ok(())
 }

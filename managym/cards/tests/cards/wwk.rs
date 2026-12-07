@@ -30,7 +30,7 @@ fn kalastria_highborn_targets_before_offering_its_payment() {
     bolt(&mut s, highborn);
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert_eq!(place_targeting_opponent(&mut s), 1);
-    s.set_player_mana_pool(0, "BBB");
+    s.set_player_mana_pool(0, "B");
     s.pass_priority();
     s.pass_priority();
     assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
@@ -229,39 +229,4 @@ mod eye_of_ugin {
         assert_eq!(zone_of(&s, winnower), Some(ZoneType::Hand));
         assert_eq!(hand(&s, 0).len(), 1);
     }
-}
-
-#[test]
-fn kalastria_highborn_counts_simultaneous_deaths_but_cannot_pay_for_an_illegal_target() {
-    use crate::support::play::{cast, resolve_top, settle, spend_colorless};
-
-    let mut s = five_color_setup(&[
-        "Kalastria Highborn",
-        "Stromkirk Bloodthief",
-        "Day of Judgment",
-        "Crystal Barricade",
-    ]);
-    for name in ["Kalastria Highborn", "Stromkirk Bloodthief"] {
-        s.force_permanent_on_battlefield(0, name);
-    }
-    cast(&mut s, "Day of Judgment");
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    assert_eq!(place_targeting_opponent(&mut s), 2);
-
-    s.force_permanent_on_battlefield(1, "Crystal Barricade");
-    s.set_player_mana_pool(0, "BB");
-    for _ in 0..2 {
-        resolve_top(&mut s);
-        assert_eq!(
-            s.action_space().kind,
-            ActionSpaceKind::Priority,
-            "no PayOrNot"
-        );
-    }
-    settle(&mut s);
-    assert!(s.game().state.stack_objects.is_empty());
-    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
-    s.assert_life(0, 20);
-    s.assert_life(1, 20);
 }

@@ -42,10 +42,7 @@ use crate::{
         },
         game::{ActivationSource, Game, PendingChoice},
         knowledge::Announcement,
-        payment::{
-            CostComponent, CostPermissionContext, GraveyardExile, Help, Operation, Payment,
-            RetainedHelpTaps,
-        },
+        payment::{CostComponent, CostPermissionContext, GraveyardExile, Help, Operation, Payment},
         proposed_event::{CounterProvenance, EventBinding, EventCause, ProposedEvent},
         statics::{Asker, Characteristics, LayerBoard},
         turn::StepKind,
@@ -3994,10 +3991,7 @@ impl Game {
                 let can_tap = !source.tapped
                     && (!source.summoning_sick
                         || !characteristics.restricted_by_summoning_sickness());
-                // Only a source with abilities can have them prohibited.
-                let prohibited = (!characteristics.mana_abilities.is_empty()
-                    || !characteristics.activated_abilities.is_empty())
-                    && self.activations_prohibited(permanent);
+                let prohibited = self.activations_prohibited(permanent);
                 let (fixed, fixed_choice) =
                     if can_tap && !prohibited && !characteristics.mana_abilities.is_empty() {
                         self.fixed_tap_payment(player, permanent, &characteristics, &triggers)
@@ -4779,19 +4773,18 @@ impl Game {
         }) {
             debug_assert_eq!(
                 entry.actions,
-                self.compute_announced_mana_actions(player, payment, None),
+                self.compute_announced_mana_actions(player, payment),
                 "stale staged announced_mana_actions"
             );
             return entry.actions;
         }
-        self.compute_announced_mana_actions(player, payment, Some(&self.state.help_taps))
+        self.compute_announced_mana_actions(player, payment)
     }
 
-    pub(super) fn compute_announced_mana_actions(
+    pub(crate) fn compute_announced_mana_actions(
         &self,
         player: PlayerId,
         payment: &Payment,
-        retained: Option<&RetainedHelpTaps>,
     ) -> Vec<Action> {
         let _scan = self.payment_scan();
         let cost = payment.mana().0;
@@ -4800,11 +4793,7 @@ impl Game {
         let explicit = extra || payment.waterbends() || model.coupled.is_some();
         let pool = self.pooled_mana(player);
         let mut actions = self.mana_ability_actions_with(&model, player, explicit);
-        let help = self.help_actions(
-            player,
-            payment,
-            retained.filter(|_| model.coupled.is_none()),
-        );
+        let help = self.help_actions(player);
         let (fixed_payable, can_pay) = self.automatic_payability(&model, &pool, player, cost);
         if !payment.waterbends() {
             if let PaymentTaps::Choose(taps) = self.useful_payment_taps(

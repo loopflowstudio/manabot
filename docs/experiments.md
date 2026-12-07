@@ -737,41 +737,12 @@ confirm the new supplying run and that all four legs now score.
 
 ## Writing a report
 
-Write every report for a peer researcher catching up on what we tried and what changed—not as a pre-registration compliance sheet. As a rough guide (not a rigid template), answer:
-
-- What was this experiment trying to learn?
-- What were the main results (effects, uncertainty, and cost)?
-- Beyond the numbers, how did gameplay or model behavior change?
-- Why did what worked work, and why did what failed fail?
-- What do we recommend going forward, and what would make us revisit?
-
-Avoid opening with procedural boilerplate ("Frozen u400 prediction", commit hashes, or run IDs); keep provenance in an appendix or collapsed `Snippet`. Put up to **one hero figure** (`Report.lead`) with a plain caption at the top before deeper prose, and splice supporting interactive charts into the Markdown via `markdown_file("reports/<name>.md", slots={...})`.
-
-### Report tiers (experiments, digests, milestones)
-
-Following Marin's hierarchy of individual research notes, experiment digests, and model retrospectives, every `Report` declares its `tier`:
-
-| Tier | Role | Lineage |
-| --- | --- | --- |
-| `experiment` (default) | One ablation, screen, benchmark, or probe | Automatically linked back (`Part of`) to any digest or milestone that cites it |
-| `digest` | Batch synthesis combining related experiments (for example, *Scene Architecture Digest* or *Imperfect-Information Search Digest*) | Declares `sources=("exp_a", "exp_b", ...)` plus `Include(...)` for combined live charts |
-| `milestone` | Era retrospective summarizing multiple digests into the current state of play (for example, *From Elemental to Full-Set TLA*) | Declares `sources=("digest_a", "digest_b", ...)` |
-
-Query published reports, tiers, and revisit triggers directly from Etude Server:
-
-```sh
-uv run etude reports --tier digest
-uv run etude reports --revisit "value head" --verdict rejected --json
-uv run etude publish notebook experiments/tla_scene_encoder_2x2.py --repo loopflowstudio/manabot-notebooks
-```
-
 An experiment's `report()` returns an Etude `Report`. Build it from
 `manabot.training.report`, which knows how manabot jobs are named and which
 comparisons a training study asks, beside `PERF` and `ML` from
 `manabot.training.panels` (or `self_play_report()` for a recipe or training-only
-file with no evaluations of its own), and add editorial metadata (`title`,
-`summary`, `tier`, `verdict`, `tags`, `revisit`, `lead`, `body`) plus what is
-specific to the experiment. The frontier study's report is four questions:
+file with no evaluations of its own), and add only what is specific to the
+experiment. The frontier study's report is four questions:
 
 ```python
 from etude.report import Report, Score

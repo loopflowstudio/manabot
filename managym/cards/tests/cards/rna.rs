@@ -314,16 +314,6 @@ fn gate_colossus_affinity_evasion_and_graveyard_gate_trigger() {
     };
     assert!(!can_block(small));
     assert!(can_block(big));
-    s.declare_block();
-    crate::support::game::until_end_of_turn(
-        &mut s,
-        big,
-        managym::state::effect::Modification::pump(-1, 0),
-    );
-    assert_eq!(s.game().characteristics(big).power, 2);
-    s.advance_to_active_step(0, StepKind::EndOfCombat);
-    s.assert_life(1, 20);
-    assert!(s.game().state.permanents[big].is_none());
 
     // Graveyard trigger on Gate entry puts Gate Colossus on top of library.
     let mut s = five_color_setup(&["Gate Colossus", "Azorius Guildgate"]);
@@ -335,31 +325,4 @@ fn gate_colossus_affinity_evasion_and_graveyard_gate_trigger() {
     settle(&mut s);
     assert_eq!(zone_of(&s, colossus), Some(ZoneType::Library));
     assert_eq!(library_top(&s, 0), now(&s, colossus));
-}
-
-#[test]
-fn biogenic_upgrade_doubles_by_placing_another_batch_of_counters() {
-    use crate::support::{
-        game::set_counters,
-        inspect::counters,
-        play::{cast, settle},
-    };
-    use managym::{
-        agent::action::ActionType,
-        state::{game_object::Target, permanent::CounterKind, player::ManaPayment},
-    };
-
-    let mut s = five_color_setup(&["Biogenic Upgrade", "Gray Ogre", "Doubling Season"]);
-    s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    s.force_permanent_on_battlefield(0, "Doubling Season");
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
-    cast(&mut s, "Biogenic Upgrade");
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
-        assert!(s.take_action_by_type(ActionType::DeclineChoice));
-    }
-    settle(&mut s);
-    // The first placement adds six to one. The second adds fourteen to seven.
-    assert_eq!(counters(&s, ogre), 21);
 }

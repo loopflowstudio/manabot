@@ -4,7 +4,7 @@
 use std::{collections::BTreeSet, path::Path};
 
 use managym::conformance::{
-    fuzz, generate_case, replay_receipt, validate_contract_root, validate_phase_matrix,
+    generate_case, replay_receipt, validate_contract_root, validate_phase_matrix,
     verify_metamorphic, verify_properties, CaseSpec, Evidence, Manifest, Orientation, PhaseMatrix,
     CONTRACT_ID, PHASE_REVISION,
 };
@@ -189,17 +189,6 @@ fn compiled_elemental_tapes_preserve_seeded_replay_and_exact_clone_isolation() {
         };
         verify_properties(&spec).expect("compiled Elemental replay and clone contracts");
     }
-}
-
-#[test]
-fn differential_checks_sample_each_fuzz_orientation() {
-    let failures = std::env::temp_dir().join(format!("semantic-probes-{}", std::process::id()));
-    // One case per fuzz orientation. The cap exercises both periodic samples
-    // and a distinct final sample while history is checked at every command.
-    let summary = fuzz(24301, 6, 33, &failures).expect("authored differential checks");
-    assert_eq!(summary.cases, 6);
-    assert_eq!(summary.commands, 6 * 33);
-    assert_eq!(summary.probe_samples, 6 * 4);
 }
 
 #[test]

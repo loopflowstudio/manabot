@@ -122,7 +122,6 @@ impl BoardArithmeticProfile {
             PlayersCantGainLife => profile.life_replacements = true,
             ReuseExhaustOnceEachTurn
             | ExtraPowerUpActivation
-            | FirstCoinFlipWins
             | HasChosenCreatureType
             | AttachedSetsCharacteristics(_) => {
                 profile.writes_non_pt = true;
@@ -159,8 +158,6 @@ impl BoardArithmeticProfile {
             | CombatRule { .. }
             | AttackTax { .. }
             | SuppressEntersTriggers(_)
-            | EntersUntapped { .. }
-            | KeepMarkedDamage
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
@@ -186,11 +183,9 @@ impl BoardArithmeticProfile {
             CantActivatePowerUp => {}
             DamageCantBePrevented
             | ProtectionFromEverything
-            | ProtectionFromOpponents
             | PreventCombatDamage
             | PreventDamageDealtBy
-            | PreventDamageTo(_)
-            | DoubleDamageReceived => {
+            | PreventDamageTo(_) => {
                 self.damage_replacements = true;
             }
             ExileIfWouldDie | ExileIfWouldLeave => self.counter_or_zone_replacements = true,
@@ -206,7 +201,6 @@ impl BoardArithmeticProfile {
             | GrantActivated(_)
             | GrantStatic(_)
             | AddSubtypes(_)
-            | LoseLandTypes
             | BecomeCreature
             | Nonlegendary
             | LoseAllAbilities
@@ -226,7 +220,6 @@ impl BoardArithmeticProfile {
             | DoesntUntap
             | Saddled
             | Prepared
-            | Harnessed
             | MustBeBlockedByAllAble
             | MustBeBlocked
             | KeepUnspentMana(_)
@@ -279,18 +272,14 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::AdventureExile
             | ReplacementEffect::DiscardedInstead { .. }
             | ReplacementEffect::DrawInstead { .. }
-            | ReplacementEffect::ModifyMill { .. }
-            | ReplacementEffect::ConniveInstead { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::PreventCombatDamage
             | ReplacementEffect::EntersTapped { .. }
-            | ReplacementEffect::EntersUntapped
             | ReplacementEffect::EntersTappedUnless(_)
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed
             | ReplacementEffect::AsTransforms(_)
             | ReplacementEffect::MultiplyTokens { .. }
-            | ReplacementEffect::AddTokens { .. }
             | ReplacementEffect::ReplaceTokenCreation { .. }
             | ReplacementEffect::EntersAsCopy { .. } => {}
         }

@@ -445,7 +445,6 @@ fn angel_of_vitality() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             replacement_effects: vec![ReplacementEffect::ModifyLifeGain {
                 who: Actor::You,
-                multiplier: 1,
                 additional: 1,
             }],
             statics: vec![StaticAbility::continuous(

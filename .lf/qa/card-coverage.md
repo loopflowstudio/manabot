@@ -34,15 +34,14 @@ rewrites only that list; an unknown name fails before anything is written.
 
 ## What to expect
 
-- To exercise the [coverage gate](../../managym/cards/tests/cards/README.md#coverage),
-  copy `managym/cards` into the scratch root in place of the symlink. Remove
-  the only literal for a card in its set test file. Run `coverage.py report`
-  and check for exit 1 and an `admitted_untested` line naming that file on stderr.
+- Full run on the 2026-12-04 snapshot: 109 problem lines (85
+  `admitted_untested`, 22 `missing_booster_index`, 2 `missing_set_index`)
+  once FRA and its Special Guests are indexed.
 - `refresh_printings.py` writes into `<root>/managym/cards/src`, so run it in a
   scratch root too (copy `scripts/cards`, `managym/cards/src` and
   `managym/cards/tests`). Compare one set's membership by splitting column 2
   of `boosters.tsv` on spaces; a line diff also shows other sets' Scryfall
-  drift, which is main's.
+  drift (about 20 lines on the 2026-12-04 snapshot), which is main's.
 - `--set` accepts any case; an unknown code fails "Unknown target or authored
   set"; a non-target authored set (`lea`) prints Admitted/Tested only and
   refuses `--missing`.

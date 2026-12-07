@@ -19,6 +19,7 @@ from manabot.env.observation import step_buffers
 from manabot.scene import input as scene_input
 from manabot.scene.input import program_vocabulary
 from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
+from manabot.training.scene_collection_check import reordered_opt_rows
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene
@@ -28,7 +29,6 @@ from tests.fixtures.scene_nodes import (
     ask_text,
     enable_messages,
     offer_edges,
-    reordered_opt_rows,
     word,
 )
 

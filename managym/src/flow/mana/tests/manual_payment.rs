@@ -4,11 +4,10 @@ mod coupled_boards;
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::{ability::PaymentCost, payment::How};
 use crate::{
-    agent::action::{Action, ActionSpaceKind, AgentError},
+    agent::action::{Action, AgentError},
     flow::{
         decision::{
-            CastOffer, Decision, EffectFrame, ManaProduction, ManaUpfrontActivation, OfferedCards,
-            SuspendedResolution,
+            Decision, EffectFrame, ManaProduction, ManaUpfrontActivation, SuspendedResolution,
         },
         game::{ActivationSource, Game, PendingChoice},
         mana::{preview::PaymentPreviewState, Obligation},
@@ -118,79 +117,6 @@ fn cast_only_card(game: &mut Game, player: PlayerId, name: &str) {
 }
 
 #[test]
-fn resolving_cast_payornot_mana_ability() {
-    let player = PlayerId(0);
-    let mut game = payment_game(
-        419,
-        [("Forest", 38), ("Tarnished Citadel", 1), ("Gray Ogre", 1)],
-    );
-    game.keep_opening_hands();
-    game.state.turn.active_player = PlayerId(1);
-    game.restart_priority_round();
-    game.scenario_clear_hand(player);
-    let citadel = game
-        .scenario_force_battlefield(player, "Tarnished Citadel", true)
-        .unwrap();
-    game.scenario_force_card_in_hand(player, "Gray Ogre")
-        .unwrap();
-    let ogre = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
-    game.state
-        .mana_pool_mut(player)
-        .add(&Mana::parse("2"), None);
-    game.continue_resolution(
-        EffectFrame::new(player, vec![Effect::gain_life(1)]),
-        Some(Decision::CastDuringResolution {
-            player,
-            offer: CastOffer::new(OfferedCards::Zone(ZoneType::Hand)),
-            spends: None,
-        }),
-    );
-    game.tick().unwrap();
-    step_action(
-        &mut game,
-        Action::SelectCard {
-            player,
-            object: ogre,
-        },
-    )
-    .unwrap();
-    let space = game.action_space().unwrap();
-    assert_eq!(space.kind, ActionSpaceKind::PayOrNot);
-    assert_eq!(space.player, Some(player));
-    assert_ne!(game.state.priority.holder, player);
-
-    let activate = Action::ActivateAbility {
-        player,
-        permanent: citadel,
-        ability_index: 0,
-    };
-    let mut automatic = game.clone();
-    automatic.mana_payment[player.0] = ManaPayment::Auto;
-    assert_eq!(
-        automatic.automatic_payment_action(space).unwrap(),
-        Some(activate.clone())
-    );
-
-    step_action(&mut game, activate).unwrap();
-    step_action(&mut game, Action::ChooseMode { player, mode: 3 }).unwrap();
-    automatic.tick().unwrap();
-
-    for game in [game, automatic] {
-        assert!(game.pending_choice.is_none());
-        assert!(game.state.cast_caller.is_none());
-        assert!(matches!(
-            game.state.stack_objects.as_slice(),
-            [StackObject::Spell(spell)]
-                if spell.controller == player && game.state[spell.object].name == "Gray Ogre"
-        ));
-        assert_eq!(
-            game.state.players[player.0].life, 18,
-            "Citadel deals 3 and the caller gains 1"
-        );
-    }
-}
-
-#[test]
 fn non_x_activation_can_waterbend_before_committing_multiple_sacrifices() {
     let player = PlayerId(0);
     let mut game = payment_game(343, [("Gray Ogre", 4), ("Forest", 36)]);
@@ -268,12 +194,14 @@ fn non_x_activation_can_waterbend_before_committing_multiple_sacrifices() {
         .state
         .card_of(game.permanent_object(helper).unwrap())
         .unwrap();
-    let tap = Action::WaterbendTap {
-        player,
-        permanent: helper,
-    };
-    assert_eq!(game.action_description(&tap), None);
-    step_action(&mut game, tap).unwrap();
+    step_action(
+        &mut game,
+        Action::WaterbendTap {
+            player,
+            permanent: helper,
+        },
+    )
+    .unwrap();
     while game.pending_choice.is_some() || game.state.suspended_decision.is_some() {
         assert_eq!(game.action_space().unwrap().actions.len(), 1);
         game.step(0).unwrap();
@@ -772,65 +700,6 @@ fn coupled_payment_bounds_rejection_with_ten_forests() {
     );
     drop(cache);
     assert!(game.can_pay_with_mana_abilities(player, &ManaCost::parse("14"), None));
-}
-
-#[test]
-fn coupled_payment_skips_sensitive_sources_without_mutators_on_graveyard_shortfall() {
-    let player = PlayerId(0);
-    let mut game = payment_game(
-        352,
-        [
-            ("Forest", 34),
-            ("A Realm Reborn", 1),
-            ("Three Tree Mascot", 2),
-            ("Kessig Wolfrider", 1),
-            ("Gray Ogre", 2),
-        ],
-    );
-    game.keep_opening_hands();
-    for name in [
-        "A Realm Reborn",
-        "Three Tree Mascot",
-        "Three Tree Mascot",
-        "Gray Ogre",
-        "Gray Ogre",
-    ] {
-        game.scenario_force_battlefield(player, name, true).unwrap();
-    }
-    let wolfrider = game
-        .scenario_force_battlefield(player, "Kessig Wolfrider", true)
-        .unwrap();
-    let ability = game.characteristics(wolfrider).activated_abilities[0].clone();
-    game.payment_cache.borrow_mut().coupled = Default::default();
-    assert!(!game.activation_payable(
-        player,
-        crate::flow::game::ActivationSource::Permanent(wolfrider),
-        0,
-        &ability,
-        0,
-    ));
-    let cache = game.payment_cache.borrow();
-    assert_eq!(cache.coupled.searches, 1);
-    assert!(cache.coupled.states <= 4, "{} states", cache.coupled.states);
-    drop(cache);
-    // A Treasure token sacrifices itself as a mutator, but tokens cannot
-    // supply graveyard cards (CR 111.7) so the shortfall still rejects in O(1).
-    game.create_token("token.treasure", player).unwrap();
-    game.payment_cache.borrow_mut().coupled = Default::default();
-    assert!(!game.activation_payable(
-        player,
-        crate::flow::game::ActivationSource::Permanent(wolfrider),
-        0,
-        &ability,
-        0,
-    ));
-    let cache = game.payment_cache.borrow();
-    assert_eq!(cache.coupled.searches, 1);
-    assert!(
-        cache.coupled.states <= 4,
-        "{} states with Treasure token",
-        cache.coupled.states
-    );
 }
 
 #[test]

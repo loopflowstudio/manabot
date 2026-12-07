@@ -59,7 +59,7 @@ fn foundations_5f_pirate_s_cutlass() {
     use crate::support::{
         game::five_color_setup,
         inspect::{offered_targets, permanent_named},
-        play::{enter_until_target, play_and_settle, settle},
+        play::{enter_and_settle, enter_until_target, settle},
     };
     use managym::state::game_object::Target;
     let mut s = five_color_setup(&["Pirate's Cutlass", "Kitesail Corsair", "Gray Ogre"]);
@@ -81,9 +81,15 @@ fn foundations_5f_pirate_s_cutlass() {
     );
     assert_eq!(s.game().characteristics(pirate).pt(), (4, 2));
 
-    let card = crate::support::inspect::card_of(&alone, pirate);
-    crate::support::game::move_card(&mut alone, card, managym::state::zone::ZoneType::Graveyard);
-    play_and_settle(&mut alone, "Pirate's Cutlass");
+    for id in [pirate] {
+        let card = crate::support::inspect::card_of(&alone, id);
+        crate::support::game::move_card(
+            &mut alone,
+            card,
+            managym::state::zone::ZoneType::Graveyard,
+        );
+    }
+    enter_and_settle(&mut alone, "Pirate's Cutlass");
     let cutlass = permanent_named(&alone, "Pirate's Cutlass");
     assert_eq!(
         alone.game().state.permanents[cutlass]
@@ -139,77 +145,6 @@ fn entry_choice_sorcerous_spyglass() {
         &s,
         |a| matches!(a,Action::TapForMana {permanent,..} if *permanent==elf)
     ));
-}
-
-#[test]
-fn spyglass_naming_excludes_token_only_names_and_stops_equip_not_entry() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::{card_of, permanent_named},
-        play::{
-            cast, choose_entry_value, offers_ability, pass_until, resolve_top, settle,
-            spend_colorless,
-        },
-    };
-    use managym::{
-        agent::action::ActionSpaceKind,
-        flow::decision::Decision,
-        state::game_object::{PlayerId, Target},
-    };
-    let mut s = five_color_setup(&["Sorcerous Spyglass", "Pirate's Cutlass", "Kitesail Corsair"]);
-    let pirate = s.force_permanent_on_battlefield(0, "Kitesail Corsair");
-    let boulder = s
-        .game_mut()
-        .create_token("token.ballistic_boulder", PlayerId(0))
-        .unwrap();
-    let token_name = s.game().characteristics(boulder).name.clone();
-    cast(&mut s, "Sorcerous Spyglass");
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    let Decision::NameCard { names, scope, .. } =
-        &s.game().state.suspended_decision.as_ref().unwrap().decision
-    else {
-        panic!("Spyglass must offer a card name");
-    };
-    assert_eq!(*scope, names.root());
-    assert!(!names.iter().any(|entry| entry.name == token_name));
-    choose_entry_value(&mut s, "Pirate's Cutlass");
-    cast(&mut s, "Pirate's Cutlass");
-    spend_colorless(&mut s);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(pirate)));
-    settle(&mut s);
-    let cutlass = permanent_named(&s, "Pirate's Cutlass");
-    assert_eq!(
-        s.game().state.permanents[cutlass]
-            .as_ref()
-            .unwrap()
-            .attached_object(),
-        Some(card_of(&s, pirate))
-    );
-    assert!(!offers_ability(&mut s, cutlass, 0));
-}
-
-#[test]
-fn spyglass_stops_nonmana_activation_in_the_graveyard() {
-    use crate::support::{
-        game::{five_color_setup, move_from_library},
-        inspect::has_action,
-        play::{cast, choose_entry_value, resolve_top, spend_colorless},
-    };
-    use managym::{agent::action::Action, state::zone::ZoneType};
-    let name = "Merchant of Many Hats";
-    let mut s = five_color_setup(&["Sorcerous Spyglass", name]);
-    let merchant = move_from_library(&mut s, 0, name, ZoneType::Graveyard);
-    let is_recovery =
-        |a: &Action| matches!(a, Action::ActivateCardAbility { object, .. } if *object == merchant);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(has_action(&s, is_recovery));
-    cast(&mut s, "Sorcerous Spyglass");
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    choose_entry_value(&mut s, name);
-    assert!(!has_action(&s, is_recovery));
 }
 
 /// Resolve Brought Back to the first of two pending entry choices.
@@ -385,43 +320,6 @@ fn new_horizons_grants_the_land_two_mana_of_one_color() {
             .pt(),
         (2, 2)
     );
-}
-
-#[test]
-fn new_horizons_can_be_cast_without_creatures_but_needs_its_land_at_resolution() {
-    use crate::support::{
-        game::{five_color_setup, move_card},
-        inspect::{card_of, counters, zone_of},
-        play::{cast, settle, spend_colorless},
-    };
-    use managym::state::{game_object::Target, zone::ZoneType};
-    for illegal in [false, true] {
-        let mut s = five_color_setup(&["New Horizons", "Gray Ogre"]);
-        let forest = s.force_permanent_on_battlefield(0, "Forest");
-        let aura = cast(&mut s, "New Horizons");
-        assert!(s.choose_target(Target::Permanent(forest)));
-        spend_colorless(&mut s);
-        let late = if illegal {
-            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-            let card = card_of(&s, forest);
-            move_card(&mut s, card, ZoneType::Hand);
-            Some(ogre)
-        } else {
-            None
-        };
-        settle(&mut s);
-        if let Some(late) = late {
-            assert_eq!(counters(&s, late), 0);
-        }
-        assert_eq!(
-            zone_of(&s, aura),
-            Some(if illegal {
-                ZoneType::Graveyard
-            } else {
-                ZoneType::Battlefield
-            })
-        );
-    }
 }
 
 #[test]

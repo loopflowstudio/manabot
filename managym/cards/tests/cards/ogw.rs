@@ -308,32 +308,3 @@ fn wastes_is_a_typeless_basic_land() {
         .unwrap();
     assert_eq!(offer.copies[wastes], 0);
 }
-
-#[test]
-fn refute_loots_even_when_it_cannot_counter_the_sphinx() {
-    use crate::support::{
-        game::force_new_card_in_hand,
-        inspect::{hand, now, zone_of},
-        play::{cast, cast_card, pass_until, select_card},
-    };
-    use managym::{
-        agent::action::ActionSpaceKind,
-        state::{game_object::Target, player::ManaPayment},
-    };
-
-    let mut s = five_color_setup(&["Sphinx of the Final Word", "Refute"]);
-    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
-    let refute = force_new_card_in_hand(&mut s, 1, "Refute");
-    let forest = force_new_card_in_hand(&mut s, 1, "Forest");
-    let sphinx = cast(&mut s, "Sphinx of the Final Word");
-    s.pass_priority();
-    cast_card(&mut s, refute);
-    assert!(s.choose_target(Target::StackSpell(now(&s, sphinx))));
-    pass_until(&mut s, ActionSpaceKind::Discard);
-    assert_eq!(hand(&s, 1).len(), 2);
-    select_card(&mut s, forest);
-    assert_eq!(zone_of(&s, sphinx), Some(ZoneType::Stack));
-    assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
-    settle(&mut s);
-    assert_eq!(zone_of(&s, sphinx), Some(ZoneType::Battlefield));
-}

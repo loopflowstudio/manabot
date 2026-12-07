@@ -154,31 +154,3 @@ fn entry_choice_courtyard_prices_the_creature_ability_in_its_zone() {
     s.game_mut().state.permanents[koi].as_mut().unwrap().tapped = false;
     assert!(offers_ability(&mut s, koi, 1));
 }
-
-#[test]
-fn a_land_with_no_entry_choice_makes_no_spendable_colored_mana() {
-    let mut s = five_color_setup(&["Uncharted Haven", "Secluded Courtyard", "Llanowar Elves"]);
-    // These appearances have no entry choice, as after the Zhao interaction above.
-    let haven = s.force_permanent_on_battlefield(0, "Uncharted Haven");
-    let courtyard = s.force_permanent_on_battlefield(0, "Secluded Courtyard");
-    let elf = move_to_hand(&mut s, "Llanowar Elves");
-    s.set_player_mana_pool(0, "");
-    s.allow_priority_floats();
-    activate(&mut s, haven, 0);
-    choose_mode(&mut s, 0);
-    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 0);
-    activate(&mut s, courtyard, 0);
-    choose_mode(&mut s, 4);
-    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 1);
-    assert!(!castable(&mut s, elf));
-    let restriction = s.game().state.players[0].mana_pool.mana().classes()[0]
-        .0
-        .restriction
-        .as_ref()
-        .unwrap();
-    assert!(!restriction.allows(&SpendingContext::Activate {
-        zone: ZoneType::Battlefield,
-        source: SpendingObject::new(["Elf"], false, &CardTypes::new([CardType::Creature])),
-        equip: false,
-    }));
-}

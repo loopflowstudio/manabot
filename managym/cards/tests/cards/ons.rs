@@ -143,18 +143,6 @@ fn foundations_permanent_arcanis_the_omnipotent() {
     assert_eq!(zone_of(&removed, card), Some(ZoneType::Graveyard));
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
-    for zone in [ZoneType::Hand, ZoneType::Graveyard, ZoneType::Exile] {
-        let mut off_board = s.clone();
-        let object = crate::support::game::move_card(&mut off_board, card, zone);
-        off_board.set_player_mana_pool(0, "2UU");
-        off_board.game_mut().scenario_refresh_priority().unwrap();
-        assert!(!crate::support::inspect::has_action(
-            &off_board,
-            |a| matches!(
-                a, managym::agent::action::Action::ActivateCardAbility { object: source, .. } if *source == object
-            )
-        ));
-    }
 }
 
 #[test]

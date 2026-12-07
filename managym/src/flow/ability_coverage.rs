@@ -143,7 +143,6 @@ impl AbilityCoverageSink {
                 FrameCompletion::Spell { object, .. } => break self.spells.remove(object),
                 FrameCompletion::Frame(parent)
                 | FrameCompletion::Selection(parent)
-                | FrameCompletion::Connive { frame: parent, .. }
                 | FrameCompletion::Pass(parent) => completion = &parent.completion,
                 _ => break None,
             }

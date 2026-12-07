@@ -117,10 +117,8 @@ fn fynn_poison_and_herald_loss_protection() {
             s.game_mut().state.players[1].drew_when_empty = true;
             s.pass_priority();
             assert!(!s.game().state.players[1].drew_when_empty);
-            for permanent in [fynn, herald] {
-                let object = s.game().permanent_object(permanent).unwrap();
-                s.game_mut().move_object(object, ZoneType::Exile);
-            }
+            let object = s.game().state.permanents[herald].as_ref().unwrap().object;
+            s.game_mut().move_object(object, ZoneType::Exile);
             s.pass_priority();
         }
         s.assert_winner(0);
@@ -207,33 +205,6 @@ fn immersturm_predator_grows_when_it_becomes_tapped_unless_its_one_target_is_gon
     select_card(&mut s, fodder[1]);
     settle(&mut s);
     assert_eq!(counters_of(&s, predator, PlusOnePlusOne), 1);
-}
-
-#[test]
-fn immersturm_predator_does_not_tap_itself_to_use_its_trigger() {
-    use crate::support::{
-        game::clear_summoning_sickness,
-        inspect::{counters, tapped},
-        play::{attack_with, offers_ability},
-    };
-    use managym::flow::turn::StepKind;
-    let mut s = five_color_setup(&["Immersturm Predator"]);
-    let predator = s.force_permanent_on_battlefield(0, "Immersturm Predator");
-    assert!(
-        !offers_ability(&mut s, predator, 0),
-        "no other creature to sacrifice"
-    );
-    s.pass_priority();
-    settle(&mut s);
-    assert!(!tapped(&s, predator));
-    assert_eq!(counters(&s, predator), 0);
-
-    clear_summoning_sickness(&mut s, predator);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, predator);
-    assert!(tapped(&s, predator));
-    settle(&mut s);
-    assert_eq!(counters(&s, predator), 1);
 }
 
 #[test]

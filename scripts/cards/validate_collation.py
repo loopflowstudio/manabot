@@ -24,22 +24,18 @@ from pathlib import Path
 import subprocess
 import sys
 
-if __package__:
-    from .limited_sheets import bonus_cards, collated_sets, load_collation
-else:
-    from limited_sheets import bonus_cards, collated_sets, load_collation
-
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".cache/17lands"
+COLLATION = ROOT / "managym/cards/src/collation"
 FIXTURE = ROOT / "tests/fixtures/collation/17lands_p1p1_sample.json"
 URL = (
     "https://data.17landscapes.com/analysis_data/draft_data/"
     "draft_data_public.{}.PremierDraft.csv.gz"
 )
 PACKS = 10_000
-OPENED_PACKS = 100_000
-SETS = collated_sets()
+SETS = ["fdn", "fin", "fra", "hob", "tla", "vow"]
 METRICS = ["common", "uncommon", "rare", "mythic", "rare_or_mythic", "basic", "land"]
+BONUS_SHEETS = frozenset({"specialGuest", "throughTheAges", "sourceMaterial"})
 
 # TLA's file starts Pack 1 at pick 1 (13 cards); Packs 2 and 3 start at pick 0
 # with whole 14-card packs.
@@ -51,8 +47,29 @@ def pack_filter(code: str) -> dict:
     return FILTERS.get(code, DEFAULT_FILTER)
 
 
+def load_collation(code: str) -> dict:
+    return json.loads((COLLATION / f"{code}.json").read_text(encoding="utf-8"))
+
+
 def cards_by_name(collation: dict) -> dict[str, dict]:
     return {card["name"]: card for card in collation["cards"]}
+
+
+def bonus_card_names(collation: dict) -> set[str]:
+    booster = collation["boosters"]["arena"]
+    if isinstance(booster, str):
+        booster = collation["boosters"][booster]
+    names = {
+        collation["cards"][index]["name"]
+        for sheet_name, sheet in booster["sheets"].items()
+        if sheet_name in BONUS_SHEETS
+        for index, _ in sheet["cards"]
+    }
+    if len(collation["source"]["files"]) > 1 and not names:
+        raise ValueError(
+            f"{collation['set']}: multi-set collation has no sheet in BONUS_SHEETS"
+        )
+    return names
 
 
 def mythic_rate_counts(summary: dict) -> tuple[int, int]:
@@ -254,7 +271,7 @@ def table(count: int, sets: list[str] | None = None) -> str:
     for code in sets or SETS:
         sample = fixture["sets"][code]
         collation = load_collation(code)
-        bonus_names = set(bonus_cards(collation).values())
+        bonus_names = bonus_card_names(collation)
         opened = summarize(opened_packs(code, count), cards_by_name(collation))
         for label, data in (("opened", opened), ("17Lands", sample)):
             m, rm = mythic_rate_counts(data)
@@ -285,7 +302,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--table", action="store_true")
-    parser.add_argument("--packs", type=int, default=OPENED_PACKS)
+    parser.add_argument("--packs", type=int, default=5_000)
     parser.add_argument("--set", type=str.lower, action="append", dest="sets")
     args = parser.parse_args()
     if args.refresh:

@@ -136,10 +136,8 @@ fn quiet_entry_installs_static_abilities_and_intrinsic_counters() {
         "Leaves from the Vine",
     ] {
         let card = outside_battlefield(&game, HERO, name);
-        let appearance = game.latest_appearance(card).unwrap();
-        let _ = game
-            .state
-            .mint_appearance(appearance, HERO, ZoneType::Graveyard, false);
+        game.state
+            .mint_appearance(card, HERO, ZoneType::Graveyard, false);
     }
     let records = game.policy_history.clone();
     let event_count = game.state.events.len();
@@ -385,13 +383,8 @@ fn automatic_source_uses_all_six_tiers_and_preserves_the_known_hand_minimum() {
                 .collect::<Vec<_>>(),
         )
         .unwrap();
-    let place = |game: &mut Game, object, zone| {
-        let appearance = game.latest_appearance(object).unwrap();
-        game.state
-            .mint_appearance(appearance, HERO, zone, false)
-            .arrival
-            .into_id()
-    };
+    let place =
+        |game: &mut Game, object, zone| game.state.mint_appearance(object, HERO, zone, false);
     let library = place(&mut game, library, ZoneType::Library);
     let unknown = place(&mut game, first_hand, ZoneType::Hand);
     let known = place(&mut game, second_hand, ZoneType::Hand);
@@ -402,15 +395,7 @@ fn automatic_source_uses_all_six_tiers_and_preserves_the_known_hand_minimum() {
     let granted = game.state.object_of(granted_card);
     let mut entry = ZoneEntry::default();
     entry.counters.change(CounterKind::Stash, 1);
-    let countered = game
-        .move_object_with_entry(
-            game.latest_appearance(countered).unwrap(),
-            ZoneType::Exile,
-            entry,
-        )
-        .unwrap()
-        .arrival
-        .into_id();
+    let countered = game.move_object_with_entry(countered, ZoneType::Exile, entry);
     let plain = place(&mut game, plain, ZoneType::Exile);
     let graveyard = place(&mut game, graveyard, ZoneType::Graveyard);
     game.process_game_events();
@@ -460,12 +445,9 @@ fn automatic_source_replaces_a_hand_card_quietly_without_using_marked_library_ca
     let mut game = game();
     let mut card = outside_battlefield(&game, HERO, "Pacifism");
     if game.state.zones.zone_of(card) == Some(ZoneType::Library) {
-        let appearance = game.latest_appearance(card).unwrap();
         card = game
             .state
-            .mint_appearance(appearance, HERO, ZoneType::Hand, false)
-            .arrival
-            .into_id();
+            .mint_appearance(card, HERO, ZoneType::Hand, false);
     }
     let host = put_on_board(&mut game, OPPONENT, "Gray Ogre");
     game.process_game_events();
@@ -545,10 +527,8 @@ fn automatic_source_replaces_a_hand_card_quietly_without_using_marked_library_ca
 
 fn empty_library_into_hand(game: &mut Game) {
     for object in game.library_from_top(HERO).collect::<Vec<_>>() {
-        let appearance = game.latest_appearance(object).unwrap();
-        let _ = game
-            .state
-            .mint_appearance(appearance, HERO, ZoneType::Hand, false);
+        game.state
+            .mint_appearance(object, HERO, ZoneType::Hand, false);
     }
 }
 
@@ -557,12 +537,9 @@ fn hand_refill_leaves_the_last_library_card_available_to_later_edits() {
     let mut game = game();
     empty_library_into_hand(&mut game);
     let library_card = outside_battlefield(&game, HERO, "Liliana, Dreadhorde General");
-    let appearance = game.latest_appearance(library_card).unwrap();
     let top = game
         .state
-        .mint_appearance(appearance, HERO, ZoneType::Library, false)
-        .arrival
-        .into_id();
+        .mint_appearance(library_card, HERO, ZoneType::Library, false);
     game.reveal_library_top(HERO);
     game.process_game_events();
     game.refresh_priority_actions(HERO);
@@ -875,16 +852,11 @@ fn quiet_exile_departure_prefers_a_copy_without_grants_or_counters() {
 
     let mut entry = ZoneEntry::default();
     entry.counters.change(CounterKind::Stash, 1);
-    let stashed = game
-        .move_object_with_entry(
-            game.latest_appearance(outside_battlefield(&game, HERO, name))
-                .unwrap(),
-            ZoneType::Exile,
-            entry,
-        )
-        .unwrap()
-        .arrival
-        .into_id();
+    let stashed = game.move_object_with_entry(
+        outside_battlefield(&game, HERO, name),
+        ZoneType::Exile,
+        entry,
+    );
     let plain = game.move_object(outside_battlefield(&game, HERO, name), ZoneType::Exile);
     assert_eq!(
         game.state

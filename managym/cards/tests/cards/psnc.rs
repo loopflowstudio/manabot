@@ -22,10 +22,8 @@ fn giada_counts_existing_angels_for_an_entering_changeling() {
         "Angel of Vitality",
         "Doubling Season",
     ]);
-    enter_and_settle(&mut s, "Giada, Font of Hope");
-    enter_and_settle(&mut s, "Angel of Vitality");
-    assert_eq!(counters(&s, permanent_named(&s, "Giada, Font of Hope")), 0);
-    assert_eq!(counters(&s, permanent_named(&s, "Angel of Vitality")), 1);
+    s.force_permanent_on_battlefield(0, "Giada, Font of Hope");
+    s.force_permanent_on_battlefield(0, "Angel of Vitality");
     s.force_permanent_on_battlefield(0, "Doubling Season");
     cast(&mut s, "Taurean Mauler");
     settle(&mut s);

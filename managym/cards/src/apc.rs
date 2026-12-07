@@ -21,7 +21,6 @@ fn phyrexian_arena() -> CardDefinition {
                 condition: TriggerCondition::BeginningOf {
                     step: TurnStep::Upkeep,
                     whose: Actor::You,
-                    attached_controller: false,
                 },
                 intervening_if: None,
                 program: vec![

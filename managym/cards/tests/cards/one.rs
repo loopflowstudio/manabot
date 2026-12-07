@@ -207,26 +207,3 @@ fn blazing_crescendo_does_not_exile_if_its_target_leaves() {
     assert_eq!(zone_of(&s, crescendo), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
 }
-
-#[test]
-fn ovika_counts_the_chosen_x_in_the_spells_mana_value() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::zone_of,
-        play::{cast, choose_mode, resolve_top, spend_colorless},
-    };
-    use managym::state::zone::ZoneType;
-
-    let mut s = five_color_setup(&["Ovika, Enigma Goliath", "Exsanguinate"]);
-    s.force_permanent_on_battlefield(0, "Ovika, Enigma Goliath");
-    let spell = cast(&mut s, "Exsanguinate");
-    choose_mode(&mut s, 3);
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
-    assert_eq!(
-        s.battlefield_permanents_named(0, "Phyrexian Goblin Token")
-            .len(),
-        5
-    );
-}

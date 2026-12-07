@@ -41,7 +41,6 @@ select_path() {
         all ;;
       tests/semantic/fixtures/elemental/*) select_jobs academy_integration ;;
       protocol/*) select_jobs rust protocol_v1 frontend semantic_conformance ;;
-      managym/cards/tests/fixtures/rust_literals.*) select_jobs rust python_unit ;;
       managym/tests/*|managym/cards/tests/*) select_jobs rust semantic_conformance ;;
       managym/.config/nextest.toml) select_jobs rust ;;
       academy/ui/src/lib/fixtures/*)

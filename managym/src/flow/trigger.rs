@@ -10,9 +10,7 @@ use crate::flow::targeting::TargetAnnouncement;
 use crate::state::binding::ObjectBinding;
 
 use crate::state::{
-    ability::{
-        Condition, DelayedExpiry, DelayedFrequency, InlineTrigger, TriggerProgram, TriggerRuleBody,
-    },
+    ability::{DelayedExpiry, DelayedFrequency, InlineTrigger, TriggerProgram, TriggerRuleBody},
     game_object::{AbilitySource, ObjectId, ObjectLki, PlayerId, Target},
     predicate::CardPredicate,
     stack_object::CopiableSpell,
@@ -140,17 +138,7 @@ struct DelayedProgram {
 
 impl DelayedEffects {
     pub fn new(program: impl Into<TriggerProgram>) -> Self {
-        Self::with_intervening_if(program, None)
-    }
-
-    pub fn with_intervening_if(
-        program: impl Into<TriggerProgram>,
-        intervening_if: Option<Condition>,
-    ) -> Self {
-        let body = TriggerRuleBody {
-            intervening_if,
-            program: program.into(),
-        };
+        let body = TriggerRuleBody::new(program);
         let projection = ProgramProjection::of_trigger(&body);
         Self(Arc::new(DelayedProgram { body, projection }))
     }

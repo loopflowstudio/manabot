@@ -1393,7 +1393,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   instead. `TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false)`
   matches a creature an opponent controls. The subject uses the same
   `Whose` restriction as `ObjectClause`, static and entry scopes, and
-  graveyard and connive replacements.
+  graveyard replacements.
   Object events include
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
   `Blocks { subject, attacker }`, `BecomesBlocked { subject, by }`,
@@ -1683,12 +1683,11 @@ Only `target` checks hexproof, shroud, and protection from targeting. Choosing
 a creature, affecting each creature, or choosing a copy model can include an
 opponent's hexproof creature. Only targeting can trigger ward.
 
-Programs omit `whose` when any owner and controller match. `Whose` reads
-“you” as the source's controller for targets and replacement effects, the
-acting frame's controller for choices and batches, and the entering
-permanent's controller for copy models. A single branch can admit several
-zones. Use flat alternatives when the restrictions differ, as when a
-graveyard card has an owner but no controller (CR 109.4).
+`Whose` defaults to any owner and controller. It reads “you” as the source's
+controller for targets, the acting frame's controller for choices and batches,
+and the entering permanent's controller for copy models. A single branch can
+admit several zones. Use flat alternatives when the restrictions differ, as
+when a graveyard card has an owner but no controller (CR 109.4).
 
 ```rust
 let controlled_or_graveyard = ObjectClause::any_of(vec![
@@ -1931,16 +1930,7 @@ normally and spell copies still cease to exist rather than being exiled
   restricts controller, a card in a zone without a controller (such as a hand
   or library) falls back to its owner (CR 108.4a).
 
-Use `ReplacementEffect::ExileIfWouldDie` for “would die, exile it instead”
-(CR 700.4). While the source is on the battlefield, `whose` checks the dying
-permanent's owner and controller. Head of the Hunt uses
-`CardPredicate::creature()` to include opposing creature tokens. Its `then`
-creates a reflexive trigger only when the creature reaches exile (CR 603.12).
-The Darkness Crystal excludes tokens with `CardPredicate::nontoken()`, links
-the exiled card to itself (CR 607.2a), and grants life during the move
-(CR 614.6).
-
-[Necrodominance](../managym/cards/src/mh3.rs) · [Dryad Militant](../managym/cards/src/prtr.rs) · [The Darkness Crystal](../managym/cards/src/fin.rs) · [Head of the Hunt](../managym/cards/src/hob.rs)
+[Necrodominance](../managym/cards/src/mh3.rs) · [Dryad Militant](../managym/cards/src/prtr.rs)
 
 ### Play permissions
 
@@ -2688,8 +2678,8 @@ crosses a zone change only as a field of it, with the rule that allows it:
 | CR 400.7d | a permanent knows how its spell was cast: that it was cast, the value of X and the mana spent | `CarryOver::cast` |
 | CR 400.7e, f | a zone-change trigger (dies, leaves the battlefield, an Aura put into the graveyard) finds the object in the public zone it moved to | `CardMoved.object_id` is the successor; `departed` names its exact pre-move appearance for LKI |
 | CR 400.7g, h | a permission to cast a card, and the effect that granted it, find the spell on the stack | the grant holds the exact `ObjectId` in its permitted zone; casting returns the spell's `ObjectId`, and the spell records the zone it was cast from (`SpellOnStack.cast_from`) |
-| CR 400.7i | an effect that lets a land be played finds the land on the battlefield | the effect frame binds the arrivals when the entry batch completes, including after a replacement choice |
-| CR 400.7j | an effect or cost that moves an object to a public zone finds it there ("exile it, then return it", "if you do") | the arrival’s `ObjectId`, held by the effect frame (`Moved`, `CreatedThisWay`) or the exile link |
+| CR 400.7i | an effect that lets a land be played finds the land on the battlefield | the entry batch's `EventResult.moved`, bound when the batch completes (an entry replacement may suspend it first) |
+| CR 400.7j | an effect or cost that moves an object to a public zone finds it there ("exile it, then return it", "if you do") | the move's returned `ObjectId`, held by the effect frame (`Moved`, `CreatedThisWay`) or the exile link |
 | CR 715.3d | resolving an Adventure can give its caster permission to cast the permanent spell from exile | the selected Adventure replacement grants access to the exact exile successor. Bilbo’s competing exile replacement creates no grant. |
 | [Tarkir: Dragonstorm release notes](https://magic.wizards.com/en/news/feature/tarkir-dragonstorm-release-notes) | an Omen uses its own characteristics while casting and on the stack | Vizier permits Twinmaw Stormbrood from the library. Charring Bite resolves into its owner’s library and shuffles it. A counter or loss of its only target sends it to the graveyard. |
 | CR 111.12, 608.3f | a copy of a permanent spell becomes a token | the new object's kind |
@@ -2860,36 +2850,6 @@ through moves the engine made asks the support helpers `now`, `zone_of` and
 `permanent_of` (`tests/support/inspect.rs`), which go through the card, and
 moves it with `move_card` (`tests/support/game.rs`), which moves whatever
 object the card is now and returns the one it becomes.
-
-#### Transition handles
-
-Inside `flow/`, acquire a `LatestAppearance` before moving an object.
-Each move consumes the handle. Use the retired appearance for last known
-information (CR 608.2h) and the arrival for the next move (CR 400.7).
-
-```rust
-let ogre = game.latest_appearance(ogre_id)?;
-let exiled = game.move_appearance(ogre, ZoneType::Exile)?;
-let lki = exiled.departed?.lki(&game)?;
-assert_eq!(lki.from_zone, ZoneType::Battlefield);
-let returned = game.move_appearance(exiled.arrival, ZoneType::Battlefield)?;
-```
-
-A refused move returns `None`. A new object entering its first zone keeps
-its id and has no departure. A meld split also yields the partner in
-`meld_arrival`. Revealed library cards can acquire a new appearance within
-the library (CR 701.20d). When an object ceases to exist, `cease_object`
-records the departure for physical-copy capture.
-
-`LatestAppearance` checks the slot generation when acquired. It admits
-objects awaiting their first zone. Stored ids are copyable, so another
-move can retire the appearance before use. A suspended event batch
-retains ids and validates them at commit. Its result owns the same
-`Transition` a direct mover receives.
-
-`ObjectSelector::Paid` reads battlefield LKI when available. For an exile
-cost it can follow the paying appearance to its immediate successor in exile
-(CR 400.7j). Otherwise it uses the paying appearance while still in a zone.
 
 #### Names
 
@@ -3209,15 +3169,16 @@ have no join to their exact occurrence. During priority the turn's question
 points to the top stack item, if any.
 
 The Scene policy encodes each holder's program longer than two tokens with
-either a contextual packed GRU (`encoder="gru"`) or the default two-layer
-pre-norm Transformer (`encoder="transformer"`), then pools the contextual token
-states inside each edge's span; shorter programs bypass the sequence encoder
-and pool raw token embeddings directly. The Transformer encoder runs packed
-variable-length attention with the same head count as the board blocks
-(`SceneConfig.heads`), per-head QK RMSNorm, FP32 rotary position embeddings
-(requiring an even head width), a `2 × width` ReLU feed-forward layer per
-block, and a final `LayerNorm` before pooling, without padded length buckets.
-That span, the literal, and the committed or offered status contribute
+either a contextual packed GRU (`encoder="gru"`) or the default pre-norm
+Transformer (`encoder="transformer"`, `program_depth=2` layers by default;
+`program_depth >= 1` and must stay `2` for non-Transformer encoders), then pools
+the contextual token states inside each edge's span; shorter programs bypass the
+sequence encoder and pool raw token embeddings directly. The Transformer encoder
+runs packed variable-length attention with the same head count as the board
+blocks (`SceneConfig.heads`), per-head QK RMSNorm, FP32 rotary position
+embeddings (requiring an even head width), a `2 × width` ReLU feed-forward layer
+per block, and a final `LayerNorm` before pooling, without padded length
+buckets. That span, the literal, and the committed or offered status contribute
 to the edge binding. Each node kind projects its columns through a two-layer
 projection and normalizes its printed card content, summed live text, and
 column streams separately before combining them; absent streams remain zero
@@ -3226,6 +3187,9 @@ exchanges messages in both directions on committed and offered edges. Each
 direction uses separate incoming degree normalization for the two statuses.
 The graph keeps the same attention tokens as the visible position. The output
 projections for messages start at zero and learn with the rest of the policy.
+Each board block finishes with a ReLU feed-forward layer of width
+`(mlp_mult or heads) * width` (`mlp_mult=None` by default; positive integer when
+set).
 
 To score an offer, the policy reads its two endpoint states, its binding,
 and the elementwise product of the holder state and binding through a hidden
@@ -3236,13 +3200,15 @@ chooser's player node and the turn node, and maps that through a hidden ReLU
 layer to a scalar value. Both the 20-column (`card_frames=False`) and
 47-column (`card_frames=True`) layouts load through the Scene checkpoint
 reader; checkpoints written before `card_frames` was recorded infer it from
-their saved object-node columns. Checkpoints with `encoder="transformer"`
-record `program_encoder: "rope_qk_norm"` in their architecture receipt; earlier
-transformer checkpoints without it are refused on load with their writing
-revision, while `encoder="gru"` checkpoints keep their existing receipt
-unchanged. Serving gives installed words absent from the checkpoint's learned
-keys a zero embedding. Private Scene checkpoints with any other architecture or
-node layout report their writing revision on load.
+their saved object-node columns. The reader backfills `program_depth=2` and
+`mlp_mult=None` for each key absent from both `architecture` and `agent_hypers`
+(one-sided presence or disagreement is rejected). Checkpoints with
+`encoder="transformer"` record `program_encoder: "rope_qk_norm"` in their
+architecture receipt. Earlier Transformer checkpoints without it are refused on load with their writing
+revision. GRU checkpoints do not use that marker. Serving gives installed words
+absent from the checkpoint's learned keys a zero embedding. Private Scene
+checkpoints with any other architecture or node layout report their writing
+revision on load.
 
 Printings have no learned card-ID embedding and no identity dropout: every
 card is encoded from its public printed program and rules-derived object
@@ -3394,19 +3360,6 @@ chooses whether Crystal Barricade prevents a Bolt on another of their creatures
 before a damage doubler applies. Lifelink uses the damage actually dealt by
 each source. Angels of Vitality replace that source's gain before the damage
 batch commits.
-
-Permanents instructed to connive together finish one at a time (CR 701.50c).
-The first player in turn order, starting with the active player, who controls
-a remaining permanent chooses which one connives next. If it has left the
-battlefield, use its last controller and never put its counter on a new
-appearance. Draw replacements and discard choices finish before the next
-permanent connives. No one receives priority in between.
-
-`ReplacementEffect::ConniveInstead` checks the conniver's owner, its current
-or last controller, and the card predicate. Its effects run under the
-replacement source's controller with the conniver remembered. Leader,
-Super-Genius makes you draw before your creature connives. The same replacement
-can apply only once to that event (CR 614.5). [Leader, Super-Genius](../managym/cards/src/msh.rs)
 
 At a damage or counter replacement choice, Scene points the prompt at the
 recipient. It shows the proposed amount and the source the chooser can see.

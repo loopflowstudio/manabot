@@ -365,6 +365,3 @@ def test_registered_evaluation_enables_compile_only_on_cuda(tmp_path: Path) -> N
         assert isinstance(cuda.policy, ActorCritic)
         assert cuda.policy._compile_forward is True
         assert cuda.execution.compiled is True
-        with patch.dict("os.environ", {"MANABOT_TORCH_COMPILE": "0"}):
-            off = load_with_precision(ref, "float32", device="cuda")
-        assert off.execution.compiled is False

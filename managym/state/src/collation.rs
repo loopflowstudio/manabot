@@ -14,8 +14,7 @@ pub struct CollationCard {
 /// A weighted pool packs draw from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sheet {
-    /// Balance monocolor draws around any multicolor draws to fill missing colors.
-    /// On balanced common sheets the counts by color arity preserve card rates.
+    /// Retry until the draw covers every color the sheet holds.
     pub balance_colors: bool,
     /// Every card on the sheet, weights being copies.
     pub fixed: bool,

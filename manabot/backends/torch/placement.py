@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING, Literal, overload
 import numpy as np
 import torch
 
-from manabot.backends.torch.compile import compilation_allowed
 from manabot.backends.torch.precision import (
     apply_matmul_precision,
     forward_precision,
@@ -161,9 +160,7 @@ def load_forward(
             return logits, critic[:, 0]
     else:
         model = load_torch_policy(path, precision, device)
-        model._compile_forward = (
-            compiled and device.type == "cuda" and compilation_allowed()
-        )
+        model._compile_forward = compiled and device.type == "cuda"
         distributions = model.forward_distribution
         predictions = model
 

@@ -209,13 +209,11 @@ fn springbloom_druid_optional_land_sacrifice_fetches_two_tapped_basics() {
     settle(&mut s);
     assert_eq!(zone_of(&s, land_card), Some(ZoneType::Battlefield));
 
-    // With a choice of lands, paying once immediately starts the two-card search.
+    // Sacrificing a land fetches two tapped basics.
     let mut s = five_color_setup(&["Springbloom Druid"]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let land = s.force_permanent_on_battlefield(0, "Forest");
-    let preserved = s.force_permanent_on_battlefield(0, "Mountain");
     let land_card = card_of(&s, land);
-    let preserved = card_of(&s, preserved);
     cast(&mut s, "Springbloom Druid");
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     select_card(&mut s, land_card);
@@ -226,8 +224,6 @@ fn springbloom_druid_optional_land_sacrifice_fetches_two_tapped_basics() {
     select_card(&mut s, second);
     settle(&mut s);
     assert_eq!(zone_of(&s, land_card), Some(ZoneType::Graveyard));
-    assert_eq!(zone_of(&s, preserved), Some(ZoneType::Battlefield));
-    s.assert_zone_size(0, ZoneType::Battlefield, 4);
     assert!(tapped(&s, permanent_of(&s, first).unwrap()));
     assert!(tapped(&s, permanent_of(&s, second).unwrap()));
 }

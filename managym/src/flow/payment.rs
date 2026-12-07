@@ -520,18 +520,6 @@ pub struct Payment<A = Box<ActivatedAbilityDefinition>> {
     pub stage: CostStage,
 }
 
-/// Legal direct taps from one announced mana decision. A rule-state write
-/// drops the table. The pending announcement lives outside TrackedState,
-/// so bind the table to its complete payment as well.
-#[derive(Debug)]
-pub(super) struct OfferedHelpTaps {
-    player: PlayerId,
-    payment: Payment,
-    alternatives: Vec<(PermanentId, Vec<TapPayment>)>,
-}
-
-pub(super) type RetainedHelpTaps = std::sync::OnceLock<std::sync::Arc<OfferedHelpTaps>>;
-
 /// Where a payment stands between CR 601.2g and 601.2h. Discards,
 /// sacrifices and graveyard exiles are chosen as their components come up,
 /// but the cards move only once mana abilities are done: together, as the
@@ -1008,30 +996,13 @@ impl Game {
                 self.remove_cost_counter(object, kind, remaining)
             }
             CostComponent::Exile { .. } => {
-                let Some(exiled) = self
-                    .latest_appearance(object)
-                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
-                else {
-                    return false;
-                };
-                let paid = exiled
-                    .departed
-                    .map_or(exiled.arrival.id(), |prior| prior.id());
-                receipt.contribute(paid, How::Exiled, Toward::Printed);
+                self.move_object(object, ZoneType::Exile);
+                receipt.contribute(object, How::Exiled, Toward::Printed);
                 true
             }
             CostComponent::ExileFromGraveyard { remaining, .. } => {
-                let Some(exiled) = self
-                    .latest_appearance(object)
-                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
-                else {
-                    return false;
-                };
-                receipt.contribute(
-                    exiled.arrival.into_id(),
-                    How::Exiled,
-                    Toward::GraveyardExile,
-                );
+                let exiled = self.move_object(object, ZoneType::Exile);
+                receipt.contribute(exiled, How::Exiled, Toward::GraveyardExile);
                 *remaining -= 1;
                 *remaining == 0
             }
@@ -1404,22 +1375,11 @@ impl Game {
 
     /// Whether `player`'s graveyard holds the cards `cost` exiles.
     pub(crate) fn graveyard_holds(&self, player: PlayerId, cost: &GraveyardExile) -> bool {
-        self.graveyard_shortfall_count(player, cost) == 0
-    }
-
-    /// How many additional matching cards `player`'s graveyard still needs to
-    /// satisfy `cost`.
-    pub(crate) fn graveyard_shortfall_count(
-        &self,
-        player: PlayerId,
-        cost: &GraveyardExile,
-    ) -> usize {
         let count = usize::from(cost.count);
-        let have = self
-            .graveyard_exile_matches(player, cost.source, cost.excluded, &cost.predicate)
+        self.graveyard_exile_matches(player, cost.source, cost.excluded, &cost.predicate)
             .take(count)
-            .count();
-        count - have
+            .count()
+            == count
     }
 
     /// What `player` may choose next for a pending graveyard-exile cost,
@@ -1848,11 +1808,8 @@ impl Game {
             return self.finish_mana_payment(player);
         }
         if !chooses {
-            let actions = self.compute_announced_mana_actions(
-                player,
-                self.pending_payment(player)?,
-                Some(&self.state.help_taps),
-            );
+            let actions =
+                self.compute_announced_mana_actions(player, self.pending_payment(player)?);
             if matches!(actions.as_slice(), [Action::PayCost { .. }]) {
                 return self.finish_mana_payment(player);
             }
@@ -2088,19 +2045,11 @@ impl Game {
                         "not a card this alternative cost can exile".into(),
                     ));
                 }
-                let pending = self.pending_choice.take();
-                let Some(exiled) = self
-                    .latest_appearance(object)
-                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
-                else {
-                    self.pending_choice = pending;
-                    return Err(AgentError("exile payment did not move the card".into()));
-                };
-                payment.receipt.contribute(
-                    exiled.arrival.into_id(),
-                    How::Exiled,
-                    Toward::Alternative,
-                );
+                self.pending_choice = None;
+                let exiled = self.move_object(object, ZoneType::Exile);
+                payment
+                    .receipt
+                    .contribute(exiled, How::Exiled, Toward::Alternative);
                 payment.owed.remove(0);
             }
             CostComponent::Forage { exiled } => {
@@ -2303,17 +2252,8 @@ impl Game {
     }
 
     fn delve(&mut self, payment: &mut Payment, object: ObjectId) {
-        if let Some(exiled) = self
-            .latest_appearance(object)
-            .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
-        {
-            payment.help_paid(
-                exiled.arrival.into_id(),
-                How::Exiled,
-                Toward::Delve,
-                Color::Generic,
-            );
-        }
+        let exiled = self.move_object(object, ZoneType::Exile);
+        payment.help_paid(exiled, How::Exiled, Toward::Delve, Color::Generic);
     }
 
     /// End CR 601.2g: discard, sacrifice and exile what the payment chose,
@@ -2761,32 +2701,6 @@ impl Game {
         payment: &Payment,
         tapped: PermanentId,
     ) -> Vec<TapPayment> {
-        let fresh = || self.compute_help_tap_options(player, payment, tapped);
-        if let Some(options) = self.state.help_taps.get().and_then(|table| {
-            if self.state.suspended_decision.is_some()
-                || table.player != player
-                || table.payment != *payment
-            {
-                return None;
-            }
-            let i = table
-                .alternatives
-                .binary_search_by_key(&tapped, |(id, _)| *id)
-                .ok()?;
-            Some(&table.alternatives[i].1)
-        }) {
-            debug_assert_eq!(options, &fresh(), "stale help tap alternatives");
-            return options.clone();
-        }
-        fresh()
-    }
-
-    fn compute_help_tap_options(
-        &self,
-        player: PlayerId,
-        payment: &Payment,
-        tapped: PermanentId,
-    ) -> Vec<TapPayment> {
         if !self.help_tap_candidates(player, payment).contains(&tapped) {
             return Vec::new();
         }
@@ -2814,36 +2728,18 @@ impl Game {
 
     /// The taps and exiles that may pay part of the pending mana cost by
     /// convoke, improvise, waterbend or delve, each leaving the rest payable.
-    pub(super) fn help_actions(
-        &self,
-        player: PlayerId,
-        payment: &Payment,
-        retained: Option<&RetainedHelpTaps>,
-    ) -> Vec<Action> {
-        let help = payment.help();
-        if help == Help::default() {
+    pub(crate) fn help_actions(&self, player: PlayerId) -> Vec<Action> {
+        let Some((payer, payment, CostComponent::Mana { help, .. })) = self.paying() else {
+            return Vec::new();
+        };
+        if payer != player || *help == Help::default() {
             return Vec::new();
         }
-        let mut alternatives =
-            self.help_tap_payments(player, payment, &self.help_tap_candidates(player, payment));
-        let mut actions: Vec<Action> = alternatives
-            .iter()
-            .map(|&(permanent, _)| Action::WaterbendTap { player, permanent })
+        let mut actions: Vec<Action> = self
+            .help_tap_payments(player, payment, &self.help_tap_candidates(player, payment))
+            .into_iter()
+            .map(|(permanent, _)| Action::WaterbendTap { player, permanent })
             .collect();
-        // Coupled models execute rules transitions on a fork. Independent models
-        // can retain the same alternatives as the playout advances its RNG.
-        if let Some(table) =
-            retained.filter(|_| !alternatives.is_empty() && self.state.suspended_decision.is_none())
-        {
-            table.get_or_init(|| {
-                alternatives.sort_unstable_by_key(|(id, _)| *id);
-                std::sync::Arc::new(OfferedHelpTaps {
-                    player,
-                    payment: payment.clone(),
-                    alternatives,
-                })
-            });
-        }
         if help.delve.is_some() {
             actions.extend(
                 self.delve_payment_objects(player, payment, None)

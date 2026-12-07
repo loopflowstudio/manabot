@@ -1,6 +1,6 @@
 //! FIN transforming cards, chapter abilities and copies.
 use super::{
-    actions, advance_to, before_resolution, combat, follow, hob, reach, settle, until, Action,
+    actions, advance_to, before_resolution, combat, follow, hob, reach, settle, Action,
     ActionSpaceKind, CounterKind, Env, PlayerId, Recipe, Seat, StepKind, Target, ZoneType,
 };
 use managym::{
@@ -143,6 +143,29 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
     game.state.players[0]
         .mana_pool
         .add(&Mana::parse(&pool), None);
+}
+
+// Pass both seats through turn boundaries, declining combat with other creatures.
+fn until(mut env: Env, label: &str, ready: impl Fn(&mut Env) -> bool) -> Env {
+    for _ in 0..1024 {
+        if ready(&mut env) {
+            return env;
+        }
+        let index = actions(&mut env)
+            .iter()
+            .position(|a| {
+                matches!(
+                    a,
+                    Action::PassPriority { .. }
+                        | Action::DeclareAttacker { attack: None, .. }
+                        | Action::DeclareBlocker { attacker: None, .. }
+                )
+            })
+            .unwrap_or(0);
+        env.step(index as i64).unwrap();
+        assert!(!env.is_game_over(), "game ended before {label}");
+    }
+    panic!("missed {label}")
 }
 
 fn choose(env: &mut Env, predicate: impl Fn(&Action) -> bool) {

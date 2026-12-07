@@ -9,7 +9,7 @@ use crate::{
     },
     decision::ObjectCandidateAddress,
     flow::{
-        game::{GameState, PendingChoice, TrackedState},
+        game::{PendingChoice, TrackedState},
         turn::PhaseKind,
     },
     state::{card::CardDefId, game_object::ObjectId},
@@ -22,7 +22,7 @@ mod replay;
 #[derive(Debug)]
 pub struct GameSnapshot {
     digest: OnceLock<String>,
-    state: GameState,
+    state: TrackedState,
     hypothesized_for: crate::known_decklist::HypothesisSeat,
     seen: Option<Arc<[crate::known_decklist::SeenLedger; 2]>>,
     decision_memory: [DecisionLog; 2],
@@ -119,7 +119,7 @@ impl Env {
             .ok_or_else(|| AgentError("snapshot before reset".into()))?;
         Ok(GameSnapshot {
             digest: OnceLock::new(),
-            state: GameState::clone(&game.state),
+            state: game.state.clone(),
             hypothesized_for: game.hypothesized_for,
             seen: game.seen.clone(),
             decision_memory: game.decision_memory.clone(),
@@ -231,7 +231,7 @@ impl GameSnapshot {
 
     fn live_env(&self) -> Env {
         let game = Game {
-            state: TrackedState::new(self.state.clone()),
+            state: self.state.clone(),
             hypothesized_for: self.hypothesized_for,
             seen: self.seen.clone(),
             decision_memory: self
@@ -239,7 +239,6 @@ impl GameSnapshot {
                 .each_ref()
                 .map(DecisionLog::fork_lineage),
             decision_memory_enabled: self.memory_enabled,
-            record_viewer_history: true,
             decision_memory_include_own: self.include_own,
             policy_history: self.history.clone(),
             published_decision: self.published_decision.clone(),
@@ -344,7 +343,7 @@ fn snapshot_chooser(space: Option<&ActionSpace>, terminal: bool) -> Option<usize
 }
 
 impl SnapshotMetadata {
-    fn from_position(state: &GameState, space: Option<&ActionSpace>) -> Self {
+    fn from_position(state: &TrackedState, space: Option<&ActionSpace>) -> Self {
         let mut definitions = BTreeSet::new();
         let mut board_counts = [0; 2];
         for seat in [PlayerId(0), PlayerId(1)] {
@@ -382,7 +381,7 @@ impl SnapshotMetadata {
 }
 
 pub(super) fn state_digest(
-    state: &GameState,
+    state: &TrackedState,
     actions: Option<&ActionSpace>,
     pending: &Option<PendingChoice>,
     skip_trivial: bool,

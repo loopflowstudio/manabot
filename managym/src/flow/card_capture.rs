@@ -472,16 +472,7 @@ mod tests {
         let mut game = Game::new_capturing(configs_with_card(name), 17, true);
         let card = game.state.zones.zone_objects(ZoneType::Hand, caster)[0];
         let indices = (0..targets.len()).collect();
-        let spell = game
-            .push_spell_to_stack(
-                game.latest_appearance(card).unwrap(),
-                caster,
-                targets,
-                indices,
-                Default::default(),
-            )
-            .unwrap()
-            .into_id();
+        let spell = game.push_spell_to_stack(card, caster, targets, indices, Default::default());
         let Some(Target::StackSpell(copy)) =
             game.copy_stack_object(Target::StackSpell(spell), copier)
         else {
@@ -527,7 +518,6 @@ mod tests {
                 }),
                 controller: player,
                 count: 1,
-                added: None,
                 entry: Default::default(),
             }],
         );

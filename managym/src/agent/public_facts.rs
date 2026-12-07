@@ -296,7 +296,7 @@ impl Game {
             Target::Permanent(permanent) => Some(self.permanent_event_ref(permanent)?.entity),
             Target::StackSpell(object) => Some(self.spell_on_stack(object)?.id),
             Target::StackAbility(id) => Some(id),
-            Target::GraveyardCard(object) | Target::ExiledCard(object) => {
+            Target::GraveyardCard(object) => {
                 Observation::public_card_zone(self, object)?;
                 Some(self.observed_object_id(object))
             }

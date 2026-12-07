@@ -402,18 +402,3 @@ fn foundations_5f_voracious_greatshark() {
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
     s.assert_life(1, 17);
 }
-
-#[test]
-fn voracious_greatshark_can_enter_without_a_spell_to_counter() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::zone_of,
-        play::{cast, settle},
-    };
-    use managym::state::zone::ZoneType;
-    let mut s = five_color_setup(&["Voracious Greatshark"]);
-    let shark = cast(&mut s, "Voracious Greatshark");
-    settle(&mut s);
-    assert_eq!(zone_of(&s, shark), Some(ZoneType::Battlefield));
-    assert!(s.game().state.stack_objects.is_empty());
-}

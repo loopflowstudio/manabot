@@ -35,14 +35,6 @@ def checkpoint_uses_scene(path: Path) -> bool:
     return scene_family(record)
 
 
-def peak_cuda_reserved_bytes(device: EvalTarget) -> int | None:
-    if device != "cuda":
-        return None
-    from manabot.backends.torch.runtime import vram_peak_bytes
-
-    return vram_peak_bytes(device)
-
-
 def load_with_precision(
     checkpoint: CheckpointRef,
     precision: EvalPrecision,

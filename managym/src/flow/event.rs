@@ -303,10 +303,6 @@ pub enum GameEvent {
     Surveilled {
         player: PlayerId,
     },
-    /// A permanent connived, even when its draw or discard did not happen (CR 701.50f).
-    Connived {
-        player: PlayerId,
-    },
     /// A player flipped a coin and won or lost the flip (CR 705.2).
     CoinFlipped {
         player: PlayerId,
@@ -384,14 +380,6 @@ pub enum GameEvent {
     PermanentTransformed {
         permanent: PermanentId,
     },
-    /// A permanent's controller changed (CR 108.4, 110.2); emitted after the
-    /// new controller is installed, so `from` and `to` are never equal.
-    ControlChanged {
-        object: ObjectId,
-        permanent: PermanentId,
-        from: PlayerId,
-        to: PlayerId,
-    },
     TurnStarted {
         player: PlayerId,
         turn_number: u32,
@@ -447,7 +435,6 @@ pub enum EventKind {
     TurnStarted,
     StepStarted,
     Surveilled,
-    Connived,
     Proliferated,
     CardsLeftGraveyard,
     SourceDealtDamage,
@@ -462,7 +449,6 @@ pub enum EventKind {
     BlocksAssigned,
     CardCycled,
     PermanentTransformed,
-    ControlChanged,
     DayNightChanged,
     Crews,
     LastCounterRemoved,
@@ -503,7 +489,6 @@ impl GameEvent {
             GameEvent::PermanentTapped { .. } => EventKind::PermanentTapped,
             GameEvent::PermanentUntapped { .. } => EventKind::PermanentUntapped,
             GameEvent::PermanentTransformed { .. } => EventKind::PermanentTransformed,
-            GameEvent::ControlChanged { .. } => EventKind::ControlChanged,
             GameEvent::DayNightChanged { .. } => EventKind::DayNightChanged,
             GameEvent::PermanentTargeted { .. } => EventKind::PermanentTargeted,
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
@@ -517,7 +502,6 @@ impl GameEvent {
             GameEvent::Bent { .. } => EventKind::Bent,
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,
-            GameEvent::Connived { .. } => EventKind::Connived,
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,
             GameEvent::CoinFlipped { .. } => EventKind::CoinFlipped,

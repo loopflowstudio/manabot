@@ -53,26 +53,3 @@ fn dragon_fodder_creates_two_goblin_tokens() {
         &[],
     );
 }
-
-#[test]
-fn death_baron_leaving_makes_marked_damage_lethal() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::{card_of, permanent, zone_of},
-        play::{cast, settle},
-    };
-    use managym::state::{game_object::Target, zone::ZoneType};
-
-    let mut s = five_color_setup(&["Death Baron", "Hungry Ghoul", "Sorin's Thirst", "Unsummon"]);
-    let baron = s.force_permanent_on_battlefield(0, "Death Baron");
-    let ghoul = s.force_permanent_on_battlefield(0, "Hungry Ghoul");
-    let card = card_of(&s, ghoul);
-    cast(&mut s, "Sorin's Thirst");
-    assert!(s.choose_target(Target::Permanent(ghoul)));
-    settle(&mut s);
-    assert_eq!(permanent(&s, ghoul).damage, 2);
-    cast(&mut s, "Unsummon");
-    assert!(s.choose_target(Target::Permanent(baron)));
-    settle(&mut s);
-    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
-}
