@@ -1323,7 +1323,7 @@ impl Game {
         if let Some(cost) = self.payable_spell_cost(player, object, cast, None) {
             return Some(cost.mana_value);
         }
-        (self.alternative_cost_available(player, object, cast)
+        ((self.other_alternative_available(player, object, cast)
             && self.can_pay_cast(
                 player,
                 object,
@@ -1332,6 +1332,15 @@ impl Game {
                     ..cast
                 },
             ))
+            || (self.web_slinging_offered(player, object, cast)
+                && self.can_pay_cast(
+                    player,
+                    object,
+                    CastChoices {
+                        web_slinging: Some(true),
+                        ..cast
+                    },
+                )))
         .then_some(0)
     }
 

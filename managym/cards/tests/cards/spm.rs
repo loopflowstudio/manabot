@@ -223,6 +223,65 @@ fn amazing_spider_man_grants_web_slinging_to_colored_legendary_spells() {
         .starts_with("Choose whether to web-sling: pay"));
 }
 
+/// CR 118.9d: web-slinging is an alternative cost, so a spell with an
+/// optional additional cost asks both questions, web-slinging first, and the
+/// kicker is added on top of the web-slinging cost.
+#[test]
+fn web_slinging_composes_with_an_optional_additional_cost() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::top_spell,
+        play::{cast_card, choose, pay_rest},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::zones::TransformCause,
+        state::{card::AdditionalCost, game_object::PlayerId, mana::ManaCost},
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Peter Parker", "Teval, Arbiter of Virtue", "Gray Ogre"]);
+    for land in ["Forest", "Plains", "Island", "Mountain"] {
+        s.force_permanent_on_battlefield(0, land);
+    }
+    let peter = s.force_permanent_on_battlefield(0, "Peter Parker");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    s.game_mut()
+        .transform_permanent(peter, TransformCause::Instruction);
+    let teval = force_new_card_in_hand(&mut s, 0, "Teval, Arbiter of Virtue");
+    // Fixture kicker on a catalog legendary spell.
+    s.game_mut().state[teval]
+        .additional_costs
+        .push(AdditionalCost::kicker(ManaCost::parse("{R}")));
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    cast_card(&mut s, teval);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    let web = |s: &crate::support::game::Scenario| {
+        s.game()
+            .decision_context(PlayerId(0))
+            .unwrap()
+            .instruction
+            .starts_with("Choose whether to web-sling: pay")
+    };
+    assert!(web(&s), "web-slinging is asked first");
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert!(!web(&s), "then the kicker");
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    for _ in 0..6 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        pay_rest(&mut s);
+    }
+    let spell = top_spell(&s);
+    assert!(spell.kicked);
+    assert_eq!(spell.spent.total(), 4, "{{G}}{{W}}{{U}} plus kicker {{R}}");
+    assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
+}
+
 #[test]
 fn aunt_may_gains_life_for_others_and_grows_entering_spiders() {
     use crate::support::{

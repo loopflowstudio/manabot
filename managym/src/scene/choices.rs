@@ -1774,7 +1774,7 @@ impl<'game> Projection<'game> {
                         Action::Decline { .. } => (false, Some(TextTerm::Decline.word())),
                         _ => return Err(unsupported(action)),
                     };
-                    let choice = cast.with_optional_cost(card, pay);
+                    let choice = game.with_cost_choice(*object, *cast, pay);
                     let mana = game
                         .effective_spell_cost(*player, *object, choice, None)
                         .ok_or_else(|| SceneReadError::projection("missing offered cast cost"))?;
