@@ -4968,7 +4968,9 @@ fn events_cards() -> Vec<CardDefinition> {
         doctor_doom(),
         hawkeyes_bow(),
         hydra_assault_robot(),
+        beast_erudite_aerialist(),
         justice_vance_astrovik(),
+        kid_loki(),
         knight_of_wundagore(),
         misty_knight_hero_for_hire(),
         mockingbird_ace_agent(),
@@ -5374,6 +5376,61 @@ fn justice_vance_astrovik() -> CardDefinition {
                 },
             ],
             text_box: "Flying\nWhen Justice enters, return up to one target nonland, nontoken permanent to its owner's hand.\nWhenever another nonland permanent you control is returned to its owner's hand, put a +1/+1 counter on Justice.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn beast_erudite_aerialist() -> CardDefinition {
+    legendary_creature(
+        "msh.beast_erudite_aerialist",
+        "a92a95d2-9529-417a-b7d5-b4244d7fdca7",
+        "Beast, Erudite Aerialist",
+        "{3}{G/U}",
+        &["Mutant", "Scientist", "Hero"],
+        (3, 3),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::This,
+                condition: Some(Condition::PutCounterOnSourceThisTurn {
+                    kind: Some(CounterKind::PlusOnePlusOne),
+                }),
+                keywords: Keywords::of(&[Keyword::Flying]),
+            })],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::This,
+                    to: Some(Actor::AnyPlayer),
+                    per: Per::Batch,
+                },
+                intervening_if: None,
+                program: vec![Effect::draw_cards(1.into())].into(),
+            }],
+            text_box: "As long as you've put one or more +1/+1 counters on Beast this turn, he has flying.\nWhenever Beast deals combat damage to a player, draw a card.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn kid_loki() -> CardDefinition {
+    legendary_creature(
+        "msh.kid_loki",
+        "5c9ff69e-6489-49f3-b401-64856f0b7c11",
+        "Kid Loki",
+        "{U}",
+        &["God", "Hero", "Villain"],
+        (1, 1),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::you_control(CardPredicate {
+                    counter_put_by_you_this_turn: Some(CounterKind::PlusOnePlusOne),
+                    ..CardPredicate::creature()
+                }),
+                condition: None,
+                keywords: Keywords::of(&[Keyword::Hexproof]),
+            })],
+            abilities: vec![Ability::on_second_draw(vec![plus_one(ObjectSelector::This)])],
+            text_box: "Each creature you control that you've put one or more +1/+1 counters on this turn has hexproof.\nWhenever you draw your second card each turn, put a +1/+1 counter on Kid Loki.".into(),
             ..Default::default()
         },
     )

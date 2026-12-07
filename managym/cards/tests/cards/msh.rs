@@ -7261,3 +7261,52 @@ fn justice_counts_only_your_other_permanents_returned_to_hand() {
     assert!(s.choose_target(Target::Permanent(justice)));
     settle(&mut s);
 }
+
+/// Beast flies only while you've put a +1/+1 counter on him this turn, even
+/// if the counter is later gone; counters on others or by the opponent don't count.
+#[test]
+fn beast_flies_after_you_put_a_counter_on_him_and_keeps_it_all_turn() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, permanent},
+        play::cast,
+    };
+    use managym::state::{game_object::Target, Keyword};
+    let mut s = five_color_setup(&[
+        "Beast, Erudite Aerialist",
+        "Gray Ogre",
+        "Take Up the Shield",
+        "Take Up the Shield",
+    ]);
+    let beast = s.force_permanent_on_battlefield(0, "Beast, Erudite Aerialist");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!keywords(&s, beast).has(Keyword::Flying));
+    cast(&mut s, "Take Up the Shield");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(!keywords(&s, beast).has(Keyword::Flying), "counter on another creature");
+    cast(&mut s, "Take Up the Shield");
+    assert!(s.choose_target(Target::Permanent(beast)));
+    settle(&mut s);
+    assert!(keywords(&s, beast).has(Keyword::Flying));
+    assert!(keywords(&s, beast).has(Keyword::Flying) && permanent(&s, beast).counters.len() > 0);
+    s.game_mut().state.permanents[beast].as_mut().unwrap().counters = Default::default();
+    assert!(keywords(&s, beast).has(Keyword::Flying), "history outlives the counter");
+}
+
+/// Kid Loki gives hexproof only to your creatures you put a +1/+1 counter on.
+#[test]
+fn kid_loki_gives_hexproof_to_creatures_you_put_counters_on() {
+    use crate::support::{game::five_color_setup, inspect::keywords, play::cast};
+    use managym::state::{game_object::Target, Keyword};
+    let mut s = five_color_setup(&["Kid Loki", "Gray Ogre", "Take Up the Shield"]);
+    s.force_permanent_on_battlefield(0, "Kid Loki");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!keywords(&s, ogre).has(Keyword::Hexproof));
+    cast(&mut s, "Take Up the Shield");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+    assert!(!keywords(&s, other).has(Keyword::Hexproof));
+}

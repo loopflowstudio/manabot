@@ -1181,6 +1181,7 @@ fn observed_predicate_atoms(
         toughness_greater_than_power,
         attacked_this_turn,
         dealt_damage_this_turn,
+        counter_put_by_you_this_turn,
         equipped,
         card_type: _,
         card_types_any: _,
@@ -1221,6 +1222,7 @@ fn observed_predicate_atoms(
             && !attacking
             && !attacked_this_turn
             && !dealt_damage_this_turn
+            && counter_put_by_you_this_turn.is_none()
             && !tapped
             && !entered_this_turn
             && !from_battlefield_this_turn

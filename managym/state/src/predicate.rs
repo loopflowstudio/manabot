@@ -224,6 +224,11 @@ pub struct CardPredicate {
     /// matching refuses it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub dealt_damage_this_turn: bool,
+    /// "that you've put one or more +1/+1 counters on this turn" (CR 122.6):
+    /// the permanent's controller put a counter of this kind on this exact
+    /// appearance, entry counters included, even if it has since left.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub counter_put_by_you_this_turn: Option<crate::permanent::CounterKind>,
     /// "Equipped" (CR 301.5c): a battlefield permanent with an Equipment
     /// attached to it. Only battlefield permanents carry attachments.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -300,6 +305,7 @@ impl CardPredicate {
                 max_power: None,
                 attacked_this_turn: false,
                 dealt_damage_this_turn: false,
+                counter_put_by_you_this_turn: None,
                 equipped: false,
                 min_mana_value: None,
                 max_mana_value: None,
@@ -582,6 +588,7 @@ impl CardPredicate {
                 && !p.attacking_alone
                 && !p.attacked_this_turn
                 && !p.dealt_damage_this_turn
+                && p.counter_put_by_you_this_turn.is_none()
                 && !p.equipped
                 && !p.tapped
                 && !p.entered_this_turn

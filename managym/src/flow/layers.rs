@@ -844,7 +844,9 @@ impl ReadSet {
         self.fields |= fields;
         self.state.tapped |= p.tapped;
         self.state.counters |= p.no_counters || p.with_counter.is_some();
-        self.state.history |= p.entered_this_turn || p.dealt_damage_this_turn;
+        self.state.history |= p.entered_this_turn
+            || p.dealt_damage_this_turn
+            || p.counter_put_by_you_this_turn.is_some();
         self.state.graveyard.any |= matches!(
             p.source_relation,
             Some(
@@ -4376,6 +4378,17 @@ impl DerivedStatus<'_> {
         }
     }
 
+    /// Whether the permanent's controller put a `kind` counter on it this turn.
+    fn counter_put_by_controller(&self, kind: crate::state::permanent::CounterKind) -> bool {
+        match self {
+            Self::Live { game, id, object, .. } => {
+                let controller = game.live_permanent(*id).controller;
+                game.state.turn.put_counter_on(controller, *object, Some(kind))
+            }
+            Self::Entering { .. } | Self::Departed { .. } => false,
+        }
+    }
+
     fn entered_this_turn(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game
@@ -4445,6 +4458,8 @@ impl CharacteristicView<'_> {
                     if game.state.turn.attack_count(object) > 0))
                 && (!p.tapped || self.tapped)
                 && (!p.dealt_damage_this_turn || self.dealt_damage_this_turn)
+                && p.counter_put_by_you_this_turn
+                    .is_none_or(|kind| self.derived.counter_put_by_controller(kind))
                 && (!p.entered_this_turn || self.derived.entered_this_turn())
                 && (!p.token || self.token)
                 && p.supertype.as_ref().is_none_or(|s| {
