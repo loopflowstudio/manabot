@@ -274,7 +274,13 @@ impl ProjectedRows {
         expose_actions: bool,
     ) -> Result<Self, super::action::AgentError> {
         let visible = game.visible_objects(viewer);
-        let mut board = Observation::project_board(&visible, events, expose_actions)?;
+        let mut board = Observation::project_board(
+            &visible,
+            events,
+            expose_actions,
+            |_, _| None,
+            |_, _| Vec::new(),
+        )?;
         let permanents = Observation::project_permanents(game, viewer, Some(viewer));
         let cards = board.project_cards(&visible, ProjectedCard::project);
         let sideboard = visible_sideboard(game, viewer)
@@ -440,5 +446,99 @@ impl PackedRows {
             table.counts = [0; 2];
         }
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        agent::observation_layout::configured_arrays,
+        state::{
+            effect::{Affected, EffectDuration, Modification},
+            player::PlayerConfig,
+        },
+    };
+
+    #[test]
+    fn packed_mulligan_preserves_private_focus_and_shared_player_effects() {
+        let hand = [
+            "Island",
+            "Mountain",
+            "Forest",
+            "Plains",
+            "Swamp",
+            "Gray Ogre",
+            "Lightning Bolt",
+        ];
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("first", hand.map(|name| (name.into(), 1)).into()),
+                PlayerConfig::new("second", [("Forest".into(), 20)].into()),
+            ],
+            7,
+            false,
+        );
+        game.step(1).unwrap(); // First seat takes a mulligan.
+        game.step(0).unwrap(); // Second seat keeps. First chooses a card to bottom.
+        let chooser = PlayerId(0);
+        game.apply_continuous(
+            None,
+            chooser,
+            [Affected::Player(chooser)],
+            Modification::Hexproof,
+            EffectDuration::EndOfTurn,
+        );
+
+        let public = Observation::public(&game);
+        assert_eq!(public.agent.effects.len(), 1);
+        assert!(public.opponent.effects.is_empty());
+        let projected = ProjectedRows::acting(&game, &[]).unwrap();
+        assert!(projected
+            .board
+            .action_space
+            .actions
+            .iter()
+            .all(|a| a.description.is_none()));
+        assert!(
+            projected.board.agent.effects.is_empty() && projected.board.opponent.effects.is_empty()
+        );
+        let config = ObservationEncoderConfig::default();
+        let arrays = configured_arrays(&config.layout).unwrap();
+        let mut expected = PackedRows::new(&arrays);
+        let mut actual = PackedRows::new(&arrays);
+        for viewer in [chooser, PlayerId(1)] {
+            let scalar = Observation::for_player(&game, viewer);
+            if viewer == chooser {
+                assert_eq!(scalar.action_space.actions.len(), hand.len());
+                for option in &scalar.action_space.actions {
+                    let [focus] = option.focus[..] else {
+                        panic!("expected one card")
+                    };
+                    let card = scalar.agent_cards.iter().find(|c| c.id == focus).unwrap();
+                    assert_eq!(
+                        option.description,
+                        Some(format!("Bottom {} (deepest first)", card.name))
+                    );
+                }
+                assert_eq!(scalar.agent.effects, public.agent.effects);
+            } else {
+                assert!(scalar.action_space.actions.is_empty());
+                assert_eq!(scalar.opponent.effects, public.agent.effects);
+            }
+            assert_eq!(scalar.shared_effects.as_ref().unwrap().len(), 1);
+            expected.append(&scalar, &config).unwrap();
+            actual.append_game(&game, viewer, &config).unwrap();
+            for (name, table) in &expected.tables {
+                assert_eq!(
+                    actual.tables[name].offsets, table.offsets,
+                    "{name} {viewer:?}"
+                );
+                assert_eq!(
+                    actual.tables[name].values, table.values,
+                    "{name} {viewer:?}"
+                );
+            }
+        }
     }
 }

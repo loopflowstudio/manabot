@@ -954,6 +954,10 @@ impl ContinuousEffectData {
         data
     }
 
+    fn for_player(game: &Game, player: PlayerId) -> Vec<Self> {
+        Self::list(game, Some(Affected::Player(player)))
+    }
+
     /// The records affecting `affected`, in timestamp order.
     fn list(game: &Game, affected: Option<Affected>) -> Vec<Self> {
         game.state
@@ -1323,6 +1327,15 @@ impl Observation {
     /// the outcome separately from the board rows.
     pub(crate) fn public(game: &Game) -> Self {
         let [first, second] = [PlayerId(0), PlayerId(1)];
+        let player_data = |player| {
+            Self::player_data(
+                game,
+                player,
+                first,
+                None,
+                ContinuousEffectData::for_player(game, player),
+            )
+        };
         let mut observation = Self {
             decklists_closed: !game.state.disclosure.is_open(),
             shared_effects: Some(super::shared_effects::project(game)),
@@ -1335,11 +1348,11 @@ impl Observation {
                 actions: Vec::new(),
                 focus: Vec::new(),
             },
-            agent: Self::player_data(game, first, first, None),
+            agent: player_data(first),
             agent_cards: Vec::new(),
             agent_sideboard: Vec::new(),
             agent_permanents: Vec::new(),
-            opponent: Self::player_data(game, second, first, None),
+            opponent: player_data(second),
             opponent_cards: Vec::new(),
             opponent_permanents: Vec::new(),
             stack_objects: Vec::new(),
@@ -1419,7 +1432,13 @@ impl Observation {
         I: IntoIterator<Item = &'a GameEvent>,
     {
         let visible = game.visible_objects(agent_player);
-        let mut obs = Self::project_board(&visible, recent_events, expose_actions)?;
+        let mut obs = Self::project_board(
+            &visible,
+            recent_events,
+            expose_actions,
+            Game::action_description,
+            ContinuousEffectData::for_player,
+        )?;
         [obs.agent_permanents, obs.opponent_permanents] =
             Self::project_permanents(game, agent_player, Some(agent_player));
         [obs.agent_cards, obs.opponent_cards] = obs.project_cards(&visible, Self::card_data);
@@ -1461,11 +1480,14 @@ impl Observation {
     }
 
     /// Project players, stack, effects, decisions and events. Each destination
-    /// adds the viewer's cards, permanents and decklists in its own row shape.
+    /// supplies the action descriptions and per-player effect lists it consumes,
+    /// then adds cards, permanents and decklists in its own row shape.
     pub(super) fn project_board<'a>(
         visible: &VisibleObjects<'_>,
         recent_events: impl IntoIterator<Item = &'a GameEvent>,
         expose_actions: bool,
+        describe_action: impl Fn(&Game, &Action) -> Option<String>,
+        player_effects: impl Fn(&Game, PlayerId) -> Vec<ContinuousEffectData>,
     ) -> Result<Self, AgentError> {
         let game = visible.game;
         let agent_player = visible.viewer;
@@ -1486,7 +1508,9 @@ impl Observation {
                     space
                         .actions
                         .iter()
-                        .map(|action| Self::action_option(visible, action))
+                        .map(|action| {
+                            Self::action_option(visible, action, describe_action(game, action))
+                        })
                         .collect()
                 } else {
                     Vec::new()
@@ -1503,8 +1527,15 @@ impl Observation {
                 focus: Vec::new(),
             });
 
-        let agent = Self::player_data(game, agent_player, agent_player, Some(visible));
-        let opponent = Self::player_data(game, opponent_player, agent_player, Some(visible));
+        let player_data = |player| {
+            Self::player_data(
+                game,
+                player,
+                agent_player,
+                Some(visible),
+                player_effects(game, player),
+            )
+        };
 
         let mut obs = Self {
             shared_effects: Some(super::shared_effects::project(game)),
@@ -1514,11 +1545,11 @@ impl Observation {
             won,
             turn,
             action_space,
-            agent,
+            agent: player_data(agent_player),
             agent_cards: Vec::new(),
             agent_sideboard: Vec::new(),
             agent_permanents: Vec::new(),
-            opponent,
+            opponent: player_data(opponent_player),
             opponent_cards: Vec::new(),
             opponent_permanents: Vec::new(),
             stack_objects: Vec::new(),
@@ -1539,6 +1570,7 @@ impl Observation {
         player: PlayerId,
         agent: PlayerId,
         visible: Option<&VisibleObjects<'_>>,
+        effects: Vec<ContinuousEffectData>,
     ) -> PlayerData {
         let viewer = visible.map(|objects| objects.viewer);
         let p = &game.state.players[player.0];
@@ -1723,7 +1755,7 @@ impl Observation {
             } else {
                 0
             },
-            effects: ContinuousEffectData::list(game, Some(Affected::Player(player))),
+            effects,
         }
     }
 
@@ -2639,7 +2671,11 @@ impl Observation {
         }
     }
 
-    fn action_option(visible: &VisibleObjects<'_>, action: &Action) -> ActionOption {
+    fn action_option(
+        visible: &VisibleObjects<'_>,
+        action: &Action,
+        description: Option<String>,
+    ) -> ActionOption {
         let game = visible.game;
         let (name_index, name_definition, name_group, name_group_artifact_only) = match (
             action,
@@ -2691,7 +2727,7 @@ impl Observation {
             route_mana_value,
             quota_type,
             play_route,
-            description: game.action_description(action),
+            description,
             continuation_index: game.trigger_action_frame(action, visible.viewer),
             action_type: action.action_type(),
             pays_directly: matches!(action, Action::WaterbendTap { .. }),
