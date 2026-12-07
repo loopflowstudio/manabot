@@ -120,6 +120,14 @@ final class PositionSerializer {
         return parts;
     }
 
+    static boolean splitDifferentControllers(SpellAbility part) {
+        // Managym expresses a fixed pair (Run Away Together) as two ordered
+        // singleton clauses, with the second controller depending on the first.
+        var restriction = part.getTargetRestrictions();
+        return restriction.isDifferentControllers() && "2".equals(restriction.getMinTargets())
+            && "2".equals(restriction.getMaxTargets()) && !part.isDividedAsYouChoose();
+    }
+
     private static String triggerMode(Trigger trigger) {
         return switch (trigger.getMode()) {
             case ChangesZone, ChangesZoneAll -> {
@@ -170,20 +178,28 @@ final class PositionSerializer {
 
     private static StackItem stackItem(SpellAbility ability, Card source, Player viewer) {
         var parts = targetingParts(ability);
-        var identity = abilityRef(ability, source != null && visible(source, viewer) ? source : null, parts.size());
-        if (source != null && source.isImmutable()) {
-            source = source.getEffectSource();
-        }
-        var groups = parts.stream().map(part -> {
+        var groups = new ArrayList<List<Ref>>();
+        boolean targetsVisible = true;
+        for (var part : parts) {
             var targets = new ArrayList<Ref>();
+            boolean split = splitDifferentControllers(part);
             for (var target : part.getTargets()) {
                 var reference = visibleRef(target, viewer);
-                if (reference != null) {
+                targetsVisible &= reference != null;
+                if (split) {
+                    groups.add(reference == null ? List.of() : List.of(reference));
+                } else if (reference != null) {
                     targets.add(reference);
                 }
             }
-            return List.copyOf(targets);
-        }).toList();
+            if (!split) {
+                groups.add(targets);
+            }
+        }
+        var identity = abilityRef(ability, source != null && visible(source, viewer) ? source : null, groups.size());
+        if (source != null && source.isImmutable()) {
+            source = source.getEffectSource();
+        }
         var modeChoices = ability.getAdditionalAbilityList("Choices");
         var modes = ability.getChosenList() == null ? List.<Integer>of()
             : ability.getChosenList().stream().map(chosen -> {
@@ -197,9 +213,8 @@ final class PositionSerializer {
                 }
                 return -1;
             }).toList();
-        if (identity != null && (modes.contains(-1) || parts.stream().anyMatch(part ->
-                part.getTargets().stream().anyMatch(target -> visibleRef(target, viewer) == null)))) {
-            identity = new AbilityRef(identity.kind(), false, identity.trigger_mode(), identity.cost(), parts.size());
+        if (identity != null && (modes.contains(-1) || !targetsVisible)) {
+            identity = new AbilityRef(identity.kind(), false, identity.trigger_mode(), identity.cost(), groups.size());
             modes = List.of();
         }
         return new StackItem(

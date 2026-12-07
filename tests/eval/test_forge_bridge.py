@@ -583,3 +583,117 @@ def test_forge_plays_cast_announcements_using_dual_land_mana(tmp_path: Path) -> 
         f.method not in ("chooseColor", "chooseModeForAbility")
         for f in result.fallbacks
     )
+
+
+@pytest.mark.parametrize("same_controller", [False, True])
+def test_forge_replays_run_away_together_target_pair(
+    tmp_path: Path, same_controller: bool
+) -> None:
+    try:
+        launch_files()
+    except RuntimeError as error:
+        pytest.skip(str(error))
+
+    deck = [
+        DeckCard(name="Island", count=18),
+        DeckCard(name="Wind Drake", count=14),
+        DeckCard(name="Run Away Together", count=8),
+    ]
+    opponent = [
+        DeckCard(name="Island", count=20),
+        DeckCard(name="Fog Bank", count=20),
+    ]
+    setup = GameSetup(
+        [
+            PlayerConfig(name, {card.name: card.count for card in cards})
+            for name, cards in (("A", deck), ("B", opponent))
+        ],
+        decklists="closed",
+        mana_payment=("auto", "auto"),
+    )
+    announced = None
+    saw_stack = False
+    metrics = DecisionMetrics()
+
+    def respond(prompt: Decision) -> Reply:
+        nonlocal announced, saw_stack
+        position = prompt.position
+        cards = {card.id: card for card in position.cards}
+        for item in position.stack:
+            if item.source is None or cards[item.source.id].name != "Run Away Together":
+                continue
+            groups = item.announced.target_groups
+            assert list(map(len, groups)) == [1, 1]
+            assert (
+                cards[groups[0][0].id].controller != cards[groups[1][0].id].controller
+            )
+            if not same_controller:
+                assert item.announced == announced
+                reply = translate(
+                    prompt,
+                    setup,
+                    lambda _env, obs: next(
+                        i
+                        for i, action in enumerate(obs.action_space.actions)
+                        if action.action_type == ActionEnum.PRIORITY_PASS_PRIORITY
+                    ),
+                    metrics,
+                    seed=42,
+                )
+                assert reply.action == "pass", reply
+                saw_stack = True
+        if prompt.method == "mulliganKeepHand":
+            return Reply(action="keep")
+        if prompt.method != "chooseSpellAbilityToPlay":
+            return Reply(action="select", choices=list(range(prompt.min)))
+        if position.stack:
+            return Reply(action="pass")
+        for index, option in enumerate(prompt.options):
+            if option.kind == "land":
+                return Reply(action="play", choices=[index], announced=Announced())
+        untapped_islands = sum(
+            card.name == "Island"
+            and card.zone == "Battlefield"
+            and card.controller == position.viewer
+            and not card.tapped
+            for card in cards.values()
+        )
+        if announced is None and untapped_islands >= 4:
+            for index, option in enumerate(prompt.options):
+                if option.name != "Run Away Together":
+                    continue
+                assert [(group.min, group.max) for group in option.target_groups] == [
+                    (1, 1),
+                    (1, 1),
+                ]
+                mine = [
+                    target
+                    for target in option.target_groups[0].candidates
+                    if cards[target.id].controller == position.viewer
+                ]
+                others = [
+                    target
+                    for target in option.target_groups[1].candidates
+                    if cards[target.id].controller != position.viewer
+                ]
+                if not mine or not others or (same_controller and len(mine) < 2):
+                    continue
+                second = mine[1] if same_controller else others[0]
+                announced = Announced(target_groups=[[mine[0]], [second]])
+                return Reply(action="play", choices=[index], announced=announced)
+        for index, option in enumerate(prompt.options):
+            if option.name == "Wind Drake":
+                return Reply(action="play", choices=[index], announced=Announced())
+        return Reply(action="pass")
+
+    with forge_worker(tmp_path / "forge.log") as play:
+        result = play(GameRequest(seed=42, seat=0, decks=(deck, opponent)), respond)
+    rejected = [
+        fallback
+        for fallback in result.fallbacks
+        if fallback.card == "Run Away Together" and fallback.reason == "rejected_reply"
+    ]
+    assert announced is not None
+    assert len(rejected) == int(same_controller)
+    assert result.translation_errors == int(same_controller)
+    assert saw_stack == (not same_controller)

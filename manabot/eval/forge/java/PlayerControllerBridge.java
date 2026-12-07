@@ -85,10 +85,18 @@ final class PlayerControllerBridge extends PlayerControllerAi {
     }
 
     private List<PositionSerializer.TargetGroup> targetGroups(SpellAbility ability) {
-        return PositionSerializer.targetingParts(ability).stream().map(part ->
-            new PositionSerializer.TargetGroup(part.getMinTargets(), part.getMaxTargets(),
-                targetMenu(part).stream().map(PositionSerializer::ref).toList())
-        ).toList();
+        var groups = new ArrayList<PositionSerializer.TargetGroup>();
+        for (var part : PositionSerializer.targetingParts(ability)) {
+            var candidates = targetMenu(part).stream().map(PositionSerializer::ref).toList();
+            if (PositionSerializer.splitDifferentControllers(part)) {
+                var slot = new PositionSerializer.TargetGroup(1, 1, candidates);
+                groups.add(slot);
+                groups.add(slot);
+            } else {
+                groups.add(new PositionSerializer.TargetGroup(part.getMinTargets(), part.getMaxTargets(), candidates));
+            }
+        }
+        return groups;
     }
 
     private static String castRoute(Card card, SpellAbility ability) {
@@ -177,30 +185,33 @@ final class PlayerControllerBridge extends PlayerControllerAi {
         } else if (!announced.modes().isEmpty()) {
             return null;
         }
-        var parts = PositionSerializer.targetingParts(preview);
-        if (parts.size() != announced.target_groups().size()) {
-            return null;
-        }
+        var groups = announced.target_groups().iterator();
         var selected = new ArrayList<TargetChoices>();
-        for (int i = 0; i < parts.size(); i++) {
-            var part = parts.get(i);
-            var group = announced.target_groups().get(i);
+        for (var part : PositionSerializer.targetingParts(preview)) {
             part.resetTargets();
-            if (group == null || part.isDividedAsYouChoose()
-                    || group.size() < part.getMinTargets() || group.size() > part.getMaxTargets()) {
+            if (part.isDividedAsYouChoose()) {
                 return null;
             }
-            // Later clauses can depend on targets selected in earlier clauses.
-            for (var ref : group) {
-                var target = targetMenu(part).stream()
-                    .filter(e -> PositionSerializer.ref(e).equals(ref)).findFirst().orElse(null);
-                if (target == null || !part.canTarget(target) || !part.getTargets().add(target)) {
+            boolean split = PositionSerializer.splitDifferentControllers(part);
+            int min = split ? 1 : part.getMinTargets();
+            int max = split ? 1 : part.getMaxTargets();
+            for (int i = 0; i < (split ? 2 : 1); i++) {
+                var group = groups.hasNext() ? groups.next() : null;
+                if (group == null || group.size() < min || group.size() > max) {
                     return null;
+                }
+                // Forge checks later targets against the earlier targets on this part.
+                for (var ref : group) {
+                    var target = targetMenu(part).stream()
+                        .filter(e -> PositionSerializer.ref(e).equals(ref)).findFirst().orElse(null);
+                    if (target == null || !part.canTarget(target) || !part.getTargets().add(target)) {
+                        return null;
+                    }
                 }
             }
             selected.add(part.getTargets().clone());
         }
-        return selected;
+        return groups.hasNext() ? null : selected;
     }
 
     @Override
