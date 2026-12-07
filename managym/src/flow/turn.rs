@@ -657,6 +657,20 @@ impl TurnState {
         }
     }
 
+    /// `(by_player, kind)` entries recorded on `object` this turn, in sorted order.
+    pub fn counters_put_entries(
+        &self,
+        object: ObjectId,
+    ) -> impl Iterator<Item = (PlayerId, crate::state::permanent::CounterKind)> + '_ {
+        let start = self
+            .counters_put_this_turn
+            .partition_point(|&(obj, _, _)| obj < object);
+        self.counters_put_this_turn[start..]
+            .iter()
+            .take_while(move |&&(obj, _, _)| obj == object)
+            .map(|&(_, player, kind)| (player, kind))
+    }
+
     /// Kinds `by` put on `object` this turn, in kind order.
     pub fn counters_put_by(
         &self,

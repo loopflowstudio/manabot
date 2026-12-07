@@ -43,7 +43,9 @@ use crate::{
         turn::{RecordedCast, TurnState},
     },
     state::{
-        ability::{AbilitySet, ContextRead, Effect, GrantKey, LinkedAbilitySource},
+        ability::{
+            AbilitySet, Condition, ContextRead, Effect, GrantKey, LinkedAbilitySource, TriggerEvent,
+        },
         binding::ObjectBinding,
         card::{AbilityGrant, CardDefId, CardType, SpellProfile, StaticAbility},
         effect::{Affected, ContinuousEffect, Modification},
@@ -489,7 +491,7 @@ impl<'a> ReferenceCensus<'a> {
             combat_hit_sources,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
-            counters_put_this_turn,
+            counters_put_this_turn: _, // per-object entries compared in `post_census_permanents_equivalent` for readers
             ability_triggers_this_turn,
             ability_resolutions_this_turn,
             extra_turns: _,
@@ -516,9 +518,6 @@ impl<'a> ReferenceCensus<'a> {
         damage_pairs.visit_objects(|obj| self.mark_object(obj));
         for hit in combat_hit_sources {
             self.walk_object_lki(&hit.source);
-        }
-        for &(object, _, _) in counters_put_this_turn {
-            self.mark_object(object);
         }
         for &(crewer, vehicle) in crewed_this_turn {
             self.mark_object(crewer);
@@ -2118,6 +2117,34 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && loyalty_activated_this_turn == r_loyalty_activated
 }
 
+fn reads_counters_put_this_turn(view: &Characteristics) -> bool {
+    view.triggered_abilities.iter().any(|trigger| {
+        let rule = trigger.ability.trigger_rule();
+        let event_reads = match rule.event {
+            TriggerEvent::Condition(condition) => condition.reads_counters_put_this_turn(),
+            TriggerEvent::Delayed | TriggerEvent::Reflexive => false,
+        };
+        event_reads
+            || rule
+                .intervening_if
+                .is_some_and(Condition::reads_counters_put_this_turn)
+            || rule
+                .program
+                .all_effects()
+                .any(Effect::reads_counters_put_this_turn)
+    }) || view.activated_abilities.iter().any(|ability| {
+        ability
+            .restrictions
+            .condition
+            .as_ref()
+            .is_some_and(Condition::reads_counters_put_this_turn)
+            || ability
+                .effects
+                .iter()
+                .any(Effect::reads_counters_put_this_turn)
+    })
+}
+
 fn can_become_creature(view: &Characteristics) -> bool {
     view.activated_abilities
         .iter()
@@ -2707,6 +2734,16 @@ impl Game {
                 .activated_abilities
                 .iter()
                 .any(|ability| ability.restrictions.power_up)
+        {
+            return false;
+        }
+        if !self.state.turn.counters_put_this_turn.is_empty()
+            && reads_counters_put_this_turn(left_view)
+            && !self
+                .state
+                .turn
+                .counters_put_entries(left.object)
+                .eq(self.state.turn.counters_put_entries(right.object))
         {
             return false;
         }

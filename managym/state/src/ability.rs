@@ -1199,6 +1199,17 @@ impl Condition {
             _ => false,
         }
     }
+    pub fn reads_counters_put_this_turn(&self) -> bool {
+        match self {
+            Self::PutCounterOnSourceThisTurn { .. } => true,
+            Self::AllOf(items) | Self::AnyOf(items) => {
+                items.iter().any(Self::reads_counters_put_this_turn)
+            }
+            Self::Not(inner) => inner.reads_counters_put_this_turn(),
+            _ => false,
+        }
+    }
+
     pub fn needs(&self) -> ValueNeeds {
         use ValueNeeds as Needs;
         match self {
@@ -4714,6 +4725,41 @@ impl Effect {
         }
     }
 
+    /// Whether this program reads `Condition::PutCounterOnSourceThisTurn`.
+    pub fn reads_counters_put_this_turn(&self) -> bool {
+        let own = match self {
+            Self::If { condition, .. } | Self::RepeatWhile { condition, .. } => {
+                condition.reads_counters_put_this_turn()
+            }
+            Self::MayLookAtWhileExiled { condition, .. } => condition
+                .as_ref()
+                .is_some_and(Condition::reads_counters_put_this_turn),
+            Self::GrantPlay { terms, .. } | Self::ExileLinked { terms, .. } => terms
+                .condition
+                .as_ref()
+                .is_some_and(Condition::reads_counters_put_this_turn),
+            Self::WhenYouDo { program, .. } => program
+                .all_effects()
+                .any(Self::reads_counters_put_this_turn),
+            Self::CreateDelayedTrigger {
+                intervening_if,
+                event,
+                program,
+                ..
+            } => {
+                intervening_if
+                    .as_deref()
+                    .is_some_and(Condition::reads_counters_put_this_turn)
+                    || matches!(event, DelayedEvent::Whenever(tc) if tc.reads_counters_put_this_turn())
+                    || program
+                        .all_effects()
+                        .any(Self::reads_counters_put_this_turn)
+            }
+            _ => false,
+        };
+        own || self.any_child_effect(Self::reads_counters_put_this_turn)
+    }
+
     /// Instructions within this resolution. Delayed and reflexive triggers
     /// inspect their programs when those abilities resolve.
     fn any_child_effect(&self, mut test: impl FnMut(&Effect) -> bool) -> bool {
@@ -6166,6 +6212,23 @@ impl TriggerCondition {
             Self::OnceEachTurn { .. } => true,
             Self::AnyOf(alternatives) => alternatives.iter().any(Self::once_each_turn),
             _ => self.inner().is_some_and(Self::once_each_turn),
+        }
+    }
+
+    pub fn reads_counters_put_this_turn(&self) -> bool {
+        match self {
+            Self::State(condition) => condition.reads_counters_put_this_turn(),
+            Self::ActiveIf {
+                active_if,
+                condition,
+            } => {
+                active_if.reads_counters_put_this_turn()
+                    || condition.reads_counters_put_this_turn()
+            }
+            Self::AnyOf(alternatives) => {
+                alternatives.iter().any(Self::reads_counters_put_this_turn)
+            }
+            _ => self.inner().is_some_and(Self::reads_counters_put_this_turn),
         }
     }
 }
