@@ -3542,6 +3542,35 @@ mod tests {
     use managym::state::card::Keyword;
 
     #[test]
+    fn hare_apparent_rabbit_entries_visit_no_trigger_sources() {
+        let recipe = recipe("hare-apparent", 16);
+        let (_, mut trigger) = checkpoints(&build(&recipe), &recipe)
+            .into_iter()
+            .find(|(label, _)| label == "resolution")
+            .unwrap();
+        let pass = nth_action(&mut trigger, "resolve", 0).unwrap();
+        benchmark_layers::reset();
+        trigger.step(pass as i64).unwrap();
+        assert_eq!(benchmark_layers::snapshot().trigger_sources, 0);
+    }
+
+    #[test]
+    fn doc_samson_returning_hydras_visit_no_landfall_sources() {
+        let recipe = recipe("doc-samson-counters", 16);
+        let (_, mut entry) = checkpoints(&build(&recipe), &recipe)
+            .into_iter()
+            .find(|(label, _)| label == "resolution-entry")
+            .unwrap();
+        let pass = nth_action(&mut entry, "resolve", 0).unwrap();
+        benchmark_layers::reset();
+        entry.step(pass as i64).unwrap();
+        let counts = benchmark_layers::snapshot();
+        assert_eq!(hob::battlefield_named(&mut entry, 0, "Mossborn Hydra"), 16);
+        assert_eq!(counts.triggers_found, 0);
+        assert_eq!(counts.trigger_sources, 0);
+    }
+
+    #[test]
     fn authority_taps_every_ogre_returned_together() {
         for size in [4, 8, 16] {
             let root = build(&recipe("authority-entry", size));

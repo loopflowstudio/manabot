@@ -915,7 +915,10 @@ fn fixed_bundles_pay_in_source_order_and_modal_bundles_keep_one_tap() {
 #[test]
 fn payment_query_prices_pending_output_after_its_fee() {
     let cache = std::cell::RefCell::new(super::PaymentCache::default());
+    let scan = super::ScannedSources::new(Vec::new());
     let mut model = PaymentModel {
+        scan: Some(&scan),
+        sources: scan.sources.clone(),
         cache: Some(&cache),
         ..forests(0)
     };
@@ -969,11 +972,55 @@ fn payment_query_automatic_prefix_can_activate_mana_after_the_first_spend() {
 }
 
 #[test]
-fn a_payment_scan_keeps_sources_until_its_last_guard_ends() {
+fn priority_activation_reserves_its_tap_only_when_pricing_mana() {
     use crate::{
+        agent::action::Action,
         flow::game::Game,
-        state::{game_object::PlayerId, player::PlayerConfig},
+        state::{card::ActivatedAbilityDefinition, game_object::PlayerId, player::PlayerConfig},
     };
+
+    let deck = std::collections::BTreeMap::from([("Mountain".to_string(), 40)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("a", deck.clone()),
+            PlayerConfig::new("b", deck),
+        ],
+        490,
+        true,
+    );
+    game.keep_opening_hands();
+    let player = PlayerId(0);
+    let source = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        ..Default::default()
+    }];
+    let activate = Action::ActivateAbility {
+        player,
+        permanent: source,
+        ability_index: 0,
+    };
+    assert!(game.compute_player_actions(player).contains(&activate));
+    assert!(game.state.payment_sources[player.0].get().is_none());
+    game.state.tap(source);
+    assert!(!game.compute_player_actions(player).contains(&activate));
+    game.state.untap(source);
+    game.state[object].activated_abilities[0].mana_cost = ManaCost::parse("R");
+    assert!(!game.compute_player_actions(player).contains(&activate));
+    let other = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    assert!(game.compute_player_actions(player).contains(&activate));
+    game.state.tap(other);
+    assert!(!game.compute_player_actions(player).contains(&activate));
+}
+
+#[test]
+fn priority_pass_and_exact_fork_reuse_unreserved_supply() {
+    use crate::{agent::action::Action, flow::game::Game, state::player::PlayerConfig};
     let deck: std::collections::BTreeMap<String, usize> = [("Mountain".into(), 40)].into();
     let mut game = Game::new(
         vec![
@@ -981,49 +1028,39 @@ fn a_payment_scan_keeps_sources_until_its_last_guard_ends() {
             PlayerConfig::new("b", deck),
         ],
         339,
-        true,
+        false,
     );
-    game.play().unwrap();
-    let player = PlayerId(0);
-    let kept = |game: &Game| {
-        game.payment_sources.borrow().sources[player.0]
-            .as_ref()
-            .map(|scanned| scanned.sources.clone())
+    game.keep_opening_hands();
+    let player = game.state.priority.holder;
+    game.scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    let sources = game.payment_model(player, None).sources;
+    let query = |game: &Game, cost| {
+        game.payment_model(player, None)
+            .payable(PaymentQuery::new(&Mana::default(), &[pay(cost)]))
     };
-
-    // Outside a scan every question builds its own sources.
-    let unshared = game.payment_model(player, None).sources;
-    assert_eq!(kept(&game), None);
-    {
-        let _outer = game.payment_scan();
-        {
-            let _inner = game.payment_scan();
-            assert_eq!(game.payment_model(player, None).sources, unshared);
-        }
-        // The first question's sources outlive the nested computation,
-        // and a later question reads them.
-        assert_eq!(kept(&game), Some(unshared.clone()));
-        assert_eq!(game.payment_model(player, None).sources, unshared);
-        let query = |cost| {
-            game.payment_model(player, None)
-                .payable(PaymentQuery::new(&Mana::default(), &[pay(cost)]))
-        };
-        assert!(!query("U"));
-        let index = || {
-            game.payment_sources.borrow().sources[player.0]
-                .as_ref()
-                .unwrap()
-                .supply
-                .as_ref()
-                .unwrap() as *const super::SupplyIndex
-        };
-        let first = index();
-        assert!(!query("C"));
-        assert_eq!(index(), first);
-        // A clone can be written to, so it starts with nothing shared.
-        assert_eq!(kept(&game.clone()), None);
-    }
-    assert_eq!(kept(&game), None);
+    assert!(!query(&game, "U"));
+    let supply = game.shared_payment_sources(player).supply.get().unwrap() as *const _;
+    let pass = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| *action == Action::PassPriority { player })
+        .unwrap();
+    game.step(pass).unwrap();
+    assert_eq!(game.state.priority.holder, game.next_player(player));
+    assert!(Arc::ptr_eq(
+        &game.payment_model(player, None).sources,
+        &sources
+    ));
+    let fork = game.clone();
+    assert!(!query(&fork, "C"));
+    assert!(std::ptr::eq(
+        fork.shared_payment_sources(player).supply.get().unwrap(),
+        supply
+    ));
     game.payment_cache.borrow_mut().entries.clear();
     let binding = crate::search_state::witness(&game);
     game.payment_model(player, None).plan(

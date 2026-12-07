@@ -11,7 +11,6 @@ use crate::state::{
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::flow) struct BoardArithmeticProfile {
-    pub(super) triggered_mana_abilities: bool,
     pub(super) stateful_triggers: bool,
     pub(super) mana_multipliers: bool,
     pub(super) writes_non_pt: bool,
@@ -25,7 +24,6 @@ pub(in crate::flow) struct BoardArithmeticProfile {
 impl BoardArithmeticProfile {
     pub(in crate::flow) fn of(view: &Characteristics, replacements: &[ReplacementEffect]) -> Self {
         let mut profile = Self {
-            triggered_mana_abilities: !view.triggered_mana_abilities.is_empty(),
             stateful_triggers: view.triggered_mana_abilities.iter().any(|trigger| {
                 trigger.predicate
                     != (CardPredicate {
@@ -319,7 +317,6 @@ impl BoardArithmeticProfile {
     }
 
     pub(in crate::flow) fn merge(&mut self, other: Self) {
-        self.triggered_mana_abilities |= other.triggered_mana_abilities;
         self.stateful_triggers |= other.stateful_triggers;
         self.mana_multipliers |= other.mana_multipliers;
         self.writes_non_pt |= other.writes_non_pt;

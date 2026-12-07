@@ -131,16 +131,18 @@ fn nyxbloom_still_multiplies_after_the_last_mana_trigger_leaves() {
     );
     game.keep_opening_hands();
     put(&mut game, "Nyxbloom Ancient");
-    let ring = put(&mut game, "Sol Ring");
+    put(&mut game, "Sol Ring");
     let kinnan = put(&mut game, "Kinnan, Bonder Prodigy");
     let source = game.live_permanent(kinnan).object;
-    let triggers = game.mana_triggers();
-    assert_eq!(triggers.len(), 1);
-    assert_eq!(triggers[0].source, source);
+    let seven = ManaCost::parse("{7}");
+    assert_eq!(game.producible_mana(PAYER), Mana::parse("CCCCCCC"));
+    assert!(game.can_pay_mana_cost(PAYER, &seven));
 
     game.move_object(source, ZoneType::Graveyard);
-    assert!(!game.with_layer_board(|board| board.arithmetic.triggered_mana_abilities));
-    assert_eq!(game.tap_multiplier(PAYER, ring), 3);
+    assert!(game.with_layer_board(|board| board.mana_trigger_sources[PAYER.0].is_empty()));
+    assert_eq!(game.producible_mana(PAYER), Mana::parse("CCCCCC"));
+    assert!(!game.can_pay_mana_cost(PAYER, &seven));
+    assert!(game.can_pay_mana_cost(PAYER, &ManaCost::parse("{6}")));
 }
 
 #[test]

@@ -323,6 +323,15 @@ impl Characteristics {
         self.types.is_creature()
     }
 
+    /// Waterbend accepts either of these layered types (CR 701.67a).
+    pub(super) fn has_waterbend_type(&self) -> bool {
+        use crate::state::card::CardType;
+        self.types
+            .types
+            .iter()
+            .any(|ty| matches!(ty, CardType::Creature | CardType::Artifact))
+    }
+
     /// Whether it has every creature type. Mid-pass, `CreatureTypes::All`
     /// marks the grant, which requires a corresponding card type (CR 205.3d).
     #[inline]
@@ -457,21 +466,21 @@ pub(super) struct StaticSources {
     command: [Vec<ObjectId>; 2],
 }
 
-impl StaticSources {
-    fn order_battlefield(&mut self, game: &Game) {
-        for seat in [PlayerId(0), PlayerId(1)] {
-            let list = &mut self.battlefield[seat.0];
-            if list.len() > 1 {
-                // compute_board visits permanent slots in ascending order.
-                let by_slot = std::mem::take(list);
-                *list = game
-                    .iter_battlefield_including_phased_out(seat)
-                    .filter(|id| by_slot.binary_search(id).is_ok())
-                    .collect();
-            }
+/// Layer evaluation visits permanent slots. Rules scans visit each controller's
+/// battlefield in zone order, which can differ after a control change.
+fn order_battlefield(game: &Game, battlefield: &mut [Vec<PermanentId>; 2]) {
+    for (seat, list) in battlefield.iter_mut().enumerate() {
+        if list.len() > 1 {
+            let by_slot = std::mem::take(list);
+            *list = game
+                .iter_battlefield_including_phased_out(PlayerId(seat))
+                .filter(|id| by_slot.binary_search(id).is_ok())
+                .collect();
         }
     }
+}
 
+impl StaticSources {
     pub(super) fn battlefield_ids(
         &self,
         controller: Option<PlayerId>,
@@ -560,6 +569,8 @@ pub(super) struct LayerBoard {
     /// that leave the board unchanged.
     dynamic_activations: bool,
     pub(super) arithmetic: BoardArithmeticProfile,
+    /// Phased-in sources of effective triggered mana abilities, in battlefield order.
+    pub(super) mana_trigger_sources: [Vec<PermanentId>; 2],
     /// Phased-in permanents with daybound or nightbound (CR 702.145), in
     /// slot order: the only ones day and night reconcile, so a board
     /// without any skips that scan.
@@ -567,6 +578,10 @@ pub(super) struct LayerBoard {
     /// Which controllers have a phased-in storied permanent (CR 702.195a):
     /// the only players the enduring story check counts permanents for.
     pub(super) storied: [bool; 2],
+    /// The legend rule can only apply when at least two layered views are legendary.
+    pub(super) multiple_legends: bool,
+    /// Sagas with chapter abilities, in permanent slot order.
+    pub(super) final_chapters: Vec<(PermanentId, u8)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -913,8 +928,11 @@ impl Game {
                 }
             };
             let mut battlefield: [Vec<PermanentId>; 2] = Default::default();
+            let mut mana_trigger_sources: [Vec<PermanentId>; 2] = Default::default();
             let mut day_night_bound = Vec::new();
             let mut storied = [false; 2];
+            let mut legends = 0usize;
+            let mut final_chapters = Vec::new();
             for slot in 0..evaluated.len() {
                 let Some(entry) = evaluated.take_slot(slot) else {
                     objects.push(None);
@@ -967,6 +985,9 @@ impl Game {
                         battlefield[permanent.controller.0].push(id);
                     }
                 }
+                if !entry.view.triggered_mana_abilities.is_empty() && !self.is_phased_out(id) {
+                    mana_trigger_sources[permanent.controller.0].push(id);
+                }
                 if (entry.view.keywords.has(Keyword::Daybound)
                     || entry.view.keywords.has(Keyword::Nightbound))
                     && !self.is_phased_out(id)
@@ -975,6 +996,12 @@ impl Game {
                 }
                 if entry.view.keywords.has(Keyword::Storied) && !self.is_phased_out(id) {
                     storied[entry.controller.0] = true;
+                }
+                legends += usize::from(entry.view.is_legendary);
+                if !entry.view.triggered_abilities.is_empty() {
+                    if let Some(chapter) = entry.view.final_chapter() {
+                        final_chapters.push((id, chapter));
+                    }
                 }
                 objects.push(Some(entry.view));
             }
@@ -995,7 +1022,8 @@ impl Game {
                     arithmetic.add_replacement(replacement);
                 }
             }
-            static_sources.order_battlefield(self);
+            order_battlefield(self, &mut static_sources.battlefield);
+            order_battlefield(self, &mut mana_trigger_sources);
             #[cfg(debug_assertions)]
             {
                 for seat in [PlayerId(0), PlayerId(1)] {
@@ -1029,6 +1057,7 @@ impl Game {
                 reads: evaluated.reads,
                 dynamic_activations,
                 arithmetic,
+                mana_trigger_sources,
                 restrictions,
                 static_sources,
                 removes_abilities: evaluated.removes_abilities,
@@ -1038,6 +1067,8 @@ impl Game {
                 play_rules,
                 day_night_bound,
                 storied,
+                multiple_legends: legends >= 2,
+                final_chapters,
             }
         })
     }
@@ -1412,7 +1443,7 @@ impl Game {
         id: PermanentId,
         raw: &'a Characteristics,
     ) -> CharacteristicsRef<'a> {
-        if board.needs_finalization_for(player) && !raw.activated_abilities.is_empty() {
+        if !raw.activated_abilities.is_empty() && board.needs_finalization_for(player) {
             CharacteristicsRef::Owned(self.characteristics_from(id, || board.view_arc(id)))
         } else {
             #[cfg(debug_assertions)]
