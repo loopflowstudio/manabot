@@ -1504,6 +1504,8 @@ pub struct Game {
     pub(crate) capture_drawing: Option<ObjectId>,
     /// The capture payload is allocated only for games that record it.
     pub(crate) card_capture: Option<Box<crate::flow::card_capture::CardCapture>>,
+    #[cfg(any(test, feature = "python"))]
+    pub(crate) external_trigger_batch: Option<Box<super::external_position::ExternalTriggerBatch>>,
     pub(crate) committed_choices: Option<std::sync::Arc<Vec<(usize, usize)>>>,
     /// Academy's told facts; like `statistics`, omitted by search clones,
     /// kept by rollback snapshots, never hashed.
@@ -1603,6 +1605,8 @@ impl Clone for Game {
             skip_trivial_count: self.skip_trivial_count,
             skipped_priority_passes: self.skipped_priority_passes,
             card_capture: None,
+            #[cfg(any(test, feature = "python"))]
+            external_trigger_batch: None,
             committed_choices: None,
             statistics: None,
             ability_coverage: None,
