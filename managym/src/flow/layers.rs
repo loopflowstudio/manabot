@@ -3458,6 +3458,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 exiled_card_types: None,
                 legendary_name_you_control: None,
                 power: None,
+                controller: Some(self.input.permanent(id).controller),
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));
@@ -4471,12 +4472,11 @@ impl DerivedStatus<'_> {
         }
     }
 
-    /// Whether the permanent's controller put a `kind` counter on it this turn.
-    fn counter_put_by_controller(&self, kind: crate::state::permanent::CounterKind) -> bool {
+    /// Whether `by` put a `kind` counter on the permanent this turn.
+    fn counter_put_by(&self, by: PlayerId, kind: crate::state::permanent::CounterKind) -> bool {
         match self {
-            Self::Live { game, id, object, .. } => {
-                let controller = game.live_permanent(*id).controller;
-                game.state.turn.put_counter_on(controller, *object, Some(kind))
+            Self::Live { game, object, .. } => {
+                game.state.turn.put_counter_on(by, *object, Some(kind))
             }
             Self::Entering { .. } | Self::Departed { .. } => false,
         }
@@ -4561,8 +4561,11 @@ impl CharacteristicView<'_> {
                 && (!p.tapped || self.tapped)
                 && (!p.dealt_damage_this_turn || self.dealt_damage_this_turn)
                 && (!p.has_dealt_damage_this_turn || self.derived.has_dealt_damage_this_turn())
-                && p.counter_put_by_you_this_turn
-                    .is_none_or(|kind| self.derived.counter_put_by_controller(kind))
+                && p.counter_put_by_you_this_turn.is_none_or(|kind| {
+                    source
+                        .and_then(|source| source.controller)
+                        .is_some_and(|you| self.derived.counter_put_by(you, kind))
+                })
                 && (!p.entered_this_turn || self.derived.entered_this_turn())
                 && (!p.token || self.token)
                 && p.supertype.as_ref().is_none_or(|s| {

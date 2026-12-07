@@ -6306,7 +6306,9 @@ fn powerful_broker() -> CardDefinition {
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![on_target(
                     TargetSpec::permanent_or_player(),
-                    vec![Effect::AddCounterOfEachKind],
+                    vec![Effect::AddCounterOfEachKind {
+                        what: ObjectSelector::Target(TargetSpec::permanent_or_player()),
+                    }],
                 )],
                 ..Default::default()
             }],

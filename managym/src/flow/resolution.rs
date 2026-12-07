@@ -4505,11 +4505,22 @@ impl Game {
                     chosen: Vec::new(),
                 })
             }
-            Effect::AddCounterOfEachKind => {
-                let events = self
-                    .present_primary_target(frame)
-                    .map(|target| self.one_more_of_each_counter_kind(target, frame.controller))
-                    .unwrap_or_default();
+            Effect::AddCounterOfEachKind { what } => {
+                let targets: Vec<Target> = match frame.slots(what) {
+                    Some(slots) => slots
+                        .map(|slot| slot.target)
+                        .filter(|target| self.target_is_present(*target))
+                        .collect(),
+                    None => self
+                        .selected_permanents(what, frame)
+                        .into_iter()
+                        .map(Target::Permanent)
+                        .collect(),
+                };
+                let events: Vec<_> = targets
+                    .into_iter()
+                    .flat_map(|target| self.one_more_of_each_counter_kind(target, frame.controller))
+                    .collect();
                 frame.batch = Some(self.event_batch(EventBinding::None, events));
                 None
             }

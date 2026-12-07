@@ -1595,6 +1595,7 @@ impl Game {
                 exiled_card_types: None,
                 legendary_name_you_control: None,
                 power: None,
+                controller: None,
             });
         }
         let object = asker.object()?;
@@ -1626,6 +1627,12 @@ impl Game {
                     .or_else(|| self.object_lki(object).map(|lki| lki.power))
             })
             .flatten(),
+            controller: match asker {
+                Asker::Frame(frame) => Some(frame.controller),
+                _ => permanent
+                    .map(|id| self.live_permanent(id).controller)
+                    .or_else(|| self.object_lki(object).map(|lki| lki.controller)),
+            },
         })
     }
 

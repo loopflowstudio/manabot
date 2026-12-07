@@ -3619,9 +3619,12 @@ pub enum Effect {
     Proliferate,
     /// "For each kind of counter on target permanent or player, give that
     /// permanent or player another counter of that kind" (CR 122.1): the
-    /// clause's primary target. Not proliferate (CR 701.34), so it does not
-    /// announce `KeywordAction::Proliferate`.
-    AddCounterOfEachKind,
+    /// `what`, chosen from targets that may be permanents or players. Not
+    /// proliferate (CR 701.34), so it does not announce
+    /// `KeywordAction::Proliferate`.
+    AddCounterOfEachKind {
+        what: ObjectSelector,
+    },
     /// The controller flips a coin (CR 705.1). Calling heads or tails is
     /// symmetric while nothing cares which face lands, so the flip is one
     /// fair draw from the game's random source; a following
@@ -4948,6 +4951,7 @@ impl Effect {
             Effect::DealDamageToPlayer { by, .. } => by.as_ref().and_then(f),
             Effect::SelectCards { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
+            | Effect::AddCounterOfEachKind { what: selector }
             | Effect::AddSpellEntryCounters {
                 spell: selector, ..
             }
@@ -5183,6 +5187,7 @@ impl Effect {
             Effect::BecomeCopy { .. }
             | Effect::CreateTokenCopy { .. }
             | Effect::PutCounters { .. }
+            | Effect::AddCounterOfEachKind { .. }
             | Effect::AddSpellEntryCounters { .. }
             | Effect::MoveCounters { .. }
             | Effect::Train
@@ -5253,7 +5258,6 @@ impl Effect {
             | Effect::SeparatePiles { .. }
             | Effect::Surveil { .. }
             | Effect::Proliferate
-            | Effect::AddCounterOfEachKind
             | Effect::FlipCoin
             | Effect::RevealLibraryTop
             | Effect::PutTopCardsInHand { .. }

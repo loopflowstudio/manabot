@@ -1467,7 +1467,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         terms.push("that dealt damage this turn".into());
     }
     if let Some(kind) = counter_put_by_you_this_turn {
-        terms.push(format!("that you put a {kind:?} counter on this turn"));
+        terms.push(format!("that you put a {} counter on this turn", counter_description(*kind)));
     }
     if let Some(n) = min_toughness {
         terms.push(format!("with toughness {n} or greater"));
@@ -3177,7 +3177,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         SeparatePiles { look, public: true } => format!("Reveal the top {look} cards of your library. An opponent separates them into two piles. Put one pile into your hand and the other into your graveyard."),
         SeparatePiles { look, public: false } => format!("Separate the top {look} cards into face-up and face-down piles. An opponent chooses one for your hand. Put the other in your graveyard."),
         Proliferate => "Proliferate".into(),
-        AddCounterOfEachKind => "For each kind of counter on the target, give it another counter of that kind".into(),
+        AddCounterOfEachKind { what } => format!("For each kind of counter on {}, give it another counter of that kind", selector_description(triggering, what)),
         FlipCoin => "Flip a coin".into(),
         Surveil { count } => format!("Surveil {count}"),
         RevealLibraryTop => "Reveal the top card of your library".into(),

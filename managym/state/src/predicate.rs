@@ -3,7 +3,7 @@
 // blocking restrictions, and zone counting (no scattered string compares).
 
 use super::card::{CardType, CardTypes, Keyword, PrintedCharacteristics};
-use super::game_object::ObjectKind;
+use super::game_object::{ObjectKind, PlayerId};
 use super::mana::Color;
 use super::permanent::{CounterKind, EntryChoice, Parity};
 
@@ -53,6 +53,8 @@ pub struct PredicateSource<'a> {
     pub legendary_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
     /// The asking source's current power, when it is on the battlefield.
     pub power: Option<i32>,
+    /// The asking source's controller ("you"), when it has one.
+    pub controller: Option<PlayerId>,
 }
 
 impl SourceRelation {
@@ -471,7 +473,9 @@ impl CardPredicate {
 
     /// Whether matching needs the asking ability's source object.
     pub fn reads_source(&self) -> bool {
-        self.source_relation.is_some() || self.children().any(Self::reads_source)
+        self.source_relation.is_some()
+            || self.counter_put_by_you_this_turn.is_some()
+            || self.children().any(Self::reads_source)
     }
 
     /// Whether matching compares power, here or in a nested predicate.
@@ -685,6 +689,7 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             power: None,
+            controller: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches =
@@ -781,6 +786,7 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             power: None,
+            controller: None,
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
@@ -799,6 +805,7 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             power: None,
+            controller: None,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));

@@ -7298,6 +7298,40 @@ fn beast_flies_after_you_put_a_counter_on_him_and_keeps_it_all_turn() {
     );
 }
 
+/// "You put" means the source's controller: a counter an opponent put on
+/// Beast, or on a creature under Kid Loki, grants nothing.
+#[test]
+fn opponent_counters_do_not_grant_beast_flying_or_kid_loki_hexproof() {
+    use crate::support::{game::five_color_setup, inspect::keywords};
+    use managym::state::{
+        card::Keyword,
+        game_object::PlayerId,
+        permanent::CounterKind::PlusOnePlusOne,
+    };
+    let mut s = five_color_setup(&["Beast, Erudite Aerialist", "Kid Loki", "Gray Ogre"]);
+    let beast = s.force_permanent_on_battlefield(0, "Beast, Erudite Aerialist");
+    s.force_permanent_on_battlefield(0, "Kid Loki");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for id in [beast, ogre] {
+        let object = s.game().state.permanents[id].as_ref().unwrap().object;
+        s.game_mut()
+            .state
+            .turn
+            .record_counter_put(object, PlayerId(1), PlusOnePlusOne);
+    }
+    assert!(!keywords(&s, beast).has(Keyword::Flying));
+    assert!(!keywords(&s, ogre).has(Keyword::Hexproof));
+    for id in [beast, ogre] {
+        let object = s.game().state.permanents[id].as_ref().unwrap().object;
+        s.game_mut()
+            .state
+            .turn
+            .record_counter_put(object, PlayerId(0), PlusOnePlusOne);
+    }
+    assert!(keywords(&s, beast).has(Keyword::Flying));
+    assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+}
+
 /// Kid Loki gives hexproof only to your creatures you put a +1/+1 counter on.
 #[test]
 fn kid_loki_gives_hexproof_to_creatures_you_put_counters_on() {
