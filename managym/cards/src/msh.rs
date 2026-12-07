@@ -90,6 +90,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         speedball_new_warrior(),
         namor_the_sub_mariner(),
         the_astonishing_ant_man(),
+        spider_man_to_the_rescue(),
         training_regimen(),
         vision_of_love(),
         undercover_skrull(),
@@ -9035,6 +9036,43 @@ fn the_astonishing_ant_man() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: "Whenever you draw a card, put a +1/+1 counter on The Astonishing Ant-Man.\n{2}{G}, {T}, Remove any number of +1/+1 counters from The Astonishing Ant-Man: Create that many 1/1 green Insect creature tokens.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+/// Spider-Man taps himself as a resolving payment (not a {T} cost, so
+/// summoning sickness is no bar, CR 302.6); only then does the reflexive
+/// trigger shield another creature that is not attacking.
+fn spider_man_to_the_rescue() -> CardDefinition {
+    let shielded = TargetSpec::permanent_you_control(
+        CardPredicate::creature().and_not(CardPredicate { attacking: true, ..Default::default() }),
+    );
+    legendary_creature(
+        "msh.spider_man_to_the_rescue",
+        "e5db6968-1ca3-46bd-8cf9-e2c411ab29c1",
+        "Spider-Man, To the Rescue",
+        "{2}{G/W}",
+        &["Spider", "Human", "Hero"],
+        (3, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash, Keyword::Reach, Keyword::Vigilance]),
+            abilities: vec![Ability::enters(vec![Effect::OptionalPayment {
+                cost: PaymentCost::source(How::Tapped),
+                if_paid: vec![Effect::WhenYouDo {
+                    x: None,
+                    program: vec![Effect::TargetClause {
+                        requirement: TargetRequirement { another: true, ..TargetRequirement::one(shielded.clone()) },
+                        effects: vec![Effect::until_end_of_turn(
+                            ObjectSelector::Target(shielded),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                        )],
+                    }]
+                    .into(),
+                }],
+                if_declined: Vec::new(),
+            }])],
+            text_box: "Flash\nReach, vigilance\nNo One Dies! \u{2014} When Spider-Man enters, you may tap him. When you do, another target nonattacking creature you control gains indestructible until end of turn.".into(),
             ..Default::default()
         },
     )

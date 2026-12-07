@@ -1186,6 +1186,21 @@ impl Game {
             && (discards == 0 || self.discard_candidates(payment.player, None).count() >= discards)
     }
 
+    /// The untapped permanent a resolving "tap this" payment taps. It is not
+    /// a {T} cost, so summoning sickness does not bar it (CR 302.6).
+    pub(crate) fn resolving_tap_source(
+        &self,
+        payment: &PaymentProgress,
+        resolving: &EffectFrame,
+    ) -> Option<PermanentId> {
+        let source = payment.entry.or_else(|| resolving.source_ref())?;
+        let permanent = self.state.permanent_of(source)?;
+        self.state.permanents[permanent]
+            .as_ref()
+            .is_some_and(|permanent| !permanent.tapped)
+            .then_some(permanent)
+    }
+
     /// The source and frame a resolution payment pays from: an entry payment
     /// pays for the entering object, any other for the resolving frame.
     fn resolution_payment_frame<'a>(

@@ -11198,3 +11198,27 @@ fn ant_man_removes_any_number_of_counters_for_that_many_insects() {
     assert_eq!(counters_of(&s, ant, CounterKind::PlusOnePlusOne), 1);
     assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 2);
 }
+
+/// Spider-Man's tap is a resolving payment, not a {T} cost: a summoning-sick
+/// Spider-Man may tap, and the reflexive trigger shields another creature.
+#[test]
+fn spider_man_to_the_rescue_taps_himself_to_shield_another_creature() {
+    use crate::support::inspect::keywords;
+    let mut s = five_color_unfunded_setup(&["Spider-Man, To the Rescue", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = crate::support::inspect::library_card(&s, 0, "Spider-Man, To the Rescue");
+    crate::support::game::move_card(&mut s, card, managym::state::zone::ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == ogre));
+    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    let spider = s.battlefield_permanents_named(0, "Spider-Man, To the Rescue")[0];
+    assert!(s.game().state.permanents[spider].as_ref().unwrap().tapped);
+}

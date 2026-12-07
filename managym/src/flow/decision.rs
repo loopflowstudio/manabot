@@ -2906,6 +2906,12 @@ impl Game {
                         tail_payable && self.can_pay_life(player, *life)
                     }
                     Some(CostComponent::GetCounters(..)) => tail_payable,
+                    Some(CostComponent::Source(How::Tapped)) => {
+                        tail_payable
+                            && self
+                                .resolving_tap_source(payment, &suspended.frame)
+                                .is_some()
+                    }
                     Some(CostComponent::Mana { cost, help }) => {
                         let permissions = crate::flow::payment::CostPermissionContext::for_receipt(
                             *help,
@@ -3878,6 +3884,19 @@ impl Game {
                             return Err(AgentError("cannot pay life cost".into()));
                         }
                         self.pay_life_cost(player, life, &mut payment.receipt);
+                        let Decision::Payment(payment) = suspended.decision else {
+                            unreachable!()
+                        };
+                        self.advance_resolution_payment(payment, suspended.frame);
+                        return Ok(());
+                    }
+                    Some(CostComponent::Source(How::Tapped)) => {
+                        let Some(permanent) = self.resolving_tap_source(payment, &suspended.frame)
+                        else {
+                            *self.state.suspended_decision_mut() = Some(suspended);
+                            return Err(AgentError("cannot tap the source".into()));
+                        };
+                        self.tap_permanent(permanent, false);
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
