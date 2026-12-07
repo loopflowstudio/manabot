@@ -50,6 +50,10 @@ class ProgramCatalog:
     words: dict[Word, int]
     card_rules: tuple[tuple[Program, ...], ...]
 
+    def __reduce__(self):
+        # Rust handles cached below are not copyable; rebuild them on demand.
+        return ProgramCatalog, (self.words, self.card_rules)
+
     @cached_property
     def binding(self) -> _SceneCatalog:
         return _SceneCatalog(
@@ -68,6 +72,9 @@ class ProgramCatalog:
 class Vocabulary:
     catalog: ProgramCatalog
     card_frames: bool
+
+    def __reduce__(self):
+        return Vocabulary, (self.catalog, self.card_frames)
 
     @cached_property
     def columns(self) -> dict[Word, tuple[ColumnReading, ...]]:

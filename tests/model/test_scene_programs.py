@@ -559,3 +559,15 @@ def test_mixed_precision_accumulates_projected_features_at_live_nodes() -> None:
         loss = sum(logits.sum() + value for logits, value in scores)
     (grad,) = torch.autograd.grad(loss, model.blocks[0].reverse_message.weight)
     assert grad.isfinite().all() and grad.count_nonzero()
+
+
+def test_vocabulary_survives_copy_and_pickle_after_binding():
+    import pickle
+    from copy import deepcopy
+
+    from manabot.scene.input import program_vocabulary
+
+    vocabulary = program_vocabulary()
+    vocabulary.preparer  # populate the cached Rust handles
+    assert deepcopy(vocabulary) == vocabulary
+    assert pickle.loads(pickle.dumps(vocabulary)) == vocabulary
