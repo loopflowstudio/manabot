@@ -10,16 +10,17 @@ study caps hosted training, parity, and scoring at USD 35. One training seed
 leaves seed variance unmeasured, and shared GPU contention can affect elapsed
 training time.
 
-On December 7, 2026, Etude refreshed RunPod offers with verified GPU memory.
-The RTX PRO 6000 was available and L40S had no capacity, so parity and both
-training cohorts use RTX PRO 6000.
+Parity and both training cohorts use the RTX PRO 6000. On December 7,
+2026, the live offer omitted GPU memory, so Etude priced training as
+exclusive rentals. Setting the supply's usable GPU memory to 80 GiB let
+Etude quote each full cohort on one host.
 
-| Window | RunPod supply | Job hours | Window cap |
-| --- | --- | ---: | ---: |
-| CUDA parity | `rp-pro6000-s8` | 2.01 | $6.10 |
-| Four probe arms | `rp-pro6000-s8` | 2.42 | $7.20 |
-| Six screen arms | `rp-pro6000-s8` | 8.44 | $23.40 |
-| Scoring | `rp-l40s-s6` | 2.04 each | $2.50 per window |
+| Window | RunPod supply | Job hours | Window cap | Hosted quote |
+| --- | --- | ---: | ---: | ---: |
+| CUDA parity | `rp-pro6000-s8` | 2.01 | $6.10 | $6.08 |
+| Four probe arms | `rp-pro6000-s8` | 2.42 | $7.20 | $7.18 |
+| Six screen arms | `rp-pro6000-s8` | 8.44 | $23.40 | $23.38 |
+| Scoring | `rp-l40s-s6` | 2.04 each | $2.50 per window | Pending checkpoints |
 
 The windows use $2.69/hour on the RTX PRO 6000 and $1.09/hour on L40S,
 with 15 minutes reserved for startup. At the reference six-slot v11 pace
@@ -28,6 +29,13 @@ screen window gives slower arms room up to about 60 seconds/update.
 Use the settled spend after each stage to check the balance for the next.
 Training windows together cap at $30.60, leaving $4.40 under the study limit
 for settled parity spend and scoring.
+
+The December 7 parity attempt from `a55b10057a` lost its machine before
+startup. Etude deleted the pod after
+the rental guardian failed to start and recorded about $0.05 in spend. The
+CUDA check produced no receipt. Probe and screen launch after the bootstrap
+issue is fixed and parity passes.
+[Etude run record](https://server.etude.gg/runs/5880dc8aa4b142498f49e10bd135766a)
 
 ## Run the study
 
