@@ -6255,6 +6255,9 @@ fn composing_cards() -> Vec<CardDefinition> {
         fin_fang_foom(),
         hellcat_undying_vigilante(),
         hex_magic(),
+        iron_lad_diverging_destiny(),
+        reptil_dinomorpher(),
+        shield_flying_car(),
         i_am_iron_man(),
         multiversal_incursion(),
         photon_blast_barrage(),
@@ -7032,6 +7035,109 @@ fn hellcat_undying_vigilante() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn iron_lad_diverging_destiny() -> CardDefinition {
+    let mut card = legendary_creature(
+        "msh.iron_lad_diverging_destiny",
+        "355e7197-2f20-43b6-9305-73c4e1fd4a3c",
+        "Iron Lad, Diverging Destiny",
+        "{2}{U}",
+        &["Human", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
+            statics: vec![StaticAbility::LookAtLibraryTop],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![
+                    Effect::RevealLibraryTop,
+                    Effect::If {
+                        condition: Condition::CardsThisWayMatch(artifact()),
+                        then: vec![Effect::draw_cards(1.into())],
+                        otherwise: vec![],
+                    },
+                ],
+                ..Default::default()
+            }],
+            text_box: "Flying, vigilance\nYou may look at the top card of your library any time.\n{T}: Reveal the top card of your library. If it's an artifact card, draw a card.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn reptil_dinomorpher() -> CardDefinition {
+    let dinosaur_hero = vec!["Dinosaur".to_string(), "Hero".to_string()];
+    let morph = |cost: &str, power: i32, toughness: i32, keywords: &[Keyword]| ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse(cost),
+        effects: vec![
+            Effect::until_end_of_turn(
+                ObjectSelector::This,
+                Modification::SetCreatureTypes(dinosaur_hero.clone()),
+            ),
+            Effect::until_end_of_turn(
+                ObjectSelector::This,
+                Modification::SetBasePt {
+                    power: Some(power.into()),
+                    toughness: Some(toughness.into()),
+                },
+            ),
+            Effect::until_end_of_turn(
+                ObjectSelector::This,
+                Modification::AddKeywords(Keywords::of(keywords)),
+            ),
+        ],
+        ..Default::default()
+    };
+    legendary_creature(
+        "msh.reptil_dinomorpher",
+        "472db3f2-23df-46c1-86c6-f35fbe5ab4e3",
+        "Reptil, Dinomorpher",
+        "{G}",
+        &["Human", "Hero"],
+        (1, 2),
+        PrintedCharacteristics {
+            activated_abilities: vec![
+                morph("{3}", 3, 5, &[Keyword::Reach, Keyword::Vigilance]),
+                morph("{6}", 6, 6, &[Keyword::Trample]),
+            ],
+            text_box: "Brontosaurus — {3}: Until end of turn, Reptil becomes a Dinosaur Hero with base power and toughness 3/5 and gains reach and vigilance.\nTyrannosaurus Rex — {6}: Until end of turn, Reptil becomes a Dinosaur Hero with base power and toughness 6/6 and gains trample.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn shield_flying_car() -> CardDefinition {
+    let own = TargetSpec::creature_you_control();
+    CardDefinition {
+        key: "msh.shield_flying_car",
+        scryfall_id: "8e651410-b829-4468-b866-a9dd15f909ad",
+        printed: PrintedCharacteristics {
+            name: "S.H.I.E.L.D. Flying Car".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Vehicle".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flash, Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, own.clone()),
+                effects: vec![
+                    Effect::exile(ObjectSelector::Target(own)),
+                    Effect::at_next_end_step(
+                        ObjectSelector::Moved,
+                        vec![Effect::return_to_owner(ObjectSelector::Remembered, false, None)],
+                    ),
+                ],
+            }])],
+            activated_abilities: vec![crew_ability(1)],
+            text_box: "Flash\nFlying\nWhen this Vehicle enters, exile up to one target creature you control. Return that card to the battlefield under its owner's control at the beginning of the next end step.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn crimson_operative() -> CardDefinition {

@@ -8581,3 +8581,70 @@ fn hellcat_returns_once_with_a_counter_no_abilities_and_haste() {
     assert!(c.keywords.has(Keyword::Haste));
     assert!(s.game().characteristics(back[0]).triggered_abilities.is_empty(), "lost her return ability");
 }
+
+/// Put the library copy `object` on top of its owner's library.
+fn put_on_top_of_library(s: &mut crate::support::game::Scenario, object: managym::state::game_object::ObjectId) {
+    use crate::support::game::move_card;
+    use managym::state::zone::ZoneType;
+    let object = move_card(s, object, ZoneType::Hand);
+    move_card(s, object, ZoneType::Library);
+}
+
+#[test]
+fn iron_lad_draws_only_when_the_revealed_top_card_is_an_artifact() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{hand, library_card},
+        play::activate,
+    };
+    for (top, drawn) in [("Glider Staff", true), ("Forest", false)] {
+        let mut s = five_color_setup(&["Iron Lad, Diverging Destiny", "Glider Staff", "Forest"]);
+        let lad = s.force_permanent_on_battlefield(0, "Iron Lad, Diverging Destiny");
+        clear_summoning_sickness(&mut s, lad);
+        let card = library_card(&s, 0, top);
+        put_on_top_of_library(&mut s, card);
+        let before = hand(&s, 0).len();
+        activate(&mut s, lad, 0);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + usize::from(drawn), "top={top}");
+    }
+}
+
+#[test]
+fn reptil_forms_overwrite_types_and_base_pt_in_timestamp_order_but_keywords_accumulate() {
+    use crate::support::{game::five_color_setup, play::activate};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Reptil, Dinomorpher"]);
+    let reptil = s.force_permanent_on_battlefield(0, "Reptil, Dinomorpher");
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, reptil, 0);
+    settle(&mut s);
+    let c = s.game().characteristics(reptil);
+    assert_eq!((c.power, c.toughness), (3, 5));
+    assert!(c.keywords.has(Keyword::Reach) && c.keywords.has(Keyword::Vigilance));
+    s.set_player_mana_pool(0, "6");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, reptil, 1);
+    settle(&mut s);
+    let c = s.game().characteristics(reptil);
+    assert_eq!((c.power, c.toughness), (6, 6));
+    assert!(c.keywords.has(Keyword::Reach) && c.keywords.has(Keyword::Trample));
+}
+
+#[test]
+fn shield_flying_car_flickers_a_creature_until_the_next_end_step() {
+    use crate::support::{game::five_color_setup, inspect::zone_of, play::cast};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["S.H.I.E.L.D. Flying Car", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    cast(&mut s, "S.H.I.E.L.D. Flying Car");
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1, "…and returns");
+}
