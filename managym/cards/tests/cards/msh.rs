@@ -8598,23 +8598,47 @@ fn super_villain_lockup_exiles_only_a_tapped_creature_until_it_leaves() {
 }
 
 #[test]
-fn k_un_lun_warrior_draws_after_discarding_or_sacrificing() {
-    use crate::support::{game::five_color_setup, inspect::hand, play::enter_and_settle};
-    let mut s = five_color_setup(&["K'un-Lun Warrior", "Gray Ogre"]);
-    s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    let before = hand(&s, 0).len();
-    enter_and_settle(&mut s, "K'un-Lun Warrior");
-    let _ = before;
-    // Accept the optional payment when offered, then take the first way.
-    if s.action_space()
-        .actions
-        .iter()
-        .any(|a| matches!(a, Action::Decline { .. }))
-    {
-        choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+fn k_un_lun_warrior_draws_only_when_it_discards() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{hand, library_card, zone_of},
+    };
+    use managym::state::zone::ZoneType;
+    for accept in [false, true] {
+        let mut s = five_color_setup(&["K'un-Lun Warrior", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_card_in_hand(0, "Gray Ogre");
+        let hand_before = hand(&s, 0);
+        let before = hand_before.len();
+        let ogre = hand_before[0];
+        let warrior = library_card(&s, 0, "K'un-Lun Warrior");
+        move_card(&mut s, warrior, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        while s.action_space().kind == ActionSpaceKind::Priority {
+            choose(&mut s, |a| matches!(a, Action::PassPriority { .. }));
+            if has_action(&s, |a| {
+                matches!(a, Action::Decline { .. } | Action::ChooseMode { .. })
+            }) {
+                break;
+            }
+        }
+        choose(&mut s, |a| {
+            matches!(a, Action::Decline { .. }) == !accept
+                && matches!(a, Action::Decline { .. } | Action::ChooseMode { .. })
+        });
+        while s.take_action_by_type(managym::agent::action::ActionType::SelectCard) {}
         settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before, "discard-and-draw or nothing");
+        let ogre_zone = zone_of(&s, ogre);
+        if accept {
+            assert_eq!(ogre_zone, Some(ZoneType::Graveyard), "discarded");
+            assert_ne!(hand(&s, 0), hand_before, "and drew a different card");
+        } else {
+            assert_eq!(ogre_zone, Some(ZoneType::Hand), "declined");
+            assert_eq!(hand(&s, 0), hand_before);
+        }
     }
-    assert!(!hand(&s, 0).is_empty() || before == 0);
 }
 
 #[test]
