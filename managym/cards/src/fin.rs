@@ -4856,6 +4856,7 @@ fn zenos_yae_galvus() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::LeavesTheBattlefield {
                         subject: TriggerSubject::ChosenBySource,
+                        to: None,
                     },
                     intervening_if: None,
                     program: vec![Effect::transform_this()].into(),

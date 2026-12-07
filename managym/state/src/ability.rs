@@ -511,6 +511,9 @@ pub enum TriggerCondition {
     /// back in time (CR 603.10a).
     LeavesTheBattlefield {
         subject: TriggerSubject,
+        /// Destination zone ("is put into a hand from the battlefield").
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<ZoneType>,
     },
     /// "Whenever [subject] attacks" (CR 508.1, after the declare-attackers
     /// turn-based action). `per` says whether it triggers once for each
@@ -6137,7 +6140,7 @@ impl TriggerCondition {
     pub fn departure_subject(&self) -> Option<&TriggerSubject> {
         match self {
             Self::Dies { subject, .. }
-            | Self::LeavesTheBattlefield { subject }
+            | Self::LeavesTheBattlefield { subject, .. }
             | Self::Sacrificed { subject } => Some(subject),
             _ => None,
         }

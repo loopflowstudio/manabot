@@ -2162,6 +2162,7 @@ fn savior_of_ollenbock() -> CardDefinition {
                     intervening_if: None,
                     condition: TriggerCondition::LeavesTheBattlefield {
                         subject: TriggerSubject::This,
+                        to: None,
                     },
                     program: vec![Effect::return_to_owner(
                         ObjectSelector::ExiledWithSource,

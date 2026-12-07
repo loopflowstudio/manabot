@@ -448,10 +448,12 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         ),
         TriggerCondition::NthCounter { kind, nth } => format!("When the number of {} counters on this reaches {}", kind.name(), nth),
         TriggerCondition::Chapter { chapter } => format!("Chapter {}", roman(*chapter)),
-        TriggerCondition::LeavesTheBattlefield { subject } => {
+        TriggerCondition::LeavesTheBattlefield { subject, to } => {
+            let suffix = to.map_or_else(String::new, |zone| format!(" and is put into {}", zone_phrase(zone)));
             format!(
-                "When {} leaves the battlefield",
-                subject_description(subject, attached)
+                "When {} leaves the battlefield{}",
+                subject_description(subject, attached),
+                suffix
             )
         }
         TriggerCondition::PutsCountersOn { who, kind, subject, .. } => format!(

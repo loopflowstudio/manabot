@@ -2988,7 +2988,7 @@ impl Game {
                     subject,
                     per: Per::Object,
                 }
-                | TriggerCondition::LeavesTheBattlefield { subject },
+                | TriggerCondition::LeavesTheBattlefield { subject, .. },
                 GameEvent::CardMoved {
                     from, to, departed, ..
                 },
@@ -3002,10 +3002,11 @@ impl Game {
                             && *from == Some(ZoneType::Battlefield)
                             && *to == ZoneType::Graveyard
                     }
-                    TriggerCondition::LeavesTheBattlefield { .. } => {
+                    TriggerCondition::LeavesTheBattlefield { to: dest, .. } => {
                         departed.is_some()
                             && *from == Some(ZoneType::Battlefield)
                             && *to != ZoneType::Battlefield
+                            && dest.is_none_or(|dest| dest == *to)
                     }
                     _ => unreachable!(),
                 };

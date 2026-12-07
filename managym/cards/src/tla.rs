@@ -349,6 +349,7 @@ fn aang_at_the_crossroads() -> CardDefinition {
                     intervening_if: None,
                     condition: TriggerCondition::LeavesTheBattlefield {
                         subject: TriggerSubject::another_you_control(CardPredicate::creature()),
+                        to: None,
                     },
                     program: vec![Effect::CreateDelayedTrigger {
                         intervening_if: None,
@@ -4735,6 +4736,7 @@ fn hei_bai_spirit_of_balance() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::LeavesTheBattlefield {
                         subject: TriggerSubject::This,
+                        to: None,
                     },
                     intervening_if: None,
                     program: vec![Effect::PutCountersFrom {
@@ -6355,6 +6357,7 @@ fn momo_playful_pet() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::LeavesTheBattlefield {
                     subject: TriggerSubject::This,
+                    to: None,
                 },
                 intervening_if: None,
                 program: TriggerProgram::Modes(Modes {
@@ -8412,6 +8415,7 @@ fn suki_courageous_rescuer() -> CardDefinition {
                         active_if: Condition::YourTurn,
                         condition: Box::new(TriggerCondition::LeavesTheBattlefield {
                             subject: TriggerSubject::another_you_control(CardPredicate::default()),
+                            to: None,
                         }),
                     }),
                 },

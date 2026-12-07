@@ -1591,7 +1591,8 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                         } | TriggerCondition::Sacrificed {
                             subject: TriggerSubject::This
                         } | TriggerCondition::LeavesTheBattlefield {
-                            subject: TriggerSubject::This
+                            subject: TriggerSubject::This,
+                            to: None
                         }
                     ),
                 Need::SacrificeSource,

@@ -1886,6 +1886,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::LeavesTheBattlefield {
             subject: TriggerSubject::This,
+            to: None,
         },
         TriggerCondition::ActiveIf {
             active_if: Condition::YourTurn,

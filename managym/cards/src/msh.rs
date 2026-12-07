@@ -4966,6 +4966,7 @@ fn events_cards() -> Vec<CardDefinition> {
         doctor_doom(),
         hawkeyes_bow(),
         hydra_assault_robot(),
+        justice_vance_astrovik(),
         knight_of_wundagore(),
         misty_knight_hero_for_hire(),
         mockingbird_ace_agent(),
@@ -5338,6 +5339,41 @@ fn hydra_assault_robot() -> CardDefinition {
     );
     card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
     card
+}
+
+fn justice_vance_astrovik() -> CardDefinition {
+    let bounced = || CardPredicate::nonland().and_not(CardPredicate::token());
+    legendary_creature(
+        "msh.justice_vance_astrovik",
+        "f1448731-d50e-4b9c-8eb2-3d85c21516c6",
+        "Justice, Vance Astrovik",
+        "{2}{U}",
+        &["Mutant", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![
+                Ability::enters(vec![up_to_one(
+                    TargetSpec::permanent(bounced()),
+                    vec![Effect::return_to_owner(
+                        ObjectSelector::Target(TargetSpec::permanent(bounced())),
+                        false,
+                        None,
+                    )],
+                )]),
+                Ability::Triggered {
+                    condition: TriggerCondition::LeavesTheBattlefield {
+                        subject: TriggerSubject::another_you_control(CardPredicate::nonland()),
+                        to: Some(ZoneType::Hand),
+                    },
+                    intervening_if: None,
+                    program: vec![plus_one(ObjectSelector::This)].into(),
+                },
+            ],
+            text_box: "Flying\nWhen Justice enters, return up to one target nonland, nontoken permanent to its owner's hand.\nWhenever another nonland permanent you control is returned to its owner's hand, put a +1/+1 counter on Justice.".into(),
+            ..Default::default()
+        },
+    )
 }
 
 fn knight_of_wundagore() -> CardDefinition {

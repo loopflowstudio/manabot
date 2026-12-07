@@ -7230,3 +7230,34 @@ fn titania_ward_counters_a_bolt_unless_the_opponent_pays_or_discards() {
     settle(&mut s);
     assert_eq!(permanent(&s, titania).damage, 3, "ward paid");
 }
+
+/// Justice grows when another nonland permanent you control is returned to
+/// hand, but not for an opposing permanent or for himself.
+#[test]
+fn justice_counts_only_your_other_permanents_returned_to_hand() {
+    use crate::support::{game::five_color_setup, inspect::counters_of, play::cast};
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&[
+        "Justice, Vance Astrovik",
+        "Gray Ogre",
+        "Hill Giant",
+        "Unsummon",
+        "Unsummon",
+        "Unsummon",
+    ]);
+    let justice = s.force_permanent_on_battlefield(0, "Justice, Vance Astrovik");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let grown = |s: &Table| counters_of(s, justice, CounterKind::PlusOnePlusOne);
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(grown(&s), 0, "an opposing permanent does not count");
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(grown(&s), 1);
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(justice)));
+    settle(&mut s);
+}
