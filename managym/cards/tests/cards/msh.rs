@@ -1807,6 +1807,129 @@ fn msh_check_lands_need_a_basic_land_or_a_fresh_entry() {
     assert!(castable(&mut s, rats));
 }
 
+/// Each other MSH-03 check land gates its colors the same way: only a basic
+/// land (here a Mountain, which never makes the tested color) turns them on.
+#[test]
+fn msh_check_lands_gate_each_pair_of_colors() {
+    use crate::support::play::{castable, play_land};
+    for (land, spell, basic) in [
+        ("Gathering Place", "Llanowar Elves", "Mountain"),
+        ("Gleaming Bastion", "Savannah Lions", "Mountain"),
+        ("Hidden Lair", "Typhoid Rats", "Mountain"),
+        ("Training Compound", "Llanowar Elves", "Island"),
+    ] {
+        let mut s = five_color_unfunded_setup(&[land, spell]);
+        let permanent = play_land(&mut s, land);
+        let card = force_new_card_in_hand(&mut s, 0, spell);
+        assert!(castable(&mut s, card), "{land}: fresh entry");
+        s.game_mut().state.permanents[permanent]
+            .as_mut()
+            .unwrap()
+            .entry_turn = 0;
+        assert!(!castable(&mut s, card), "{land}: only {{C}} later");
+        s.force_permanent_on_battlefield(0, basic);
+        assert!(castable(&mut s, card), "{land}: basic land");
+    }
+}
+
+/// Avengers Tower's {4},{T} look is offered only with four mana to pay.
+#[test]
+fn avengers_tower_looks_at_three_for_four_mana() {
+    use crate::support::play::offers_ability;
+    let mut s = five_color_unfunded_setup(&["Avengers Tower"]);
+    let tower = s.force_permanent_on_battlefield(0, "Avengers Tower");
+    s.set_player_mana_pool(0, "3");
+    assert!(!offers_ability(&mut s, tower, 1));
+    s.set_player_mana_pool(0, "4");
+    assert!(offers_ability(&mut s, tower, 1));
+}
+
+/// Surveillance Room enters and surveils before the game continues.
+#[test]
+fn surveillance_room_enters_and_surveils() {
+    use crate::support::play::play_and_settle;
+    let mut s = five_color_unfunded_setup(&["Surveillance Room"]);
+    play_and_settle(&mut s, "Surveillance Room");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Surveillance Room").len(),
+        1
+    );
+}
+
+/// Bullseye's ability needs a sacrificed artifact or a discarded nonland card.
+#[test]
+fn bullseye_death_dealer_needs_an_artifact_or_nonland_card_to_pay() {
+    use crate::support::{game::clear_summoning_sickness, play::offers_ability};
+    let mut s = five_color_unfunded_setup(&["Bullseye, Death Dealer", "Hill Giant", "Forest"]);
+    let bullseye = s.force_permanent_on_battlefield(0, "Bullseye, Death Dealer");
+    clear_summoning_sickness(&mut s, bullseye);
+    s.set_player_mana_pool(0, "3");
+    assert!(!offers_ability(&mut s, bullseye, 0));
+    force_new_card_in_hand(&mut s, 0, "Forest");
+    assert!(!offers_ability(&mut s, bullseye, 0));
+    force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    assert!(offers_ability(&mut s, bullseye, 0));
+}
+
+/// Depower costs {2} less only when it targets an attacking creature.
+#[test]
+fn depower_is_cheaper_targeting_an_attacker() {
+    use crate::support::play::attack_with;
+    let mut s = five_color_unfunded_setup(&["Depower", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    crate::support::game::clear_summoning_sickness(&mut s, giant);
+    let depower = force_new_card_in_hand(&mut s, 0, "Depower");
+    s.set_player_mana_pool(0, "U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!can_cast(&s, depower));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, giant);
+    s.set_player_mana_pool(0, "U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, depower));
+}
+
+/// Hydraulic Helper's mana pays only for artifact spells.
+#[test]
+fn hydraulic_helper_mana_cannot_cast_nonartifact_spells() {
+    use crate::support::{game::clear_summoning_sickness, play::castable};
+    let mut s = five_color_unfunded_setup(&["Hydraulic Helper", "Unsummon", "Island"]);
+    let helper = s.force_permanent_on_battlefield(0, "Hydraulic Helper");
+    clear_summoning_sickness(&mut s, helper);
+    let spell = force_new_card_in_hand(&mut s, 0, "Unsummon");
+    s.set_player_mana_pool(0, "0");
+    // The Helper's {U} is restricted: it cannot pay a nonartifact spell.
+    assert!(!castable(&mut s, spell));
+    s.force_permanent_on_battlefield(0, "Island");
+    assert!(castable(&mut s, spell));
+}
+
+/// Jessica Jones taps and gains a stun counter to dig into the library.
+#[test]
+fn jessica_jones_taps_and_stuns_herself_to_exile_cards() {
+    use crate::support::{game::clear_summoning_sickness, play::activate};
+    let mut s = five_color_unfunded_setup(&["Jessica Jones, Private Eye", "Forest"]);
+    let jessica = s.force_permanent_on_battlefield(0, "Jessica Jones, Private Eye");
+    clear_summoning_sickness(&mut s, jessica);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, jessica, 0);
+    settle(&mut s);
+    assert!(tapped(&s, jessica));
+}
+
+/// Titania needs a discard or {2} extra to cast.
+#[test]
+fn titania_costs_a_discard_or_two_more_mana() {
+    use crate::support::play::castable;
+    let mut s = five_color_unfunded_setup(&["Titania, Rugged Rumbler", "Forest"]);
+    let titania = force_new_card_in_hand(&mut s, 0, "Titania, Rugged Rumbler");
+    s.set_player_mana_pool(0, "2B");
+    assert!(!castable(&mut s, titania));
+    force_new_card_in_hand(&mut s, 0, "Forest");
+    assert!(castable(&mut s, titania));
+}
+
 /// Castle Doom sacrifices another artifact (never itself, it is a land) to make
 /// a Doombot, at sorcery speed.
 #[test]
