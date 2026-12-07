@@ -3867,9 +3867,13 @@ impl Game {
                     }
                     Some(&CostComponent::GetCounters(kind, count)) => {
                         let player = payment.player;
-                        self.state.players[player.0]
-                            .counters
-                            .change(kind, i32::from(count));
+                        self.apply_immediate_event(
+                            super::proposed_event::ProposedEvent::PlayerCounterChange {
+                                player,
+                                kind,
+                                delta: i32::from(count),
+                            },
+                        );
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };

@@ -197,7 +197,9 @@ pub enum CostComponent {
 
 impl CostComponent {
     pub(crate) fn label(&self) -> String {
-        use crate::agent::ability_description::{cost_description, predicate_description};
+        use crate::agent::ability_description::{
+            cost_description, counter_description, predicate_description,
+        };
         match self {
             Self::Mana { cost, .. } => format!("Pay {}", cost_description(cost)),
             Self::Behold(predicate) => {
@@ -206,7 +208,9 @@ impl CostComponent {
             Self::Reveal(_) => "Reveal a card".into(),
             Self::Discard | Self::DiscardMatching(_) => "Discard a card".into(),
             Self::Life(life) => format!("Pay {life} life"),
-            Self::GetCounters(_, count) => format!("Get {count} counters"),
+            Self::GetCounters(kind, count) => {
+                format!("Get {count} {} counters", counter_description(*kind))
+            }
             Self::Sacrifice(cost, _) if cost.count == 1 => format!(
                 "Sacrifice {}",
                 predicate_description(&cost.predicate, "a permanent")
