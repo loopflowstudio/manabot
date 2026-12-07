@@ -11,6 +11,7 @@
 // ability functions from its owner's hand or graveyard (cycling, "return
 // this card from your graveyard").
 
+use crate::state::card::{EntryScope, ReplacementEffect};
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
 
 use crate::{
@@ -2465,10 +2466,12 @@ impl Game {
             self.push_object_effect(
                 object,
                 player,
-                Modification::EntersWithCounters {
+                Modification::replacement(ReplacementEffect::EntersWithCounters {
+                    on: EntryScope::This,
                     kind,
-                    count: Box::new(managym_state::ability::EffectValue::Fixed(1)),
-                },
+                    count: managym_state::ability::EffectValue::Fixed(1),
+                    condition: None,
+                }),
             );
         }
         // CR 601.2i — the spell, on the stack since 601.2a, becomes cast.

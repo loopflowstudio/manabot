@@ -378,7 +378,10 @@ fn scorching_dragonfire() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::deal_damage(3, target()),
-                Effect::until_end_of_turn(target(), Modification::ExileIfWouldDie),
+                Effect::until_end_of_turn(
+                    target(),
+                    Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
+                ),
             ],
             text_box: text_box.into(),
             ..Default::default()

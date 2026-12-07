@@ -1,7 +1,5 @@
 """Project and score Scene stacks through the packed native row contract."""
 
-from dataclasses import replace
-
 import numpy as np
 import pytest
 import torch
@@ -24,6 +22,7 @@ from tests.fixtures.scene_nodes import (
     hand_counts,
     object_in,
     printing,
+    replace_packed,
     resolve,
     word,
 )
@@ -147,7 +146,9 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients(
     link["program"] = -1
     bounds = packed.scenes.copy()
     bounds["edge_end"] += 1
-    packed = replace(packed, edges=np.concatenate((packed.edges, link)), scenes=bounds)
+    packed = replace_packed(
+        packed, edges=np.concatenate((packed.edges, link)), scenes=bounds
+    )
 
     copies = int(packed.nodes["count"][stack]) - 1
     nodes = np.concatenate(
@@ -160,7 +161,7 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients(
     bounds = packed.scenes.copy()
     bounds["node_end"] += copies
     bounds["edge_end"] += copies
-    expanded = replace(
+    expanded = replace_packed(
         packed, nodes=nodes, edges=np.concatenate((packed.edges, links)), scenes=bounds
     )
 

@@ -1624,7 +1624,7 @@ fn theorists_proxy() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::NextSpellYouCast,
-                    Modification::CantBeCountered,
+                    Modification::GrantStatic(Box::new(StaticAbility::CantBeCountered)),
                 )],
                 ..Default::default()
             }],
@@ -2056,7 +2056,7 @@ fn kiora_of_salt_and_sand() -> CardDefinition {
                     Effect::untap(ObjectSelector::Target(attacking.clone())),
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(attacking),
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     ),
                 ]
                 .into(),
@@ -2088,10 +2088,13 @@ fn sanctum_lurker() -> CardDefinition {
             text_box: text_box.into(),
             abilities: vec![Ability::enters(Effect::empower_jace(1))],
             statics: vec![
-                StaticAbility::StateBasedActionDoesntApply {
-                    action: StateBasedAction::ZeroLoyalty,
-                    scope: StaticScope::you_control(planeswalker()),
-                },
+                StaticAbility::continuous(
+                    StaticScope::you_control(planeswalker()),
+                    None,
+                    vec![Modification::StateBasedActionDoesntApply(
+                        StateBasedAction::ZeroLoyalty,
+                    )],
+                ),
                 planeswalkers_you_control_have(ActivatedAbilityDefinition::loyalty(
                     2,
                     vec![
@@ -2693,7 +2696,7 @@ fn essence_burn() -> CardDefinition {
                     Effect::deal_damage(5, ObjectSelector::Target(spec.clone())),
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(spec),
-                        Modification::ExileIfWouldDie,
+                        Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
                     ),
                 ],
             }],
@@ -7899,7 +7902,7 @@ fn eardrum_rattler() -> CardDefinition {
                     requirement: TargetRequirement::another(target.clone()),
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::Target(target),
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     )],
                 }],
                 ..Default::default()

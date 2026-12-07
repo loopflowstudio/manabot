@@ -1641,10 +1641,12 @@ fn summon_fenrir() -> CardDefinition {
                 &[2],
                 vec![on_next_creature_spell(vec![Effect::until_end_of_turn(
                     ObjectSelector::Triggering,
-                    Modification::EntersWithCounters {
+                    Modification::replacement(ReplacementEffect::EntersWithCounters {
+                        on: EntryScope::This,
                         kind: CounterKind::PlusOnePlusOne,
-                        count: Box::new(1.into()),
-                    },
+                        count: 1.into(),
+                        condition: None,
+                    }),
                 )])],
             ),
             (
@@ -1696,7 +1698,16 @@ fn crystal_fragments() -> CardDefinition {
     let back_text = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II \u{2014} Prevent all damage that would be dealt to creatures you control this turn.\nIII \u{2014} Tap all creatures your opponents control.\nFlying";
     let shelter = vec![Effect::until_end_of_turn(
         ObjectSelector::You,
-        Modification::PreventDamageTo(Box::new(CardPredicate::creature())),
+        Modification::replacement(ReplacementEffect::ModifyDamage {
+            source: DamageSource::any(),
+            recipient: DamageRecipient::permanents(
+                Whose::controlled_by(Actor::You),
+                CardPredicate::creature(),
+                false,
+            ),
+            combat: None,
+            transform: DamageTransform::PreventAll,
+        }),
     )];
     CardDefinition {
         key: "fin.crystal_fragments",
@@ -4300,7 +4311,10 @@ fn suplex() -> CardDefinition {
             spell_effects: vec![Effect::choose_one(vec![
                 vec![
                     Effect::deal_damage(3, creature()),
-                    Effect::until_end_of_turn(creature(), Modification::ExileIfWouldDie),
+                    Effect::until_end_of_turn(
+                        creature(),
+                        Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
+                    ),
                 ],
                 vec![Effect::exile(ObjectSelector::Target(
                     TargetSpec::permanent(CardPredicate::card_type(CardType::Artifact)),
@@ -5599,7 +5613,7 @@ fn jill_shivas_dominant() -> CardDefinition {
         requirement: TargetRequirement::one(creature.clone()),
         effects: vec![Effect::until_end_of_turn(
             ObjectSelector::Target(creature),
-            Modification::CantBeBlocked,
+            Modification::Restriction(Restriction::CantBeBlocked),
         )],
     }];
     let mut cold_snap = vec![Effect::tap(ObjectSelector::each(
@@ -7099,10 +7113,12 @@ fn torgal_a_fine_hound() -> CardDefinition {
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(
                     ObjectSelector::Triggering,
-                    Modification::EntersWithCounters {
+                    Modification::replacement(ReplacementEffect::EntersWithCounters {
+                        on: EntryScope::This,
                         kind: CounterKind::PlusOnePlusOne,
-                        count: Box::new(dogs_and_wolves.count()),
-                    },
+                        count: dogs_and_wolves.count(),
+                        condition: None,
+                    }),
                 )]
                 .into(),
             }],
@@ -7413,7 +7429,10 @@ fn sahagin() -> CardDefinition {
                 4,
                 vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
-                    Effect::until_end_of_turn(ObjectSelector::This, Modification::CantBeBlocked),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::Restriction(Restriction::CantBeBlocked),
+                    ),
                 ],
             )],
             text_box: text_box.into(),
@@ -9330,10 +9349,7 @@ fn absolute_virtue() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             statics: vec![
                 StaticAbility::CantBeCountered,
-                StaticAbility::ControllerHas {
-                    modification: Box::new(Modification::ProtectionFromOpponents),
-                    condition: None,
-                },
+                StaticAbility::controller_has(Modification::ProtectionFromOpponents),
             ],
             text_box: "This spell can't be countered.\nFlying\nYou have protection from each of your opponents. (You can't be dealt damage, enchanted, or targeted by anything controlled by your opponents.)".into(),
             ..Default::default()
@@ -9972,8 +9988,8 @@ fn the_wandering_minstrel() -> CardDefinition {
             subtypes: subtypes(&["Human", "Bard"]),
             power: Some(1),
             toughness: Some(3),
-            statics: vec![StaticAbility::EntersUntapped {
-                predicate: CardPredicate::card_type(CardType::Land),
+            replacement_effects: vec![ReplacementEffect::EntersUntapped {
+                on: EntryScope::other_you_control(CardPredicate::card_type(CardType::Land)),
             }],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
@@ -10176,7 +10192,10 @@ fn magitek_scythe() -> CardDefinition {
                         bearer.clone(),
                         Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
                     ),
-                    Effect::until_end_of_turn(bearer, Modification::MustBeBlocked),
+                    Effect::until_end_of_turn(
+                        bearer,
+                        Modification::Restriction(Restriction::MustBeBlocked),
+                    ),
                 ]),
             ],
             if_declined: vec![],
@@ -10254,7 +10273,12 @@ fn lightning_army_of_one() -> CardDefinition {
                 intervening_if: None,
                 program: vec![Effect::ApplyContinuous {
                     affected: ObjectSelector::TriggeringPlayer,
-                    modification: Modification::DoubleDamageReceived,
+                    modification: Modification::replacement(ReplacementEffect::ModifyDamage {
+                        source: DamageSource::any(),
+                        recipient: DamageRecipient::player_or_their_permanents(Actor::You),
+                        combat: None,
+                        transform: DamageTransform::Double,
+                    }),
                     duration: EffectDuration::UntilYourNextTurn,
                 }]
                 .into(),

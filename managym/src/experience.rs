@@ -414,8 +414,11 @@ pub struct LegacyRestrictedManaView {
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ContinuousEffectView {
-    /// The engine's `Modification` variant.
+    /// The rule variant, including the inner name of a restriction or replacement.
     pub modification: String,
+    /// Display text for the rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub power: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
