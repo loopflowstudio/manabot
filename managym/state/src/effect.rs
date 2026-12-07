@@ -606,6 +606,21 @@ mod tests {
     use super::*;
     use crate::card::Keyword;
 
+    /// CR 707.9b: a name and supertype exception edits the copiable values,
+    /// which a later copy of the copy reads.
+    #[test]
+    fn name_and_legendary_exceptions_rewrite_the_copiable_values() {
+        let mut values = PrintedCharacteristics {
+            name: "Glider Staff".into(),
+            ..Default::default()
+        };
+        CopyException::SetName("Absorbing Man".into()).apply(&mut values);
+        CopyException::Legendary.apply(&mut values);
+        CopyException::Legendary.apply(&mut values);
+        assert_eq!(values.name, "Absorbing Man");
+        assert_eq!(values.supertypes, ["Legendary"]);
+    }
+
     #[test]
     fn copy_exceptions_omit_cdas_for_replaced_color_and_creature_types() {
         let pt = StaticAbility::cda(vec![Modification::SetBasePt {

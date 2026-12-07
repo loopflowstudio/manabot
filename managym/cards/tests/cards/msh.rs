@@ -10889,3 +10889,70 @@ fn armor_wars_chapter_two_outlives_the_saga_and_expires_at_cleanup() {
         "the discount ended at the previous cleanup"
     );
 }
+
+use crate::support::{game::five_color_setup, inspect::permanent_of};
+use managym::state::card::Keyword;
+
+fn advance_to_own_first_main(s: &mut crate::support::game::Scenario) {
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+}
+
+/// Absorbing Man copies an artifact "except" legendary 4/4 Human Villain
+/// creature with vigilance in addition to its other types, keeping the
+/// artifact (CR 707.9b); the copy ends at his controller's next turn.
+#[test]
+fn absorbing_man_copies_an_artifact_as_a_legendary_creature_until_next_turn() {
+    let mut s = five_color_setup(&["Absorbing Man", "Glider Staff"]);
+    let man = s.force_permanent_on_battlefield(0, "Absorbing Man");
+    let staff = s.force_permanent_on_battlefield(1, "Glider Staff");
+    advance_to_own_first_main(&mut s);
+    assert!(s.choose_target(Target::Permanent(staff)));
+    resolve_top(&mut s);
+    let seen = observed(&s, man);
+    assert_eq!(seen.characteristics.name, "Absorbing Man");
+    assert!(seen.characteristics.is_legendary);
+    assert!(seen.characteristics.card_types.is_artifact);
+    assert!(seen.characteristics.card_types.is_creature);
+    assert_eq!((seen.characteristics.power, seen.characteristics.toughness), (4, 4));
+    assert!(s.game().characteristics(man).keywords.has(Keyword::Vigilance));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    let after = observed(&s, man);
+    assert!(!after.characteristics.card_types.is_artifact);
+    assert_eq!((after.characteristics.power, after.characteristics.toughness), (4, 4));
+}
+
+/// "Non-Aura enchantment": an Aura is not offered; zero targets is legal.
+#[test]
+fn absorbing_man_cannot_target_an_aura() {
+    let mut s = five_color_setup(&["Absorbing Man", "Super Strength", "Glider Staff"]);
+    s.force_permanent_on_battlefield(0, "Absorbing Man");
+    let staff = s.force_permanent_on_battlefield(1, "Glider Staff");
+    let aura = s.force_permanent_on_battlefield(1, "Super Strength");
+    advance_to_own_first_main(&mut s);
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(staff)));
+    assert!(!offered.contains(&Target::Permanent(aura)));
+}
+
+/// Taskmaster copies a creature card in a graveyard, keeping its P/T but
+/// replacing its types with the legendary Human Mercenary Villain creature
+/// exception, until his controller's next turn.
+#[test]
+fn taskmaster_copies_a_graveyard_creature_card_with_replaced_types() {
+    let mut s = five_color_setup(&["Taskmaster, Mercenary Mimic", "Gray Ogre"]);
+    let taskmaster = s.force_permanent_on_battlefield(0, "Taskmaster, Mercenary Mimic");
+    let ogre = crate::support::game::plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    advance_to_own_first_main(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    resolve_top(&mut s);
+    let seen = observed(&s, taskmaster);
+    assert_eq!(seen.characteristics.name, "Taskmaster, Mercenary Mimic");
+    assert!(seen.characteristics.is_legendary);
+    assert!(seen.characteristics.card_types.is_creature);
+    assert_eq!((seen.characteristics.power, seen.characteristics.toughness), (2, 2));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(observed(&s, taskmaster).characteristics.power, 3);
+}

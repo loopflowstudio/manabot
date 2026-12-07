@@ -31,6 +31,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         ironheart_clever_champion(),
         the_masters_of_evil(),
+        absorbing_man(),
+        taskmaster_mercenary_mimic(),
         the_wondrous_wasp(),
         thunderbolts_conspiracy(),
         iron_man_armor(),
@@ -8595,5 +8597,100 @@ fn ultron_artificial_malevolence() -> CardDefinition {
         },
     );
     card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+/// "At the beginning of your first main phase, until your next turn, [this]
+/// becomes a copy of up to one target `spec`, except ..." (Absorbing Man,
+/// Taskmaster).
+fn first_main_copy(spec: TargetSpec, exceptions: Vec<CopyException<EffectValue>>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::beginning_of(TurnStep::FirstMain, Actor::You),
+        intervening_if: None,
+        program: vec![Effect::TargetClause {
+            requirement: TargetRequirement::up_to(1, spec),
+            effects: vec![Effect::BecomeCopy {
+                what: ObjectSelector::This,
+                of: ObjectSelector::ClauseTarget(0),
+                exceptions,
+                retain_ability: false,
+                duration: Some(EffectDuration::UntilYourNextTurn),
+            }],
+        }]
+        .into(),
+    }
+}
+
+fn absorbing_man() -> CardDefinition {
+    let target = CardPredicate {
+        any_of: vec![
+            CardPredicate::card_type(CardType::Artifact),
+            CardPredicate::card_type(CardType::Enchantment)
+                .and_not(CardPredicate::subtype("Aura")),
+            CardPredicate::card_type(CardType::Land),
+        ],
+        ..Default::default()
+    };
+    let mut card = legendary_creature(
+        "msh.absorbing_man",
+        "7114ef87-53ff-43e9-864c-9faa455d86ef",
+        "Absorbing Man",
+        "{1}{G}{U}",
+        &["Human", "Villain"],
+        (4, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            text_box: "Vigilance\nAt the beginning of your first main phase, until your next turn, Absorbing Man becomes a copy of up to one target artifact, non-Aura enchantment, or land, except his name is Absorbing Man, he's a legendary 4/4 Human Villain creature in addition to his other types, and he has vigilance.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.abilities = vec![first_main_copy(
+        TargetSpec::permanent(target),
+        vec![
+            CopyException::SetName("Absorbing Man".into()),
+            CopyException::Legendary,
+            CopyException::AddTypes(vec![CardType::Creature]),
+            CopyException::AddSubtypes(vec!["Human".into(), "Villain".into()]),
+            CopyException::SetBasePt {
+                power: Some(4.into()),
+                toughness: Some(4.into()),
+            },
+            CopyException::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
+        ],
+    )];
+    card
+}
+
+fn taskmaster_mercenary_mimic() -> CardDefinition {
+    let creature = CardPredicate::creature();
+    let mut card = legendary_creature(
+        "msh.taskmaster_mercenary_mimic",
+        "0d4265fd-cbfa-4e57-89fd-a1d757acfe81",
+        "Taskmaster, Mercenary Mimic",
+        "{2}{U}{B}",
+        &["Human", "Mercenary", "Villain"],
+        (3, 5),
+        PrintedCharacteristics {
+            text_box: "Photographic Reflexes — At the beginning of your first main phase, until your next turn, Taskmaster becomes a copy of up to one target creature on the battlefield or creature card in a graveyard, except his name is Taskmaster, Mercenary Mimic and he's a legendary Human Mercenary Villain creature.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.abilities = vec![first_main_copy(
+        TargetSpec {
+            objects: ObjectClause::any_of(vec![
+                ObjectClause::permanent(creature.clone()),
+                ObjectClause::graveyard_card_by(Actor::AnyPlayer, creature),
+            ]),
+            ..Default::default()
+        },
+        vec![
+            CopyException::SetName("Taskmaster, Mercenary Mimic".into()),
+            CopyException::Legendary,
+            CopyException::SetTypes {
+                types: vec![CardType::Creature],
+                subtypes: vec!["Human".into(), "Mercenary".into(), "Villain".into()],
+            },
+        ],
+    )];
     card
 }
