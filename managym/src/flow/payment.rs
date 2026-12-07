@@ -1338,7 +1338,10 @@ impl Game {
         returned: ObjectId,
     ) -> bool {
         let sneak = source.is_some_and(|spell| {
-            crate::cards::content_pack::spell_face(&self.state[spell], crate::state::card::SpellProfile::Front)
+            let profile = self
+                .spell_on_stack(spell)
+                .map_or(crate::state::card::SpellProfile::Front, |on_stack| on_stack.profile);
+            crate::cards::content_pack::spell_face(&self.state[spell], profile)
                 .is_some_and(|face| face.sneak_cost().is_some())
         });
         !sneak

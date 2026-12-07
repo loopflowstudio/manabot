@@ -9989,10 +9989,15 @@ fn elektra_sneak_does_not_attack_a_planeswalker_that_left() {
     );
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::DeclareBlockers);
-    set_counters(&mut s, walker, CounterKind::Loyalty, 0);
-    settle(&mut s);
     hand_card(&mut s, "Elektra, Daughter of the Hand", "1BB");
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    // In response, with Elektra on the stack, the planeswalker dies.
+    assert_eq!(
+        s.game().state.combat.as_ref().unwrap().defender(angel),
+        Some(AttackTarget::Permanent(walker_object)),
+        "the returned angel's defender was still the planeswalker"
+    );
+    set_counters(&mut s, walker, CounterKind::Loyalty, 0);
     settle(&mut s);
     let on_field = s.battlefield_permanents_named(0, "Elektra, Daughter of the Hand");
     assert_eq!(on_field.len(), 1, "Elektra entered");

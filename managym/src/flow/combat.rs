@@ -33,18 +33,6 @@ impl ActionSpace {
 
 pub use crate::state::game_object::AttackTarget;
 
-impl crate::Game {
-    /// CR 508.4a: a creature put onto the battlefield attacking needs its
-    /// defender (a player, or a planeswalker or battle
-    /// still on the battlefield).
-    pub(crate) fn can_still_be_attacked(&self, defender: AttackTarget) -> bool {
-        match defender {
-            AttackTarget::Player(_) => true,
-            AttackTarget::Permanent(object) => self.state.permanent_of(object).is_some(),
-        }
-    }
-}
-
 /// Player attacks and declines retain their historical action bytes.
 pub(crate) fn serialize_attack<S: serde::Serializer>(
     attack: &Option<AttackTarget>,
