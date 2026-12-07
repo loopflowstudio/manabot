@@ -4402,36 +4402,6 @@ impl Game {
         result
     }
 
-    /// Permanents `player` can tap for mana right now and still have on the
-    /// battlefield afterwards (a tapping mana ability that does not sacrifice
-    /// or otherwise remove its source).
-    pub(crate) fn permanents_tappable_for_mana(&self, player: PlayerId) -> Vec<PermanentId> {
-        let model = self.payment_model(player, None);
-        let mut tappable: Vec<PermanentId> = model
-            .sources
-            .iter()
-            .filter(|source| {
-                source.untapped
-                    && (source.fixed.is_some()
-                        || source.abilities.iter().any(|ability| {
-                            ability.tap_source && ability.source_departure.is_none()
-                        }))
-            })
-            .map(|source| source.permanent)
-            .collect();
-        // A mana ability that taps other permanents as its cost taps them too.
-        for source in model.sources.iter() {
-            for chosen in source.abilities.iter().filter_map(tapped_by_cost) {
-                for &candidate in chosen.candidates.iter() {
-                    if !tappable.contains(&candidate) {
-                        tappable.push(candidate);
-                    }
-                }
-            }
-        }
-        tappable
-    }
-
     pub(crate) fn can_activate_mana_ability(
         &self,
         player: PlayerId,
@@ -4863,39 +4833,60 @@ impl Game {
         payment.owed.iter().any(|component| {
             matches!(component, CostComponent::ReturnToHand(cost, _) if cost.predicate.tapped
                 && self.sacrifice_payment_candidates(player, payment, cost).next().is_none())
-        }) && !self.permanents_tappable_for_mana(player).is_empty()
+        }) && !self.creature_tap_actions(player).is_empty()
     }
 
-    /// Tapping any untapped creature for mana, so web-slinging has a tapped
-    /// creature to return whether or not its mana pays anything.
-    fn creature_tap_actions(&self, model: &PaymentModel<'_>, player: PlayerId) -> Vec<Action> {
-        let mut actions = Vec::new();
-        for source in model.sources.iter().filter(|source| source.untapped) {
-            if !self.characteristics(source.permanent).is_creature() {
-                continue;
+    /// Mana actions that tap a creature `player` controls and leave it on the
+    /// battlefield, so web-slinging has a tapped creature to return whether or
+    /// not its mana pays anything. Each action appears once.
+    pub(crate) fn creature_tap_actions(&self, player: PlayerId) -> Vec<Action> {
+        let model = self.payment_model(player, None);
+        let pool = self.pooled_mana(player);
+        let obligations = self.payment_obligations_for(player, &model);
+        let untapped_creature = |id: PermanentId| {
+            self.permanent_is_battlefield_creature(id)
+                && self.state.permanents[id]
+                    .as_ref()
+                    .is_some_and(|p| !p.tapped)
+        };
+        let mut actions: Vec<Action> = Vec::new();
+        let mut push = |action: Option<Action>| {
+            if let Some(action) = action.filter(|a| !actions.contains(a)) {
+                actions.push(action);
             }
-            if source.fixed.is_some() {
-                actions.push(Action::TapForMana {
-                    player,
-                    permanent: source.permanent,
-                });
+        };
+        for (source_index, source) in model.sources.iter().enumerate() {
+            let taps_itself = source.untapped && untapped_creature(source.permanent);
+            if taps_itself {
+                if let Some(output) = &source.fixed {
+                    if model.fixed_tap_payable(
+                        source.permanent,
+                        output,
+                        pool.clone(),
+                        obligations.clone(),
+                    ) {
+                        push(Some(Action::TapForMana {
+                            player,
+                            permanent: source.permanent,
+                        }));
+                    }
+                }
             }
-            for ability in source.abilities.iter().filter(|a| a.tap_source) {
-                actions.extend(ability.kind.step(source.permanent).action(player));
-            }
-        }
-        // Abilities that tap other creatures as their cost (Supportive Parents).
-        for source in model.sources.iter() {
-            for ability in source.abilities.iter().filter(|a| {
-                !a.tap_source
-                    && tapped_by_cost(a).is_some_and(|chosen| {
-                        chosen.candidates.iter().any(|&c| {
-                            self.permanent_is_battlefield_creature(c)
-                                && self.state.permanents[c].as_ref().is_some_and(|p| !p.tapped)
-                        })
+            for (pos, ability) in source.abilities.iter().enumerate() {
+                let taps_creature = if ability.tap_source {
+                    taps_itself && ability.source_departure.is_none()
+                } else {
+                    tapped_by_cost(ability).is_some_and(|chosen| {
+                        chosen.candidates.iter().any(|&c| untapped_creature(c))
                     })
-            }) {
-                actions.extend(ability.kind.step(source.permanent).action(player));
+                };
+                if taps_creature
+                    && model.payable(
+                        PaymentQuery::new(&pool, &obligations).activating(source_index, pos),
+                    )
+                {
+                    push(ability.kind.step(source.permanent).action(player));
+                }
             }
         }
         actions
@@ -4913,11 +4904,14 @@ impl Game {
         let explicit = extra || payment.waterbends() || model.coupled.is_some();
         let pool = self.pooled_mana(player);
         let awaiting = payment.paying_mana() && self.awaiting_tapped_return(player, payment);
-        let mut actions = if awaiting {
-            self.creature_tap_actions(&model, player)
-        } else {
-            self.mana_ability_actions_with(&model, player, explicit)
-        };
+        let mut actions = self.mana_ability_actions_with(&model, player, explicit);
+        if awaiting {
+            for action in self.creature_tap_actions(player) {
+                if !actions.contains(&action) {
+                    actions.push(action);
+                }
+            }
+        }
         let help = self.help_actions(
             player,
             payment,
@@ -5342,7 +5336,10 @@ impl Game {
                 // A manual production prefix with exactly the units it needs
                 // has no spending choice, unless the payer can float more or
                 // use a non-mana way of paying.
-                if *help == Help::default() && !self.offers_extra_payment_taps(player) {
+                if *help == Help::default()
+                    && !self.offers_extra_payment_taps(player)
+                    && !self.awaiting_tapped_return(player, payment)
+                {
                     let pool = self.pooled_mana(player);
                     if pool.usable_total(cost) == u16::from(cost.mana_value) && pool.can_pay(cost) {
                         return self.finish_mana_payment(player);

@@ -2032,7 +2032,7 @@ fn web_slinging_with_a_mana_creature_completes_in_both_mana_modes() {
     use crate::support::{
         game::{clear_summoning_sickness, force_new_card_in_hand},
         inspect::{can_cast, top_spell},
-        play::{cast_card, pay_rest},
+        play::cast_card,
     };
     use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
     // (spell, other creature-or-land permanents, returned creature, mana spent)
@@ -2084,6 +2084,96 @@ fn web_slinging_with_a_mana_creature_completes_in_both_mana_modes() {
                 "{label}"
             );
         }
+    }
+}
+
+/// Tapping a land before the mana creature keeps the mana step open so the
+/// creature can still be tapped and returned, and no offer repeats
+/// (CR 702.188a, 601.2h).
+#[test]
+fn web_slinging_land_taps_before_the_mana_creature_never_strand_the_return() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        play::cast_card,
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::player::ManaPayment;
+    let cases: [(&str, &[&str]); 2] = [
+        ("Scarlet Spider, Ben Reilly", &["Forest", "Mountain"]),
+        ("Spider-Man, Web-Slinger", &["Plains"]),
+    ];
+    for (spell_name, lands) in cases {
+        // Tap every land first, then the creature, then finish.
+        let mut s = five_color_unfunded_setup(&[spell_name, "Llanowar Elves"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Manual;
+        let land_ids: Vec<_> = lands
+            .iter()
+            .map(|l| s.force_permanent_on_battlefield(0, l))
+            .collect();
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        clear_summoning_sickness(&mut s, elves);
+        let elves_object = s.game().state.permanents[elves].as_ref().unwrap().object;
+        let spell = force_new_card_in_hand(&mut s, 0, spell_name);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, spell);
+        // An optional-payment offer comes first when one is made.
+        if let Some(accept) = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .and_then(|_| {
+                s.action_space()
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::PayCost { .. }))
+            })
+        {
+            s.step_action(accept);
+        }
+        let mut order: Vec<_> = land_ids.iter().rev().copied().collect();
+        order.push(elves);
+        for permanent in order {
+            let actions = s.action_space().actions.clone();
+            for (i, a) in actions.iter().enumerate() {
+                assert!(!actions[..i].contains(a), "{spell_name}: duplicate {a:?}");
+            }
+            assert!(
+                !actions.is_empty(),
+                "{spell_name}: empty action space before tapping {permanent:?}"
+            );
+            let tap = actions
+                .iter()
+                .position(
+                    |a| matches!(a, Action::TapForMana { permanent: p, .. } if *p == permanent),
+                )
+                .unwrap_or_else(|| {
+                    panic!("{spell_name}: {permanent:?} not offered in {actions:?}")
+                });
+            s.step_action(tap);
+        }
+        for _ in 0..6 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                break;
+            }
+            let pay = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PayCost { .. }))
+                .unwrap_or(0);
+            s.step_action(pay);
+        }
+        assert_eq!(
+            s.action_space().kind,
+            ActionSpaceKind::Priority,
+            "{spell_name}"
+        );
+        assert_eq!(
+            zone_of(&s, elves_object),
+            Some(ZoneType::Hand),
+            "{spell_name}"
+        );
     }
 }
 
