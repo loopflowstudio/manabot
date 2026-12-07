@@ -1454,6 +1454,8 @@ from an iterative authoring loop. Both modes run the same validation checks.
 Add `--admit` to save accepted positions from their suite paths. The command
 writes their digests, proved deal seed and node count, solver counts, and
 derived bands to `manabot/tactics/admitted.json`.
+The checked-in proof checks use the recorded node count as a ceiling, so a
+proof that searches fewer nodes keeps its admission.
 The command exits non-zero if any position receives `modify` or `abandon`.
 
 A complete position JSON records the category, decks, setup, reference winning
