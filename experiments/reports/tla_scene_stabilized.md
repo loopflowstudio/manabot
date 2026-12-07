@@ -10,6 +10,13 @@ study caps hosted training, parity, and scoring at USD 25. One training seed
 leaves seed variance unmeasured, and shared GPU contention can affect elapsed
 training time.
 
+On December 7, 2026, hosted Etude rejected the parity and probe quotes on both
+the RTX PRO 6000 ($2.69/hour) and L40S ($1.09/hour). It also rejected the
+six-arm screen quote on the RTX PRO 6000. The job budgets did not cover the
+requested rental windows. The USD 25 study limit is in place with zero
+committed. Revise the rental windows and packing before launch. CUDA parity,
+probe diagnostics, and strength results are pending.
+
 ## Run the study
 
 Use the same published revision for the CUDA parity run, probe and screen.
@@ -25,6 +32,8 @@ Check hosted `etude limits` and quote each stage before launching. Use
 `doppler run -p manabot -c prd -- doppler run -p etude -c prd --` for hosted
 commands and the shared RunPod RTX PRO 6000, with L40S as fallback. Keep at most
 six training processes on a 64 GiB host and use one host for each matched cohort.
+Let `--rent` select the delivery store for training quotes. For the parity
+quote, pass `--stage parity --job cuda-collection-parity --quote`.
 
 1. Launch with `--stage parity` and wait for a successful
    `cuda-collection-parity` run before launching training. The stored
@@ -54,7 +63,7 @@ six training processes on a 64 GiB host and use one host for each matched cohort
    anchor included on FDN. Use `--source r2://manabot/jobs` for hosted runs.
 
 Each screen matchup uses the same 64 deals within its format and plays all
-four deck and seat assignments. The active-time budget is the first arm's
+four deck and seat assignments. The active-time budget is the fastest arm's
 u500 active training time, using each arm's last checkpoint within that
 budget. Checkpoints more than 15% below the budget do not count as
 time-matched. The final readout will use paired-deal intervals on complete
