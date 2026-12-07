@@ -31,6 +31,7 @@ use crate::{
         zone::ZoneType,
     },
 };
+use smallvec::{smallvec, SmallVec};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
@@ -2769,7 +2770,10 @@ impl Observation {
         }
     }
 
-    pub(crate) fn action_focus(visible: &VisibleObjects<'_>, action: &Action) -> Vec<PublicId> {
+    pub(crate) fn action_focus(
+        visible: &VisibleObjects<'_>,
+        action: &Action,
+    ) -> SmallVec<[PublicId; 2]> {
         let game = visible.game;
         match action {
             Action::ChooseTrigger { trigger_id, .. } => game
@@ -2779,7 +2783,7 @@ impl Observation {
                 .and_then(|p| p.remaining.iter().find(|t| t.id == *trigger_id))
                 .and_then(|t| t.source_ref())
                 .and_then(|object| visible.reference(object).object)
-                .map(|id| vec![PublicId(id as u32)])
+                .map(|id| smallvec![PublicId(id as u32)])
                 .unwrap_or_default(),
             Action::PlayLand { object, .. } | Action::CastSpell { object, .. }
                 if let Some(crate::flow::cast_permission::PlayRoute::Static {
@@ -2788,10 +2792,10 @@ impl Observation {
                     ..
                 }) = game.resolved_play_route(action) =>
             {
-                vec![game.state[object].id, game.state[source].id]
+                smallvec![game.state[object].id, game.state[source].id]
             }
             Action::CastSpell { object, .. } => {
-                let mut focus = vec![game.state[object].id];
+                let mut focus = smallvec![game.state[object].id];
                 if let Some(source) = game.preparation_source(*object) {
                     focus.push(game.state[source].id);
                 }
@@ -2803,11 +2807,11 @@ impl Observation {
             | Action::Foretell { object, .. }
             | Action::ScryCard { object, .. }
             | Action::SelectCard { object, .. }
-            | Action::LearnDiscard { object, .. } => vec![game.observed_object_id(*object)],
+            | Action::LearnDiscard { object, .. } => smallvec![game.observed_object_id(*object)],
             Action::LearnTakeLesson { object, .. } => game
                 .state
                 .card_id(*object)
-                .map(|card| vec![game.state.cards[card].public_id])
+                .map(|card| smallvec![game.state.cards[card].public_id])
                 .unwrap_or_default(),
             Action::ActivateAbility {
                 permanent,
@@ -2815,9 +2819,9 @@ impl Observation {
                 ..
             } => {
                 let Some(source) = game.state.permanents[*permanent].as_ref() else {
-                    return vec![];
+                    return smallvec![];
                 };
-                let mut focus = vec![source.id];
+                let mut focus = smallvec![source.id];
                 let view = game.characteristics(*permanent);
                 if let Some(grantor) = view
                     .activated_abilities
@@ -2834,7 +2838,7 @@ impl Observation {
             Action::DeclareAttacker {
                 permanent, attack, ..
             } => {
-                let mut focus: Vec<_> = game.state.permanents[*permanent]
+                let mut focus: SmallVec<[_; 2]> = game.state.permanents[*permanent]
                     .iter()
                     .map(|p| p.id)
                     .collect();
@@ -2848,14 +2852,14 @@ impl Observation {
             Action::WaterbendTap { permanent, .. } | Action::TapForMana { permanent, .. } => {
                 game.state.permanents[*permanent]
                     .as_ref()
-                    .map(|perm| vec![perm.id])
+                    .map(|perm| smallvec![perm.id])
                     .unwrap_or_default()
             }
-            Action::PassPriority { .. } => vec![],
+            Action::PassPriority { .. } => smallvec![],
             Action::DeclareBlocker {
                 blocker, attacker, ..
             } => {
-                let mut focus = Vec::new();
+                let mut focus = SmallVec::new();
                 if let Some(perm) = game.state.permanents[blocker].as_ref() {
                     focus.push(perm.id);
                 }
@@ -2868,21 +2872,21 @@ impl Observation {
             }
             Action::ChooseTarget { target, .. } => match target {
                 crate::state::target::Target::Player(player) => {
-                    vec![game.state.players[player.0].id]
+                    smallvec![game.state.players[player.0].id]
                 }
                 crate::state::target::Target::Permanent(permanent_id) => game.state.permanents
                     [*permanent_id]
                     .as_ref()
-                    .map(|perm| vec![perm.id])
+                    .map(|perm| smallvec![perm.id])
                     .unwrap_or_default(),
                 crate::state::target::Target::GraveyardCard(object)
                 | crate::state::target::Target::ExiledCard(object) => {
-                    vec![game.state[object].id]
+                    smallvec![game.state[object].id]
                 }
                 crate::state::target::Target::StackSpell(object_id) => {
-                    vec![game.state[object_id].id]
+                    smallvec![game.state[object_id].id]
                 }
-                crate::state::target::Target::StackAbility(id) => vec![*id],
+                crate::state::target::Target::StackAbility(id) => smallvec![*id],
             },
             Action::Decline { .. } | Action::PayCost { .. } | Action::ChooseMode { .. } => {
                 let suspended = game.state.suspended_decision.as_ref();
@@ -2926,7 +2930,7 @@ impl Observation {
                     (
                         Action::ChooseMode { .. },
                         Some(Decision::PartitionPiles { looked, next, .. }),
-                    ) => return vec![game.observed_object_id(looked[*next])],
+                    ) => return smallvec![game.observed_object_id(looked[*next])],
                     // An amount of combat damage is about the attacker
                     // assigning it and the blocker receiving it.
                     (
@@ -2947,7 +2951,7 @@ impl Observation {
                 let source = suspended
                     .and_then(|s| s.frame.source())
                     .or_else(|| game.pending_choice.as_ref()?.focus_object(game));
-                visible.source_focus(source)
+                visible.source_focus(source).into_iter().collect()
             }
         }
     }

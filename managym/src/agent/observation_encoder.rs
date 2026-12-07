@@ -25,7 +25,7 @@ use crate::{
     },
     cards::{
         content_pack::default_content_pack,
-        tokens::{name_value, quality_token, TokenKind},
+        tokens::{name_value, name_value_fmt, quality_token, TokenKind},
     },
     flow::turn::{PhaseKind, StepKind},
     state::{
@@ -497,7 +497,8 @@ pub(super) fn encode_board_rows(
                 .map_or(0, |n| i64::from(*n) + 1),
         )
     };
-    let ranks = timestamp_ranks(obs, permanents);
+    let stamps = observation_timestamps(obs, permanents);
+    let rank = |stamp| stamps.binary_search(&stamp).ok().map(|i| i as i64 + 1);
     let combat_damage_flags = |seats: &[usize]| {
         [obs.agent.player_index, obs.opponent.player_index]
             .map(|seat| flag(seats.contains(&(seat as usize))))
@@ -568,7 +569,9 @@ pub(super) fn encode_board_rows(
             row[permanent::ATTACHED_TO_OPPONENT] =
                 flag(permanent.attached_to == Some(obs.opponent.id));
             row[permanent::BLOCKING] = link(permanent.blocking);
-            row[permanent::TIMESTAMP] = Integer(ranks[&permanent.timestamp()]);
+            row[permanent::TIMESTAMP] = Integer(rank(permanent.timestamp()).ok_or(
+                ObservationEncodeError::InvalidShared("missing permanent timestamp"),
+            )?);
             out.write(permanent_table, 0, slot, &row)?;
         }
         check_capacity(
@@ -624,11 +627,11 @@ pub(super) fn encode_board_rows(
         cards.into_iter().flatten().map(EncodingCard::facts),
         permanents,
         &objects,
-        &ranks,
+        rank,
         limits.facts,
         out,
     )?;
-    super::shared_effects::encode(obs, &objects, &ranks, limits, out)?;
+    super::shared_effects::encode_with_ranks(obs, &objects, rank, limits, out)?;
     let continuation_rows = super::continuation::write_rows(
         &obs.continuation,
         obs.agent.player_index as usize,
@@ -1251,7 +1254,7 @@ fn facts<'a>(
             push(
                 player.id,
                 FactKind::Counter,
-                name_value(&format!("CounterKind::{kind}")),
+                name_value_fmt(format_args!("CounterKind::{kind}")),
                 i64::from(*count),
             );
         }
@@ -1282,7 +1285,7 @@ fn facts<'a>(
             push(
                 card.id,
                 FactKind::Counter,
-                name_value(&format!("CounterKind::{kind}")),
+                name_value_fmt(format_args!("CounterKind::{kind}")),
                 i64::from(*count),
             );
         }
@@ -1305,7 +1308,7 @@ fn facts<'a>(
             push(
                 object,
                 FactKind::Counter,
-                name_value(&format!("CounterKind::{kind}")),
+                name_value_fmt(format_args!("CounterKind::{kind}")),
                 i64::from(*count),
             );
         }
@@ -1313,7 +1316,7 @@ fn facts<'a>(
             push(
                 object,
                 FactKind::CounterPutThisTurn,
-                name_value(&format!("CounterKind::{kind}")),
+                name_value_fmt(format_args!("CounterKind::{kind}")),
                 1,
             );
         }
@@ -1330,7 +1333,7 @@ fn facts<'a>(
                 push(
                     object,
                     FactKind::EffectiveColor,
-                    name_value(&format!("Color::{color}")),
+                    name_value_fmt(format_args!("Color::{color}")),
                     1,
                 );
             }
@@ -1338,9 +1341,10 @@ fn facts<'a>(
         if let Some(choice) = permanent.chosen.as_ref() {
             use crate::state::permanent::EntryChoice;
             let fact = match choice {
-                EntryChoice::Color(c) => {
-                    Some((FactKind::ChosenColor, name_value(&format!("Color::{c:?}"))))
-                }
+                EntryChoice::Color(c) => Some((
+                    FactKind::ChosenColor,
+                    name_value_fmt(format_args!("Color::{c:?}")),
+                )),
                 EntryChoice::CreatureType(s) => Some((FactKind::ChosenSubtype, name_value(s))),
                 EntryChoice::Opponent(player) => Some((
                     FactKind::ChosenOpponent,
@@ -1352,7 +1356,7 @@ fn facts<'a>(
                 )),
                 EntryChoice::Parity(parity) => Some((
                     FactKind::ChosenParity,
-                    name_value(&format!("Parity::{parity:?}")),
+                    name_value_fmt(format_args!("Parity::{parity:?}")),
                 )),
                 EntryChoice::CardName(s) => default_content_pack()
                     .catalog_name(s)
@@ -1470,7 +1474,7 @@ fn facts<'a>(
             out.push(Fact {
                 object: permanent.id,
                 kind: FactKind::KeywordCounterTimestamp,
-                id: name_value(&format!("CounterKind::{kind}")),
+                id: name_value_fmt(format_args!("CounterKind::{kind}")),
                 detail: 0,
                 values: [0; 2],
                 effect: Some((0, timestamp)),
@@ -1589,7 +1593,7 @@ fn permission_facts<'a>(
 /// shared-effect rows.
 fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Vec<Fact>) {
     let kind = FactKind::CopyException;
-    let id = name_value(&format!("Modification::{}", effect.modification));
+    let id = name_value_fmt(format_args!("Modification::{}", effect.modification));
     let duration = super::shared_effects::duration_code(&effect.duration).unwrap_or(2);
     let values = [
         i64::from(effect.power.or(effect.amount).unwrap_or(0)),
@@ -1604,7 +1608,7 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
             effect
                 .color
                 .iter()
-                .map(|color| name_value(&format!("Color::{color}"))),
+                .map(|color| name_value_fmt(format_args!("Color::{color}"))),
         )
         .collect();
     for (ordinal, &(token_kind, token_value)) in effect.program.iter().enumerate() {
@@ -1631,12 +1635,11 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
     }
 }
 
-/// Rank of each timestamp among the observation's permanents and effect
-/// records (1-based), so order is visible without exposing raw ids.
-fn timestamp_ranks(
+/// Sorted distinct timestamps. Their one-based positions express order without exposing raw IDs.
+fn observation_timestamps(
     obs: &Observation,
     battlefield: Battlefield<'_, impl Detail>,
-) -> BTreeMap<i32, i64> {
+) -> Vec<i32> {
     let mut stamps: Vec<i32> = battlefield
         .into_iter()
         .flatten()
@@ -1657,10 +1660,6 @@ fn timestamp_ranks(
     stamps.sort_unstable();
     stamps.dedup();
     stamps
-        .into_iter()
-        .enumerate()
-        .map(|(rank, stamp)| (stamp, (rank + 1) as i64))
-        .collect()
 }
 
 fn encode_facts<'a>(
@@ -1668,7 +1667,7 @@ fn encode_facts<'a>(
     cards: impl Iterator<Item = CardFacts<'a>> + Clone,
     permanents: Battlefield<'_, impl Detail>,
     object_to_index: &HashMap<i32, i32>,
-    ranks: &BTreeMap<i32, i64>,
+    rank: impl Fn(i32) -> Option<i64>,
     capacity: usize,
     out: &mut impl RowWriter,
 ) -> Result<(), ObservationEncodeError> {
@@ -1691,7 +1690,9 @@ fn encode_facts<'a>(
         );
         if let Some((duration, timestamp)) = fact.effect {
             row[fact::DURATION] = Integer(duration);
-            row[fact::TIMESTAMP] = Integer(ranks[&timestamp]);
+            row[fact::TIMESTAMP] = Integer(rank(timestamp).ok_or(
+                ObservationEncodeError::InvalidShared("missing fact timestamp"),
+            )?);
         }
         row[fact::SOURCE_DEFINITION] =
             Integer(fact.source_definition.map_or(0, |key| i64::from(key) + 1));
@@ -1707,7 +1708,7 @@ fn encode_actions(
     out: &mut impl RowWriter,
     object_to_index: &HashMap<i32, i32>,
 ) -> Result<(), ObservationEncodeError> {
-    let mut focus = vec![Integer(-1); layout.focus_objects];
+    let mut focus = smallvec::SmallVec::<[Cell; 8]>::from_elem(Integer(-1), layout.focus_objects);
     for (action_index, action) in obs
         .action_space
         .actions
@@ -2654,6 +2655,22 @@ mod tests {
         let permanent = encoded.row("agent_permanents", 0);
         assert_eq!(permanent[permanent::MANA_VALUE], 0.2, "mana value / 10");
         assert_eq!(permanent[permanent::IS_CREATURE], 1.0);
+    }
+
+    #[test]
+    fn action_focus_preserves_the_full_layout_width_and_clears_unused_slots() {
+        let mut obs = sample_observation();
+        let mut config = ObservationEncoderConfig::default();
+        for width in [8, 9] {
+            config.layout.focus_objects = width;
+            obs.action_space.actions[0].focus = vec![obs.agent.id; width];
+            obs.action_space.actions[1].focus = vec![obs.opponent.id];
+            let rows = encode(&obs, &config).unwrap();
+            assert_eq!(rows.row("action_focus", 0), vec![0.0; width]);
+            let mut second = vec![-1.0; width];
+            second[0] = 1.0;
+            assert_eq!(rows.row("action_focus", 1), second);
+        }
     }
 
     #[test]

@@ -507,14 +507,11 @@ impl<'a> VisibleObjects<'a> {
     }
 
     /// A resolving ability keeps its stack row after its source leaves view (CR 113.7a).
-    pub(crate) fn source_focus(&self, source: Option<ObjectId>) -> Vec<PublicId> {
-        source
-            .and_then(|object| {
-                self.focus_id(object)
-                    .or_else(|| self.game.resolving_abilities().next_back())
-            })
-            .into_iter()
-            .collect()
+    pub(crate) fn source_focus(&self, source: Option<ObjectId>) -> Option<PublicId> {
+        source.and_then(|object| {
+            self.focus_id(object)
+                .or_else(|| self.game.resolving_abilities().next_back())
+        })
     }
 
     pub(crate) fn object_reference(&self, object_id: ObjectId) -> VisibleReference {
