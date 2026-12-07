@@ -3582,10 +3582,23 @@ fn fishing_pole_baits_by_tapping_itself_and_fishes_when_its_creature_untaps() {
     s.advance_to_active_step(1, StepKind::Main);
     assert!(s.battlefield_permanents_named(0, "Fish Token").is_empty());
     s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(s.battlefield_permanents_named(0, "Fish Token").is_empty());
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [managym::state::stack_object::StackObject::TriggeredAbility(
+            _
+        )]
+    ));
     settle(&mut s);
     let fish = s.battlefield_permanents_named(0, "Fish Token");
     assert_eq!(fish.len(), 1);
     assert_eq!(s.game().characteristics(fish[0]).pt(), (1, 1));
+    assert!(permanent(&s, fish[0]).summoning_sick);
+    assert!(!s
+        .game()
+        .characteristics(fish[0])
+        .keywords
+        .has(Keyword::Haste));
     assert_eq!(counters_of(&s, pole, Bait), 0);
 
     // A stun counter removed instead of untapping is no untapping.

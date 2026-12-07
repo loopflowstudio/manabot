@@ -36,6 +36,95 @@ fn mayhem_keeps_granted_lifelink_after_it_is_sacrificed() {
 }
 
 #[test]
+fn mayhem_devil_triggers_above_a_paid_spell_even_when_it_was_the_sacrifice() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, resolve_top},
+    };
+    use managym::state::{game_object::PlayerId, stack_object::StackObject, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Mayhem Devil", "Altar's Reap"]);
+    let devil = s.force_permanent_on_battlefield(0, "Mayhem Devil");
+    let devil = card_of(&s, devil);
+    s.set_player_mana_pool(0, "1B");
+    let reap = cast(&mut s, "Altar's Reap");
+    select_card(&mut s, devil);
+    assert_eq!(zone_of(&s, devil), Some(ZoneType::Graveyard));
+    target_opponent(&mut s);
+    assert!(matches!(s.game().state.stack_objects.as_slice(),
+        [StackObject::Spell(_), StackObject::TriggeredAbility(trigger)] if trigger.controller == PlayerId(0)));
+    resolve_top(&mut s);
+    s.assert_life(1, 19);
+    assert_eq!(zone_of(&s, reap), Some(ZoneType::Stack));
+    resolve_top(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 2);
+}
+
+#[test]
+fn mayhem_devils_controller_targets_after_the_opponent_sacrifices_during_resolution() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Mayhem Devil",
+        "Tribute to Hunger",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Mayhem Devil");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let ogre = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "2B");
+    let tribute = cast(&mut s, "Tribute to Hunger");
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    select_card(&mut s, ogre);
+    assert_eq!(zone_of(&s, tribute), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    s.assert_life(0, 22);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    s.assert_life(1, 19);
+}
+
+#[test]
+fn mayhem_devil_does_not_trigger_for_the_legend_rule() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_unfunded_setup(&["Mayhem Devil", "Thalia, Guardian of Thraben"]);
+    s.force_permanent_on_battlefield(0, "Mayhem Devil");
+    s.force_permanent_on_battlefield(0, "Thalia, Guardian of Thraben");
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Thalia, Guardian of Thraben");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    s.step_action(0);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Thalia, Guardian of Thraben")
+            .len(),
+        1
+    );
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
 fn mayhem_devil_any_target_includes_battles_but_not_ordinary_artifacts() {
     use crate::support::{
         game::set_counters,

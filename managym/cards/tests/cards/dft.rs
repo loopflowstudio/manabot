@@ -90,6 +90,26 @@ fn alacrian_jaguar_gets_plus_two_only_when_it_attacks_saddled() {
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         clear_summoning_sickness(&mut s, jaguar);
         let saddles = |a: &Action| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == jaguar);
+        if !saddled {
+            let mut defense = s.clone();
+            for other in [elves, ogre] {
+                defense.game_mut().state.permanents[other]
+                    .as_mut()
+                    .unwrap()
+                    .tapped = true;
+            }
+            let attacker = defense.force_permanent_on_battlefield(1, "Gray Ogre");
+            defense.advance_to_active_step(1, StepKind::DeclareAttackers);
+            attack_with(&mut defense, attacker);
+            defense.advance_to_active_step(1, StepKind::DeclareBlockers);
+            choose(&mut defense, |a| {
+                matches!(a, Action::DeclareBlocker { blocker, attacker: Some(blocked), .. }
+                    if *blocker == jaguar && *blocked == attacker)
+            });
+            defense.advance_to_active_step(1, StepKind::PostcombatMain);
+            assert!(defense.game().state.permanents[attacker].is_none());
+            defense.assert_life(0, 20);
+        }
         if saddled {
             activate(&mut s, jaguar, 0);
             let mut offered = offered_cards(&s);
@@ -160,6 +180,124 @@ fn alacrian_jaguar_gets_plus_two_only_when_it_attacks_saddled() {
         let view = s.game().characteristics(jaguar);
         let expected = if saddled { (6, 6) } else { (4, 4) };
         assert_eq!((view.power, view.toughness), expected, "saddled={saddled}");
+    }
+}
+
+#[test]
+fn alacrian_jaguar_can_saddle_again_and_keeps_the_designation_off_its_copy() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, until_end_of_turn},
+        inspect::{card_of, permanent_of, tapped},
+        play::{activate, cast_clone_as, choose, offers_ability},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::effect::Modification};
+
+    let mut s =
+        five_color_unfunded_setup(&["Alacrian Jaguar", "Gray Ogre", "Llanowar Elves", "Clone"]);
+    let jaguar = s.force_permanent_on_battlefield(0, "Alacrian Jaguar");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let is_saddled = |s: &crate::support::game::Scenario, mount| {
+        s.game()
+            .effects_on(mount)
+            .any(|e| e.modification == Modification::Saddled)
+    };
+    for rider in [ogre, elves] {
+        assert!(offers_ability(&mut s, jaguar, 0));
+        activate(&mut s, jaguar, 0);
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            let object = card_of(&s, rider);
+            select_card(&mut s, object);
+        }
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        settle(&mut s);
+        assert!(tapped(&s, rider));
+        assert!(is_saddled(&s, jaguar));
+    }
+
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast_clone_as(&mut s, jaguar);
+    let copy = permanent_of(&s, clone).unwrap();
+    assert_eq!(s.game().characteristics(copy).name, "Alacrian Jaguar");
+    assert!(!is_saddled(&s, copy));
+
+    until_end_of_turn(&mut s, jaguar, Modification::LoseAllAbilities);
+    assert!(s
+        .game()
+        .characteristics(jaguar)
+        .activated_abilities
+        .is_empty());
+    assert!(is_saddled(&s, jaguar));
+    let mut next_turn = s.clone();
+    next_turn.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!is_saddled(&next_turn, jaguar));
+
+    let object = card_of(&s, jaguar);
+    crate::support::game::move_card(&mut s, object, ZoneType::Hand);
+    crate::support::game::move_card(&mut s, object, ZoneType::Battlefield);
+    let returned = permanent_of(&s, object).unwrap();
+    assert_ne!(returned, jaguar);
+    assert!(!is_saddled(&s, returned));
+}
+
+#[test]
+fn each_caradora_adds_one_to_creature_and_vehicle_entry_counters() {
+    use crate::support::{
+        inspect::{card_of, counters_of, permanent_of},
+        play::{activate, cast, play_and_settle, resolve_top},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, player::ManaPayment};
+
+    for copies in 0..=2 {
+        let mut s = five_color_setup(&[
+            "Caradora, Heart of Alacria",
+            "Sakashima of a Thousand Faces",
+            "Zack Fair",
+            "Altered Ego",
+            "Phoenix Fleet Airship",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        if copies == 2 {
+            s.force_permanent_on_battlefield(0, "Sakashima of a Thousand Faces");
+        }
+        for _ in 0..copies {
+            s.force_permanent_on_battlefield(0, "Caradora, Heart of Alacria");
+        }
+        let zack = play_and_settle(&mut s, "Zack Fair");
+        let entrant = permanent_of(&s, zack).unwrap();
+        assert_eq!(
+            counters_of(&s, entrant, CounterKind::PlusOnePlusOne),
+            1 + copies
+        );
+
+        let airship = s.force_permanent_on_battlefield(0, "Phoenix Fleet Airship");
+        activate(&mut s, airship, 0);
+        let pilot = card_of(&s, entrant);
+        select_card(&mut s, pilot);
+        settle(&mut s);
+        assert!(s.game().characteristics(airship).is_creature());
+
+        // Altered Ego can copy the crewed Vehicle, but the copy enters uncrewed.
+        s.set_player_mana_pool(0, "3GU");
+        let ego = cast(&mut s, "Altered Ego");
+        choose_mode(&mut s, 1);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(airship)));
+        settle(&mut s);
+        let vehicle = permanent_of(&s, ego).unwrap();
+        let view = s.game().characteristics(vehicle);
+        assert_eq!(view.name, "Phoenix Fleet Airship");
+        assert!(!view.is_creature());
+        assert_eq!(
+            counters_of(&s, vehicle, CounterKind::PlusOnePlusOne),
+            1 + copies
+        );
     }
 }
 
