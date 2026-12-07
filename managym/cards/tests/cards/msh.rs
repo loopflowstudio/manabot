@@ -6060,3 +6060,31 @@ fn crossbones_triggers_once_each_turn() {
     assert_eq!(pt(&s, crossbones), (4, 4));
     assert_eq!(s.life(1), 18);
 }
+
+/// Knight of Wundagore copies a counter put on another creature only once
+/// each turn: two Royal Guard entries leave it with a single counter.
+#[test]
+fn knight_of_wundagore_triggers_once_each_turn() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, spend_colorless},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Knight of Wundagore",
+        "Gray Ogre",
+        "Wakandan Royal Guard",
+        "Wakandan Royal Guard",
+    ]);
+    let knight = s.force_permanent_on_battlefield(0, "Knight of Wundagore");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for expected_ogre in [1, 2] {
+        cast(&mut s, "Wakandan Royal Guard");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(counter_count(&s, ogre, CounterKind::PlusOnePlusOne), expected_ogre);
+        assert_eq!(counter_count(&s, knight, CounterKind::PlusOnePlusOne), 1);
+    }
+}
