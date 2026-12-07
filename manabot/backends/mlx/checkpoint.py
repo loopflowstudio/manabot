@@ -8,14 +8,16 @@ Sequential module indices gain an MLX `layers` component.
 import json
 from pathlib import Path
 import re
-from typing import Literal
+from typing import Literal, overload
 
 import mlx.core as mx
+import mlx.nn as nn
 from mlx.utils import tree_flatten, tree_unflatten
 import numpy as np
 
 from manabot.backends.mlx.arrays import precision_dtype
 from manabot.backends.mlx.policy import MLXActorCritic
+from manabot.backends.mlx.scene_policy import MLXScenePolicy
 from manabot.env.observation import ObservationSpace
 from manabot.model.world import validate_policy_input
 from manabot.policy.checkpoint import (
@@ -26,8 +28,14 @@ from manabot.policy.checkpoint import (
     restore_value_semantic,
 )
 from manabot.policy.protocol import Precision
+from manabot.scene.checkpoint import (
+    SceneCheckpoint,
+    read_scene_checkpoint,
+    scene_metadata,
+)
+from manabot.scene.rows import SceneSpace
 
-_SEQUENCES = r"(^|\.)(projection|policy_head|value_head|mlp|detail_map|reference_map|member_map|record_output)"
+_SEQUENCES = r"(^|\.)(projection|policy_head|value_head|mlp|detail_map|reference_map|member_map|record_output|score|value)"
 _SEQUENTIAL = re.compile(_SEQUENCES + r"\.(\d+)\.")
 _GRU = {
     "input_weight": "Wx",
@@ -35,11 +43,19 @@ _GRU = {
     "input_bias": "input_bias",
     "hidden_bias": "hidden_bias",
 }
+_SCENE_GRU = {
+    "gru.weight_ih_l0": "gru.Wx",
+    "gru.weight_hh_l0": "gru.Wh",
+    "gru.bias_ih_l0": "gru.input_bias",
+    "gru.bias_hh_l0": "gru.hidden_bias",
+}
 _QKV = ("query", "key", "value")
 
 
 def mlx_names(canonical: str) -> tuple[str, ...]:
     """Native leaves of a canonical parameter, in packed tensor order."""
+    if canonical in _SCENE_GRU:
+        return (_SCENE_GRU[canonical],)
     prefix, _, leaf = canonical.rpartition(".")
     if prefix in GRUS:
         if leaf not in _GRU:
@@ -73,18 +89,8 @@ def mlx_parameters(canonical: ParameterArrays) -> dict[str, np.ndarray]:
     return out
 
 
-def assemble(
-    checkpoint: PolicyCheckpoint, *, precision: Precision | None = None
-) -> MLXActorCritic:
+def _install(policy: nn.Module, parameters: ParameterArrays) -> None:
     """Verify the checkpoint's parameter names and shapes before installing weights."""
-    parameters = mlx_parameters(checkpoint.parameters)
-    policy = MLXActorCritic(
-        checkpoint.dimensions(),
-        checkpoint.tables(),
-        checkpoint.model,
-        checkpoint.space,
-        precision=precision,
-    )
     expected = dict(tree_flatten(policy.parameters()))
     unmapped = sorted(set(parameters) ^ set(expected))
     if unmapped:
@@ -97,6 +103,28 @@ def assemble(
     policy.update(
         tree_unflatten([(key, mx.array(value)) for key, value in parameters.items()])
     )
+
+
+def assemble(
+    checkpoint: PolicyCheckpoint, *, precision: Precision | None = None
+) -> MLXActorCritic:
+    policy = MLXActorCritic(
+        checkpoint.dimensions(),
+        checkpoint.tables(),
+        checkpoint.model,
+        checkpoint.space,
+        precision=precision,
+    )
+    _install(policy, mlx_parameters(checkpoint.parameters))
+    return policy
+
+
+def assemble_scene(
+    checkpoint: SceneCheckpoint, *, precision: Precision | None = None
+) -> MLXScenePolicy:
+    policy = MLXScenePolicy(checkpoint.model, checkpoint.space, precision=precision)
+    _install(policy, mlx_parameters(checkpoint.bound_parameters(policy.vocabulary)))
+    policy.world_binding = checkpoint.world_binding
     return policy
 
 
@@ -119,9 +147,34 @@ class MLXBackend:
     def clear_allocator_cache() -> None:
         mx.clear_cache()
 
+    @overload
     def load_policy(
-        self, path: str | Path | PolicyCheckpoint
-    ) -> tuple[MLXActorCritic, ObservationSpace]:
+        self, path: PolicyCheckpoint
+    ) -> tuple[MLXActorCritic, ObservationSpace]: ...
+
+    @overload
+    def load_policy(
+        self, path: SceneCheckpoint
+    ) -> tuple[MLXScenePolicy, SceneSpace]: ...
+
+    @overload
+    def load_policy(
+        self, path: str | Path
+    ) -> (
+        tuple[MLXActorCritic, ObservationSpace] | tuple[MLXScenePolicy, SceneSpace]
+    ): ...
+
+    def load_policy(
+        self, path: str | Path | PolicyCheckpoint | SceneCheckpoint
+    ) -> tuple[MLXActorCritic, ObservationSpace] | tuple[MLXScenePolicy, SceneSpace]:
+        if isinstance(path, (str, Path)):
+            target = Path(path)
+            if (record := scene_metadata(target)) is not None:
+                path = read_scene_checkpoint(target, record)
+        if isinstance(path, SceneCheckpoint):
+            scene_policy = assemble_scene(path, precision=self.precision)
+            scene_policy.prepare_inference()
+            return scene_policy, path.space
         checkpoint = (
             path if isinstance(path, PolicyCheckpoint) else read_container(path)
         )
