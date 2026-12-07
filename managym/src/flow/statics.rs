@@ -73,6 +73,15 @@ impl Asker<'_> {
         source.map_or(Self::SourceNotKept, Self::Source)
     }
 
+    /// The linked ability whose exiled cards this asker names (CR 607.2a).
+    pub(super) fn linked_source(self, game: &Game) -> Option<LinkedAbilitySource> {
+        match self {
+            Self::Linked(linked) => Some(linked),
+            Self::Frame(frame) => game.linked_ability_source(frame),
+            other => other.object().map(|object| game.linked_to_printed(object)),
+        }
+    }
+
     fn object(self) -> Option<ObjectId> {
         match self {
             Self::Source(object) | Self::Entering(object, _) => Some(object),
@@ -399,6 +408,8 @@ pub(super) struct PlayerPlayRules {
     pub cast_only_from_hand: bool,
     reuse_exhaust: bool,
     extra_power_up: u8,
+    /// Creatures that pay {T} costs as though they had haste, per source.
+    activation_haste: Vec<(CardPredicate, ObjectId)>,
     station_rules: Vec<(CardPredicate, ObjectId)>,
     pub play_permissions: Vec<StaticPlaySource>,
     pub spell_cost_modifiers: Vec<CostModifierSource>,
@@ -879,6 +890,9 @@ impl Game {
                         condition: condition.clone(),
                     }),
                     StaticAbility::ReuseExhaustOnceEachTurn => permissions.reuse_exhaust = true,
+                    StaticAbility::ActivateAbilitiesAsThoughHaste(predicate) => permissions
+                        .activation_haste
+                        .push((predicate.clone(), object_id)),
                     StaticAbility::ExtraPowerUpActivation => {
                         permissions.extra_power_up = permissions.extra_power_up.saturating_add(1)
                     }
@@ -2065,6 +2079,18 @@ impl Game {
         self.with_permanent_or_lki(id, |p| p.controller, |lki| lki.controller)
     }
 
+    /// Whether the permanent is the only creature still attacking (CR 506.5).
+    /// A departed attacker's row stays in `attack_targets`; only creatures
+    /// still in combat count (CR 506.4).
+    pub(crate) fn is_attacking_alone(&self, id: PermanentId) -> bool {
+        self.state.combat.as_deref().is_some_and(|combat| {
+            let mut attacking = combat
+                .attackers()
+                .filter(|&attacker| self.still_in_combat(attacker));
+            attacking.next() == Some(id) && attacking.next().is_none()
+        })
+    }
+
     /// Whether the permanent is attacking or blocking (CR 506.4).
     pub(crate) fn permanent_in_combat(&self, permanent_id: PermanentId) -> bool {
         self.state.permanents[permanent_id]
@@ -2151,14 +2177,26 @@ impl Game {
         target: PermanentId,
         kind: Restriction,
     ) -> impl Iterator<Item = PermanentId> + 'a {
+        self.restriction_sources_where(board, target, move |rule| rule == kind)
+            .map(|(source, _)| source)
+    }
+
+    /// Sources of restrictions on `target` whose kind satisfies `matches`
+    /// (parameterized kinds such as `MinBlockers(n)`).
+    pub(super) fn restriction_sources_where<'a>(
+        &'a self,
+        board: &'a LayerBoard,
+        target: PermanentId,
+        matches: impl Fn(Restriction) -> bool + 'a,
+    ) -> impl Iterator<Item = (PermanentId, Restriction)> + 'a {
         board
             .restrictions
             .iter()
             .filter_map(move |(source, controller, rule)| {
-                (rule.kind == kind
+                (matches(rule.kind)
                     && !self.restriction_excepted(rule, *source, *controller)
                     && self.static_scope_applies(&rule.scope, *source, *controller, target))
-                .then_some(*source)
+                .then_some((*source, rule.kind))
             })
     }
 
@@ -2365,9 +2403,8 @@ impl Game {
             }
             Condition::FirstOfTurn(occurrence) => self.state.turn.first_of_turn(*occurrence),
             Condition::YourTurn => self.active_player() == controller,
-            Condition::PutLoreCounterOnSourceThisTurn => {
-                source.is_some_and(|saga| self.state.turn.put_lore_counter_on(controller, saga))
-            }
+            Condition::PutCounterOnSourceThisTurn { kind } => source
+                .is_some_and(|object| self.state.turn.put_counter_on(controller, object, *kind)),
             Condition::HasEnduringStory => self.state.players[controller.0].enduring_story,
             Condition::DayNight(when) => self.state.turn.day_night == Some(*when),
             Condition::AnyGraveyardAtLeast { count } => [PlayerId(0), PlayerId(1)]
@@ -2475,6 +2512,16 @@ impl Game {
                         .unwrap_or(false),
                     _ => false,
                 }),
+            Condition::TargetIsSource => {
+                frame
+                    .and_then(EffectFrame::primary_target)
+                    .is_some_and(|target| match (target, source) {
+                        (Target::Permanent(id), Some(source)) => self.state.permanents[id]
+                            .as_ref()
+                            .is_some_and(|permanent| permanent.object == source),
+                        _ => false,
+                    })
+            }
             Condition::AttachedMatches(predicate) => source_id()
                 .and_then(|id| self.attached_permanent(id))
                 .is_some_and(|id| self.permanent_matches_predicate(id, predicate, asker)),
@@ -2496,19 +2543,17 @@ impl Game {
             Condition::SourceMatches(predicate) => asker.object().is_some_and(|object| {
                 self.recorded_object_matches_predicate(object, predicate, asker)
             }),
+            Condition::SourceHarnessed => {
+                source_permanent().is_some_and(|p| self.is_harnessed(p.object))
+            }
             Condition::SourceUnprepared => {
                 source_permanent().is_some_and(|p| !self.is_prepared(p.object))
             }
             // A departed attacker's row stays in `attack_targets`; only
             // creatures still in combat count (CR 506.4).
-            Condition::SourceAttackingAlone => source_id().is_some_and(|id| {
-                self.state.combat.as_deref().is_some_and(|combat| {
-                    let mut attacking = combat
-                        .attackers()
-                        .filter(|&attacker| self.still_in_combat(attacker));
-                    attacking.next() == Some(id) && attacking.next().is_none()
-                })
-            }),
+            Condition::SourceAttackingAlone => {
+                source_id().is_some_and(|id| self.is_attacking_alone(id))
+            }
             Condition::SourceTapped => source_permanent()
                 .map(|permanent| permanent.tapped)
                 .or_else(|| {
@@ -2538,6 +2583,7 @@ impl Game {
             }
             Condition::Moved => frame.is_some_and(|frame| !frame.moved.is_empty()),
             Condition::WonFlip => frame.is_some_and(|frame| frame.won_flip),
+            Condition::CountersPut => frame.is_some_and(|frame| frame.counters_put),
             Condition::TargetControlledByYou => {
                 let Some(Target::Permanent(permanent_id)) =
                     frame.and_then(EffectFrame::primary_target)
@@ -2551,6 +2597,25 @@ impl Game {
                     .this_way
                     .iter()
                     .any(|object| self.recorded_object_matches_predicate(*object, predicate, asker))
+            }),
+            Condition::AttachedTo {
+                attachment,
+                host,
+                predicate,
+            } => frame.is_some_and(|frame| {
+                let selected = self.select(attachment, frame);
+                !selected.is_empty()
+                    && selected.into_iter().all(|object| {
+                        self.state
+                            .permanent_of(object)
+                            .and_then(|permanent| self.attached_permanent(permanent))
+                            .is_some_and(|id| {
+                                let attached = self.state.permanents[id].as_ref().unwrap();
+                                host.matches(controller, attached.controller, || {
+                                    Some(self.state[attached.object].owner)
+                                }) && self.permanent_matches_predicate(id, predicate, asker)
+                            })
+                    })
             }),
             Condition::ObjectsShareColor { of } => frame.is_some_and(|frame| {
                 // Multiple target clauses can name the same object.
@@ -2649,6 +2714,54 @@ impl Game {
                 .and_then(|grant| self.state.permanent_of(grant.grantor))
                 .and_then(|id| self.state.permanents[id].as_ref())
                 .is_some_and(|grantor| !grantor.tapped)
+    }
+
+    /// Whether a static grants `id` payment of {T} costs as though it had
+    /// haste (CR 302.6) on `board`.
+    pub(super) fn grants_activation_haste(
+        &self,
+        board: &LayerBoard,
+        id: PermanentId,
+        view: &Characteristics,
+    ) -> bool {
+        let controller = self.live_permanent(id).controller;
+        board.play_rules[controller.0]
+            .activation_haste
+            .iter()
+            .any(|(predicate, source)| {
+                let source =
+                    self.object_predicate_source(Asker::Source(*source), predicate, |id| {
+                        Some(board.view(id))
+                    });
+                matches_view(self, id, predicate, view, source)
+            })
+    }
+
+    /// Whether summoning sickness bars `id` from paying a {T} cost of an
+    /// activated ability (CR 302.6), read with `view` on `board`.
+    pub(super) fn summoning_sick_for_activation(
+        &self,
+        board: &LayerBoard,
+        id: PermanentId,
+        view: &Characteristics,
+    ) -> bool {
+        view.restricted_by_summoning_sickness() && !self.grants_activation_haste(board, id, view)
+    }
+
+    /// Whether the permanent can pay the {T} cost of an activated ability:
+    /// `permanent_can_tap`, except that a static may waive summoning sickness.
+    pub(crate) fn permanent_can_pay_tap_cost(&self, permanent_id: PermanentId) -> bool {
+        let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
+            return false;
+        };
+        if permanent.tapped {
+            return false;
+        }
+        !permanent.summoning_sick
+            || self.with_layer_board(|board| {
+                let view = board.view(permanent_id);
+                !self.summoning_sick_for_activation(board, permanent_id, view)
+            })
     }
 
     /// Whether the permanent can pay a {T} cost or attack (CR 302.6): it is
@@ -2952,7 +3065,9 @@ mod cache_tests {
         let player = PlayerId(0);
         let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
         let hand_size = game.hand_size(player);
-        let spell = game.push_spell_to_stack(card, player, vec![], vec![], Default::default());
+        let (spell, _) = game
+            .announce_spell_on_stack(player, card, Default::default())
+            .unwrap();
         assert_eq!(game.state.zones.zone_of(spell), Some(ZoneType::Stack));
         assert_eq!(game.hand_size(player), hand_size - 1);
     }
@@ -3231,7 +3346,8 @@ mod cache_tests {
         let hand_size = game.hand_size(player);
         assert_eq!(game.characteristics(ogre).power, hand_size);
         let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
-        game.push_spell_to_stack(card, player, vec![], vec![], Default::default());
+        game.announce_spell_on_stack(player, card, Default::default())
+            .unwrap();
         assert_eq!(game.characteristics(ogre).power, hand_size - 1);
     }
 
@@ -3244,11 +3360,28 @@ mod cache_tests {
         let player = game.active_player();
         let top = game.state.zones.top(ZoneType::Library, player).unwrap();
         let mut moved = game.clone();
-        let in_hand = moved.put_library_top_in_hand(top);
+        let in_hand = moved
+            .put_library_top_in_hand(moved.latest_appearance(top).unwrap())
+            .unwrap();
         let mut expected = moved.state.revisions();
         expected.history += 1;
 
-        assert_eq!(game.commit_draw(player, true), Some(in_hand));
+        let batch = game.event_batch(
+            crate::flow::proposed_event::EventBinding::None,
+            [crate::flow::proposed_event::ProposedEvent::Draw {
+                player,
+                draw_step: true,
+            }],
+        );
+        let results = game.complete_immediate_batch(batch);
+        let drawn = &results[0];
+        assert!(drawn.committed);
+        assert_eq!(drawn.departed().unwrap().id(), top);
+        assert!(drawn.arrivals().eq([in_hand.arrival.id()]));
+        assert_eq!(
+            game.state.zones.zone_of(in_hand.arrival.id()),
+            Some(ZoneType::Hand)
+        );
         assert_eq!(game.state.revisions(), expected);
     }
 

@@ -2553,9 +2553,17 @@
       "GameStateEdit": {
         "kind": "class",
         "members": {
+          "clear_hand": {
+            "kind": "staticmethod",
+            "signature": "(player)"
+          },
           "create_token": {
             "kind": "staticmethod",
             "signature": "(key, controller, *, ready=..., tapped=...)"
+          },
+          "move_card": {
+            "kind": "staticmethod",
+            "signature": "(player, name, to=..., zone=...)"
           },
           "move_permanent": {
             "kind": "staticmethod",
@@ -3238,6 +3246,9 @@
           "counters": {
             "kind": "attribute"
           },
+          "counters_put_this_turn": {
+            "kind": "attribute"
+          },
           "creature_types": {
             "kind": "attribute"
           },
@@ -3538,6 +3549,9 @@
             "kind": "attribute"
           },
           "exhaust_abilities_activated": {
+            "kind": "attribute"
+          },
+          "flipped_coin": {
             "kind": "attribute"
           },
           "land_entered": {

@@ -1384,6 +1384,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "mana_value": "the battlefield form’s mana value",
         "attacked_permanent": "attacking <defender alias>",
         "loyalty_activated_this_turn": "activated a loyalty ability this turn",
+        "counters_put_this_turn": "counter_put_this_turn",
         "characteristics": "effective name, P/T, types, keywords, cost, ward and Rules",
         "object_id": "the permanent's exact object alias",
         "owner_id": "owner",
@@ -1512,6 +1513,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "scried": "scried",
         "surveilled": "surveilled",
         "proliferated": "proliferated",
+        "flipped_coin": "flipped a coin",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "searched_library": "searched their library",
         "noncombat_damage_taken": "took N noncombat damage",
@@ -2162,6 +2164,39 @@ def test_continuous_effect_records_are_stated_in_order_with_duration(
         "dealt damage",
     ):
         assert absent not in decision.text
+
+
+def test_protection_doubled_damage_and_land_type_loss_records_reach_llm_text() -> None:
+    env = priority_root((), ("Mountain", "Gray Ogre"))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    state = payload["observation"]["viewer_state"]
+    mountain, ogre = state["agent_permanents"]
+    state.pop("shared_effects")
+    state["agent"]["effects"] = [
+        {
+            "modification": "ProtectionFromOpponents",
+            "duration": "Indefinite",
+            "timestamp": 90,
+        }
+    ]
+    ogre["effects"] = [
+        {
+            "modification": "DoubleDamageReceived",
+            "duration": "EndOfTurn",
+            "timestamp": 91,
+        }
+    ]
+    mountain["effects"] = [
+        {
+            "modification": "LoseLandTypes",
+            "duration": "WhileAffectedHasCounter(Blight)",
+            "timestamp": 92,
+        }
+    ]
+    text = render_decision(_redigest(payload)).text
+    assert "protection from opponents" in text
+    assert "until end of turn: damage it would be dealt is doubled" in text
+    assert "while it has the counter: loses all land types" in text
 
 
 @pytest.mark.parametrize("frequency", [None, 1, 2])

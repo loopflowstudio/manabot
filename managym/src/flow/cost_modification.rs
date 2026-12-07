@@ -284,7 +284,8 @@ impl Game {
         // CR 601.2h applies spending permissions after settling the total.
         let route_spending = self
             .cast_play_permission(object, cast)
-            .and_then(|permission| permission.terms.spending);
+            .and_then(|permission| permission.terms.spending)
+            .or(cast.spending);
         if board.static_kinds.spell_spending
             && self.has_functioning_static(Some(player), |source, ability| {
                 matches!(ability, StaticAbility::SpendAnyManaToCast(predicate)
@@ -496,6 +497,58 @@ impl Game {
                 })
         });
         fold_mana_cost(cost, iter::empty(), own.chain(battlefield))
+    }
+
+    /// When every target-dependent price on this activation is a generic
+    /// reduction earned only by targeting its grantor (CR 601.2f), a host
+    /// other than those grantors pays the untargeted price. Returns those
+    /// grantor permanents, or `None` for any other modifier shape.
+    pub(crate) fn activation_self_discount_hosts(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        ability: &ActivatedAbilityDefinition,
+    ) -> Option<Vec<Target>> {
+        let generic_self_reduction = |modifier: &CostModification| {
+            matches!(modifier.target, Some(CostTarget::This))
+                && matches!(
+                    modifier.change,
+                    CostChange::Reduce {
+                        amount: ManaAmount::Generic(_),
+                        ..
+                    }
+                )
+        };
+        let mut hosts = Vec::new();
+        for modifier in &ability.cost_modifications {
+            if modifier.target.is_none() || !self.modifier_condition(modifier, player, object) {
+                continue;
+            }
+            if !generic_self_reduction(modifier) {
+                return None;
+            }
+            hosts.extend(self.state.permanent_of(object).map(Target::Permanent));
+        }
+        if ability.equip {
+            for source in &self.layer_board().play_rules[player.0].activation_cost_modifiers {
+                if source.modifier.target.is_none()
+                    || !self.activation_modifier_matches(source, object, ability)
+                {
+                    continue;
+                }
+                if !generic_self_reduction(&source.modifier) {
+                    return None;
+                }
+                hosts.extend(
+                    self.state
+                        .permanent_of(source.object)
+                        .map(Target::Permanent),
+                );
+            }
+        }
+        hosts.sort_unstable();
+        hosts.dedup();
+        Some(hosts)
     }
 
     pub(super) fn activation_alternative_cost(

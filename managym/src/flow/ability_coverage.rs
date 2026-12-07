@@ -143,6 +143,7 @@ impl AbilityCoverageSink {
                 FrameCompletion::Spell { object, .. } => break self.spells.remove(object),
                 FrameCompletion::Frame(parent)
                 | FrameCompletion::Selection(parent)
+                | FrameCompletion::Connive { frame: parent, .. }
                 | FrameCompletion::Pass(parent) => completion = &parent.completion,
                 _ => break None,
             }
@@ -502,6 +503,7 @@ mod tests {
         });
         let id = game.state.id_gen_mut().next_id();
         game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+            follows_departure: false,
             inherited_from: None,
             id,
             controller: player,
@@ -562,6 +564,7 @@ mod tests {
             });
             let id = game.state.id_gen_mut().next_id();
             game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+                follows_departure: false,
                 inherited_from: None,
                 id,
                 controller: player,

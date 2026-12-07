@@ -2,14 +2,178 @@
 use crate::support::game::Scenario;
 use crate::support::inspect::card_of;
 use crate::support::play::stack_departures;
-use managym::state::game_object::PlayerId;
+use managym::state::game_object::{PlayerId, Target};
 
 use crate::support::{
     game::{five_color_setup, move_card, move_to_hand},
     inspect::{can_activate, can_activate_card, permanent_of, tapped},
-    play::{activate_card, settle},
+    play::{activate_card, cast, settle},
 };
-use managym::state::zone::ZoneType;
+use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+#[test]
+fn diminish_changes_base_stats_without_erasing_pump() {
+    use crate::support::game::{set_counters, until_end_of_turn};
+    use managym::state::{effect::Modification, permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Diminish", "Giant Growth", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    until_end_of_turn(
+        &mut s,
+        giant,
+        Modification::SetBasePt {
+            power: Some(5),
+            toughness: Some(5),
+        },
+    );
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(giant).pt(), (6, 6));
+
+    for (spells, intermediate) in [
+        (["Giant Growth", "Diminish"], (9, 9)),
+        (["Diminish", "Giant Growth"], (2, 2)),
+    ] {
+        let mut s = s.clone();
+        let [first, second] = spells;
+        cast(&mut s, first);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(giant).pt(), intermediate);
+        cast(&mut s, second);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(giant).pt(), (5, 5));
+        until_end_of_turn(
+            &mut s,
+            giant,
+            Modification::SetBasePt {
+                power: Some(2),
+                toughness: Some(3),
+            },
+        );
+        assert_eq!(s.game().characteristics(giant).pt(), (6, 7));
+        s.advance_to_active_step(1, StepKind::Main);
+        assert_eq!(s.game().characteristics(giant).pt(), (4, 4));
+    }
+}
+
+#[test]
+fn cr_115_5_retarget_can_point_at_the_resolving_redirect_or_fork() {
+    use crate::support::{
+        inspect::{offered_targets, top_spell, zone_of},
+        play::{cast, pay_rest, resolve_top, target_opponent},
+    };
+
+    for retargeter in ["Redirect", "Fork"] {
+        let mut s = five_color_setup(&["Lightning Bolt", "Cancel", retargeter]);
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let bolt = top_spell(&s).object;
+        let cancel_card = cast(&mut s, "Cancel");
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        pay_rest(&mut s);
+        let cancel = Target::StackSpell(top_spell(&s).object);
+        let retargeter_card = cast(&mut s, retargeter);
+        assert!(s.choose_target(cancel));
+        let resolving = Target::StackSpell(top_spell(&s).object);
+        resolve_top(&mut s);
+        assert_eq!(offered_targets(&s).contains(&cancel), retargeter == "Fork");
+        assert!(s.choose_target(resolving));
+        assert_eq!(zone_of(&s, retargeter_card), Some(ZoneType::Graveyard));
+        assert_eq!(top_spell(&s).targets, [resolving]);
+        resolve_top(&mut s);
+        if retargeter == "Fork" {
+            assert_eq!(zone_of(&s, cancel_card), Some(ZoneType::Stack));
+            resolve_top(&mut s);
+            assert_eq!(s.life(1), 20, "the original Cancel still counters Bolt");
+        } else {
+            assert_eq!(zone_of(&s, cancel_card), Some(ZoneType::Graveyard));
+            resolve_top(&mut s);
+            assert_eq!(s.life(1), 17, "the redirected Cancel lost its target");
+        }
+    }
+}
+
+#[test]
+fn redirect_changes_an_aura_target_but_ignores_targetless_spells() {
+    use crate::support::{
+        inspect::{permanent_of, top_spell},
+        play::{cast, pay_rest, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    for name in ["Pacifism", "Bear Cub", "Divination"] {
+        let mut s = five_color_setup(&[name, "Redirect", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let subject = cast(&mut s, name);
+        if name == "Pacifism" {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        pay_rest(&mut s);
+        let original = top_spell(&s).object;
+        cast(&mut s, "Redirect");
+        assert!(s.choose_target(Target::StackSpell(original)));
+        resolve_top(&mut s);
+        if name == "Pacifism" {
+            assert!(s.choose_target(Target::Permanent(giant)));
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(top_spell(&s).object, original);
+        resolve_top(&mut s);
+        if name == "Pacifism" {
+            let aura = permanent_of(&s, subject).unwrap();
+            assert_eq!(
+                s.game().state.permanents[aura]
+                    .as_ref()
+                    .unwrap()
+                    .attached_to,
+                Some(managym::state::game_object::AttachmentTarget::Permanent(
+                    card_of(&s, giant)
+                ))
+            );
+        } else if name == "Bear Cub" {
+            assert!(permanent_of(&s, subject).is_some());
+        } else {
+            s.assert_zone_size(0, ZoneType::Hand, 2);
+        }
+    }
+}
+
+#[test]
+fn redirect_keeps_the_announced_mode_and_an_unreplaceable_target() {
+    use crate::support::{
+        inspect::{keywords, top_spell, zone_of},
+        play::{cast, choose_mode, resolve_top},
+    };
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Emerald Charm", "Redirect", "Serra Angel", "Shivan Dragon"]);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+    let charm = cast(&mut s, "Emerald Charm");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    let original = Target::StackSpell(top_spell(&s).object);
+    cast(&mut s, "Redirect");
+    assert!(s.choose_target(original));
+    let mut missing = s.clone();
+    for target in [angel, dragon] {
+        let card = card_of(&missing, target);
+        move_card(&mut missing, card, ZoneType::Graveyard);
+    }
+    resolve_top(&mut missing);
+    assert_eq!(top_spell(&missing).targets, [Target::Permanent(angel)]);
+    resolve_top(&mut missing);
+    assert_eq!(zone_of(&missing, charm), Some(ZoneType::Graveyard));
+
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    assert_eq!(top_spell(&s).chosen_modes, [2]);
+    resolve_top(&mut s);
+    assert!(keywords(&s, angel).has(Keyword::Flying));
+    assert!(!keywords(&s, dragon).has(Keyword::Flying));
+}
 
 #[test]
 fn cr_113_6m_reassembling_skeleton_activates_only_from_graveyard() {
@@ -47,7 +211,7 @@ fn cr_115_7e_redirect_can_swap_arc_trails_distinct_targets() {
     use managym::{
         agent::action::Action,
         experience::{RetargetSubjectView, StackRenderId},
-        state::game_object::{PlayerId, Target},
+        state::game_object::PlayerId,
     };
 
     let mut s = five_color_setup(&["Arc Trail", "Redirect", "Runeclaw Bear", "Llanowar Elves"]);
@@ -77,6 +241,14 @@ fn cr_115_7e_redirect_can_swap_arc_trails_distinct_targets() {
     assert_eq!(
         top_spell(&unchanged).targets,
         [Target::Permanent(bear), Target::Permanent(elves)]
+    );
+    let mut one_changed = s.clone();
+    let player = Target::Player(PlayerId(1));
+    assert!(one_changed.choose_target(player));
+    crate::support::play::choose(&mut one_changed, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(
+        top_spell(&one_changed).targets,
+        [player, Target::Permanent(elves)]
     );
     assert!(s.choose_target(Target::Permanent(elves)));
     let snapshot = s.snapshot();
@@ -150,6 +322,18 @@ fn departure_each_hoarding_dragon_recovers_only_its_exiled_artifact() {
         );
         settle(&mut s);
         assert_eq!(zone_of(&s, artifact), Some(ZoneType::Exile));
+        let observer = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
+        assert!(
+            observer.opponent_cards.iter().any(|row| {
+                row.id
+                    == s.game().state[crate::support::inspect::now(&s, artifact)]
+                        .id
+                        .0 as i32
+                    && !row.face_down
+                    && row.zone == ZoneType::Exile
+            }),
+            "the exiled artifact is visible to the opponent"
+        );
         (card_of(&s, dragon), artifact)
     });
     let root = s.snapshot();
@@ -181,6 +365,36 @@ fn departure_each_hoarding_dragon_recovers_only_its_exiled_artifact() {
     stack_departures(&mut s);
     settle(&mut s);
     assert_eq!(zone_of(&s, artifact), Some(ZoneType::Exile));
+}
+
+#[test]
+fn hoarding_dragon_dying_before_its_search_leaves_the_hoard_exiled() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, permanent_of, zone_of},
+        play::{cast, choose_mode, resolve_top, select_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Hoarding Dragon", "Sol Ring", "Hero's Downfall"]);
+    let ring = library_card(&s, 0, "Sol Ring");
+    let dragon = cast(&mut s, "Hoarding Dragon");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let body = permanent_of(&s, dragon).unwrap();
+    cast(&mut s, "Hero's Downfall");
+    assert!(s.choose_target(Target::Permanent(body)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, dragon), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+        choose_mode(&mut s, 0);
+    }
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Library));
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    select_card(&mut s, ring);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Exile));
 }
 
 #[test]
@@ -282,4 +496,37 @@ fn ajanis_pridemate_gets_one_counter_per_life_gain_event() {
     settle(&mut s);
     assert_eq!(s.life(0), 23);
     assert_eq!(counters_of(&s, mate, CounterKind::PlusOnePlusOne), 2);
+}
+
+#[test]
+fn ajanis_pridemate_dies_before_its_simultaneous_lifegain_trigger_resolves() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, zone_of},
+        play::{attack_with_group, choose, pass_until},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Ajani's Pridemate", "Healer's Hawk", "Runeclaw Bear"]);
+    let mate = s.force_permanent_on_battlefield(0, "Ajani's Pridemate");
+    let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let card = card_of(&s, mate);
+    for attacker in [mate, hawk] {
+        clear_summoning_sickness(&mut s, attacker);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[mate, hawk]);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |a| {
+        matches!(a, Action::DeclareBlocker { blocker, attacker: Some(attacker), .. }
+        if *blocker == bear && *attacker == mate)
+    });
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(0, 21);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }

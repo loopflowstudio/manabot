@@ -18,6 +18,20 @@ nothing on main reads one as a regime
 the deck corpus (`deck_source`) of its record and states every other setting
 itself.
 
+## Milestones and digests
+
+Start here if you are catching up on what we have learned since the Elemental era (late October 2026 onward). Each milestone and digest synthesizes a batch of individual experiments via Etude's `tier` and `sources` fields (`uv run etude reports --tier milestone` / `--tier digest`).
+
+| Tier | Report | Synthesizes |
+| --- | --- | --- |
+| Milestone | [From Elemental to Full-Set TLA](reports/milestone_elemental_to_tla.md) | Elemental baseline, TLA training recipe, throughput/infra, and belief modeling |
+| Milestone | [Scene Architecture & Imperfect-Information Search](reports/milestone_scene_and_search.md) | Scene architecture, imperfect-information search, and belief modeling |
+| Digest | [Scene Architecture & Program Encoder Digest](reports/digest_scene_architecture.md) | `tla_scene_scale`, `tla_scene_encoder_2x2`, `tla_scene_throughput`, `tla_scene_parity`, `tla_scene_object_stats`, `scene_mode_binding` |
+| Digest | [Imperfect-Information Search Digest](reports/digest_search.md) | `search_beta_and_heuristic`, `search_ladder`, `search_world_sampling`, `search_tree_architecture`, `search_filtering`, `search_sweep`, `jace_vs_manabot_search`, `eval_precision_profile` |
+| Digest | [TLA Trophy Training Recipe & Curriculum Digest](reports/digest_tla_training_recipe.md) | `tla_trophies`, `tla_trophies_floor`, `tla_trophies_colab`, `tla_trophies_kickstart`, `tla_learning_utilization`, `tla_frontier_snapshots`, `tla_aligned_bf16`, `fdn_vs_fdn_tla`, `tla_fdn_epoch_bracket`, `tla_turn_lambda`, `credit_assignment_forks`, `state_reinjection`, `fra_vow_curriculum` |
+| Digest | [Closed-Decklist Deck & Hand Belief Digest](reports/digest_belief_modeling.md) | `deck_belief`, `hand_belief`, `cross_set_deck_belief` |
+| Digest | [Training, Evaluation & GPU Packing Throughput Digest](reports/digest_throughput_and_infra.md) | `gpu_packing_bench`, `collection_overlap`, `eval_throughput`, `eval_precision_profile`, `tla_compile`, `tla_teacher_actor_rows`, `etude_execution`, `mini_baseline_backends`, `native_heuristic_v4` |
+
 ## Experiment ledger
 
 Check [`ledger.tsv`](ledger.tsv) before designing a trial. Record what future
@@ -56,13 +70,14 @@ has not been run, so typing the command again launches what is new.
 | [tla_trophies](tla_trophies.py) | monitoring combat decisions on the full TLA trophy population | packed w64 seeds on 7,859 training pools | fixed four-leg deals from 873 held-out pools against the capped heuristic | strength, play behaviour and combat probes |
 | [four_set_curriculum](four_set_curriculum.py) | continuous expansion across FDN, VOW, FRA and TLA | joint, uniform expansion and 75%-newest expansion, two seeds each | all four held-out formats against native-v4, with same-seed cross-arm and same-arm cross-seed endpoint matches | per-format held-out curves and training metrics |
 | [tla_nested_curriculum](tla_nested_curriculum.py) | restricting early deck diversity on TLA | flat human builds, nested card pools and a guild ramp, two seeds each | unchanged held-out human builds at u100, u200, u300, u400 and u600, plus endpoint head-to-heads | held-out curves, training metrics and projection audit |
+| [curriculum_2x2](curriculum_2x2.py) | 2×2 expansion across sets and color-pair guilds | `flat-all`, `expand-set`, `expand-archetype`, and `expand-piecewise`, two seeds each | all four held-out formats against native-v4 (`bf16` on rented L40S), plus u600 cross-arm and cross-seed head-to-heads | per-format held-out curves, paired 2×2 contrasts, and [report](reports/curriculum_2x2.md) |
 | [tla_frontier](tla_frontier.py) | comparing model sizes on a deck corpus | one wall-bounded job per size, named for the regime record whose settings it restates | each size against its earlier self, the heuristic and the other size | progress curves and head to head |
 | [tla_scene_encoder_2x2](tla_scene_encoder_2x2.py) | Scene program encoder and card frames | matched GRU and Transformer runs, frames off and on, two seeds | TLA and FDN paired deals | training curves in Etude, [complete-deal strength tables](reports/tla_scene_encoder_2x2.md#endpoint-readout) |
-| [tla_scene_allocation](tla_scene_allocation.py) | Transformer Scene capacity allocation vs standing v11 | six Scene shapes and v11 on the TLA trophy population | TLA equal-time, equal-update and trajectory panels, then FDN on pinned finalists | training health and performance in Etude, [study design and evidence](reports/tla_scene_allocation.md) |
 | [batched_baseline](batched_baseline.py) | one GPU recipe ([size and batching study](reports/longer-learning-017.md)) | `batched_baseline` | — | self-play performance and learning curves |
 | [belief](belief.py) | a job that starts from another run | `policy`, then `sampler` from its final checkpoint once state shows it finished ([guide](../docs/training.md#a-recipe-that-starts-from-another-run)) | — | self-play curves and sampler metrics |
 | [deck_belief](deck_belief.py) | closed-decklist deck-completion arms on TLA trophy pools | `uniform`, `trajectory`, `mix` (scratch encoder) and `uniform-frozen` (frozen w64 encoder), three seeds each on local CPU | [report](reports/deck_belief.md) | — |
 | [cross_set_deck_belief](cross_set_deck_belief.py) | zero-shot cross-set format × archetype deck belief across FDN, VOW, FRA, and TLA | `e0-tla-s0`–`s3` (primary fold) and `e0-{fdn,vow,fra}-s0`–`s1` (rotation), one target and optimizer seed per job | [report](reports/cross_set_deck_belief.md) | held-out IWAE, paired score tables, and archetype readout diagnostics |
+| [search_ladder](search_ladder.py) | matched-wall-time search evaluation and compute-scaling curves ([guide](../docs/evaluation.md#search-evaluation)) | — | calibrated open-deck TLA trophy deals against raw and native-v4 across pinned deployments | [leaderboard](reports/search_program.md) |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
@@ -92,6 +107,57 @@ actually available during play. Pool size, card power, copies and deck
 coherence all change. The separate 90 → 900 → full deck-count control would
 use nested real human builds with zero replacements. It is not one of these
 six runs.
+
+### Automated 2×2 curriculum experiment
+
+The [E3 report](reports/curriculum_2x2.md) describes the four arms, training
+and evaluation budgets, and paired contrasts. The [guild curriculum
+guide](../docs/training.md#automated-guild-curricula) explains the deck groups
+and blend weights. To check deck admission, inspect the Etude declarations,
+and run the one-update CPU fixture locally:
+
+```sh
+uv run --extra artifacts python -c "from experiments.curriculum_2x2 import verify_all_arms_admission; verify_all_arms_admission()"
+uv run etude check experiments/curriculum_2x2.py
+
+smoke_root=$(mktemp -d)
+export ETUDE_HOME="$smoke_root/home" ETUDE_TRACK_DIR="$smoke_root/track"
+uv run etude train experiments/curriculum_2x2.py \
+    --job expand-piecewise --seed 40901 \
+    --config '{"device":"cpu","updates":1,"checkpoint_every":1,"workers":1,"threads":1,"streams":2,"rows":64}'
+mkdir -p "$smoke_root/eval"
+ETUDE_OUTPUT_DIR="$smoke_root/eval" MANABOT_EVAL_DEVICE=cpu OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+    uv run --extra artifacts --extra evaluation python -c \
+    'import os; from pathlib import Path; from experiments.curriculum_2x2 import verify_smoke_evaluation; verify_smoke_evaluation(Path(os.environ["ETUDE_TRACK_DIR"]))'
+uv run --extra evaluation etude smoke experiments/curriculum_2x2.py \
+    --step report --source "$ETUDE_TRACK_DIR"
+```
+
+Admission writes each arm's guild order, cell counts, group sizes, and
+schedule to `out/curriculum_2x2/<arm>/curriculum-audit.json`. Expect 37,549
+roster entries for each full-guild arm, 79,939 for `expand-archetype`, and
+74,275 for `expand-piecewise`. The CPU fixture trains the combined arm, plays
+and replay-checks one held-out deal per set in-process, and renders the local
+report.
+
+Read the stored scores without starting any games. Pass physical evaluation
+launch or tournament paths relative to the same source used for evaluation:
+
+```sh
+doppler run -p manabot -c prd -- uv run --no-sync python -m experiments.curriculum_2x2 \
+    --source r2://manabot/jobs PATH_TO_EVAL_LAUNCH \
+    > e3-strength.md
+```
+
+For the local smoke, use `--source "$ETUDE_TRACK_DIR"` and the four
+`curriculum_2x2/<format>-native-v4-smoke-…` tournament directories. Each
+should show one complete deal. The readout counts complete, delivered,
+scheduled, and target deals separately. It combines explicitly selected
+retries without counting a deal twice and rejects conflicting scores. The
+factorial estimates use only deals complete in all four arms and leave the
+pooled estimate blank if any required format/seed stratum is empty. Compare
+the deal intervals with the seed gaps and same-arm head-to-heads before
+interpreting an effect.
 
 ### Closed-decklist belief experiment
 
@@ -164,6 +230,45 @@ uv run python -m experiments.hand_belief demo --seed 7
   (each with its deck summary, uniform hand, and predictor hand) followed by
   per-action `closed_flat_mc_scores` for both arms. After a run with
   `live --out <dir>`, pass `--checkpoint <dir>/opponent-hand-predictor.safetensors`.
+
+### Search compute-scaling ladder
+
+`experiments/search_ladder.py` runs the shared open-deck TLA search meta-benchmark
+([`manabot.eval.search_benchmark`](../docs/evaluation.md#search-evaluation))
+across the `raw → ~0.1 s → ~0.5 s → ~2.0 s/decision` compute ladder for two
+pinned deployments (`w64` fp32 and `w384l8` bf16, both eager on RunPod L40S).
+Run the small CPU smoke locally or quote a CUDA stage on Etude.
+
+```sh
+uv run --extra artifacts python -m experiments.search_ladder smoke --deals 1
+MANABOT_SEARCH_STAGE=screen.json \
+  uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra artifacts --extra evaluation \
+    etude launch experiments/search_ladder.py --rent rp-l40s-s6 \
+    --source r2://manabot/jobs/search_ladder --quote
+uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra evaluation python -m experiments.search_ladder summarize \
+  --run <first-shard> --run <second-shard> --stage screen.json --input r2://manabot/jobs/search_ladder
+```
+
+- `smoke --deals 1` plays four replay-verified open-deck fixture legs per arm
+  (`raw`, `flat_mirror`, `mirror_tree`, and a registered chooser) and prints
+  latency, skip, depth, and calibration diagnostics offline.
+- Calibration runs on screen deals `192..207` (16 deals) under the same worker
+  count, native search threads, device, precision, and placement class used for confirmation on deals
+  `208..271` (64 deals; reserve `380..435`). Budgets freeze before confirmation.
+  Each search candidate defaults to playing both raw and native-v4 on the same
+  deals, while the raw baseline faces native-v4 without a redundant `raw vs raw`
+  shard. Only raw-opponent timings calibrate budgets.
+- `MANABOT_SEARCH_STAGE` selects the stage JSON for Etude. Each matchup uses
+  its own slot. Set `max_hours_per_job` and `max_usd_per_job` for the quoted
+  placement (the defaults are two hours and USD 2.50 per shard), and keep the
+  stage's `search_execution.placement` equal to that Etude target. Use
+  `calibrate` to propose the next budget from an exact 16-deal screen. A probe
+  uses `"deals": 1` and a distinct pass ID.
+- `summarize` reads the stored schedule across the supplied `--run` IDs, reports missing or
+  incomplete deals with their reasons, and shows both anchor win rates on deals
+  that completed against both. It also renders the paired whole-deal
+  bootstrap leaderboard tables (95% CIs, target compliance, and in-duel latency
+  ratios) tracked in [`reports/search_program.md`](reports/search_program.md).
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck

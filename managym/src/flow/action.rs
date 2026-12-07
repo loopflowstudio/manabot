@@ -413,6 +413,7 @@ impl Game {
                         Some(format!("Sacrifice {name} (bargain)"))
                     }
                     CostComponent::Sacrifice(..) => Some(format!("Sacrifice {name}")),
+                    CostComponent::ReturnToHand(_) => Some(format!("Return {name} to hand")),
                     CostComponent::ExileFromGraveyard { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
@@ -456,6 +457,9 @@ impl Game {
                 {
                     match progress.current() {
                         Some(CostComponent::Sacrifice(..)) => Some(format!("Sacrifice {name}")),
+                        Some(CostComponent::ReturnToHand(_)) => {
+                            Some(format!("Return {name} to hand"))
+                        }
                         Some(CostComponent::RemoveCounters {
                             kind: Some(kind), ..
                         }) => Some(format!(
@@ -683,6 +687,10 @@ impl Game {
                 }
                 _ => return None,
             }),
+            Some(Decision::ChooseConniver { candidates, .. }) => Some(format!(
+                "Have {} connive next",
+                self.observed_object_name(*candidates.get(mode)?)
+            )),
             Some(Decision::OrderMeldedCards { cards, .. }) => {
                 let card = self.state.cards[*cards.get(mode)?];
                 Some(format!(
@@ -956,7 +964,13 @@ impl Game {
                             .is_some_and(|cost| cost.mana_value > 0)
                         || spell
                             .payment_costs()
-                            .any(crate::state::ability::PaymentCost::may_spend_mana);
+                            .any(crate::state::ability::PaymentCost::may_spend_mana)
+                        || spell
+                            .kicker_payment()
+                            .is_some_and(crate::state::ability::PaymentCost::may_spend_mana)
+                        || spell.spell_modes().is_some_and(|modes| {
+                            modes.costs.iter().any(|cost| cost.mana_value > 0)
+                        });
                 }
             }
             actions.push(action);
@@ -1067,17 +1081,21 @@ impl Game {
                 if ability.zone != ActivationZone::Battlefield
                     || (!ability.is_mana_ability()
                         && (locked || self.nonmana_source_prohibited(permanent.object)))
-                    || (!ability.announces_x()
-                        && !self.activation_targets_available(
+                {
+                    continue;
+                }
+                // Target availability prices every candidate host, so it runs
+                // after the constant-time timing, usage and non-mana cost gates.
+                let targets_available = || {
+                    ability.announces_x()
+                        || self.activation_targets_available(
                             player,
                             source,
                             ability_index,
                             ability,
                             i32::from(ability.x_min),
-                        ))
-                {
-                    continue;
-                }
+                        )
+                };
                 if self
                     .check_permanent_activation_terms(player, permanent_id, ability)
                     .is_err()
@@ -1092,6 +1110,7 @@ impl Game {
                 }
                 if ability.mana_choices().is_some() {
                     if !mode.is_off()
+                        && targets_available()
                         && self.can_activate_mana_ability(player, permanent_id, ability_index)
                     {
                         floats.push(Action::ActivateAbility {
@@ -1105,14 +1124,15 @@ impl Game {
                 if !self.activation_costs_payable(player, permanent.object, ability) {
                     continue;
                 }
-                if (ability.taps_source() && !self.permanent_can_tap(permanent_id))
+                if (ability.taps_source() && !self.permanent_can_pay_tap_cost(permanent_id))
                     || !self.can_tap_grantor(ability)
                 {
                     continue;
                 }
                 if ability.tap_power().is_some_and(|(power, _)| {
                     self.crew_power_available(player, permanent_id) < i64::from(power)
-                }) {
+                }) || !targets_available()
+                {
                     continue;
                 }
                 let affordable = if ability.announces_x() {
@@ -1165,7 +1185,9 @@ impl Game {
                         continue;
                     };
                     let source = ActivationSource::Card(card);
-                    if self.check_activation_terms(player, ability).is_err()
+                    if self
+                        .check_activation_terms(player, self.state.object_of(card), ability)
+                        .is_err()
                         || !self.activation_costs_payable(
                             player,
                             self.state.object_of(card),
@@ -1270,17 +1292,32 @@ impl Game {
             return None;
         }
         let cast = self.cast_with_available_targets(player, object, cast)?;
-        if matches!(
-            self.spell_mode_selection(player, object, cast, &[]),
-            super::modes::ModeSelection::Impossible
-        ) {
-            return None;
-        }
         if !prohibitions.is_empty() {
             self.check_cast_prohibitions(player, object, cast, prohibitions)
                 .ok()?;
         }
 
+        if let Some(rule) = cast.spell(&self.state[object]).spell_modes() {
+            // For a choose-one tier, the first targetable, payable bullet
+            // proves both mode legality and price. If pricing moves the spell,
+            // preserve the separate mode check on its original board.
+            if !rule.costs.is_empty()
+                && rule.up_to.is_none()
+                && rule.when_kicked.is_none()
+                && cast.tiered_mode.is_none()
+                && self.spell_cost_reads_cast_move(player, object) != Some(true)
+            {
+                return self
+                    .payable_spell_cost(player, object, cast, None)
+                    .map(|cost| cost.mana_value);
+            }
+            if matches!(
+                self.spell_mode_selection(player, object, cast, &[]),
+                super::modes::ModeSelection::Impossible
+            ) {
+                return None;
+            }
+        }
         if let Some(cost) = self.payable_spell_cost(player, object, cast, None) {
             return Some(cost.mana_value);
         }
@@ -1540,7 +1577,7 @@ impl Game {
                 select(self.forage_objects(player, payment)),
                 Vec::new(),
             ),
-            component @ CostComponent::Sacrifice(..) => (
+            component @ (CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(_)) => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.announced_cost_objects(player, payment, component)),
                 Vec::new(),
@@ -1629,6 +1666,9 @@ impl Game {
             Action::ChooseTrigger { player, trigger_id } => {
                 self.choose_trigger(*player, *trigger_id)
             }
+            Action::PlayLand { .. } if self.state.suspended_decision.is_some() => {
+                self.execute_decision_action(action)
+            }
             Action::PlayLand {
                 profile,
                 player,
@@ -1649,7 +1689,9 @@ impl Game {
                 permanent,
                 ability_index,
             } => {
-                if self.state.suspended_decision.is_some() {
+                if self.state.suspended_decision.is_some()
+                    || matches!(self.paying(), Some((_, _, CostComponent::Mana { .. })))
+                {
                     self.activate_mana_ability(*player, *permanent, *ability_index)
                 } else {
                     self.activate_ability_action(*player, *permanent, *ability_index)
@@ -1922,8 +1964,11 @@ fn choice_verb(effect: &Effect) -> &'static str {
         Effect::Sacrifice { .. } => "Sacrifice",
         Effect::Prepare { .. } => "Prepare",
         Effect::Unprepare { .. } => "Unprepare",
+        Effect::Harness { .. } => "Harness",
+        Effect::Connive { .. } => "Connive",
         Effect::Tap { .. } => "Tap",
         Effect::Untap { .. } => "Untap",
+        Effect::Unattach { .. } => "Unattach",
         Effect::Destroy { .. } => "Destroy",
         Effect::Move {
             to: ZoneType::Exile,

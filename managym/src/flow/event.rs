@@ -303,6 +303,10 @@ pub enum GameEvent {
     Surveilled {
         player: PlayerId,
     },
+    /// A permanent connived, even when its draw or discard did not happen (CR 701.50f).
+    Connived {
+        player: PlayerId,
+    },
     /// A player flipped a coin and won or lost the flip (CR 705.2).
     CoinFlipped {
         player: PlayerId,
@@ -367,6 +371,16 @@ pub enum GameEvent {
     DeathBatch {
         deaths: Vec<Death>,
     },
+    /// Every event one simultaneous commit emitted, for "one or more"
+    /// triggers (CR 603.2c) that fire once for the whole batch. Built by the
+    /// trigger drain; trigger-only.
+    Simultaneous {
+        events: Vec<GameEvent>,
+    },
+    /// Ends the open simultaneous batch: events emitted after it are a
+    /// separate commit (CR 603.2c), e.g. two taps paid one after the other.
+    /// Trigger-only; the drain consumes it.
+    BatchBreak,
     /// One simultaneous state-based death batch in deterministic object order.
     PermanentsDied {
         objects: Vec<ObjectEventRef>,
@@ -379,6 +393,14 @@ pub enum GameEvent {
     /// A permanent turned over without changing appearance identity (CR 701.27).
     PermanentTransformed {
         permanent: PermanentId,
+    },
+    /// A permanent's controller changed (CR 108.4, 110.2); emitted after the
+    /// new controller is installed, so `from` and `to` are never equal.
+    ControlChanged {
+        object: ObjectId,
+        permanent: PermanentId,
+        from: PlayerId,
+        to: PlayerId,
     },
     TurnStarted {
         player: PlayerId,
@@ -435,6 +457,7 @@ pub enum EventKind {
     TurnStarted,
     StepStarted,
     Surveilled,
+    Connived,
     Proliferated,
     CardsLeftGraveyard,
     SourceDealtDamage,
@@ -445,10 +468,13 @@ pub enum EventKind {
     LoyaltyAbilityActivated,
     AbilityActivated,
     DeathBatch,
+    Simultaneous,
+    BatchBreak,
     CardsDiscarded,
     BlocksAssigned,
     CardCycled,
     PermanentTransformed,
+    ControlChanged,
     DayNightChanged,
     Crews,
     LastCounterRemoved,
@@ -485,10 +511,13 @@ impl GameEvent {
             GameEvent::LoyaltyAbilityActivated { .. } => EventKind::LoyaltyAbilityActivated,
             GameEvent::AbilityActivated { .. } => EventKind::AbilityActivated,
             GameEvent::DeathBatch { .. } => EventKind::DeathBatch,
+            GameEvent::Simultaneous { .. } => EventKind::Simultaneous,
+            GameEvent::BatchBreak => EventKind::BatchBreak,
             GameEvent::CardDrawn { .. } => EventKind::CardDrawn,
             GameEvent::PermanentTapped { .. } => EventKind::PermanentTapped,
             GameEvent::PermanentUntapped { .. } => EventKind::PermanentUntapped,
             GameEvent::PermanentTransformed { .. } => EventKind::PermanentTransformed,
+            GameEvent::ControlChanged { .. } => EventKind::ControlChanged,
             GameEvent::DayNightChanged { .. } => EventKind::DayNightChanged,
             GameEvent::PermanentTargeted { .. } => EventKind::PermanentTargeted,
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
@@ -502,6 +531,7 @@ impl GameEvent {
             GameEvent::Bent { .. } => EventKind::Bent,
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,
+            GameEvent::Connived { .. } => EventKind::Connived,
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,
             GameEvent::CoinFlipped { .. } => EventKind::CoinFlipped,

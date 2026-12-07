@@ -1,0 +1,45 @@
+{
+  "name": "stifle_the_crewing",
+  "category": "stack",
+  "note": "Counter the crew ability after Patrol has tapped to pay for it. The Warship would have reach and stop one of the three attackers needed for lethal.",
+  "decks": {
+    "hero": {"Cat-Owl": 1, "First-Time Flyer": 1, "Forest": 1, "Glider Kids": 1, "Island": 35, "Stifle": 1},
+    "villain": {"Fire Nation Raider": 1, "Fire Nation Warship": 1, "North Pole Patrol": 1, "Plains": 37}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Stifle", "Forest"],
+      "battlefield": [
+        {"name": "Glider Kids", "counters": {"plus_one_plus_one": 1}},
+        {"name": "First-Time Flyer", "counters": {"plus_one_plus_one": 1}},
+        {"name": "Cat-Owl"},
+        {"name": "Island"}
+      ]
+    },
+    "villain": {
+      "life": 8,
+      "battlefield": [
+        {"name": "North Pole Patrol"},
+        {"name": "Fire Nation Warship"},
+        {"name": "Fire Nation Raider", "tapped": true}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "activate", "card": "Fire Nation Warship"}
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "cast", "card": "Stifle"},
+    {"kind": "attack", "card": "Cat-Owl"},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "target", "side": "hero", "card": "Glider Kids"}
+  ],
+  "traps": [
+    [{"kind": "pass"}]
+  ],
+  "win_by": 1
+}

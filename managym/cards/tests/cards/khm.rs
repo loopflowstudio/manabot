@@ -117,8 +117,10 @@ fn fynn_poison_and_herald_loss_protection() {
             s.game_mut().state.players[1].drew_when_empty = true;
             s.pass_priority();
             assert!(!s.game().state.players[1].drew_when_empty);
-            let object = s.game().state.permanents[herald].as_ref().unwrap().object;
-            s.game_mut().move_object(object, ZoneType::Exile);
+            for permanent in [fynn, herald] {
+                let object = s.game().permanent_object(permanent).unwrap();
+                s.game_mut().move_object(object, ZoneType::Exile);
+            }
             s.pass_priority();
         }
         s.assert_winner(0);
@@ -205,6 +207,33 @@ fn immersturm_predator_grows_when_it_becomes_tapped_unless_its_one_target_is_gon
     select_card(&mut s, fodder[1]);
     settle(&mut s);
     assert_eq!(counters_of(&s, predator, PlusOnePlusOne), 1);
+}
+
+#[test]
+fn immersturm_predator_does_not_tap_itself_to_use_its_trigger() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{counters, tapped},
+        play::{attack_with, offers_ability},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Immersturm Predator"]);
+    let predator = s.force_permanent_on_battlefield(0, "Immersturm Predator");
+    assert!(
+        !offers_ability(&mut s, predator, 0),
+        "no other creature to sacrifice"
+    );
+    s.pass_priority();
+    settle(&mut s);
+    assert!(!tapped(&s, predator));
+    assert_eq!(counters(&s, predator), 0);
+
+    clear_summoning_sickness(&mut s, predator);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, predator);
+    assert!(tapped(&s, predator));
+    settle(&mut s);
+    assert_eq!(counters(&s, predator), 1);
 }
 
 #[test]
@@ -420,4 +449,127 @@ fn rune_grants_flying_directly_to_an_enchanted_creature() {
     spend_colorless(&mut s);
     settle(&mut s);
     assert!(keywords(&s, ogre).has(Keyword::Flying));
+}
+
+#[test]
+fn koma_remains_on_stack_when_a_counterspell_draws_its_card() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::top_spell,
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+    let mut s = five_color_setup(&["Koma, Cosmos Serpent", "Sublime Epiphany"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let koma = force_new_card_in_hand(&mut s, 0, "Koma, Cosmos Serpent");
+    cast_card(&mut s, koma);
+    let koma = top_spell(&s).object;
+    let epiphany = force_new_card_in_hand(&mut s, 1, "Sublime Epiphany");
+    s.set_player_mana_pool(1, "4UU");
+    s.pass_priority();
+    cast_card(&mut s, epiphany);
+    crate::support::play::choose_mode(&mut s, 0);
+    crate::support::play::choose_mode(&mut s, 4);
+    assert!(s.choose_target(Target::StackSpell(koma)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let hand = s.zone_size(1, ZoneType::Hand);
+    resolve_top(&mut s);
+    s.assert_zone_size(1, ZoneType::Hand, hand + 1);
+    assert_eq!(top_spell(&s).object, koma);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Koma, Cosmos Serpent")
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn koma_locks_mana_abilities_of_a_tapped_permanent_but_keeps_its_static_and_trigger() {
+    use crate::support::{game::clear_summoning_sickness, inspect::permanent};
+    use managym::state::{
+        ability::{Ability, Actor, Effect, TriggerCondition, TurnStep},
+        card::ActivatedAbilityDefinition,
+        mana::Mana,
+    };
+
+    let mut s = five_color_setup(&["Koma, Cosmos Serpent", "Elvish Archdruid", "Llanowar Elves"]);
+    let koma = s.force_permanent_on_battlefield(0, "Koma, Cosmos Serpent");
+    let elves = s.force_permanent_on_battlefield(0, "Elvish Archdruid");
+    let other = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let object = permanent(&s, elves).object;
+    s.game_mut().state[object]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::add_mana(Mana::parse("G"))],
+            ..Default::default()
+        });
+    s.game_mut().state[object].abilities = vec![Ability::Triggered {
+        condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+        intervening_if: None,
+        program: vec![Effect::gain_life(1)].into(),
+    }];
+    clear_summoning_sickness(&mut s, elves);
+    s.game_mut().state.permanents[elves]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.game_mut().create_token("token.komas_coil", PlayerId(0));
+    assert!(offers_ability(&mut s, elves, 1));
+    activate(&mut s, koma, 0);
+    assert!(s.choose_target(Target::Permanent(elves)));
+    settle(&mut s);
+    assert!(!offers_ability(&mut s, elves, 1));
+    assert_eq!(s.game().characteristics(other).power, 2);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    s.assert_life(0, 21);
+}
+
+#[test]
+fn rune_of_flight_waits_for_its_vehicle_to_crew_and_cannot_enter_on_an_illegal_target() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{card_of, hand, keywords, zone_of},
+        play::{activate, cast_card, pay_rest, select_card, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Rune of Flight",
+        "Cultivator's Caravan",
+        "Hill Giant",
+        "Disenchant",
+    ]);
+    let caravan = s.force_permanent_on_battlefield(0, "Cultivator's Caravan");
+    let pilot = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let rune = force_new_card_in_hand(&mut s, 0, "Rune of Flight");
+    let disenchant = force_new_card_in_hand(&mut s, 1, "Disenchant");
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, rune);
+    assert!(s.choose_target(Target::Permanent(caravan)));
+    pay_rest(&mut s);
+    let before = hand(&s, 0).len();
+    let mut illegal = s.clone();
+    illegal.pass_priority();
+    illegal.set_player_mana_pool(1, "1W");
+    cast_card(&mut illegal, disenchant);
+    assert!(illegal.choose_target(Target::Permanent(caravan)));
+    pay_rest(&mut illegal);
+    settle(&mut illegal);
+    assert_eq!(zone_of(&illegal, rune), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&illegal, 0).len(), before, "no entry trigger");
+
+    settle(&mut s);
+    assert_eq!(zone_of(&s, rune), Some(ZoneType::Battlefield));
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert!(!s.game().characteristics(caravan).is_creature());
+    assert!(!keywords(&s, caravan).has(Keyword::Flying));
+    activate(&mut s, caravan, 1);
+    let pilot = card_of(&s, pilot);
+    select_card(&mut s, pilot);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().characteristics(caravan).is_creature());
+    assert!(keywords(&s, caravan).has(Keyword::Flying));
 }

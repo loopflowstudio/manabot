@@ -10,7 +10,9 @@ use crate::flow::targeting::TargetAnnouncement;
 use crate::state::binding::ObjectBinding;
 
 use crate::state::{
-    ability::{DelayedExpiry, DelayedFrequency, InlineTrigger, TriggerProgram, TriggerRuleBody},
+    ability::{
+        Condition, DelayedExpiry, DelayedFrequency, InlineTrigger, TriggerProgram, TriggerRuleBody,
+    },
     game_object::{AbilitySource, ObjectId, ObjectLki, PlayerId, Target},
     predicate::CardPredicate,
     stack_object::CopiableSpell,
@@ -58,6 +60,8 @@ impl TriggerPlacement {
 pub struct PendingTrigger {
     /// An inline program without a catalog join.
     pub program: bool,
+    /// Whether this occurrence can find its source's departure arrival (CR 400.7e, f).
+    pub follows_departure: bool,
     pub triggering_amount: i32,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
     pub remembered: Vec<ObjectBinding>,
@@ -138,7 +142,17 @@ struct DelayedProgram {
 
 impl DelayedEffects {
     pub fn new(program: impl Into<TriggerProgram>) -> Self {
-        let body = TriggerRuleBody::new(program);
+        Self::with_intervening_if(program, None)
+    }
+
+    pub fn with_intervening_if(
+        program: impl Into<TriggerProgram>,
+        intervening_if: Option<Condition>,
+    ) -> Self {
+        let body = TriggerRuleBody {
+            intervening_if,
+            program: program.into(),
+        };
         let projection = ProgramProjection::of_trigger(&body);
         Self(Arc::new(DelayedProgram { body, projection }))
     }
@@ -244,6 +258,7 @@ impl PendingTrigger {
             inherited_from: None,
             acquired: None,
             program: false,
+            follows_departure: false,
             remembered: Vec::new(),
             targets: TargetAnnouncement::default(),
             chosen_modes: Vec::new(),
@@ -284,6 +299,9 @@ impl serde::Serialize for PendingTrigger {
         let mut map = serializer.serialize_map(None)?;
         if self.program {
             map.serialize_entry("program", &self.program)?;
+        }
+        if self.follows_departure {
+            map.serialize_entry("follows_departure", &true)?;
         }
         if !self.remembered.is_empty() {
             map.serialize_entry("remembered", &self.remembered)?;

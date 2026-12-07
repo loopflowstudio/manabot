@@ -72,6 +72,7 @@ scene_words!(AskTerm {
     Behold => variant("CostComponent::Behold"),
     ExileFromHand => variant("CostComponent::ExileFromHand"),
     Mana => variant("CostComponent::Mana"),
+    ReturnToHand => variant("CostComponent::ReturnToHand"),
     Sacrifice => variant("CostComponent::Sacrifice"),
     Tap => variant("CostComponent::Tap"),
     TapPays => variant("CostComponent::TapPays"),
@@ -109,6 +110,7 @@ scene_words!(AskTerm {
 scene_words!(TextTerm {
     AnswerTerm => field("answer_term"),
     CountersOnDecline => field("counters_on_decline"),
+    CounterPutThisTurn => field("counter_put_this_turn"),
     EffectiveCharacteristics => field("effective_characteristics"),
     Face => field("face"),
     FaceDown => field("face_down"),
@@ -136,6 +138,7 @@ scene_words!(TextTerm {
     PayCost => variant("Action::PayCost"),
     PlayLand => variant("Action::PlayLand"),
     TurnFaceUp => variant("Action::TurnFaceUp"),
+    ReturnToHand => variant("CostComponent::ReturnToHand"),
     Sacrifice => variant("CostComponent::Sacrifice"),
     Discard => variant("Effect::Discard"),
     Tap => variant("Effect::Tap"),

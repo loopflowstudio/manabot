@@ -478,17 +478,18 @@ engine and a warm launch cannot expose serialized startup.
 ### Card-batch handoff checks
 
 Run these checks on the final card slice. Together they cover registered cards
-against the Scryfall fixture, printings and set tables, card-attached Oracle
-rulings, release-note mechanic rulings, native state edits, decision and field
-labels in LLM text, and policy input readings. Add new checks here when they
-enumerate a whole vocabulary.
+against the Scryfall fixture, printings and set tables, admitted-card test
+coverage, card-attached Oracle rulings, release-note mechanic rulings, native
+state edits, decision and field labels in LLM text, and policy input readings.
+Add new checks here when they enumerate a whole vocabulary.
 
 Rebuild and atomically install the native extension for the current catalog
 ([extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)).
 When cards, meld results, or printed tokens were added, refresh printing
-metadata (`reprints.tsv`, `boosters.tsv`, and `oracle_ids.tsv`) and the
-printing-ID-keyed Scryfall snapshot (`managym/tests/fixtures/scryfall_cards.json`)
-before running the catalog, Scryfall, and rulings checks:
+metadata (`reprints.tsv`, `boosters.tsv` for uncollated sets, and
+`oracle_ids.tsv`) and the printing-ID-keyed Scryfall snapshot
+(`managym/tests/fixtures/scryfall_cards.json`) before running the catalog,
+Scryfall, and rulings checks:
 
 ```bash
 uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>
@@ -508,6 +509,8 @@ Run the Rust commands in `managym/` so Cargo picks up the workspace configuratio
 (cd managym && cargo test -p managym-engine --lib state_edit)
 ```
 
+For an `admitted_untested` failure, see the [card coverage guide](../managym/cards/tests/cards/README.md#coverage).
+
 **Mechanic closure.** A mechanic (and so a set) is closed only when every
 ruling in its Wizards release-notes section is `tested` or `out-of-scope` in
 `managym/tests/fixtures/mechanic_rulings.jsonl` (known rules bugs stay `tested`
@@ -518,33 +521,39 @@ or set pastes the guard's per-`(set, mechanic)` count table
 (`total / tested / ignored / needs / out-of-scope`) and lists any divergences
 fixed or filed. [Release-note mechanic rulings ledger](../managym/README.md#release-note-mechanic-rulings-ledger)
 
-**Limited collation closure.** A Limited set is closed only when its checked-in
-collation file (`managym/cards/src/collation/<set>.json`) is generated with
-`scripts/cards/refresh_collation.py`, `uv run python scripts/cards/coverage.py report --set <set> --close <set>`
-exits 0 with zero `missing_collation`, `collation_missing_cards`, and
-`collation_target_mismatch` (add `<set>` to `CLOSED_LIMITED_SETS` in
-`scripts/cards/coverage.py` and `CLOSED_COLLATIONS` in
-`managym/cards/tests/cards/scryfall.rs` on the closing PR; in-progress sets
-report collation status as informational only), and
-`uv run python scripts/cards/validate_collation.py --table` passes against
-17Lands unopened-pack data (paste the comparison table in the closing PR).
-[Booster collation](../managym/cards/tests/cards/README.md#booster-collation)
+**Limited collation closure.** Complete these steps on the closing PR.
+
+1. Generate `managym/cards/src/collation/<set>.json` with
+   `scripts/cards/refresh_collation.py` and register it in `SOURCES` in
+   `managym/cards/src/collation.rs`.
+2. Remove the host's `SHEETS` entries and split sheet TSVs. Run
+   `uv run python scripts/cards/coverage.py refresh --bulk <default-cards.jsonl.gz>`
+   to generate its booster worklist and
+   `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>`
+   to remove the host from `boosters.tsv`.
+3. Run `uv run python scripts/cards/coverage.py report --set <set> --close <set>`.
+   An exit code of 0 clears the collation gates. Add the set to
+   `CLOSED_LIMITED_SETS` in `scripts/cards/coverage.py` and `CLOSED_COLLATIONS`
+   in `managym/cards/tests/cards/scryfall.rs` to enforce them on future runs.
+4. Compare the set against 17Lands unopened packs with
+   `uv run python scripts/cards/validate_collation.py --table --set <set>`
+   and paste the table in the PR. `tests/training/test_pack_collation.py`
+   checks the comparison against the accepted tolerances.
+   [Booster collation](../managym/cards/tests/cards/README.md#booster-collation)
 
 Then run the Python checks from the repository root:
 
 ```bash
-uv run --extra dev pytest tests/infra/test_check_scryfall.py -q
+uv run --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q
 uv run --no-project python scripts/rulings_census.py --set <set>
 uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
 uv run --extra dev pytest tests/model/test_input_scales.py -q
 ```
 
-Include the census's tested, out-of-scope, blocked (`needs`), and ignored
-bug-witness counts (plus any divergences fixed or filed) in the PR
-description. When a set's census closes for its built cards, pin its ruling count in
-`CLOSED_SETS` in `managym/tests/rules/oracle_rulings_ledger.rs`. Update that
-count when adding cards to a closed set or when the scoped live census confirms
-a ruling change.
+For a cross-set change, omit `--set` to audit the whole catalog. Report the
+snapshot, status counts, ignored witnesses, and divergences fixed or filed in
+the PR. When a set closes, pin its verified ruling count in `CLOSED_SETS`.
+Update the pin when new cards or upstream rulings change the count.
 [Oracle rulings ledger](../managym/README.md#oracle-rulings-ledger)
 
 When Python edit surfaces also changed, run:
@@ -650,7 +659,8 @@ neither skipped nor succeeded.
 | Native engine, `content/`, `conformance/`, shared Python/Cargo dependencies, CI selector or `ci.yml` | All |
 | `managym/tests/fixtures/scryfall_cards.json` | Rust, Python unit, semantic conformance |
 | `managym/tests/fixtures/scryfall_exceptions.json` | Python unit |
-| `managym/tests/` | Rust, semantic conformance |
+| `managym/cards/tests/fixtures/rust_literals.*` | Rust, Python unit |
+| `managym/tests/`, `managym/cards/tests/` | Rust, semantic conformance |
 | `managym/.config/nextest.toml` | Rust |
 | `managym/examples/bench_footprint.rs` | Rust |
 | Other `managym/examples/bench_*.rs`, `managym/examples/curated/` | Rust, engine budget |
@@ -1344,7 +1354,7 @@ publishers with these exact fields:
 | Field | Engine | Training |
 |---|---|---|
 | PyPI project | `managym` | `manabot` |
-| Repository owner | `loopflowstudio` | `loopflowstudio` |
+| Repository owner | `manabot-community` | `manabot-community` |
 | Repository name | `manabot` | `manabot` |
 | Workflow filename | `release.yml` | `release.yml` |
 | Environment | `pypi` | `pypi` |

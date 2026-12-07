@@ -13,6 +13,7 @@ use crate::{
         decision::{Decision, EffectFrame, FrameCompletion},
         event::GameEvent,
         game::{CastChoices, Game},
+        identity::{DepartedObject, LatestAppearance, Transition},
         proposed_event::{
             EntryFace, EventBatch, EventBinding, EventResult, PendingEvent, ProposedEvent,
             ZoneEntry,
@@ -294,7 +295,8 @@ impl Game {
             // Sampling can deal a previously seen physical card to another
             // hidden zone without making a rules move.
             if self.state.zones.zone_of(object) == Some(ZoneType::Library) {
-                self.renew_library_appearance(player, object);
+                let appearance = self.latest_appearance(object).expect("library object");
+                let _ = self.renew_library_appearance(player, appearance);
             }
         }
         let state = &mut *self.state;
@@ -309,11 +311,11 @@ impl Game {
     pub(super) fn renew_library_appearance(
         &mut self,
         owner: PlayerId,
-        object: ObjectId,
-    ) -> ObjectId {
-        let renewed = self.state.renew_library_appearance(owner, object);
+        appearance: LatestAppearance,
+    ) -> Transition {
+        let renewed = self.state.renew_library_appearance(owner, appearance);
         let library = Some(ZoneType::Library);
-        self.capture_object_move(renewed, library, library, owner);
+        self.capture_object_move(renewed.arrival.id(), library, library, owner);
         renewed
     }
 
@@ -322,33 +324,39 @@ impl Game {
     pub(super) fn place_in_library(
         &mut self,
         owner: PlayerId,
-        object: ObjectId,
+        appearance: LatestAppearance,
         index: usize,
-    ) -> ObjectId {
+    ) -> LatestAppearance {
+        let object = appearance.id();
         let library = self.state.zones.zone_objects(ZoneType::Library, owner);
         let index = index.min(library.len() - 1);
         if library[index] == object {
-            return object;
+            return appearance;
         }
         self.state
             .zones
             .reposition(ZoneType::Library, owner, object, index);
         if self.was_revealed_in_library(owner, object) {
-            self.renew_library_appearance(owner, object)
+            self.renew_library_appearance(owner, appearance).arrival
         } else {
-            object
+            appearance
         }
     }
 
     /// Reveal before moving; public hand knowledge retains definition counts,
     /// never the identity of the physical copy. `entry` says whether the
     /// card's library position was public as it left.
+    #[must_use]
     pub(crate) fn reveal_object_to_hand(
         &mut self,
-        object: ObjectId,
+        appearance: LatestAppearance,
         player: PlayerId,
         entry: ZoneEntry,
-    ) {
+    ) -> Option<Transition> {
+        let object = appearance.id();
+        if !self.state.zones.is_latest(object) {
+            return None;
+        }
         let definition = self.state.entry_object(object).definition_id;
         self.remember_decklist(player, &[object]);
         self.emit(GameEvent::CardRevealed {
@@ -360,12 +368,15 @@ impl Game {
             .get(&definition)
             .copied()
             .unwrap_or(0);
-        let moved = self.move_object_with_entry(object, ZoneType::Hand, entry);
-        if self.state.object(moved).is_ok()
-            && self.state.zones.contains(moved, ZoneType::Hand, player)
+        let moved = self.move_object_with_entry(appearance, ZoneType::Hand, entry)?;
+        if self
+            .state
+            .zones
+            .contains(moved.arrival.id(), ZoneType::Hand, player)
         {
             self.set_known_hand_count(player, definition, before + 1);
         }
+        Some(moved)
     }
 
     /// `player` reveals their hand: every card in it becomes public
@@ -486,9 +497,13 @@ impl Game {
         }
     }
 
-    pub(super) fn put_library_top_in_hand(&mut self, object: ObjectId) -> ObjectId {
+    #[must_use]
+    pub(super) fn put_library_top_in_hand(
+        &mut self,
+        appearance: LatestAppearance,
+    ) -> Option<Transition> {
         self.move_object_with_entry(
-            object,
+            appearance,
             ZoneType::Hand,
             ZoneEntry {
                 library_top_departure: true,
@@ -533,11 +548,7 @@ impl Game {
         let next = owed
             .pop_front()
             .map(|player| ProposedEvent::Draw { player, draw_step });
-        let mut batch = self.event_batch(EventBinding::Draw { owed, start }, next);
-        if let (Some(applied), Some(draw)) = (&frame.draw_applied, batch.events.first_mut()) {
-            draw.applied.clone_from(applied);
-        }
-        batch
+        self.event_with_inherited_replacements(frame, EventBinding::Draw { owed, start }, next)
     }
 
     /// Each seat's cards drawn this turn, where a draw instruction starts
@@ -551,23 +562,26 @@ impl Game {
     /// after its replacements (CR 121.1). From an empty library it draws
     /// nothing and the player loses at the next state-based check (CR 121.4,
     /// 704.5b).
-    pub(super) fn commit_draw(&mut self, player: PlayerId, draw_step: bool) -> Option<ObjectId> {
+    #[must_use]
+    pub(super) fn commit_draw(&mut self, player: PlayerId, draw_step: bool) -> Option<Transition> {
         self.refresh_visible_cards();
         let Some(object) = self.state.zones.top(ZoneType::Library, player) else {
             self.state.players[player.0].drew_when_empty = true;
             return None;
         };
+        let appearance = self.latest_appearance(object)?;
         if self.card_capture.is_some() || self.statistics.is_some() {
             self.capture_drawing = Some(object);
         }
-        let drawn = self.put_library_top_in_hand(object);
+        let drawn = self.put_library_top_in_hand(appearance);
         self.capture_drawing = None;
+        let drawn = drawn?;
         let nth_this_turn = self.state.record_draw(player);
         self.emit(GameEvent::CardDrawn {
             player,
             nth_this_turn,
         });
-        self.presentation_drawn(player, drawn, draw_step);
+        self.presentation_drawn(player, drawn.arrival.id(), draw_step);
         self.refresh_visible_cards();
         Some(drawn)
     }
@@ -578,6 +592,13 @@ impl Game {
     /// nothing here: triggered mana abilities wait for the mana ability to
     /// produce mana (CR 106.12a; `flow/mana.rs`).
     pub(crate) fn tap_permanent(&mut self, permanent_id: PermanentId, for_mana: bool) -> bool {
+        self.break_simultaneous_batch();
+        self.tap_in_batch(permanent_id, for_mana)
+    }
+
+    /// Tap a permanent as part of the open simultaneous batch: a declaration or
+    /// one multi-permanent instruction taps everything at once (CR 603.2c).
+    pub(crate) fn tap_in_batch(&mut self, permanent_id: PermanentId, for_mana: bool) -> bool {
         if !self.state.tap(permanent_id) {
             return false;
         }
@@ -595,6 +616,12 @@ impl Game {
     /// untap, the untap step's included, comes through here. Returns whether
     /// the permanent transitioned.
     pub(crate) fn untap_permanent(&mut self, permanent_id: PermanentId) -> bool {
+        // CR 101.2: a permanent that can't become untapped never "would
+        // become untapped", so a stun counter on it stays (CR 122.1d). The
+        // untap step and "untap during each other untap step" both land here.
+        if self.cant_become_untapped(permanent_id) {
+            return false;
+        }
         let untapped = self.state.untap(permanent_id);
         if untapped {
             self.emit(GameEvent::PermanentUntapped {
@@ -663,6 +690,7 @@ impl Game {
                 }),
                 controller,
                 count: 1,
+                added: None,
                 entry,
             }],
         );
@@ -771,11 +799,36 @@ impl Game {
             .any(|effect| effect.modification == Modification::Prepared)
     }
 
+    pub(super) fn is_harnessed(&self, source: ObjectId) -> bool {
+        self.state
+            .effects
+            .on(source)
+            .any(|effect| effect.modification == Modification::Harnessed)
+    }
+
+    /// CR 701.64a: harnessing an already harnessed permanent does nothing.
+    pub(super) fn harness(&mut self, id: PermanentId) {
+        let permanent = self.live_permanent(id);
+        let (source, controller) = (permanent.object, permanent.controller);
+        if self.is_harnessed(source) {
+            return;
+        }
+        self.apply_continuous(
+            None,
+            controller,
+            [Affected::Object(source)],
+            Modification::Harnessed,
+            EffectDuration::Indefinite,
+        );
+    }
+
     pub(super) fn remove_prepared_copy(&mut self, source: ObjectId) {
-        if let Some(copy) = self.prepared_copy(source) {
-            let owner = self.state[copy].owner;
-            self.state.zones.remove_object(copy);
-            self.capture_object_move(copy, Some(ZoneType::Exile), None, owner);
+        if let Some(copy) = self
+            .prepared_copy(source)
+            .and_then(|copy| self.latest_appearance(copy))
+        {
+            let owner = self.state[copy.id()].owner;
+            self.cease_object(copy, Some(ZoneType::Exile), owner);
         }
         self.state.cast_permissions.grants.retain(|grant| {
             !(grant.is_keyword(PlayKeyword::Prepared) && grant.source == Some(source))
@@ -876,7 +929,9 @@ impl Game {
     }
 
     pub(crate) fn emit(&mut self, mut event: GameEvent) {
-        crate::agent::policy_history::record(self, &event);
+        if self.record_viewer_history {
+            crate::agent::policy_history::record(self, &event);
+        }
         // A pending gain keeps its ordinal even if more gains commit before
         // trigger matching. Life loss counts the applied amount (CR 119.3).
         if let GameEvent::LifeChanged {
@@ -913,7 +968,9 @@ impl Game {
         }
         self.presentation_event(&event);
         self.state.pending_events_mut().push(event.clone());
-        self.state.observation_events_mut().push(event.clone());
+        if self.record_viewer_history {
+            self.state.observation_events_mut().push(event.clone());
+        }
         self.state.events_mut().push(event);
     }
 
@@ -929,32 +986,41 @@ impl Game {
     /// Presentation projection consumes these facts; policy encoders filter
     /// their event types.
     pub(crate) fn emit_observation_event(&mut self, event: GameEvent) {
+        if !self.record_viewer_history {
+            return;
+        }
         self.presentation_event(&event);
         self.state.observation_events_mut().push(event);
     }
 
+    #[must_use]
     pub(crate) fn push_spell_to_stack(
         &mut self,
-        object: ObjectId,
+        appearance: LatestAppearance,
         controller: PlayerId,
         targets: Vec<Target>,
         target_req_indices: Vec<usize>,
         cast: CastChoices,
-    ) -> ObjectId {
-        self.spend_play_route(controller, cast);
-        let cast_from = self
-            .cast_origin_zone(object, cast)
-            .expect("cast source zone");
+    ) -> Option<LatestAppearance> {
+        let prior = appearance.id();
+        let cast_from = self.cast_origin_zone(prior, cast)?;
         // CR 400.7g, h: the spell is the object the card became on the stack.
-        let object = self.move_object_with_entry(
-            object,
-            ZoneType::Stack,
-            ZoneEntry {
-                profile: cast.profile,
-                library_top_departure: self.is_library_top(object),
-                ..Default::default()
-            },
-        );
+        let arrival = self
+            .move_object_with_entry(
+                appearance,
+                ZoneType::Stack,
+                ZoneEntry {
+                    profile: cast.profile,
+                    library_top_departure: self.is_library_top(prior),
+                    ..Default::default()
+                },
+            )?
+            .arrival;
+        let object = arrival.id();
+        if self.state.zones.zone_of(object) != Some(ZoneType::Stack) {
+            return None;
+        }
+        self.spend_play_route(controller, cast);
         let id = self.state.id_gen_mut().next_id();
         let source_definition_id = self.state[object].definition_id;
         self.push_to_stack(StackObject::Spell(SpellOnStack {
@@ -973,8 +1039,9 @@ impl Game {
             x: cast.x,
             chosen_modes: Vec::new(),
             spent: Default::default(),
+            extra_entry_counters: None,
         }));
-        object
+        Some(arrival)
     }
 
     pub(crate) fn push_to_stack(&mut self, stack_object: StackObject) {
@@ -1024,10 +1091,9 @@ impl Game {
         second_first: bool,
         binding: &EventBinding,
     ) {
-        if second_first {
-            result.moved.swap(0, 1);
-        }
-        let [Some(first), Some(second)] = result.moved else {
+        result.meld_partner_first = second_first;
+        let mut arrivals = result.arrivals();
+        let (Some(first), Some(second)) = (arrivals.next(), arrivals.next()) else {
             return;
         };
         let owner = self.state[first].owner;
@@ -1119,36 +1185,55 @@ impl Game {
     /// event moves it again. A move that does not happen (the object is
     /// already there, or already gone) returns `object` itself.
     pub fn move_object(&mut self, object: ObjectId, to_zone: ZoneType) -> ObjectId {
-        let arrival = self.move_object_with_entry(object, to_zone, ZoneEntry::default());
+        let Some(appearance) = self.latest_appearance(object) else {
+            self.refresh_visible_cards();
+            return object;
+        };
+        self.move_appearance(appearance, to_zone)
+            .map_or(object, |moved| moved.arrival.into_id())
+    }
+
+    #[must_use]
+    pub(crate) fn move_appearance(
+        &mut self,
+        appearance: LatestAppearance,
+        to_zone: ZoneType,
+    ) -> Option<Transition> {
+        let arrival = self.move_object_with_entry(appearance, to_zone, ZoneEntry::default());
         self.refresh_visible_cards();
         arrival
     }
 
     /// Put the selected card onto the battlefield face down in a fixture.
     pub fn manifest(&mut self, object: ObjectId, controller: PlayerId) -> ObjectId {
-        self.move_object_with_entry(
-            object,
-            ZoneType::Battlefield,
-            ZoneEntry::manifested(controller),
-        )
+        self.latest_appearance(object)
+            .and_then(|appearance| {
+                self.move_object_with_entry(
+                    appearance,
+                    ZoneType::Battlefield,
+                    ZoneEntry::manifested(controller),
+                )
+            })
+            .map_or(object, |moved| moved.arrival.into_id())
     }
 
+    #[must_use]
     pub(crate) fn move_object_with_entry(
         &mut self,
-        object: ObjectId,
+        appearance: LatestAppearance,
         to_zone: ZoneType,
         entry: ZoneEntry,
-    ) -> ObjectId {
+    ) -> Option<Transition> {
+        let object = appearance.into_id();
         if !self.state.zones.is_latest(object) {
-            return object;
+            return None;
         }
         let event = self.zone_move_proposal(object, to_zone, entry);
         let batch = self.event_batch(EventBinding::None, [event]);
         self.complete_immediate_batch(batch)
             .into_iter()
             .next()
-            .and_then(|result| result.arrivals().next())
-            .unwrap_or(object)
+            .and_then(|result| result.transition)
     }
 
     pub(crate) fn zone_move_proposal(
@@ -1289,19 +1374,20 @@ impl Game {
     /// the initial appearance of an object entering its first zone.
     pub(crate) fn commit_zone_move(
         &mut self,
-        prior_object: ObjectId,
+        prior: LatestAppearance,
         old_zone: Option<ZoneType>,
         to_zone: ZoneType,
         mut entry: ZoneEntry,
         departing_lki: Option<ObjectLki>,
         followups: &mut Vec<ProposedEvent>,
-    ) -> EventResult {
+    ) -> Option<Transition> {
+        let prior_object = prior.id();
         // CR 111.8: a token that has left the battlefield can't move to
         // another zone; it waits where it is to cease to exist (CR 704.5d).
         if old_zone.is_some_and(|zone| zone != ZoneType::Battlefield)
             && self.state[prior_object].kind() == crate::state::game_object::ObjectKind::Token
         {
-            return EventResult::default();
+            return None;
         }
         let object = self.state.entry_object(prior_object);
         let owner = object.owner;
@@ -1342,7 +1428,7 @@ impl Game {
             .map(|index| self.state.stack_objects_mut().remove(index))
         {
             Some(StackObject::Spell(spell)) => {
-                let lki = self.spell_lki(&spell);
+                let lki = self.snapshot_spell_lki(&spell);
                 let cast = (to_zone == ZoneType::Battlefield).then(|| SpellEntry {
                     x: spell.x,
                     kicked: spell.kicked,
@@ -1358,9 +1444,11 @@ impl Game {
             _ => None,
         };
 
-        let object_id = self
+        let mut transition = self
             .state
-            .mint_appearance(prior_object, holder, to_zone, entry.entry_copy);
+            .mint_appearance(prior, holder, to_zone, entry.entry_copy);
+        let departed = transition.departed;
+        let object_id = transition.arrival.id();
         // A front-face spell from hand already shows its cast profile.
         // mint_appearance recorded the hand change. A mutable object borrow
         // here would also invalidate every battlefield characteristic.
@@ -1372,6 +1460,8 @@ impl Game {
         }
         if let Some(player) = entry.adventure_player {
             if self.state[object_id].is_card() {
+                // CR 716.3d: "play", so a land face is playable from exile.
+                let play_lands = self.state[object_id].types.is_land();
                 self.state
                     .cast_permissions
                     .grant(crate::flow::cast_permission::PlayGrant {
@@ -1382,6 +1472,7 @@ impl Game {
                             PlayDuration::WhileInZone,
                             PlayTerms {
                                 face: PlayFace::FrontOnly,
+                                play_lands,
                                 ..PlayTerms::default()
                             },
                         )
@@ -1484,7 +1575,7 @@ impl Game {
         self.capture_object_move(object_id, old_zone, Some(to_zone), event_controller);
         let event = GameEvent::CardMoved {
             object_id,
-            departed: old_zone.map(|_| prior_object),
+            departed: old_zone.and(departed).map(DepartedObject::id),
             from: old_zone,
             to: to_zone,
             controller: event_controller,
@@ -1507,18 +1598,24 @@ impl Game {
                 self.emit_counters_put(permanent, kind, count, count, holder, false);
             }
         }
-        if old_zone == Some(ZoneType::Battlefield) {
-            self.handle_leaves_battlefield(prior_object, to_zone, followups);
-        } else if old_zone == Some(ZoneType::Stack)
-            && self.state.effects.on(prior_object).next().is_some()
-        {
-            self.end_effects_on(prior_object);
+        if let Some(departed) = departed {
+            if old_zone == Some(ZoneType::Battlefield) {
+                self.handle_leaves_battlefield(departed, to_zone, followups);
+            } else if old_zone == Some(ZoneType::Stack)
+                && self.state.effects.on(departed.id()).next().is_some()
+            {
+                self.end_effects_on(departed.id());
+            }
         }
-        let second = second.map(|second| {
-            let arrival = self.state.mint_appearance(second, owner, to_zone, false);
+        transition.meld_arrival = second.map(|second| {
+            let arrival = self
+                .state
+                .mint_appearance(second, owner, to_zone, false)
+                .arrival;
+            let object = arrival.id();
             if to_zone == ZoneType::Library {
-                self.state.library_order_pins_mut(owner).insert(arrival);
-                let definition = self.state[arrival].definition_id;
+                self.state.library_order_pins_mut(owner).insert(object);
+                let definition = self.state[object].definition_id;
                 self.state
                     .known_library_mut(owner)
                     .insert_top(None, Some(definition));
@@ -1526,12 +1623,12 @@ impl Game {
             if to_zone == ZoneType::Graveyard {
                 self.state
                     .turn
-                    .record_graveyard_arrival(arrival, old_zone == Some(ZoneType::Battlefield));
+                    .record_graveyard_arrival(object, old_zone == Some(ZoneType::Battlefield));
                 // CR 713.8: a second physical card arrives, with no second
                 // permanent departing. The primary move represents both in
                 // the public event history.
                 self.emit_trigger_event(GameEvent::CardMoved {
-                    object_id: arrival,
+                    object_id: object,
                     departed: None,
                     from: old_zone,
                     to: to_zone,
@@ -1542,15 +1639,11 @@ impl Game {
                     visible: true,
                 });
             }
-            self.capture_object_move(arrival, old_zone, Some(to_zone), event_controller);
+            self.capture_object_move(object, old_zone, Some(to_zone), event_controller);
             arrival
         });
         self.assert_library_knowledge();
-        EventResult {
-            committed: true,
-            moved: [Some(object_id), second],
-            ..Default::default()
-        }
+        Some(transition)
     }
 
     /// `player` bent: record the kind in their turn history and emit the
@@ -1721,12 +1814,19 @@ impl Game {
         }
         let permanent = self.state.permanents[permanent_id].as_mut().unwrap();
         permanent.control_differs_from_entry = controller != permanent.entry_controller();
+        let from = permanent.controller;
         permanent.controller = controller;
         permanent.summoning_sick = true;
         self.state
             .place_object(object_id, controller, ZoneType::Battlefield);
         self.remove_permanent_from_combat(permanent_id);
         self.presentation_control_changed(object_id, controller, returned, rule);
+        self.emit(GameEvent::ControlChanged {
+            object: object_id,
+            permanent: permanent_id,
+            from,
+            to: controller,
+        });
         if let Some(object) = self.permanent_object(permanent_id) {
             self.end_effects_for_control_change(object, controller);
         }
@@ -1746,13 +1846,13 @@ impl Game {
     /// Retire the battlefield row while preserving its exact identity for
     /// abilities that still refer to it. Return the other component of a meld
     /// so the caller can place both physical cards.
-    pub(super) fn retire_permanent(&mut self, mut lki: ObjectLki) -> Option<ObjectId> {
+    pub(super) fn retire_permanent(&mut self, mut lki: ObjectLki) -> Option<LatestAppearance> {
         let meld_partner = self.state.zones.separate_melded_card(lki.object);
         lki.meld_partner = meld_partner;
         self.state.object_to_permanent[lki.object.slot()] = None;
         self.state.permanents[lki.permanent] = None;
         self.record_object_lki(lki);
-        meld_partner
+        meld_partner.and_then(|partner| self.latest_appearance(partner))
     }
 
     /// Leave-the-battlefield bookkeeping: fire delayed triggers watching the
@@ -1760,10 +1860,11 @@ impl Game {
     /// (Jailer links — the exiled card returns immediately, no stack).
     fn handle_leaves_battlefield(
         &mut self,
-        departing_object: ObjectId,
+        departed: DepartedObject,
         to_zone: ZoneType,
         followups: &mut Vec<ProposedEvent>,
     ) {
+        let departing_object = departed.id();
         // Delayed triggers watching this object fire as it dies (or is
         // exiled, for earthbend) and are dropped otherwise: they watched this
         // battlefield stint only.
@@ -1777,7 +1878,7 @@ impl Game {
                     .into_iter()
                     .partition(watches);
             *self.state.delayed_triggers_mut() = kept;
-            let lki = self.object_lki(departing_object);
+            let lki = departed.lki(self);
             let departed = lki.map(|lki| Target::Permanent(lki.permanent));
             let player = lki.map(|lki| lki.controller);
             for trigger in watching {
@@ -1785,7 +1886,8 @@ impl Game {
                     continue;
                 };
                 if to_zone == ZoneType::Graveyard || (or_exiled && to_zone == ZoneType::Exile) {
-                    self.fire_delayed_trigger(&trigger, departed, player);
+                    let pending = self.fire_delayed_trigger(&trigger, departed, player);
+                    pending.follows_departure = trigger.source_ref() == Some(departing_object);
                 }
             }
         }
@@ -1860,14 +1962,6 @@ impl Game {
         }
     }
 
-    /// A spell as it is on the stack now, or as it last existed there
-    /// (CR 608.2h): countered, resolved, copied or stolen spells alike.
-    pub(crate) fn spell_info(&self, object: ObjectId) -> Option<SpellLki> {
-        self.spell_on_stack(object)
-            .map(|spell| self.spell_lki(spell))
-            .or_else(|| self.state.spell_lki.get(&object).cloned())
-    }
-
     /// Capture the final face and choices only when a trigger names the spell.
     fn retain_departed_spell(&mut self, spell: SpellOnStack) {
         let context = Some(Target::StackSpell(spell.object));
@@ -1886,6 +1980,7 @@ impl Game {
             values: self.copiable_values(spell.object),
             spell: SpellOnStack {
                 spent: spell.spent.without_mana(),
+                extra_entry_counters: None,
                 ..spell
             },
         });
@@ -1905,7 +2000,7 @@ impl Game {
         }
     }
 
-    fn spell_lki(&self, spell: &SpellOnStack) -> SpellLki {
+    pub(super) fn snapshot_spell_lki(&self, spell: &SpellOnStack) -> SpellLki {
         let object = &self.state[spell.object];
         SpellLki {
             object: spell.object,

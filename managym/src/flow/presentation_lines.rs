@@ -140,7 +140,7 @@ impl Game {
             Target::Permanent(p) => SubjectRef::Object {
                 id: self.named_object(self.permanent_or_lki_object(p)?, viewer, labels)?,
             },
-            Target::GraveyardCard(card) => SubjectRef::Object {
+            Target::GraveyardCard(card) | Target::ExiledCard(card) => SubjectRef::Object {
                 id: self.named_object(card, viewer, labels)?,
             },
             Target::StackSpell(spell) => SubjectRef::Stack {
@@ -491,6 +491,7 @@ impl Game {
             },
             Proliferated { .. } => return vec![],
             CoinFlipped { .. } => return vec![],
+            Connived { .. } => return vec![],
             Surveilled { player } => Kind::Looked {
                 player: seat(*player),
                 action: LookAction::Surveil,

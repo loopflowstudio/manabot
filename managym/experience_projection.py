@@ -209,6 +209,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
     counters = {kind: int(count) for kind, count in permanent.counters.items() if count}
     values: dict[str, Any] = {
         "counters": counters or None,
+        "counters_put_this_turn": list(permanent.counters_put_this_turn) or None,
         "attached_to": permanent.attached_to,
         "chosen": permanent.chosen,
         "creature_types": permanent.creature_types,
@@ -268,6 +269,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "scried": history.scried,
         "surveilled": history.surveilled,
         "proliferated": history.proliferated,
+        "flipped_coin": history.flipped_coin,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "searched_library": history.searched_library,
         "noncombat_damage_taken": history.noncombat_damage_taken,

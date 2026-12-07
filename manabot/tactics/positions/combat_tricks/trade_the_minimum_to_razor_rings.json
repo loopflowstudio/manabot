@@ -1,0 +1,55 @@
+{
+  "name": "trade_the_minimum_to_razor_rings",
+  "category": "combat_tricks",
+  "note": "Aim Razor Rings at the Inspector for excess life, and block the Cavalry. Pointing the spell at the Cavalry yields no life and leaves the Inspector's menace lethal.",
+  "decks": {
+    "hero": {"Earth Kingdom Soldier": 1, "Glider Kids": 1, "Plains": 37, "Razor Rings": 1},
+    "villain": {"Callous Inspector": 1, "Plains": 38, "Rough Rhino Cavalry": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Razor Rings"],
+      "battlefield": [
+        {"name": "Glider Kids"},
+        {"name": "Earth Kingdom Soldier", "counters": {"plus_one_plus_one": 1}},
+        {"name": "Plains"},
+        {"name": "Plains"}
+      ]
+    },
+    "villain": {
+      "life": 4,
+      "battlefield": [
+        {"name": "Rough Rhino Cavalry", "tapped": true},
+        {"name": "Callous Inspector", "tapped": true}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "decline"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "attack", "card": "Callous Inspector"},
+    {"kind": "attack", "card": "Rough Rhino Cavalry"}
+  ],
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Razor Rings"},
+    {"kind": "target", "side": "villain", "card": "Callous Inspector"},
+    {"kind": "pass"},
+    {"kind": "block", "card": "Earth Kingdom Soldier", "attacker": "Rough Rhino Cavalry"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "Glider Kids"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "pass"}]
+  ],
+  "traps": [
+    [
+      {"kind": "cast", "card": "Razor Rings"},
+      {"kind": "target", "card": "Rough Rhino Cavalry", "side": "villain"}
+    ]
+  ],
+  "win_by": 3
+}

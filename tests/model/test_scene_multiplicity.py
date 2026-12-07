@@ -6,11 +6,7 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.scene_policy import (
-    ScenePolicy,
-    ValueProjection,
-    multiplicity_keys,
-)
+from manabot.backends.torch.scene_policy import ScenePolicy, multiplicity_keys
 from manabot.env.observation import ObservationSpace, column
 from manabot.policy.spans import ObservationSelection
 from manabot.scene.config import Encoder
@@ -216,24 +212,6 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients(
         cycle_marker = policy.vocabulary.catalog.words[TOKEN_KINDS["definition_ref"], 0]
         assert grads[0][-1][cycle_marker].count_nonzero()
     torch.testing.assert_close(*grads, atol=4e-6, rtol=1e-4)
-
-
-def test_critic_projection_reuses_checkpoint_parameters_when_regrouped() -> None:
-    generator = torch.Generator().manual_seed(609)
-    values = torch.randn(16, 384, generator=generator, requires_grad=True)
-    linear = torch.nn.Linear(384, 1)
-    projection = ValueProjection(384, 1)
-    projection.load_state_dict(linear.state_dict(), strict=True)
-    indices = [13, 3, 8, 1, 15]
-    full = projection(values)
-    regrouped = projection(values[indices])
-    torch.testing.assert_close(full[indices], regrouped, atol=0, rtol=0)
-    torch.testing.assert_close(regrouped, linear(values[indices]))
-    inputs = (values, projection.weight, projection.bias)
-    expected = torch.autograd.grad(full[indices].sum(), inputs)
-    actual = torch.autograd.grad(regrouped.sum(), inputs)
-    for left, right in zip(expected, actual, strict=True):
-        torch.testing.assert_close(left, right)
 
 
 def test_fractional_count_adds_log_mass_to_attention() -> None:

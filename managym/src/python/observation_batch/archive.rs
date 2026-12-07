@@ -123,15 +123,46 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
+    // Counter-put facts were appended after every earlier writer's schema.
+    let mut layout = layout.clone();
+    let facts = layout.arrays.get_mut("facts").unwrap();
+    facts
+        .row_kinds
+        .remove(&(FactKind::CounterPutThisTurn as u8));
+    facts.row_kind_names.remove("counter_put_this_turn");
+    facts.columns[fact::KIND].value.kind = ValueKind::Category {
+        size: FactKind::CombatDamageSource as u16,
+    };
+    if writer_schema == schema(&layout) {
+        return Ok(layout);
+    }
+    let layout = &layout;
+    // The coin and mana balance columns were appended independently.
+    let mut before_coin = layout.clone();
+    truncate_columns(
+        &mut before_coin,
+        "player_turn_state",
+        turn_state::FLIPPED_COIN,
+    )?;
+    if writer_schema == schema(&before_coin) {
+        return Ok(before_coin);
+    }
     let mut before_balance = layout.clone();
     truncate_columns(&mut before_balance, "relations", relation::MANA_REMAINING)?;
     if writer_schema == schema(&before_balance) {
         return Ok(before_balance);
     }
-    // Older writers also predate the additional end step player column, the
-    // combat phase and end step turn columns, crew relations and combat damage
-    // source facts.
-    let mut before_occurrences = before_balance;
+    let mut before_occurrences = before_coin;
+    truncate_columns(
+        &mut before_occurrences,
+        "relations",
+        relation::MANA_REMAINING,
+    )?;
+    if writer_schema == schema(&before_occurrences) {
+        return Ok(before_occurrences);
+    }
+    // Older writers also predate additional end steps, turn occurrences,
+    // crew relations and combat damage source facts.
     let relations = before_occurrences.arrays.get_mut("relations").unwrap();
     relations.row_kinds.remove(&13);
     relations.row_kinds.remove(&12);

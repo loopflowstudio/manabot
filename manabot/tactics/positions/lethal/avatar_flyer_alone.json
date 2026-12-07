@@ -1,0 +1,36 @@
+{
+  "name": "avatar_flyer_alone",
+  "category": "lethal",
+  "note": "Attack with just the flyer to get the full Team Avatar bonus past the ground blocker.",
+  "decks": {
+    "hero": {"Earth Kingdom Protectors": 1, "First-Time Flyer": 1, "Otter-Penguin": 1, "Plains": 35, "Team Avatar": 1, "Water Tribe Rallier": 1},
+    "villain": {"Plains": 39, "Serpent of the Pass": 1}
+  },
+  "setup": {
+    "hero": {
+      "battlefield": [{"name": "First-Time Flyer"}, {"name": "Otter-Penguin"}, {"name": "Water Tribe Rallier"}, {"name": "Earth Kingdom Protectors"}, {"name": "Team Avatar"}]
+    },
+    "villain": {
+      "battlefield": [{"name": "Serpent of the Pass"}],
+      "life": 5
+    }
+  },
+  "prelude": [
+    {"kind": "pass"},
+    {"kind": "pass"}
+  ],
+  "tactic_steps": 4,
+  "win": [
+    {"kind": "decline"},
+    {"kind": "decline"},
+    {"kind": "decline"},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "pass"},
+    {"kind": "pass"},
+    {"kind": "pass"}
+  ],
+  "traps": [
+    [{"kind": "attack", "card": "Earth Kingdom Protectors"}]
+  ],
+  "win_by": 1
+}

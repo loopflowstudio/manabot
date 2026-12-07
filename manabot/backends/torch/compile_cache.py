@@ -254,7 +254,7 @@ def cache_key(
         ),
         "model": agent.config.model_dump(mode="json"),
         "observation": agent.observation_space.config.model_dump(mode="json"),
-        "bucketed_shapes": obs is not None and obs.bucket_needs is not None,
+        "bucketed_shapes": obs is not None and obs.bucketed,
         "live_tokens": obs is not None and obs.live_index is not None,
         "attention_columns": obs is not None and obs.attention_columns is not None,
         "compact_facts": obs is not None and obs.facts.compact,

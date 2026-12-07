@@ -108,7 +108,9 @@ impl Game {
         visible.reference.object?;
         match target {
             Target::Permanent(permanent) => self.decision_object(self.permanent_object(permanent)?),
-            Target::GraveyardCard(object) => self.decision_object(object),
+            Target::GraveyardCard(object) | Target::ExiledCard(object) => {
+                self.decision_object(object)
+            }
             _ => None,
         }
     }
@@ -737,6 +739,8 @@ impl Game {
                     }
                     None => ("additional_cost", "Choose an additional cost. A sacrifice selection is reserved until the announced payment completes."),
                 },
+                CostComponent::ReturnToHand(_) =>
+                    ("additional_cost", "Choose a permanent to return to its owner's hand. The selection is reserved until the announced payment completes."),
                 CostComponent::Reveal(_) =>
                     ("additional_cost", "Choose a matching card from your hand to reveal."),
                 CostComponent::Forage { .. } =>
@@ -810,6 +814,7 @@ impl Game {
                 }
                 Decision::ManifestDread { .. } => ("manifest_dread", "Choose a card to manifest. Put the other into your graveyard."),
                 Decision::Surveil { .. } => ("surveil", "Choose inspected cards to put into your graveyard, then keep and order the rest on top."),
+                Decision::ChooseConniver { .. } => ("choose_conniver", "Choose which of your permanents connives next."),
                 Decision::OrderMeldedCards { .. } => ("order_melded_cards", "Choose the relative order of the two cards leaving the battlefield."),
                 Decision::AssignCombatDamage { .. } => ("assign_combat_damage", "Assign combat damage from the attacker."),
                 Decision::OrderReplacement { .. } => ("order_replacement", "Choose the next replacement to apply to the proposed event."),

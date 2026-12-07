@@ -1,6 +1,6 @@
 """Exercise Scene through native self-play, rollout admission and Adam."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import fields, is_dataclass, replace
 from functools import partial
@@ -22,44 +22,38 @@ import torch
 from torch.nn.attention import SDPBackend, sdpa_kernel
 
 from experiments import tla_frontier, tla_scene_scale, tla_scene_timing
+from manabot.backends.torch import learner as torch_learner
 from manabot.backends.torch.arrays import array_fields, on_device
 from manabot.backends.torch.checkpoint import TorchBackend
-from manabot.backends.torch.collection import CollectionSession
+from manabot.backends.torch.collection import CollectionScope, CollectionSession
 from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.precision import forward_precision
 from manabot.backends.torch.rl import policy_logs
 from manabot.backends.torch.rollout import AdmittedRollout
-from manabot.backends.torch.runtime import create_scene_policy
 from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
 from manabot.infra.config import ModelConfig, RewardConfig
-from manabot.infra.identity import canonical_sha256
+from manabot.infra.identity import file_sha256
+from manabot.infra.profiler import Profiler
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.recipes.tla_trophy_pools import POOLS, corpus_input, corpus_path
 from manabot.scene import rows as scene_rows
-from manabot.scene.checkpoint import SceneVocabulary, scene_architecture, training_input
 from manabot.scene.config import Encoder, SceneConfig
 from manabot.scene.input import (
+    JaggedPrograms,
     PreparedScene,
     ProgramRanges,
     ProgramTable,
-    Vocabulary,
-    program_vocabulary,
+    prepare_card_batch,
 )
 from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
 from manabot.training.rollout.collection import close_collector, collect, open_collector
 from manabot.training.rollout.numerics import SampledRows
-from manabot.training.scene_collection_check import (
-    PARITY_REGROUP,
-    assert_grouping_parity,
-    assert_scene_parity,
-    parity_rows,
-    report_critic_roundoff,
-)
-from manabot.training.state import game_errors, training_setup
+from manabot.training.state import game_errors
 from manabot.training.state.game_errors import (
     GameAttempt,
     GameErrorLimit,
@@ -70,34 +64,30 @@ from manabot.training.state.game_errors import (
 from manabot.training.state.run_record import resolved_settings
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.targets import compute_batch_targets
+from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene
 from managym.recording import GameRecord
+from tests.fixtures.scene_nodes import reordered_opt_rows
 from tests.fixtures.training_records import recording
 from tests.training.test_tla_trophy_recipe import fixture_pools
 from tests.training.test_two_seat_learning import _agent, _collector
 
 WORD = "(1, 1234567)"
 ERROR = f"unadmitted Scene program word {WORD}"
+PARITY_REGROUP = (13, 3, 8, 1, 15)
+BF16_KERNEL_VALUE_ATOL = 1e-2
 
 
-@pytest.mark.parametrize(
-    "scene",
-    [
-        SceneConfig(16, 2, depth=1, encoder=encoder, card_frames=frames)
-        for encoder in ("gru", "transformer")
-        for frames in (False, True)
-    ]
-    + [SceneConfig(16, 2, depth=1, program_depth=6, mlp_mult=4)],
-    ids=["gru", "gru-frames", "transformer", "transformer-frames", "custom-allocation"],
-)
+@pytest.mark.parametrize("card_frames", [False, True])
+@pytest.mark.parametrize("encoder", ["gru", "transformer"])
 def test_scene_publishes_and_resumes_without_learner_milestones(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scene: SceneConfig
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, card_frames: bool, encoder: Encoder
 ) -> None:
     base = gray_ogre_self_play(horizon=4)
     assert base.checkpoint_learner is True
     values = base.model_dump(exclude={"checkpoint_learner", "model"}) | {
-        "scene": scene,
+        "scene": SceneConfig(16, 2, depth=1, encoder=encoder, card_frames=card_frames),
         "learning": DampedPolicyLearning(gradient="damped_policy", ema=0.999),
         "transitions": 4,
         "checkpoint_every": 1,
@@ -127,72 +117,19 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
         raw = policy.with_name(f"{update:08d}-raw.safetensors")
         restored, space = TorchBackend().load_policy(raw)
         assert isinstance(restored, ScenePolicy)
-        assert restored.config == scene
-        assert isinstance(space, SceneSpace) and space.card_frames is scene.card_frames
+        assert restored.config.encoder == encoder
+        assert isinstance(space, SceneSpace) and space.card_frames is card_frames
         assert not list(policy.parent.glob("*-learner.safetensors"))
         saved = read_state(out / "state")
         assert saved is not None and saved.record.at["updates"] == update
         assert (saved.path / "learner.safetensors").is_file()
-        assert (saved.path / "continuation.json").is_file()
 
 
-def test_pre_allocation_scene_save_admits_only_its_effective_shape(
-    tmp_path: Path,
-) -> None:
-    scene = SceneConfig(16, 2, depth=1)
-    base = gray_ogre_self_play(horizon=4)
-    settings = SelfPlay.model_validate(
-        base.model_dump(exclude={"checkpoint_learner", "model"})
-        | {
-            "scene": scene,
-            "learning": DampedPolicyLearning(gradient="damped_policy", ema=0.999),
-            "transitions": 4,
-            "checkpoint_every": 1,
-        }
+def _parity_rows(*, card_frames: bool = False) -> tuple[SceneRows, SceneRows]:
+    warm = SceneRows.from_scene(
+        _scene(priority_root((), ("Island",)), card_frames=card_frames), 64
     )
-
-    def pre_allocation_hash(config: SceneConfig, vocabulary: Vocabulary) -> str:
-        legacy = {
-            key: value
-            for key, value in scene_architecture(config).items()
-            if key not in ("program_depth", "mlp_mult")
-        }
-        return canonical_sha256(
-            {
-                "architecture": legacy,
-                "vocabulary": SceneVocabulary.from_vocabulary(vocabulary).model_dump(),
-                "printed": vocabulary.catalog.card_bank,
-            }
-        )
-
-    vocabulary = program_vocabulary(False)
-    wide = SceneConfig(160, 5, depth=8)
-    assert training_input(wide, vocabulary) == pre_allocation_hash(wide, vocabulary)
-    assert training_input(replace(wide, mlp_mult=5), vocabulary) == training_input(
-        wide, vocabulary
-    )
-    record = partial(
-        recording,
-        experiment="test",
-        run="legacy-scene",
-        clocks=CLOCKS,
-        directory=tmp_path,
-    )
-    with (
-        patch.object(training_setup, "training_input", pre_allocation_hash),
-        record() as run,
-    ):
-        assert self_play(settings, run, updates=1).name == "00000001-ema.safetensors"
-    for changed in (replace(scene, program_depth=6), replace(scene, mlp_mult=4)):
-        with (
-            record(resume=True) as run,
-            pytest.raises(
-                ValueError, match="resumed Scene architecture or input differs"
-            ),
-        ):
-            self_play(settings.model_copy(update={"scene": changed}), run, updates=2)
-    with record(resume=True) as run:
-        assert self_play(settings, run, updates=2).name == "00000002-ema.safetensors"
+    return warm, reordered_opt_rows(card_frames=card_frames)
 
 
 def _parity_policy(
@@ -227,6 +164,7 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
     device: str,
     precision: Precision,
     atol: float,
+    monkeypatch: pytest.MonkeyPatch,
     card_frames: bool,
     encoder: Encoder,
     tmp_path: Path,
@@ -247,7 +185,16 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
             encoder=encoder,
             card_frames=card_frames,
         )
-        assert_scene_parity(model, device, precision, atol, tmp_path)
+        _assert_collection_learner_parity(
+            backend,
+            model,
+            device,
+            precision,
+            atol,
+            monkeypatch,
+            tmp_path,
+            regroup=PARITY_REGROUP if device == "cpu" else (),
+        )
 
 
 @pytest.mark.parametrize("card_frames", [False, True])
@@ -256,6 +203,7 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
 def test_blackwell_scene_study_parity(
     encoder: Encoder,
     card_frames: bool,
+    monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
     backend = TorchBackend()
@@ -266,14 +214,15 @@ def test_blackwell_scene_study_parity(
         assert not torch.backends.cudnn.allow_tf32
         torch.manual_seed(609)
         model = ScenePolicy(160, 5, depth=8, encoder=encoder, card_frames=card_frames)
-        assert_scene_parity(
+        _assert_collection_learner_parity(
+            backend,
             model,
             "cuda",
             "bf16",
             2e-3,
+            monkeypatch,
             tmp_path,
             regroup=PARITY_REGROUP,
-            check_printings=check_printing_gradients,
         )
 
 
@@ -299,48 +248,324 @@ def test_scene_collection_and_learner_agree_at_training_sizes(
     precision: Precision,
     atol: float,
     scene: SceneConfig,
+    monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
     backend = TorchBackend()
     with backend.runtime.scoped(1, precision, device):
         torch.manual_seed(609)
-        model = create_scene_policy(SceneSpace(card_frames=scene.card_frames), scene)
-        assert_scene_parity(
-            model,
-            device,
-            precision,
-            atol,
-            tmp_path,
-            check_printings=check_printing_gradients
-            if (scene.width, scene.depth) == (160, 8)
-            else None,
+        model = ScenePolicy(
+            scene.width,
+            scene.heads,
+            depth=scene.depth,
+            encoder=scene.encoder,
+            card_frames=scene.card_frames,
+        )
+        _assert_collection_learner_parity(
+            backend, model, device, precision, atol, monkeypatch, tmp_path
         )
 
 
-@pytest.mark.parametrize(
-    "config",
-    [
-        SceneConfig(160, 5, depth=8, program_depth=6),
-        SceneConfig(384, 6, depth=8, program_depth=6, mlp_mult=4),
-    ],
-    ids=["head32", "head64"],
-)
-def test_scene_allocation_collection_and_learner_agree(
-    config: SceneConfig,
-    tmp_path: Path,
+def assert_grouping_parity(
+    sampled: SampledRows,
+    logs: torch.Tensor,
+    values: torch.Tensor,
+    legal: torch.Tensor,
+    *,
+    label: str,
+    atol: float,
+    precision: Precision,
+    regroup: tuple[int, ...] = (),
+    cache_split: bool = False,
+    different_kernel: bool = False,
 ) -> None:
-    backend = TorchBackend()
-    with backend.runtime.scoped(1, "float32", "cpu"):
-        torch.manual_seed(609)
-        model = create_scene_policy(SceneSpace(), config)
-        assert_scene_parity(
-            model,
-            "cpu",
-            "float32",
-            1e-6,
-            tmp_path,
-            regroup=PARITY_REGROUP,
+    """Compare corresponding legal offers and scalar values in learner row order."""
+    collector_logs = torch.from_numpy(sampled.log_probabilities)
+    collector_values = torch.from_numpy(sampled.values)
+    if regroup:
+        collector_logs = collector_logs[list(regroup)]
+        collector_values = collector_values[list(regroup)]
+    collector_logs = collector_logs[legal.cpu()]
+    learner_logs = logs[legal].detach().cpu()
+    learner_values = values.detach().float().flatten().cpu()
+    print(
+        f"{label} learner_rows={len(values)} "
+        f"log-prob error={(collector_logs - learner_logs).abs().max().item():.8g} "
+        f"value error={(collector_values - learner_values).abs().max().item():.8g}",
+        flush=True,
+    )
+    torch.testing.assert_close(collector_logs, learner_logs, atol=atol, rtol=0)
+    # BF16 changes rounding when retained rows or incremental card-cache misses
+    # run a different GEMM batch shape than the learner's full minibatch.
+    # Compiled collection also changes kernels even when the batch is identical.
+    value_atol = (
+        BF16_KERNEL_VALUE_ATOL
+        if precision == "bf16" and (regroup or cache_split or different_kernel)
+        else atol
+    )
+    torch.testing.assert_close(
+        collector_values, learner_values, atol=value_atol, rtol=0
+    )
+
+
+def report_critic_roundoff[T](
+    forward: Callable[[T], tuple[torch.Tensor, torch.Tensor]],
+    full: T,
+    subset: T,
+    full_values: torch.Tensor,
+    subset_values: torch.Tensor,
+    *,
+    label: str,
+    comparison: tuple[str, str] = ("full", "regrouped"),
+) -> None:
+    """Report BF16 drift when a float32 reference is available."""
+    # CUDA FlashAttention is BF16 here. Use math SDPA for the float32 reference.
+    matmul_precision = torch.get_float32_matmul_precision()
+    try:
+        torch.set_float32_matmul_precision("highest")
+        with (
+            torch.no_grad(),
+            torch.autocast(full_values.device.type, enabled=False),
+            sdpa_kernel(SDPBackend.MATH),
+        ):
+            _, full_reference = forward(full)
+            subset_reference = full_reference if subset is full else forward(subset)[1]
+        full_error = (full_values.detach().float() - full_reference).abs().max().item()
+        subset_error = (
+            (subset_values.detach().float() - subset_reference).abs().max().item()
         )
+    except Exception as error:
+        # The reference is diagnostic. The BF16 parity assertions still decide the gate.
+        print(
+            f"{label} critic float32 reference unavailable: {type(error).__name__}: {error}",
+            flush=True,
+        )
+        return
+    finally:
+        torch.set_float32_matmul_precision(matmul_precision)
+    print(
+        f"{label} critic vs float32: {comparison[0]}={full_error:.8g} "
+        f"{comparison[1]}={subset_error:.8g}",
+        flush=True,
+    )
+
+
+@torch.no_grad()
+def _assert_compiled_board(
+    collection: CollectionScope, rows: SceneRows, *, label: str, atol: float
+) -> None:
+    """Compare both board scorers on identical collection programs and graph tensors."""
+    inference = collection.inference
+    assert isinstance(inference, SceneInference)
+    if not inference.compile_board:
+        return
+    obs = collection._prepare(rows)
+    assert isinstance(obs, PreparedScene)
+    model = inference.policy
+    precision = collection.session.precision
+    with forward_precision(precision, collection.session.device):
+        programs = model.encode_programs(obs.programs, inference)
+        max_nodes = max(obs.graph.node_lengths)
+        eager_logits, eager_values = model._score_board(obs.graph, programs, max_nodes)
+        compiled_logits, compiled_values = inference.score_board(
+            obs.graph, programs, max_nodes
+        )
+
+    def legal_logs(logits: torch.Tensor) -> torch.Tensor:
+        dense = (
+            logits.float()
+            .new_zeros(obs.legal.numel())
+            .index_copy(0, obs.offer_slots, logits.float())
+        )
+        return policy_logs(dense.view_as(obs.legal), obs.legal, check_numerics=True)[
+            obs.legal
+        ]
+
+    eager_logs, compiled_logs = map(legal_logs, (eager_logits, compiled_logits))
+    print(
+        f"{label} same-input rows={len(obs.legal)} "
+        f"log-prob error={(eager_logs - compiled_logs).abs().max().item():.8g} "
+        f"value error={(eager_values - compiled_values).abs().max().item():.8g}",
+        flush=True,
+    )
+    if precision == "bf16":
+        # Re-encode in float32 without the BF16 card-rules cache. Both BF16
+        # scorers used the exact same graph and programs above.
+        report_critic_roundoff(
+            model.forward_distribution,
+            obs,
+            obs,
+            eager_values[:, None],
+            compiled_values[:, None],
+            label=label,
+            comparison=("eager", "compiled"),
+        )
+    torch.testing.assert_close(compiled_logs, eager_logs, atol=atol, rtol=0)
+    torch.testing.assert_close(
+        compiled_values,
+        eager_values,
+        atol=BF16_KERNEL_VALUE_ATOL if precision == "bf16" else atol,
+        rtol=0,
+    )
+
+
+def _assert_collection_learner_parity(
+    backend: TorchBackend,
+    model: ScenePolicy,
+    device: str,
+    precision: Precision,
+    atol: float,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    *,
+    regroup: tuple[int, ...] = (),
+) -> None:
+    encoder = model.config.encoder
+    card_frames = model.config.card_frames
+    warm, rows = _parity_rows(card_frames=card_frames)
+    shape = f"w{model.config.width}l{model.config.depth}"
+    # Exercise fused Adam on CPU too, independently of its runtime default.
+    if device == "cpu":
+        monkeypatch.setattr(torch_learner, "_use_fused_adam", lambda *_: True)
+    learner = Learner(
+        model, device, minibatch_rows=16, execution_rows=16, precision=precision
+    )
+    assert learner.optimizer.param_groups[0]["fused"]
+    session = CollectionSession(device=device, seed=609, precision=precision)
+    original = model.words.weight.detach().clone()
+    subset = rows.select(np.asarray(regroup)) if regroup else None
+    regrouped = (
+        on_device(model.prepare_admitted(subset), device)
+        if subset is not None
+        else None
+    )
+
+    for step in range(2):
+        label = f"{shape} Adam={step}"
+        collected = {}
+        if subset is not None:
+            with session.scope(model) as collection:
+                collected["cold"] = collection.sample(rows, Profiler())
+                _assert_compiled_board(
+                    collection, rows, label=f"{label} cold", atol=atol
+                )
+                _assert_compiled_board(
+                    collection, subset, label=f"{label} regrouped", atol=atol
+                )
+        with (
+            session.scope(model) as collection,
+            patch.object(
+                model, "encode_card_rules", wraps=model.encode_card_rules
+            ) as encode,
+        ):
+            collection.sample(warm, Profiler())
+            assert len(encode.call_args_list) == 1
+            (warm_definition,) = encode.call_args_list[0].args[0]
+            encode.reset_mock()
+            sampled = collection.sample(rows, Profiler())
+            collected["partial"] = sampled
+            assert len(encode.call_args_list) == 1
+            missing = encode.call_args_list[0].args[0]
+            assert missing and warm_definition not in missing
+            encode.reset_mock()
+            inference = collection.inference
+            assert isinstance(inference, SceneInference)
+            with patch.object(
+                inference, "score_board", wraps=inference.score_board
+            ) as scorer:
+                collected["warm"] = collection.sample(rows, Profiler())
+            encode.assert_not_called()
+            compiled = scorer.called
+            assert compiled == inference.compile_board
+            _assert_compiled_board(collection, rows, label=f"{label} warm", atol=atol)
+        admitted = on_device(model.prepare_admitted(rows), device)
+        assert isinstance(admitted, PreparedScene)
+        if encoder == "transformer":
+            schedule = admitted.programs.schedule
+            assert isinstance(schedule, JaggedPrograms)
+            assert len(set(schedule.lengths)) > 1
+        with learner.forward_precision():
+            logits, values = model.forward_distribution(admitted)
+        logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
+        values = values.float()
+        label = (
+            f"{shape} {encoder} card_frames={card_frames} {device} {precision} "
+            f"fused Adam steps={step}"
+        )
+        for cache, response in collected.items():
+            assert_grouping_parity(
+                response,
+                logs,
+                values,
+                admitted.legal,
+                label=f"{label} cache={cache} full",
+                atol=atol,
+                precision=precision,
+                cache_split=cache != "cold",
+                different_kernel=compiled,
+            )
+        if regrouped is not None:
+            with learner.forward_precision():
+                regrouped_logits, regrouped_values = model.forward_distribution(
+                    regrouped
+                )
+            regrouped_logs = policy_logs(
+                regrouped_logits.float(), regrouped.legal, check_numerics=True
+            )
+            if precision == "bf16":
+                report_critic_roundoff(
+                    model.forward_distribution,
+                    admitted,
+                    regrouped,
+                    values,
+                    regrouped_values,
+                    label=label,
+                )
+            for cache, response in collected.items():
+                assert_grouping_parity(
+                    response,
+                    regrouped_logs,
+                    regrouped_values,
+                    regrouped.legal,
+                    label=f"{label} cache={cache} regrouped",
+                    atol=atol,
+                    precision=precision,
+                    regroup=regroup,
+                )
+        if (model.config.width, model.config.depth) == (160, 8):
+            with learner.forward_precision():
+                check_card_rules_gradients(
+                    model, admitted.programs.card_definitions, step
+                )
+        if step == 0:
+            actions = torch.from_numpy(sampled.actions).to(device)
+            loss = (
+                values.square().mean()
+                - logs[torch.arange(len(rows), device=device), actions].mean()
+            )
+            assert learner.step(loss, 1.0).isfinite()
+            layers = [model.blocks[index].qkv.weight for index in (0, -1)]
+            if model.gru is None:
+                layers.extend(model.transformer[index].qkv.weight for index in (0, -1))
+            else:
+                layers.append(model.gru.weight_ih_l0)
+            for weight in layers:
+                gradient = weight.grad
+                assert gradient is not None
+                assert gradient.isfinite().all() and gradient.count_nonzero()
+            assert not torch.equal(original, model.words.weight)
+    path = tmp_path / "updated.safetensors"
+    backend.save_policy(model, model.observation_space, path, player_configs=None)
+    restored, _ = backend.load_policy(path)
+    assert isinstance(restored, ScenePolicy)
+    restored.to(device).train()
+    with torch.no_grad(), learner.forward_precision():
+        reopened_logits, reopened_values = restored.forward_distribution(admitted)
+    torch.testing.assert_close(reopened_logits, logits.detach(), atol=atol, rtol=0)
+    torch.testing.assert_close(
+        reopened_values.float(), values.detach(), atol=atol, rtol=0
+    )
+    print(f"reopened {path.name} sha256={file_sha256(path)}", flush=True)
 
 
 def test_bf16_regrouping_and_kernel_changes_only_relax_critic_roundoff() -> None:
@@ -396,8 +621,8 @@ def test_critic_roundoff_logs_float32_distances_on_real_scene_rows(
 ) -> None:
     with TorchBackend().runtime.scoped(1, "float32", "cpu"), torch.no_grad():
         torch.manual_seed(609)
-        model = create_scene_policy(SceneSpace(), SceneConfig(64, 4, 2)).train()
-        _, rows = parity_rows()
+        model = ScenePolicy(64, 4, depth=2).train()
+        _, rows = _parity_rows()
         full = on_device(model.prepare_admitted(rows), "cpu")
         subset = on_device(
             model.prepare_admitted(rows.select(np.asarray(PARITY_REGROUP))), "cpu"
@@ -417,16 +642,17 @@ def test_critic_roundoff_logs_float32_distances_on_real_scene_rows(
 
 
 def test_bf16_scene_gate_checks_regrouping_without_float32_reference(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Use CPU autocast for this fixture without advertising BF16 CPU training.
+    backend = TorchBackend()
     with (
-        TorchBackend().runtime.scoped(1, "bf16", "cpu"),
+        backend.runtime.scoped(1, "bf16", "cpu"),
         patch("manabot.backends.torch.learner.validate_precision"),
         patch("manabot.backends.torch.precision.validate_precision"),
     ):
         torch.manual_seed(609)
-        model = create_scene_policy(SceneSpace(), SceneConfig(64, 4, 2))
+        model = ScenePolicy(64, 4, depth=2)
         forward = model.forward_distribution
 
         def without_reference(
@@ -439,8 +665,15 @@ def test_bf16_scene_gate_checks_regrouping_without_float32_reference(
             return forward(inputs, inference=inference)
 
         with patch.object(model, "forward_distribution", side_effect=without_reference):
-            assert_scene_parity(
-                model, "cpu", "bf16", 2e-3, tmp_path, regroup=PARITY_REGROUP
+            _assert_collection_learner_parity(
+                backend,
+                model,
+                "cpu",
+                "bf16",
+                2e-3,
+                monkeypatch,
+                tmp_path,
+                regroup=PARITY_REGROUP,
             )
 
     output = capsys.readouterr().out
@@ -449,7 +682,7 @@ def test_bf16_scene_gate_checks_regrouping_without_float32_reference(
     assert "fused Adam steps=1 cache=warm regrouped learner_rows=5" in output
 
 
-def check_printing_gradients(
+def check_card_rules_gradients(
     model: ScenePolicy,
     definitions: tuple[int, ...],
     step: int,
@@ -458,14 +691,14 @@ def check_printing_gradients(
         ranges = ProgramRanges(model.config.encoder, model.vocabulary.catalog)
         rows = [
             ranges.reference(program)
-            for program in model.vocabulary.catalog.printed[definition]
+            for program in model.vocabulary.catalog.card_rules[definition]
         ]
         table = ranges.table(partial(torch.as_tensor, device=model.words.weight.device))
         states = model.encode_program_tokens(table)
         return model.pool_programs(table, states)[rows].sum(dim=0)
 
-    result = model.encode_printings(definitions)
-    reversed_vectors = model.encode_printings(tuple(reversed(definitions))).flip(0)
+    result = model.encode_card_rules(definitions)
+    reversed_vectors = model.encode_card_rules(tuple(reversed(definitions))).flip(0)
     expected = torch.stack([reference(definition) for definition in definitions])
     encoder = model.gru if model.gru is not None else model.transformer
     parameters = (
@@ -479,9 +712,9 @@ def check_printing_gradients(
     gradients = torch.autograd.grad(result, parameters, weights)
     reference_gradients = torch.autograd.grad(expected, parameters, weights)
     comparisons = {
-        "printing order": ((result.detach(),), (reversed_vectors.detach(),)),
-        "independent printing vectors": ((result.detach(),), (expected.detach(),)),
-        "independent printing gradients": (gradients, reference_gradients),
+        "card order": ((result.detach(),), (reversed_vectors.detach(),)),
+        "independent card vectors": ((result.detach(),), (expected.detach(),)),
+        "independent card gradients": (gradients, reference_gradients),
     }
     print(
         f"Scene {model.config.encoder} Adam steps {step}, layout deltas",
@@ -494,14 +727,12 @@ def check_printing_gradients(
         },
     )
     bf16 = torch.is_autocast_enabled(result.device.type)
-    vector_atol = 5e-3 if bf16 else 2e-6
-    grad_atol = 5e-3 if bf16 else 2e-6
     for label, (actual, target) in comparisons.items():
         torch.testing.assert_close(
             actual,
             target,
             msg=lambda message: f"{label}: {message}",
-            atol=grad_atol if label.endswith("gradients") else vector_atol,
+            atol=5e-3 if bf16 else 2e-6,
             rtol=1e-2 if bf16 else 1e-4,
         )
 
@@ -535,27 +766,15 @@ def test_scene_printing_layout_cost(device: str, encoder: str) -> None:
     with runtime.scoped(1, precision, device), torch.no_grad():
         torch.manual_seed(609)
         model = ScenePolicy(160, 5, depth=8, encoder=encoder).to(device)
-        ranges = ProgramRanges(model.config.encoder, model.vocabulary.catalog)
-        card_rows = []
-        program_rows = []
-        for index, definition in enumerate(definitions):
-            for program in model.vocabulary.catalog.card_bank[definition]:
-                card_rows.append(index)
-                program_rows.append(ranges.expanded_reference(program, 0, len(program)))
-        array = partial(torch.as_tensor, device=device)
-        table = ranges.table(array)
-        card = array(card_rows)
-        program = array(program_rows)
-
-        def grouped() -> torch.Tensor:
-            vectors = model.pool_programs(table, model.encode_program_tokens(table))
-            return vectors.new_zeros((len(definitions), model.config.width)).index_add(
-                0, card, vectors[program]
-            )
-
+        batch = prepare_card_batch(
+            definitions,
+            model.vocabulary.catalog,
+            partial(torch.as_tensor, device=device),
+            model.config.encoder,
+        )
         modes = {
-            "grouped": grouped,
-            "encode_printings": partial(model.encode_printings, definitions),
+            "grouped": partial(model.encode_card_rules, definitions, batch=batch),
+            "encode_card_rules": partial(model.encode_card_rules, definitions),
         }
         samples: dict[str, list[float]] = {name: [] for name in modes}
         with torch.autocast(device, dtype=torch.bfloat16, enabled=device == "cuda"):
@@ -570,7 +789,7 @@ def test_scene_printing_layout_cost(device: str, encoder: str) -> None:
                     samples[name].append((perf_counter() - start) * 1000)
                     assert torch.isfinite(output).all()
         print(
-            "Scene printing layout cost "
+            "Scene card-rules layout cost "
             + json.dumps(
                 {
                     "encoder": encoder,
@@ -579,7 +798,7 @@ def test_scene_printing_layout_cost(device: str, encoder: str) -> None:
                     else device,
                     "precision": precision,
                     "definitions": len(definitions),
-                    "program_references": len(program_rows),
+                    "program_references": len(batch.program_rows),
                     "prepared_sha256": parity_digest(definitions),
                     "weights_sha256": parity_digest(tuple(model.state_dict().items())),
                     "samples_ms": samples,
@@ -843,7 +1062,7 @@ def test_scene_block_attribution(
     precision: Precision,
     atol: float,
 ) -> None:
-    warm, rows = parity_rows()
+    warm, rows = _parity_rows()
     with TorchBackend().runtime.scoped(1, precision, device):
         model = _parity_policy(tla_frontier.LARGE).to(device).train()
         learner = Learner(
@@ -866,11 +1085,13 @@ def test_scene_block_attribution(
             previous_tf32 = torch.backends.cudnn.allow_tf32
             torch.backends.cudnn.allow_tf32 = False
             try:
-                printings = model.encode_printings(table.card_definitions)
+                card_vectors = model.encode_card_rules(table.card_definitions)
             finally:
                 torch.backends.cudnn.allow_tf32 = previous_tf32
 
-        with patch.object(model, "encode_printings", return_value=printings) as encode:
+        with patch.object(
+            model, "encode_card_rules", return_value=card_vectors
+        ) as encode:
             for deterministic in (False, True):
                 with _deterministic_algorithms(deterministic):
                     _compare_block_forwards(model, learner, admitted, atol)

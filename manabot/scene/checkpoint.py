@@ -59,15 +59,9 @@ def scene_architecture(model: SceneConfig) -> dict[str, object]:
 
 def training_input(model: SceneConfig, vocabulary: Vocabulary) -> str:
     """Bind the architecture, lookup indices and printed text used in training."""
-    architecture = scene_architecture(model)
-    # Preserve saved input hashes when the effective computation has not changed.
-    if model.program_depth == 2:
-        del architecture["program_depth"]
-    if model.mlp_mult is None or model.mlp_mult == model.heads:
-        del architecture["mlp_mult"]
     return canonical_sha256(
         {
-            "architecture": architecture,
+            "architecture": scene_architecture(model),
             "vocabulary": SceneVocabulary.from_vocabulary(vocabulary).model_dump(),
             "printed": vocabulary.catalog.card_bank,
         }
@@ -125,14 +119,6 @@ def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpo
         card_frames = vocabulary.columns == scene_columns(True)
         model_hypers = {**model_hypers, "card_frames": card_frames}
         architecture = {**architecture, "card_frames": card_frames}
-    if isinstance(architecture, Mapping):
-        architecture = dict(architecture)
-        # compatibility: remove in 0.4.0 (scene-program-depth-mlp-mult)
-        for key, default in (("program_depth", 2), ("mlp_mult", None)):
-            if (key in architecture) != (key in model_hypers):
-                raise ValueError(f"Scene architecture receipt differs on {key}")
-            if key not in architecture:
-                architecture[key] = model_hypers[key] = default
     model = TypeAdapter(SceneConfig).validate_python(model_hypers)
     if architecture != scene_architecture(model):
         raise ValueError(

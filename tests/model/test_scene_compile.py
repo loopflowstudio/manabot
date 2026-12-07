@@ -13,7 +13,7 @@ from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.compile_cache import board_cache_key
 from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.scene.input import PreparedScene
-from manabot.training.scene_collection_check import reordered_opt_rows
+from tests.fixtures.scene_nodes import reordered_opt_rows
 
 
 def _cpu_packed_attention(q, k, v, offsets, _max_length):
@@ -161,7 +161,7 @@ def test_compiled_board_traces_without_owning_weights(
 
 def test_scene_megacache_keys_bind_architecture_and_mode() -> None:
     shallow = ScenePolicy(16, 2, depth=1)
-    deep = ScenePolicy(16, 2, depth=1, program_depth=6)
+    deep = ScenePolicy(16, 2, depth=2)
     framed = ScenePolicy(16, 2, depth=1, card_frames=True)
     device = torch.device("cpu")
     original = board_cache_key(shallow, device)

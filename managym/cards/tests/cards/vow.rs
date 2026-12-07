@@ -6682,6 +6682,43 @@ fn markov_purifier_may_pay_to_draw_after_gaining_life() {
 }
 
 #[test]
+fn markov_purifiers_optional_payment_waits_for_resolution_even_if_it_dies() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::cast_card;
+
+    let mut s = five_color_setup(&["Markov Purifier", "Lightning Bolt"]);
+    let purifier = s.force_permanent_on_battlefield(0, "Markov Purifier");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    attack_and_settle(&mut s, &[purifier]);
+    s.set_player_mana_pool(0, "0");
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(purifier)));
+    play::resolve_top(&mut s);
+    assert!(s.game().state.permanents[purifier].is_none());
+
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "CC");
+    play::resolve_top(&mut s);
+    let mut decline = s.clone();
+    choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut decline);
+    decline.assert_zone_size(0, ZoneType::Hand, hand);
+    choose(&mut s, |a| {
+        !matches!(a, Action::Decline { .. } | Action::PassPriority { .. })
+    });
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+}
+
+#[test]
 fn markov_waltzer_pumps_up_to_two_of_your_creatures() {
     let mut s = five_color_setup(&["Markov Waltzer", "Gray Ogre", "Llanowar Elves"]);
     s.force_permanent_on_battlefield(0, "Markov Waltzer");
@@ -8350,6 +8387,27 @@ fn fleeting_spirit_exiles_three_for_first_strike_and_blinks_until_end_step() {
         !keywords(&s, back).has(Keyword::FirstStrike),
         "a new object"
     );
+}
+
+#[test]
+fn fleeting_spirit_stays_dead_if_destroyed_in_response() {
+    let mut s = five_color_setup(&["Fleeting Spirit", "Hill Giant"]);
+    let spirit = s.force_permanent_on_battlefield(0, "Fleeting Spirit");
+    let card = card_of(&s, spirit);
+    let discard = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    activate(&mut s, spirit, 1);
+    select_card(&mut s, discard);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::ActivatedAbility(_)]
+    ));
+
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
 
 #[test]
@@ -11083,6 +11141,29 @@ fn cemetery_illuminator_tests_the_cast_face_against_the_exiled_card_type() {
     }
 }
 
+#[test]
+fn cemetery_desecrator_can_exile_itself_on_entry_but_not_on_death() {
+    use crate::support::game::enter_battlefield;
+
+    let mut s = five_color_setup(&["Cemetery Desecrator"]);
+    let desecrator = enter_battlefield(&mut s, "Cemetery Desecrator");
+    let object = card_of(&s, desecrator);
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1, "entry trigger");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 2, "death above entry");
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        let arrival = now(&s, object);
+        select_card(&mut s, arrival);
+    }
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+}
+
 /// Dying, Desecrator exiles another card, never the card it became. "When
 /// you do" reads that card's mana value as X and must remove X counters
 /// across kinds.
@@ -11349,8 +11430,8 @@ fn eruth_replaces_the_draw_step() {
     assert!(!castable(&mut s, second), "only that turn");
 }
 
-/// Kaya's −2 is a player record until end of turn: each record doubles a
-/// creation, so two make four of one token (CR 616.1). Next turn the −6
+/// Kaya's −2 is a player record until end of turn that doubles a creation
+/// (CR 614.1a), ordered with other token replacements (CR 616.1). Next turn the −6
 /// exiles both graveyards and makes one Spirit per card, undoubled.
 #[test]
 fn kaya_doubles_tokens_this_turn_and_exiles_graveyards_for_spirits() {
@@ -11377,19 +11458,6 @@ fn kaya_doubles_tokens_this_turn_and_exiles_graveyards_for_spirits() {
         assert_eq!(actual.pt(), expected.pt());
         assert_eq!(actual.keywords, expected.keywords);
     }
-    player_effect(
-        &mut s,
-        0,
-        Modification::MultiplyTokens(2),
-        EffectDuration::EndOfTurn,
-    );
-    s.game_mut()
-        .create_token("token.flying_spirit", PlayerId(0));
-    assert_eq!(
-        battlefield_named(&s, 0, "Spirit Token"),
-        6,
-        "two records make four"
-    );
     assert_eq!(
         battlefield_named(&s, 1, "Spirit Token"),
         1,
@@ -11412,7 +11480,7 @@ fn kaya_doubles_tokens_this_turn_and_exiles_graveyards_for_spirits() {
             0
         );
     }
-    assert_eq!(battlefield_named(&s, 0, "Spirit Token"), 6 + 3);
+    assert_eq!(battlefield_named(&s, 0, "Spirit Token"), 2 + 3);
 }
 
 fn advance_to_next_turn_step(s: &mut Scenario, step: StepKind) {
@@ -13243,6 +13311,24 @@ fn boarded_window_exiles_after_four_damage_not_life_loss() {
         );
         s.assert_life(1, life);
     }
+}
+
+#[test]
+fn boarded_window_stays_destroyed_if_removed_in_response() {
+    let mut s = five_color_setup(&["Boarded Window", "Lightning Bolt"]);
+    let window = s.force_permanent_on_battlefield(0, "Boarded Window");
+    let card = card_of(&s, window);
+    bolt_self(&mut s);
+    bolt_self(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
 
 #[test]

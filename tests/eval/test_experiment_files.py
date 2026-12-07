@@ -49,6 +49,7 @@ from experiments import (
     collection_overlap,
     credit_assignment_forks as forks,
     cross_set_deck_belief,
+    curriculum_2x2,
     elemental,
     fdn_vs_fdn_tla,
     four_set_curriculum,
@@ -89,6 +90,7 @@ FRONTIER_JOBS = {"tla-frontier-c5fba4-w64": 1, "tla-frontier-c5fba4-w160l8": 1}
 # Each file, the flags its declaration needs, and its runs per job.
 DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     (batched_baseline, (), {"batched_baseline": 1}),
+    (curriculum_2x2, (), {arm: 2 for arm in curriculum_2x2.ARMS}),
     (
         cross_set_deck_belief,
         (),
@@ -282,6 +284,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "collection_overlap",
         "credit_assignment_forks",
         "cross_set_deck_belief",
+        "curriculum_2x2",
         "elemental",
         "etude_execution",
         "fdn_vs_fdn_tla",
@@ -293,6 +296,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "opponent_memory",
         "search_beta_and_heuristic",
         "search_filtering",
+        "search_ladder",
         "search_sweep",
         "search_tree_architecture",
         "search_world_sampling",
@@ -305,7 +309,6 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "tla_frontier_snapshots",
         "tla_learning_utilization",
         "tla_nested_curriculum",
-        "tla_scene_allocation",
         "tla_scene_encoder_2x2",
         "tla_scene_l4_parity",
         "tla_scene_object_stats",
@@ -1701,8 +1704,14 @@ def _curriculum_state(
             ("tla",),
             (100, 200, 300, 400, 600),
         ),
+        (
+            "curriculum_2x2",
+            curriculum_2x2.ARMS,
+            ("fdn", "vow", "fra", "tla"),
+            (200, 400, 600),
+        ),
     ],
-    ids=("four-set-u600", "four-set-u400", "tla-u600"),
+    ids=("four-set-u600", "four-set-u400", "tla-u600", "curriculum_2x2"),
 )
 def test_deck_curriculum_resolves_endpoint_deals_and_cross_seed_seats(
     tmp_path: Path,
@@ -1724,6 +1733,22 @@ def test_deck_curriculum_resolves_endpoint_deals_and_cross_seed_seats(
     assert all(len(job.checkpoints) == 1 for job in declared_jobs)
     jobs = {job.name: job for job in declared_jobs}
     assert len(jobs) == len(declared_jobs)
+    if file == "curriculum_2x2":
+        assert len(jobs) == 192
+        assert sum(job.max_usd for job in jobs.values()) == Decimal("14.40")
+        assert all(job.workers == 1 for job in jobs.values())
+        assert all(
+            job.play_batch is deck_schedule_eval.play_batch for job in jobs.values()
+        )
+        assert all(
+            "precision" not in job.tournament.environment.config
+            for job in jobs.values()
+        )
+        assert all(
+            seat.config.precision == "bf16"
+            for job in jobs.values()
+            for seat in job.tournament.seatings
+        )
     assert {name.split("-", 1)[0] for name in jobs} == set(populations)
     lines = state.lines
     for population in populations:
@@ -1756,7 +1781,10 @@ def test_deck_curriculum_resolves_endpoint_deals_and_cross_seed_seats(
                 for seat in ladder.tournament.seatings
                 if isinstance(seat.config, deck_schedule_eval.Deal)
             }
-        assert len([n for n in jobs if n.startswith(f"{population}-h2h-")]) == 9
+        assert (
+            len([n for n in jobs if n.startswith(f"{population}-h2h-")])
+            == len(arms) ** 2
+        )
         for arm in arms:
             name = f"{population}-h2h-{arm}-40901-vs-{arm}-40902-u{updates}"
             job = jobs[name]
@@ -1796,6 +1824,41 @@ def test_deck_curriculum_resolves_endpoint_deals_and_cross_seed_seats(
     )
 
 
+def test_curriculum_2x2_training_and_smoke_use_matched_bounded_configs(
+    tmp_path: Path,
+) -> None:
+    from manabot.recipes import tla_trophy
+    from manabot.training.decks import UniformDecks
+    import managym
+
+    source = UniformDecks(
+        decks=(managym.Deck({"Plains": 40}),), sampling="uniform-independent-v1"
+    )
+    for job in curriculum_2x2.training_jobs():
+        assert job.max_attempts == 6
+        assert job.max_usd == Decimal("2.0")
+        assert job.seeds == (40901, 40902)
+        assert len(job.inputs) == 4
+        assert job.config.workers == job.config.threads == 1
+        assert job.config.updates == 600
+        assert job.config.checkpoint_every == 200
+        assert job.smoke is not None
+        assert job.smoke.workers == job.smoke.threads == 1
+        assert job.smoke.updates == job.smoke.checkpoint_every == 1
+        assert job.smoke.streams == 2
+        assert tla_trophy.settings(job.smoke, deck_source=source).precision == "float32"
+        assert tla_trophy.settings(job.config, deck_source=source).precision == "bf16"
+    run = _finished_run(tmp_path, (0, 1), job="expand-piecewise", seed=40901)
+    jobs = curriculum_2x2.eval_jobs(ExperimentState(experiment="fixture", runs=(run,)))
+    assert len(jobs) == 4
+    for job in jobs:
+        (seat,) = job.tournament.seatings
+        assert seat.games == 1
+        assert seat.config.precision == "float32"
+        assert job.workers == 1
+        assert job.checkpoints[0].at["updates"] == 1
+
+
 def test_declared_eval_callbacks_and_seatings_are_canonical(tmp_path: Path) -> None:
     """EvalJob callbacks come from canonical importable modules and seatings are plain JSON."""
     import json
@@ -1804,6 +1867,7 @@ def test_declared_eval_callbacks_and_seatings_are_canonical(tmp_path: Path) -> N
 
     run = _finished_run(tmp_path, (0, 100, 200), name="train@1", job="train", seed=1)
     curriculum_arms = {
+        "curriculum_2x2": curriculum_2x2.ARMS,
         "four_set_curriculum": four_set_curriculum.ARMS,
         "tla_nested_curriculum": tla_nested_curriculum.ARMS,
     }

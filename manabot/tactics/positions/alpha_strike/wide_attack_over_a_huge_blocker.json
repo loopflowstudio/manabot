@@ -1,0 +1,32 @@
+{
+  "name": "wide_attack_over_a_huge_blocker",
+  "category": "alpha_strike",
+  "note": "Pump the team and send all three attackers. The biggest blocker can take one lane, so saving a creature leaves the attack four damage short.",
+  "decks": {
+    "hero": {"Forest": 5, "Invasion Tactics": 1, "Plains": 31, "Treetop Freedom Fighters": 1, "Unlucky Cabbage Merchant": 1, "Water Tribe Rallier": 1},
+    "villain": {"Plains": 39, "Saber-Tooth Moose-Lion": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Invasion Tactics"],
+      "battlefield": [{"name": "Forest"}, {"name": "Forest"}, {"name": "Forest"}, {"name": "Forest"}, {"name": "Forest"}, {"name": "Water Tribe Rallier"}, {"name": "Unlucky Cabbage Merchant"}, {"name": "Treetop Freedom Fighters"}]
+    },
+    "villain": {
+      "life": 8,
+      "battlefield": [{"name": "Saber-Tooth Moose-Lion"}]
+    }
+  },
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Invasion Tactics"},
+    {"kind": "attack", "card": "Treetop Freedom Fighters"},
+    {"kind": "attack", "card": "Unlucky Cabbage Merchant"},
+    {"kind": "attack", "card": "Water Tribe Rallier"},
+    {"kind": "decline"}
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Invasion Tactics"}, {"kind": "decline"}]
+  ],
+  "win_by": 1
+}

@@ -1,0 +1,53 @@
+{
+  "name": "save_a_blocker_from_combat_burn",
+  "category": "holding_up",
+  "note": "Leave an Island open for Octopus Form. Its hexproof saves the creature Combustion Man targets and its untap leaves a blocker. The enhanced flyer finishes the game.",
+  "decks": {
+    "hero": {"Earth Kingdom Soldier": 1, "First-Time Flyer": 1, "Island": 35, "Octopus Form": 1, "Plains": 1, "Swiftfoot Boots": 1},
+    "villain": {"Combustion Man": 1, "Plains": 39}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Octopus Form", "Swiftfoot Boots"],
+      "battlefield": [
+        {"name": "Earth Kingdom Soldier"},
+        {"name": "First-Time Flyer", "counters": {"plus_one_plus_one": 2}},
+        {"name": "Island"},
+        {"name": "Plains"}
+      ]
+    },
+    "villain": {
+      "life": 6,
+      "battlefield": [
+        {"name": "Combustion Man"}
+      ]
+    }
+  },
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "decline"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "pass"},
+    {"kind": "attack", "card": "Combustion Man"},
+    {"kind": "target", "side": "hero", "card": "Earth Kingdom Soldier"},
+    {"kind": "cast", "card": "Octopus Form"},
+    {"kind": "target", "side": "hero", "card": "Earth Kingdom Soldier"},
+    {"kind": "block", "card": "Earth Kingdom Soldier", "attacker": "Combustion Man"},
+    {"kind": "pass"},
+    {"kind": "cast", "card": "Swiftfoot Boots"},
+    {"kind": "play_land", "card": "Island"},
+    {"kind": "activate", "card": "Swiftfoot Boots"},
+    {"kind": "target", "side": "hero", "card": "Earth Kingdom Soldier"},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "attack", "card": "Earth Kingdom Soldier"}
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Octopus Form"}],
+    [{"kind": "cast", "card": "Swiftfoot Boots"}]
+  ],
+  "win_by": 3
+}

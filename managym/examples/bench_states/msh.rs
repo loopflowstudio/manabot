@@ -89,7 +89,7 @@ pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
     }
 }
 
-fn permanent(env: &mut Env, name: &str) -> PermanentId {
+pub(super) fn permanent(env: &mut Env, name: &str) -> PermanentId {
     let game = env.fixture_game_mut();
     game.state
         .permanents
@@ -165,7 +165,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
     }
 }
 
-fn choose(env: &mut Env, predicate: impl Fn(&Action) -> bool) {
+pub(super) fn choose(env: &mut Env, predicate: impl Fn(&Action) -> bool) {
     let offered = actions(env);
     let index = offered
         .iter()

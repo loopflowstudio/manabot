@@ -1,0 +1,46 @@
+{
+  "name": "life_is_not_free_on_removal",
+  "category": "threat_assessment",
+  "note": "Exile the small support creature. Giving the opponent the larger blocker's power in life puts the planned flying attack and burn out of range.",
+  "decks": {
+    "hero": {"Glider Kids": 1, "Lightning Bolt": 1, "Mountain": 36, "Plains": 1, "Swords to Plowshares": 1},
+    "villain": {"Plains": 38, "Rough Rhino Cavalry": 1, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Lightning Bolt", "Swords to Plowshares"],
+      "battlefield": [
+        {"name": "Glider Kids", "counters": {"plus_one_plus_one": 2}},
+        {"name": "Mountain"},
+        {"name": "Plains"}
+      ]
+    },
+    "villain": {
+      "life": 5,
+      "battlefield": [
+        {"name": "Walltop Sentries"},
+        {"name": "Rough Rhino Cavalry", "tapped": true}
+      ]
+    }
+  },
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Swords to Plowshares"},
+    {"kind": "target", "side": "villain", "card": "Walltop Sentries"},
+    {"kind": "cast", "card": "Lightning Bolt"},
+    {"kind": "target", "side": "villain", "player": true},
+    {"kind": "attack", "card": "Glider Kids"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "cast", "card": "Lightning Bolt"}],
+    [{"kind": "pass"}]
+  ],
+  "traps": [
+    [
+      {"kind": "cast", "card": "Swords to Plowshares"},
+      {"kind": "target", "card": "Rough Rhino Cavalry", "side": "villain"}
+    ]
+  ],
+  "win_by": 1
+}

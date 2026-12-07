@@ -311,6 +311,15 @@ class GameStateEdit:
     def set_counters(permanent: int, kind: str, count: int) -> GameStateEdit: ...
     @staticmethod
     def set_life(player: int, life: int) -> GameStateEdit: ...
+    @staticmethod
+    def clear_hand(player: int) -> GameStateEdit: ...
+    @staticmethod
+    def move_card(
+        player: int,
+        name: str,
+        to: Literal["hand", "graveyard", "exile", "library_bottom"] = "hand",
+        zone: Literal["library", "hand", "graveyard", "exile"] | None = None,
+    ) -> GameStateEdit: ...
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
 
@@ -1166,6 +1175,7 @@ class PlayerTurnHistory:
     scried: bool
     surveilled: bool
     proliferated: bool
+    flipped_coin: bool
     plus_one_counters_put_on_creatures: int
     searched_library: bool
     noncombat_damage_taken: int
@@ -1347,6 +1357,7 @@ class Permanent:
     exhausted_abilities: int
     attacked_permanent: int | None
     loyalty_activated_this_turn: bool
+    counters_put_this_turn: list[str]
     once_each_turn_used: int
     granted_firebending: int
     chosen: str | None

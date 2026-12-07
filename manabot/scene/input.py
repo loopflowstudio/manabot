@@ -1,8 +1,8 @@
-"""Bind packed Scene rows to shared runtime programs and printed card text.
+"""Bind packed Scene rows to shared runtime programs and card rules.
 
 Node, offer and edge references select rows in one embedding table. The
-printed card bank supplies one row per visible definition. Runtime text and
-printed programs share contextual encoding, including referenced printings.
+card bank supplies one row per visible definition. Runtime text and card
+rules share the contextual program encoder.
 """
 
 from __future__ import annotations
@@ -46,10 +46,10 @@ class BoundProgram(NamedTuple):
 
 @dataclass(frozen=True)
 class ProgramCatalog:
-    """The installed word rows and printing programs shared by all Scene layouts."""
+    """Installed word rows and card rules shared by all Scene layouts."""
 
     words: dict[Word, int]
-    printed: tuple[tuple[Program, ...], ...]
+    card_rules: tuple[tuple[Program, ...], ...]
 
     @cached_property
     def card_bank(self) -> tuple[tuple[Program, ...], ...]:
@@ -60,24 +60,24 @@ class ProgramCatalog:
                 else text
                 for text in texts
             )
-            for texts in self.printed
+            for texts in self.card_rules
         )
 
     @cached_property
     def definition_text(self) -> dict[int, Program]:
-        """Expand referenced printings, stopping only at an ancestor on this path."""
+        """Expand referenced card rules, stopping only at an ancestor on this path."""
         marker = (_DEFINITION, 0)
 
         @cache
         def expand(definition: int, ancestors: frozenset[int]) -> Program:
             if definition in ancestors:
                 return (marker,)
-            if not 0 <= definition < len(self.printed):
+            if not 0 <= definition < len(self.card_rules):
                 raise ValueError(f"unadmitted Scene definition reference {definition}")
             path = ancestors | {definition}
             return tuple(
                 word
-                for program in self.printed[definition]
+                for program in self.card_rules[definition]
                 for kind, value in program
                 for word in (
                     expand(value, path) if kind == _DEFINITION else ((kind, value),)
@@ -86,8 +86,8 @@ class ProgramCatalog:
 
         references = {
             value
-            for printing in self.printed
-            for program in printing
+            for rules in self.card_rules
+            for program in rules
             for kind, value in program
             if kind == _DEFINITION
         }
@@ -99,17 +99,17 @@ class ProgramCatalog:
         kind, definition = word
         if kind != _DEFINITION:
             return (word,)
-        if not 0 <= definition < len(self.printed):
+        if not 0 <= definition < len(self.card_rules):
             raise ValueError(f"unadmitted Scene definition reference {definition}")
-        # A runtime instruction can introduce a reference absent in printed
-        # programs. Its descendants are already in the printed closure.
+        # A runtime instruction can introduce a card reference absent from the
+        # catalog's rules. Read its descendants from the expanded card bank.
         expanded = self.definition_text.get(definition)
         if expanded is not None:
             return expanded
         return tuple(word for program in self.card_bank[definition] for word in program)
 
     @cached_property
-    def bound_printed(self) -> dict[Program, BoundProgram]:
+    def bound_card_rules(self) -> dict[Program, BoundProgram]:
         # Cache the static lookup indices, independent of the model weights.
         return {
             text: self.bind(text)
@@ -253,9 +253,11 @@ class ProgramTable[A](NamedTuple):
 
 
 class CardBatch[A](NamedTuple):
+    """Map each pooled program occurrence to its definition's slot."""
+
     programs: ProgramTable[A]
-    text: A
-    card: A
+    program_rows: A
+    card_slots: A
 
 
 class ProgramRanges:
@@ -269,7 +271,7 @@ class ProgramRanges:
         self.cards: dict[int, int] = {}
         self.expansions: dict[Program, tuple[Program, list[int]]] = {}
 
-    def printing(self, definition: int) -> int:
+    def card_row(self, definition: int) -> int:
         if definition < 0:
             return 0
         return self.cards.setdefault(definition, 1 + len(self.ranges) + len(self.cards))
@@ -309,11 +311,11 @@ class ProgramRanges:
         offsets = [0]
         long_tokens: list[int] = []
         lengths: list[int] = []
-        printed = self.catalog.bound_printed
+        bound_rules = self.catalog.bound_card_rules
         bind = self.catalog.bind_runtime
         for text in self.programs:
             start = len(words)
-            bound = printed.get(text)
+            bound = bound_rules.get(text)
             if bound is None:
                 bound = bind(text)
             words.extend(bound.words)
@@ -361,17 +363,17 @@ def prepare_card_batch[A](
     array: Callable[[np.ndarray], A],
     encoder: Encoder,
 ) -> CardBatch[A]:
-    """Pack every distinct printed program across `definitions` into one batch."""
+    """Pack every distinct card-rules program across `definitions` into one batch."""
     ranges = ProgramRanges(encoder, catalog)
-    text, card = [], []
-    for row, definition in enumerate(definitions):
+    program_rows, card_slots = [], []
+    for slot, definition in enumerate(definitions):
         for program in catalog.card_bank[definition]:
-            text.append(ranges.expanded_reference(program, 0, len(program)))
-            card.append(row)
+            program_rows.append(ranges.expanded_reference(program, 0, len(program)))
+            card_slots.append(slot)
     return CardBatch(
         ranges.table(array),
-        array(np.asarray(text, dtype=np.int64)),
-        array(np.asarray(card, dtype=np.int64)),
+        array(np.asarray(program_rows, dtype=np.int64)),
+        array(np.asarray(card_slots, dtype=np.int64)),
     )
 
 
@@ -382,7 +384,7 @@ class SceneGraph[A]:
     text_node: A
     node_kind: A
     node_count: A
-    printed_text: A
+    node_card: A  # One card vector row per node, or the empty row (0).
     # One matrix per native column set, with its destinations in the shared sequence.
     value_nodes: tuple[A, ...]
     node_values: tuple[A, ...]
@@ -481,12 +483,12 @@ def prepare_graph(
     if sum(map(len, value_nodes)) != len(nodes):
         raise ValueError("Scene node kind is absent from the vocabulary layout")
 
-    # Intern text in scene order. A node's printing follows its runtime
+    # Intern text in scene order. A node's card rules follow its runtime
     # programs, then edges contribute spans, literals and labels in that order.
-    node_text, printed_text = [], []
+    node_text, node_card = [], []
     edge_span, edge_literal, edge_label = [], [], []
     owners = {id(scene.batch): scene.batch for scene in scenes}
-    printing = cache(ranges.printing)
+    card_row = cache(ranges.card_row)
 
     @cache
     def native(owner: int, index: int, span: tuple[int, int] | None = None) -> int:
@@ -509,7 +511,7 @@ def prepare_graph(
             if start != end:
                 node_text.extend(map(reference, refs[start:end]))
                 start = end
-            printed_text.append(printing(definition))
+            node_card.append(card_row(definition))
         edge_span.extend(
             reference(index, (start, end)) if index >= 0 else 0
             for index, start, end in zip(
@@ -537,7 +539,7 @@ def prepare_graph(
         ),
         node_kind=node_kind,
         node_count=nodes["count"].copy(),
-        printed_text=np.asarray(printed_text, dtype=np.int64),
+        node_card=np.asarray(node_card, dtype=np.int64),
         value_nodes=tuple(value_nodes),
         node_values=tuple(node_values),
         edge_source=edges["source"] + origins,
@@ -585,7 +587,7 @@ def pack_nodes[A](
         ),
         node_kind=concatenate(tuple(s.node_kind for s in scenes)),
         node_count=concatenate(tuple(s.node_count for s in scenes)),
-        printed_text=concatenate(tuple(s.printed_text for s in scenes)),
+        node_card=concatenate(tuple(s.node_card for s in scenes)),
         value_nodes=tuple(
             concatenate(
                 tuple(group + i for group, i in zip(groups, positions, strict=True))

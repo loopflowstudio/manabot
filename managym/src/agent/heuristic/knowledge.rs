@@ -292,7 +292,7 @@ impl Effects {
                 Polarity::Beneficial
             },
         );
-        self.self_pump |= matches!(target, ObjectSelector::This | ObjectSelector::ExactSource);
+        self.self_pump |= matches!(target, ObjectSelector::This);
         self.pump.add(power, toughness);
     }
 
@@ -462,6 +462,9 @@ impl Effects {
                 }
                 Effect::Prepare { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Unprepare { what } => self.mark(what, Polarity::Harmful),
+                Effect::Unattach { what } => self.mark(what, Polarity::Harmful),
+                Effect::Harness { what } => self.mark(what, Polarity::Beneficial),
+                Effect::Connive { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Untap { what } => {
                     self.mark(what, Polarity::Beneficial);
                     self.untap = true;
@@ -470,6 +473,12 @@ impl Effects {
                     on,
                     kind: CounterKind::PlusOnePlusOne,
                     amount,
+                }
+                | Effect::MoveCounters {
+                    to: on,
+                    kind: CounterKind::PlusOnePlusOne,
+                    count: amount,
+                    ..
                 } => {
                     let count = estimate(amount) as i32 * repeat;
                     self.boost(on, count, count);
@@ -502,10 +511,7 @@ impl Effects {
                         }
                         Modification::AddKeywords(keywords) => {
                             self.mark(affected, Polarity::Beneficial);
-                            self.self_pump |= matches!(
-                                affected,
-                                ObjectSelector::This | ObjectSelector::ExactSource
-                            );
+                            self.self_pump |= matches!(affected, ObjectSelector::This);
                             self.pump.keywords = self.pump.keywords.union(*keywords);
                         }
                         Modification::LoseAllAbilities
@@ -515,13 +521,12 @@ impl Effects {
                             self.remove(affected, Removal::Disable)
                         }
                         Modification::CantBlock => self.remove(affected, Removal::CantBlock),
-                        Modification::DoesntUntap => self.remove(affected, Removal::Freeze),
+                        Modification::DoesntUntap | Modification::CantBecomeUntapped => {
+                            self.remove(affected, Removal::Freeze)
+                        }
                         Modification::CantBeBlocked => self.mark(affected, Polarity::Beneficial),
                         Modification::BecomeCreature => {
-                            self.animates_source |= matches!(
-                                affected,
-                                ObjectSelector::This | ObjectSelector::ExactSource
-                            );
+                            self.animates_source |= matches!(affected, ObjectSelector::This);
                         }
                         _ => (),
                     }
@@ -681,7 +686,8 @@ impl Profile {
             if matches!(
                 condition,
                 TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This
+                    subject: TriggerSubject::This,
+                    ..
                 }
             ) {
                 profile.entry_bonus += impact;
@@ -723,7 +729,9 @@ impl Profile {
                         attached_removal = match rule.kind {
                             Restriction::CantAttackOrBlock
                             | Restriction::CantActivateNonmanaAbilities => Some(Removal::Disable),
-                            Restriction::DoesntUntap => Some(Removal::Freeze),
+                            Restriction::DoesntUntap | Restriction::CantBecomeUntapped => {
+                                Some(Removal::Freeze)
+                            }
                             _ => attached_removal,
                         };
                     }
@@ -760,6 +768,12 @@ impl Profile {
                         Modification::DoesntUntap => {
                             attached_removal = Some(Removal::Freeze);
                             profile.attached_restrictions.push(Restriction::DoesntUntap);
+                        }
+                        Modification::CantBecomeUntapped => {
+                            attached_removal = Some(Removal::Freeze);
+                            profile
+                                .attached_restrictions
+                                .push(Restriction::CantBecomeUntapped);
                         }
                         Modification::CantBlock => attached_removal = Some(Removal::CantBlock),
                         _ => (),

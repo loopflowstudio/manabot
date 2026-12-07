@@ -60,6 +60,11 @@ fn foundations_5f_eaten_by_piranhas() {
     );
 }
 
+#[test]
+fn eaten_by_piranhas_base_setter_respects_other_power_toughness_layers() {
+    crate::assert_aura_power_toughness_layers("Eaten by Piranhas");
+}
+
 /// The Skeleton loses its other creature types, colors and abilities
 /// (CR 205.1a): Llanowar Elves becomes a black 1/1 that taps for nothing.
 #[test]
@@ -144,4 +149,14 @@ fn self_reflection_copies_your_creature_and_flashback_exiles_it() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 3);
     assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Exile));
+}
+
+#[test]
+fn self_reflection_copies_values_and_replays_entry() {
+    crate::support::cards::check_creature_token_copy("Self-Reflection", false);
+}
+
+#[test]
+fn eaten_by_piranhas_strips_an_animated_vehicles_artifact_subtype() {
+    crate::assert_vehicle_subtype_replaced("Eaten by Piranhas", "Skeleton");
 }

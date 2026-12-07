@@ -91,15 +91,21 @@ fn cr_723_3c_croaking_counterpart_prepares_the_original_jump() {
 
 #[test]
 fn consider_surveils_one_then_draws() {
+    use crate::support::{
+        game::pin_top,
+        inspect::hand,
+        play::{resolve_top, select_card},
+    };
+
     let mut s = five_color_setup(&["Consider"]);
+    let [top, second] = pin_top(&mut s, &["Forest", "Mountain"]).try_into().unwrap();
     cast(&mut s, "Consider");
-    let hand = s.zone_size(0, ZoneType::Hand);
-    let library = s.zone_size(0, ZoneType::Library);
+    resolve_top(&mut s);
+    assert!(!hand(&s, 0).contains(&top) && !hand(&s, 0).contains(&second));
+    select_card(&mut s, top);
     settle(&mut s);
-    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
-    let milled = s.zone_size(0, ZoneType::Graveyard) - 1;
-    assert!(milled <= 1);
-    s.assert_zone_size(0, ZoneType::Library, library - 1 - milled);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Hand));
 }
 
 #[test]
@@ -171,16 +177,27 @@ fn eaten_alive_takes_a_sacrificed_creature_or_three_and_a_black_more() {
     }
 }
 
-/// Bolt the opponent, then let the given setup run on player 0's turn.
-fn opponent_loses_life(s: &mut crate::support::game::Scenario) {
+/// Raise the opponent's life by four, then make them lose three.
+fn opponent_loses_life(s: &mut crate::support::game::Scenario, loses_life: bool) {
     use crate::support::{
-        game::force_new_card_in_hand,
-        play::{cast_card, target_opponent},
+        game::{enters_battlefield_with_triggers, force_new_card_in_hand},
+        play::{cast_card, choose_mode, pass_until, stack_departures, target_opponent},
     };
+    use managym::agent::action::ActionSpaceKind;
+    enters_battlefield_with_triggers(s, 1, "Apothecary Stomper");
+    stack_departures(s);
+    pass_until(s, ActionSpaceKind::Modal);
+    choose_mode(s, 1);
+    settle(s);
+    if !loses_life {
+        s.assert_life(1, 24);
+        return;
+    }
     let bolt = force_new_card_in_hand(s, 0, "Lightning Bolt");
     cast_card(s, bolt);
     target_opponent(s);
     settle(s);
+    s.assert_life(1, 21);
 }
 
 #[test]
@@ -188,11 +205,13 @@ fn stromkirk_bloodthief_counts_only_after_an_opponent_lost_life() {
     use crate::support::inspect::counters;
     use managym::flow::turn::StepKind;
     for lost in [false, true] {
-        let mut s = five_color_setup(&["Stromkirk Bloodthief", "Lightning Bolt"]);
+        let mut s = five_color_setup(&[
+            "Stromkirk Bloodthief",
+            "Lightning Bolt",
+            "Apothecary Stomper",
+        ]);
         let thief = s.force_permanent_on_battlefield(0, "Stromkirk Bloodthief");
-        if lost {
-            opponent_loses_life(&mut s);
-        }
+        opponent_loses_life(&mut s, lost);
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
         assert_eq!(counters(&s, thief), i32::from(lost), "lost life: {lost}");
@@ -207,11 +226,13 @@ fn stromkirk_bloodthief_counts_only_after_an_opponent_lost_life() {
 fn bloodtithe_collector_makes_each_opponent_discard_after_a_loss() {
     use crate::support::play::enter_and_settle;
     for lost in [false, true] {
-        let mut s = five_color_setup(&["Bloodtithe Collector", "Lightning Bolt"]);
+        let mut s = five_color_setup(&[
+            "Bloodtithe Collector",
+            "Lightning Bolt",
+            "Apothecary Stomper",
+        ]);
         s.force_card_in_hand(1, "Lightning Bolt");
-        if lost {
-            opponent_loses_life(&mut s);
-        }
+        opponent_loses_life(&mut s, lost);
         let hand = s.zone_size(1, ZoneType::Hand);
         enter_and_settle(&mut s, "Bloodtithe Collector");
         s.assert_zone_size(1, ZoneType::Hand, hand - usize::from(lost));

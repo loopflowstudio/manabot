@@ -672,6 +672,7 @@ enum CastAim {
 impl CastAim {
     fn for_trigger(trigger: &TriggerCondition) -> Option<Self> {
         let TriggerCondition::Casts {
+            owner: _,
             who: Actor::You,
             predicate,
             nth: None,
@@ -788,7 +789,7 @@ impl CastWindow {
         };
         // The prop is one unrestricted cast, with no matching target or
         // earlier cast required.
-        matches!(event.as_ref(), TriggerCondition::Casts {
+        matches!(event.as_ref(), TriggerCondition::Casts { owner: _,
             who: Actor::You, predicate, nth: None, targets,
         } if *predicate == CardPredicate::default() && targets.is_any())
         .then_some(window)
@@ -847,6 +848,7 @@ fn life_history_need(
     match event {
         TriggerCondition::EntersTheBattlefield {
             subject: TriggerSubject::This,
+            ..
         } if matches!(
             (who, count),
             (PlayerSelector::EachOpponent, TurnCount::LifeLost)
@@ -857,6 +859,7 @@ fn life_history_need(
         TriggerCondition::BeginningOf {
             step: TurnStep::End,
             whose: Actor::You | Actor::AnyPlayer,
+            ..
         } => match (who, count) {
             (PlayerSelector::EachOpponent, TurnCount::LifeLost) => {
                 Some(Need::BurnOpponent(BurnTiming::BeforeEndStep(minimum)))
@@ -897,6 +900,7 @@ impl PriorCasts {
                 TriggerCondition::BeginningOf {
                     step: TurnStep::Upkeep,
                     whose: Actor::AnyPlayer,
+                    ..
                 },
             intervening_if: Some(Condition::Compare { left, op, right }),
             ..
@@ -1516,6 +1520,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 event,
                 TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    ..
                 }
             );
             enters |= self_entry;
@@ -1607,6 +1612,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             needs.extend(CastAim::for_trigger(event).map(Need::TargetedCast));
             match event {
                 TriggerCondition::Casts {
+                    owner: _,
                     who,
                     predicate,
                     nth: None,
@@ -1644,6 +1650,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                             whose, predicate, ..
                         },
                     to: DamageRecipientFilter::Player(Actor::Opponent),
+                    ..
                 } if !whose.controlled_by.is_opponent()
                     && !whose.owned_by.is_opponent()
                     && **predicate == CardPredicate::default() =>
@@ -1727,6 +1734,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                     needs.push(Need::CastChosenColor(*who));
                 }
                 TriggerCondition::Casts {
+                    owner: _,
                     who: Actor::You,
                     predicate,
                     nth: None,
@@ -1751,6 +1759,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                         TriggerSubject::Matching {
                             whose, predicate, ..
                         },
+                    ..
                 } if !whose.controlled_by.is_opponent() && !whose.owned_by.is_opponent() => {
                     match from {
                         Some(ZoneType::Exile) if **predicate == CardPredicate::default() => {

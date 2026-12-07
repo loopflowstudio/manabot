@@ -1,17 +1,40 @@
 //! Magic 2011.
 use managym_state::{
-    ability::{Ability, Effect, LinkedExile, ObjectSelector, TriggerCondition, TriggerSubject},
+    ability::{
+        Ability, Effect, LinkedExile, ObjectSelector, TargetSpec, TriggerCondition, TriggerSubject,
+    },
     card::{
         ActivatedAbilityDefinition, ActivationZone, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, PrintedCharacteristics,
     },
+    effect::Modification,
     mana::ManaCost,
     permanent::CounterKind,
     predicate::CardPredicate,
 };
 
+fn diminish() -> CardDefinition {
+    CardDefinition {
+        key: "m11.diminish",
+        scryfall_id: "298a8e4c-2bcf-4302-bef8-f126fe865f08",
+        printed: PrintedCharacteristics {
+            name: "Diminish".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::creature()),
+                Modification::base_pt(Some(1), Some(1)),
+            )],
+            text_box: "Target creature has base power and toughness 1/1 until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        diminish(),
         CardDefinition {
             key: "m11.ajanis_pridemate",
             scryfall_id: "f70d1452-6b61-4c63-841f-4256ac498e9f",

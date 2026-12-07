@@ -67,6 +67,7 @@ fn felidar_retreat() -> CardDefinition {
                     up_to: None,
                     unchosen: false,
                     when_kicked: None,
+                    costs: Vec::new(),
                     modes: vec![
                         vec![Effect::create_tokens("token.cat_beast_2_2_w", 1)],
                         vec![
@@ -177,23 +178,19 @@ fn crawling_barrens() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{4}"),
                 effects: vec![
-                    Effect::put_counters(
-                        ObjectSelector::ExactSource,
-                        CounterKind::PlusOnePlusOne,
-                        2,
-                    ),
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 2),
                     Effect::choose_one(vec![
                         vec![
                             Effect::until_end_of_turn(
-                                ObjectSelector::ExactSource,
+                                ObjectSelector::This,
                                 Modification::BecomeCreature,
                             ),
                             Effect::until_end_of_turn(
-                                ObjectSelector::ExactSource,
+                                ObjectSelector::This,
                                 Modification::AddSubtypes(vec!["Elemental".into()]),
                             ),
                             Effect::until_end_of_turn(
-                                ObjectSelector::ExactSource,
+                                ObjectSelector::This,
                                 Modification::base_pt(Some(0), Some(0)),
                             ),
                         ],
@@ -252,10 +249,11 @@ fn nullpriest_of_oblivion() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Lifelink, Keyword::Menace]),
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{3}{B}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{3}{B}"))],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: Some(Condition::Kicked),
                 program: vec![Effect::put_onto_battlefield(
@@ -287,7 +285,7 @@ types: CardTypes::new([CardType::Creature]),
 subtypes: vec!["Beast".into()],
 power: Some(2),
 toughness: Some(2),
-additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{2}{G}"))],
+additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{2}{G}"))],
 replacement_effects: vec![ReplacementEffect::EntersWithCounters { on: EntryScope::This, kind: CounterKind::PlusOnePlusOne, count: 2.into(), condition: Some(Condition::Kicked) }],
 statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
 scope: StaticScope::you_control(CardPredicate { with_counter: Some(CounterKind::PlusOnePlusOne), ..CardPredicate::creature() }),

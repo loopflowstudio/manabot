@@ -71,16 +71,19 @@ fn walk_values(
             for (key, field) in fields {
                 let child = format!("{path}/{key}");
                 let bindings = match (parent, key.as_str()) {
+                    // Ward's price is read by the ward trigger as it resolves.
+                    (_, "Ward") => Needs::RESOLUTION,
                     (_, "effects" | "spell_effects") | ("PreventAndRemoveCounters", "then") => {
                         Needs::RESOLUTION
                     }
-                    (
-                        _,
-                        "statics"
-                        | "replacement_effects"
-                        | "restrictions"
-                        | "triggered_mana_abilities",
-                    ) => Needs::default(),
+                    // `check_activation_terms(player, source, ability)` reads the source.
+                    (_, "restrictions") => Needs::SOURCE,
+                    (_, "statics" | "replacement_effects" | "triggered_mana_abilities") => {
+                        Needs::default()
+                    }
+                    // A delayed trigger checks its condition with the frame
+                    // that created it (`EffectFrame::for_delayed_check`).
+                    ("CreateDelayedTrigger", "intervening_if") => Needs::RESOLUTION,
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
                     ("Prohibit", "condition")
                         if fields.get("what").is_some_and(|what| what == "CastSource") =>
@@ -90,9 +93,10 @@ fn walk_values(
                     (_, "FlashIf")
                     | ("AlternativeMana" | "Prohibit", "condition")
                     | ("Modes", "up_to") => Needs::default(),
-                    // An exact-object grant can keep its source to ask about
-                    // it; other play permissions ask the player alone.
-                    ("GrantPlay", "terms") => Needs::SOURCE,
+                    // An exact-object grant, or a static permission, keeps its
+                    // source to ask about it; other play permissions ask the
+                    // player alone.
+                    ("GrantPlay" | "PlayPermission", "terms") => Needs::SOURCE,
                     (_, "terms") => Needs::default(),
                     ("Restriction", "unless")
                     | ("ControllerHas" | "CastSpellsAsThoughFlash", "condition") => Needs::SOURCE,
@@ -151,7 +155,7 @@ fn walk_values(
                     }
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
                     | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
-                    | "up_to" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
+                    | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
                         (value_needs(field), "")
                     }
                     // Announcement binds only the controller and X, never the

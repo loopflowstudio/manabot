@@ -39,13 +39,9 @@ fn prophetic_prism() -> CardDefinition {
             name: "Prophetic Prism".into(),
             mana_cost: Some(ManaCost::parse("{2}")),
             types: CardTypes::new([CardType::Artifact]),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(
+                EffectValue::Fixed(1),
+            )])],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{1}"),
@@ -269,6 +265,7 @@ fn splinter_twin() -> CardDefinition {
                         tapped_and_attacking: false,
                     },
                     Effect::CreateDelayedTrigger {
+                        intervening_if: None,
                         x: None,
                         remember: Some(ObjectSelector::CreatedThisWay),
                         event: DelayedEvent::EndStep { your_turn: false },

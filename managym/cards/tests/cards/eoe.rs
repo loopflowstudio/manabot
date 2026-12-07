@@ -307,12 +307,17 @@ fn dominion_bracelet_exiles_the_chosen_grantor_at_the_equipped_price() {
         ]);
         s.force_permanent_on_battlefield(0, "Sakashima of a Thousand Faces");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let bracelets = [0, 1].map(|_| {
+        let bracelets = [0, 1].map(|copy| {
             let bracelet = s.force_permanent_on_battlefield(0, "The Dominion Bracelet");
             s.set_player_mana_pool(0, "1");
             activate(&mut s, bracelet, 0);
             assert!(s.choose_target(Target::Permanent(ogre)));
             settle(&mut s);
+            if copy == 0 {
+                let equipped = s.game().characteristics(ogre);
+                assert_eq!(equipped.power, 3);
+                assert_eq!(equipped.activated_abilities[0].mana_cost.generic(), 12);
+            }
             card_of(&s, bracelet)
         });
         let view = s.game().characteristics(ogre);
@@ -474,23 +479,40 @@ fn dominion_bracelet_exiles_the_chosen_grantor_at_the_equipped_price() {
     }
 }
 
-/// Unravel counters a spell and draws when less mana was spent to cast it
-/// than its mana value on the stack (CR 608.2h): a discounted Tolarian
-/// Terror draws; a full-price one and an X spell paid in full do not.
+/// Unravel draws only if the countered spell's payment was below its mana
+/// value, including the announced X (CR 202.3e and 608.2h).
 #[test]
 fn unravel_draws_when_the_countered_spell_cost_less_than_its_mana_value() {
     use crate::support::{
-        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard, Scenario},
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
         inspect::{top_spell, zone_of},
         play::{cast_card, choose_mode},
     };
     use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
-    let unravel = |discount: usize, name: &str, x: Option<usize>, spent: u16| -> bool {
-        let mut s: Scenario =
-            five_color_setup(&["Unravel", "Tolarian Terror", "Consider", "Exsanguinate"]);
+    for (name, discount, x, spent, draws) in [
+        ("Tolarian Terror", true, None, 3, true),
+        ("Tolarian Terror", false, None, 7, false),
+        ("Exsanguinate", true, Some(2), 3, true),
+        ("Exsanguinate", false, Some(2), 4, false),
+    ] {
+        let mut s = five_color_setup(&[
+            "Unravel",
+            "Tolarian Terror",
+            "Consider",
+            "Exsanguinate",
+            "The Darkness Crystal",
+        ]);
         s.game_mut().mana_payment = [ManaPayment::Auto; 2];
-        for _ in 0..discount {
-            plant_in_graveyard(&mut s, 0, "Consider");
+        match (name, discount) {
+            ("Tolarian Terror", true) => {
+                for _ in 0..4 {
+                    plant_in_graveyard(&mut s, 0, "Consider");
+                }
+            }
+            ("Exsanguinate", true) => {
+                s.force_permanent_on_battlefield(0, "The Darkness Crystal");
+            }
+            _ => {}
         }
         let card = force_new_card_in_hand(&mut s, 0, name);
         cast_card(&mut s, card);
@@ -505,12 +527,13 @@ fn unravel_draws_when_the_countered_spell_cost_less_than_its_mana_value() {
         cast_card(&mut s, unravel);
         assert!(s.choose_target(Target::StackSpell(spell)));
         settle(&mut s);
-        assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard), "countered");
-        s.zone_size(1, ZoneType::Hand) == hand
-    };
-    assert!(unravel(4, "Tolarian Terror", None, 3));
-    assert!(!unravel(0, "Tolarian Terror", None, 7));
-    assert!(!unravel(0, "Exsanguinate", Some(2), 4));
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+        assert_eq!(
+            s.zone_size(1, ZoneType::Hand),
+            hand - 1 + usize::from(draws),
+            "{name}, discount {discount}"
+        );
+    }
 }
 
 /// Plasma Bolt deals 3 instead of 2 once a nonland permanent left the
@@ -625,4 +648,27 @@ fn tapestry_warden_assigns_higher_toughness_in_combat_for_attackers_and_blockers
     s.advance_to_step(StepKind::EndOfCombat);
     assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Graveyard));
     assert_eq!(s.game().characteristics(wall).pt(), (0, 8));
+}
+
+#[test]
+fn tapestry_warden_does_not_replace_power_for_fling() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{cast, target_opponent},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s =
+        five_color_unfunded_setup(&["Tapestry Warden", "Fling", "Giant Spider", "Wall of Stone"]);
+    s.force_permanent_on_battlefield(0, "Tapestry Warden");
+    let spider = s.force_permanent_on_battlefield(0, "Giant Spider");
+    let card = card_of(&s, spider);
+    s.force_permanent_on_battlefield(0, "Wall of Stone");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Fling");
+    target_opponent(&mut s);
+    select_card(&mut s, card);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    s.assert_life(1, 18);
 }

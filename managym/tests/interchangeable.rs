@@ -1403,7 +1403,9 @@ fn action_key(game: &Game, label: &str, action: &Action) -> String {
                 .permanent_object(id)
                 .map(|o| object_signature(game, o))
                 .unwrap_or_default(),
-            Target::StackSpell(o) | Target::GraveyardCard(o) => object_signature(game, o),
+            Target::StackSpell(o) | Target::GraveyardCard(o) | Target::ExiledCard(o) => {
+                object_signature(game, o)
+            }
             Target::StackAbility(_) => "stack_ability".into(),
         },
         Action::ChooseTrigger { .. }
@@ -2713,4 +2715,89 @@ fn lands_that_paid_a_resolved_spell_stay_interchangeable() {
         .collect();
     assert_eq!(tap_names, ["Mountain", "Forest"]);
     assert_eq!(game.action_aliases().len(), 7);
+}
+
+#[test]
+fn ordinary_creatures_receiving_counters_this_turn_stay_interchangeable() {
+    let entries = [("Mountain", 24), ("Gray Ogre", 16)];
+    let mut game = position(&["Mountain"], &entries, "Gray Ogre");
+    let p0 = PlayerId(0);
+    let ogre0 = game
+        .scenario_force_battlefield(p0, "Gray Ogre", false)
+        .unwrap();
+    let ogre1 = game
+        .scenario_force_battlefield(p0, "Gray Ogre", false)
+        .unwrap();
+    let o0 = game.permanent_object(ogre0).unwrap();
+    let o1 = game.permanent_object(ogre1).unwrap();
+    for perm in [ogre0, ogre1] {
+        game.state.permanents[perm]
+            .as_mut()
+            .unwrap()
+            .change_counters(CounterKind::PlusOnePlusOne, 1);
+    }
+
+    // One received its counter this turn and the other on a prior turn: equal
+    // totals on non-readers remain interchangeable.
+    game.state
+        .turn
+        .record_counter_put(o0, p0, CounterKind::PlusOnePlusOne);
+    assert!(game.interchangeable(o0, o1));
+
+    // Both received counters this turn: still interchangeable.
+    game.state
+        .turn
+        .record_counter_put(o1, p0, CounterKind::PlusOnePlusOne);
+    assert!(game.interchangeable(o0, o1));
+}
+
+#[test]
+fn counter_history_readers_distinguish_counters_put_this_turn() {
+    use managym::state::ability::{Ability, Actor, Condition, Effect, TriggerCondition, TurnStep};
+
+    let entries = [("Mountain", 24), ("Gray Ogre", 16)];
+    let mut game = position(&["Mountain"], &entries, "Gray Ogre");
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    let reader0 = game
+        .scenario_force_battlefield(p0, "Gray Ogre", false)
+        .unwrap();
+    let reader1 = game
+        .scenario_force_battlefield(p0, "Gray Ogre", false)
+        .unwrap();
+    let o0 = game.permanent_object(reader0).unwrap();
+    let o1 = game.permanent_object(reader1).unwrap();
+    let reader_ability = Ability::Triggered {
+        condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
+        intervening_if: Some(Condition::PutCounterOnSourceThisTurn { kind: None }),
+        program: vec![Effect::gain_life(1)].into(),
+    };
+    for (perm, obj) in [(reader0, o0), (reader1, o1)] {
+        game.state[obj].abilities.push(reader_ability.clone());
+        game.state.permanents[perm]
+            .as_mut()
+            .unwrap()
+            .change_counters(CounterKind::PlusOnePlusOne, 1);
+    }
+    assert!(game.interchangeable(o0, o1));
+
+    // Only one reader had a counter put on it this turn -> distinct end-step
+    // trigger behavior.
+    game.state
+        .turn
+        .record_counter_put(o0, p0, CounterKind::PlusOnePlusOne);
+    assert!(!game.interchangeable(o0, o1));
+
+    // Both had the same counter put on them by their controller this turn ->
+    // interchangeable again.
+    game.state
+        .turn
+        .record_counter_put(o1, p0, CounterKind::PlusOnePlusOne);
+    assert!(game.interchangeable(o0, o1));
+
+    // Opponent putting a counter on only one keeps them distinct.
+    game.state
+        .turn
+        .record_counter_put(o0, p1, CounterKind::PlusOnePlusOne);
+    assert!(!game.interchangeable(o0, o1));
 }

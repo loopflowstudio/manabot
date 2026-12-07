@@ -122,7 +122,8 @@ export type PermanentRestriction =
   | 'doesnt_untap'
   | 'must_attack'
   | 'cant_attack_alone'
-  | 'cant_attack';
+  | 'cant_attack'
+  | 'cant_become_untapped';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
@@ -164,6 +165,8 @@ export interface PermanentState {
   plus1_counters: number;
   /** Counters other than +1/+1, by kind (stun, fire, double_strike). */
   counters?: Record<string, number>;
+  /** Counter kinds its controller put on it this turn (CR 122.6). */
+  counters_put_this_turn?: string[];
   /** The permanent or player this Aura or Equipment is attached to (CR 303.4). */
   attached_to?: number;
   /** Creature types set by an effect; `name` is then the set name. */
@@ -245,6 +248,7 @@ export interface PlayerTurnHistory {
   scried?: boolean;
   surveilled?: boolean;
   proliferated?: boolean;
+  flipped_coin?: boolean;
   plus_one_counters_put_on_creatures?: number;
   searched_library?: boolean;
   noncombat_damage_taken?: number;

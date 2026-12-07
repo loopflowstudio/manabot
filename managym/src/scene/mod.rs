@@ -570,6 +570,16 @@ impl Projection<'_> {
             for counter in perm.counters.iter() {
                 self.nodes[node].programs.push(program(&counter)?);
             }
+            // CR 122.6: kinds its controller put on this appearance this turn.
+            for kind in game
+                .state
+                .turn
+                .counters_put_by(perm.object, perm.controller)
+            {
+                let mut put = vec![TextTerm::CounterPutThisTurn.word()];
+                put.extend(program(&kind)?);
+                self.nodes[node].programs.push(put);
+            }
             // The layer view starts from the showing face, including the public
             // nameless face of a concealed permanent.
             let mut characteristics = vec![TextTerm::EffectiveCharacteristics.word()];
@@ -819,7 +829,7 @@ impl Projection<'_> {
         if let Some(&node) = self.targets.get(&target) {
             return node;
         }
-        if let Target::GraveyardCard(object) = target {
+        if let Target::GraveyardCard(object) | Target::ExiledCard(object) = target {
             if let Some(&node) = self.cards.get(&object) {
                 return node;
             }
@@ -834,9 +844,9 @@ impl Projection<'_> {
                     .departed_permanent_lki(id)
                     .map(Self::departed_frame)
             }
-            Target::StackSpell(object) | Target::GraveyardCard(object) => {
-                Some(self.reference_frame(object, reference))
-            }
+            Target::StackSpell(object)
+            | Target::GraveyardCard(object)
+            | Target::ExiledCard(object) => Some(self.reference_frame(object, reference)),
             _ => None,
         };
         let node = self.node(

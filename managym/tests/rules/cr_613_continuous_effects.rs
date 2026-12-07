@@ -801,6 +801,7 @@ fn cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits() {
         condition: TriggerCondition::OnceEachTurn {
             condition: Box::new(TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::any(CardPredicate::card_type(CardType::Land)),
+                per: managym::state::ability::Per::Object,
             }),
         },
         intervening_if: None,
@@ -1465,6 +1466,7 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
         Ability::Triggered {
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
+                per: managym::state::ability::Per::Object,
             },
             intervening_if: None,
             program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
@@ -1790,10 +1792,13 @@ fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspen
     );
     let config = ObservationEncoderConfig::default();
     let obs = Observation::for_player(s.game(), PlayerId(0));
-    assert!(obs
+    let stacked = obs
         .continuation
         .iter()
-        .any(|frame| frame.kind == 2 && !frame.program.is_empty()));
+        .find(|frame| frame.kind == 2)
+        .unwrap();
+    assert!(!stacked.program.is_empty());
+    assert!(stacked.program_description.is_some());
     assert!(obs.shared_effects.as_ref().unwrap().is_empty());
     assert!(InputRows::read(&obs, &config).is_ok());
     for _ in 0..4 {
@@ -1804,10 +1809,18 @@ fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspen
     }
     assert!(s.game().state.suspended_decision.is_some());
     let obs = Observation::for_player(s.game(), PlayerId(0));
-    assert!(obs
+    let resolution = obs
         .continuation
         .iter()
-        .any(|frame| frame.kind == 5 && !frame.program.is_empty()));
+        .find(|frame| frame.kind == 5 && !frame.program.is_empty())
+        .unwrap();
+    assert_eq!(resolution.program, stacked.program);
+    assert_eq!(resolution.program_description, stacked.program_description);
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    let public = opponent.continuation.iter().find(|f| f.kind == 2).unwrap();
+    assert_eq!(public.program, stacked.program);
+    assert_eq!(public.program_description, stacked.program_description);
+    assert!(opponent.continuation.iter().all(|f| f.kind != 5));
     let fork = s.game().clone();
     assert_eq!(
         InputRows::read(&obs, &config).unwrap(),
@@ -2181,6 +2194,7 @@ fn cr_611_3c_entry_triggers_see_the_static_boost_immediately() {
                         max_power: Some(max_power),
                         ..CardPredicate::creature()
                     }),
+                    per: managym::state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::gain_life(life)].into(),

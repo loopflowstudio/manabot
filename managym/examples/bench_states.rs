@@ -6,6 +6,10 @@
 //! setup and forks remain outside the counted region.
 #[path = "bench_states/fin.rs"]
 mod fin;
+#[path = "bench_states/fin_casting.rs"]
+mod fin_casting;
+#[path = "bench_states/fin_equipment.rs"]
+mod fin_equipment;
 #[path = "bench_states/fin_faces.rs"]
 mod fin_faces;
 #[path = "bench_states/hob.rs"]
@@ -14,6 +18,12 @@ mod hob;
 mod hob_history;
 #[path = "bench_states/msh.rs"]
 mod msh;
+#[path = "bench_states/msh_batch.rs"]
+mod msh_batch;
+#[path = "bench_states/msh_connive.rs"]
+mod msh_connive;
+#[path = "bench_states/sos.rs"]
+mod sos;
 #[path = "bench_states/spg.rs"]
 mod spg;
 #[path = "bench_states/vow.rs"]
@@ -189,9 +199,14 @@ fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
         .iter()
         .chain(spg::STATES)
         .chain(msh::STATES)
+        .chain(msh_connive::STATES)
+        .chain(msh_batch::STATES)
         .chain(fin::STATES)
+        .chain(fin_casting::STATES)
         .chain(fin_faces::STATES)
+        .chain(fin_equipment::STATES)
         .chain(hob_history::STATES)
+        .chain(sos::STATES)
         .copied()
 }
 
@@ -316,9 +331,12 @@ struct Recipe {
 fn recipe(name: &str, size: usize) -> Recipe {
     let mut seats = [Seat::default(), Seat::default()];
     match name {
+        name if msh_batch::contains(name) => msh_batch::seats(name, size, &mut seats),
+        name if msh_connive::contains(name) => msh_connive::seats(name, size, &mut seats),
         name if msh::contains(name) => msh::seats(name, size, &mut seats),
         name if hob::is_state(name) => hob::seats(name, size, &mut seats),
         name if hob_history::contains(name) => hob_history::seats(name, size, &mut seats),
+        name if sos::contains(name) => sos::seats(name, size, &mut seats),
         "disturb-offers" => {
             seats[0].graveyard = [
                 "Lantern Bearer",
@@ -386,6 +404,8 @@ fn recipe(name: &str, size: usize) -> Recipe {
         | "kaya-tokens"
         | "dollhouse-constructs" => vow::seats(name, size, &mut seats),
         name if spg::contains(name) => spg::seats(name, size, &mut seats),
+        name if fin_equipment::contains(name) => fin_equipment::seats(name, size, &mut seats),
+        name if fin_casting::contains(name) => fin_casting::seats(name, size, &mut seats),
         name if fin_faces::contains(name) => fin_faces::seats(name, size, &mut seats),
         name if fin::contains(name) => fin::seats(name, size, &mut seats),
         "blood-payment" | "forebear-graveyard" => {
@@ -1341,6 +1361,8 @@ fn build(recipe: &Recipe) -> Env {
         "bolgs-company-goblin-payment"
             | "vivi-high-power-payment"
             | "float-origins"
+            | "shang-chi-haste-mana"
+            | "baxter-building-combo"
             | "mixed-pools"
             | "paradise-druid-taps"
             | "paradise-druid-control"
@@ -1805,16 +1827,31 @@ fn build(recipe: &Recipe) -> Env {
         hob::prepare(recipe, &mut env);
     }
     hob_history::prepare(recipe, &mut env);
+    if sos::contains(&recipe.state) {
+        sos::prepare(recipe, &mut env);
+    }
     vow::prepare(recipe, &mut env);
     spg::prepare(recipe, &mut env);
+    if msh_batch::contains(&recipe.state) {
+        msh_batch::prepare(recipe, &mut env);
+    }
+    if msh_connive::contains(&recipe.state) {
+        msh_connive::prepare(recipe, &mut env);
+    }
     if msh::contains(&recipe.state) {
         msh::prepare(recipe, &mut env);
     }
     if fin::contains(&recipe.state) {
         fin::prepare(recipe, &mut env);
     }
+    if fin_casting::contains(&recipe.state) {
+        fin_casting::prepare(recipe, &mut env);
+    }
     if fin_faces::contains(&recipe.state) {
         fin_faces::prepare(recipe, &mut env);
+    }
+    if fin_equipment::contains(&recipe.state) {
+        fin_equipment::prepare(recipe, &mut env);
     }
     env.scenario_refresh().unwrap();
     env
@@ -2132,12 +2169,44 @@ fn settle(mut env: Env) -> Env {
     panic!("fixture never settled");
 }
 
+// Pass both seats through turn boundaries, declining combat with other creatures.
+fn until(mut env: Env, label: &str, ready: impl Fn(&mut Env) -> bool) -> Env {
+    for _ in 0..1024 {
+        if ready(&mut env) {
+            return env;
+        }
+        let index = actions(&mut env)
+            .iter()
+            .position(|a| {
+                matches!(
+                    a,
+                    Action::PassPriority { .. }
+                        | Action::DeclareAttacker { attack: None, .. }
+                        | Action::DeclareBlocker { attacker: None, .. }
+                )
+            })
+            .unwrap_or(0);
+        env.step(index as i64).unwrap();
+        assert!(!env.is_game_over(), "game ended before {label}");
+    }
+    panic!("missed {label}")
+}
+
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
+    if msh_batch::contains(&recipe.state) {
+        return msh_batch::checkpoints(root, recipe);
+    }
+    if msh_connive::contains(&recipe.state) {
+        return msh_connive::checkpoints(root, recipe);
+    }
     if msh::contains(&recipe.state) {
         return msh::checkpoints(root, recipe);
     }
     if hob_history::contains(&recipe.state) {
         return hob_history::checkpoints(root, recipe);
+    }
+    if sos::contains(&recipe.state) {
+        return sos::checkpoints(root, recipe);
     }
     if hob::is_state(&recipe.state) {
         return hob::checkpoints(recipe, root);
@@ -2311,6 +2380,14 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         }
         name if spg::contains(name) => {
             result.extend(spg::checkpoints(recipe, root));
+            return result;
+        }
+        name if fin_equipment::contains(name) => {
+            result.extend(fin_equipment::checkpoints(recipe, root));
+            return result;
+        }
+        name if fin_casting::contains(name) => {
+            result.extend(fin_casting::checkpoints(recipe, root));
             return result;
         }
         name if fin_faces::contains(name) => {
@@ -3081,7 +3158,8 @@ fn run(
         {
             continue;
         }
-        let cast_targets = recipe.state == "quality-targets" && checkpoint.starts_with("cast-");
+        let cast_targets = (recipe.state == "quality-targets" && checkpoint.starts_with("cast-"))
+            || (recipe.state == "fin_tiered_hand" && checkpoint == "ice-target");
         if layer == "actions"
             && !cast_targets
             && !matches!(
@@ -3092,13 +3170,27 @@ fn run(
             continue;
         }
         if (layer == "step:damage" && checkpoint != "damage")
-            || (layer == "step:resolve" && !matches!(checkpoint, "resolution" | "before-expiry"))
-            || (layer == "step:land" && !recipe.state.starts_with("kuruk-waterbend"))
+            || (layer == "step:resolve"
+                && !matches!(
+                    checkpoint,
+                    "resolution"
+                        | "before-expiry"
+                        | "later-gain"
+                        | "horror-resolution"
+                        | "resolution-entry"
+                        | "resolution-wipe"
+                ))
+            || (layer == "step:land"
+                && !recipe.state.starts_with("kuruk-waterbend")
+                && recipe.state != "fin_exile_play_grants")
         {
             continue;
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("doc-samson-counters", "commit-proliferate", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::Decline { .. })),
             ("heroes-entry" | "heroes-entry-observers", "commit-entry", "step:choice") => {
                 actions(&mut probe).iter().position(|a| {
                     if recipe.state == "heroes-entry" && recipe.size == 8 {
@@ -3544,7 +3636,7 @@ mod tests {
 
     #[test]
     fn msh_boards_reach_each_mechanic_at_size() {
-        for &(name, _) in msh::STATES {
+        for &(name, _) in msh::STATES.iter().chain(msh_connive::STATES) {
             let sizes: &[usize] = match name {
                 "heroes-entry" => &[1, 2, 4, 8],
                 "shield-blockers" => &[2, 4, 8],
@@ -3559,6 +3651,13 @@ mod tests {
     }
 
     #[test]
+    fn msh_batch_stress_shapes_reach_their_choices_at_every_size() {
+        for &(name, _) in msh_batch::STATES {
+            assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
     fn spg_stress_shapes_reach_their_choices_at_every_size() {
         for &(name, _) in spg::STATES {
             assert_choices_at_every_size(name);
@@ -3567,7 +3666,18 @@ mod tests {
 
     #[test]
     fn fin_stress_shapes_reach_their_choices_at_every_size() {
-        for &(name, _) in fin::STATES.iter().chain(fin_faces::STATES) {
+        for &(name, _) in fin::STATES
+            .iter()
+            .chain(fin_faces::STATES)
+            .chain(fin_equipment::STATES)
+        {
+            assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn fin_casting_boards_reach_their_choices() {
+        for &(name, _) in fin_casting::STATES {
             assert_choices_at_every_size(name);
         }
     }
@@ -3575,6 +3685,13 @@ mod tests {
     #[test]
     fn hob_history_stress_shapes_reach_their_choices_at_every_size() {
         for &(name, _) in hob_history::STATES {
+            assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn sos_stress_shapes_reach_their_choices_at_every_size() {
+        for &(name, _) in sos::STATES {
             assert_choices_at_every_size(name);
         }
     }

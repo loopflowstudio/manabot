@@ -142,6 +142,10 @@ pub struct CardPredicate {
     /// permanents are in combat, so card-only matching ignores it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub in_combat: bool,
+    /// "attacking alone" (CR 506.5): the only creature still attacking.
+    /// Battlefield-only, like `in_combat`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attacking_alone: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub token: bool,
     /// "with a [kind] counter on it": a permanent, or one as it last
@@ -175,6 +179,10 @@ pub struct CardPredicate {
     /// Has no abilities after continuous effects are applied (CR 113.12, 613.1f).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_abilities: bool,
+    /// A face-up card with flashback (CR 702.34). Only cards outside the
+    /// battlefield can match: a permanent never has flashback to use.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_flashback: bool,
     /// Even mana value includes zero and uses the chosen X on the stack (CR 202.3e).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub even_mana_value: bool,
@@ -266,6 +274,7 @@ impl CardPredicate {
                 keyword: None,
                 no_counters: false,
                 in_combat: false,
+                attacking_alone: false,
                 token: false,
                 with_counter: None,
                 attacking: false,
@@ -276,6 +285,7 @@ impl CardPredicate {
                 subtypes_any: _,
                 colors_any,
                 no_abilities: false,
+                has_flashback: false,
                 even_mana_value: false,
                 supertype: None,
                 any_of: _,
@@ -569,6 +579,7 @@ impl CardPredicate {
         self.matches(source, |p| {
             p.with_counter.is_none()
                 && !p.attacking
+                && !p.attacking_alone
                 && !p.attacked_this_turn
                 && !p.dealt_damage_this_turn
                 && !p.equipped
@@ -577,6 +588,7 @@ impl CardPredicate {
                 && (!p.from_battlefield_this_turn || arrival.from_battlefield_this_turn)
                 && (!p.put_into_graveyard_this_turn || arrival.put_into_graveyard_this_turn)
                 && (!p.no_abilities || !object.has_abilities())
+                && (!p.has_flashback || object.has_flashback())
                 && (!p.even_mana_value || mana_value.is_multiple_of(2))
                 && p.keyword.is_none_or(|k| object.keywords.has(k))
                 && p.min_toughness

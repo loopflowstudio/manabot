@@ -22,7 +22,7 @@ fn proft_etb_draw_and_combat_counts_at_resolution() {
     put_onto_battlefield(&mut s, 0, "Island");
     put_onto_battlefield(&mut s, 0, "Island");
     let gran = put_onto_battlefield(&mut s, 0, "Gran-Gran");
-    s.game_mut().state.turn.history[0].cards_drawn = 1;
+    s.game_mut().draw_cards(PlayerId(0), 1);
     let object = cast_owned(&mut s, "Proft's Eidetic Memory");
     let before = s.zone_size(0, ZoneType::Hand);
     resolve_top(&mut s); // permanent enters, ETB on stack
@@ -36,6 +36,12 @@ fn proft_etb_draw_and_combat_counts_at_resolution() {
     s.game_mut().draw_cards(PlayerId(0), 2);
     resolve_top(&mut s);
     assert_eq!(counters(&s, gran), 3);
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    assert_eq!(
+        counters(&s, gran),
+        3,
+        "the count does not track later draws"
+    );
 }
 
 #[test]
@@ -129,4 +135,53 @@ fn foundations_spell_make_your_move() {
         "Gray Ogre",
         ZoneType::Graveyard,
     );
+}
+
+/// Warleader's Call pumps your creatures and pings each opponent once per
+/// creature of yours that enters; an opponent's creature entering does not.
+#[test]
+fn warleaders_call_pumps_and_pings_once_per_entering_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_and_settle, settle},
+    };
+    let mut s = five_color_setup(&["Warleader's Call", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Warleader's Call");
+    let ogre = enter_and_settle(&mut s, "Gray Ogre");
+    settle(&mut s);
+    s.assert_life(1, 19);
+    let ogre = permanent_of(&s, ogre).unwrap();
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    s.advance_to_active_step(1, StepKind::Main);
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    assert_eq!(s.game().characteristics(theirs).pt(), (3, 3));
+    s.assert_life(0, 20);
+    s.assert_life(1, 19);
+}
+
+/// Warleader's Call pings once for each creature of yours that enters, even
+/// simultaneously (Dragon Fodder's two Goblins), and an opposing creature
+/// entering through the real zone-change path does not.
+#[test]
+fn warleaders_call_counts_simultaneous_entries_and_ignores_opposing_ones() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, move_and_settle, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Warleader's Call", "Dragon Fodder", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Warleader's Call");
+    let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    s.set_player_mana_pool(0, "1R");
+    cast_card(&mut s, fodder);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
+    s.assert_life(1, 18);
+    s.assert_life(0, 20);
+
+    let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    move_and_settle(&mut s, giant, ZoneType::Battlefield);
+    s.assert_life(0, 20);
+    s.assert_life(1, 18);
 }

@@ -56,13 +56,6 @@ class EncodedScene(NamedTuple):
     bindings: Tensor
 
 
-class ValueProjection(nn.Linear):
-    def forward(self, values: Tensor) -> Tensor:
-        # A single output per decision needs no matrix multiply. Reduce across
-        # features so regrouping rows does not select a different GEMM.
-        return (values * self.weight).sum(dim=-1, keepdim=True) + self.bias
-
-
 def message_weights(
     destinations: Tensor, senders: Tensor, offered: Tensor, counts: Tensor
 ) -> Tensor:
@@ -246,17 +239,13 @@ class ScenePolicy(nn.Module):
         depth: int = 8,
         encoder: Encoder = DEFAULT_ENCODER,
         card_frames: bool = False,
-        program_depth: int = 2,
-        mlp_mult: int | None = None,
         space: SceneSpace | None = None,
     ) -> None:
         super().__init__()
         if heads is None:
             head_width = next(d for d in (64, 32, 16, 8, 4, 2, 1) if width % d == 0)
             heads = width // head_width
-        self.config = SceneConfig(
-            width, heads, depth, encoder, card_frames, program_depth, mlp_mult
-        )
+        self.config = SceneConfig(width, heads, depth, encoder, card_frames)
         self.observation_space = space or SceneSpace(card_frames=card_frames)
         if self.observation_space.card_frames != card_frames:
             raise ValueError("Scene space and policy have different card frame layouts")
@@ -270,7 +259,7 @@ class ScenePolicy(nn.Module):
         )
         self.transformer = nn.ModuleList(
             ProgramBlock(width, heads)
-            for _ in range(program_depth if encoder == "transformer" else 0)
+            for _ in range(2 if encoder == "transformer" else 0)
         )
         self.program_norm = nn.LayerNorm(width) if encoder == "transformer" else None
         if self.program_norm is not None:
@@ -303,7 +292,7 @@ class ScenePolicy(nn.Module):
         self.value = nn.Sequential(
             layer_init(nn.Linear(3 * width, width)),
             nn.ReLU(),
-            layer_init(ValueProjection(width, 1)),
+            layer_init(nn.Linear(width, 1)),
         )
 
     @property
@@ -384,9 +373,9 @@ class ScenePolicy(nn.Module):
         pooled = self.pool_programs(table, self.encode_program_tokens(table))
         if table.card_definitions:
             cards = (
-                self.encode_printings(table.card_definitions, batch=table.card_batch)
+                self.encode_card_rules(table.card_definitions, batch=table.card_batch)
                 if inference is None
-                else inference.encode_printings(table.card_definitions)
+                else inference.encode_card_rules(table.card_definitions)
             )
             pooled = pooled.index_copy(0, table.card_rows, cards.to(pooled.dtype))
         return pooled
@@ -430,13 +419,16 @@ class ScenePolicy(nn.Module):
         )
         return pooled / table.divisor[:, None]
 
-    def encode_printings(
+    def encode_card_rules(
         self,
         definitions: tuple[int, ...],
         *,
         batch: CardBatch[Tensor] | None = None,
     ) -> Tensor:
-        """Encode every distinct printed program across `definitions` in one batch."""
+        """Encode distinct card-rules programs in one batch.
+
+        Changing which cards share a batch can change floating-point rounding.
+        """
         if not definitions:
             return self.words.weight.new_zeros((0, self.config.width))
         if batch is None:
@@ -451,11 +443,11 @@ class ScenePolicy(nn.Module):
             batch.programs, self.encode_program_tokens(batch.programs)
         )
         cards = programs.new_zeros((len(definitions), self.config.width))
-        return cards.index_add(0, batch.card, programs[batch.text])
+        return cards.index_add(0, batch.card_slots, programs[batch.program_rows])
 
     def encode_nodes(self, scene: SceneGraph[Tensor], programs: Tensor) -> Tensor:
         nodes = self.words(scene.node_kind)
-        printed = self.printed_norm(programs[scene.printed_text])
+        cards = self.printed_norm(programs[scene.node_card])
         text = nodes.new_zeros(nodes.shape).index_add(
             0, scene.text_node, programs[scene.node_text]
         )
@@ -475,7 +467,7 @@ class ScenePolicy(nn.Module):
                     )
                 ]
             )
-        return (nodes + printed + self.text_norm(text)).index_add(
+        return (nodes + cards + self.text_norm(text)).index_add(
             0, torch.cat(scene.value_nodes), self.column_norm(columns).to(nodes.dtype)
         )
 
@@ -618,23 +610,23 @@ class ScenePolicy(nn.Module):
             ),
             dim=1,
         )
-        # The critic feeds rollout targets. Small differences from printing
-        # batches can straddle a BF16 rounding boundary in the final MLP.
+        # Keep the final MLP in FP32 so BF16 rounding here cannot amplify
+        # differences between card-rules batches in the rollout targets.
         with torch.autocast(value_input.device.type, enabled=False):
             value = self.value(value_input)
         return logits.squeeze(-1), value.squeeze(-1)
 
 
 class SceneInference:
-    """Own detached printing vectors for one fixed policy, device and precision."""
+    """Own detached card-rules vectors for one fixed policy, device and precision."""
 
     def __init__(self, policy: ScenePolicy, *, compile_board: bool = False) -> None:
         self.policy = policy
         self.compile_board = compile_board
-        self.printings: dict[int, Tensor] = {}
+        self.card_vectors: dict[int, Tensor] = {}
 
     def close(self) -> None:
-        self.printings.clear()
+        self.card_vectors.clear()
 
     def score_board(
         self, scene: SceneBatch[Tensor], programs: Tensor, max_nodes: int
@@ -661,13 +653,18 @@ class SceneInference:
         )
 
     @torch.no_grad()
-    def encode_printings(self, definitions: tuple[int, ...]) -> Tensor:
-        missing = tuple(d for d in definitions if d not in self.printings)
+    def encode_card_rules(self, definitions: tuple[int, ...]) -> Tensor:
+        if not definitions:
+            return self.policy.words.weight.new_zeros((0, self.policy.config.width))
+        missing = tuple(
+            dict.fromkeys(d for d in definitions if d not in self.card_vectors)
+        )
         if missing:
-            encoded = self.policy.encode_printings(missing)
-            for definition, vector in zip(missing, encoded.unbind(0), strict=True):
-                self.printings[definition] = vector
-        return torch.stack([self.printings[definition] for definition in definitions])
+            encoded = self.policy.encode_card_rules(missing)
+            self.card_vectors.update(zip(missing, encoded.unbind(), strict=True))
+        return torch.stack(
+            [self.card_vectors[definition] for definition in definitions]
+        )
 
     @torch.no_grad()
     def forward_distribution(self, obs: Prepared[Tensor]) -> tuple[Tensor, Tensor]:

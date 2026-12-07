@@ -119,7 +119,15 @@ impl Game {
                 face,
                 stacked.x(),
             ),
-            None => self.target_fits_clause(target, requirement, &targeting, source, stacked.x()),
+            None => self.target_fits_clause(
+                target,
+                requirement,
+                &targeting,
+                source,
+                stacked.x(),
+                stacked.spent(),
+                stacked.follows_departure(),
+            ),
         };
         let original = stacked.targets();
         let candidates = original
@@ -129,13 +137,15 @@ impl Game {
                 requirements
                     .get(stacked.target_clause(slot))
                     .map_or_else(Vec::new, |requirement| {
-                        self.target_candidates(&requirement.spec, controller)
-                            .filter(|&target| {
-                                target != *current
-                                    && Some(target) != live
-                                    && fits(target, requirement)
-                            })
-                            .collect()
+                        self.target_candidates(
+                            &requirement.spec,
+                            controller,
+                            Some(self.linked_to_printed(source.object())),
+                        )
+                        .filter(|&target| {
+                            target != *current && Some(target) != live && fits(target, requirement)
+                        })
+                        .collect()
                     })
             })
             .collect();
@@ -451,8 +461,9 @@ impl Game {
                 }
                 // A copy retains prepare-spell identity (CR 723.3d), but
                 // it was never cast (CR 707.10) and does not inherit flashback's
-                // exit replacement (CR 702.34a).
+                // exit replacement (CR 702.34a) or spell-bound entry counters.
                 spell.spent = spell.spent.without_mana();
+                spell.extra_entry_counters = None;
                 spell.leave_stack = crate::state::permission::LeaveStack::Normal;
                 spell.controller = controller;
             }

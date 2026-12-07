@@ -470,6 +470,7 @@ pub enum PermanentRestriction {
     MustAttack,
     CantAttackAlone,
     CantAttack,
+    CantBecomeUntapped,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema, Serialize)]
@@ -545,6 +546,9 @@ pub struct LegacyPermanentView {
     /// Counters other than +1/+1, by kind (`stun`, `fire`, `double_strike`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub counters: BTreeMap<String, u32>,
+    /// Counter kinds its controller put on it this turn (CR 122.6).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub counters_put_this_turn: Vec<String>,
     /// The permanent or player this Aura or Equipment is attached to (CR 303.4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attached_to: Option<u32>,

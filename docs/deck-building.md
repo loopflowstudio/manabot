@@ -352,14 +352,20 @@ True
 - **Paper vs. Arena:** `arena=False` (the default) uses the set's paper Play
   or Draft Booster table; `arena=True` uses its MTG Arena table. The two can
   differ in pack size (`vow` is 15 cards on paper vs. 14 on Arena), bonus-sheet
-  membership, or common color balance. Sets whose paper and Arena tables
-  collapse identically (`fra`, `hob`) produce identical packs for either flag.
+  membership, wildcard and foil-replacement rarity weights, or common color
+  balance. Sets whose paper and Arena tables collapse identically (`fra`, `hob`)
+  produce identical packs for either flag.
 - **Weights, bonus sheets, and foils:** Each pack samples a booster variant by
   weight, then samples each sheet by card weight (handling `fixed` paired sheets
   such as `fra`'s character pairs and five-color common balance where active).
-  Foil and foil-land sheets are sampled at their real weights so extra rares,
-  mythics, and wildcards from foil slots occur at real rates, and every sampled
-  card is emitted as an ordinary card in `CardPool` without a foil flag.
+  On color-balanced common sheets, colorless, monocolor, and multicolor cards
+  keep their sheet rates. Colorless and multicolor draws are chosen by weight
+  first, then monocolor draws fill in missing colors. This covers all five
+  colors when there's room, and at least as many distinct colors as colored
+  slots on tighter draws (such as 5-common Special Guests packs). Foil and
+  foil-land sheets are sampled at their real weights so extra rares, mythics,
+  and wildcards from foil slots occur at real rates. All cards are emitted as
+  ordinary cards in `CardPool` without a foil flag.
 - **Per-pack streams:** Pack `i` is drawn from its own RNG stream keyed by
   `(seed, i)`. Extending a pod (`open_packs(seed, 24)` vs.
   `open_packs(seed, 6)`) preserves earlier packs without reshuffling, and

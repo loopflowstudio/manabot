@@ -133,6 +133,7 @@ fn every_object_property_reaches_tokens_and_description() {
         Toughness => Toughness, "toughness";
         ManaValue => ManaValue, "mana value";
         ManaSpent => ManaSpent, "mana spent to cast";
+        ColorsSpent => ColorsSpent, "number of colors of mana spent to cast";
         Colors => Colors, "number of colors";
         BasicLandTypes => BasicLandTypes, "number of basic land types";
         CardTypes => CardTypes, "number of card types";
@@ -141,7 +142,7 @@ fn every_object_property_reaches_tokens_and_description() {
         Counters(..) => Counters(CounterKind::PlusOnePlusOne), "number of +1/+1 counters";
     }) {
         let value = ObjectSelector::This.property(property, Aggregate::Sum);
-        let expected = if property == ManaSpent {
+        let expected = if matches!(property, ManaSpent | ColorsSpent) {
             format!("the {noun} this")
         } else if matches!(property, Power | Toughness) {
             format!("this permanent's {noun}")
@@ -184,6 +185,8 @@ fn every_player_quantity_reaches_tokens_and_description() {
         LifeTotal => LifeTotal, "each opponent's life total";
         StartingLife => StartingLife, "each opponent's starting life total";
         CardsInHand => CardsInHand, "the number of cards in each opponent's hand";
+        CardsInLibrary => CardsInLibrary, "the number of cards in each opponent's library";
+        TurnsTaken => TurnsTaken, "the number of turns each opponent has taken";
         CreaturesAttackedThisTurn => CreaturesAttackedThisTurn, "the number of creatures attacked with this turn by each opponent";
     }) {
         let value = EffectValue::player(PlayerSelector::EachOpponent, quantity);
@@ -224,5 +227,29 @@ fn nested_value_preserves_grouping_and_selector_in_both_outputs() {
             "EffectValue::Fixed",
         ]
         .map(name_value)
+    );
+}
+
+#[test]
+fn describes_batch_etb_and_second_main_phase() {
+    use managym_state::{
+        ability::{Actor, Per, TriggerCondition, TriggerSubject, TurnStep},
+        predicate::CardPredicate,
+    };
+    let batch_etb = TriggerCondition::EntersTheBattlefield {
+        subject: TriggerSubject::you_control(CardPredicate::token()),
+        per: Per::Batch,
+    };
+    let batch_text = super::condition_description(&batch_etb, "enchanted creature");
+    assert!(
+        batch_text.starts_with("Whenever one or more")
+            && batch_text.ends_with("enter the battlefield"),
+        "got: {batch_text}"
+    );
+    let second_main = TriggerCondition::beginning_of(TurnStep::SecondMain, Actor::You);
+    let second_main_text = super::condition_description(&second_main, "enchanted creature");
+    assert_eq!(
+        second_main_text,
+        "At the beginning of your second main phase"
     );
 }

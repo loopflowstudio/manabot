@@ -379,22 +379,26 @@ impl Game {
         };
         let object = self.state.object_of(card);
         let owner = self.state[object].owner;
-        let exiled = self.move_object_with_entry(object, ZoneType::Exile, face_down);
-        self.grant_if_exiled(exiled, |object| PlayGrant {
-            granted_turn: Some(turn),
-            keyword: Some(PlayKeyword::Foretold),
-            ..PlayGrant::new(
-                object,
-                player,
-                PlayDuration::WhileInZone,
-                PlayTerms {
-                    face: PlayFace::FrontOnly,
-                    cost: PlayCost::Foretell,
-                    ..PlayTerms::default()
-                },
-            )
-        });
-        self.let_look_at_face_down(exiled, owner, None);
+        if let Some(exiled) = self.latest_appearance(object).and_then(|appearance| {
+            self.move_object_with_entry(appearance, ZoneType::Exile, face_down)
+        }) {
+            let exiled = exiled.arrival.into_id();
+            self.grant_if_exiled(exiled, |object| PlayGrant {
+                granted_turn: Some(turn),
+                keyword: Some(PlayKeyword::Foretold),
+                ..PlayGrant::new(
+                    object,
+                    player,
+                    PlayDuration::WhileInZone,
+                    PlayTerms {
+                        face: PlayFace::FrontOnly,
+                        cost: PlayCost::Foretell,
+                        ..PlayTerms::default()
+                    },
+                )
+            });
+            self.let_look_at_face_down(exiled, owner, None);
+        }
         self.complete_announcement(Announcement::Foretell);
         self.state.priority_mut().on_non_pass_action();
     }
@@ -543,6 +547,35 @@ impl Game {
                     .is_some_and(|granted| grant.player == active && turn > granted),
                 _ => true,
             });
+    }
+
+    /// "For as long as you control [source]" ends the moment that stops being
+    /// true, and regaining control does not restore it (CR 611.2b).
+    pub(crate) fn prune_lost_control_play_grants(&mut self) {
+        let lost = |game: &Self, grant: &PlayGrant| {
+            grant.until == PlayDuration::WhileControllingSource
+                && game.grant_player(grant).is_none()
+        };
+        if self
+            .state
+            .cast_permissions
+            .grants
+            .iter()
+            .any(|grant| lost(self, grant))
+        {
+            let kept: Vec<_> = self
+                .state
+                .cast_permissions
+                .grants
+                .iter()
+                .map(|grant| !lost(self, grant))
+                .collect();
+            let mut kept = kept.into_iter();
+            self.state
+                .cast_permissions
+                .grants
+                .retain(|_| kept.next().unwrap_or(true));
+        }
     }
 
     /// "Until your next end step" grants end as the permitted player's end

@@ -145,6 +145,10 @@ impl Game {
             PlayerQuantity::LifeTotal => self.state.players[player.0].life,
             PlayerQuantity::StartingLife => self.state.players[player.0].starting_life,
             PlayerQuantity::CardsInHand => self.hand_size(player),
+            PlayerQuantity::CardsInLibrary => {
+                self.state.zones.size(ZoneType::Library, player) as i32
+            }
+            PlayerQuantity::TurnsTaken => self.state.turn.own_turn_round(player.0) as i32,
             PlayerQuantity::CreaturesAttackedThisTurn => {
                 if self.active_player() == player {
                     self.state.turn.attacks_this_turn.len() as i32

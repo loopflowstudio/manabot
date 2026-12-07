@@ -38,7 +38,7 @@ fn bakersbane_duo() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![
                 Ability::Triggered {
-                    condition: TriggerCondition::EntersTheBattlefield { subject: managym_state::ability::TriggerSubject::This },
+                    condition: TriggerCondition::EntersTheBattlefield { subject: managym_state::ability::TriggerSubject::This, per: managym_state::ability::Per::Object, },
                     intervening_if: None,
                     program: vec![Effect::create_tokens("token.food", 1)].into(),
                 },
