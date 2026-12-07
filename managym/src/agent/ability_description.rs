@@ -2150,6 +2150,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::ManaValue => "mana value".into(),
                 ObjectProperty::ManaSpent => "mana spent to cast".into(),
                 ObjectProperty::ColorsSpent => "colors of mana spent to cast".into(),
+                ObjectProperty::ManaSymbols(color) => {
+                    format!("number of {} mana symbols in the mana cost", color_word(*color))
+                }
                 ObjectProperty::Keywords(_) => "keywords".into(),
                 ObjectProperty::Colors => "colors".into(),
                 ObjectProperty::BasicLandTypes => "basic land types".into(),

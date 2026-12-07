@@ -86,6 +86,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         wakandan_drone_flock(),
         the_kingpin_of_crime(),
         speed_young_avenger(),
+        storm_windrider(),
+        speedball_new_warrior(),
+        namor_the_sub_mariner(),
         training_regimen(),
         vision_of_love(),
         undercover_skrull(),
@@ -8882,6 +8885,125 @@ fn speed_young_avenger() -> CardDefinition {
                 }],
             )],
             text_box: "Haste\nWhenever you cast a noncreature spell, you may pay {1}. When you do, target creature with haste can't be blocked this turn except by creatures with haste.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn storm_windrider() -> CardDefinition {
+    let flying_creatures = CardPredicate {
+        keyword: Some(Keyword::Flying),
+        ..CardPredicate::creature()
+    };
+    legendary_creature(
+        "msh.storm_windrider",
+        "e90196a9-5a76-42f8-9b40-097d02b47f33",
+        "Storm, Windrider",
+        "{1}{G}{W}{W}",
+        &["Mutant", "Hero"],
+        (4, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![
+                StaticAbility::restriction(
+                    StaticScope::all(flying_creatures.clone()),
+                    Restriction::CantAttackYou,
+                ),
+                StaticAbility::restriction(
+                    StaticScope::all(flying_creatures),
+                    Restriction::CantBlockYourCreatures,
+                ),
+            ],
+            abilities: vec![trigger(
+                TriggerCondition::Casts {
+                    who: Actor::You,
+                    predicate: CardPredicate::default(),
+                    nth: None,
+                    targets: SpellTargetFilter::Matches {
+                        quantifier: SpellTargetQuantifier::Any,
+                        player: None,
+                        permanent: Some(TriggerSubject::matching(
+                            Actor::AnyPlayer,
+                            CardPredicate::creature(),
+                            false,
+                        )),
+                    },
+                    owner: Actor::AnyPlayer,
+                },
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::TriggeringSpellTargets.matching(CardPredicate::creature()),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                )],
+            )],
+            text_box: "Flying\nCreatures with flying can't attack you or block creatures you control.\nWhenever you cast a spell that targets one or more creatures, those creatures gain flying until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn speedball_new_warrior() -> CardDefinition {
+    legendary_creature(
+        "msh.speedball_new_warrior",
+        "e040b456-9853-4e94-9bf8-9374888168bb",
+        "Speedball, New Warrior",
+        "{2}{U/R}",
+        &["Human", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![trigger(
+                TriggerCondition::Casts {
+                    who: Actor::AnyPlayer,
+                    predicate: CardPredicate::default(),
+                    nth: None,
+                    targets: SpellTargetFilter::Matches {
+                        quantifier: SpellTargetQuantifier::Any,
+                        player: None,
+                        permanent: Some(TriggerSubject::This),
+                    },
+                    owner: Actor::AnyPlayer,
+                },
+                vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::pump(2, 2),
+                    ),
+                    Effect::ChangeTarget {
+                        what: ObjectSelector::Triggering,
+                        may_keep: true,
+                    },
+                ],
+            )],
+            text_box: "Whenever a player casts a spell that targets Speedball, he gets +2/+2 until end of turn. You may choose new targets for that spell.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn namor_the_sub_mariner() -> CardDefinition {
+    legendary_creature(
+        "msh.namor_the_sub_mariner",
+        "7aaefcf9-fbe1-4767-92a5-09825761d116",
+        "Namor the Sub-Mariner",
+        "{1}{U}{U}",
+        &["Mutant", "Merfolk", "Villain"],
+        (0, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(ObjectSelector::each_you_control(CardPredicate::subtype("Merfolk")).count()),
+                toughness: None,
+            }])],
+            abilities: vec![trigger(
+                TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                vec![Effect::create_tokens(
+                    "token.merfolk_1_1_u",
+                    ObjectSelector::Triggering.property(
+                        ObjectProperty::ManaSymbols(Color::Blue),
+                        Aggregate::Sum,
+                    ),
+                )],
+            )],
+            text_box: "Flying\nNamor's power is equal to the number of Merfolk you control.\nWhenever you cast a noncreature spell with one or more blue mana symbols in its mana cost, create that many 1/1 blue Merfolk creature tokens.".into(),
             ..Default::default()
         },
     )

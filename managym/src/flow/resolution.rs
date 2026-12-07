@@ -892,6 +892,12 @@ impl Game {
                     ObjectProperty::ColorsSpent => {
                         Some(PropertyValue::Number(i32::from(spell.spent.colors())))
                     }
+                    ObjectProperty::ManaSymbols(color) => Some(PropertyValue::Number(
+                        Self::symbols_in(
+                            &self.recorded_spell_printing(object, spell.profile).mana_cost,
+                            color,
+                        ),
+                    )),
                     ObjectProperty::Colors => Some(PropertyValue::colors(&spell.colors)),
                     ObjectProperty::CardTypes => Some(PropertyValue::card_types(
                         &self.recorded_spell_printing(object, spell.profile).types,
@@ -934,6 +940,10 @@ impl Game {
             ObjectProperty::Toughness => PropertyValue::Number(view().toughness),
             ObjectProperty::ManaValue => PropertyValue::Number(self.permanent_mana_value(id)),
             ObjectProperty::ManaSpent | ObjectProperty::ColorsSpent => PropertyValue::Number(0),
+            ObjectProperty::ManaSymbols(color) => PropertyValue::Number(Self::symbols_in(
+                &self.copiable_printed(self.live_permanent(id).object).mana_cost,
+                color,
+            )),
             ObjectProperty::CardTypes => PropertyValue::card_types(&view().types),
             ObjectProperty::Keywords(listed) => {
                 let view = view();
@@ -953,6 +963,11 @@ impl Game {
         }
     }
 
+    fn symbols_in(cost: &Option<ManaCost>, color: Color) -> i32 {
+        cost.as_ref()
+            .map_or(0, |cost| cost.symbols_of(&BTreeSet::from([color])) as i32)
+    }
+
     fn departed_property(lki: &ObjectLki, property: ObjectProperty) -> PropertyValue {
         match property {
             ObjectProperty::Power => PropertyValue::Number(lki.power),
@@ -960,7 +975,9 @@ impl Game {
             ObjectProperty::ManaValue => {
                 PropertyValue::Number(i32::from(lki.battlefield.mana_value))
             }
-            ObjectProperty::ManaSpent | ObjectProperty::ColorsSpent => PropertyValue::Number(0),
+            ObjectProperty::ManaSpent
+            | ObjectProperty::ColorsSpent
+            | ObjectProperty::ManaSymbols(_) => PropertyValue::Number(0),
             ObjectProperty::CardTypes => PropertyValue::card_types(&lki.battlefield.types),
             ObjectProperty::Keywords(listed) => PropertyValue::keywords(lki.keywords, listed),
             ObjectProperty::Colors => PropertyValue::colors(&lki.battlefield.colors),
@@ -1008,6 +1025,9 @@ impl Game {
         match property {
             ObjectProperty::ManaValue => PropertyValue::Number(i32::from(mana_value())),
             ObjectProperty::ManaSpent | ObjectProperty::ColorsSpent => PropertyValue::Number(0),
+            ObjectProperty::ManaSymbols(color) => {
+                PropertyValue::Number(Self::symbols_in(&card.mana_cost, color))
+            }
             ObjectProperty::CardTypes => PropertyValue::card_types(&card.types),
             ObjectProperty::Keywords(listed) => PropertyValue::keywords(card.keywords, listed),
             ObjectProperty::Colors => PropertyValue::colors(&card.colors()),

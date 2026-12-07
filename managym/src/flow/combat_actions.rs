@@ -271,7 +271,12 @@ impl Game {
                 }
             }
         }
-        if self.must_attack(attacker) && self.untaxed_attack_exists() {
+        if !self
+            .declaration_targets(self.active_player())
+            .any(|target| self.attack_permitted(attacker, target))
+        {
+            AttackObligation::CantAttack
+        } else if self.must_attack(attacker) && self.untaxed_attack_exists() {
             AttackObligation::MustAttack
         } else {
             AttackObligation::Free
@@ -338,11 +343,28 @@ impl Game {
             .reduce(|total, cost| total.plus(&cost))
     }
 
+    /// Whether no "can't attack you" effect bars `attacker` from `target`
+    /// (CR 508.1c). Only the player is barred; a planeswalker or battle that
+    /// player controls stays attackable (CR 506.3).
+    fn attack_permitted(&self, attacker: PermanentId, target: AttackTarget) -> bool {
+        let AttackTarget::Player(defender) = target else {
+            return true;
+        };
+        let board = self.layer_board();
+        let barred = self
+            .restriction_sources_where(&board, attacker, |kind| kind == Restriction::CantAttackYou)
+            .any(|(source, _)| self.live_permanent(source).controller == defender);
+        !barred
+    }
+
     /// Whether the active player could still pay every attack tax if
     /// `attacker` also attacked `target` (CR 508.1h). A creature without
     /// vigilance taps as it attacks (CR 508.1f), before costs are paid, so it
     /// can't tap for mana toward the declaration's taxes.
     pub(crate) fn attack_affordable(&self, attacker: PermanentId, target: AttackTarget) -> bool {
+        if !self.attack_permitted(attacker, target) {
+            return false;
+        }
         if !self.layer_board().static_kinds.attack_tax {
             return true;
         }
@@ -1002,6 +1024,14 @@ impl Game {
                 }
                 _ => ability.protects_from(|quality| blocker_source.matches(quality)),
             })
+        {
+            return false;
+        }
+        if self
+            .restriction_sources_where(board, blocker_id, |kind| {
+                kind == Restriction::CantBlockYourCreatures
+            })
+            .any(|(source, _)| self.live_permanent(source).controller == attacker.controller)
         {
             return false;
         }

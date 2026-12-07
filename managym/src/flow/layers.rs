@@ -1014,6 +1014,7 @@ impl ReadSet {
             ObjectProperty::Counters(_)
             | ObjectProperty::ManaValue
             | ObjectProperty::ManaSpent
+            | ObjectProperty::ManaSymbols(_)
             | ObjectProperty::ColorsSpent => 0,
         };
         self.state.counters |= matches!(property, ObjectProperty::Counters(_));

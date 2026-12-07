@@ -1724,6 +1724,9 @@ pub enum ObjectProperty {
     Keywords(Option<Keywords>),
     /// How many distinct colors of mana were spent to cast this spell (`0..=5`, CR 601.2h).
     ColorsSpent,
+    /// How many mana symbols of this color its mana cost has, a hybrid symbol
+    /// counted once (CR 107.4e, 700.5). A permanent reads its copiable cost.
+    ManaSymbols(Color),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -4774,9 +4777,12 @@ impl Effect {
             _ => false,
         };
         match self {
-            Self::MayExileTriggeringWithSource | Self::CopyTriggeringObject => {
-                read == ContextRead::TriggeringObject
-            }
+            Self::MayExileTriggeringWithSource
+            | Self::CopyTriggeringObject
+            | Self::ChangeTarget {
+                what: ObjectSelector::Triggering,
+                ..
+            } => read == ContextRead::TriggeringObject,
             Self::ApplyContinuous { modification, .. } => modification_reads(modification),
             Self::Move {
                 entry_modifications,

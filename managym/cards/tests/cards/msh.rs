@@ -10892,7 +10892,7 @@ fn armor_wars_chapter_two_outlives_the_saga_and_expires_at_cleanup() {
     );
 }
 
-use crate::support::{game::five_color_setup, inspect::permanent_of};
+use crate::support::game::five_color_setup;
 use managym::state::card::Keyword;
 
 fn advance_to_own_first_main(s: &mut crate::support::game::Scenario) {
@@ -11083,4 +11083,97 @@ fn speed_young_avenger_blocker_restriction_follows_the_payment() {
         });
         assert_eq!(offered, !pay, "pay={pay}");
     }
+}
+
+/// Namor makes one Merfolk per blue symbol in a noncreature spell's cost; the
+/// token raises his power, and a spell with no blue symbols makes none.
+#[test]
+fn namor_makes_a_merfolk_per_blue_symbol_in_a_noncreature_spell() {
+    let mut s = five_color_unfunded_setup(&["Namor the Sub-Mariner", "Opt", "Lightning Bolt"]);
+    let namor = s.force_permanent_on_battlefield(0, "Namor the Sub-Mariner");
+    assert_eq!(observed(&s, namor).characteristics.power, 1);
+    hand_card(&mut s, "Lightning Bolt", "R");
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { target: Target::Player(PlayerId(1)), .. }));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Merfolk Token").len(), 0);
+    hand_card(&mut s, "Opt", "U");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Merfolk Token").len(), 1);
+    assert_eq!(observed(&s, namor).characteristics.power, 2);
+}
+
+/// Storm gives flying to the creatures a spell she cast targets, and
+/// flying creatures can't attack her controller (but can attack a
+/// planeswalker they control) or block that player's creatures.
+#[test]
+fn storm_windrider_grants_flying_and_walls_off_fliers() {
+    use crate::support::{game::clear_summoning_sickness, inspect::keywords};
+    let mut s = five_color_unfunded_setup(&[
+        "Storm, Windrider",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Wind Drake",
+        "Chandra, Torch of Defiance",
+    ]);
+    s.force_permanent_on_battlefield(0, "Storm, Windrider");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+    clear_summoning_sickness(&mut s, ogre);
+    clear_summoning_sickness(&mut s, drake);
+    hand_card(&mut s, "Lightning Bolt", "R");
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == ogre));
+    resolve_top(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+    settle(&mut s);
+
+    // The opponent's drake may not attack Storm's controller.
+    let mut s = five_color_unfunded_setup(&["Storm, Windrider", "Wind Drake", "Chandra, Torch of Defiance"]);
+    s.force_permanent_on_battlefield(0, "Storm, Windrider");
+    let chandra = s.force_permanent_on_battlefield(0, "Chandra, Torch of Defiance");
+    crate::support::game::set_counters(&mut s, chandra, managym::state::permanent::CounterKind::Loyalty, 4);
+    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+    clear_summoning_sickness(&mut s, drake);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    let walker = s.game().permanent_object(chandra).unwrap();
+    let attacks = |s: &crate::support::game::Scenario, wanted| {
+        has_action(s, |a| matches!(a, Action::DeclareAttacker { attack: Some(t), .. } if *t == wanted))
+    };
+    assert!(!attacks(&s, managym::state::game_object::AttackTarget::Player(PlayerId(0))));
+    assert!(attacks(&s, managym::state::game_object::AttackTarget::Permanent(walker)));
+}
+
+/// Storm stops fliers blocking her controller's creatures.
+#[test]
+fn storm_windrider_stops_fliers_blocking_her_controllers_creatures() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, pass_until},
+    };
+    let mut s = five_color_unfunded_setup(&["Storm, Windrider", "Gray Ogre", "Wind Drake"]);
+    s.force_permanent_on_battlefield(0, "Storm, Windrider");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    assert!(!has_action(&s, |a| {
+        matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == drake)
+    }));
+}
+
+/// Speedball grows when a spell targets him and its caster may retarget it.
+#[test]
+fn speedball_grows_and_lets_the_spell_be_retargeted() {
+    let mut s = five_color_unfunded_setup(&["Speedball, New Warrior", "Lightning Bolt", "Gray Ogre"]);
+    let speedball = s.force_permanent_on_battlefield(0, "Speedball, New Warrior");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    hand_card(&mut s, "Lightning Bolt", "R");
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == speedball));
+    resolve_top(&mut s);
+    assert_eq!(observed(&s, speedball).characteristics.power, 4);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none(), "the Bolt hit the Ogre");
+    assert_eq!(observed(&s, speedball).characteristics.toughness, 4);
 }

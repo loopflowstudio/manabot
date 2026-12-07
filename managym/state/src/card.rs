@@ -597,6 +597,12 @@ pub enum Restriction {
     CantAttackAlone,
     /// "Can't attack" (CR 508.1c), checked only as attackers are declared.
     CantAttack,
+    /// "Can't attack you" (CR 508.1c): the source's controller is not a legal
+    /// defender, though planeswalkers they control still are (CR 506.3).
+    CantAttackYou,
+    /// "Can't block creatures you control" (CR 509.1b), "you" being the
+    /// source's controller.
+    CantBlockYourCreatures,
     /// "Its activated abilities can't be activated" (CR 602.5): mana
     /// abilities included, unlike `CantActivateNonmanaAbilities`.
     CantActivateAbilities,
