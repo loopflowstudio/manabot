@@ -8983,21 +8983,36 @@ fn k_un_lun_warrior_draws_only_when_it_discards() {
 #[test]
 fn super_strength_grants_pump_trample_and_ward_only_while_attached() {
     use crate::support::{
-        game::five_color_setup,
-        inspect::{keywords, permanent_of},
+        game::{five_color_setup, move_card},
+        inspect::{keywords, now},
         play::cast,
     };
-    use managym::state::{card::Keyword, game_object::Target};
+    use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
     let mut s = five_color_setup(&["Super Strength", "Gray Ogre"]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let base = s.game().characteristics(ogre).power;
-    cast(&mut s, "Super Strength");
+    let wards = |s: &crate::support::game::Scenario| {
+        s.game()
+            .characteristics(ogre)
+            .static_abilities
+            .iter()
+            .filter(|a| matches!(a, managym::state::card::StaticAbility::Ward(_)))
+            .count()
+    };
+    assert_eq!(wards(&s), 0);
+    let aura = cast(&mut s, "Super Strength");
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).power, base + 4);
     assert!(keywords(&s, ogre).has(Keyword::Trample));
-    let _ = permanent_of;
+    assert_eq!(wards(&s), 1, "ward {{1}} while attached");
+    let aura_now = now(&s, aura);
+    move_card(&mut s, aura_now, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(s.game().characteristics(ogre).power, base);
+    assert!(!keywords(&s, ogre).has(Keyword::Trample));
+    assert_eq!(wards(&s), 0, "ward leaves with the Aura");
 }
 
 #[test]
