@@ -1418,9 +1418,19 @@ Each game keeps its own attention sequence and legal action slots. Unreadable
 decisions retain their layout for replay.
 [Game failure ledger](../docs/training.md#game-failures)
 
-Each printing has its own packed program layout. Reusing one cached vector
-leaves the other vectors unchanged, and the learner recomputes each vector
-from current weights with gradients.
+Card-rules programs for all definitions in a batch are packed into one
+`CardBatch` and encoded in a single program-encoder pass. Learner preparation
+builds `CardBatch` once on the host and recomputes card-rules vectors from
+current weights with gradients; inference preparation skips `CardBatch`, while
+`SceneInference` caches pooled card-rules vectors and encodes any cache misses
+together in one pass (no-cache inference forwards build the batch on demand).
+Because a card vector's floating-point rounding depends on which cards share
+its batch, cached vectors and learner recomputations agree within tolerance
+rather than bit-exactly across cache-hit patterns: log-probabilities stay
+within the on-policy parity contract (`1e-6` on CPU fp32, `2e-3` on CUDA BF16
+across cold, partial, warm and regrouped caches), while CUDA BF16 critic values
+allow `1e-2` when cached or regrouped batch shapes differ from the learner's
+full batch.
 
 The original w64l2 L4 run passed the collection-to-learner parity gate. On
 the L4, CUDA BF16 on-policy critic parity remains open at w160l8 (MTG-744).
