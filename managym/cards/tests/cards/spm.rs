@@ -2385,6 +2385,10 @@ fn web_slinging_keeps_the_creature_tap_after_paying_life_for_mana() {
         &mut s,
         |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == elves),
     );
+    command(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == elves_object),
+    );
 
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     assert_eq!(top_spell(&s).spent.life(), 2);
