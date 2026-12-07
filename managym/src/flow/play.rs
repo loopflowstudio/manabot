@@ -34,7 +34,7 @@ use crate::{
         turn::{PhaseKind, StepKind},
     },
     state::{
-        ability::{Effect, TargetRequirement, TurnOccurrence},
+        ability::{Effect, Modes, TargetRequirement, TurnOccurrence},
         card::{
             ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardType, Keyword,
             PrintedCharacteristics, ProhibitedAction, SpellProfile, StaticAbility,
@@ -50,6 +50,10 @@ use crate::{
         zone::ZoneType,
     },
 };
+
+fn single_mode_pending(rule: &Modes, chosen: &[usize]) -> bool {
+    chosen.is_empty() && rule.up_to.is_none() && rule.when_kicked.is_none()
+}
 
 /// The parts of one offered cast that an unlimited permission can change.
 /// Include any non-mana part of a new `PlayCost` variant in this signature.
@@ -1828,14 +1832,8 @@ impl Game {
         let Some(rule) = spell.spell_modes() else {
             return ModeSelection::Complete;
         };
-        let mode_legal = |mode| {
-            if rule.costs.is_empty() {
-                self.mode_has_targets(player, object, cast, mode)
-            } else {
-                self.payable_tier_cost(player, object, cast, mode, None)
-                    .is_some()
-            }
-        };
+        let _payments = (!rule.costs.is_empty()).then(|| self.payment_scan());
+        let mode_legal = |mode| self.spell_mode_legal(player, object, cast, rule, mode);
         match rule.fixed_for(cast.kicked) {
             Some(fixed) if chosen.is_empty() => {
                 if fixed.into_iter().all(mode_legal) {
@@ -1845,6 +1843,22 @@ impl Game {
                 }
             }
             _ => self.mode_selection(player, rule, chosen, mode_legal),
+        }
+    }
+
+    fn spell_mode_legal(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        rule: &Modes,
+        mode: usize,
+    ) -> bool {
+        if rule.costs.is_empty() {
+            self.mode_has_targets(player, object, cast, mode)
+        } else {
+            self.payable_tier_cost(player, object, cast, mode, None)
+                .is_some()
         }
     }
 
@@ -1860,13 +1874,6 @@ impl Game {
             .target_requirements_for_modes(&[mode]);
         (0..requirements.len())
             .all(|index| self.clause_has_targets(player, object, cast, &requirements, index))
-    }
-
-    /// The bullets a kicked or unkicked cast fixes without a choice.
-    fn fixed_spell_modes(&self, object: ObjectId, cast: CastChoices) -> Option<Vec<usize>> {
-        cast.spell(&self.state[object])
-            .spell_modes()?
-            .fixed_for(cast.kicked)
     }
 
     fn begin_mode_selection(
@@ -1926,28 +1933,42 @@ impl Game {
         cast: CastChoices,
         chosen_modes: Vec<usize>,
     ) -> Result<(), AgentError> {
-        let chosen_modes = match chosen_modes.is_empty() {
-            true => self.fixed_spell_modes(object, cast).unwrap_or(chosen_modes),
-            false => chosen_modes,
+        let rule = cast.spell(&self.state[object]).spell_modes();
+        let chosen_modes = if chosen_modes.is_empty() {
+            rule.and_then(|rule| rule.fixed_for(cast.kicked))
+                .unwrap_or(chosen_modes)
+        } else {
+            chosen_modes
         };
-        match self.spell_mode_selection(player, object, cast, &chosen_modes) {
-            ModeSelection::Impossible => Err(AgentError("no legal spell modes".into())),
-            ModeSelection::Complete => self.advance_target_selection(SpellTargeting::new(
-                player,
-                object,
-                cast,
-                chosen_modes,
-            )),
-            ModeSelection::Choose(_) => {
-                self.pending_choice = Some(PendingChoice::SpellMode {
-                    player,
-                    object,
-                    cast,
-                    chosen_modes,
-                });
-                Ok(())
-            }
+        let needs_choice =
+            if let Some(rule) = rule.filter(|r| single_mode_pending(r, &chosen_modes)) {
+                let _payments = (!rule.costs.is_empty()).then(|| self.payment_scan());
+                (0..rule.modes.len())
+                    .any(|mode| self.spell_mode_legal(player, object, cast, rule, mode))
+            } else {
+                match self.spell_mode_selection(player, object, cast, &chosen_modes) {
+                    ModeSelection::Complete => {
+                        return self.advance_target_selection(SpellTargeting::new(
+                            player,
+                            object,
+                            cast,
+                            chosen_modes,
+                        ))
+                    }
+                    ModeSelection::Choose(_) => true,
+                    ModeSelection::Impossible => false,
+                }
+            };
+        if !needs_choice {
+            return Err(AgentError("no legal spell modes".into()));
         }
+        self.pending_choice = Some(PendingChoice::SpellMode {
+            player,
+            object,
+            cast,
+            chosen_modes,
+        });
+        Ok(())
     }
 
     pub(crate) fn hybrid_options(
@@ -2091,8 +2112,17 @@ impl Game {
         else {
             return Err(AgentError("no spell mode is pending".into()));
         };
-        if !matches!(self.spell_mode_selection(*player, *object, *cast, chosen_modes), ModeSelection::Choose(actions) if actions.contains(action))
-        {
+        let rule = cast.spell(&self.state[object]).spell_modes();
+        let legal = if let Some(rule) = rule.filter(|r| single_mode_pending(r, chosen_modes)) {
+            let _payments = (!rule.costs.is_empty()).then(|| self.payment_scan());
+            matches!(action, Action::ChooseMode { player: chooser, mode }
+                if chooser == player && *mode < rule.modes.len()
+                    && self.spell_mode_legal(*player, *object, *cast, rule, *mode))
+        } else {
+            matches!(self.spell_mode_selection(*player, *object, *cast, chosen_modes),
+                ModeSelection::Choose(actions) if actions.contains(action))
+        };
+        if !legal {
             return Err(AgentError("illegal spell mode".into()));
         }
         let Some(PendingChoice::SpellMode {

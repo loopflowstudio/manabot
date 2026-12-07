@@ -3098,6 +3098,39 @@ fn main_phase_game(deck: &[(&str, usize)], seed: u64) -> Game {
     game
 }
 
+#[test]
+fn tier_announcement_rejects_invalid_choices_and_keeps_the_payable_tier() {
+    let mut game = main_phase_game(&[("Mountain", 12), ("Fire Magic", 28)], 715);
+    let player = PlayerId(0);
+    game.scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    game.scenario_force_card_in_hand(player, "Fire Magic")
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    let cast = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find(|action| matches!(action, Action::CastSpell { .. }))
+        .unwrap()
+        .clone();
+    step_action(&mut game, &cast);
+
+    let choose = |player, mode| Action::ChooseMode { player, mode };
+    let first = choose(player, 0);
+    assert_eq!(game.action_space().unwrap().actions, [first.clone()]);
+    for invalid in [
+        choose(PlayerId(1), 0),
+        choose(player, 1),
+        choose(player, usize::MAX),
+        Action::Decline { player },
+    ] {
+        assert!(game.execute_action(&invalid).is_err(), "{invalid:?}");
+    }
+    step_action(&mut game, &first);
+}
+
 fn grant_activated(
     game: &mut Game,
     id: PermanentId,
