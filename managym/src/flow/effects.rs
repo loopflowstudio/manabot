@@ -407,14 +407,14 @@ impl Game {
         !(0..2).any(|seat| self.player_has(PlayerId(seat), &Modification::DamageCantBePrevented))
     }
 
-    /// Whether `player`'s next creature card may be cast with flash timing.
+    /// Whether `player` may play their next creature card with flash timing.
     pub(crate) fn has_next_creature_cast_flash(&self, player: PlayerId) -> bool {
         self.player_effects(player)
             .any(|effect| effect.modification == Modification::NextCreatureCastFlash)
     }
 
-    /// The cast creature card was "the next creature card" of every such
-    /// record on its caster, so all of them end (CR 601.2i).
+    /// A creature spell cast or creature land played ends every next-creature
+    /// flash grant for that player (CR 601.2i, 305.1).
     pub(crate) fn end_next_creature_cast_flash(&mut self, player: PlayerId) {
         self.end_effects(|effect| {
             effect.affects_player(player)

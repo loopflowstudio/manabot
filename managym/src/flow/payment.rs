@@ -176,6 +176,10 @@ pub enum CostComponent {
     /// "Pay N life" (CR 119.4): an ability's life cost, or a spell's life
     /// paid rather than its other cost.
     Life(u32),
+    /// "Get N [kind] counters" (CR 122.1): the paying player gets them,
+    /// through counter replacements, as the payment is accepted. Resolving
+    /// payments only (ward).
+    GetCounters(CounterKind, u16),
     #[serde(rename = "RemoveCounters")]
     RemoveSourceCounters(CounterKind, i32),
     /// "Put N [kind] counters on this" (CR 118.3): always payable while the
@@ -193,7 +197,9 @@ pub enum CostComponent {
 
 impl CostComponent {
     pub(crate) fn label(&self) -> String {
-        use crate::agent::ability_description::{cost_description, predicate_description};
+        use crate::agent::ability_description::{
+            cost_description, counter_description, predicate_description,
+        };
         match self {
             Self::Mana { cost, .. } => format!("Pay {}", cost_description(cost)),
             Self::Behold(predicate) => {
@@ -202,6 +208,9 @@ impl CostComponent {
             Self::Reveal(_) => "Reveal a card".into(),
             Self::Discard | Self::DiscardMatching(_) => "Discard a card".into(),
             Self::Life(life) => format!("Pay {life} life"),
+            Self::GetCounters(kind, count) => {
+                format!("Get {count} {} counters", counter_description(*kind))
+            }
             Self::Sacrifice(cost, _) if cost.count == 1 => format!(
                 "Sacrifice {}",
                 predicate_description(&cost.predicate, "a permanent")
@@ -282,6 +291,7 @@ impl CostComponent {
             }],
             // Read into `Life` when the resolving ability starts paying.
             PaymentCost::LifeValue(_) => Vec::new(),
+            PaymentCost::GetCounters { kind, count } => vec![Self::GetCounters(*kind, *count)],
             PaymentCost::Discard => vec![Self::Discard],
             PaymentCost::DiscardMatching(predicate) => {
                 vec![Self::DiscardMatching(predicate.clone())]
@@ -1094,6 +1104,7 @@ impl Game {
                 CostPermissionContext::from_help(*help),
             ),
             CostComponent::Life(life) => self.can_pay_life(player, *life),
+            CostComponent::GetCounters(..) => true,
             CostComponent::AnyOf(branches) => branches.iter().any(|branch| {
                 branch
                     .iter()
@@ -2208,6 +2219,7 @@ impl Game {
             CostComponent::Life(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
+            | CostComponent::GetCounters(..)
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::ExileGrantor(_)
@@ -2296,16 +2308,21 @@ impl Game {
     }
 
     pub(super) fn commit_cost_taps(&mut self, tapped: Vec<PermanentId>, toward: Option<Toward>) {
+        let firsts: Vec<bool> = tapped
+            .iter()
+            .map(|&permanent| !self.state.tapped_this_turn(permanent))
+            .collect();
         for &permanent in &tapped {
             assert!(self.state.tap(permanent), "selected tap payer is untapped");
         }
         self.break_simultaneous_batch();
         // Every tap has happened before any observer sees the event.
-        for permanent in tapped {
+        for (permanent, first_this_turn) in tapped.into_iter().zip(firsts) {
             self.emit(GameEvent::PermanentTapped {
                 permanent,
                 for_mana: false,
                 toward,
+                first_this_turn,
             });
         }
     }

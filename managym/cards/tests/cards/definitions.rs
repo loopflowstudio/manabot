@@ -90,9 +90,11 @@ fn walk_values(
                     {
                         Needs::SOURCE
                     }
-                    (_, "FlashIf")
-                    | ("AlternativeMana" | "Prohibit", "condition")
-                    | ("Modes", "up_to") => Needs::default(),
+                    (_, "FlashIf") | ("AlternativeMana" | "Prohibit", "condition") => {
+                        Needs::default()
+                    }
+                    // "Choose up to X": a trigger placed with its X reads the frame.
+                    ("Modes", "up_to") => Needs::RESOLUTION,
                     // An exact-object grant, or a static permission, keeps its
                     // source to ask about it; other play permissions ask the
                     // player alone.
@@ -851,7 +853,7 @@ impl TargetAudit {
                 Effect::MayCast(CastWindow { if_none_cast, .. }) => {
                     children("if_none_cast", if_none_cast)
                 }
-                Effect::OptionalManaPaymentX { if_paid } => children("if_paid", if_paid),
+                Effect::OptionalManaPaymentX { if_paid, .. } => children("if_paid", if_paid),
                 Effect::Repeat { effect, .. } | Effect::OnNthResolutionThisTurn { effect, .. } => {
                     children("effect", std::slice::from_ref(effect));
                 }

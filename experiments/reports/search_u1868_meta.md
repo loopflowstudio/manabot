@@ -2,13 +2,13 @@
 
 ## Fresh confirmation
 
-End-of-turn search with **β = 0.05 and 32 worlds per retained offer** won
-156 of 256 games against sampled u1868 and scored 73.8% against native-v4.
+End-of-turn search with **β = 0.05 and 32 worlds per retained offer** scored
+60.9% against sampled u1868 and 73.8% against native-v4.
 That is a paired gain of 12.5 percentage points over sampled u1868 against
 native-v4, with gains in both sets. The core comparison used 32 fresh deals
 per set on a shared L40S. Intervals bootstrap whole deals.
 
-| Candidate | Opponent | TLA | FDN | Pooled win rate [95% CI] | Paired gain [95% CI], pp |
+| Candidate | Opponent | TLA | FDN | Pooled score [95% CI] | Paired gain [95% CI], pp |
 | --- | --- | ---: | ---: | ---: | ---: |
 | Sampled u1868 | Native-v4 | 63.3% | 59.4% | 61.3% [55.9, 66.8] | — |
 | End-of-turn | Sampled u1868 | 65.6% | 56.2% | 60.9% [56.6, 65.6] | — |
@@ -82,11 +82,22 @@ bootstrap whole deals. These are screen results.
 
 Against the common sampled-policy opponent, end-of-turn was 2.3 pp behind
 depth 24 [−9.4, +4.7] and full-turn-cycle was 4.7 pp behind [−11.7, +2.3].
-In the direct duel against depth 12, end-of-turn scored 57.0% [51.6, 62.5]
-across the 32 screen deals. Its mean and p95 were 0.169 s and 0.687 s versus
-0.178 s and 0.492 s for depth 12. The other direct duels are pending. The
-tree calibration ran at 1.81× mean and 2.01× p95 latency relative to depth 12. Raising the
-world count from 32 to 128 cost 2.04× mean latency for two more wins.
+The tree calibration ran at 1.81× mean and 2.01× p95 latency relative to depth
+12. Raising the world count from 32 to 128 cost 2.04× mean latency for two
+more wins.
+
+Direct duels use the same 32 screen deals with both seats searching.
+End-of-turn beat depth 12 at slightly lower mean latency and 1.40× p95.
+Against depth 24 it scored 47.7% at roughly half the mean latency. The
+full-turn cycle took 2.22× the mean latency of depth 12 and scored 51.6% in
+that duel. On this screen, one turn gave the better strength and cost tradeoff.
+
+| Cutoff | Opponent | TLA | FDN | Pooled cutoff score [95% CI] | Cutoff mean / p95 s | Opponent mean / p95 s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| End-of-turn | Depth 12 | 56.2% | 57.8% | 57.0% [51.6, 62.5] | 0.169 / 0.687 | 0.178 / 0.492 |
+| End-of-turn | Depth 24 | 43.8% | 51.6% | 47.7% [42.2, 53.1] | 0.159 / 0.665 | 0.330 / 0.911 |
+| Full-turn-cycle | Depth 12 | 51.6% | 51.6% | 51.6% [47.7, 56.2] | 0.371 / 1.402 | 0.167 / 0.460 |
+| Full-turn-cycle | Depth 24 | 43.8% | 50.0% | 46.9% [40.6, 52.3] | 0.366 / 1.371 | 0.305 / 0.854 |
 
 Both turn cutoffs used more plies late than early.
 At fixed depth 12, early roots averaged 12 plies in both sets and late roots
@@ -194,12 +205,14 @@ cap remains USD 20. The first six-shard L40S pack has a USD 3.00 cap.
   truncations. Etude confirmed rental release and reported an estimated
   USD 1.86 for the finished pack. After both releases, Etude showed USD 5.46
   estimated for the study to date, with zero reserved of the USD 20 cap.
-- The direct horizon duels use frozen revision `b40fdc55bb`. Etude admitted
-  all eight shards on a shared Blackwell at a USD 6.05 quote.
+- The direct horizon duels used frozen revision `b40fdc55bb` on a shared
+  Blackwell at a USD 6.05 quote. All 512 legs replay-verified with zero
+  truncations. Etude confirmed rental release.
 - The six core confirmation shards used the same scoring revision on L40S
-  at a USD 2.45 quote. All 768 legs replay-verified with zero truncations,
-  and the rental released. The controller refused the subsequent controls
-  quote because RunPod had no available L40S machines.
+  at a USD 2.45 quote. All 768 legs replay-verified with zero truncations.
+  After both rentals released, Etude showed an estimated USD 9.05 for the
+  study with zero reserved. RunPod reported no L40S capacity for the next
+  pack at admission. No control shard started.
 
 | Candidate | TLA held run | FDN held run |
 | --- | --- | --- |

@@ -355,10 +355,12 @@ impl Game {
         true
     }
 
-    pub fn can_play_land(&self, player: PlayerId) -> bool {
-        // CR 305.1, 305.2 — Land plays use sorcery timing and are limited to
-        // one per turn, plus each additional land play granted.
-        self.can_cast_sorceries(player) && self.land_play_available(player)
+    pub fn can_play_land(&self, player: PlayerId, object: ObjectId, cast: CastChoices) -> bool {
+        // CR 305.1–3, 702.8a — Flash relaxes timing within the player's
+        // own turn. Each play still uses the turn's land-play allowance.
+        self.is_active_player(player)
+            && (self.can_cast_sorceries(player) || self.has_instant_timing(player, object, cast))
+            && self.land_play_available(player)
     }
 
     /// Whether the turn's land-play allowance is unspent (CR 305.2), apart
@@ -941,7 +943,7 @@ impl Game {
     ) -> Result<(), AgentError> {
         let object = self.state.object_of(card);
         let cast = self.priority_play(player, object, selected, profile, true)?;
-        if !self.can_play_land(player) {
+        if !self.can_play_land(player, object, cast) {
             return Err(AgentError("cannot play land now".to_string()));
         }
 
@@ -966,6 +968,11 @@ impl Game {
         let controller = (self.state[object].owner != player).then_some(player);
         self.start_public_land_play(player, object);
         self.state.turn.lands_played += 1;
+        if crate::cards::content_pack::spell_face(&self.state[object], profile)
+            .is_some_and(|face| face.types.is_creature())
+        {
+            self.end_next_creature_cast_flash(player);
+        }
         if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
             self.emit_trigger_event(GameEvent::ExiledCardPlayed {
                 player,
@@ -1815,7 +1822,7 @@ impl Game {
                     ModeSelection::Impossible
                 }
             }
-            _ => self.mode_selection(player, rule, chosen, mode_legal),
+            _ => self.mode_selection(player, rule, chosen, i32::from(cast.x), mode_legal),
         }
     }
 
@@ -2320,14 +2327,14 @@ impl Game {
                 exiled: origin.object,
             });
         }
-        self.emit_permanents_targeted(&targets, Target::StackSpell(object), player);
+        self.emit_targeted(&targets, Target::StackSpell(object), player);
         self.complete_announcement(Announcement::Spell);
         Ok(())
     }
 
-    /// Ward (CR 702.21) — each targeted permanent sees, once, the spell or
+    /// Ward (CR 702.21) — each targeted permanent or player sees, once, the spell or
     /// ability that targeted it as that object is put on the stack.
-    pub(crate) fn emit_permanents_targeted(
+    pub(crate) fn emit_targeted(
         &mut self,
         targets: &[Target],
         by: Target,
@@ -2338,12 +2345,18 @@ impl Game {
             if !notified.insert(*target) {
                 continue;
             }
-            if let Target::Permanent(permanent) = *target {
-                self.emit(GameEvent::PermanentTargeted {
+            match *target {
+                Target::Permanent(permanent) => self.emit(GameEvent::PermanentTargeted {
                     permanent,
                     by,
                     by_controller,
-                });
+                }),
+                Target::Player(player) => self.emit(GameEvent::PlayerTargeted {
+                    player,
+                    by,
+                    by_controller,
+                }),
+                _ => {}
             }
         }
     }

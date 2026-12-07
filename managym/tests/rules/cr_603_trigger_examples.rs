@@ -108,6 +108,7 @@ fn cr_603_2e_entering_tapped_is_not_becoming_tapped() {
             subject: TriggerSubject::any(CardPredicate::default()),
             toward: None,
             per: managym::state::ability::Per::Object,
+            first_this_turn: false,
         },
     );
     let land = play_land(&mut s, "Scoured Barrens");
@@ -236,6 +237,7 @@ fn cr_603_7a_delayed_leave_cannot_see_departure_before_creation() {
         ogre,
         DelayedEvent::Whenever(Box::new(TriggerCondition::LeavesTheBattlefield {
             subject: TriggerSubject::This,
+            to: None,
         })),
         vec![Effect::gain_life(1)],
     );
@@ -536,6 +538,7 @@ fn cr_603_10a_sacrifice_during_resolution_queues_the_departed_sources_trigger() 
         artifact,
         TriggerCondition::LeavesTheBattlefield {
             subject: TriggerSubject::This,
+            to: None,
         },
     );
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");

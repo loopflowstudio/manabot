@@ -1,4 +1,5 @@
 //! Announce distinct printed modes before choosing their targets (CR 700.2).
+use super::decision::EffectFrame;
 use crate::{
     agent::action::Action,
     state::{ability::Modes, game_object::PlayerId},
@@ -17,14 +18,15 @@ impl Game {
         player: PlayerId,
         rule: &Modes,
         chosen: &[usize],
+        x: i32,
         legal: impl Fn(usize) -> bool,
     ) -> ModeSelection {
         let (min, max) = match &rule.up_to {
             None => (1, 1),
-            Some(limit) => (
-                rule.min,
-                self.controller_value(limit, player).max(0) as usize,
-            ),
+            Some(limit) => {
+                let frame = EffectFrame::at_announcement(player, None, x, false);
+                (rule.min, self.effect_value(limit, &frame).max(0) as usize)
+            }
         };
         if max < min {
             return ModeSelection::Impossible;

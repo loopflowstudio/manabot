@@ -763,7 +763,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 14] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 59] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 60] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -774,6 +774,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 59] {
         casts,
         history,
         graveyard_arrivals: _,
+        entered_this_turn: _,
         ability_triggers_this_turn: _,
         attacks_this_turn: _,
         crewed_this_turn: _,
@@ -966,6 +967,10 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 59] {
             Seen::Via("player_turn_state column 0"),
         ),
         (
+            "entered_this_turn",
+            Seen::Via("permanent column entered_this_turn while the permanent is on the battlefield"),
+        ),
+        (
             "graveyard_arrivals",
             Seen::Via("card column put_into_graveyard_this_turn and card_turn_state (from_battlefield_this_turn)"),
         ),
@@ -1089,6 +1094,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::ManifestDread => "Effect::ManifestDread",
         Effect::SeparatePiles { .. } => "Effect::SeparatePiles",
         Effect::Proliferate => "Effect::Proliferate",
+        Effect::AddCounterOfEachKind { .. } => "Effect::AddCounterOfEachKind",
         Effect::FlipCoin => "Effect::FlipCoin",
         Effect::Surveil { .. } => "Effect::Surveil",
         Effect::RevealLibraryTop => "Effect::RevealLibraryTop",
@@ -1139,7 +1145,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 113;
+const EFFECT_VARIANTS: usize = 114;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1373,6 +1379,9 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Surveil { count: 1 },
         Effect::Proliferate,
+        Effect::AddCounterOfEachKind {
+            what: ObjectSelector::This,
+        },
         Effect::FlipCoin,
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },
@@ -1565,6 +1574,8 @@ fn effect_witnesses() -> Vec<Effect> {
             count: Some(4),
         },
         Effect::OptionalManaPaymentX {
+            min: 0,
+            max: None,
             if_paid: vec![Effect::discard()],
         },
         Effect::MayExileTriggeringWithSource,
@@ -1886,6 +1897,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: this(),
             toward: None,
             per: managym_state::ability::Per::Object,
+            first_this_turn: false,
         },
         TriggerCondition::BecomesUntapped {
             subject: TriggerSubject::Attached,
@@ -1895,6 +1907,8 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: this(),
             by: Actor::You,
             spell: Some(CardPredicate::subtype("Aura")),
+            players: false,
+            abilities_only: false,
         },
         TriggerCondition::PutsCountersOn {
             who: Actor::You,
@@ -1904,6 +1918,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::LeavesTheBattlefield {
             subject: TriggerSubject::This,
+            to: None,
         },
         TriggerCondition::ActiveIf {
             active_if: Condition::YourTurn,
@@ -1979,6 +1994,8 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::AttackedThisTurn => "Condition::AttackedThisTurn",
         Condition::BentAllFourThisTurn => "Condition::BentAllFourThisTurn",
         Condition::LandEnteredThisTurn => "Condition::LandEnteredThisTurn",
+        Condition::PermanentEnteredThisTurn(_) => "Condition::PermanentEnteredThisTurn",
+        Condition::AttackedWithThisTurn(_) => "Condition::AttackedWithThisTurn",
         Condition::PermanentLeftThisTurn { .. } => "Condition::PermanentLeftThisTurn",
         Condition::WarpedThisTurn { .. } => "Condition::WarpedThisTurn",
         Condition::CastThisTurn(_) => "Condition::CastThisTurn",
@@ -2037,6 +2054,8 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::UnspentManaAtLeast { count: 3 },
         Condition::AttackedThisTurn,
         Condition::LandEnteredThisTurn,
+        Condition::PermanentEnteredThisTurn(CardPredicate::creature()),
+        Condition::AttackedWithThisTurn(CardPredicate::creature()),
         Condition::PermanentLeftThisTurn {
             who: Actor::You,
             nonland: false,

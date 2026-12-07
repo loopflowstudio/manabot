@@ -1099,6 +1099,15 @@ impl TrackedState {
             .and_then(Option::as_mut)
     }
 
+    /// Whether the permanent has become tapped this turn.
+    pub(crate) fn tapped_this_turn(&self, permanent_id: PermanentId) -> bool {
+        self.state
+            .permanents
+            .get(permanent_id.0)
+            .and_then(Option::as_ref)
+            .is_some_and(|permanent| permanent.damage_history.tapped_this_turn())
+    }
+
     /// Returns whether the permanent was untapped.
     pub(crate) fn tap(&mut self, permanent_id: PermanentId) -> bool {
         self.note_write();
@@ -1166,6 +1175,22 @@ impl TrackedState {
         let history = self.turn_history_mut(player);
         history.cards_drawn += 1;
         history.cards_drawn
+    }
+
+    /// Record a battlefield entry for "entered under your control this turn".
+    pub(crate) fn record_entered(&mut self, object: ObjectId, controller: PlayerId) {
+        self.note_write();
+        self.revisions.history += 1;
+        self.state.turn.entered_this_turn.push((object, controller));
+    }
+
+    pub(crate) fn record_damage_dealt(&mut self, permanent: PermanentId) {
+        self.note_write();
+        if let Some(permanent) = self.permanent_untracked(permanent) {
+            if permanent.damage_history.record_dealt() {
+                self.revisions.history += 1;
+            }
+        }
     }
 
     pub(crate) fn record_combat_damage_dealt(&mut self, permanent: PermanentId) {
