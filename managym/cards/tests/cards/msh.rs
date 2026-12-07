@@ -7262,6 +7262,20 @@ fn justice_counts_only_your_other_permanents_returned_to_hand() {
     settle(&mut s);
 }
 
+/// A land creature returned to hand is a land, so Justice does not grow.
+#[test]
+fn justice_ignores_a_land_creature_returned_to_hand() {
+    use crate::support::{game::five_color_setup, inspect::counters_of, play::cast};
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&["Justice, Vance Astrovik", "Dryad Arbor", "Unsummon"]);
+    let justice = s.force_permanent_on_battlefield(0, "Justice, Vance Astrovik");
+    let arbor = s.force_permanent_on_battlefield(0, "Dryad Arbor");
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(arbor)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, justice, CounterKind::PlusOnePlusOne), 0);
+}
+
 /// Beast flies only while you've put a +1/+1 counter on him this turn, even
 /// if the counter is later gone; counters on others or by the opponent don't count.
 #[test]
