@@ -1,4 +1,4 @@
-"""The E3 readout pairs replayed deals and keeps launch provenance."""
+"""Curriculum readouts pair replayed deals and keep launch provenance."""
 
 from pathlib import Path
 
@@ -234,7 +234,11 @@ def test_e1_consolidation_pairs_base_deals_and_contrasts_ignore_unrelated_arm() 
                     0: DealScore("base", True, end),
                     32: DealScore("extra", True, 0.5),
                 }
-    report = render_readout(e1.STUDY, scores, wilson=True)
+    report = render_readout(e1.STUDY, scores)
+    assert (
+        "| u400 | FDN | uniform-expanding @40901 | native-v4 | 25.00% [25.00%, 25.00%] "
+        "| 1 / 1 / 1 / 32 | [4.56%, 69.94%] |" in report
+    )
     contrast = next(
         line
         for line in report.splitlines()

@@ -4,7 +4,6 @@ The training rosters use only the train split. Held-out deals are shared across
 arms and seeds, with each deal played in both deck and player orientations.
 """
 
-import argparse
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import replace
@@ -44,7 +43,7 @@ from manabot.backends.torch.runtime import admit_execution
 from manabot.belief.deck_belief import format_cards
 from manabot.belief.deck_stats import deck_stats, summarize
 from manabot.eval.card_metrics import CARD_ROLLUPS
-from manabot.eval.study_scores import Study, read_scores, render_readout
+from manabot.eval.study_scores import Study, print_readout
 from manabot.eval.tla_trophy_deals import scoring_sources, trophy_heuristic
 from manabot.experiment.setup import machine_setup
 from manabot.infra.files import atomic_json
@@ -407,14 +406,4 @@ def verify_smoke_evaluation(track_dir: Path) -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        description="Read scored E3 deals without running games."
-    )
-    parser.add_argument(
-        "--source", required=True, help="Etude track directory or bucket"
-    )
-    parser.add_argument(
-        "runs", nargs="+", help="physical tournament or launch paths relative to source"
-    )
-    args = parser.parse_args()
-    print(render_readout(STUDY, read_scores(STUDY, args.source, args.runs)))
+    print_readout(STUDY)

@@ -4,19 +4,15 @@ Compare joint self-play with uniform and 75%-newest expansion. At u600 the
 expansion stages last 100 updates each, followed by 200 shared joint updates.
 A separate u400 screen scales the four edges to 66, 133, 200 and 266. Blends
 take ten updates. The learner and its rate schedule never restart at an edge.
-
-Coordinate packed colab-g4-s8 training with the scheduler after merge. Run
-held-out evaluations on mini-r2. Job caps can be shortened to the live lease.
 """
 
-import argparse
 from collections.abc import Mapping
 from dataclasses import replace
 from decimal import Decimal
 from typing import Literal
 
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
-from etude.report import Curve, Matches, Report, markdown_file
+from etude.report import Report, markdown_file
 
 from experiments.deck_schedule_eval import (
     BASE_DEALS,
@@ -31,7 +27,7 @@ from experiments.deck_schedule_eval import (
     held_out_jobs,
     screen_report,
 )
-from manabot.eval.study_scores import Study, read_scores, render_readout
+from manabot.eval.study_scores import Study, print_readout
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_cohort import MEDIUM
 from manabot.recipes.tla_trophy_pools import deck, read_playable_pools
@@ -144,11 +140,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 def report() -> Report:
     screen = screen_report(POPULATIONS)
-    lead = Curve(
-        title="TLA held-out score against native-v4",
-        matches=Matches(tag="tla-native-v4"),
-        caption="TLA entered at u300. The u600 game-row point includes the extra deals.",
-    )
+    *other_formats, tla = screen.evals
     return screen.model_copy(
         update={
             "title": "Uniform set expansion pulls ahead after consolidation",
@@ -166,15 +158,15 @@ def report() -> Report:
             ),
             "baseline": "joint-4set",
             "clock": "updates",
-            "lead": lead,
+            "lead": tla.model_copy(
+                update={
+                    "caption": "TLA entered at u300. The u600 game-row point includes the extra deals."
+                }
+            ),
             "body": markdown_file(
                 "reports/four_set_curriculum.md",
                 exclude=("Held-out trajectory",),
-                slots={
-                    "other-format-curves": tuple(
-                        curve for curve in screen.evals if curve.matches != lead.matches
-                    )
-                },
+                slots={"other-format-curves": tuple(other_formats)},
             ),
         }
     )
@@ -182,8 +174,7 @@ def report() -> Report:
 
 def _locate_deal(config: Mapping[str, object], _update: int) -> tuple[str, int]:
     deal = Deal.model_validate(config)
-    start = DEAL_SEEDS[deal.population]
-    index = deal.seed - start
+    index = deal.seed - DEAL_SEEDS[deal.population]
     if deal != Deal(
         population=deal.population,
         seed=deal.seed,
@@ -212,20 +203,9 @@ STUDY = Study(
         "uniform-expanding − asymmetric-75-25": (0, 1, -1),
     },
     consolidation_from=400,
+    wilson=True,
 )
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        description="Read scored E1 deals without running games."
-    )
-    parser.add_argument(
-        "--source", required=True, help="Etude track directory or bucket"
-    )
-    parser.add_argument(
-        "runs", nargs="*", help="physical tournament or launch paths relative to source"
-    )
-    args = parser.parse_args()
-    print(
-        render_readout(STUDY, read_scores(STUDY, args.source, args.runs), wilson=True)
-    )
+    print_readout(STUDY, discover=True)

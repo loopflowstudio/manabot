@@ -1,5 +1,6 @@
 """Read stored curriculum deals by physical launch, then pool matched comparisons."""
 
+import argparse
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -32,6 +33,7 @@ class Study:
     fixture_update: int | None = None
     readout_note: str = ""
     consolidation_from: int | None = None
+    wilson: bool = False
 
     def target(self, update: int, *, native: bool) -> int:
         if update == self.fixture_update:
@@ -102,54 +104,47 @@ def _selected_tournaments(
         for key, version in storage.versions(prefix).items()
     }
     listing = RunListing(with_versions(storage, versions), versions)
-    if not prefixes:
-        prefixes = tuple(
-            key.removesuffix("tournament.json")
-            for key in listing.keys
-            if key.endswith("/tournament.json")
-        ) + tuple(
-            key.removesuffix("run.json")
-            for key in listing.keys
-            if key.startswith(root + "evals-")
-            and key.count("/") == 2
-            and key.endswith("/run.json")
-        )
-
-    by_scope: dict[str, set[str]] = defaultdict(set)
-    missing: list[str] = []
-    for prefix in prefixes:
-        folders = [prefix]
-        if prefix + "tournament.json" not in listing.objects:
-            declaration = listing.declaration(prefix)
-            if (
-                declaration is None
-                or declaration.experiment != study.experiment
-                or not declaration.members
-            ):
-                raise ValueError(
-                    f"no stored {study.label} tournament or launch at {prefix}"
-                )
-            folders = [f"{prefix}{member}/" for member in declaration.members]
-        for folder in folders:
-            if folder + "tournament.json" not in listing.objects:
-                missing.append(folder)
-                continue
-            parent, separator, _ = folder.rstrip("/").rpartition("/")
-            by_scope[parent + separator].add(folder)
-
-    # Etude's physical member name includes a digest of its scheduled tournament.
-    held_names = {
-        PurePosixPath(folder).name
-        for folders in by_scope.values()
-        for folder in folders
+    stored = {
+        key.removesuffix("tournament.json")
+        for key in listing.keys
+        if key.endswith("/tournament.json")
     }
-    for folder in missing:
+    selected = set() if runs else stored.copy()
+    launches = prefixes or (
+        key.removesuffix("run.json")
+        for key in listing.keys
+        if key.startswith(root + "evals-")
+        and key.count("/") == 2
+        and key.endswith("/run.json")
+    )
+    for prefix in launches:
+        if prefix in stored:
+            selected.add(prefix)
+            continue
+        declaration = listing.declaration(prefix)
+        if (
+            declaration is None
+            or declaration.experiment != study.experiment
+            or not declaration.members
+        ):
+            raise ValueError(
+                f"no stored {study.label} tournament or launch at {prefix}"
+            )
+        selected.update(f"{prefix}{member}/" for member in declaration.members)
+
+    held = selected & stored
+    # A retry can supply a missing member. Its physical name includes the schedule digest.
+    held_names = {PurePosixPath(folder).name for folder in held}
+    for folder in sorted(selected - held):
         if PurePosixPath(folder).name not in held_names:
             raise FileNotFoundError(storage.uri(folder + "tournament.json"))
 
     # Retries may reuse member names. Keep their stats databases separate.
-    for scope, selected in by_scope.items():
-        folders = sorted(selected)
+    by_scope: dict[str, list[str]] = defaultdict(list)
+    for folder in sorted(held):
+        parent, separator, _ = folder.rstrip("/").rpartition("/")
+        by_scope[parent + separator].append(folder)
+    for scope, folders in by_scope.items():
         versions = {
             key.removeprefix(scope): listing.objects[key]
             for key in listing.keys_in(folders)
@@ -266,14 +261,20 @@ def read_scores(
 def _paired(
     cells: Sequence[Mapping[int, DealScore]], weights: Sequence[float]
 ) -> tuple[list[float], int]:
-    shared = sorted(set.intersection(*(set(cell) for cell in cells)))
+    # A contrast needs complete deals only in arms with a nonzero weight.
+    terms = [
+        (cell, weight) for cell, weight in zip(cells, weights, strict=True) if weight
+    ]
+    shared = sorted(set.intersection(*(set(cell) for cell, _ in terms)))
     blocks = []
     for index in shared:
-        scores = [score for cell in cells if (score := cell[index].score) is not None]
-        if len(scores) == len(cells):
-            blocks.append(
-                sum(w * score for w, score in zip(weights, scores, strict=True))
-            )
+        weighted = [
+            weight * score
+            for cell, weight in terms
+            if (score := cell[index].score) is not None
+        ]
+        if len(weighted) == len(terms):
+            blocks.append(sum(weighted))
     return blocks, len(shared)
 
 
@@ -285,16 +286,16 @@ def _score_text(interval: RateInterval | None, *, delta: bool = False) -> str:
     return f"{interval.mean:.2%} [{interval.lower:.2%}, {interval.upper:.2%}]"
 
 
-def render_readout(study: Study, scores: StudyScores, *, wilson: bool = False) -> str:
+def render_readout(study: Study, scores: StudyScores) -> str:
     """Summarize delivered scores and pair native-v4 deals before bootstrapping."""
     lines = [
         f"## {study.label} held-out strength",
         "",
         "Scores use four replay-verified legs per deal. Intervals measure deal noise only.",
-        "",
     ]
     if study.readout_note:
-        lines[-1:] = [study.readout_note, ""]
+        lines.append(study.readout_note)
+    lines.append("")
     if not scores:
         return "\n".join(
             [
@@ -303,7 +304,7 @@ def render_readout(study: Study, scores: StudyScores, *, wilson: bool = False) -
                 f"No scheduled {study.label} deals in the selected tournaments.",
             ]
         )
-    if wilson:
+    if study.wilson:
         scheduled = sum(map(len, scores.values()))
         delivered = sum(
             deal.delivered for cell in scores.values() for deal in cell.values()
@@ -320,7 +321,7 @@ def render_readout(study: Study, scores: StudyScores, *, wilson: bool = False) -
         )
     header = "| Update | Format | Candidate | Opponent | Score (95% CI) | Complete / delivered / scheduled / target |"
     rule = "| --- | --- | --- | --- | --- | --- |"
-    if wilson:
+    if study.wilson:
         header += " Game-pooled Wilson (95% CI) |"
         rule += " --- |"
     lines.extend([header, rule])
@@ -345,7 +346,7 @@ def render_readout(study: Study, scores: StudyScores, *, wilson: bool = False) -
             target * len(cells),
         )
         row = f"| u{update} | {group} | {label} | {opponent} | {rate} | {' / '.join(map(str, counts))} |"
-        if wilson:
+        if study.wilson:
             if counts[0]:
                 lower, upper = wilson_interval(4 * sum(map(sum, strata)), 4 * counts[0])
                 row += f" [{lower:.2%}, {upper:.2%}] |"
@@ -359,7 +360,6 @@ def render_readout(study: Study, scores: StudyScores, *, wilson: bool = False) -
     pooled: dict[tuple[int, str, str, bool], dict[tuple[str, int], DealCell]] = (
         defaultdict(dict)
     )
-    updates = sorted({comparison.candidate.update for comparison in scores})
     for comparison in sorted(
         scores,
         key=lambda c: (c.candidate.update, c.population, c.candidate, str(c.opponent)),
@@ -392,6 +392,7 @@ def render_readout(study: Study, scores: StudyScores, *, wilson: bool = False) -
         left_label = f"{left_arm} @{study.seeds[0]}" if cross_seed else left_arm
         right_label = f"{right_arm} @{study.seeds[1]}" if cross_seed else right_arm
         target = study.target(update, native=right_arm == "native-v4")
+        all_cells = [cell for seed_cells in by_set.values() for cell in seed_cells]
         if not cross_seed:
             for pop, seed_cells in by_set.items():
                 emit(update, pop, left_label, right_label, seed_cells, target)
@@ -400,23 +401,15 @@ def render_readout(study: Study, scores: StudyScores, *, wilson: bool = False) -
             and update == study.endpoint
             and right_arm == "native-v4"
         ):
-            for pop, seed_cells in by_set.items():
+            for group, group_cells in (*by_set.items(), ("Four-set", all_cells)):
                 emit(
                     update,
-                    f"{pop} (base {study.base_deals})",
+                    f"{group} (base {study.base_deals})",
                     left_label,
                     right_label,
-                    [base(cell) for cell in seed_cells],
+                    [base(cell) for cell in group_cells],
                     study.base_deals,
                 )
-            emit(
-                update,
-                f"Four-set (base {study.base_deals})",
-                left_label,
-                right_label,
-                [base(cell) for seed_cells in by_set.values() for cell in seed_cells],
-                study.base_deals,
-            )
             for seed in seeds:
                 emit(
                     update,
@@ -426,32 +419,31 @@ def render_readout(study: Study, scores: StudyScores, *, wilson: bool = False) -
                     [cells.get((pop, seed), {}) for pop in study.populations],
                     target,
                 )
-        emit(
-            update,
-            "Four-set",
-            left_label,
-            right_label,
-            [cell for seed_cells in by_set.values() for cell in seed_cells],
-            target,
-        )
+        emit(update, "Four-set", left_label, right_label, all_cells, target)
 
-    if updates == [study.fixture_update]:
-        lines.extend(["", "No factorial estimates from the one-arm CPU fixture."])
-        return "\n".join(lines)
+    lines.extend(_paired_effects(study, scores))
+    return "\n".join(lines)
 
-    lines.extend(
-        [
-            "",
-            "### Paired native-v4 effects",
-            "",
-            "Four-set estimates weight each format and training seed equally.",
-            "Compare the effects with the paired seed gaps below and the same-arm head-to-heads above.",
-            "An effect inside that spread does not establish a curriculum gain, even if its deal interval excludes zero.",
-            "",
-            "| Update | Contrast | Difference (95% CI) | Paired / jointly scheduled / target |",
-            "| --- | --- | --- | --- |",
-        ]
-    )
+
+def _paired_effects(study: Study, scores: StudyScores) -> list[str]:
+    updates = sorted({c.candidate.update for c in scores} - {study.fixture_update})
+    if not updates:
+        return ["", "No factorial estimates from the one-arm CPU fixture."]
+
+    columns = [
+        "| Update | Contrast | Difference (95% CI) | Paired / jointly scheduled / target |",
+        "| --- | --- | --- | --- |",
+    ]
+    lines = [
+        "",
+        "### Paired native-v4 effects",
+        "",
+        "Four-set estimates weight each format and training seed equally.",
+        "Compare the effects with the paired seed gaps below and the same-arm head-to-heads above.",
+        "An effect inside that spread does not establish a curriculum gain, even if its deal interval excludes zero.",
+        "",
+        *columns,
+    ]
 
     def cell(population: str, arm: str, seed: int, update: int) -> DealCell:
         return scores.get(Comparison(population, Policy(arm, seed, update), None), {})
@@ -466,22 +458,14 @@ def render_readout(study: Study, scores: StudyScores, *, wilson: bool = False) -
         )
 
     for update in updates:
-        if update == study.fixture_update:
-            continue
         target = study.target(update, native=True)
         for label, weights in study.contrasts.items():
-            terms = tuple(
-                (arm, weight)
-                for arm, weight in zip(study.arms, weights, strict=True)
-                if weight
-            )
             emit_paired(
                 update,
                 label,
                 [
                     _paired(
-                        [cell(pop, arm, seed, update) for arm, _ in terms],
-                        [weight for _, weight in terms],
+                        [cell(pop, arm, seed, update) for arm in study.arms], weights
                     )
                     for pop in study.populations
                     for seed in study.seeds
@@ -506,8 +490,7 @@ def render_readout(study: Study, scores: StudyScores, *, wilson: bool = False) -
                 "",
                 "### Consolidation on matched base deals",
                 "",
-                "| Update | Contrast | Difference (95% CI) | Paired / jointly scheduled / target |",
-                "| --- | --- | --- | --- |",
+                *columns,
             ]
         )
         for arm in study.arms:
@@ -517,8 +500,8 @@ def render_readout(study: Study, scores: StudyScores, *, wilson: bool = False) -
                 [
                     _paired(
                         [
-                            base(cell(pop, arm, seed, update))
-                            for update in (start, study.endpoint)
+                            cell(pop, arm, seed, start),
+                            cell(pop, arm, seed, study.endpoint),
                         ],
                         (-1, 1),
                     )
@@ -527,4 +510,20 @@ def render_readout(study: Study, scores: StudyScores, *, wilson: bool = False) -
                 ],
                 study.base_deals,
             )
-    return "\n".join(lines)
+    return lines
+
+
+def print_readout(study: Study, *, discover: bool = False) -> None:
+    parser = argparse.ArgumentParser(
+        description=f"Read scored {study.label} deals without running games."
+    )
+    parser.add_argument(
+        "--source", required=True, help="Etude track directory or bucket"
+    )
+    parser.add_argument(
+        "runs",
+        nargs="*" if discover else "+",
+        help="physical tournament or launch paths relative to source",
+    )
+    args = parser.parse_args()
+    print(render_readout(study, read_scores(study, args.source, args.runs)))

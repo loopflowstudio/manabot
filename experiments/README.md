@@ -103,15 +103,11 @@ six runs.
 
 ### Four-set curriculum experiment
 
-The [E1 report](reports/four_set_curriculum.md) records the three-arm screen
-across FDN, VOW, FRA, and TLA (`joint-4set`, `uniform-expanding`, and
-`asymmetric-75-25`). The four-set screen deals both players decks from the same
-format. Its two expansion arms add a format every 100 updates, with a
-ten-update blend, and both return to the joint 25% mix after update 400. The
-separate `--updates 400` recipe scales the four edges to 66, 133, 200 and 266
-so it still includes consolidation. In the u600 rerun, uniform expansion
-gained 4.19 percentage points over joint training against native-v4
-after joint had led at u400.
+In the [E1 report](reports/four_set_curriculum.md), joint training led at u400.
+After 200 more updates on the shared four-set mix, uniform expansion led joint
+training by 4.19 percentage points against native-v4. The separate
+`--updates 400` screen scales the four stage edges to 66, 133, 200 and 266
+to leave room for consolidation.
 
 Read the stored scores from R2 without running any games:
 
@@ -120,32 +116,20 @@ doppler run -p manabot -c prd -- uv run --no-sync python -m experiments.four_set
     --source r2://manabot/jobs > e1-strength.md
 ```
 
-With no run paths, the reader discovers and unions every stored evaluation
-scope under `four_set_curriculum_v2/` (pass explicit physical launch or
-tournament paths relative to `--source` to inspect a subset). It counts
-complete, delivered, scheduled, and target deals separately, pins one
-checkpoint SHA-256 per policy and one scoring environment per format,
-deduplicates overlapping scopes, and rejects conflicting scores. The Markdown
-readout reports per-format and pooled native-v4 scores with stratified
-whole-deal 95% intervals, paired arm contrasts (`uniform-expanding −
-joint-4set`, `asymmetric-75-25 − joint-4set`, `uniform-expanding −
-asymmetric-75-25`), same-arm `u600 − u400` consolidation deltas on the 32 base
-deals, paired seed gaps, and u600 head-to-head tables. Compare deal intervals
-with the seed gaps and same-arm cross-seed head-to-heads before interpreting an
-effect.
+The reader combines all stored tournaments in `four_set_curriculum_v2`
+and checks for conflicting checkpoints, environments, and scores. To inspect
+a subset, append physical launch or tournament paths relative to `--source`.
+The tables include per-format and pooled scores, matched consolidation gains,
+paired arm and seed differences, and direct head-to-heads.
 
-To render the interactive Etude HTML report for the complete rerun, pass
-`--experiment four_set_curriculum_v2` explicitly:
+The interactive report needs the rerun's store name because the default
+`four_set_curriculum` store contains the interrupted first run.
 
 ```sh
 doppler run -p manabot -c prd -- uv run --no-sync etude report \
     experiments/four_set_curriculum.py --experiment four_set_curriculum_v2 \
     --source r2://manabot/jobs --open
 ```
-
-Omitting `--experiment four_set_curriculum_v2` defaults to the file stem
-(`four_set_curriculum`), which reads the failed initial store instead of the
-complete rerun.
 
 ### Automated 2×2 curriculum experiment
 
