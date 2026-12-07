@@ -18684,23 +18684,6 @@
     "oracle_text": "This land enters tapped unless you control a planeswalker.\n{T}: Add {B} or {R}.",
     "keywords": []
   },
-  "6f10a7db-1343-43e7-9fd6-21147d51149c": {
-    "id": "6f10a7db-1343-43e7-9fd6-21147d51149c",
-    "set": "msc",
-    "layout": "normal",
-    "name": "Crimson Operative",
-    "type_line": "Artifact Creature — Human Villain",
-    "mana_cost": "{3}{R}",
-    "colors": [
-      "R"
-    ],
-    "power": "3",
-    "toughness": "2",
-    "oracle_text": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nWhen this creature enters, exile the top card of your library. Until the end of your next turn, you may play that card.",
-    "keywords": [
-      "Prowess"
-    ]
-  },
   "6f1c8cb0-38eb-408b-94e8-16db83999b3b": {
     "id": "6f1c8cb0-38eb-408b-94e8-16db83999b3b",
     "set": "lea",
@@ -33514,6 +33497,23 @@
     "toughness": "2",
     "oracle_text": "Whenever another Human you control enters, this creature gets +1/+1 until end of turn.",
     "keywords": []
+  },
+  "c4bc077c-f220-47a5-aaf4-5324ca23d0c5": {
+    "id": "c4bc077c-f220-47a5-aaf4-5324ca23d0c5",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Crimson Operative",
+    "type_line": "Artifact Creature — Human Villain",
+    "mana_cost": "{3}{R}",
+    "colors": [
+      "R"
+    ],
+    "power": "3",
+    "toughness": "2",
+    "oracle_text": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nWhen this creature enters, exile the top card of your library. Until the end of your next turn, you may play that card.",
+    "keywords": [
+      "Prowess"
+    ]
   },
   "c4effc17-0d0e-423a-b5f2-597ea6c71f67": {
     "id": "c4effc17-0d0e-423a-b5f2-597ea6c71f67",

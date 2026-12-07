@@ -7261,7 +7261,7 @@ fn shield_flying_car() -> CardDefinition {
 fn crimson_operative() -> CardDefinition {
     let mut card = creature_card(
         "msh.crimson_operative",
-        "6f10a7db-1343-43e7-9fd6-21147d51149c",
+        "c4bc077c-f220-47a5-aaf4-5324ca23d0c5",
         "Crimson Operative",
         "{3}{R}",
         &["Human", "Villain"],
