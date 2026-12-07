@@ -654,3 +654,45 @@ fn mayhem_casts_only_the_card_discarded_this_turn() {
     );
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
 }
+
+/// Timing rules still apply to mayhem (release notes): on the opponent's turn
+/// a discarded flash creature (Swarm) is castable, a non-flash one is not.
+#[test]
+fn mayhem_obeys_timing_on_the_opponents_turn() {
+    use crate::support::{
+        game::{clear_hand, force_lands, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{cast_card, castable, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::player::ManaPayment,
+    };
+    for (card, expect) in [("Swarm, Being of Bees", true), ("Spider-Islanders", false)] {
+        let mut s = five_color_unfunded_setup(&["Thrill of Possibility", card]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        force_lands(&mut s, 0, "Mountain", 4);
+        force_lands(&mut s, 0, "Swamp", 2);
+        clear_hand(&mut s, 0);
+        let thrill = force_new_card_in_hand(&mut s, 0, "Thrill of Possibility");
+        let target = force_new_card_in_hand(&mut s, 0, card);
+        force_new_card_in_hand(&mut s, 0, "Mountain");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.pass_priority();
+        cast_card(&mut s, thrill);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+        select_card(&mut s, target);
+        settle(&mut s);
+        s.pass_priority();
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        let gy = s
+            .game()
+            .state
+            .zones
+            .latest()
+            .find(|&o| {
+                s.game().state[o].name == card && zone_of(&s, o) == Some(ZoneType::Graveyard)
+            })
+            .expect("discarded copy");
+        assert_eq!(castable(&mut s, gy), expect, "{card} on opponent's turn");
+    }
+}
