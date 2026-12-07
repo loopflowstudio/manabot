@@ -9028,6 +9028,10 @@ fn grim_reaper_returns_a_creature_tapped_and_attacking_with_a_finality_counter()
     let back = s.battlefield_permanents_named(0, "Gray Ogre");
     assert_eq!(back.len(), 1, "returned to the battlefield");
     assert!(tapped(&s, back[0]));
+    assert!(
+        s.game().state.permanents[back[0]].as_ref().unwrap().attacking,
+        "returned attacking (CR 508.4)"
+    );
     assert_eq!(counters_of(&s, back[0], CounterKind::Finality), 1);
     assert!(permanent_of(&s, ogre).is_some());
     assert!(
