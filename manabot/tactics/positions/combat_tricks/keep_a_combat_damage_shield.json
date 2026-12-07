@@ -1,0 +1,153 @@
+{
+  "name": "keep_a_combat_damage_shield",
+  "category": "combat_tricks",
+  "note": "Give the blocking Soldier protection from combat damage, so it survives to attack alongside the Kids. Giving the counter to the Kids falls short on the return.",
+  "decks": {
+    "hero": {
+      "Earth Kingdom Soldier": 1,
+      "Fleeting Flight": 1,
+      "Glider Kids": 1,
+      "Plains": 37
+    },
+    "villain": {
+      "Plains": 39,
+      "Rough Rhino Cavalry": 1
+    }
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": [
+        "Fleeting Flight"
+      ],
+      "battlefield": [
+        {
+          "name": "Glider Kids"
+        },
+        {
+          "name": "Earth Kingdom Soldier",
+          "counters": {
+            "plus_one_plus_one": 1
+          }
+        },
+        {
+          "name": "Plains"
+        }
+      ]
+    },
+    "villain": {
+      "life": 7,
+      "battlefield": [
+        {
+          "name": "Rough Rhino Cavalry",
+          "tapped": true
+        }
+      ]
+    }
+  },
+  "prelude": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "Rough Rhino Cavalry"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "block",
+      "card": "Earth Kingdom Soldier",
+      "attacker": "Rough Rhino Cavalry"
+    },
+    {
+      "kind": "decline"
+    }
+  ],
+  "tactic_steps": 2,
+  "win": [
+    {
+      "kind": "cast",
+      "card": "Fleeting Flight"
+    },
+    {
+      "kind": "target",
+      "side": "hero",
+      "card": "Earth Kingdom Soldier"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "play_land",
+      "card": "Plains"
+    },
+    {
+      "kind": "attack",
+      "card": "Earth Kingdom Soldier"
+    },
+    {
+      "kind": "attack",
+      "card": "Glider Kids"
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "cast",
+        "card": "Fleeting Flight"
+      },
+      {
+        "kind": "target",
+        "card": "Glider Kids",
+        "side": "hero"
+      }
+    ],
+    [
+      {
+        "kind": "pass"
+      }
+    ]
+  ],
+  "win_by": 3
+}

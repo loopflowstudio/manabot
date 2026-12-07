@@ -66,3 +66,36 @@ fn bribery_puts_a_creature_from_the_opponents_library_under_your_control() {
         "only the library is searched"
     );
 }
+
+#[test]
+fn rishadan_port_can_make_mana_or_tap_another_land() {
+    use crate::support::{
+        inspect::tapped,
+        play::{activate, tap_for_mana},
+    };
+    use managym::state::{game_object::Target, mana::Mana};
+
+    let mut s = five_color_setup(&["Rishadan Port", "Gray Ogre"]);
+    let port = s.force_permanent_on_battlefield(0, "Rishadan Port");
+    let island = s.force_permanent_on_battlefield(1, "Island");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "0");
+    let mut mana = s.clone();
+    mana.allow_priority_floats();
+    tap_for_mana(&mut mana, port);
+    assert!(tapped(&mana, port));
+    assert_eq!(
+        mana.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("C")
+    );
+    assert!(!tapped(&mana, island));
+
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, port, 0);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(island)));
+    assert!(tapped(&s, port));
+    assert!(!tapped(&s, island));
+    settle(&mut s);
+    assert!(tapped(&s, island));
+}

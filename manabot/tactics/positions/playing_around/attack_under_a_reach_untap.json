@@ -1,0 +1,76 @@
+{
+  "name": "attack_under_a_reach_untap",
+  "category": "playing_around",
+  "note": "Send the flyer and the grounded attacker. Pillar Launch makes the tapped blocker able to cover either creature, so the other must be lethal.",
+  "decks": {
+    "hero": {
+      "Glider Kids": 1,
+      "Plains": 38,
+      "Water Tribe Rallier": 1
+    },
+    "villain": {
+      "Earth Kingdom Soldier": 1,
+      "Forest": 38,
+      "Pillar Launch": 1
+    }
+  },
+  "setup": {
+    "hero": {
+      "battlefield": [
+        {
+          "name": "Water Tribe Rallier"
+        },
+        {
+          "name": "Glider Kids"
+        }
+      ]
+    },
+    "villain": {
+      "life": 2,
+      "battlefield": [
+        {
+          "name": "Forest"
+        },
+        {
+          "name": "Earth Kingdom Soldier",
+          "tapped": true
+        }
+      ]
+    }
+  },
+  "villain_hidden_cards": 1,
+  "tactic_steps": 2,
+  "win": [
+    {
+      "kind": "attack",
+      "card": "Glider Kids"
+    },
+    {
+      "kind": "attack",
+      "card": "Water Tribe Rallier"
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "attack",
+        "card": "Glider Kids"
+      },
+      {
+        "kind": "decline",
+        "card": "Water Tribe Rallier"
+      }
+    ],
+    [
+      {
+        "kind": "decline",
+        "card": "Glider Kids"
+      },
+      {
+        "kind": "attack",
+        "card": "Water Tribe Rallier"
+      }
+    ]
+  ],
+  "win_by": 1
+}

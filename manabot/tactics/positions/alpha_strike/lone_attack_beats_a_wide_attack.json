@@ -1,0 +1,41 @@
+{
+  "name": "lone_attack_beats_a_wide_attack",
+  "category": "alpha_strike",
+  "note": "Send the countered Flopsie alone. Team Avatar adds three power and Flopsie limits blockers to one, so Hog-Monkey's menace makes the attack unblockable. Adding a second body gives up the lethal bonus.",
+  "decks": {
+    "hero": {"Flopsie, Bumi's Buddy": 1, "Hog-Monkey": 1, "Plains": 36, "Team Avatar": 1, "Turtle-Duck": 1},
+    "villain": {"Callous Inspector": 1, "Fire Nation Raider": 1, "Plains": 37, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "battlefield": [
+        {"name": "Turtle-Duck"},
+        {"name": "Hog-Monkey"},
+        {"name": "Flopsie, Bumi's Buddy", "counters": {"plus_one_plus_one": 1}},
+        {"name": "Team Avatar"}
+      ]
+    },
+    "villain": {
+      "life": 8,
+      "battlefield": [
+        {"name": "Walltop Sentries"},
+        {"name": "Fire Nation Raider"},
+        {"name": "Callous Inspector", "tapped": true}
+      ]
+    }
+  },
+  "tactic_steps": 3,
+  "win": [
+    {"kind": "attack", "card": "Flopsie, Bumi's Buddy"},
+    {"kind": "decline"},
+    {"kind": "decline"}
+  ],
+  "traps": [
+    [
+      {"kind": "attack", "card": "Flopsie, Bumi's Buddy"},
+      {"kind": "attack", "card": "Hog-Monkey"}
+    ]
+  ],
+  "win_by": 3
+}

@@ -1,0 +1,34 @@
+{
+  "name": "leave_two_for_the_double_hit",
+  "category": "combat_tricks",
+  "note": "Send both attackers and give double strike to the unblocked creature. Equipping before blocks lets the reach blocker cover that lane.",
+  "decks": {
+    "hero": {"Fire Nation Raider": 1, "Glider Kids": 1, "Mountain": 3, "Plains": 34, "Twin Blades": 1},
+    "villain": {"Plains": 39, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Twin Blades"],
+      "battlefield": [{"name": "Fire Nation Raider"}, {"name": "Glider Kids"}, {"name": "Mountain"}, {"name": "Mountain"}, {"name": "Mountain"}]
+    },
+    "villain": {
+      "life": 6,
+      "battlefield": [{"name": "Walltop Sentries"}]
+    }
+  },
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "attack", "card": "Fire Nation Raider"},
+    {"kind": "pass"},
+    {"kind": "decline"},
+    {"kind": "cast", "card": "Twin Blades"},
+    {"kind": "target", "side": "hero", "card": "Fire Nation Raider"}
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Twin Blades"}]
+  ],
+  "win_by": 1
+}

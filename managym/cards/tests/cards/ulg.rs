@@ -1,16 +1,43 @@
 //! Tests for cards filed in `src/ulg.rs`, in card order.
 
-use crate::support::inspect::permanent_of;
+use crate::support::inspect::{permanent_of, zone_of};
 use crate::support::{
     game::{five_color_setup, Scenario},
     inspect::tapped,
-    play::{activate, enter_and_settle, settle},
+    play::{activate, bolt, cast, cast_card, enter_and_settle, settle},
 };
 use managym::{
     agent::{action::ActionSpaceKind, observation::Observation},
     flow::turn::StepKind,
-    state::{card::Keyword, game_object::PlayerId, mana::Color},
+    state::{
+        card::Keyword,
+        game_object::{PlayerId, Target},
+        mana::Color,
+        zone::ZoneType,
+    },
 };
+
+#[test]
+fn rancor_grants_trample_and_returns_only_from_the_battlefield() {
+    let mut s = five_color_setup(&["Rancor", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let rancor = cast(&mut s, "Rancor");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let creature = s.game().characteristics(ogre);
+    assert_eq!(creature.pt(), (4, 2));
+    assert!(creature.keywords.has(Keyword::Trample));
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, rancor), Some(ZoneType::Hand));
+
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_card(&mut s, rancor);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, rancor), Some(ZoneType::Graveyard));
+}
 
 #[test]
 fn treetop_village_enters_tapped_and_becomes_a_3_3_green_ape_until_end_of_turn() {

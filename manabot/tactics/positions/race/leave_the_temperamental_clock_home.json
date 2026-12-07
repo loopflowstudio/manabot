@@ -1,0 +1,52 @@
+{
+  "name": "leave_the_temperamental_clock_home",
+  "category": "race",
+  "note": "Attack with the Troop alone first. Wait for landfall to survive Azula's life loss, and use her firebending to Bolt the reach blocker before it can block.",
+  "decks": {
+    "hero": {"Azula, On the Hunt": 1, "Lightning Bolt": 1, "Plains": 36, "Rabaroo Troop": 1, "Turtle-Duck": 1},
+    "villain": {"Plains": 39, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Lightning Bolt"],
+      "battlefield": [
+        {"name": "Turtle-Duck"},
+        {"name": "Rabaroo Troop"},
+        {"name": "Azula, On the Hunt"}
+      ]
+    },
+    "villain": {
+      "life": 10,
+      "battlefield": [
+        {"name": "Walltop Sentries", "tapped": true}
+      ]
+    }
+  },
+  "tactic_steps": 3,
+  "win": [
+    {"kind": "decline"},
+    {"kind": "attack", "card": "Rabaroo Troop"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "Azula, On the Hunt"},
+    {"kind": "attack", "card": "Rabaroo Troop"},
+    {"kind": "attack", "card": "Turtle-Duck"},
+    {"kind": "trigger", "card": "Azula, On the Hunt", "index": 0},
+    {"kind": "cast", "card": "Lightning Bolt"},
+    {"kind": "target", "side": "villain", "card": "Walltop Sentries"},
+    {"kind": "activate", "card": "Clue Token"}
+  ],
+  "traps": [
+    [{"kind": "attack", "card": "Azula, On the Hunt"}],
+    [
+      {"kind": "decline"},
+      {"kind": "attack", "card": "Rabaroo Troop"},
+      {"kind": "attack", "card": "Turtle-Duck"}
+    ]
+  ],
+  "win_by": 3
+}

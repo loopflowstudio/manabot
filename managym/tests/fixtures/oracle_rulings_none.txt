@@ -407,6 +407,7 @@ lci.mischievous_pup
 lea.ancestral_recall
 lea.counterspell
 lea.craw_wurm
+lea.dark_ritual
 lea.fire_elemental
 lea.forest
 lea.giant_growth
@@ -468,6 +469,7 @@ mor.chameleon_colossus
 mrd.fireshrieker
 mrd.gilded_lotus
 mrd.leonin_skyhunter
+mrd.seething_song
 mrd.solemn_simulacrum
 mrd.viridian_joiner
 msh.a_i_m_labs
@@ -595,6 +597,7 @@ ogw.untamed_hunger
 one.offer_immortality
 ons.daunting_defender
 ons.glory_seeker
+ons.goblin_sharpshooter
 ons.gratuitous_violence
 ori.harbinger_of_the_tides
 ori.skyraker_giant
@@ -770,6 +773,7 @@ tle.warship_scout
 tle.wolf_cove_villager
 tle.zhao_the_seething_flame
 tle.zukos_offense
+tmp.goblin_bombardment
 tmp.root_maze
 tsp.cancel
 usg.blanchwood_armor
