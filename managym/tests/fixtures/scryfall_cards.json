@@ -8664,6 +8664,23 @@
       "Vigilance"
     ]
   },
+  "3592fbe4-8588-486e-99ba-c327b0b6ba24": {
+    "id": "3592fbe4-8588-486e-99ba-c327b0b6ba24",
+    "set": "c19",
+    "layout": "normal",
+    "name": "K'rrik, Son of Yawgmoth",
+    "type_line": "Legendary Creature — Phyrexian Horror Minion",
+    "mana_cost": "{4}{B/P}{B/P}{B/P}",
+    "colors": [
+      "B"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "({B/P} can be paid with either {B} or 2 life.)\nLifelink\nFor each {B} in a cost, you may pay 2 life rather than pay that mana.\nWhenever you cast a black spell, put a +1/+1 counter on K'rrik.",
+    "keywords": [
+      "Lifelink"
+    ]
+  },
   "35952c24-d728-4ec6-b0d1-b8183a18554a": {
     "id": "35952c24-d728-4ec6-b0d1-b8183a18554a",
     "set": "dgm",
