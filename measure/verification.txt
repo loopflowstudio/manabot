@@ -1,0 +1,59 @@
+Checked digests 4384023519714133525 [5846306511490100383, 6849724801651806960, 874563612510166907] states 231 {'digest': '4532f5f4bb740c893d3ca01e9aa3a201764505cd572d4bb62c2ce900fe07a6c6'}
+Search decisions and simulations 120 22016
+base bench_steps 1 {'elapsed_s': 6.258005, 'steps_per_s': 18174.3} cpu% 99 rss KiB 65340 throttles 0
+base bench_steps 2 {'elapsed_s': 6.325711, 'steps_per_s': 17979.8} cpu% 99 rss KiB 65304 throttles 0
+base bench_steps guest instructions 36,003,589,489
+base bench_search 1 {'worst_overall_s': 3.113, 'total_overall_s': 144.24} cpu% 99 rss KiB 63676 throttles 0
+base bench_search 2 {'worst_overall_s': 3.099, 'total_overall_s': 142.128} cpu% 99 rss KiB 63648 throttles 0
+base bench_search guest instructions 10,268,389,412
+candidate bench_steps 1 {'elapsed_s': 7.239872, 'steps_per_s': 15709.5} cpu% 99 rss KiB 65688 throttles 0
+candidate bench_steps 2 {'elapsed_s': 6.516348, 'steps_per_s': 17453.8} cpu% 99 rss KiB 65324 throttles 0
+candidate bench_steps guest instructions 35,733,828,368
+candidate bench_search 1 {'worst_overall_s': 3.385, 'total_overall_s': 156.476} cpu% 99 rss KiB 63668 throttles 0
+candidate bench_search 2 {'worst_overall_s': 3.259, 'total_overall_s': 148.482} cpu% 99 rss KiB 63676 throttles 0
+candidate bench_search guest instructions 10,238,082,974
+diverse-statics 4 cold characteristics ms [('base', 0.0031355), ('candidate', 0.00314)]
+diverse-statics 8 cold characteristics ms [('base', 0.00566), ('candidate', 0.005585)]
+diverse-statics 16 cold characteristics ms [('base', 0.014216), ('candidate', 0.015546)]
+fiend-artisan-search 4 cold characteristics ms [('base', 0.0029100000000000003), ('candidate', 0.00229)]
+fiend-artisan-search 8 cold characteristics ms [('base', 0.00313), ('candidate', 0.0028599999999999997)]
+fiend-artisan-search 16 cold characteristics ms [('base', 0.004215), ('candidate', 0.003685)]
+Nested mana value, CDA power and arrival debug test passed.
+direct comparison base elapsed_s [6.549015, 6.503211] 6.5261130000000005
+direct comparison base total_overall_s [145.424, 147.135] 146.27949999999998
+direct comparison base worst_overall_s [3.161, 3.131] 3.146
+base bench_steps guest instructions 36,003,589,489
+base bench_search guest instructions 10,268,389,412
+direct comparison direct elapsed_s [8.905843, 6.380845] 7.643344000000001
+direct comparison direct total_overall_s [180.065, 141.309] 160.687
+direct comparison direct worst_overall_s [4.205, 3.005] 3.605
+direct bench_steps guest instructions 35,690,525,820
+direct bench_search guest instructions 10,228,853,199
+direct comparison diverse-statics 4 [('base', 0.0032849999999999997), ('direct', 0.003015)]
+direct comparison diverse-statics 8 [('base', 0.0056805), ('direct', 0.0053705)]
+direct comparison diverse-statics 16 [('base', 0.0142705), ('direct', 0.016131)]
+direct comparison fiend-artisan-search 4 [('base', 0.0023350000000000003), ('direct', 0.0021205)]
+direct comparison fiend-artisan-search 8 [('base', 0.0030705), ('direct', 0.00248)]
+direct comparison fiend-artisan-search 16 [('base', 0.004280000000000001), ('direct', 0.003425)]
+cpu base 3 bench_steps 99 throttles 0
+cpu base 3 bench_search 99 throttles 0
+cpu base 4 bench_steps 99 throttles 0
+cpu base 4 bench_search 99 throttles 0
+cpu base 5 bench_steps 99 throttles 0
+cpu base 5 bench_search 99 throttles 0
+cpu direct 3 bench_steps 99 throttles 0
+cpu direct 3 bench_search 99 throttles 0
+cpu direct 4 bench_steps 99 throttles 0
+cpu direct 4 bench_search 99 throttles 0
+cpu direct 5 bench_steps 99 throttles 0
+cpu direct 5 bench_search 99 throttles 0
+FINAL bench_steps elapsed_s {'base': [6.549015, 6.503211, 6.416294], 'direct': [8.905843, 6.380845, 7.170237]} medians 6.503211 7.170237 +10.26%
+FINAL bench_search total_overall_s {'base': [145.424, 147.135, 142.525], 'direct': [180.065, 141.309, 148.779]} medians 145.424 148.779 +2.31%
+FINAL bench_search worst_overall_s {'base': [3.161, 3.131, 3.129], 'direct': [4.205, 3.005, 3.328]} medians 3.131 3.328 +6.29%
+short-steps base [6.698081, 6.674124]
+short-steps candidate [6.957902, 6.574189]
+short-steps direct [6.204001, 6.201231]
+short-search base [1.667, 1.902]
+short-search candidate [1.774, 1.946]
+short-search direct [1.667, 1.683]
+Debug CR613 56

@@ -1,0 +1,36 @@
+patching file managym/src/flow/layers.rs
+patching file managym/src/flow/layers.rs
+   Compiling managym-engine v0.3.2 (/workspace/048518/managym/src)
+   Compiling managym-test-support v0.3.2 (/workspace/048518/managym/tests/support)
+   Compiling managym v0.3.2 (/workspace/048518/managym)
+    Finished `release` profile [optimized] target(s) in 1m 59s
+   Compiling managym-engine v0.3.2 (/workspace/048518/managym/src)
+   Compiling managym-test-support v0.3.2 (/workspace/048518/managym/tests/support)
+   Compiling managym v0.3.2 (/workspace/048518/managym)
+    Finished `release` profile [optimized] target(s) in 2m 10s
+     Running `managym/target/release/examples/bench_states fiend-artisan-search diverse-statics --sizes 4,8,16 --layers characteristics`
+Mon Dec  7 11:11:25 UTC 2026 direct bench_steps 3
+Mon Dec  7 11:11:34 UTC 2026 direct bench_search 3
+Mon Dec  7 11:14:35 UTC 2026 base bench_steps 3
+Mon Dec  7 11:14:42 UTC 2026 base bench_search 3
+Mon Dec  7 11:17:08 UTC 2026 base bench_steps 4
+Mon Dec  7 11:17:14 UTC 2026 base bench_search 4
+Mon Dec  7 11:19:42 UTC 2026 direct bench_steps 4
+Mon Dec  7 11:19:49 UTC 2026 direct bench_search 4
+Mon Dec  7 11:22:11 UTC 2026 direct full search profile
+PROFILE: interrupts/evictions/bytes = 22377/14787/3641728
+Using local file direct/bench_search.
+Using local file results/direct/search.prof.
+Mon Dec  7 11:24:48 UTC 2026 direct bench_steps guest instructions
+Mon Dec  7 11:27:15 UTC 2026 direct bench_search guest instructions
+   Compiling managym-engine v0.3.2 (/workspace/048518/managym/src)
+   Compiling managym-test-support v0.3.2 (/workspace/048518/managym/tests/support)
+   Compiling managym v0.3.2 (/workspace/048518/managym)
+    Finished `test` profile [optimized + debuginfo] target(s) in 2m 00s
+     Running tests/rules_tests.rs (managym/target/debug/build/managym/ebbb89436e207370/out/rules_tests-ebbb89436e207370)
+PROFILE: interrupts/evictions/bytes = 1651/318/252928
+Using local file base/bench_steps.
+Using local file results/base/steps.prof.
+PROFILE: interrupts/evictions/bytes = 1639/296/253016
+Using local file direct/bench_steps.
+Using local file results/direct/steps.prof.

@@ -1,0 +1,61 @@
+
+running 56 tests
+test rules::cr_613_continuous_effects::a_nonlegendary_record_exempts_its_permanent_from_the_legend_rule ... ok
+test rules::cr_613_continuous_effects::composed_count_condition_waits_for_another_effect_in_the_type_layer ... ok
+test rules::cr_613_continuous_effects::cr_205_1b_205_4b_land_animation_preserves_other_types_and_supertypes ... ok
+test rules::cr_613_continuous_effects::cr_205_1b_artifact_animation_preserves_enchantment_type ... ok
+test rules::cr_613_continuous_effects::cr_305_7_blood_moon_replaces_a_nonbasic_lands_abilities_until_it_leaves ... ok
+test rules::cr_613_continuous_effects::cr_400_7_an_indefinite_record_ends_when_its_object_changes_zones ... ok
+test rules::cr_613_continuous_effects::cr_514_2_an_end_of_turn_record_ends_at_cleanup ... ok
+test rules::cr_613_continuous_effects::cr_611_2c_resolved_boost_keeps_the_original_white_creatures ... ok
+test rules::cr_613_continuous_effects::cr_611_3a_chosen_type_anthem_applies_to_later_entrants ... ok
+test rules::cr_613_continuous_effects::cr_611_3a_each_anthem_reads_its_own_chosen_type ... ok
+test rules::cr_613_continuous_effects::cr_611_3b_static_boost_tracks_creature_color ... ok
+test rules::cr_613_continuous_effects::cr_613_4b_base_stats_override_a_characteristic_defining_ability ... ok
+test rules::cr_613_continuous_effects::cr_611_3c_entry_triggers_see_the_static_boost_immediately ... ok
+test rules::cr_613_continuous_effects::cr_613_4c_subtype_anthem_pumps_other_creatures_across_controllers ... ok
+test rules::cr_613_continuous_effects::cr_613_4d_power_modifier_applies_before_switch ... ok
+test rules::cr_613_continuous_effects::cr_613_4d_expiring_toughness_modifier_changes_switched_power ... ok
+test rules::cr_613_continuous_effects::cr_613_4d_two_switches_restore_modified_stats ... ok
+test rules::cr_613_continuous_effects::cr_613_5_gray_ogre_combines_counters_and_stat_modifiers ... ok
+test rules::cr_613_continuous_effects::cr_613_6_additive_type_and_base_stats_apply_to_other_creatures ... ok
+test rules::cr_613_continuous_effects::cr_613_6_base_stats_apply_to_the_artifacts_animated_in_layer_four ... ok
+test rules::cr_613_continuous_effects::cr_613_7_a_grant_later_than_ability_loss_applies_and_an_earlier_one_does_not ... ok
+test rules::cr_613_continuous_effects::cr_613_6_color_and_power_parts_apply_in_their_layers ... ok
+test rules::cr_613_continuous_effects::cr_613_7_hexproof_grant_does_not_restore_the_lost_source_restriction ... ok
+test rules::cr_613_continuous_effects::cr_613_7_keyword_loss_expires_without_hiding_the_intervening_grant ... ok
+test rules::cr_613_continuous_effects::cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics ... ok
+test rules::cr_613_continuous_effects::cr_613_7c_entry_keyword_counter_keeps_its_timestamp_on_attach ... ok
+test rules::cr_613_continuous_effects::cr_613_7a_granted_static_keeps_its_timestamp_when_host_becomes_a_copy ... ok
+test rules::cr_613_continuous_effects::cr_613_9_independent_flying_changes_follow_timestamp_order ... ok
+test rules::cr_613_continuous_effects::cr_613_9_white_boost_reads_the_enchanted_color ... ok
+test rules::cr_613_continuous_effects::cr_613_continuous_static_without_a_layer_is_refused - should panic ... ok
+test rules::cr_613_continuous_effects::cr_613_copiable_definition_changes_detach_warmed_forks ... ok
+test rules::cr_613_continuous_effects::cr_613_dependency_loop_keeps_timestamp_order_and_copy_ignores_grants_and_loss ... ok
+test rules::cr_613_continuous_effects::cr_613_dependency_overrides_timestamps_and_continues_across_layers ... ok
+test rules::cr_613_continuous_effects::cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger ... ok
+test rules::cr_613_continuous_effects::cr_613_7e_a_live_copy_renews_the_copied_hammers_statics_on_attach ... ok
+test rules::cr_613_continuous_effects::cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders ... ok
+test rules::cr_613_continuous_effects::cr_613_humility_removes_keywords_and_power_until_it_leaves ... ok
+test rules::cr_613_continuous_effects::cr_613_keyword_predicate_dependency_overrides_grant_timestamp ... ok
+test rules::cr_613_continuous_effects::cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities ... ok
+test rules::cr_613_continuous_effects::cr_613_power_modifiers_count_namesakes_of_each_source ... ok
+test rules::cr_613_continuous_effects::cr_613_source_relative_alternatives_agree_in_layers_and_rule_restrictions ... ok
+test rules::cr_613_continuous_effects::cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants ... ok
+test rules::cr_613_continuous_effects::cr_613_tap_condition_invalidates_cache_and_dependency_loop_uses_timestamps ... ok
+test rules::cr_613_continuous_effects::cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspending ... ok
+test rules::cr_613_continuous_effects::cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits ... ok
+test rules::cr_613_continuous_effects::cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color ... ok
+test rules::cr_613_continuous_effects::empty_effect_batch_keeps_cached_characteristics_but_allocates_a_timestamp ... ok
+test rules::cr_613_continuous_effects::equal_records_give_equal_deterministic_hashes ... ok
+test rules::cr_613_continuous_effects::graveyard_count_reads_each_cards_mana_value_cda_power_and_arrival ... ok
+test rules::cr_613_continuous_effects::fork_restore_restores_continuous_effect_records_and_the_state_hash ... ok
+test rules::cr_613_continuous_effects::maximum_hand_size_adjustments_add_until_the_next_setting ... ok
+test rules::cr_613_continuous_effects::second_confiscate_wins_until_it_leaves ... ok
+test rules::cr_613_continuous_effects::shared_effects_bind_exact_sources_before_and_after_a_zone_change ... ok
+test rules::cr_613_continuous_effects::shared_effects_keep_intervening_grants_and_different_expiries ... ok
+test rules::cr_613_continuous_effects::shared_effects_admit_many_memberships_without_changing_rules_records ... ok
+test rules::cr_613_continuous_effects::shared_effects_preserve_duplicate_additive_memberships_and_later_entrants ... ok
+
+test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 379 filtered out; finished in 0.15s
+

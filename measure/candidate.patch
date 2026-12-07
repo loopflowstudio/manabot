@@ -1,0 +1,28 @@
+--- a/managym/src/flow/layers.rs
++++ b/managym/src/flow/layers.rs
+@@ -2599,15 +2599,21 @@
+                 }
+                 if bound.is_none() {
+                     for (zone, owner) in clause.public_zone_seats(controller) {
+-                        for card in game.state.zone_cards(zone, owner) {
++                        let mut cards = game.state.zone_cards(zone, owner).peekable();
++                        if cards.peek().is_none() {
++                            continue;
++                        }
++                        let mut predicates = clause.zone_predicates(zone, controller, owner)
++                            .map(|predicate| self.card_matcher(predicate));
++                        let Some(first) = predicates.next() else { continue };
++                        let rest: Vec<_> = predicates.collect();
++                        for card in cards {
+                             if eval.input.departed_zone(zone, card) {
+                                 continue;
+                             }
+                             let object = game.state.object_of(card);
+                             if !is_source(object)
+-                                && clause
+-                                    .zone_predicates(zone, controller, owner)
+-                                    .any(|predicate| self.card_matcher(predicate)(object))
++                                && (first(object) || rest.iter().any(|matches| matches(object)))
+                                 && super::value::matches_mana_value(exact, max, || {
+                                     i32::from(game.object_mana_value(object))
+                                 })

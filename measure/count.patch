@@ -1,0 +1,25 @@
+--- a/managym/src/flow/layers.rs
++++ b/managym/src/flow/layers.rs
+@@ -2701,6 +2701,22 @@
+             }
+             return Some(scan());
+         }
++        if zone.is_none() {
++            for card_zone in [ZoneType::Graveyard, ZoneType::Exile] {
++                if let Some((owner, predicate)) = of.as_each_zone_card(card_zone) {
++                    let game = self.eval.input.game();
++                    let matches = self.card_matcher(predicate);
++                    let count = [PlayerId(0), PlayerId(1)]
++                        .into_iter()
++                        .filter(|&seat| owner.includes(self.controller, seat))
++                        .flat_map(|seat| game.state.zone_cards(card_zone, seat))
++                        .filter(|&card| !self.eval.input.departed_zone(card_zone, card))
++                        .filter(|&card| matches(game.state.object_of(card)))
++                        .count();
++                    return Some(count as i32);
++                }
++            }
++        }
+         let mut count = 0;
+         self.for_each_object(of, |object, permanent| {
+             if zone.is_none_or(|zone| {

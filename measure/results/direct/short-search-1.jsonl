@@ -1,0 +1,2 @@
+{"action_counts":[3,2,2,2,2,2,2,2],"cap_hits":0,"decisions":8,"digest":6063149791095123182,"median_s":0.190826623,"samples_s":[0.359570462,0.201431275,0.181398564,0.190826623,0.199419012,0.175287234,0.171896652,0.187485362],"score_digest_blake3":"ee6c356e9ca22454c387db9a42db2a417b5255861167ebdcebbc2f6996843a88","seed":244,"simulations":1088,"total_s":1.667315184,"worst_s":0.359570462}
+{"worst_overall_s":0.360,"total_overall_s":1.667}

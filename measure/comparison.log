@@ -1,0 +1,103 @@
+patching file managym/src/flow/layers.rs
+   Compiling managym-engine v0.3.2 (/workspace/048518/managym/src)
+   Compiling managym-test-support v0.3.2 (/workspace/048518/managym/tests/support)
+   Compiling managym v0.3.2 (/workspace/048518/managym)
+    Finished `release` profile [optimized] target(s) in 1m 59s
+   Compiling managym-engine v0.3.2 (/workspace/048518/managym/src)
+   Compiling managym-test-support v0.3.2 (/workspace/048518/managym/tests/support)
+   Compiling managym v0.3.2 (/workspace/048518/managym)
+    Finished `release` profile [optimized] target(s) in 2m 10s
+     Running `managym/target/release/examples/bench_states fiend-artisan-search diverse-statics --sizes 4,8,16 --layers characteristics`
+Mon Dec  7 10:41:14 UTC 2026 base bench_steps 1
+Mon Dec  7 10:41:20 UTC 2026 base bench_search 1
+Mon Dec  7 10:43:45 UTC 2026 candidate bench_steps 1
+Mon Dec  7 10:43:53 UTC 2026 candidate bench_search 1
+Mon Dec  7 10:46:30 UTC 2026 candidate bench_steps 2
+Mon Dec  7 10:46:36 UTC 2026 candidate bench_search 2
+Mon Dec  7 10:49:05 UTC 2026 base bench_steps 2
+Mon Dec  7 10:49:12 UTC 2026 base bench_search 2
+Mon Dec  7 10:51:35 UTC 2026 base full search profile
+PROFILE: interrupts/evictions/bytes = 22591/15472/3775192
+Using local file base/bench_search.
+Using local file results/base/search.prof.
+Mon Dec  7 10:54:14 UTC 2026 candidate full search profile
+PROFILE: interrupts/evictions/bytes = 23467/16202/3911208
+Using local file candidate/bench_search.
+Using local file results/candidate/search.prof.
+debconf: delaying package configuration, since apt-utils is not installed
+Mon Dec  7 10:57:05 UTC 2026 base bench_steps guest instructions
+Mon Dec  7 10:59:34 UTC 2026 base bench_search guest instructions
+Mon Dec  7 11:00:28 UTC 2026 candidate bench_steps guest instructions
+Mon Dec  7 11:02:57 UTC 2026 candidate bench_search guest instructions
+   Compiling proc-macro2 v1.0.106
+   Compiling quote v1.0.46
+   Compiling unicode-ident v1.0.24
+   Compiling cfg-if v1.0.4
+   Compiling libc v0.2.186
+   Compiling zerocopy v0.8.54
+   Compiling serde_core v1.0.228
+   Compiling syn v2.0.119
+   Compiling getrandom v0.2.17
+   Compiling serde v1.0.228
+   Compiling serde_derive v1.0.228
+   Compiling ppv-lite86 v0.2.21
+   Compiling rand_core v0.6.4
+   Compiling rand_chacha v0.3.1
+   Compiling rand v0.8.7
+   Compiling smallvec v1.16.4
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.9
+   Compiling cc v1.2.67
+   Compiling managym-state v0.3.2 (/workspace/048518/managym/state)
+   Compiling version_check v0.9.5
+   Compiling generic-array v0.14.7
+   Compiling typenum v1.20.1
+   Compiling zmij v1.0.23
+   Compiling serde_json v1.0.150
+   Compiling libmimalloc-sys v0.1.49
+   Compiling itoa v1.0.18
+   Compiling memchr v2.8.3
+   Compiling ref-cast v1.0.25
+   Compiling managym-cards-shared v0.3.2 (/workspace/048518/managym/cards/shared)
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling blake3 v1.8.5
+   Compiling ref-cast-impl v1.0.25
+   Compiling serde_derive_internals v0.29.1
+   Compiling tinyvec_macros v0.1.1
+   Compiling tinyvec v1.12.0
+   Compiling schemars_derive v1.2.1
+   Compiling digest v0.10.7
+   Compiling dyn-clone v1.0.20
+   Compiling cpufeatures v0.2.17
+   Compiling arrayref v0.3.9
+   Compiling cpufeatures v0.3.0
+   Compiling arrayvec v0.7.8
+   Compiling constant_time_eq v0.4.2
+   Compiling sha2 v0.10.9
+   Compiling schemars v1.2.1
+   Compiling mimalloc v0.1.52
+   Compiling unicode-normalization v0.1.22
+   Compiling base64 v0.22.1
+   Compiling managym-engine v0.3.2 (/workspace/048518/managym/src)
+   Compiling managym-cards-s-z v0.3.2 (/workspace/048518/managym/cards/sets/s_z)
+   Compiling managym-cards-h-l v0.3.2 (/workspace/048518/managym/cards/sets/h_l)
+   Compiling managym-cards-d-g v0.3.2 (/workspace/048518/managym/cards/sets/d_g)
+   Compiling managym-cards-fra v0.3.2 (/workspace/048518/managym/cards/sets/fra)
+   Compiling managym-cards-n-r v0.3.2 (/workspace/048518/managym/cards/sets/n_r)
+   Compiling managym-cards-a-c v0.3.2 (/workspace/048518/managym/cards/sets/a_c)
+   Compiling managym-cards-m v0.3.2 (/workspace/048518/managym/cards/sets/m)
+   Compiling managym-cards-vow v0.3.2 (/workspace/048518/managym/cards/sets/vow)
+   Compiling managym-cards-sos v0.3.2 (/workspace/048518/managym/cards/sets/sos)
+   Compiling managym-cards-fdn v0.3.2 (/workspace/048518/managym/cards/sets/fdn)
+   Compiling managym-cards-tokens v0.3.2 (/workspace/048518/managym/cards/tokens)
+   Compiling managym-cards-tle v0.3.2 (/workspace/048518/managym/cards/sets/tle)
+   Compiling managym-cards-tdm v0.3.2 (/workspace/048518/managym/cards/sets/tdm)
+   Compiling managym-cards-fin v0.3.2 (/workspace/048518/managym/cards/sets/fin)
+   Compiling managym-cards-hob v0.3.2 (/workspace/048518/managym/cards/sets/hob)
+   Compiling managym-cards-tla v0.3.2 (/workspace/048518/managym/cards/sets/tla)
+   Compiling managym-cards v0.3.2 (/workspace/048518/managym/cards)
+   Compiling managym-test-support v0.3.2 (/workspace/048518/managym/tests/support)
+   Compiling managym v0.3.2 (/workspace/048518/managym)
+    Finished `test` profile [optimized + debuginfo] target(s) in 3m 17s
+     Running tests/rules_tests.rs (managym/target/debug/build/managym/ebbb89436e207370/out/rules_tests-ebbb89436e207370)

@@ -1,0 +1,6 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.05s
+     Running tests/rules_tests.rs (managym/target/debug/build/managym/ebbb89436e207370/out/rules_tests-ebbb89436e207370)
+Mon Dec  7 11:31:24 UTC 2026 base bench_steps final pair
+Mon Dec  7 11:31:31 UTC 2026 base bench_search final pair
+Mon Dec  7 11:33:53 UTC 2026 direct bench_steps final pair
+Mon Dec  7 11:34:00 UTC 2026 direct bench_search final pair
