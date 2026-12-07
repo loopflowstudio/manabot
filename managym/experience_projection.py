@@ -54,8 +54,21 @@ def _mana_symbols(cost: managym.ManaCost) -> str:
         for symbol, count in zip("WUBRGC", cost.cost, strict=True)
     )
     hybrid = "".join(f"{{{'WUBRG'[a]}/{'WUBRG'[b]}}}" for a, b in cost.hybrid)
-    generic = int(cost.mana_value) - sum(cost.cost) - len(cost.hybrid)
-    return (f"{{{generic}}}" if generic else "") + colored + hybrid or "{0}"
+    phyrexian = (
+        "".join(
+            f"{{{symbol}/P}}" * count
+            for symbol, count in zip("WUBRG", cost.phyrexian, strict=True)
+        )
+        + "{P}" * cost.phyrexian_any
+    )
+    generic = (
+        int(cost.mana_value)
+        - sum(cost.cost)
+        - len(cost.hybrid)
+        - sum(cost.phyrexian)
+        - cost.phyrexian_any
+    )
+    return (f"{{{generic}}}" if generic else "") + colored + hybrid + phyrexian or "{0}"
 
 
 def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, Any]:

@@ -113,6 +113,25 @@ def test_compare_structured_fields_without_mana_or_color_order_artifacts() -> No
     ]
 
 
+def test_phyrexian_symbols_count_toward_printed_cost_and_colors() -> None:
+    engine = check.engine_face(
+        definition(
+            mana_cost={
+                "cost": [1, 0, 0, 0, 0, 0, 4],
+                "mana_value": 8,
+                "phyrexian": [2, 0, 0, 0, 1],
+            }
+        )
+    )
+    assert engine["mana_cost"] == "{4}{G/P}{W}{W/P}{W/P}"
+    assert (
+        check.compare_faces(
+            engine, face(mana_cost="{4}{G/P}{W}{W/P}{W/P}", colors=["W", "G"])
+        )
+        == []
+    )
+
+
 def test_zero_cost_is_not_absent_and_empty_color_override_is_colorless() -> None:
     cost = {"cost": [0] * 7, "mana_value": 0}
     engine = check.engine_face(definition(mana_cost=cost))

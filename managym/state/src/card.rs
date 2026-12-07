@@ -2311,6 +2311,10 @@ pub enum StaticAbility {
     /// transformed from its owner's graveyard by paying this cost rather
     /// than its mana cost. Printed on the front face.
     Disturb(ManaCost),
+    /// Each pip of this color in a cost its controller pays may cost two life.
+    PayLifeForMana {
+        color: crate::mana::Color,
+    },
 }
 
 /// Casting and activation restrictions, distinct from timing permissions.

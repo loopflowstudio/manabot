@@ -1260,6 +1260,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::ExileFromGraveyard { .. }
             | CostComponent::Reveal(_)
             | CostComponent::Life(_)
+            | CostComponent::LifeForMana(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
             | CostComponent::GetCounters(..)
