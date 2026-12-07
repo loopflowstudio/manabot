@@ -1,0 +1,82 @@
+<h1>Plan review: beta = 0.02 search compute-scaling curves</h1>
+
+<p><strong>Area:</strong> the matched-wall-time search ladder (<code>manabot/eval/search_benchmark.py</code>, <code>experiments/search_ladder.py</code>) run as packed shards on one rented L40S (<code>rp-l40s-s6</code>) under a USD 20 study cap with about USD 16.97 left. No code exists yet; this reviews the kickoff plan. <strong>Decision: advance</strong> — the fixes below are already written into <code>.lf/scratch/plan.md</code>.</p>
+
+<h2>Domain vs code concepts</h2>
+
+<table>
+<tr><th>Domain concept</th><th>Code</th><th>Fit</th></tr>
+<tr><td>Rung: a seconds-per-decision target a budget is calibrated to</td><td><code>calibrate_budget</code> (mean only) and <code>Timing.meets</code> (mean and p95)</td><td><strong>Split.</strong> Two definitions; flat mirror can never satisfy the second.</td></tr>
+<tr><td>Deployment: one frozen checkpoint with its precision and placement</td><td><code>SearchDeployment</code>, keyed by name in <code>DEPLOYMENTS</code> and <code>FROZEN</code></td><td>Fits. The proposed third name collided with the second.</td></tr>
+<tr><td>Frozen budget: the measured integer a later study reuses</td><td><code>FrozenBudget</code> with <code>screen</code>, <code>observed_seconds</code>, <code>params</code></td><td>Fits, provided the screened arm and the frozen arm serialize the same <code>params</code>.</td></tr>
+<tr><td>Execution mode: eager or compiled</td><td>Plan adds <code>compiled</code> to <code>SearchDeployment</code> and <code>Stage</code>; <code>timing_issue</code> already guards it</td><td>Fits. The probe that picks the mode measured the wrong thing.</td></tr>
+<tr><td>Screen vs confirmation load</td><td>Not modelled; latency depends on which shards share the GPU</td><td>Plan packed screens by deployment and confirmation by tier.</td></tr>
+</table>
+
+<h2>Biggest mismatch: what "meets the rung" means</h2>
+
+<p>The plan promises calibrated rungs. <code>calibrate</code> stops when the mean is within 10% of target. The report column that says whether a rung was met also requires p95 ≤ 1.25 × target.</p>
+
+<lf-file path="manabot/eval/search_benchmark.py" lines="725-737"></lf-file>
+
+<p>Flat mirror skips forced decisions, so its latency is bimodal. The one L40S measurement on record:</p>
+
+<table>
+<tr><th>Arm</th><th>Mean (s)</th><th>Median (s)</th><th>p95 (s)</th><th>p95 / mean</th></tr>
+<tr><td><code>flat-96</code></td><td>0.3527</td><td>0.0394</td><td>0.8689</td><td>2.46</td></tr>
+<tr><td><code>tree-256</code></td><td>0.3747</td><td>0.3700</td><td>0.4816</td><td>1.29</td></tr>
+</table>
+
+<p>A flat budget whose mean lands exactly on target has p95 near 2.5 × target. Every one of the nine flat rungs this Task freezes would print <code>missed</code>, and so would the tree.</p>
+
+<lf-component name="before-after">
+<slot name="before">
+<p><strong>Two rules.</strong> <code>calibrate</code> returns <code>in-band</code> and freezes the budget; the report then labels that same rung <code>missed</code> because of p95. The report's method section documents the p95 clause as the definition.</p>
+</slot>
+<slot name="after">
+<p><strong>One rule (proposed).</strong> A rung is a mean-latency band, 0.90–1.10 × target. p95 stays a reported column. <code>Timing.meets</code> drops the p95 clause in the Pass 1 commit, before any held run, because it is a scoring-source edit.</p>
+</slot>
+</lf-component>
+
+<p>This replaces a method rule MTG-738 recorded, so it is listed in <code>questions.md</code> (item 7). The alternative of timing only searched decisions was passed over: it would change what "seconds per decision" means in every earlier report.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Deployment name w384l8-champion collides with w384l8" recommendation="Fix here">
+<p><em>This work. Permanent once Pass 1 runs.</em> <code>w384l8</code> is <code>tla_fdn_champion/w384l8@65501</code> and the current report calls it "the champion deployment". The deployment name is baked into Etude tournament names. The plan now uses <code>w384l8-g4</code>, after the source experiment <code>g4_champion_credit</code>. Change it before the Pass 1 commit if you want another name.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. The 1-deal compiled-vs-eager probe measures compile stalls" recommendation="Fix here">
+<p><em>This work, about USD 0.15 more.</em> The plan warms one <code>B&gt;=2</code> shape outside the clock. Inductor still compiles other branches inside the clock during the first deal, and those CPU bursts slow the eager shards on the same machine. A mean over one deal would under-rate compiled and could flip the 15% gate either way. The probe is now two deals and the gate reads the warm second deal. A recompile-limit warning fails the deployment, because past the limit Torch runs eagerly while the fingerprint still says <code>compiled</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Screened arms must serialize the same params as frozen arms" recommendation="Fix here">
+<p><em>This work.</em> The choosers default to <code>beta = 0.02</code>, so an arm with <code>params={}</code> plays identically to one with <code>params={"beta": 0.02}</code> but is a different <code>Player.config</code>. <code>FROZEN</code> carries explicit params; stage files now must too, with a test that <code>frozen_arm</code> equals the arm its screen seated.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Screens were packed by deployment, confirmation by tier" recommendation="Fix here">
+<p><em>This work, same cost.</em> Latency on a shared GPU depends on the co-tenants. A 0.5 s budget calibrated beside raw and 0.1 s shards, then confirmed beside five other 0.5 s shards, would drift off its band for a reason unrelated to the budget. Screen leases are now packed by tier, the same way as confirmation.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. The plan's cost estimate does not fit the cap untrimmed" recommendation="Fix here">
+<p><em>This work.</em> At MTG-738 leg rates and USD 1.09 per hour: probe about 0.50, screens 5.50–7.00 (the 2.0 s screen lease alone is about 3.50), confirmation 8.00–10.50 (heavy lease about 6.90). That is USD 14–17 against 16.97. The plan now says the 24-deal heavy-tier trim is the expected path and requires recomputing from measured Pass 2 leg rates before queueing. Dropping shards saves nothing, because the lease is billed per machine hour; only fewer deals shortens it.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. How the curves are read was not fixed before scoring" recommendation="Fix here">
+<p><em>This work.</em> Added to the plan: confirmation deals are the primary estimate and are labeled preliminary at 32 deals; a pooled 48-deal screen-plus-confirmation estimate is a stated secondary for flat rungs only, valid because budgets are chosen from latency and never from scores; each step up the ladder is read as a paired difference on shared deals; the new deployment's raw baseline is measured on these TLA deals, not taken from its 70–71% TLA+FDN figure.</p>
+</lf-component>
+
+<h2>Open question</h2>
+
+<div data-choice="q1" data-label="1. Keep the 2.0 s screen?">
+<p>1. The 2.0 s screen (about USD 3.50) exists because <code>calibrate</code> needs all 16 screen deals and <code>FROZEN</code> holds only measured screens. Skipping it and extrapolating the budget from the 0.1 s and 0.5 s points would pay for the heavy confirmation at the full 32 deals, at the price of freezing a budget first measured on confirmation. The plan keeps the screen.</p>
+<button data-value="a">a. Keep the screen; trim heavy confirmation to 24 deals if needed</button>
+<button data-value="b">b. Skip the screen; confirm at 32 deals</button>
+</div>
+
+<h2>Notes (not fixes)</h2>
+<ul>
+<li>Per-leg deadline is 3,600 s; a 2.0 s rung uses roughly 200–400 s per leg, so it is not at risk.</li>
+<li><code>w384l8</code> and <code>w384l8-g4</code> share one architecture and precision, so their budgets should calibrate nearly the same. If they differ by more than the 10% band, suspect co-tenant load before the checkpoint.</li>
+<li>The 0.1 s rung on the w384l8 deployments sits close to the raw forward (0.036 s); <code>calibrate</code> may return <code>floor-too-slow</code>, which is a legitimate result to report at observed latency.</li>
+</ul>

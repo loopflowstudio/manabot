@@ -1,6 +1,6 @@
 # Assumptions & Passed-Over Choices (e76818 kickoff)
 
-1. **`w384l8-champion` checkpoint variant & update (`00001600-raw.safetensors`):**
+1. **`w384l8-g4` checkpoint variant & update (`00001600-raw.safetensors`):**
    - `g4_champion_credit/champion-u4000@65501` saved checkpoints every 100 updates and stopped at `u1,692`, so `out/policies/00001600-raw.safetensors` is the latest saved policy checkpoint. We chose `-raw` over `-ema` to match `w64`, `w384l8`, and `g4_champion_credit`'s own Etude evals (which all evaluate `-raw.safetensors`). Passed over evaluating `-ema` separately.
 
 2. **Compiled vs. eager CUDA decided by a 1-deal Pass 1 probe (`>= 15%` speed gate):**
@@ -15,3 +15,17 @@
 
 5. **Scoping `mirror_tree` to a `0.5 s` `vs raw` screen check on `w64` and `w384l8`:**
    - MTG-738 and MTG-794 already showed `flat_mirror` beating `mirror_tree` on `w384`. Including a 1-shard `mirror_tree@0.5s vs raw` screen on `w64` and `w384l8` refreshes the `("w384l8", 0.5, "mirror_tree")` `FROZEN` entry at `beta = 0.02` and checks whether `w64` + `beta = 0.02` changes the verdict without spending slots on `0.1 s`/`2.0 s` tree rungs or a blind direct duel.
+
+# ml-review plan pass (2026-12-06)
+
+6. **Deployment name `w384l8-g4`, not `w384l8-champion` (permanent once Pass 1 runs):**
+   - The deployment name is baked into Etude tournament names, which are frozen evidence. `w384l8` already comes from `tla_fdn_champion` and the current report calls it "the champion deployment", so `w384l8-champion` would give two "champion w384l8" deployments. Chose the source-experiment qualifier (`g4_champion_credit`). Change it before the Pass 1 commit if another name is wanted; afterwards it stays.
+
+7. **A rung is a mean-latency band; the p95 clause leaves `Timing.meets`:**
+   - This changes a method rule recorded by MTG-738 (`p95 <= 1.25 x target`). Flat mirror's forced-decision skips make p95/mean about 2.5, so no flat budget can pass it; `calibrate` already stops on mean alone. p95 stays a reported column. Passed over: timing only searched decisions (changes what "seconds per decision" means across every earlier report) and keeping the clause (every calibrated rung prints `missed`).
+
+8. **Screen leases packed by tier instead of by deployment:**
+   - Same lease count and cost; makes screen co-tenant load match confirmation load. Passed over per-deployment batches (2A/2B/2C as first written).
+
+9. **The 2.0 s screen (Batch 2D, ~USD 3.50) is kept:**
+   - `calibrate` needs all 16 screen deals and `FROZEN` holds only measured screens. Passed over: extrapolating the 2.0 s budget from the 0.1 s and 0.5 s points and letting confirmation measure it, which would free enough to run the heavy confirmation at 32 deals but freezes an unmeasured budget. If the cap forces a choice, this is the cheapest thing to give up.
