@@ -953,7 +953,8 @@ impl Game {
                     paid: Default::default(),
                 }),
                 StackKind::Trigger => StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-                    source_face: None,
+                    source_face: (source_definition_id == CardDefId::ANONYMOUS)
+                        .then(|| self.state[source].copiable_definition()),
                     program: true,
                     follows_departure: false,
                     triggering_amount: 0,
@@ -1387,6 +1388,39 @@ mod tests {
             .unwrap_err()
             .0
             .contains("unknown card"));
+    }
+
+    #[test]
+    fn opaque_trigger_from_an_uncatalogued_token_has_observable_source() {
+        let mut decision = fixture().remove("stack").unwrap();
+        let source = decision
+            .position
+            .cards
+            .iter_mut()
+            .find(|card| card.id == 2)
+            .unwrap();
+        source.name = Some("Uncatalogued Elf".into());
+        source.token = true;
+        decision.position.seats[source.owner].library_size += 1;
+        decision.position.stack.insert(
+            0,
+            StackItem {
+                id: 999,
+                kind: StackKind::Trigger,
+                controller: Some(source.controller),
+                source: Some(Ref {
+                    kind: RefKind::Card,
+                    id: source.id,
+                }),
+                targets: Vec::new(),
+                kicked: false,
+                x: None,
+                chosen_mode_count: 0,
+            },
+        );
+        let (game, _) = Game::from_external_position(decision, &setup(), 42).unwrap();
+        let observation = Observation::try_new(&game, []).unwrap();
+        assert_eq!(observation.stack_objects.len(), 2);
     }
 
     #[test]

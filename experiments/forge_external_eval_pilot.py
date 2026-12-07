@@ -38,14 +38,23 @@ def play_native_controls(config: Pilot) -> None:
     _play(config, control=True)
 
 
-def _play(config: Pilot, *, control: bool) -> None:
+def play_checkpoint_control(config: Pilot) -> None:
+    _play(config, control=True, seats=("checkpoint",))
+
+
+def _play(
+    config: Pilot,
+    *,
+    control: bool,
+    seats: tuple[str, ...] = ("heuristic", "checkpoint"),
+) -> None:
     with track(config=config) as run:
         corpus = ROOT / FDN_POOLS
         if not corpus.exists():
             corpus.parent.mkdir(parents=True, exist_ok=True)
             copyfile(run.input(CORPUS), corpus)
         checkpoint = run.input(CHECKPOINT)
-        for seat in ("heuristic", "checkpoint"):
+        for seat in seats:
             mode = "control" if control else "forge"
             output = run.out / f"{seat}-{mode}.json"
             print(f"Playing {seat} {mode}: {config.pairs} pairs", flush=True)
@@ -133,4 +142,11 @@ def training_jobs() -> list[TrainingJob[Pilot]]:
         # Recovery of the missing arms fits within the original launch's remaining
         # budget and the warm rental window. No successful Forge games are rerun.
         job("native-controls", play_native_controls, hours=1.0, usd="1.25", attempts=1),
+        job(
+            "checkpoint-control",
+            play_checkpoint_control,
+            hours=0.65,
+            usd="0.75",
+            attempts=1,
+        ),
     ]
