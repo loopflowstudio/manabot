@@ -292,7 +292,7 @@ impl Effects {
                 Polarity::Beneficial
             },
         );
-        self.self_pump |= matches!(target, ObjectSelector::This | ObjectSelector::ExactSource);
+        self.self_pump |= matches!(target, ObjectSelector::This);
         self.pump.add(power, toughness);
     }
 
@@ -505,10 +505,7 @@ impl Effects {
                         }
                         Modification::AddKeywords(keywords) => {
                             self.mark(affected, Polarity::Beneficial);
-                            self.self_pump |= matches!(
-                                affected,
-                                ObjectSelector::This | ObjectSelector::ExactSource
-                            );
+                            self.self_pump |= matches!(affected, ObjectSelector::This);
                             self.pump.keywords = self.pump.keywords.union(*keywords);
                         }
                         Modification::LoseAllAbilities
@@ -523,10 +520,7 @@ impl Effects {
                         }
                         Modification::CantBeBlocked => self.mark(affected, Polarity::Beneficial),
                         Modification::BecomeCreature => {
-                            self.animates_source |= matches!(
-                                affected,
-                                ObjectSelector::This | ObjectSelector::ExactSource
-                            );
+                            self.animates_source |= matches!(affected, ObjectSelector::This);
                         }
                         _ => (),
                     }

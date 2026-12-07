@@ -60,6 +60,8 @@ impl TriggerPlacement {
 pub struct PendingTrigger {
     /// An inline program without a catalog join.
     pub program: bool,
+    /// Whether this occurrence can find its source's departure arrival (CR 400.7e, f).
+    pub follows_departure: bool,
     pub triggering_amount: i32,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
     pub remembered: Vec<ObjectBinding>,
@@ -256,6 +258,7 @@ impl PendingTrigger {
             inherited_from: None,
             acquired: None,
             program: false,
+            follows_departure: false,
             remembered: Vec::new(),
             targets: TargetAnnouncement::default(),
             chosen_modes: Vec::new(),
@@ -296,6 +299,9 @@ impl serde::Serialize for PendingTrigger {
         let mut map = serializer.serialize_map(None)?;
         if self.program {
             map.serialize_entry("program", &self.program)?;
+        }
+        if self.follows_departure {
+            map.serialize_entry("follows_departure", &true)?;
         }
         if !self.remembered.is_empty() {
             map.serialize_entry("remembered", &self.remembered)?;

@@ -108,6 +108,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     ),
     (Variant, "ObjectSelector::ZoneMatching", None),
     (Structure, "/ObjectSelector::ZoneMatching", None),
+    // This already has a learned row. Trigger occurrences supply its binding.
+    (Variant, "ObjectSelector::ExactSource", None),
     // Static and entry scopes now express controller and owner with Whose.
     (Variant, "StaticScope::All", None),
     (Structure, "/StaticScope::All", None),
@@ -1490,6 +1492,16 @@ mod tests {
         let old = "Condition::TargetDealtDamageThisTurn";
         assert!(!PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(old))));
         assert!(token_renames().any(|entry| entry == (Variant, old, None)));
+    }
+
+    #[test]
+    fn exact_source_retires_without_reassigning_the_live_this_token() {
+        let old = "ObjectSelector::ExactSource";
+        let live = "ObjectSelector::This";
+        assert!(!PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(old))));
+        assert!(PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(live))));
+        assert!(token_renames().any(|entry| entry == (Variant, old, None)));
+        assert!(token_renames().all(|(_, name, successor)| name != live && successor != Some(live)));
     }
 
     #[test]

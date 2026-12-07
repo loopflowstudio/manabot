@@ -177,23 +177,19 @@ fn crawling_barrens() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{4}"),
                 effects: vec![
-                    Effect::put_counters(
-                        ObjectSelector::ExactSource,
-                        CounterKind::PlusOnePlusOne,
-                        2,
-                    ),
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 2),
                     Effect::choose_one(vec![
                         vec![
                             Effect::until_end_of_turn(
-                                ObjectSelector::ExactSource,
+                                ObjectSelector::This,
                                 Modification::BecomeCreature,
                             ),
                             Effect::until_end_of_turn(
-                                ObjectSelector::ExactSource,
+                                ObjectSelector::This,
                                 Modification::AddSubtypes(vec!["Elemental".into()]),
                             ),
                             Effect::until_end_of_turn(
-                                ObjectSelector::ExactSource,
+                                ObjectSelector::This,
                                 Modification::base_pt(Some(0), Some(0)),
                             ),
                         ],

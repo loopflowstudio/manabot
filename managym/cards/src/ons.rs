@@ -117,7 +117,7 @@ fn arcanis_the_omnipotent() -> CardDefinition {
                 },
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{2}{U}{U}"),
-                    effects: vec![Effect::return_to_hand(ObjectSelector::ExactSource)],
+                    effects: vec![Effect::return_to_hand(ObjectSelector::This)],
                     ..Default::default()
                 },
             ],

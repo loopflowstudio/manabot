@@ -50,6 +50,7 @@ struct FiredTrigger<'a> {
     player: Option<PlayerId>,
     amount: i32,
     once: bool,
+    follows_departure: bool,
     source: &'a TriggerSourceSnapshot,
     ability: TriggerAbility,
 }
@@ -61,6 +62,7 @@ struct FiredDelayedTrigger {
     remembered: Vec<ObjectBinding>,
     player: Option<PlayerId>,
     amount: i32,
+    follows_departure: bool,
 }
 
 impl FiredDelayedTrigger {
@@ -71,6 +73,7 @@ impl FiredDelayedTrigger {
             remembered: Vec::new(),
             player,
             amount: 0,
+            follows_departure: false,
         }
     }
 }
@@ -801,6 +804,7 @@ impl Game {
             id,
             controller: trigger.controller,
             source_identity: trigger.source_identity,
+            follows_departure: trigger.follows_departure,
             source_lki: trigger.source_lki,
             source_definition_id,
             ability_index: trigger.ability_index,
@@ -1191,7 +1195,7 @@ impl Game {
             let face = self
                 .source_face(source.object, source.definition)
                 .expect("source face");
-            let lki = source.lki.as_ref();
+            let lki = source.lki.as_deref();
             let printed = if lki.is_some_and(|lki| lki.abilities_lost) {
                 &[]
             } else {
@@ -1271,6 +1275,13 @@ impl Game {
                                 player: self.event_player(leaf, event, &member),
                                 amount: event_amount(event, &member),
                                 once,
+                                follows_departure: self.trigger_follows_departure(
+                                    leaf,
+                                    source.object,
+                                    lki,
+                                    event,
+                                    &member,
+                                ),
                             },
                             count,
                         ));
@@ -1281,6 +1292,39 @@ impl Game {
         }
 
         fired
+    }
+
+    fn trigger_follows_departure(
+        &self,
+        leaf: &TriggerCondition,
+        source: ObjectId,
+        lki: Option<&ObjectLki>,
+        event: &GameEvent,
+        member: &TriggerMember,
+    ) -> bool {
+        let Some(subject) = leaf.departure_subject() else {
+            return false;
+        };
+        // CR 400.7e follows the object that triggered this occurrence, not
+        // just any object that moved in the same event.
+        let source_moved = match (event, member) {
+            (GameEvent::DeathBatch { deaths }, TriggerMember::Cards(arrivals)) => deaths
+                .iter()
+                .any(|death| death.departed == source && arrivals.contains(&death.arrival)),
+            (GameEvent::PermanentSacrificed { object_id, .. }, _) => *object_id == source,
+            _ => event.departed_object() == Some(source),
+        };
+        source_moved
+            // CR 400.7f also covers an Aura that goes to the graveyard after
+            // its host leaves. Equipment does not get that exception.
+            || (matches!(subject, TriggerSubject::Attached)
+                && lki.or_else(|| self.object_lki(source)).map_or_else(
+                    || {
+                        self.lookup_current_permanent(source)
+                            .is_ok_and(|id| self.layer_view(id).has_subtype("Aura"))
+                    },
+                    |lki| lki.battlefield.subtypes.iter().any(|subtype| subtype == "Aura"),
+                ))
     }
 
     /// CR 603.2g: an entry the battlefield's `SuppressEntersTriggers` statics
@@ -1355,6 +1399,7 @@ impl Game {
             player,
             amount,
             once,
+            follows_departure,
             source,
             ability,
         } in fired
@@ -1375,6 +1420,7 @@ impl Game {
                 self.spend_once_each_turn(key);
             }
             let mut trigger = PendingTrigger {
+                follows_departure,
                 triggering_amount: amount,
                 source_lki: source.lki.clone(),
                 context,
@@ -2220,6 +2266,11 @@ impl Game {
                                 remembered: self.member_remembered(&member, reads_remembered),
                                 player: self.event_player(leaf, event, &member),
                                 amount: event_amount(event, &member),
+                                follows_departure: trigger.source_ref().is_some_and(|source| {
+                                    self.trigger_follows_departure(
+                                        leaf, source, None, event, &member,
+                                    )
+                                }),
                             });
                         },
                     );
@@ -2242,9 +2293,11 @@ impl Game {
             remembered,
             player,
             amount,
+            follows_departure,
         } in fired
         {
             let pending = self.fire_delayed_trigger(&trigger, context, player);
+            pending.follows_departure = follows_departure;
             pending.remembered.extend(remembered);
             pending.triggering_amount = amount;
         }

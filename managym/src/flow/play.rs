@@ -2828,6 +2828,7 @@ impl Game {
             AbilitySource::new(object, None),
             super::resolution::TargetingSource::printed(player, face),
             0,
+            false,
         )
         .filter(move |target| *target != Target::StackSpell(object))
     }
