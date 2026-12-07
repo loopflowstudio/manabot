@@ -61,6 +61,12 @@ The paired comparison holds deal, checkpoint and rollout precision fixed.
   zero truncations. Offline attribution reproduced every stored search choice
   at its played beta across 21,389 searched roots. Etude reported approximately
   USD 1.70 for the completed screen, with both rentals released.
+- On December 7, hosted Etude quoted USD 2.45 for a six-shard L40S allocation
+  pack. The provisioner had last run at 23:02 UTC on December 6. All 12
+  queued shards for revision `c711596668` were canceled at zero attempts and
+  USD 0.00. Allocation, depth, tree latency, and fresh confirmation are
+  pending. The hosted ceiling is USD 18.25, reserving room for the beta
+  screen under the USD 20 study cap.
 
 | Candidate | TLA held run | FDN held run |
 | --- | --- | --- |
