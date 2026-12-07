@@ -99,6 +99,7 @@ def test_overrides_reject_unknown_keys_and_invalid_rarity_weights(monkeypatch):
         {"common": 1},
         {"common": 1, "uncommon": 1, "rare_or_mythic": 1},
         {"common": 0, "uncommon": 1},
+        {"common": True, "uncommon": 1},
     ):
         monkeypatch.setattr(
             refresh_collation,
@@ -107,3 +108,96 @@ def test_overrides_reject_unknown_keys_and_invalid_rarity_weights(monkeypatch):
         )
         with pytest.raises(ValueError, match="expected positive integer weights"):
             refresh_collation.build_booster("tla", "arena", booster, printings, index)
+
+
+def test_rarity_override_can_weight_rare_and_mythic_separately():
+    printings = {
+        uuid: {"identifiers": {"scryfallOracleId": oid}, "rarity": rarity}
+        for uuid, oid, rarity in [
+            ("r1a", "rare1", "rare"),
+            ("r1b", "rare1", "rare"),
+            ("r2", "rare2", "rare"),
+            ("m", "mythic", "mythic"),
+        ]
+    }
+    result = refresh_collation.build_sheet(
+        {"cards": {"r1a": 2, "r1b": 1, "r2": 1, "m": 7}},
+        printings,
+        {"rare1": 0, "rare2": 1, "mythic": 2},
+        ("fin", "arena", "rareMythic"),
+        rarity_weights={"rare": 12, "mythic": 2},
+    )
+    assert result["cards"] == [[0, 9], [1, 3], [2, 2]]
+
+
+@pytest.mark.parametrize("rarity", ["rare", "mythic"])
+def test_rarity_override_rejects_mixed_rare_buckets(rarity):
+    with pytest.raises(ValueError, match="cannot mix rare_or_mythic"):
+        refresh_collation.rescale_rarity(
+            {"r": 1, "m": 1},
+            {"r": {"rarity": "rare"}, "m": {"rarity": "mythic"}},
+            {"rare_or_mythic": 1, rarity: 1},
+            ("fin", "arena", "rareMythic"),
+        )
+
+
+def test_rarity_override_requires_weights_for_all_sheet_buckets():
+    with pytest.raises(ValueError, match="expected positive integer weights"):
+        refresh_collation.rescale_rarity(
+            {"r": 1, "m": 1},
+            {"r": {"rarity": "rare"}, "m": {"rarity": "mythic"}},
+            {"rare": 1},
+            ("fin", "arena", "rareMythic"),
+        )
+
+
+def test_card_weights_add_remove_and_collapse_printings_before_rarity_override():
+    printings = {
+        uuid: {
+            "name": name,
+            "identifiers": {"scryfallOracleId": name},
+            "rarity": rarity,
+        }
+        for uuid, name, rarity in [
+            ("ua", "Peer", "uncommon"),
+            ("ub", "Peer", "uncommon"),
+            ("ca", "Collapse", "uncommon"),
+            ("cb", "Collapse", "uncommon"),
+            ("w", "Remove", "common"),
+            ("r", "Rare", "rare"),
+            ("sr", "Add", "rare"),
+            ("su", "Add", "uncommon"),
+        ]
+    }
+    cards = {"ua": 2, "ub": 4, "ca": 5, "cb": 7, "w": 8, "r": 1}
+    result = refresh_collation.build_sheet(
+        {"cards": cards},
+        printings,
+        {"Peer": 0, "Collapse": 1, "Remove": 2, "Rare": 3, "Add": 4},
+        ("fin", "arena", "sheet"),
+        card_weights={"Collapse": "Peer", "Remove": None, "Add": "Peer"},
+        rarity_weights={"uncommon": 3, "rare": 1},
+    )
+    assert result["cards"] == [[0, 1], [1, 1], [3, 1], [4, 1]]
+    assert cards == {"ua": 2, "ub": 4, "ca": 5, "cb": 7, "w": 8, "r": 1}
+
+
+@pytest.mark.parametrize(
+    "card_weights",
+    [{"Unknown": None}, {"Unknown": "Peer"}, {"Peer": "Unknown"}],
+)
+def test_card_weights_reject_unmatched_names(card_weights):
+    with pytest.raises(ValueError, match="card 'Unknown'"):
+        refresh_collation.build_sheet(
+            {"cards": {"u": 1}},
+            {
+                "u": {
+                    "name": "Peer",
+                    "identifiers": {"scryfallOracleId": "peer"},
+                    "rarity": "uncommon",
+                }
+            },
+            {"peer": 0},
+            ("fin", "arena", "sheet"),
+            card_weights=card_weights,
+        )

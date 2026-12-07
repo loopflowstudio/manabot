@@ -346,8 +346,9 @@ unmatched card names.
 - `card_weights` adjusts individual card membership and weights on a sheet
   before `rarity_weights` rescales it. Map a card name to `None` to remove it
   from the sheet, or to another card name on the sheet to match that reference
-  card's total sheet weight (collapsing multi-printing cards or adding a card
-  already present in the set's printings).
+  card's total sheet weight. This collapses multiple printings of the same
+  card. To add a card already indexed by another booster sheet, the generator
+  uses a printing that matches the reference card's rarity.
 - `rarity_weights` sets positive integer relative totals by rarity before
   printings merge by Oracle ID: `common`, `uncommon`, and either combined
   `rare_or_mythic` or separate `rare` and `mythic` (never both), matching the
