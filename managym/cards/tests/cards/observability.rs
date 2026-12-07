@@ -2099,7 +2099,10 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::SourceTapped,
         Condition::SourceAttackingAlone,
         Condition::SourceSaddled,
-        Condition::SourceMatches(CardPredicate::subtype("Scout")),
+        Condition::SourceMatches(CardPredicate {
+            modified: true,
+            ..CardPredicate::subtype("Scout")
+        }),
         Condition::AttachedMatches(CardPredicate::creature()),
         Condition::AttachedToYours {
             attachment: CardPredicate::subtype("Equipment"),
