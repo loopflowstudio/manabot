@@ -1393,7 +1393,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   instead. `TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false)`
   matches a creature an opponent controls. The subject uses the same
   `Whose` restriction as `ObjectClause`, static and entry scopes, and
-  graveyard and connive replacements.
+  damage, graveyard and connive replacements.
   Object events include
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
   `Blocks { subject, attacker }`, `BecomesBlocked { subject, by }`,
@@ -1966,6 +1966,77 @@ the exiled card to itself (CR 607.2a), and grants life during the move
 (CR 614.6).
 
 [Necrodominance](../managym/cards/src/mh3.rs) · [Dryad Militant](../managym/cards/src/prtr.rs) · [The Darkness Crystal](../managym/cards/src/fin.rs) · [Head of the Hunt](../managym/cards/src/hob.rs)
+
+### Damage replacements
+
+`ReplacementEffect::ModifyDamage { source, recipient, combat, transform }`
+replaces or prevents proposed damage events (CR 614.1, 615.1). `source`
+(`DamageSource`) and `recipient` (`DamageRecipient`) scope the damage source
+and target relative to the replacement source's controller:
+
+```rust
+// Twinflame Tyrant: doubles damage from sources you control to an opponent
+// or a permanent an opponent controls (a 3-damage Lightning Bolt deals 6).
+ReplacementEffect::ModifyDamage {
+    source: DamageSource::controlled_by(Actor::You),
+    recipient: DamageRecipient::player_or_their_permanents(Actor::Opponent),
+    combat: None,
+    transform: DamageTransform::Double,
+}
+
+// Crystal Barricade: prevents noncombat damage to other creatures you control
+// while still letting noncombat damage hit Crystal Barricade itself.
+ReplacementEffect::ModifyDamage {
+    source: DamageSource::any(),
+    recipient: DamageRecipient::permanents(
+        Whose::controlled_by(Actor::You),
+        CardPredicate::creature(),
+        true,
+    ),
+    combat: Some(false),
+    transform: DamageTransform::PreventAll,
+}
+
+// Ancient Adamantoise: redirects damage dealt to you or other permanents you
+// control onto Ancient Adamantoise instead.
+ReplacementEffect::ModifyDamage {
+    source: DamageSource::any(),
+    recipient: DamageRecipient::player_or_permanents(
+        Actor::You,
+        Whose::controlled_by(Actor::You),
+        CardPredicate::default(),
+        true,
+    ),
+    combat: None,
+    transform: DamageTransform::RedirectToSource,
+}
+```
+
+- **`DamageSource`** is `This` (damage dealt by the replacement source, as on
+  Fog Bank), `Attached` (damage dealt by the permanent the source is attached
+  to, as on Mjölnir — matching nothing when unattached), or
+  `Matching { whose, predicate }`. Use `any()`, `controlled_by(actor)`, or
+  `matching(whose, predicate)`; `matching` omits a default predicate so
+  equivalent filters serialize identically. `Matching` shares its owner,
+  controller and predicate check with `TriggerCondition::DealsDamage`, reading
+  live permanents, last known information for departed permanents, and live or
+  departed spells (so a spell you own cast by an opponent has
+  `owned_by: You, controlled_by: Opponent`).
+- **`DamageRecipient`** is `This` (damage dealt to the replacement source, as
+  on Fog Bank) or `Matching { players, whose, permanents, another }`. Because
+  players have no owner or controller, `players: Option<Actor>` scopes player
+  recipients while `whose`, `permanents`, and `another` (excluding the
+  replacement source) scope permanent recipients independently — for example,
+  `DamageRecipient::permanents(Whose::owned_by(Actor::You), CardPredicate::creature(), false)`
+  matches creatures you own even when an opponent controls them. Build
+  recipients through the constructors — `any()`, `player(actor)`,
+  `permanents(whose, predicate, another)`,
+  `player_or_their_permanents(actor)`, and
+  `player_or_permanents(players, whose, predicate, another)` — rather than
+  `DamageRecipient::Matching` struct literals so player-only recipients keep
+  canonical `Whose::ANY` and `another: false` in serialized programs.
+
+[Twinflame Tyrant](../managym/cards/src/fdn.rs) · [Crystal Barricade](../managym/cards/src/fdn.rs) · [Ancient Adamantoise](../managym/cards/src/fin.rs) · [Fog Bank](../managym/cards/src/usg.rs) · [Mjölnir](../managym/cards/src/msh.rs)
 
 ### Play permissions
 
