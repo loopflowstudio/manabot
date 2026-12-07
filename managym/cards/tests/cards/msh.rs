@@ -7374,6 +7374,25 @@ fn captain_america_untaps_a_creature_on_its_first_tap_this_turn() {
 }
 
 #[test]
+fn per_turn_tap_and_damage_flags_clear_at_cleanup() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    let flags = |s: &crate::support::game::Scenario| {
+        s.game().state.permanents[ogre].as_ref().unwrap().damage_history
+    };
+    assert!(flags(&s).tapped_this_turn());
+    s.advance_to_step(StepKind::Upkeep);
+    assert!(!flags(&s).any_this_turn(), "cleanup cleared the turn flags");
+}
+
+#[test]
 fn captain_america_ignores_a_second_attack_tap_in_one_turn() {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup},

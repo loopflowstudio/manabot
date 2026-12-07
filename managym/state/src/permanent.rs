@@ -428,8 +428,15 @@ impl PermanentDamageHistory {
         self.0 |= Self::TAPPED_THIS_TURN;
     }
 
+    const THIS_TURN: u8 = Self::TAKEN_THIS_TURN | Self::DEALT_THIS_TURN | Self::TAPPED_THIS_TURN;
+
+    /// Whether any per-turn flag is set, so the cleanup step must clear it.
+    pub fn any_this_turn(self) -> bool {
+        self.0 & Self::THIS_TURN != 0
+    }
+
     fn clear_turn(&mut self) {
-        self.0 &= !(Self::TAKEN_THIS_TURN | Self::DEALT_THIS_TURN | Self::TAPPED_THIS_TURN);
+        self.0 &= !Self::THIS_TURN;
     }
 }
 

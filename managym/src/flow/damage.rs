@@ -378,7 +378,7 @@ impl Game {
                 .is_some_and(|permanent| {
                     permanent.loyalty_activated_this_turn
                         || !permanent.activated_this_turn.is_empty()
-                        || permanent.damage_history.taken_this_turn()
+                        || permanent.damage_history.any_this_turn()
                 })
             {
                 self.state.clear_permanent_turn_history(permanent_id);
