@@ -6103,3 +6103,16 @@ fn moon_girl_draws_once_each_turn_for_artifacts() {
     settle(&mut s);
     assert_eq!(pt(&s, moon_girl), (2, 2));
 }
+
+/// HYDRA Assault Robot triggers once per entering Villain and/or artifact:
+/// Doctor Doom plus two Doombots (artifact Villains) is three triggers.
+#[test]
+fn hydra_assault_robot_triggers_once_per_entering_object() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_unfunded_setup(&["HYDRA Assault Robot", "Doctor Doom"]);
+    s.force_permanent_on_battlefield(0, "HYDRA Assault Robot");
+    enter_and_settle(&mut s, "Doctor Doom");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Doombot").len(), 2);
+    assert_eq!(s.life(1), 17);
+}
