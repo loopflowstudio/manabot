@@ -2002,6 +2002,11 @@ impl Game {
             StaticScope::Attached => {
                 return source.and_then(|id| self.attached_permanent(id)) == Some(target)
             }
+            StaticScope::AttachedToThis(predicate)
+                if source.is_some() && self.attached_permanent(target) == source =>
+            {
+                predicate.as_ref()
+            }
             StaticScope::AttackingEnchantedPlayer => {
                 return source
                     .and_then(|id| self.state.permanents[id].as_ref()?.attached_player())
