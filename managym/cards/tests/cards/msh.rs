@@ -6088,3 +6088,18 @@ fn knight_of_wundagore_triggers_once_each_turn() {
         assert_eq!(counter_count(&s, knight, CounterKind::PlusOnePlusOne), 1);
     }
 }
+
+/// Moon Girl draws for an artifact only once each turn: the first Sol Ring is
+/// her turn's first draw, and a second one would be a second draw (6/6).
+#[test]
+fn moon_girl_draws_once_each_turn_for_artifacts() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_unfunded_setup(&["Moon Girl and Devil Dinosaur", "Sol Ring"]);
+    let moon_girl = s.force_permanent_on_battlefield(0, "Moon Girl and Devil Dinosaur");
+    enter_and_settle(&mut s, "Sol Ring");
+    settle(&mut s);
+    assert_eq!(pt(&s, moon_girl), (2, 2));
+    enter_and_settle(&mut s, "Sol Ring");
+    settle(&mut s);
+    assert_eq!(pt(&s, moon_girl), (2, 2));
+}
