@@ -989,7 +989,7 @@ impl Game {
                     target_req_indices.push(index);
                 }
             }
-            let source_definition_id = self.state[source].definition_id;
+            let (source_definition_id, source_base) = self.state.source_base(source);
             let x = announced.x.unwrap_or_default();
             let resolved = item.ability.as_ref().and_then(|ability| {
                 let face = default_content_pack().definition(source_definition_id)?;
@@ -1072,8 +1072,12 @@ impl Game {
                         _ => None,
                     };
                     StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-                        source_face: (source_definition_id == CardDefId::ANONYMOUS)
-                            .then(|| self.state[source].copiable_definition()),
+                        source_face: (source_definition_id == CardDefId::ANONYMOUS).then(|| {
+                            self.state.object(source).map_or_else(
+                                |_| Arc::new(source_base.clone()),
+                                Object::copiable_definition,
+                            )
+                        }),
                         program: index.is_none(),
                         follows_departure: false,
                         triggering_amount: 0,
@@ -1772,6 +1776,30 @@ mod tests {
         let observation = Observation::try_new(&game, []).unwrap();
         assert_eq!(observation.stack_objects.len(), 2);
         assert_eq!(loss.opaque_stack_ids, [999]);
+    }
+
+    #[test]
+    fn external_stack_ability_survives_a_missing_source() {
+        let mut decision = fixture().remove("stack").unwrap();
+        for (id, kind) in [(998, StackKind::Ability), (999, StackKind::Trigger)] {
+            decision.position.stack.insert(
+                0,
+                StackItem {
+                    id,
+                    kind,
+                    controller: Some(0),
+                    source: None,
+                    announced: Announced::default(),
+                    ability: None,
+                },
+            );
+        }
+        let (game, _, loss) = Game::from_external_position(decision, &setup(), 42).unwrap();
+        assert_eq!(loss.opaque_stack_ids, [998, 999]);
+        assert_eq!(
+            Observation::try_new(&game, []).unwrap().stack_objects.len(),
+            3
+        );
     }
 
     #[test]
