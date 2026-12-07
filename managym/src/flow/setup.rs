@@ -164,7 +164,7 @@ impl Game {
         Self {
             derived: Default::default(),
             payment_cache: Default::default(),
-            payment_sources: Default::default(),
+            staged_announced: Default::default(),
             state: TrackedState::new(GameState {
                 procedure: crate::flow::game::GameProcedure::OpeningHands(Default::default()),
                 cards: CardVec::new(cards),

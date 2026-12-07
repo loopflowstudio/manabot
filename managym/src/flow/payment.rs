@@ -2744,17 +2744,9 @@ impl Game {
     /// Untapped artifacts/creatures `player` controls, as the layers see
     /// them — the permanents that can each pay {1} of a waterbend cost.
     pub(crate) fn waterbend_candidates(&self, player: PlayerId) -> Vec<PermanentId> {
-        self.battlefield_permanents(player)
-            .into_iter()
-            .filter(|id| {
-                self.state.permanents[*id]
-                    .as_ref()
-                    .is_some_and(|permanent| !permanent.tapped)
-                    && {
-                        let view = self.characteristics(*id);
-                        view.types.is_artifact() || view.is_creature()
-                    }
-            })
+        let board = self.layer_board();
+        self.iter_battlefield_permanents(player)
+            .filter(|&id| !self.live_permanent(id).tapped && board.view(id).has_waterbend_type())
             .collect()
     }
 

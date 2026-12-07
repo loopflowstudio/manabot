@@ -31,9 +31,12 @@ impl Game {
     /// grouped by controller in APNAP order.
     fn legend_groups(&self) -> Vec<Vec<ObjectId>> {
         self.with_layer_board(|board| {
+            if !board.multiple_legends {
+                return Vec::new();
+            }
             let mut groups = Vec::new();
             for player in [self.active_player(), self.non_active_player()] {
-                let mut names = std::collections::BTreeMap::<String, Vec<ObjectId>>::new();
+                let mut names = std::collections::BTreeMap::<&str, Vec<ObjectId>>::new();
                 for id in self.iter_battlefield_permanents(player) {
                     let characteristics = board.view(id);
                     if characteristics.is_legendary
@@ -41,7 +44,7 @@ impl Game {
                     {
                         let permanent = self.state.permanents[id].as_ref().expect("battlefield");
                         names
-                            .entry(characteristics.name.clone())
+                            .entry(&characteristics.name)
                             .or_default()
                             .push(permanent.object);
                     }
@@ -176,12 +179,16 @@ impl Game {
         // Candidate discovery uses exact object identities. The mutable
         // storage slot is resolved only while inspecting the current object;
         // no later commit can accidentally follow a re-entered card.
+        let mut has_attachments = false;
+        let mut may_have_opposing_counters = false;
         let (events, rules): (Vec<_>, Vec<_>) = {
             let board = self.layer_board();
             let mut candidates = Vec::new();
             let mut rules = Vec::new();
             for (permanent_id, characteristics) in board.iter() {
                 let permanent = self.state.permanents[permanent_id].as_ref().unwrap();
+                has_attachments |= permanent.attached_to.is_some();
+                may_have_opposing_counters |= !permanent.counters.is_empty();
                 // CR 704.5f — A creature with toughness 0 or less is put into
                 // its owner's graveyard (an earthbent land losing its counters
                 // is a 0/0 and dies).
@@ -244,12 +251,17 @@ impl Game {
                     self.zone_move_proposal(target, ZoneType::Graveyard, Default::default())
                 })
                 .collect();
-            events.extend(
-                self.finished_sagas(&board)
-                    .into_iter()
-                    .filter_map(|id| self.permanent_object(id))
-                    .map(|target| ProposedEvent::Sacrifice { target }),
-            );
+            events.extend(board.final_chapters.iter().filter_map(|&(id, last)| {
+                let permanent = self.live_permanent(id);
+                if permanent.counter_count(CounterKind::Lore) < i32::from(last)
+                    || self.chapter_ability_pending(permanent.object)
+                {
+                    return None;
+                }
+                Some(ProposedEvent::Sacrifice {
+                    target: self.permanent_object(id)?,
+                })
+            }));
             (events, rules)
         };
         // CR 704.5h: expire the record once this batch has chosen its deaths,
@@ -272,8 +284,10 @@ impl Game {
                 SbaProgress::Changed
             };
         }
-        let canceled_counters = self.annihilate_opposing_counters();
-        if self.finish_state_based_batch() || canceled_counters {
+        // With no departures the same battlefield still supplies both checks.
+        let canceled = may_have_opposing_counters && self.annihilate_opposing_counters();
+        let detached = has_attachments && self.detach_illegal_attachments();
+        if self.remove_transient_objects() || detached || canceled {
             SbaProgress::Changed
         } else {
             SbaProgress::Stable
@@ -305,7 +319,11 @@ impl Game {
     }
 
     pub(crate) fn finish_state_based_batch(&mut self) -> bool {
-        let mut performed = false;
+        let detached = self.detach_illegal_attachments();
+        self.remove_transient_objects() || detached
+    }
+
+    fn detach_illegal_attachments(&mut self) -> bool {
         // CR 704.5n, 704.5p, 301.5c — An attached permanent that is not an
         // Aura becomes unattached and stays on the battlefield unless it is a
         // noncreature Equipment attached to a creature: Equipment whose
@@ -340,20 +358,31 @@ impl Game {
                 })
                 .collect()
         };
+        let performed = !detached.is_empty();
         for permanent_id in detached {
             if let Some(permanent) = self.state.permanents[permanent_id].as_mut() {
                 permanent.attached_to = None;
             }
-            performed = true;
         }
+        performed
+    }
 
+    fn remove_transient_objects(&mut self) -> bool {
         // CR 704.5d-e — A token in a zone other than the battlefield, or a
         // spell copy outside the stack, ceases to exist. A prepared copy stays
         // in exile while its battlefield source keeps it prepared.
         // This runs after the move to the graveyard, so death triggers from
         // tokens have already been enqueued.
         let mut tokens_to_remove = Vec::new();
-        for (object_id, object) in self.state.latest_objects() {
+        // Both rosters, including sideboards, occupy the immutable card prefix.
+        let first_created = self.state.cards.len();
+        let created = self
+            .state
+            .zones
+            .latest()
+            .skip(first_created)
+            .zip(&self.state.objects[first_created..]);
+        for (object_id, object) in created {
             let zone = self.state.zones.zone_of(object_id);
             let ceases = match object.kind() {
                 ObjectKind::Card | ObjectKind::Emblem => false,
@@ -367,6 +396,7 @@ impl Game {
                 tokens_to_remove.push((object_id, object.owner));
             }
         }
+        let mut performed = false;
         for (object_id, owner) in tokens_to_remove {
             let Some(appearance) = self.latest_appearance(object_id) else {
                 continue;
@@ -397,19 +427,6 @@ impl Game {
         }
 
         performed
-    }
-
-    fn finished_sagas(&self, board: &crate::flow::statics::LayerBoard) -> Vec<PermanentId> {
-        board
-            .iter()
-            .filter_map(|(id, view)| {
-                let permanent = self.state.permanents[id].as_ref().unwrap();
-                let last = view.final_chapter()?;
-                (permanent.counter_count(CounterKind::Lore) >= i32::from(last)
-                    && !self.chapter_ability_pending(permanent.object))
-                .then_some(id)
-            })
-            .collect()
     }
 
     /// Whether a chapter ability of this Saga has triggered and not yet left
@@ -518,6 +535,40 @@ mod tests {
             zone::ZoneType,
         },
     };
+
+    #[test]
+    fn one_sba_check_detaches_cancels_counters_and_removes_a_token() {
+        use crate::state::game_object::AttachmentTarget;
+
+        let deck = BTreeMap::from([("Swamp".to_string(), 40)]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck),
+            ],
+            490,
+            false,
+        );
+        game.keep_opening_hands();
+        let player = PlayerId(0);
+        let land = game
+            .scenario_force_battlefield(player, "Swamp", true)
+            .unwrap();
+        let permanent = game.state.permanents[land].as_mut().unwrap();
+        permanent.attached_to = Some(AttachmentTarget::of_player(player));
+        permanent.change_counters(CounterKind::PlusOnePlusOne, 3);
+        permanent.change_counters(CounterKind::MinusOneMinusOne, 2);
+        let token = game.prepare_token("token.ally", player, None).unwrap();
+        game.state.place_object(token, player, ZoneType::Graveyard);
+
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        let survivor = game.live_permanent(land);
+        assert_eq!(survivor.attached_to, None);
+        assert_eq!(survivor.counter_count(CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(survivor.counter_count(CounterKind::MinusOneMinusOne), 0);
+        assert_eq!(game.state.live(token), None);
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+    }
 
     #[test]
     fn cr_704_5h_expiring_the_record_is_not_a_state_based_action() {

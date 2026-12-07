@@ -739,8 +739,9 @@ pub(crate) struct Revisions {
 pub struct TrackedState {
     state: GameState,
     revisions: Revisions,
-    // Exact forks may share this immutable answer. Keep it with the state
-    // it describes so replacing the whole state replaces the answer too.
+    // Exact forks share immutable payment data. Replacing the state also
+    // replaces its cached answers, even when two forks have equal revisions.
+    pub(super) payment_sources: [std::sync::OnceLock<Arc<super::mana::ScannedSources>>; 2],
     pub(super) help_taps: super::payment::RetainedHelpTaps,
     #[cfg(debug_assertions)]
     writes: std::num::NonZeroU32,
@@ -752,6 +753,7 @@ impl TrackedState {
             state,
             revisions: Revisions::default(),
             help_taps: Default::default(),
+            payment_sources: Default::default(),
             #[cfg(debug_assertions)]
             writes: std::num::NonZeroU32::MIN,
         }
@@ -770,6 +772,7 @@ impl TrackedState {
 
     #[inline(always)]
     fn note_write(&mut self) {
+        self.payment_sources = Default::default();
         self.help_taps.take();
         self.note_debug_write();
     }
@@ -849,7 +852,9 @@ impl TrackedState {
     }
 
     pub(crate) fn priority_mut(&mut self) -> &mut PriorityState {
-        self.note_write();
+        // Payment sources depend on the turn and stack, independently of who holds priority.
+        self.help_taps.take();
+        self.note_debug_write();
         &mut self.state.priority
     }
 
@@ -980,7 +985,6 @@ impl TrackedState {
     /// At stable priority with an empty stack only delayed instructions can
     /// still refer to a departed form. Pending decisions never reach this point.
     pub(crate) fn release_resolved_forms(&mut self) {
-        self.note_write();
         if self.state.stack_objects.is_empty() {
             let delayed = &self.state.delayed_triggers;
             let still_watched = |object| {
@@ -992,13 +996,22 @@ impl TrackedState {
                             .any(|binding| binding.object == object)
                 })
             };
-            self.state.object_lki.retain_forms(still_watched);
+            let mut released = false;
+            self.state.object_lki.retain_forms(|object| {
+                let keep = still_watched(object);
+                released |= !keep;
+                keep
+            });
+            let links_before = self.state.exile_links.len();
             let zones = &self.state.zones;
             self.state.exile_links.retain(|link| {
                 zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
                     && (zones.zone_of(link.source) == Some(ZoneType::Battlefield)
                         || still_watched(link.source))
             });
+            if released || self.state.exile_links.len() != links_before {
+                self.note_write();
+            }
         }
     }
 
@@ -1476,9 +1489,8 @@ pub struct Game {
     pub(crate) derived: RefCell<DerivedCache>,
     /// Bounded exact payment queries; copied by value on forks, never hashed.
     pub(crate) payment_cache: RefCell<crate::flow::mana::PaymentCache>,
-    /// One player's mana sources for the questions of a live `PaymentScan`;
-    /// empty outside one and in every clone.
-    pub(crate) payment_sources: RefCell<crate::flow::mana::SharedSources>,
+    /// One-shot actions bridging payment advancement and publication.
+    pub(crate) staged_announced: RefCell<Option<super::mana::StagedAnnouncedActions>>,
     /// Derived public suffix, updated only by emit; excluded from rules-state
     /// hashing like other projections. Ordinary observation reads share it.
     pub(crate) decision_memory_enabled: bool,
@@ -1545,7 +1557,7 @@ impl Clone for Game {
             state: self.state.clone(),
             derived: RefCell::new(self.derived.borrow().clone()),
             payment_cache: self.payment_cache.clone(),
-            payment_sources: Default::default(),
+            staged_announced: Default::default(),
             policy_history: self.policy_history.clone(),
             decision_memory: self.decision_memory.clone(),
             // Search branches retain past facts but never record hypothetical choices.
