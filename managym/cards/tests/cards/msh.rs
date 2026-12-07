@@ -11028,6 +11028,26 @@ fn armor_wars_chapter_two_outlives_the_saga_and_expires_at_cleanup() {
     );
 }
 
+/// Armor Wars II takes {1} off the generic part only: a {2}{W} artifact still
+/// needs {1}{W} (CR 601.2f), so two mana is enough and one is not.
+#[test]
+fn armor_wars_chapter_two_reduces_a_larger_artifact_by_exactly_one() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{castable, enter_and_settle},
+    };
+    let mut s = five_color_setup(&["Armor Wars", "Glider Staff"]);
+    enter_and_settle(&mut s, "Armor Wars");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    let staff = force_new_card_in_hand(&mut s, 0, "Glider Staff");
+    s.set_player_mana_pool(0, "W");
+    assert!(!castable(&mut s, staff), "{{1}}{{W}} is more than {{W}}");
+    s.set_player_mana_pool(0, "WW");
+    assert!(castable(&mut s, staff), "{{2}}{{W}} costs {{1}}{{W}} this turn");
+}
+
 use crate::support::game::five_color_setup;
 use managym::state::card::Keyword;
 
