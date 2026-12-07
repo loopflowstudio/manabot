@@ -23,6 +23,7 @@ from managym.enums import (
     PhaseEnum as Phase,
 )
 from managym.search import physical_search_worlds, sample_search_target
+from tests.env.test_game_snapshot import setup
 
 
 def observation(
@@ -194,6 +195,90 @@ def test_fixed_worlds_and_total_rollouts_share_the_native_world_prefix():
     attributed = attribute_root(evidence, worlds=3, beta=0.05, seed=3)
     assert attributed.action == wider.action
     assert choose(worlds=1).evidence.q_odd is None
+
+
+@pytest.mark.parametrize(("turns", "cap"), [(1, 48), (2, 64), (2, 1)])
+def test_turn_boundary_stops_each_branch_at_its_first_eligible_leaf(turns, cap):
+    from itertools import islice
+
+    from manabot.env.observation import ObservationSpace
+
+    engine = managym.Env(seed=42)
+    obs, _ = engine.reset(setup("open"))
+    frame = DecisionFrame.from_json(engine.semantic_decision_frame_json())
+    bucket = classify_decision(obs)
+    count = len(frame.offers)
+    prior = np.full(count, 1 / count)
+    worlds = tuple(
+        islice(
+            physical_search_worlds(
+                engine,
+                frame,
+                engine.semantic_viewer_state_hash(frame.actor),
+                seed=7,
+                check=lambda: None,
+            ),
+            2,
+        )
+    )
+
+    def forward(batch):
+        return np.zeros((batch.batch_size, max(batch.action_counts))), np.full(
+            batch.batch_size, 0.25
+        )
+
+    evaluator = SimpleNamespace(prepare=lambda batch: batch, forward=forward)
+    ctx = DecisionContext(
+        evaluator,
+        ObservationSpace().layout,
+        frame.actor,
+        prior,
+        frame.offers,
+        7,
+        float("inf"),
+        lambda n: worlds[:n],
+        "error",
+        1,
+        bucket,
+    )
+    arm = SearchArm(
+        algorithm="flat_mirror", params={"worlds": 2, "depth": cap, "turns": turns}
+    )
+    choice = flat_mirror_choice(ctx, arm)
+    target = obs.turn.turn_number + turns
+    plies, leaves, q = [], [], []
+    for world in worlds:
+        world_values = []
+        for action, seed in enumerate(world.branch_seeds):
+            branch = world.snapshot.restore(managym.RestoreOptions._rollout())
+            rng = np.random.default_rng(seed)
+            for ply in range(1, cap + 1):
+                leaf, _, terminal, truncated, _ = branch.step(action)
+                assert not truncated and not terminal
+                turn = leaf.turn.turn_number
+                if turn >= target or ply == cap:
+                    plies.append(ply)
+                    leaves.append(turn)
+                    world_values.append(
+                        0.25 if branch.current_agent_index() == frame.actor else -0.25
+                    )
+                    break
+                offers = branch.action_count()
+                action = int(rng.choice(offers, p=np.full(offers, 1 / offers)))
+        q.append(tuple(world_values))
+
+    assert choice.evidence is not None
+    assert choice.commands == sum(plies)
+    assert choice.depth == max(plies)
+    assert choice.mean_leaf_ply == pytest.approx(np.mean(plies))
+    assert choice.evidence.leaf_turns == pytest.approx(np.mean(leaves))
+    assert (choice.evidence.q_even, choice.evidence.q_odd) == tuple(q)
+    if cap > 1:
+        assert min(plies) < max(plies) < cap
+        assert min(leaves) >= target
+    else:
+        assert max(leaves) < target
+    assert engine.snapshot().metadata().turn == bucket.turn_number
 
 
 def test_held_out_lift_removes_the_wide_root_selection_bias():

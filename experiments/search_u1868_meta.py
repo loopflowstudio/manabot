@@ -10,7 +10,6 @@ from functools import partial
 import json
 import os
 from pathlib import Path
-from statistics import fmean
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Literal
 
@@ -42,6 +41,7 @@ from manabot.eval.search_benchmark import (
     SearchDeployment,
     SearchExecution,
     SearchRun,
+    Timing,
     play_search_match,
     score_interval,
     search_environment,
@@ -79,6 +79,7 @@ CONFIRM = {"tla": range(404, 436), "fdn": range(224, 256)}
 FDN_POOLS = "experiments/data/mtg540/pools-v1/corpus.json"
 BETAS = (0.02, 0.05, 0.1, 0.25, 0.5)
 RAW_GREEDY = SearchArm(algorithm="raw", params={"greedy": True})
+TURN_HORIZONS = {"end-of-turn": (1, 48), "full-turn-cycle": (2, 64)}
 
 
 def population_input(population: Population) -> Input:
@@ -144,6 +145,12 @@ def flat(beta: float, *, worlds: int = 32, depth: int = 12) -> SearchArm:
     )
 
 
+def turn_boundary(beta: float, horizon: str, *, worlds: int = 32) -> SearchArm:
+    turns, cap = TURN_HORIZONS[horizon]
+    arm = flat(beta, worlds=worlds, depth=cap)
+    return arm.model_copy(update={"params": {**arm.params, "turns": turns}})
+
+
 def incumbent(beta: float = 0.02) -> SearchArm:
     return SearchArm(
         algorithm="flat_mirror", budget=96, params={"beta": beta, "depth": 12}
@@ -178,6 +185,10 @@ def comparisons(wave: str) -> tuple[Comparison, ...]:
             Comparison("worlds128", flat(beta, worlds=128)),
             Comparison("depth6", flat(beta, depth=6)),
             Comparison("depth24", flat(beta, depth=24)),
+            *(
+                Comparison(horizon, turn_boundary(beta, horizon))
+                for horizon in TURN_HORIZONS
+            ),
             Comparison("tree", tree),
         )
     if wave not in ("confirm", "gates"):
@@ -224,18 +235,17 @@ def jobs_for(
     ]
     corpus = population_input(population)
     environment = search_environment(corpus=corpus, extra_sources=(Path(__file__),))
-    # Etude prices the full two-hour reservation and startup across the six
-    # screen shards in a population, including the faster greedy control.
+    # Reserve the full two-hour slot and startup for each screen shard.
     blackwell = deployment.search_execution.placement == "rp-pro6000-s8"
     screen_caps = {
         "beta": "1.05" if blackwell else "0.60",
-        "allocation": "1.25" if blackwell else "0.60",
+        "allocation": "1.05" if blackwell else "0.70",
     }
     return [
         job.model_copy(
             update={
                 # The RunPod offer omits VRAM before provisioning. CPU and
-                # RAM shares keep six one-worker shards on the rental.
+                # RAM shares let one-worker shards pack onto the rental.
                 "resources": Resources(
                     ram_gb=8 if comparison.arm.params.get("worlds") == 128 else 5,
                     vcpus=2,
@@ -323,7 +333,7 @@ def read_member(
         select d.match, d.game, d.seat, d.offer_id, d.turn_phase, d.decision_kind,
                d.turn_number, d.retained_offers, d.seconds, d.reason, d.skipped,
                d.action, d.raw_action, d.greedy_action, {evidence_column},
-               d.root_branches, d.seed
+               d.root_branches, d.seed, d.mean_leaf_ply
         from search_decisions d join matches m using (run, match) join runs r using (run)
         where (d.run = ? or r.name = ?) and r.environment = ?
               and d.match = any(?) and m.state = 'done'
@@ -435,7 +445,10 @@ def comparable(a: SearchEvidence, b: SearchEvidence) -> bool:
 
 
 def paired_control(
-    record: SearchEvidence, records: Sequence[SearchEvidence]
+    record: SearchEvidence,
+    records: Sequence[SearchEvidence],
+    *,
+    allocation_anchor: str = "worlds32",
 ) -> SearchEvidence | None:
     run = record.run
     controls = [
@@ -452,6 +465,11 @@ def paired_control(
                 run.pass_id.startswith("gates-")
                 and other.run.pass_id == "confirm-winner"
             )
+            or (
+                run.pass_id.startswith("allocation-")
+                and run.pass_id != other.run.pass_id
+                and other.run.pass_id == f"allocation-{allocation_anchor}"
+            )
         )
     ]
     if len(controls) > 1:
@@ -465,30 +483,70 @@ def summary_row(
     opponent: str,
     group: Sequence[SearchEvidence],
     controls: Sequence[SearchEvidence | None],
+    depth24_controls: Sequence[SearchEvidence | None],
 ) -> str:
     deals = [deal for record in group for deal in record.run.deals]
-    paired = "—"
-    if all(control is not None for control in controls):
-        paired = score_text(
-            deals,
-            [
-                deal
-                for control in controls
-                if control is not None
-                for deal in control.run.deals
-            ],
-        )
-    timings = [t for deal in deals for t in deal.times[0]]
-    latency = f"{fmean(timings):.4f}" if timings else "—"
-    return f"| {population} | {label} | {opponent} | {score_text(deals)} | {paired} | {latency} |"
+
+    def control_deals(references: Sequence[SearchEvidence | None]) -> list[DealResult]:
+        if not all(reference is not None for reference in references):
+            return []
+        return [
+            deal
+            for reference in references
+            if reference
+            for deal in reference.run.deals
+        ]
+
+    reference = control_deals(controls)
+    depth24 = control_deals(depth24_controls)
+    paired = score_text(deals, reference) if reference else "—"
+    paired24 = score_text(deals, depth24) if depth24 else "—"
+    seconds = [t for deal in deals for t in deal.times[0]]
+    timing = Timing.measure(seconds) if seconds else None
+    latency = f"{timing.mean:.4f} / {timing.p95:.4f}" if timing else "—"
+    ratio = "—"
+    if label.startswith("allocation-"):
+        timed_reference = {
+            deal.key: deal
+            for deal in reference
+            if deal.times[0] and not deal.timing_issue
+        }
+        pairs = [
+            (deal, timed_reference[deal.key])
+            for deal in deals
+            if deal.key in timed_reference and deal.times[0] and not deal.timing_issue
+        ]
+        if pairs:
+            candidate = Timing.measure([t for deal, _ in pairs for t in deal.times[0]])
+            anchor = Timing.measure([t for _, other in pairs for t in other.times[0]])
+            ratio = f"{candidate.mean / anchor.mean:.2f}× / {candidate.p95 / anchor.p95:.2f}×"
+    return f"| {population} | {label} | {opponent} | {score_text(deals)} | {paired} | {paired24} | {latency} | {ratio} |"
 
 
 def summarize(records: Sequence[SearchEvidence]) -> str:
     groups = defaultdict(list)
     lines = [
-        "| Population | Variant | Opponent | Score [95% whole-deal CI] | Paired lift | Mean decision s |",
-        "| --- | --- | --- | --- | --- | --- |",
+        "| Population | Variant | Opponent | Score [95% whole-deal CI] | Paired lift | Paired lift vs depth 24 | Mean / p95 decision s | Mean / p95 ratio vs depth 12 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
+
+    def row(
+        population: str, label: str, opponent: str, group: Sequence[SearchEvidence]
+    ) -> str:
+        depth24_controls = (
+            [paired_control(r, records, allocation_anchor="depth24") for r in group]
+            if label.removeprefix("allocation-") in TURN_HORIZONS
+            else ()
+        )
+        return summary_row(
+            population,
+            label,
+            opponent,
+            group,
+            [paired_control(r, records) for r in group],
+            depth24_controls,
+        )
+
     missing = []
     for record in records:
         run = record.run
@@ -500,15 +558,7 @@ def summarize(records: Sequence[SearchEvidence]) -> str:
             run.checkpoint.key,
             run.checkpoint.artifact.sha256,
         ].append(record)
-        lines.append(
-            summary_row(
-                record.population.upper(),
-                run.pass_id,
-                opponent,
-                [record],
-                [paired_control(record, records)],
-            )
-        )
+        lines.append(row(record.population.upper(), run.pass_id, opponent, [record]))
         for deal in run.deals:
             if deal.missing or deal.timing_issue:
                 missing.append(
@@ -517,14 +567,13 @@ def summarize(records: Sequence[SearchEvidence]) -> str:
     for (label, opponent, *_), group in groups.items():
         if len(group) != 2 or {r.population for r in group} != set(POPULATIONS):
             continue
-        lines.append(
-            summary_row(
-                "TLA + FDN",
-                label,
-                opponent,
-                group,
-                [paired_control(r, records) for r in group],
-            )
+        lines.append(row("TLA + FDN", label, opponent, group))
+    if any(record.run.pass_id.startswith("allocation-") for record in records):
+        lines.extend(
+            [
+                "",
+                "Allocation lifts use the depth-12 reference in the Paired lift column. Timing ratios use deals with verified timing in both arms.",
+            ]
         )
     if missing:
         lines.extend(["", "### Missing deals and timing provenance", "", *missing])
@@ -615,12 +664,16 @@ def attribute_decisions(
     buckets: dict[tuple[str, str], BucketStats] = defaultdict(BucketStats)
     widths: dict[int, BucketStats] = defaultdict(BucketStats)
     betas = {value: BucketStats() for value in BETAS}
+    phase_plies: Counter[str] = Counter()
+    phase_roots: Counter[str] = Counter()
     for row in rows:
         key = str(row["turn_phase"]), str(row["decision_kind"])
         bucket = buckets[key]
         bucket.add(row)
         if row["reason"] != "search":
             continue
+        phase_plies[key[0]] += float(row["mean_leaf_ply"])
+        phase_roots[key[0]] += 1
         width = widths[int(row["retained_offers"])]
         width.add(row)
         for group in (bucket, width):
@@ -678,6 +731,16 @@ def attribute_decisions(
             f"{fmt_average(b.argmax_overrides, n, '.1%')} | {fmt_average(b.lift, b.lift_roots, '+.3f')} ({b.lift_roots}) | "
             f"{fmt_average(b.agreement, b.split_roots, '.1%')} | {fmt_average(b.horizon, b.live_branches)} | "
             f"{fmt_average(b.branch_count - b.live_branches, b.branch_count, '.1%')} | {flips} |"
+        )
+    lines += [
+        "",
+        "| Phase | Searched roots | Mean leaf plies per root |",
+        "| --- | ---: | ---: |",
+    ]
+    for phase in ("mulligan", "early", "mid", "late"):
+        count = phase_roots[phase]
+        lines.append(
+            f"| {phase} | {count} | {fmt_average(phase_plies[phase], count)} |"
         )
     lines += [
         "",
@@ -742,7 +805,7 @@ def report() -> Report:
     )
 
 
-def smoke(population: Population, deals: int) -> str:
+def smoke(population: Population, deals: int, horizon: str = "fixed-depth") -> str:
     from etude.eval.tournament import evaluating
     import torch
 
@@ -756,15 +819,13 @@ def smoke(population: Population, deals: int) -> str:
             track = root / "track"
             checkpoint = smoke_checkpoint(root / "fixture.safetensors")
             corpus = population_input(population)
-            arm = SearchArm(
-                algorithm="flat_mirror",
-                params={
-                    "worlds": 2,
-                    "depth": 2,
-                    "beta": 0.05,
-                    "gate": "no_mana_payment",
-                },
-            )
+            if horizon == "fixed-depth":
+                arm = flat(0.05, worlds=2, depth=2)
+                arm = arm.model_copy(
+                    update={"params": {**arm.params, "gate": "no_mana_payment"}}
+                )
+            else:
+                arm = turn_boundary(0.05, horizon, worlds=2)
             (job,) = search_eval_jobs(
                 deployment=SearchDeployment(
                     f"smoke-{population}", checkpoint, "float32", "cpu"
@@ -815,6 +876,9 @@ def main() -> None:
     local = commands.add_parser("smoke")
     local.add_argument("--population", choices=POPULATIONS, required=True)
     local.add_argument("--deals", type=int, default=1)
+    local.add_argument(
+        "--horizon", choices=("fixed-depth", *TURN_HORIZONS), default="fixed-depth"
+    )
     for name in ("summarize", "attribute"):
         reader = commands.add_parser(name)
         reader.add_argument(
@@ -828,7 +892,7 @@ def main() -> None:
         )
     args = parser.parse_args()
     if args.command == "smoke":
-        print(smoke(args.population, args.deals))
+        print(smoke(args.population, args.deals, args.horizon))
     else:
         records = read_runs(args.input, args.run, evidence=args.command == "attribute")
         print(attribute(records) if args.command == "attribute" else summarize(records))

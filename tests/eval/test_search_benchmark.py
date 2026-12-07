@@ -873,6 +873,58 @@ def test_u1868_readers_pool_greedy_deals_without_split_world_evidence(tmp_path: 
     assert "2/2 deals preliminary" in summary
 
 
+def test_u1868_allocation_summary_pairs_turn_cutoffs_with_fixed_depth(monkeypatch):
+    monkeypatch.setenv("MANABOT_SEARCH_BETA", "0.05")
+    arms = {
+        comparison.label: comparison.arm
+        for comparison in search_u1868_meta.comparisons("allocation")
+    }
+    assert arms["end-of-turn"].params == {
+        "beta": 0.05,
+        "worlds": 32,
+        "depth": 48,
+        "turns": 1,
+    }
+    assert arms["full-turn-cycle"].params == {
+        "beta": 0.05,
+        "worlds": 32,
+        "depth": 64,
+        "turns": 2,
+    }
+    environment = Environment(name="allocation", files="0" * 64)
+
+    def record(label, score, seconds):
+        return search_u1868_meta.SearchEvidence(
+            "fdn",
+            search.SearchRun(
+                name=label,
+                pass_id=f"allocation-{label}",
+                candidate=arms[label],
+                opponent=search.RAW,
+                checkpoint=search_u1868_meta.U1868_CHECKPOINT,
+                environment=environment,
+                deals=(search.DealResult(seed=1, score=score, times=(seconds, ())),),
+            ),
+            {},
+            {},
+        )
+
+    summary = search_u1868_meta.summarize(
+        [
+            record("end-of-turn", 0.75, (0.1, 0.3)),
+            record("worlds32", 0.5, (0.2, 0.6)),
+            record("depth24", 1, (0.3,)),
+        ]
+    )
+    row = next(
+        line for line in summary.splitlines() if "| allocation-end-of-turn |" in line
+    )
+    assert " | 75.0%" in row
+    assert " | +25.0%" in row
+    assert " | -25.0%" in row
+    assert row.endswith(" | 0.2000 / 0.2900 | 0.50× / 0.50× |")
+
+
 def test_calibrate_cli_reads_raw_and_custom_members_with_one_pass_id(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

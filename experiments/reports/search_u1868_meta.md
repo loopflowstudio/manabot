@@ -42,10 +42,17 @@ and matched selective gates test whether those decision groups earn their cost.
 The total Etude spend cap is USD 20.
 
 The allocation and depth screen holds β at 0.05 and repeats the 32-world,
-depth-12 reference alongside the challengers on the same screen deals. We
-expect the 128-world arm to cost more with diminishing strength gains, and
-the tree's realized latency may differ from its earlier calibration on u800.
-The paired comparison holds deal, checkpoint and rollout precision fixed.
+depth-12 reference alongside the challengers on the same 16 deals per set.
+We expect the 128-world arm to cost more with diminishing strength gains.
+The tree's realized latency may differ from its earlier calibration on u800.
+The end-of-turn and full-turn-cycle arms stop after one and two native turn
+advances, respectively, with caps of 48 and 64 plies. We expect the longer
+arm to see more opponent replies, especially in combat, with higher tail
+latency on turns with many decisions. A strength gain may come from more
+plies overall. Read it alongside the fixed depth-24 arm, realized mean and
+p95 latency, and realized plies by root turn phase. Each arm plays sampled
+u1868. The paired comparison holds deal, checkpoint and rollout precision
+fixed.
 
 ## Run notes
 
@@ -67,6 +74,10 @@ The paired comparison holds deal, checkpoint and rollout precision fixed.
   USD 0.00. Allocation, depth, tree latency, and fresh confirmation are
   pending. The hosted ceiling is USD 18.25, reserving room for the beta
   screen under the USD 20 study cap.
+- The next allocation run uses the mini-heart controller with rented
+  RunPod GPU workers. On December 7 the controller showed USD 1.68
+  committed. The two eight-shard Blackwell packs reserve up to USD 16.80
+  together, subject to a fresh quote and the USD 20 study cap.
 
 | Candidate | TLA held run | FDN held run |
 | --- | --- | --- |

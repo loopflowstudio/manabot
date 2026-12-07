@@ -978,6 +978,13 @@ mid    stack_response  11  18.2%  16.8%  22.2%   11.1%  +0.048  0.64       2.1  
 mid    mana_payment    24  79.2%   3.4%   0.0%    0.0%  +0.001  0.96       1.8     +0 / -0
 ```
 
+- **Turn-boundary rollouts:** The allocation screen also compares
+  `params={"worlds": 32, "beta": 0.05, "turns": 1, "depth": 48}` and the
+  two-turn variant with `turns=2` and `depth=64`. Each branch stops at the
+  first decision with native turn number at least the root turn plus `turns`,
+  at game end, or at the ply cap. Nonterminal leaves use the signed critic
+  value at that decision. `attribute` shows the mean of each searched root's
+  leaf plies by starting turn phase.
 - **Decision buckets (`manabot/sim/search/decision_bucket.py`):** every root is
   classified into `turn_phase ∈ {mulligan, early (T1–3), mid (T4–6), late (T7+)}`
   (`full_turn = (turn_number + 1) // 2`, `0` for mulligan) and
@@ -999,7 +1006,7 @@ mid    mana_payment    24  79.2%   3.4%   0.0%    0.0%  +0.001  0.96       1.8  
   choice and the common raw draw on odd worlds. It reports the number of roots
   where both estimates are available. Agreement is the fraction of even- and
   odd-world choices that agree under the same draw. Effective horizon measures
-  elapsed full turns over rollouts still live at depth, alongside the terminal
+  elapsed full turns over nonterminal leaves, alongside the terminal
   fraction. The table includes common-draw override rate
   (`a_search != sample_search_target(prior, seed)` beside `!= argmax(prior)`),
   first-divergence win flips on paired `native-v4` legs (descriptive only —

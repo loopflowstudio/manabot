@@ -272,7 +272,8 @@ uv run python -m experiments.search_ladder summarize \
 ### Strong-policy search meta-sweep and attribution
 
 `experiments/search_u1868_meta.py` re-sweeps `flat_mirror` meta-parameters
-(`beta`, per-offer `worlds` vs total-rollout `budget`, rollout `depth`, and
+(`beta`, per-offer `worlds` vs total-rollout `budget`, fixed-depth and
+turn-boundary rollouts, and
 matched-time `mirror_tree`) on the `u1868` checkpoint across held-out TLA
 (`380..403` screen, `404..435` confirm) and FDN (`200..223` screen, `224..255`
 confirm) open-deck deals, then attributes search lift by `turn_phase ×
@@ -293,11 +294,15 @@ uv run --extra artifacts --extra evaluation python -m experiments.search_u1868_m
 - `smoke --population {tla,fdn} --deals 1` runs a local `workers=1` CPU fixture
   check (four replay-verified legs) and prints per-bucket attribution metrics
   (`q_lift`, cross-world agreement, effective leaf-turn horizon, skip/override
-  rates) with zero cloud spend.
+  rates) with zero cloud spend. Use `--horizon end-of-turn` or
+  `--horizon full-turn-cycle` to exercise the turn-boundary arms at two worlds
+  per offer.
 - `summarize` aggregates paired TLA, FDN, and pooled 64-deal confirmation
   scores with whole-deal bootstrap 95% intervals beside the `raw greedy`
   sharpening control (marking 16-deal screens and single-set 32-deal slices
-  preliminary).
+  preliminary). The allocation summary shows mean and p95 decision latency
+  and ratios against the matched depth-12 reference. The turn-boundary arms
+  also show matched-deal lift against depth 24.
 - `attribute` slices stored `search_decisions` rows across
   `turn_phase × decision_kind`, computes held-out split-half Q-lift (even worlds
   select, odd worlds score), replays `beta ∈ {0.02, 0.05, 0.1, 0.25, 0.5}`

@@ -1,6 +1,5 @@
 """One mirror update over batched physical-world continuations."""
 
-from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -26,7 +25,7 @@ ROOT_FLOOR = 0.01
 
 @dataclass(frozen=True)
 class RootEvidence:
-    """Full raw prior, split-world Q on retained actions, and live leaf turns."""
+    """Full raw prior, split-world Q on retained actions, and nonterminal leaf turns."""
 
     actions: tuple[int, ...]
     prior: tuple[float, ...]
@@ -87,6 +86,7 @@ def flat_mirror(
     threads: int = 8,
     action_overflow: str = "error",
     beta: float = 1.0,
+    turn_limit: int | None = None,
 ) -> SearchChoice:
     if (budget is None) == (worlds is None):
         raise ValueError(
@@ -111,35 +111,32 @@ def flat_mirror(
     player = layout.arrays["agent_player"]
     turn = player["columns"]["turn"]
     records = batch_layout(layout).records["agent_player"]
-    turns: deque[float] = deque(maxlen=len(samples) * len(actions))
 
-    def evaluate_frontier(
-        batch: managym.ObservationBatch,
-    ) -> tuple[np.ndarray, np.ndarray]:
+    def read_turns(batch: managym.ObservationBatch) -> FloatArray:
         _, _, data = batch.tables()["agent_player"]
         players = np.frombuffer(data, dtype=records.dtype)
-        turns.extend(np.rint(players["turn"] * turn["scale"]).tolist())
-        return evaluate(batch)
+        return np.rint(players["turn"].astype(np.float64) * turn["scale"])
 
     (result,) = rollout_values(
         [root],
-        evaluate_frontier,
+        evaluate,
         layout,
         depth=depth,
         threads=threads,
         action_overflow=action_overflow,
         check=check,
+        _read_turns=read_turns,
+        _turn_limit=turn_limit,
     )
-    # The last forward rows are the live branches at depth, even if the
-    # frontier was split into multiple inference batches.
-    live = int(np.count_nonzero(~result.terminal))
+    assert result.leaf_turns is not None
+    leaf_turns = result.leaf_turns[~result.terminal]
     evidence = RootEvidence(
         tuple(actions),
         tuple(prior.tolist()),
         tuple(result.values[::2].mean(axis=0).tolist()),
         tuple(result.values[1::2].mean(axis=0).tolist()) if len(samples) > 1 else None,
-        1 - live / result.terminal.size,
-        float(np.mean(list(turns)[-live:])) if live else None,
+        1 - leaf_turns.size / result.terminal.size,
+        float(leaf_turns.mean()) if leaf_turns.size else None,
     )
     return SearchChoice(
         evidence.select(evidence.pooled(len(samples)), beta=beta, seed=seed),

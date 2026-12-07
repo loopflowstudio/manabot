@@ -185,6 +185,11 @@ def flat_mirror_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
         return SearchChoice(
             sample_search_target(ctx.prior, seed=ctx.seed), "gate-skip", skipped=True
         )
+    turn_limit = None
+    if "turns" in arm.params:
+        if ctx.bucket is None:
+            raise ValueError("turn-boundary search requires a decision bucket")
+        turn_limit = ctx.bucket.turn_number + arm.positive_int("turns", 1)
     return flat_mirror(
         ctx.prior,
         ctx.draw_worlds,
@@ -200,6 +205,7 @@ def flat_mirror_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
         action_overflow=ctx.action_overflow,
         beta=arm.positive_float("beta", 0.02),
         check=ctx.check_deadline,
+        turn_limit=turn_limit,
     )
 
 
