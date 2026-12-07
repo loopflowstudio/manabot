@@ -1491,7 +1491,10 @@ pub fn check_creature_token_copy(source: &str, haste: bool) {
         } else {
             s.set_player_mana_pool(0, "9UUR");
             cast(s, source);
-            if source == "Rite of Replication" {
+            if source == "Sublime Epiphany" {
+                choose_mode(s, 3);
+                choose(s, |action| matches!(action, Action::Decline { .. }));
+            } else if source == "Rite of Replication" {
                 choose(s, |action| matches!(action, Action::Decline { .. }));
             }
         }

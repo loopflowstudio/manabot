@@ -137,7 +137,7 @@
 {"rule":"615.11","n":1,"status":"needs","needs":["damage-prevention-shields"],"summary":"Wojek Apothecary grants shields to the matching set at resolution."}
 {"rule":"616.1f","n":1,"status":"tested","test":"rules::cr_614_replacement::cr_616_1f_affected_creature_controller_orders_exile_and_shuffle","summary":"The affected creature's controller chooses between exile and shuffle replacements."}
 {"rule":"616.1f","n":2,"status":"tested","test":"cards::isd::cr_616_1f_essence_of_the_wild_copies_before_sentinel_enters_tapped","summary":"Essence of the Wild replaces Rusted Sentinel's characteristics before its entry-tapped ability can apply."}
-{"rule":"616.1g","n":1,"status":"tested","test":"cards::pls::cr_616_1g_doubling_season_doubles_voice_before_either_entry_choice","summary":"Voice of All token copies created by a doubler each make an entry choice."}
+{"rule":"616.1g","n":1,"status":"tested","test":"cards::pls::cr_616_1g_token_doublers_double_voice_before_either_entry_choice","summary":"Voice of All token copies created by a doubler each make an entry choice."}
 {"rule":"616.2","n":1,"status":"needs","needs":["draw-replacement","life-gain-replacement"],"summary":"Successive replacements can turn life gain into returning a card to hand."}
 {"rule":"700.1","n":1,"status":"tested","test":"rules::cr_509_blockers::cr_509_3_becomes_blocked_distinguishes_plain_and_per_blocker_triggers","summary":"An attacker blocked twice supplies one blocked event and two blocker-specific matches."}
 {"rule":"700.3c","n":1,"status":"tested","test":"cards::inv::cr_700_3c_fact_or_fiction_piles_remain_in_the_library","summary":"Fact or Fiction keeps revealed cards in the library until the piles are moved."}

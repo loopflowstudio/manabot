@@ -662,9 +662,15 @@ impl ValueEnv for GameValueEnv<'_> {
                         .properties(frame.slots(targets)?.filter_map(|slot| target(slot.target))),
                 )
             }
-            ObjectSelector::Paid(how) => {
-                Some(aggregate.properties(self.frame?.spent.paid_as(*how).filter_map(live_or_lki)))
-            }
+            ObjectSelector::Paid(how) => Some(
+                aggregate.properties(
+                    self.frame?
+                        .spent
+                        .paid_as(*how)
+                        .filter_map(|object| game.paid_appearance(object, *how))
+                        .filter_map(|object| live_or_lki(object).or_else(|| property_of(object))),
+                ),
+            ),
             // A remembered permanent that has left is read as it last
             // existed (CR 608.2h): "that creature deals damage equal to its power".
             ObjectSelector::Remembered => Some(aggregate.properties(
@@ -2001,28 +2007,11 @@ impl Game {
         if modification == Modification::PhasedOut {
             return self.phase_out(frame.source(), frame.controller, affected);
         }
-        let source_object = match duration {
-            EffectDuration::UntilSourceCastFromExile => frame
-                .source_ref()
-                .filter(|source| self.state.zones.zone_of(*source) == Some(ZoneType::Exile)),
-            // An effect that follows control has no duration if its source has
-            // already left or is already controlled by another player (CR 611.2b).
-            EffectDuration::WhileYouControlSource => {
-                let Some(source) = frame.source_ref().filter(|source| {
-                    self.lookup_current_permanent(*source)
-                        .ok()
-                        .and_then(|id| self.state.permanents[id].as_ref())
-                        .is_some_and(|permanent| permanent.controller == frame.controller)
-                }) else {
-                    return;
-                };
-                Some(source)
-            }
-            EffectDuration::WhileSourceOnBattlefield => frame.source_ref(),
-            // A token-creation replacement is ordered by the object that made it.
-            _ if matches!(modification, Modification::MultiplyTokens(_)) => frame.source_ref(),
-            _ => None,
-        };
+        let mut source_object = frame.source_ref();
+        if duration == EffectDuration::UntilSourceCastFromExile {
+            source_object = source_object
+                .filter(|source| self.state.zones.zone_of(*source) == Some(ZoneType::Exile));
+        }
         self.record_continuous(
             frame.source(),
             source_object,
@@ -3415,7 +3404,13 @@ impl Game {
                     .zone_objects(ZoneType::Graveyard, player)
                     .to_vec();
                 for object_id in graveyard {
-                    self.move_object_with_entry(object_id, ZoneType::Library, ZoneEntry::default());
+                    if let Some(appearance) = self.latest_appearance(object_id) {
+                        let _ = self.move_object_with_entry(
+                            appearance,
+                            ZoneType::Library,
+                            ZoneEntry::default(),
+                        );
+                    }
                 }
                 self.shuffle_library(player);
                 None
@@ -3612,10 +3607,7 @@ impl Game {
                 if affected.is_empty() {
                     return None;
                 }
-                let copied = match of {
-                    ObjectSelector::Paid(how) => frame.spent.paid_as(*how).next(),
-                    _ => self.select_one_or_lki(of, frame),
-                }?;
+                let copied = self.select_one_or_lki(of, frame)?;
                 let values = self.copiable_values_or_lki(copied)?;
                 let mut exceptions = self.resolve_copy_exceptions(exceptions, frame);
                 if *retain_ability {
@@ -4431,7 +4423,9 @@ impl Game {
             }
             Effect::PutTopCardsInHand { count } => {
                 for object_id in self.library_top_objects(frame.controller, *count) {
-                    self.put_library_top_in_hand(object_id);
+                    if let Some(appearance) = self.latest_appearance(object_id) {
+                        let _ = self.put_library_top_in_hand(appearance);
+                    }
                 }
                 None
             }
@@ -4648,8 +4642,12 @@ impl Game {
             CastFrom::EachLibraryTop => {
                 let mut objects = Vec::new();
                 for owner in [PlayerId(0), PlayerId(1)] {
-                    if let Some(card) = self.library_top_card(owner) {
-                        objects.push(self.move_object(self.state.object_of(card), ZoneType::Exile));
+                    if let Some(moved) = self
+                        .library_top_card(owner)
+                        .and_then(|card| self.latest_appearance(self.state.object_of(card)))
+                        .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
+                    {
+                        objects.push(moved.arrival.into_id());
                     }
                 }
                 OfferedCards::Exiled(objects)
@@ -4722,7 +4720,13 @@ impl Game {
             .zone_objects(ZoneType::Library, player)
             .last()
         {
-            let top = self.move_object(top, ZoneType::Exile);
+            let Some(moved) = self
+                .latest_appearance(top)
+                .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
+            else {
+                break;
+            };
+            let top = moved.arrival.into_id();
             exiled.push(top);
             if hit(self, top) {
                 return (exiled, Some(top));
@@ -5217,10 +5221,13 @@ impl Game {
             .collect()
     }
 
-    /// What an object that paid a cost is now: the exiled card an "exile a
-    /// card" cost made (CR 400.7j: "the exiled card"), otherwise the paying
+    /// The paying appearance's battlefield LKI (CR 608.2h), the exiled
+    /// card an "exile a card" cost made (CR 400.7j), or the paying
     /// appearance while it remains.
     fn paid_appearance(&self, object: ObjectId, how: How) -> Option<ObjectId> {
+        if self.object_lki(object).is_some() {
+            return Some(object);
+        }
         if how == How::Exiled {
             if let Some(exiled) = self
                 .state

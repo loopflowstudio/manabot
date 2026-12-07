@@ -284,3 +284,41 @@ fn condemn_has_no_target_without_an_attacking_creature() {
     cast_card(&mut s, condemn);
     assert_eq!(offered_targets(&s), [Target::Permanent(ogre)]);
 }
+
+#[test]
+fn loaming_shaman_shuffles_only_if_the_target_player_remains_legal() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{library, zone_of},
+        play::{activate, enter_until_target, resolve_top, settle},
+    };
+    use managym::state::game_object::PlayerId;
+
+    for lose_player in [false, true] {
+        let mut s = five_color_setup(&["Loaming Shaman", "Crystal Barricade", "Scavenging Ooze"]);
+        let card = plant_in_graveyard(&mut s, 1, "Forest");
+        let response =
+            (!lose_player).then(|| s.force_permanent_on_battlefield(0, "Scavenging Ooze"));
+        enter_until_target(&mut s, "Loaming Shaman");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        if let Some(response) = response {
+            if s.action_space().player != Some(PlayerId(0)) {
+                s.pass_priority();
+            }
+            activate(&mut s, response, 0);
+            assert!(s.choose_target(Target::GraveyardCard(card)));
+            resolve_top(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        } else {
+            s.force_permanent_on_battlefield(1, "Crystal Barricade");
+        }
+        let before = library(&s, 1);
+        settle(&mut s);
+        assert_eq!(library(&s, 1).len(), before.len());
+        assert_eq!(library(&s, 1) == before, lose_player);
+        if lose_player {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        }
+    }
+}

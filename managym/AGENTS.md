@@ -37,7 +37,7 @@
 
 - Stay under `flow/game.rs` `size_of` ceilings by boxing cold fields (`Option<Box<...>>`), never hot tables like `ZoneManager.slots`.
 - Hold `ObjectId` for "that creature"/targets/events and `CardId` for ownership/"that card"; facts cross zone changes only as a `CarryOver` field citing its CR 400.7 sub-rule, never hand-copied.
-- Call `capture_object_move` for every quiet zone transition (including each meld component and a token ceasing to exist) so physical-copy capture stays continuous.
+- Route internal `flow/` zone moves through `LatestAppearance` (`move_appearance` / `move_object_with_entry`) and object cessation through `cease_object`, keeping `DepartedObject` for LKI reads; call `capture_object_move` for other quiet zone transitions (including each meld component) so physical-copy capture stays continuous.
 - Departed-source consumers read LKI and `source_base`/`source_face` provenance, never a later appearance's copy state; recorded spell/mill/discard predicates use `recorded_object_matches_predicate`.
 - Debug `TrackedState` revalidates the raw layer board and trigger index on the first read after a write. Combat declaration queues and declined lists do not count as writes and must never feed a layer, static, or trigger source.
 - Definition-derived statics on a source apply in definition order (e.g., Honest Work's loss before grant). Granted statics keep acquisition order when attachments renew timestamps ([Layer 6](../docs/engine.md#layer-6-keyword-timestamps)).

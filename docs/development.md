@@ -550,12 +550,10 @@ uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or e
 uv run --extra dev pytest tests/model/test_input_scales.py -q
 ```
 
-Include the census's tested, out-of-scope, blocked (`needs`), and ignored
-bug-witness counts (plus any divergences fixed or filed) in the PR
-description. When a set's census closes for its built cards, pin its ruling count in
-`CLOSED_SETS` in `managym/tests/rules/oracle_rulings_ledger.rs`. Update that
-count when adding cards to a closed set or when the scoped live census confirms
-a ruling change.
+For a cross-set change, omit `--set` to audit the whole catalog. Report the
+snapshot, status counts, ignored witnesses, and divergences fixed or filed in
+the PR. When a set closes, pin its verified ruling count in `CLOSED_SETS`.
+Update the pin when new cards or upstream rulings change the count.
 [Oracle rulings ledger](../managym/README.md#oracle-rulings-ledger)
 
 When Python edit surfaces also changed, run:

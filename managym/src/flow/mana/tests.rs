@@ -2439,7 +2439,9 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     // can pay {W} directly; all 6 Courtyards and 4 Mascots are legal because
     // Mascot can filter and Cat Courtyard can pay. Class-based feasibility
     // must preserve the exact action list without constructing a witness.
-    let (object, cast) = game.announce_spell_on_stack(player, hunter_card, Default::default());
+    let (object, cast) = game
+        .announce_spell_on_stack(player, hunter_card, Default::default())
+        .unwrap();
     let operation = Operation::Spell { object, cast };
     let payment = Payment {
         stage: Default::default(),
@@ -2519,7 +2521,9 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
         .zone_objects(ZoneType::Hand, player)[0];
     convoke_game.state[spell].mana_cost = Some(ManaCost::parse("1G"));
     convoke_game.state[spell].types = crate::state::card::CardTypes::new([CardType::Creature]);
-    let (object, cast) = convoke_game.announce_spell_on_stack(player, spell, Default::default());
+    let (object, cast) = convoke_game
+        .announce_spell_on_stack(player, spell, Default::default())
+        .unwrap();
     let op = Operation::Spell { object, cast };
     let pay = Payment {
         stage: Default::default(),
@@ -2606,7 +2610,9 @@ fn indexed_filter_fees_and_useful_tap_offers_preserve_exact_semantics() {
     game.scenario_force_card_in_hand(player, "Helpful Hunter")
         .unwrap();
     let hunter = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
-    let (object, cast) = game.announce_spell_on_stack(player, hunter, Default::default());
+    let (object, cast) = game
+        .announce_spell_on_stack(player, hunter, Default::default())
+        .unwrap();
     let op = Operation::Spell { object, cast };
     let payment = Payment {
         stage: Default::default(),
