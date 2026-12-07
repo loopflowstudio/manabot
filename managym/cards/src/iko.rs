@@ -94,14 +94,7 @@ fn bastion_of_remembrance() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{B}")),
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![
-                Ability::Triggered {
-                    intervening_if: None,
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                        per: managym_state::ability::Per::Object,
-                    },
-                    program: vec![Effect::create_tokens("token.human_soldier", 1)].into(),
-                },
+                Ability::enters(vec![Effect::create_tokens("token.human_soldier", 1)]),
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::dies(TriggerSubject::you_control(CardPredicate {

@@ -60,17 +60,12 @@ fn intruder_alarm() -> CardDefinition {
                 kind: Restriction::DoesntUntap,
                 unless: None,
             })],
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another(CardPredicate::creature()),
-                    per: managym_state::ability::Per::Object,
-                },
-                program: vec![Effect::untap(
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another(CardPredicate::creature()),
+                vec![Effect::untap(
                     ObjectSelector::each(ObjectClause::creature()),
-                )]
-                .into(),
-            }],
+                )],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

@@ -41,13 +41,9 @@ fn venom_connoisseur() -> CardDefinition {
             subtypes: vec!["Human".into(), "Druid".into()],
             power: Some(2),
             toughness: Some(2),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(CardPredicate::creature()),
-                    per: managym_state::ability::Per::Object,
-                },
-                intervening_if: None,
-                program: vec![
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate::creature()),
+                vec![
                     grant(ObjectSelector::This),
                     Effect::OnNthResolutionThisTurn {
                         n: 2,
@@ -55,9 +51,8 @@ fn venom_connoisseur() -> CardDefinition {
                             CardPredicate::creature(),
                         ))),
                     },
-                ]
-                .into(),
-            }],
+                ],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

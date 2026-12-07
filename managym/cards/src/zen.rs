@@ -85,20 +85,15 @@ fn lotus_cobra() -> CardDefinition {
             subtypes: vec!["Snake".into()],
             power: Some(2),
             toughness: Some(1),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(CardPredicate {
-                        card_type: Some(CardType::Land),
-                        ..Default::default()
-                    }),
-                    per: managym_state::ability::Per::Object,
-                },
-                program: vec![Effect::mana_choice(
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate {
+                    card_type: Some(CardType::Land),
+                    ..Default::default()
+                }),
+                vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
-                )]
-                .into(),
-            }],
+                )],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

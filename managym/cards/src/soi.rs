@@ -62,17 +62,13 @@ fn tireless_tracker() -> CardDefinition {
             power: Some(3),
             toughness: Some(2),
             abilities: vec![
-                Ability::Triggered {
-                    intervening_if: None,
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::you_control(CardPredicate {
-                            card_type: Some(CardType::Land),
-                            ..Default::default()
-                        }),
-                        per: managym_state::ability::Per::Object,
-                    },
-                    program: vec![Effect::create_tokens("token.clue", 1)].into(),
-                },
+                Ability::when_enters(
+                    TriggerSubject::you_control(CardPredicate {
+                        card_type: Some(CardType::Land),
+                        ..Default::default()
+                    }),
+                    vec![Effect::create_tokens("token.clue", 1)],
+                ),
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::Sacrificed {

@@ -615,21 +615,13 @@ fn jadzi_steward_of_fate() -> CardDefinition {
             subtypes: vec!["Human".into(), "Wizard".into()],
             power: Some(2),
             toughness: Some(4),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                    per: managym_state::ability::Per::Object,
+            abilities: vec![Ability::enters(vec![
+                Effect::draw_cards(2.into()),
+                Effect::Discard {
+                    what: ObjectSelector::You,
+                    count: 2,
                 },
-                intervening_if: None,
-                program: vec![
-                    Effect::draw_cards(2.into()),
-                    Effect::Discard {
-                        what: ObjectSelector::You,
-                        count: 2,
-                    },
-                ]
-                .into(),
-            }],
+            ])],
             text_box: text.into(),
             ..enters_prepared(PrintedCharacteristics {
                 name: "Oracle's Gift".into(),
@@ -965,20 +957,15 @@ fn tam_observant_sequencer() -> CardDefinition {
             toughness: Some(3),
             text_box: text.into(),
             supertypes: vec!["Legendary".into()],
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(CardPredicate {
-                        card_type: Some(CardType::Land),
-                        ..Default::default()
-                    }),
-                    per: managym_state::ability::Per::Object,
-                },
-                intervening_if: None,
-                program: vec![Effect::Prepare {
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate {
+                    card_type: Some(CardType::Land),
+                    ..Default::default()
+                }),
+                vec![Effect::Prepare {
                     what: ObjectSelector::This,
-                }]
-                .into(),
-            }],
+                }],
+            )],
             inset: Some(InsetSpell::Prepared(
                 (PrintedCharacteristics {
                     name: "Deep Sight".into(),
@@ -1009,27 +996,20 @@ fn biblioplex_tomekeeper() -> CardDefinition {
             power: Some(3),
             toughness: Some(4),
             text_box: text.into(),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                    per: managym_state::ability::Per::Object,
-                },
-                intervening_if: None,
-                program: TriggerProgram::Modes(Modes {
-                    min: 0,
-                    up_to: Some(1.into()),
-                    unchosen: false,
-                    when_kicked: None,
-                    modes: vec![
-                        vec![Effect::Prepare {
-                            what: ObjectSelector::Target(TargetSpec::creature()),
-                        }],
-                        vec![Effect::Unprepare {
-                            what: ObjectSelector::Target(TargetSpec::creature()),
-                        }],
-                    ],
-                }),
-            }],
+            abilities: vec![Ability::enters(TriggerProgram::Modes(Modes {
+                min: 0,
+                up_to: Some(1.into()),
+                unchosen: false,
+                when_kicked: None,
+                modes: vec![
+                    vec![Effect::Prepare {
+                        what: ObjectSelector::Target(TargetSpec::creature()),
+                    }],
+                    vec![Effect::Unprepare {
+                        what: ObjectSelector::Target(TargetSpec::creature()),
+                    }],
+                ],
+            }))],
             ..Default::default()
         },
         ..Default::default()

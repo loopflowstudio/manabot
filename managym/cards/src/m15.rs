@@ -2,7 +2,7 @@
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
-    ability::{Ability, Effect, ObjectSelector, TargetSpec, TriggerCondition, TriggerSubject},
+    ability::{Ability, Effect, ObjectSelector, TargetSpec},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
     },
@@ -22,18 +22,10 @@ fn meteorite() -> CardDefinition {
             name: "Meteorite".into(),
             mana_cost: Some(ManaCost::parse("{5}")),
             types: CardTypes::new([CardType::Artifact]),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                    per: managym_state::ability::Per::Object,
-                },
-                program: vec![Effect::deal_damage(
-                    2,
-                    ObjectSelector::Target(TargetSpec::any_target()),
-                )]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::deal_damage(
+                2,
+                ObjectSelector::Target(TargetSpec::any_target()),
+            )])],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::any_color_mana()],

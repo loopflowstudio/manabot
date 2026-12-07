@@ -160,14 +160,7 @@ fn gnarled_professor() -> CardDefinition {
             power: Some(5),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Trample]),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                    per: managym_state::ability::Per::Object,
-                },
-                program: vec![Effect::Learn].into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::Learn])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -228,14 +221,7 @@ fn professor_of_symbology() -> CardDefinition {
             subtypes: vec!["Kor".into(), "Cleric".into()],
             power: Some(2),
             toughness: Some(1),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                    per: managym_state::ability::Per::Object,
-                },
-                program: vec![Effect::Learn].into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::Learn])],
             text_box: text_box.into(),
             ..Default::default()
         },

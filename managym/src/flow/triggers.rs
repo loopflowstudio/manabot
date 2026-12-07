@@ -1063,6 +1063,10 @@ impl Game {
                 self.presentation_triggers(event, waiting);
             }
             // CR 603.2c: "one or more" triggers see each commit at once.
+            let sources = self.indexed_sources(EventKinds::of(EventKind::Simultaneous));
+            if sources.is_empty() {
+                continue;
+            }
             for commit in events.split(|event| matches!(event, GameEvent::BatchBreak)) {
                 if !commit.iter().any(|event| {
                     matches!(
@@ -1078,12 +1082,9 @@ impl Game {
                 let batch = GameEvent::Simultaneous {
                     events: commit.to_vec(),
                 };
-                let sources = self.trigger_ability_sources(&batch);
-                if !sources.is_empty() {
-                    let waiting = self.state.pending_triggers.len();
-                    self.check_triggers_for_event(&batch, &sources, None);
-                    self.presentation_triggers(&batch, waiting);
-                }
+                let waiting = self.state.pending_triggers.len();
+                self.check_triggers_for_event(&batch, &sources, None);
+                self.presentation_triggers(&batch, waiting);
             }
         }
     }
@@ -1761,33 +1762,16 @@ impl Game {
                     }
                 }
             }
-            (
-                TriggerCondition::EntersTheBattlefield {
-                    per: Per::Batch, ..
-                }
-                | TriggerCondition::BecomesTapped {
-                    per: Per::Batch, ..
-                }
-                | TriggerCondition::PutsCountersOn {
-                    per: Per::Batch, ..
-                }
-                | TriggerCondition::PutIntoGraveyard {
-                    per: Per::Batch, ..
-                }
-                | TriggerCondition::DealsDamage {
-                    per: Per::Batch, ..
-                },
-                GameEvent::Simultaneous { events },
-            ) => {
-                if events.iter().any(|inner| {
-                    !self.entry_triggers_suppressed(inner)
-                        && self.trigger_condition_fires(condition, owner, inner)
-                }) {
-                    emit(condition, TriggerMember::Event);
+            _ if condition_event_kinds(condition) == EventKinds::of(EventKind::Simultaneous) => {
+                if let GameEvent::Simultaneous { events } = event {
+                    if events.iter().any(|inner| {
+                        !self.entry_triggers_suppressed(inner)
+                            && self.trigger_condition_fires(condition, owner, inner)
+                    }) {
+                        emit(condition, TriggerMember::Event);
+                    }
                 }
             }
-            _ if !matches!(event, GameEvent::Simultaneous { .. })
-                && condition_event_kinds(condition) == EventKinds::of(EventKind::Simultaneous) => {}
             _ if self.trigger_condition_fires(condition, owner, event) => {
                 debug_assert!(condition_event_kinds(condition).contains(event.kind()));
                 emit(condition, TriggerMember::Event);
@@ -2649,14 +2633,9 @@ impl Game {
     /// cost or effect, or its tap fires a battlefield trigger. Inspect only
     /// already legal activations and use the live event's trigger matching.
     pub(crate) fn usable_floats_without_spend(&self, player: PlayerId, floats: &mut Vec<Action>) {
-        let tapped = EventKinds::of(EventKind::PermanentTapped);
-        let mut listeners = self.indexed_sources(tapped);
-        // A "one or more" tap trigger watches the batch the tap lands in.
-        for source in self.indexed_sources(EventKinds::of(EventKind::Simultaneous)) {
-            if !listeners.iter().any(|known| known.object == source.object) {
-                listeners.push(source);
-            }
-        }
+        let listeners = self.indexed_sources(
+            EventKinds::of(EventKind::PermanentTapped) | EventKinds::of(EventKind::Simultaneous),
+        );
         if !listeners.is_empty() {
             self.append_mana_floats(player, floats);
         }
@@ -2685,15 +2664,13 @@ impl Game {
                 for_mana: true,
                 toward: None,
             };
-            let batch = GameEvent::Simultaneous {
-                events: vec![tap.clone()],
+            let fires = |event: &GameEvent| {
+                !self
+                    .firing_triggers(event, &listeners, |_| true, &mut None)
+                    .is_empty()
             };
             !listeners.is_empty()
-                && [&tap, &batch].into_iter().any(|event| {
-                    !self
-                        .firing_triggers(event, &listeners, |_| true, &mut None)
-                        .is_empty()
-                })
+                && (fires(&tap) || fires(&GameEvent::Simultaneous { events: vec![tap] }))
         });
     }
 

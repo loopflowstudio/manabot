@@ -1795,9 +1795,7 @@ impl Game {
             {
                 if *amount > 0 && !pending.prevented {
                     if let Some(id) = self.state.permanent_of(object) {
-                        if let Some(permanent) = self.state.permanents[id].as_mut() {
-                            permanent.clear_damage();
-                        }
+                        self.state.clear_damage(id);
                     }
                 }
             }

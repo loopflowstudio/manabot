@@ -37,31 +37,23 @@ fn caradora_heart_of_alacria() -> CardDefinition {
             subtypes: vec!["Human".into(), "Knight".into()],
             power: Some(4),
             toughness: Some(2),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                    per: managym_state::ability::Per::Object,
-                },
-                intervening_if: None,
-                program: vec![Effect::choose_one(vec![
-                    vec![
-                        Effect::select_cards(
-                            ObjectSelector::Zone(ZoneType::Library),
-                            CardPredicate {
-                                subtypes_any: vec!["Mount".into(), "Vehicle".into()],
-                                ..Default::default()
-                            },
-                            0,
-                            EffectValue::Fixed(1),
-                            vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                            vec![],
-                        ),
-                        Effect::ShuffleLibrary,
-                    ],
-                    vec![],
-                ])]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::choose_one(vec![
+                vec![
+                    Effect::select_cards(
+                        ObjectSelector::Zone(ZoneType::Library),
+                        CardPredicate {
+                            subtypes_any: vec!["Mount".into(), "Vehicle".into()],
+                            ..Default::default()
+                        },
+                        0,
+                        EffectValue::Fixed(1),
+                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                        vec![],
+                    ),
+                    Effect::ShuffleLibrary,
+                ],
+                vec![],
+            ])])],
             replacement_effects: vec![ReplacementEffect::ModifyCounters {
                 effects_only: false,
                 kind: Some(CounterKind::PlusOnePlusOne),

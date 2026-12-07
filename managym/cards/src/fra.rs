@@ -443,20 +443,12 @@ fn infinite_coursework() -> CardDefinition {
             text_box: text.into(),
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             spell_effects: vec![Effect::enchant(TargetSpec::creature())],
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                    per: managym_state::ability::Per::Object,
+            abilities: vec![Ability::enters(vec![
+                Effect::tap(ObjectSelector::Attached),
+                Effect::Unprepare {
+                    what: ObjectSelector::Attached,
                 },
-                intervening_if: None,
-                program: vec![
-                    Effect::tap(ObjectSelector::Attached),
-                    Effect::Unprepare {
-                        what: ObjectSelector::Attached,
-                    },
-                ]
-                .into(),
-            }],
+            ])],
             statics: vec![
                 StaticAbility::Restriction(StaticRestriction {
                     scope: StaticScope::Attached,
@@ -755,14 +747,7 @@ fn semester_foreseer() -> CardDefinition {
             subtypes: vec!["Human".into(), "Wizard".into()],
             power: Some(3),
             toughness: Some(4),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                    per: managym_state::ability::Per::Object,
-                },
-                intervening_if: None,
-                program: vec![Effect::Surveil { count: 1 }].into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::Surveil { count: 1 }])],
             ..enters_prepared(peer_review())
         },
         ..Default::default()
@@ -6557,21 +6542,16 @@ fn mabel_valley_hero() -> CardDefinition {
             subtypes: vec!["Mouse".into(), "Soldier".into()],
             power: Some(1),
             toughness: Some(2),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::ThisOr(Box::new(TriggerSubject::another_you_control(
-                        CardPredicate::creature(),
-                    ))),
-                    per: managym_state::ability::Per::Object,
-                },
-                intervening_if: None,
-                program: vec![Effect::put_counters(
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::ThisOr(Box::new(TriggerSubject::another_you_control(
+                    CardPredicate::creature(),
+                ))),
+                vec![Effect::put_counters(
                     ObjectSelector::Target(target),
                     CounterKind::PlusOnePlusOne,
                     1,
-                )]
-                .into(),
-            }],
+                )],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

@@ -1,6 +1,6 @@
 //! Commander 2019.
 use managym_state::{
-    ability::{Ability, Effect, ObjectClause, ObjectSelector, TriggerCondition, TriggerSubject},
+    ability::{Ability, Effect, ObjectClause, ObjectSelector},
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
     mana::ManaCost,
     predicate::CardPredicate,
@@ -26,21 +26,13 @@ fn dockside_extortionist() -> CardDefinition {
             subtypes: vec!["Goblin".into(), "Pirate".into()],
             power: Some(1),
             toughness: Some(2),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                    per: managym_state::ability::Per::Object,
-                },
-                program: vec![Effect::create_tokens(
-                    "token.treasure",
-                    ObjectSelector::each(ObjectClause::permanent_opponent_controls(
-                        artifacts_and_enchantments,
-                    ))
-                    .count(),
-                )]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.treasure",
+                ObjectSelector::each(ObjectClause::permanent_opponent_controls(
+                    artifacts_and_enchantments,
+                ))
+                .count(),
+            )])],
             text_box: text_box.into(),
             ..Default::default()
         },

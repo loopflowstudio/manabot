@@ -193,21 +193,13 @@ fn kiora_the_rising_tide() -> CardDefinition {
             power: Some(3),
             toughness: Some(2),
             abilities: vec![
-                Ability::Triggered {
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                        per: managym_state::ability::Per::Object,
+                Ability::enters(vec![
+                    Effect::draw_cards(EffectValue::Fixed(2)),
+                    Effect::Discard {
+                        what: ObjectSelector::You,
+                        count: 2,
                     },
-                    intervening_if: None,
-                    program: vec![
-                        Effect::draw_cards(EffectValue::Fixed(2)),
-                        Effect::Discard {
-                            what: ObjectSelector::You,
-                            count: 2,
-                        },
-                    ]
-                    .into(),
-                },
+                ]),
                 Ability::Triggered {
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                     intervening_if: Some(threshold()),
@@ -909,14 +901,7 @@ fn cat_collector() -> CardDefinition {
             power: Some(3),
             toughness: Some(2),
             abilities: vec![
-                Ability::Triggered {
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                        per: managym_state::ability::Per::Object,
-                    },
-                    intervening_if: None,
-                    program: vec![Effect::create_tokens("token.food", 1)].into(),
-                },
+                Ability::enters(vec![Effect::create_tokens("token.food", 1)]),
                 Ability::Triggered {
                     condition: TriggerCondition::GainsLife {
                         who: Actor::You,
@@ -2027,18 +2012,10 @@ fn hare_apparent() -> CardDefinition {
             subtypes: vec!["Rabbit".into(), "Noble".into()],
             power: Some(2),
             toughness: Some(2),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                    per: managym_state::ability::Per::Object,
-                },
-                intervening_if: None,
-                program: vec![Effect::create_tokens(
-                    "token.rabbit",
-                    ObjectSelector::each_other_you_control(namesakes).count(),
-                )]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.rabbit",
+                ObjectSelector::each_other_you_control(namesakes).count(),
+            )])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -3367,27 +3344,20 @@ fn apothecary_stomper() -> CardDefinition {
             power: Some(4),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Vigilance]),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                    per: managym_state::ability::Per::Object,
-                },
-                program: TriggerProgram::Modes(Modes {
-                    min: 0,
-                    up_to: None,
-                    unchosen: false,
-                    when_kicked: None,
-                    modes: vec![
-                        vec![Effect::put_counters(
-                            ObjectSelector::Target(TargetSpec::creature_you_control()),
-                            CounterKind::PlusOnePlusOne,
-                            2,
-                        )],
-                        vec![Effect::gain_life(4)],
-                    ],
-                }),
-            }],
+            abilities: vec![Ability::enters(TriggerProgram::Modes(Modes {
+                min: 0,
+                up_to: None,
+                unchosen: false,
+                when_kicked: None,
+                modes: vec![
+                    vec![Effect::put_counters(
+                        ObjectSelector::Target(TargetSpec::creature_you_control()),
+                        CounterKind::PlusOnePlusOne,
+                        2,
+                    )],
+                    vec![Effect::gain_life(4)],
+                ],
+            }))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -3577,14 +3547,7 @@ fn redcap_gutter_dweller() -> CardDefinition {
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Menace]),
             abilities: vec![
-                Ability::Triggered {
-                    intervening_if: None,
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                        per: managym_state::ability::Per::Object,
-                    },
-                    program: vec![Effect::create_tokens("token.rat", 2)].into(),
-                },
+                Ability::enters(vec![Effect::create_tokens("token.rat", 2)]),
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
@@ -3784,24 +3747,16 @@ fn celestial_armor() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             subtypes: vec!["Equipment".into()],
             keywords: Keywords::of(&[Keyword::Flash]),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                    per: managym_state::ability::Per::Object,
-                },
-                program: vec![
-                    Effect::attach(ObjectSelector::Target(TargetSpec::creature_you_control())),
-                    Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::creature_you_control()),
-                        Modification::AddKeywords(Keywords::of(&[
-                            Keyword::Hexproof,
-                            Keyword::Indestructible,
-                        ])),
-                    ),
-                ]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![
+                Effect::attach(ObjectSelector::Target(TargetSpec::creature_you_control())),
+                Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::creature_you_control()),
+                    Modification::AddKeywords(Keywords::of(&[
+                        Keyword::Hexproof,
+                        Keyword::Indestructible,
+                    ])),
+                ),
+            ])],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{3}{W}"))],
             statics: vec![
                 StaticAbility::continuous(

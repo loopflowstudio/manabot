@@ -36,14 +36,7 @@ fn proft_s_eidetic_memory() -> CardDefinition {
                 MaxHandSize::Unlimited,
             ))],
             abilities: vec![
-                Ability::Triggered {
-                    intervening_if: None,
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                        per: managym_state::ability::Per::Object,
-                    },
-                    program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
-                },
+                Ability::enters(vec![Effect::draw_cards(EffectValue::Fixed(1))]),
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                     intervening_if: Some(Condition::this_turn_at_least(

@@ -1832,30 +1832,6 @@ fn msh_check_lands_gate_each_pair_of_colors() {
     }
 }
 
-/// Avengers Tower's {4},{T} look is offered only with four mana to pay.
-#[test]
-fn avengers_tower_looks_at_three_for_four_mana() {
-    use crate::support::play::offers_ability;
-    let mut s = five_color_unfunded_setup(&["Avengers Tower"]);
-    let tower = s.force_permanent_on_battlefield(0, "Avengers Tower");
-    s.set_player_mana_pool(0, "3");
-    assert!(!offers_ability(&mut s, tower, 1));
-    s.set_player_mana_pool(0, "4");
-    assert!(offers_ability(&mut s, tower, 1));
-}
-
-/// Surveillance Room enters and surveils before the game continues.
-#[test]
-fn surveillance_room_enters_and_surveils() {
-    use crate::support::play::play_and_settle;
-    let mut s = five_color_unfunded_setup(&["Surveillance Room"]);
-    play_and_settle(&mut s, "Surveillance Room");
-    assert_eq!(
-        s.battlefield_permanents_named(0, "Surveillance Room").len(),
-        1
-    );
-}
-
 /// Bullseye's ability needs a sacrificed artifact or a discarded nonland card.
 #[test]
 fn bullseye_death_dealer_needs_an_artifact_or_nonland_card_to_pay() {
@@ -1903,19 +1879,6 @@ fn hydraulic_helper_mana_cannot_cast_nonartifact_spells() {
     assert!(!castable(&mut s, spell));
     s.force_permanent_on_battlefield(0, "Island");
     assert!(castable(&mut s, spell));
-}
-
-/// Jessica Jones taps and gains a stun counter to dig into the library.
-#[test]
-fn jessica_jones_taps_and_stuns_herself_to_exile_cards() {
-    use crate::support::{game::clear_summoning_sickness, play::activate};
-    let mut s = five_color_unfunded_setup(&["Jessica Jones, Private Eye", "Forest"]);
-    let jessica = s.force_permanent_on_battlefield(0, "Jessica Jones, Private Eye");
-    clear_summoning_sickness(&mut s, jessica);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    activate(&mut s, jessica, 0);
-    settle(&mut s);
-    assert!(tapped(&s, jessica));
 }
 
 /// Titania needs a discard or {2} extra to cast.
@@ -7018,8 +6981,8 @@ fn wolverine_survives_first_strike_then_regular_combat_damage() {
 fn avengers_tower_hero_mana_and_look_resolve() {
     use crate::support::{
         game::pin_top,
-        inspect::{hand, library},
-        play::{activate, castable, select_card},
+        inspect::{hand, library, now},
+        play::{activate, castable, offers_ability, select_card},
     };
     let mut s = five_color_unfunded_setup(&[
         "Avengers Tower",
@@ -7051,6 +7014,8 @@ fn avengers_tower_hero_mana_and_look_resolve() {
         &["Gray Ogre", "Shang-Chi, Master of Kung Fu", "Hill Giant"],
     );
     let before = library(&s, 0).len();
+    s.set_player_mana_pool(0, "3");
+    assert!(!offers_ability(&mut s, tower, 1));
     s.set_player_mana_pool(0, "4");
     s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, tower, 1);
@@ -7058,22 +7023,12 @@ fn avengers_tower_hero_mana_and_look_resolve() {
     resolve_top(&mut s);
     select_card(&mut s, top[1]);
     settle(&mut s);
-    let in_hand: Vec<_> = hand(&s, 0).iter().map(|id| card_name(&s, *id)).collect();
-    assert!(in_hand.contains(&"Shang-Chi, Master of Kung Fu".to_string()));
-    assert_eq!(library(&s, 0).len(), before - 1);
-    let bottom: Vec<_> = library(&s, 0)
-        .iter()
-        .take(2)
-        .map(|id| card_name(&s, *id))
-        .collect();
-    assert!(bottom.contains(&"Gray Ogre".to_string()));
-    assert!(bottom.contains(&"Hill Giant".to_string()));
-}
-
-fn card_name(s: &Table, id: ObjectId) -> String {
-    s.game().state[crate::support::inspect::now(s, id)]
-        .name
-        .clone()
+    assert!(hand(&s, 0).contains(&now(&s, top[1])));
+    let remaining = library(&s, 0);
+    assert_eq!(remaining.len(), before - 1);
+    for unchosen in [top[0], top[2]] {
+        assert!(remaining[..2].contains(&now(&s, unchosen)));
+    }
 }
 
 /// Depower resolves -4/-0 on its target and draws a card.
@@ -7128,15 +7083,13 @@ fn surveillance_room_surveils_and_filters_mana() {
     use crate::support::{
         game::pin_top,
         inspect::{library_top, zone_of},
-        play::{activate, select_card},
+        play::{activate, play_land, select_card},
     };
     use managym::state::zone::ZoneType;
     for bin in [true, false] {
         let mut s = five_color_unfunded_setup(&["Surveillance Room", "Gray Ogre"]);
         let top = pin_top(&mut s, &["Gray Ogre"])[0];
-        let room = library_card_of(&s, "Surveillance Room");
-        crate::support::game::move_card(&mut s, room, ZoneType::Battlefield);
-        s.game_mut().scenario_refresh_priority().unwrap();
+        play_land(&mut s, "Surveillance Room");
         for _ in 0..4 {
             if s.action_space().kind != ActionSpaceKind::Priority {
                 break;
@@ -7172,10 +7125,6 @@ fn surveillance_room_surveils_and_filters_mana() {
         1,
         "{{1}} paid, one blue made"
     );
-}
-
-fn library_card_of(s: &Table, name: &str) -> ObjectId {
-    crate::support::inspect::library_card(s, 0, name)
 }
 
 /// Castle Doom's colored mana pays an artifact spell and nothing else.
@@ -7245,6 +7194,7 @@ fn jessica_jones_exiles_top_cards_and_lets_you_play_them() {
     s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, jessica, 0);
     settle(&mut s);
+    assert!(tapped(&s, jessica));
     assert_eq!(counters_of(&s, jessica, CounterKind::Stun), 1);
     for card in &top {
         assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));

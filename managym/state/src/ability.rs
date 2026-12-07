@@ -33,7 +33,7 @@ impl Ability {
         Self::Triggered {
             condition: TriggerCondition::EntersTheBattlefield {
                 subject,
-                per: crate::ability::Per::Object,
+                per: Per::Object,
             },
             intervening_if: None,
             program: effects.into(),
