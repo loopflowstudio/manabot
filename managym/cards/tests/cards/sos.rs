@@ -1372,6 +1372,82 @@ fn arcane_omens_converge_discards_simultaneously_and_zero_when_copied_or_free() 
 }
 
 #[test]
+fn converge_counts_colors_of_taxed_and_reduced_casts_and_is_zero_when_free() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_from_library},
+        inspect::hand,
+        play::{cast_owned, resolve_top, select_card},
+    };
+    use managym::agent::{action::ActionSpaceKind, observation::Observation};
+
+    let opponent_hand = |s: &mut Scenario, names: &[&str]| {
+        for name in names {
+            move_from_library(s, 1, name, ZoneType::Hand);
+        }
+    };
+    let discard = |s: &mut Scenario, count: usize| {
+        resolve_top(s);
+        if count > 0 {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+            for card in hand(s, 1).into_iter().take(count) {
+                select_card(s, card);
+            }
+        }
+        settle(s);
+    };
+
+    // A tax's mana is part of the cost, so its color counts: {4}{B} + {1}
+    // paid as BBBBB + R spends two colors.
+    let mut taxed = five_color_unfunded_setup(&["Arcane Omens", "Thalia, Guardian of Thraben"]);
+    taxed.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    opponent_hand(&mut taxed, &["Plains", "Island", "Swamp"]);
+    only_pool(&mut taxed, "BBBBBR");
+    cast_owned(&mut taxed, "Arcane Omens");
+    assert!(taxed.choose_target(Target::Player(PlayerId(1))));
+    discard(&mut taxed, 2);
+    assert_eq!(hand(&taxed, 1).len(), 1);
+
+    // A reduction is not optional: {3}{B} takes four of the five colors offered,
+    // and the fifth stays unspent.
+    let mut reduced = five_color_unfunded_setup(&["Arcane Omens", "Archmage of Runes"]);
+    reduced.force_permanent_on_battlefield(0, "Archmage of Runes");
+    opponent_hand(&mut reduced, &["Plains", "Island", "Swamp", "Mountain", "Forest"]);
+    only_pool(&mut reduced, "WUBRG");
+    cast_owned(&mut reduced, "Arcane Omens");
+    assert!(reduced.choose_target(Target::Player(PlayerId(1))));
+    // Manual payment asks which color covers each generic; any three distinct do.
+    while reduced.action_space().kind == ActionSpaceKind::Modal {
+        reduced.step_action(0);
+    }
+    // Archmage's cast trigger resolves first.
+    resolve_top(&mut reduced);
+    discard(&mut reduced, 4);
+    assert_eq!(hand(&reduced, 1).len(), 1);
+
+    // Cast for free with a full pool unspent: zero colors, nothing discarded.
+    let mut free = five_color_unfunded_setup(&["Arcane Omens", "Omniscience"]);
+    free.force_permanent_on_battlefield(0, "Omniscience");
+    opponent_hand(&mut free, &["Plains", "Island", "Swamp"]);
+    only_pool(&mut free, "WUBRG");
+    let omens = force_new_card_in_hand(&mut free, 0, "Arcane Omens");
+    free.game_mut().scenario_refresh_priority().unwrap();
+    let at = Observation::for_player(free.game(), PlayerId(0))
+        .action_space
+        .actions
+        .iter()
+        .position(|offer| offer.route_mana_value == Some(0))
+        .expect("Omniscience offers a free cast");
+    assert!(matches!(
+        free.action_space().actions[at],
+        Action::CastSpell { object, .. } if object == omens
+    ));
+    free.step_action(at);
+    assert!(free.choose_target(Target::Player(PlayerId(1))));
+    discard(&mut free, 0);
+    assert_eq!(hand(&free, 1).len(), 3);
+}
+
+#[test]
 fn archaic_s_agony_converge_exiles_excess_damage_with_marked_damage_and_deathtouch() {
     use crate::support::{
         game::{five_color_unfunded_setup, pin_top},
