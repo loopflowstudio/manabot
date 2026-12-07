@@ -1665,3 +1665,33 @@ fn spider_man_india_rewards_casting_a_creature() {
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
     assert!(keywords(&s, ogre).has(Keyword::Flying));
 }
+
+/// Spider-Sense counters a triggered ability (here a creature's entry
+/// trigger), and the countered trigger does nothing.
+#[test]
+fn spider_sense_counters_a_triggered_ability() {
+    use crate::support::{
+        game::{force_lands, force_new_card_in_hand, move_card},
+        inspect::library_card,
+        play::{cast_card, resolve_top, settle},
+    };
+    use managym::state::stack_object::StackObject;
+    let mut s = five_color_unfunded_setup(&["Venomized Cat", "Spider-Sense"]);
+    force_lands(&mut s, 1, "Island", 2);
+    let cat = library_card(&s, 0, "Venomized Cat");
+    let sense = force_new_card_in_hand(&mut s, 1, "Spider-Sense");
+    move_card(&mut s, cat, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    let trigger = match s.game().state.stack_objects.as_slice() {
+        [StackObject::TriggeredAbility(t)] => t.id,
+        other => panic!("expected the entry trigger, got {} objects", other.len()),
+    };
+    cast_card(&mut s, sense);
+    assert!(s.choose_target(managym::state::game_object::Target::StackAbility(trigger)));
+    crate::support::play::spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Graveyard, graveyard);
+}
