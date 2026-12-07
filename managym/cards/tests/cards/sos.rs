@@ -1237,6 +1237,83 @@ fn emeritus_of_conflict_prepares_on_the_third_spell_and_bolts() {
 }
 
 #[test]
+fn prepare_triggers_on_a_spell_resolve_before_it_even_when_it_is_countered() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast, cast_card, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    // Abigale: the creature spell is countered after her trigger was put on the stack.
+    let mut s = response_priority_setup(&["Abigale, Poet Laureate", "Gray Ogre", "Counterspell"]);
+    let abigale = s.force_permanent_on_battlefield(0, "Abigale, Poet Laureate");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.set_player_mana_pool(1, "UU");
+    cast(&mut s, "Gray Ogre");
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert_eq!(s.game().state.stack_objects.len(), 3, "the lone spell is the target");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+    assert!(is_prepared(&s, abigale));
+    assert!(prepared_copy(&s, "Heroic Stanza").is_some());
+
+    // Emeritus of Conflict counts a spell when it is cast, even if the third is countered.
+    let mut s = response_priority_setup(&["Emeritus of Conflict", "Gray Ogre", "Counterspell"]);
+    let emeritus = s.force_permanent_on_battlefield(0, "Emeritus of Conflict");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.set_player_mana_pool(1, "UU");
+    for _ in 0..2 {
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+    }
+    assert!(!is_prepared(&s, emeritus));
+    cast(&mut s, "Gray Ogre");
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert_eq!(s.game().state.stack_objects.len(), 3, "the lone spell is the target");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+    assert!(is_prepared(&s, emeritus));
+    assert!(prepared_copy(&s, "Lightning Bolt").is_some());
+}
+
+#[test]
+fn emeritus_of_abundance_rechecks_eight_lands_when_its_attack_trigger_resolves() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_lands, move_card, plant_in_graveyard},
+        play::attack_with,
+    };
+    let mut s = response_priority_setup(&["Emeritus of Abundance", "Gray Ogre"]);
+    let emeritus = enter_battlefield(&mut s, "Emeritus of Abundance");
+    settle(&mut s);
+    clear_summoning_sickness(&mut s, emeritus);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let regrowth = prepared_copy(&s, "Regrowth").expect("enters prepared");
+    cast_copy(&mut s, regrowth, Some(Target::GraveyardCard(ogre)));
+    assert!(!is_prepared(&s, emeritus));
+    force_lands(&mut s, 0, "Forest", 7);
+
+    let mut kept = s.clone();
+    kept.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut kept, emeritus);
+    settle(&mut kept);
+    assert!(is_prepared(&kept, emeritus), "eight lands at trigger and resolution");
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, emeritus);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!s.game().state.stack_objects.is_empty(), "the attack trigger waits on the stack");
+    let forest = s.battlefield_permanents_named(0, "Forest")[0];
+    let land = card_of(&s, forest);
+    move_card(&mut s, land, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(!is_prepared(&s, emeritus), "seven lands when it resolves");
+}
+
+#[test]
 fn emeritus_of_truce_prepares_only_when_outnumbered_and_swords_exiles() {
     use crate::support::play::enter_until_target;
     let mut s = response_priority_setup(&["Emeritus of Truce", "Gray Ogre"]);
