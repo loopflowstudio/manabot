@@ -16,15 +16,11 @@ from manabot.scene.input import PreparedScene
 from manabot.training.scene_collection_check import reordered_opt_rows
 
 
-def test_scene_collection_compile_is_opt_in_and_eager_on_cpu(
+def test_scene_collection_stays_eager_on_cpu(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     model = ScenePolicy(16, 2, depth=1)
-    session = CollectionSession(device="cpu", seed=609)
-    monkeypatch.delenv("MANABOT_TORCH_COMPILE", raising=False)
-    with session.scope(model) as collection:
-        assert isinstance(collection.inference, SceneInference)
-        assert not collection.inference.compile_board
+    session = CollectionSession(device="cpu", seed=609, precision="bf16")
     monkeypatch.setenv("MANABOT_TORCH_COMPILE", "1")
     rows = reordered_opt_rows().select(slice(0, 2))
     with (
@@ -32,13 +28,41 @@ def test_scene_collection_compile_is_opt_in_and_eager_on_cpu(
         patch.object(SceneInference, "score_board") as compiled,
     ):
         assert isinstance(collection.inference, SceneInference)
-        assert collection.inference.compile_board
+        assert not collection.inference.compile_board
         obs = collection._prepare(rows)
         actual = collection.inference.forward_distribution(obs)
         with eager_forward():
             expected = collection.inference.forward_distribution(obs)
         compiled.assert_not_called()
     torch.testing.assert_close(actual, expected)
+
+
+@pytest.mark.parametrize("device_name", ("cuda", "mps"))
+def test_scene_board_compile_default_respects_precision_and_overrides(
+    monkeypatch: pytest.MonkeyPatch, device_name: str
+) -> None:
+    monkeypatch.delenv("MANABOT_TORCH_COMPILE", raising=False)
+    model = ScenePolicy(16, 2, depth=1)
+    device = torch.device(device_name)
+    session = CollectionSession(device="cpu", seed=609, precision="bf16")
+    # Exercise dispatch without allocating CUDA or MPS buffers.
+    session.device = device
+    with patch("manabot.backends.torch.collection.device_of", return_value=device):
+        with session.scope(model) as collection:
+            assert isinstance(collection.inference, SceneInference)
+            assert collection.inference.compile_board == (device_name == "cuda")
+        with eager_forward(), session.scope(model) as collection:
+            assert isinstance(collection.inference, SceneInference)
+            assert not collection.inference.compile_board
+        monkeypatch.setenv("MANABOT_TORCH_COMPILE", "0")
+        with session.scope(model) as collection:
+            assert isinstance(collection.inference, SceneInference)
+            assert not collection.inference.compile_board
+        monkeypatch.delenv("MANABOT_TORCH_COMPILE")
+        session.precision = "float32"
+        with session.scope(model) as collection:
+            assert isinstance(collection.inference, SceneInference)
+            assert not collection.inference.compile_board
 
 
 def test_compiled_board_traces_without_owning_weights(

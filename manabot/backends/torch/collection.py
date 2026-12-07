@@ -7,7 +7,6 @@ Scopes retain the established inference preparation and forward modes.
 from collections.abc import Iterator
 from contextlib import ExitStack, closing, contextmanager
 from dataclasses import dataclass
-import os
 from typing import cast
 
 import numpy as np
@@ -21,6 +20,7 @@ from manabot.backends.torch.arrays import (
     readback,
     to_numpy,
 )
+from manabot.backends.torch.compile import compilation_allowed
 from manabot.backends.torch.policy import (
     ActorCritic,
     PolicyInference,
@@ -96,10 +96,11 @@ class CollectionSession:
             raise ValueError("collector and inference policy devices differ")
         with ExitStack() as stack:
             if isinstance(policy, ScenePolicy):
-                # Only explicit trial opt-in changes the Scene collection path.
                 scene = (
                     SceneInference(policy, compile_board=True)
-                    if os.getenv("MANABOT_TORCH_COMPILE") == "1"
+                    if device.type == "cuda"
+                    and self.precision == "bf16"
+                    and compilation_allowed()
                     else policy.scene_inference()
                 )
                 inference = stack.enter_context(closing(scene))
