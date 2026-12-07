@@ -1084,3 +1084,79 @@ fn green_goblin_grants_mayhem_and_discounts_graveyard_casts() {
         }
     }
 }
+
+/// CR 700.9: any counter, any Equipment, and only your own Auras modify a
+/// creature; losing the modification removes flying at once.
+#[test]
+fn skyward_spider_flies_only_while_modified() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::card_of,
+    };
+    use managym::state::{card::Keyword, game_object::AttachmentTarget, permanent::CounterKind};
+    let mut s = five_color_setup(&["Skyward Spider", "Pacifism", "Fireshrieker"]);
+    let spider = s.force_permanent_on_battlefield(0, "Skyward Spider");
+    let host = card_of(&s, spider);
+    let flies = |s: &crate::support::game::Scenario| {
+        s.game()
+            .characteristics(spider)
+            .keywords
+            .has(Keyword::Flying)
+    };
+    assert!(!flies(&s));
+    let enemy_aura = s.force_permanent_on_battlefield(1, "Pacifism");
+    s.game_mut().state.permanents[enemy_aura]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(host));
+    assert!(!flies(&s), "an opponent's Aura does not modify");
+    let own_aura = s.force_permanent_on_battlefield(0, "Pacifism");
+    s.game_mut().state.permanents[own_aura]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(host));
+    assert!(flies(&s), "your own Aura modifies");
+    s.game_mut().state.permanents[own_aura]
+        .as_mut()
+        .unwrap()
+        .attached_to = None;
+    assert!(!flies(&s), "losing the Aura removes flying");
+    let enemy_gear = s.force_permanent_on_battlefield(1, "Fireshrieker");
+    s.game_mut().state.permanents[enemy_gear]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(host));
+    assert!(flies(&s), "an opponent's Equipment modifies");
+    s.game_mut().state.permanents[enemy_gear]
+        .as_mut()
+        .unwrap()
+        .attached_to = None;
+    assert!(!flies(&s));
+    set_counters(&mut s, spider, CounterKind::Stun, 1);
+    assert!(flies(&s), "any counter modifies");
+}
+
+/// CR 603.10a: Costume Closet looks back at the creature as it last existed,
+/// so a wrath that also destroys its Equipment still counts it; an
+/// unmodified creature leaving adds nothing.
+#[test]
+fn costume_closet_counts_modified_creatures_that_leave_together() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::permanent,
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Costume Closet", "Gray Ogre", "Day of Judgment"]);
+    let closet = s.force_permanent_on_battlefield(0, "Costume Closet");
+    set_counters(&mut s, closet, CounterKind::PlusOnePlusOne, 2);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let counters = permanent(&s, closet).counter_count(CounterKind::PlusOnePlusOne);
+    assert_eq!(counters, 3, "only your modified creature is counted");
+}

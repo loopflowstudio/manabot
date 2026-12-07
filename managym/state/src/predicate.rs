@@ -233,6 +233,10 @@ pub struct CardPredicate {
     /// attached to it. Only battlefield permanents carry attachments.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub equipped: bool,
+    /// "Modified" (CR 700.9): a battlefield permanent with a counter, an
+    /// attached Equipment, or an attached Aura its controller controls.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub modified: bool,
     /// Card's mana value must be `min_mana_value` or greater ("with mana
     /// value 3 or greater"). Cards without a mana cost have mana value 0.
     pub min_mana_value: Option<u8>,
@@ -307,6 +311,7 @@ impl CardPredicate {
                 attacked_this_turn: false,
                 dealt_damage_this_turn: false,
                 equipped: false,
+                modified: false,
                 min_mana_value: None,
                 max_mana_value: None,
             } if colors_any.is_empty()
@@ -491,6 +496,11 @@ impl CardPredicate {
         self.equipped || self.children().any(Self::reads_equipped)
     }
 
+    /// Whether matching reads counters and attachments (CR 700.9).
+    pub fn reads_modified(&self) -> bool {
+        self.modified || self.children().any(Self::reads_modified)
+    }
+
     pub fn reads_graveyard_arrival(&self) -> bool {
         self.from_battlefield_this_turn
             || self.put_into_graveyard_this_turn
@@ -596,6 +606,7 @@ impl CardPredicate {
                 && !p.attacked_this_turn
                 && !p.dealt_damage_this_turn
                 && !p.equipped
+                && !p.modified
                 && !p.tapped
                 && !p.entered_this_turn
                 && (!p.from_battlefield_this_turn || arrival.from_battlefield_this_turn)

@@ -2174,6 +2174,22 @@ impl Game {
             .any(|id| self.with_layer_view(id, |view| view.has_subtype("Equipment")))
     }
 
+    /// "Modified" (CR 700.9): a counter, an Equipment, or an Aura controlled
+    /// by the host's controller. Phased-out attachments do not count.
+    pub(crate) fn permanent_modified(&self, host: PermanentId) -> bool {
+        let Some(permanent) = self.state.permanents[host].as_ref() else {
+            return false;
+        };
+        !permanent.counters.is_empty()
+            || self.attachments(host).any(|id| {
+                self.with_layer_view(id, |view| view.has_subtype("Equipment"))
+                    || (self.with_layer_view(id, |view| view.has_subtype("Aura"))
+                        && self.state.permanents[id]
+                            .as_ref()
+                            .is_some_and(|aura| aura.controller == permanent.controller))
+            })
+    }
+
     /// The attached permanent, if it is still a creature.
     pub(crate) fn attached_creature(&self, source: PermanentId) -> Option<PermanentId> {
         self.attached_permanent(source)

@@ -1335,6 +1335,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         attacked_this_turn,
         dealt_damage_this_turn,
         equipped,
+        modified,
         min_mana_value,
         max_mana_value,
     } = p;
@@ -1344,6 +1345,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *equipped {
         terms.push("equipped".into());
+    }
+    if *modified {
+        terms.push("modified".into());
     }
     if !colors_any.is_empty() {
         terms.push(

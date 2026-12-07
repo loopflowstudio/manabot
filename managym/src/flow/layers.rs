@@ -821,7 +821,7 @@ impl ReadSet {
             fields |= SUPERTYPES;
         }
         // "Equipped" reads the Equipment subtype of each attachment.
-        if p.equipped {
+        if p.equipped || p.modified {
             fields |= SUBTYPES;
         }
         if !p.colors_any.is_empty() {
@@ -843,7 +843,7 @@ impl ReadSet {
         }
         self.fields |= fields;
         self.state.tapped |= p.tapped;
-        self.state.counters |= p.no_counters || p.with_counter.is_some();
+        self.state.counters |= p.no_counters || p.with_counter.is_some() || p.modified;
         self.state.history |= p.entered_this_turn || p.dealt_damage_this_turn;
         self.state.graveyard.any |= matches!(
             p.source_relation,
@@ -3507,6 +3507,21 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             if reads_abilities {
                 view.statics_present = Some(!self.statics(id).is_empty());
             }
+            if predicate.reads_modified() {
+                // Read attachments' in-progress views: a live query would
+                // re-enter this evaluation (CR 613.8).
+                let game = self.input.game();
+                let host = self.controller(id);
+                view.modified = Some(
+                    !self.input.permanent(id).counters.is_empty()
+                        || game.attachments(id).any(|attachment| {
+                            let attached = self.view(attachment);
+                            attached.subtypes.iter().any(|s| s == "Equipment")
+                                || (attached.subtypes.iter().any(|s| s == "Aura")
+                                    && self.controller(attachment) == host)
+                        }),
+                );
+            }
             if predicate.reads_equipped() {
                 let game = self.input.game();
                 view.equipped = Some(game.attachments(id).any(|attachment| {
@@ -4378,6 +4393,7 @@ fn permanent_predicate_view<'a>(
         keywords: view.keywords,
         statics_present: None,
         equipped: None,
+        modified: None,
         power: view.power,
         toughness: view.toughness,
         is_legendary: view.is_legendary,
@@ -4403,6 +4419,8 @@ struct CharacteristicView<'a> {
     statics_present: Option<bool>,
     /// At intermediate layers, attachments' subtypes live beside the view.
     equipped: Option<bool>,
+    /// At intermediate layers, counters and attachments live beside the view.
+    modified: Option<bool>,
     power: i32,
     toughness: i32,
     is_legendary: bool,
@@ -4459,6 +4477,14 @@ impl DerivedStatus<'_> {
         }
     }
 
+    fn modified(&self) -> bool {
+        match self {
+            Self::Live { game, id, .. } => game.permanent_modified(*id),
+            Self::Departed { facts, .. } => facts.modified,
+            Self::Entering { .. } => false,
+        }
+    }
+
     fn equipped(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game.permanent_equipped(*id),
@@ -4511,6 +4537,7 @@ pub(super) fn matches_departure(
         keywords: lki.keywords,
         statics_present: None,
         equipped: None,
+        modified: None,
         power: lki.power,
         toughness: lki.toughness,
         is_legendary: facts.is_legendary,
@@ -4544,6 +4571,7 @@ impl CharacteristicView<'_> {
                 && (!p.in_combat || self.derived.in_combat())
                 && (!p.attacking_alone || self.derived.attacking_alone())
                 && (!p.equipped || self.equipped.unwrap_or_else(|| self.derived.equipped()))
+                && (!p.modified || self.modified.unwrap_or_else(|| self.derived.modified()))
                 && p.with_counter
                     .is_none_or(|kind| self.counters.get(kind) > 0)
                 && (!p.attacking || self.attacking)

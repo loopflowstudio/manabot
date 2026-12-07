@@ -19,7 +19,7 @@ use managym_state::{
     mana::{Color, Mana, ManaCost},
     payment::{How, Toward},
     permanent::CounterKind,
-    permission::{PlayCost, PlayKeyword, PlayScope, PlayTerms, StaticPlay},
+    permission::{PlayCost, PlayDuration, PlayKeyword, PlayScope, PlayTerms, StaticPlay},
     predicate::CardPredicate,
     zone::ZoneType,
 };
@@ -70,6 +70,12 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         carnage_crimson_chaos(),
         oscorp_industries(),
         norman_osborn(),
+        skyward_spider(),
+        costume_closet(),
+        silver_sable_mercenary_leader(),
+        biorganic_carapace(),
+        arana_heart_of_the_spider(),
+        sp_dr_piloted_by_peni(),
     ]
 }
 
@@ -1425,5 +1431,260 @@ fn norman_osborn() -> CardDefinition {
             text_box: back_text.into(),
             ..Default::default()
         })),
+    }
+}
+
+fn modified() -> CardPredicate {
+    CardPredicate {
+        modified: true,
+        ..CardPredicate::creature()
+    }
+}
+
+/// "Whenever a modified creature you control deals combat damage to a player".
+fn modified_creature_hits_a_player(program: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::DealsCombatDamage {
+            subject: TriggerSubject::you_control(modified()),
+            to: Some(Actor::AnyPlayer),
+            per: Per::Object,
+        },
+        intervening_if: None,
+        program: program.into(),
+    }
+}
+
+const MODIFIED_REMINDER: &str = "(Equipment, Auras you control, and counters are modifications.)";
+
+fn skyward_spider() -> CardDefinition {
+    CardDefinition {
+        key: "spm.skyward_spider",
+        scryfall_id: "f5cbb580-cd02-4c60-acb7-b7ed1f1fce59",
+        printed: PrintedCharacteristics {
+            name: "Skyward Spider".into(),
+            mana_cost: Some(ManaCost::parse("{W/U}{W/U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Spider".into(), "Human".into(), "Hero".into()],
+            power: Some(2),
+            toughness: Some(2),
+            statics: vec![
+                StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{2}"))),
+                StaticAbility::KeywordGrant(StaticKeywordGrant {
+                    scope: StaticScope::This,
+                    condition: Some(Condition::SourceMatches(CardPredicate {
+                        modified: true,
+                        ..Default::default()
+                    })),
+                    keywords: Keywords::of(&[Keyword::Flying]),
+                }),
+            ],
+            text_box: format!("Ward {{2}} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {{2}}.)\nThis creature has flying as long as it's modified. {MODIFIED_REMINDER}").into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn costume_closet() -> CardDefinition {
+    CardDefinition {
+        key: "spm.costume_closet",
+        scryfall_id: "cc641f4a-ddbe-4f7d-bb55-eabf11f8b7fb",
+        printed: PrintedCharacteristics {
+            name: "Costume Closet".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Artifact]),
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                condition: None,
+                kind: CounterKind::PlusOnePlusOne,
+                count: 2.into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::creature_you_control()),
+                    effects: vec![Effect::MoveCounters {
+                        from: ObjectSelector::This,
+                        to: ObjectSelector::Target(TargetSpec::creature_you_control()),
+                        kind: CounterKind::PlusOnePlusOne,
+                        count: 1.into(),
+                    }],
+                }],
+                ..Default::default()
+            }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::LeavesTheBattlefield {
+                    subject: TriggerSubject::you_control(modified()),
+                },
+                intervening_if: None,
+                program: vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )]
+                .into(),
+            }],
+            text_box: format!("This artifact enters with two +1/+1 counters on it.\n{{T}}: Move a +1/+1 counter from this artifact onto target creature you control. Activate only as a sorcery.\nWhenever a modified creature you control leaves the battlefield, put a +1/+1 counter on this artifact. {MODIFIED_REMINDER}").into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn silver_sable_mercenary_leader() -> CardDefinition {
+    CardDefinition {
+        key: "spm.silver_sable_mercenary_leader",
+        scryfall_id: "cf0d4116-acee-4d9a-985c-396d10e03838",
+        printed: PrintedCharacteristics {
+            name: "Silver Sable, Mercenary Leader".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Mercenary".into(), "Hero".into()],
+            power: Some(2),
+            toughness: Some(3),
+            abilities: vec![
+                Ability::enters(vec![Effect::another_target(
+                    TargetSpec::creature(),
+                    |target| {
+                        vec![Effect::put_counters(
+                            ObjectSelector::Target(target),
+                            CounterKind::PlusOnePlusOne,
+                            1,
+                        )]
+                    },
+                )]),
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    program: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::permanent_you_control(
+                            modified(),
+                        )),
+                        effects: vec![Effect::until_end_of_turn(
+                            ObjectSelector::Target(TargetSpec::permanent_you_control(modified())),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
+                        )],
+                    }]
+                    .into(),
+                },
+            ],
+            text_box: format!("When Silver Sable enters, put a +1/+1 counter on another target creature.\nWhenever Silver Sable attacks, target modified creature you control gains lifelink until end of turn. {MODIFIED_REMINDER}").into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn biorganic_carapace() -> CardDefinition {
+    CardDefinition {
+        key: "spm.biorganic_carapace",
+        scryfall_id: "9658fdab-9702-4e13-bc53-01a25a2ed41a",
+        printed: PrintedCharacteristics {
+            name: "Biorganic Carapace".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}{U}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            abilities: vec![Ability::enters(vec![Effect::attach(ObjectSelector::Target(
+                TargetSpec::creature_you_control(),
+            ))])],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(2, 2),
+                    Modification::GrantTriggered(Box::new(Ability::Triggered {
+                        condition: TriggerCondition::DealsCombatDamage {
+                            subject: TriggerSubject::This,
+                            to: Some(Actor::AnyPlayer),
+                            per: Per::Object,
+                        },
+                        intervening_if: None,
+                        program: vec![Effect::draw_cards(
+                            ObjectSelector::each_you_control(modified()).count(),
+                        )]
+                        .into(),
+                    })),
+                ],
+            )],
+            text_box: format!("When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+2 and has \"Whenever this creature deals combat damage to a player, draw a card for each modified creature you control.\" {MODIFIED_REMINDER}\nEquip {{2}}").into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn arana_heart_of_the_spider() -> CardDefinition {
+    let attacking = TargetSpec::permanent(CardPredicate {
+        attacking: true,
+        ..CardPredicate::creature()
+    });
+    CardDefinition {
+        key: "spm.arana_heart_of_the_spider",
+        scryfall_id: "b02bfa0e-f761-45e1-b35c-f44ff7c5d0e8",
+        printed: PrintedCharacteristics {
+            name: "Araña, Heart of the Spider".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Spider".into(), "Human".into(), "Hero".into()],
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(
+                        TriggerSubject::you_control(CardPredicate::creature()),
+                        Per::Batch,
+                    ),
+                    intervening_if: None,
+                    program: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(attacking.clone()),
+                        effects: vec![Effect::put_counters(
+                            ObjectSelector::Target(attacking),
+                            CounterKind::PlusOnePlusOne,
+                            1,
+                        )],
+                    }]
+                    .into(),
+                },
+                modified_creature_hits_a_player(Effect::exile_top_to_play(1, PlayDuration::ThisTurn)),
+            ],
+            text_box: format!("Whenever you attack, put a +1/+1 counter on target attacking creature.\nWhenever a modified creature you control deals combat damage to a player, exile the top card of your library. You may play that card this turn. {MODIFIED_REMINDER}").into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn sp_dr_piloted_by_peni() -> CardDefinition {
+    CardDefinition {
+        key: "spm.sp_dr_piloted_by_peni",
+        scryfall_id: "c47c1d83-e76d-4939-9ed6-05a9e709dea1",
+        printed: PrintedCharacteristics {
+            name: "SP//dr, Piloted by Peni".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}{U}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Spider".into(), "Hero".into()],
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            abilities: vec![
+                Ability::enters(vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::creature()),
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::Target(TargetSpec::creature()),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                }]),
+                modified_creature_hits_a_player(vec![Effect::draw_cards(EffectValue::Fixed(1))]),
+            ],
+            text_box: format!("Vigilance\nWhen SP//dr enters, put a +1/+1 counter on target creature.\nWhenever a modified creature you control deals combat damage to a player, draw a card. {MODIFIED_REMINDER}").into(),
+            ..Default::default()
+        },
+        ..Default::default()
     }
 }

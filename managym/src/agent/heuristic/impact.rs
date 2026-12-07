@@ -1183,6 +1183,7 @@ fn observed_predicate_atoms(
         attacked_this_turn,
         dealt_damage_this_turn,
         equipped,
+        modified,
         card_type: _,
         card_types_any: _,
         subtype,
@@ -1192,6 +1193,7 @@ fn observed_predicate_atoms(
     } = rule;
     // Whether an Equipment is attached needs the other permanents' rows.
     let unknown = *equipped
+        || *modified
         || *attacking_alone
         || source_relation.is_some()
         || subtype.is_some()
