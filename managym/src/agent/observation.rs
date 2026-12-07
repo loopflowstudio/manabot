@@ -406,7 +406,7 @@ pub struct CardData {
     pub registry_key: i32,
     /// Set for an object that is no card: a token or a copy of a spell.
     pub is_token: bool,
-    /// Foretold and face down in exile; listed only for its owner.
+    /// Face down in exile and listed for a viewer with look-at permission.
     pub face_down: bool,
     /// The permission to play this card from its current zone, when it has one.
     pub cast_permissions: Vec<CastPermissionData>,

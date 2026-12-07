@@ -1831,7 +1831,7 @@ fn boiling_rock_rioter() -> CardDefinition {
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                     program: vec![Effect::MayCast(CastWindow {
                         predicate: CardPredicate::subtype("Ally"),
-                        ..CastWindow::new(CastFrom::ExiledWithSource)
+                        ..CastWindow::new(CastFrom::ExiledWithSource { owner: Actor::You })
                     })]
                     .into(),
                 },

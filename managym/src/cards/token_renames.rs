@@ -9,6 +9,8 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    (Variant, "CastFrom::Exiled", Some("CastFrom::Objects")),
+    (Structure, "/CastFrom::Exiled", Some("/CastFrom::Objects")),
     (
         Variant,
         "Effect::TransformSource",
@@ -1505,6 +1507,17 @@ mod tests {
                     "duplicate successor: {old} -> {new}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn cast_from_exiled_vectors_carry_over_to_cast_from_objects() {
+        for (kind, old, new) in [
+            (Variant, "CastFrom::Exiled", "CastFrom::Objects"),
+            (Structure, "/CastFrom::Exiled", "/CastFrom::Objects"),
+        ] {
+            assert!(!PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))));
+            assert!(token_renames().any(|entry| entry == (kind, old, Some(new))));
         }
     }
 

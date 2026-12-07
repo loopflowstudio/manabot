@@ -785,7 +785,7 @@ fn scavenger_regent_cast_as_an_omen_during_resolution_shuffles_into_library() {
         mana_cost: ManaCost::parse("{G}"),
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::MayCast(
-            CastWindow::new(CastFrom::Exiled(ObjectSelector::Zone(ZoneType::Exile))).free(),
+            CastWindow::new(CastFrom::Objects(ObjectSelector::Zone(ZoneType::Exile))).free(),
         )],
         ..Default::default()
     }];

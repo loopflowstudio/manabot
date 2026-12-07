@@ -32,7 +32,7 @@ use managym::{
     },
     state::{
         ability::{CopyTargets, Effect, ObjectSelector, TargetRequirement, TargetSpec},
-        card::{Keyword, Keywords},
+        card::{CardType, Keyword, Keywords},
         effect::{EffectDuration, Modification},
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::{Color, Colors, Mana, SpendingContext},
@@ -18884,6 +18884,37 @@ fn clives_hideaway_hides_the_exiled_card_and_casts_a_spell_free_with_x_zero_or_d
     assert_eq!(top_spell(&s).x, 0, "a free spell has X = 0");
     settle(&mut s);
     assert_eq!(tokens_named(&s, "Bird").len(), 1);
+}
+
+#[test]
+fn clives_hideaway_lets_both_players_look_if_control_changes_before_exiling() {
+    let mut s = five_color_setup(&["Clive's Hideaway", "Gray Ogre", "Elixir", "Lightning Bolt"]);
+    let ogre = pin_top(&mut s, &["Gray Ogre", "Elixir", "Forest", "Island"])[0];
+    let hideaway = crate::support::play::play_land_as(&mut s, 0, "Clive's Hideaway");
+    cast_test_instant(
+        &mut s,
+        1,
+        TargetSpec::permanent(CardPredicate::card_type(CardType::Land)),
+        Target::Permanent(hideaway),
+        |what| Effect::GainControl {
+            player: managym::state::ability::PlayerSelector::You,
+            what,
+            duration: EffectDuration::EndOfTurn,
+        },
+    );
+    assert_eq!(permanent(&s, hideaway).controller, PlayerId(1));
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let obs = Observation::for_player(s.game(), viewer);
+        assert!(obs
+            .agent_cards
+            .iter()
+            .chain(&obs.opponent_cards)
+            .any(|card| card.zone == ZoneType::Exile && card.face_down));
+    }
 }
 
 #[test]

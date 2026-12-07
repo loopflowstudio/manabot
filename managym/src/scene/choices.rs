@@ -38,7 +38,7 @@ use crate::{
         payment::{How, Toward},
         permission::{LeaveStack, PlayKeyword},
         predicate::CardPredicate,
-        zone::ZoneType,
+        zone::{ZoneSet, ZoneType},
     },
 };
 use serde::Serialize;
@@ -263,39 +263,53 @@ impl<'game> Projection<'game> {
     ) -> Result<(), SceneReadError> {
         self.ask_term = Some(AskTerm::CastSpell);
         let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
-        let zone = match &offer.cards {
-            OfferedCards::Zone(zone) => *zone,
-            OfferedCards::Exiled(objects) | OfferedCards::Objects(objects) => {
-                for object in objects {
-                    if let Some(&card) = self.cards.get(object) {
+        let zones = match &offer.cards {
+            OfferedCards::Zone(zone) => ZoneSet::single(*zone),
+            OfferedCards::Objects(objects) => {
+                let mut zones = ZoneSet::EMPTY;
+                for (object, zone) in self.game.live_cast_objects(objects) {
+                    zones = zones.union(ZoneSet::single(zone));
+                    if let Some(&card) = self.cards.get(&object) {
                         self.context.push((answer(AnswerLabel::From), card));
                     }
                 }
-                if matches!(offer.cards, OfferedCards::Objects(_)) {
-                    ZoneType::Graveyard
-                } else {
-                    ZoneType::Exile
-                }
+                zones
             }
             OfferedCards::LibraryTop(object) => {
                 self.inspected_cards(node, std::slice::from_ref(object))?;
-                ZoneType::Library
+                ZoneSet::single(ZoneType::Library)
             }
-            OfferedCards::ExiledWith(source) => {
+            OfferedCards::ExiledWith { source, owner } => {
                 if let Some(&creator) = self.cards.get(&source.creator) {
                     self.context.push((answer(AnswerLabel::From), creator));
                 }
-                ZoneType::Exile
+                if !owner.is_any() {
+                    let caster = suspended.decision.player();
+                    for player in self.game.players_starting_with_active() {
+                        if owner.includes(caster, player) {
+                            let target = self.target(Target::Player(player));
+                            self.context.push((answer(AnswerLabel::Owner), target));
+                        }
+                    }
+                }
+                ZoneSet::single(ZoneType::Exile)
             }
         };
-        self.ask_text = program(&(
-            zone,
-            &offer.predicate,
-            offer.below,
-            offer.budget,
-            offer.remaining,
-            offer.free,
-        ))?;
+        let CastOffer {
+            predicate,
+            below,
+            budget,
+            remaining,
+            free,
+            ..
+        } = offer;
+        let mut listed = zones.iter();
+        let first = listed.next().unwrap_or(ZoneType::Exile);
+        self.ask_text = if listed.next().is_none() {
+            program(&(first, predicate, below, budget, remaining, free))?
+        } else {
+            program(&(zones, predicate, below, budget, remaining, free))?
+        };
         let mut decline = match &offer.leftover {
             Leftover::Stay => Vec::new(),
             Leftover::Hand => program(&ZoneType::Hand)?,
@@ -398,6 +412,9 @@ impl<'game> Projection<'game> {
         self.cost_objects(node, &payment.receipt);
         for object in payment.receipt.paid_as(How::Sacrificed) {
             self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
+        }
+        for object in payment.receipt.paid_as(How::Returned) {
+            self.object_edge(node, object, answer(AnswerLabel::Returned));
         }
         Ok(node)
     }
@@ -1809,35 +1826,24 @@ impl<'game> Projection<'game> {
                     CostComponent::Mana { .. } | CostComponent::TapPays { .. } => {
                         return self.announced_mana_payment(*player, payment, actions);
                     }
-                    CostComponent::Sacrifice(cost, toward) => {
-                        self.ask_term = Some(AskTerm::Sacrifice);
+                    CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => {
+                        let (term, action, toward) =
+                            if let CostComponent::Sacrifice(_, toward) = &payment.owed[0] {
+                                (AskTerm::Sacrifice, TextTerm::Sacrifice, *toward)
+                            } else {
+                                (
+                                    AskTerm::ReturnToHand,
+                                    TextTerm::ReturnToHand,
+                                    Toward::Printed,
+                                )
+                            };
+                        self.ask_term = Some(term);
                         self.ask_text = program(&(&cost.predicate, cost.another, toward))?;
-                        self.remaining = payment.sacrifices_remaining().map(|count| count as i32);
+                        self.remaining =
+                            payment.reserved_remaining().map(|(_, count)| count as i32);
                         self.payment_subject(*player, payment)?;
-                        let (mana, _) = payment.mana();
-                        let after_sacrifice = pips(mana)?;
-                        return self.offers(actions, |view, action| match action {
-                            Action::SelectCard { object, .. } => Ok((
-                                literal(Some(TextTerm::Sacrifice.word()), after_sacrifice.clone()),
-                                Some(view.card(*object)?),
-                            )),
-                            _ => Err(unsupported(action)),
-                        });
-                    }
-                    CostComponent::ReturnToHand(cost) => {
-                        self.ask_term = Some(AskTerm::ReturnToHand);
-                        self.ask_text = program(&(&cost.predicate, cost.another, Toward::Printed))?;
-                        self.remaining = (cost.count > 1).then_some(cost.count as i32);
-                        self.payment_subject(*player, payment)?;
-                        let (mana, _) = payment.mana();
-                        let after_return = pips(mana)?;
-                        return self.offers(actions, |view, action| match action {
-                            Action::SelectCard { object, .. } => Ok((
-                                literal(Some(TextTerm::ReturnToHand.word()), after_return.clone()),
-                                Some(view.card(*object)?),
-                            )),
-                            _ => Err(unsupported(action)),
-                        });
+                        let take = literal(Some(action.word()), pips(payment.mana().0)?);
+                        return self.select_cards(actions, take, None);
                     }
                     CostComponent::Tap(cost, toward) => {
                         self.payment_subject(*player, payment)?;
