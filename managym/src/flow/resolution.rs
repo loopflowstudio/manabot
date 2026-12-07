@@ -3684,15 +3684,25 @@ impl Game {
                 .decision(),
             ),
             Effect::WhenYouDo { x, program } => {
+                let source = frame.source_identity?;
                 let x = x.as_ref().map_or(frame.x, |x| self.effect_value(x, frame));
                 let departed = self.frame_departed_spell(frame).cloned();
                 // A spell's reflexive trigger has its card as its source.
                 let trigger = self.enqueue_inline_trigger(
-                    frame.source_identity?,
+                    source,
                     frame.controller,
                     InlineTrigger::new(TriggerEvent::Reflexive, program.clone()),
                     frame.context,
                 );
+                // CR 400.7e, 603.12: the reflexive trigger can follow a
+                // departure caused by the instruction it reacts to, not one
+                // that fired the enclosing ability.
+                trigger.follows_departure = source.reference().is_some_and(|source| {
+                    frame
+                        .moved_from
+                        .iter()
+                        .any(|departure| departure.object == source)
+                });
                 trigger.remembered = frame.remembered.clone();
                 trigger.departed_spell = departed;
                 trigger.kicked = frame.kicked;

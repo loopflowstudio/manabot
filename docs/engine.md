@@ -1722,12 +1722,13 @@ The matched event determines this when the trigger fires.
 | The same events on `TriggerSubject::Attached` | The source was an Aura. Avatar Destiny can return to hand if it went to the graveyard with its enchanted creature or in the subsequent state-based actions (CR 400.7f, 704.5m). |
 | Delayed `Leaves` | The watched object is the source, as with earthbend. |
 | Delayed `Whenever` | Its matched condition qualifies under the same rules. |
+| Reflexive `WhenYouDo` | The instruction it reacts to moved the source off the battlefield, as with Eden's self-sacrifice (CR 400.7e, 603.12). |
 
 Each occurrence binds its source independently. Cemetery Desecrator's death
 trigger excludes its own graveyard arrival with `Except::This`. Its entry
-trigger can exile that same card if Desecrator dies in response. A reflexive
-`WhenYouDo` trigger gets its own binding (CR 603.12). A second zone change
-ends the link to the first arrival.
+trigger can exile that same card if Desecrator dies in response. Its reflexive
+trigger does not inherit the death trigger's binding. A second zone change ends
+the link to the first arrival.
 
 Use `Paid` for an exile cost and `Moved` or `Remembered` for an earlier
 instruction (CR 400.7j). Reading a property of `This`, such as power, can
