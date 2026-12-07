@@ -715,7 +715,7 @@ stale ledger rows: 0
 
 The ledger records Wizards rulings attached to deck-entry cards in
 `managym_cards::catalog()`. Every catalog card is audited in either the ruling
-ledger or the zero-ruling list; VOW, FRA, HOB, FIN, TLA, TLE, and FDN also pin
+ledger or the zero-ruling list; VOW, FRA, HOB, FIN, TLA, TLE, FDN, and MSH also pin
 their deduplicated ruling counts in `CLOSED_SETS`, including reprints.
 Meld rulings appear on the component cards. General release-note rulings have
 their own ledger below. [Oracle rulings](tests/fixtures/oracle_rulings.jsonl) ·

@@ -14,6 +14,7 @@ const CLOSED_SETS: &[(&str, &str, usize)] = &[
     ("fin", "Final Fantasy", 1058),
     ("fra", "Reality Fracture", 703),
     ("hob", "The Hobbit", 553),
+    ("msh", "Marvel Super Heroes", 4),
     ("sos", "Secrets of Strixhaven", 729),
     ("tla", "Avatar: The Last Airbender", 826),
     ("tle", "Avatar: The Last Airbender Eternal", 230),
