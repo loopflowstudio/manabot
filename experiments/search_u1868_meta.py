@@ -311,20 +311,23 @@ def read_member(
     }
     if not keys:
         return SearchEvidence(population, run, {}, {})
-    filters = [source.member or source.name, list(keys)]
+    member = source.member or source.name
+    filters = [member, member, held.tournament.environment.identity, list(keys)]
     columns = {
         item[1]
         for item in db.execute("pragma table_info('search_decisions')").fetchall()
     }
-    evidence_column = "evidence" if "evidence" in columns else "null as evidence"
+    evidence_column = "d.evidence" if "evidence" in columns else "null as evidence"
     query = db.execute(
         f"""
-        select match, game, seat, offer_id, turn_phase, decision_kind, turn_number,
-               retained_offers, seconds, reason, skipped, action, raw_action,
-               greedy_action, {evidence_column}, root_branches, seed
-        from search_decisions
-        where run = ? and match = any(?)
-        order by match, game, revision
+        select d.match, d.game, d.seat, d.offer_id, d.turn_phase, d.decision_kind,
+               d.turn_number, d.retained_offers, d.seconds, d.reason, d.skipped,
+               d.action, d.raw_action, d.greedy_action, {evidence_column},
+               d.root_branches, d.seed
+        from search_decisions d join matches m using (run, match) join runs r using (run)
+        where (d.run = ? or r.name = ?) and r.environment = ?
+              and d.match = any(?) and m.state = 'done'
+        order by d.match, d.game, d.revision
         """,
         filters,
     )
@@ -336,7 +339,12 @@ def read_member(
     scores = {
         (keys[key], game): float(score)
         for key, game, score in db.execute(
-            "select match, game, score from plays where run = ? and match = any(?) and seat = 0",
+            """
+            select p.match, p.game, p.score
+            from plays p join matches m using (run, match) join runs r using (run)
+            where (p.run = ? or r.name = ?) and r.environment = ?
+                  and p.match = any(?) and m.state = 'done' and p.seat = 0
+            """,
             filters,
         ).fetchall()
     }
