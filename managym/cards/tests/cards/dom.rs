@@ -786,6 +786,37 @@ fn danitha_capashen_discounts_only_aura_and_equipment_spells() {
     }
 }
 
+/// Danitha discounts only its controller's spells: an opponent's Danitha
+/// leaves Pacifism at {1}{W}, and equip activation is never a spell.
+#[test]
+fn danitha_capashen_ignores_opponent_discount_and_equip_activation() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{can_activate, can_cast},
+    };
+    let mut s = five_color_unfunded_setup(&["Danitha Capashen, Paragon", "Pacifism"]);
+    s.force_permanent_on_battlefield(1, "Danitha Capashen, Paragon");
+    let card = move_to_hand(&mut s, "Pacifism");
+    s.set_player_mana_pool(0, "W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !can_cast(&s, card),
+        "an opponent's Danitha gives no discount"
+    );
+
+    let mut s = five_color_unfunded_setup(&["Danitha Capashen, Paragon", "Swiftfoot Boots"]);
+    s.force_permanent_on_battlefield(0, "Danitha Capashen, Paragon");
+    let boots = s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, boots), "equip {{1}} is not discounted");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_activate(&s, boots),
+        "equip is payable at its printed cost"
+    );
+}
+
 /// Traxos enters tapped, ignores its controller's untap step, and untaps on
 /// each historic spell (artifact, legendary or Saga) its controller casts.
 #[test]
