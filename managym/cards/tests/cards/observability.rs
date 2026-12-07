@@ -293,260 +293,6 @@ fn player_fields(player: &Player) -> [(&'static str, Seen); 13] {
     ]
 }
 
-/// Where each `Modification` shows besides its fact rows: the derived
-/// column that already applies it. No wildcard: a new variant must be named
-/// here and given a witness in [`modification_witnesses`].
-fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) {
-    match modification {
-        Modification::SetName(_) => ("Modification::SetName", Seen::Fact(FactKind::SetName)),
-        Modification::SetCreatureTypes(_) => (
-            "Modification::SetCreatureTypes",
-            Seen::Fact(FactKind::AddedSubtype),
-        ),
-        Modification::AddTypes(_) => ("Modification::AddTypes", Seen::Card(card::POWER)),
-        Modification::SetTypes { .. } => ("Modification::SetTypes", Seen::Card(card::POWER)),
-        Modification::LoseLandTypes => ("Modification::LoseLandTypes", Seen::Card(card::POWER)),
-        Modification::SetColors(_) => (
-            "Modification::SetColors",
-            Seen::Fact(FactKind::EffectiveColor),
-        ),
-        Modification::AddColors(_) => (
-            "Modification::AddColors",
-            Seen::Fact(FactKind::EffectiveColor),
-        ),
-        Modification::GrantActivated(_) => (
-            "Modification::GrantActivated",
-            Seen::Fact(FactKind::EffectProgram),
-        ),
-        Modification::GrantTriggered(_) => (
-            "Modification::GrantTriggered",
-            Seen::Fact(FactKind::EffectProgram),
-        ),
-        Modification::GrantStatic(_) => (
-            "Modification::GrantStatic",
-            Seen::Fact(FactKind::EffectProgram),
-        ),
-        Modification::LoseNonManaAbilities => (
-            "Modification::LoseNonManaAbilities",
-            Seen::Permanent(permanent::ABILITIES_LOST),
-        ),
-        Modification::SwitchPt => ("Modification::SwitchPt", Seen::Permanent(permanent::POWER)),
-        Modification::AddSubtypes(_) => (
-            "Modification::AddSubtypes",
-            Seen::Fact(FactKind::AddedSubtype),
-        ),
-        Modification::BecomeCreature => (
-            "Modification::BecomeCreature",
-            Seen::Permanent(permanent::ANIMATED),
-        ),
-        Modification::Nonlegendary => {
-            ("Modification::Nonlegendary", Seen::Card(card::IS_LEGENDARY))
-        }
-        Modification::AddKeywords(_) => (
-            "Modification::AddKeywords",
-            Seen::Via("keyword_columns: effective keywords"),
-        ),
-        Modification::LoseAllAbilities => (
-            "Modification::LoseAllAbilities",
-            Seen::Permanent(permanent::ABILITIES_LOST),
-        ),
-        Modification::Firebending(_) => (
-            "Modification::Firebending",
-            Seen::Permanent(permanent::GRANTED_FIREBENDING),
-        ),
-        Modification::SetBasePt { .. } => {
-            ("Modification::SetBasePt", Seen::Permanent(permanent::POWER))
-        }
-        Modification::ModifyPt { .. } => {
-            ("Modification::ModifyPt", Seen::Permanent(permanent::POWER))
-        }
-        Modification::Restriction(rule) => match rule {
-            Restriction::CantActivateNonmanaAbilities => (
-                "Modification::CantActivateNonmanaAbilities",
-                Seen::Via("legal nonmana activations"),
-            ),
-            Restriction::CantAttackOrBlock => (
-                "Modification::CantAttackOrBlock",
-                Seen::Via("legal attack and block offers"),
-            ),
-            Restriction::DoesntUntap => (
-                "Modification::DoesntUntap",
-                Seen::Via("its effect fact row and the tapped column after the untap step"),
-            ),
-            Restriction::CantBecomeUntapped => (
-                "Modification::CantBecomeUntapped",
-                Seen::Via("its effect fact row and the tapped column after the untap step"),
-            ),
-            Restriction::CantBeBlocked => (
-                "Modification::CantBeBlocked",
-                Seen::Permanent(permanent::CANT_BE_BLOCKED_THIS_TURN),
-            ),
-            Restriction::CantBeBlockedByMoreThanOne => (
-                "Modification::CantBeBlockedByMoreThanOne",
-                Seen::Via("legal block offers and its effect fact row"),
-            ),
-            Restriction::MinBlockers(_) => (
-                "Modification::MinBlockers",
-                Seen::Via("legal block offers and its effect fact amount"),
-            ),
-            Restriction::CantBeAttackedByMoreThanOne => (
-                "Modification::CantBeAttackedByMoreThanOne",
-                Seen::Via("legal attack offers and its effect fact row"),
-            ),
-            Restriction::AttacksEachCombat => (
-                "Modification::AttacksEachCombat",
-                Seen::Via("legal attack offers and its effect fact row"),
-            ),
-            Restriction::CantBlock => (
-                "Modification::CantBlock",
-                Seen::Via("the action tensor omits its blocks"),
-            ),
-            Restriction::BlocksEachCombat => (
-                "Modification::BlocksEachCombat",
-                Seen::Via("legal block offers and its effect fact row"),
-            ),
-            Restriction::CantAttackAlone => (
-                "Modification::CantAttackAlone",
-                Seen::Via("legal attack offers and its effect fact row"),
-            ),
-            Restriction::CantAttack => (
-                "Modification::CantAttack",
-                Seen::Via("legal attack offers and its effect fact row"),
-            ),
-            Restriction::CantActivateAbilities => (
-                "Modification::CantActivateAbilities",
-                Seen::Via("its effect fact row; the action tensor omits its activations"),
-            ),
-            Restriction::MustBeBlocked => (
-                "Modification::MustBeBlocked",
-                Seen::Via("its effect fact row and legal block offers"),
-            ),
-            Restriction::MustBeBlockedByAllAble => (
-                "Modification::MustBeBlockedByAllAble",
-                Seen::Via("its effect fact row; the action tensor offers only its blocks"),
-            ),
-        },
-        Modification::Saddled => ("Modification::Saddled", Seen::Via("its effect fact row")),
-        Modification::Prepared => ("Modification::Prepared", Seen::Via("its effect fact row")),
-        Modification::Harnessed => ("Modification::Harnessed", Seen::Via("its effect fact row")),
-        Modification::Hexproof => (
-            "Modification::Hexproof",
-            Seen::Via("the player hexproof column and target offers"),
-        ),
-        Modification::LoseKeywords(_) => (
-            "Modification::LoseKeywords",
-            Seen::Via("keyword_columns: effective keywords"),
-        ),
-        Modification::Replacement(effect) => match effect.as_ref() {
-            ReplacementEffect::GraveyardInstead { .. } => (
-                "Modification::GraveyardInstead",
-                Seen::Permanent(permanent::EXILE_IF_DIES_THIS_TURN),
-            ),
-            ReplacementEffect::ModifyDamage { .. } => (
-                "Modification::ModifyDamage",
-                Seen::Via(
-                    "its shared-effect row, with the source, recipient and transform program",
-                ),
-            ),
-            ReplacementEffect::MultiplyTokens { .. } => (
-                "Modification::MultiplyTokens",
-                Seen::Via("its shared player-effect row with the multiplier as its amount"),
-            ),
-            ReplacementEffect::EntersWithCounters { .. } => (
-                "Modification::EntersWithCounters",
-                Seen::Via(
-                    "its shared-effect row on the spell, with the counter program and amount",
-                ),
-            ),
-            _ => panic!("no continuous replacement observation witness for {effect:?}"),
-        },
-        Modification::ExileIfWouldLeave => (
-            "Modification::ExileIfWouldLeave",
-            Seen::Via("its shared-effect row (modification id)"),
-        ),
-        Modification::KeepUnspentMana(_) => (
-            "Modification::KeepUnspentMana",
-            Seen::Player(player::KEEPS_RED_MANA, player::KEEPS_RED_MANA + 1),
-        ),
-        Modification::Control => (
-            "Modification::Control",
-            Seen::Via("the permanent's row moves to its new controller's permanents"),
-        ),
-        Modification::ModeChosen { .. } => (
-            "Modification::ModeChosen",
-            Seen::Actions("a chosen mode is no longer offered"),
-        ),
-        Modification::Copy(_) => (
-            "Modification::Copy",
-            Seen::Via("shared-effect row and copiable face"),
-        ),
-        Modification::StateBasedActionDoesntApply(_) => (
-            "Modification::StateBasedActionDoesntApply",
-            Seen::Via("shared player effect"),
-        ),
-        Modification::HasAbilitiesOfSource => (
-            "Modification::HasAbilitiesOfSource",
-            Seen::Via("its shared-effect row"),
-        ),
-        Modification::AllCreatureTypes => (
-            "Modification::AllCreatureTypes",
-            Seen::Via("its shared-effect row"),
-        ),
-        Modification::MaxHandSize(_) => (
-            "Modification::MaxHandSize",
-            Seen::Via("its shared player-effect row with the amount and kind of change"),
-        ),
-        Modification::DamageCantBePrevented => (
-            "Modification::DamageCantBePrevented",
-            Seen::Via("its shared player-effect row on the player who created it"),
-        ),
-        Modification::NextCreatureCastFlash => (
-            "Modification::NextCreatureCastFlash",
-            Seen::Via("its shared-effect row"),
-        ),
-        Modification::SkipsCombatPhasesNextTurn => (
-            "Modification::SkipsCombatPhasesNextTurn",
-            Seen::Via("its shared-effect row"),
-        ),
-        Modification::LifeTotalCantChange => (
-            "Modification::LifeTotalCantChange",
-            Seen::Via("its shared-effect row; the action tensor omits life payments"),
-        ),
-        Modification::CantActivatePowerUp => (
-            "Modification::CantActivatePowerUp",
-            Seen::Via("its shared-effect row"),
-        ),
-        Modification::CantCast(_) => (
-            "Modification::CantCast",
-            Seen::Via("its shared-effect row with the prohibited spells as its program"),
-        ),
-        Modification::ProtectionFromEverything => (
-            "Modification::ProtectionFromEverything",
-            Seen::Via("its shared-effect row; the action tensor omits targets naming the player"),
-        ),
-        Modification::ProtectionFromOpponents => (
-            "Modification::ProtectionFromOpponents",
-            Seen::Via(
-                "its shared-effect row; the action tensor omits opposing targets naming the player",
-            ),
-        ),
-        Modification::PhasedOut => (
-            "Modification::PhasedOut",
-            Seen::Via(
-                "its shared-effect row on the permanent's kept row; the action tensor omits it",
-            ),
-        ),
-        Modification::LoyaltyAtInstantSpeed(_) => (
-            "Modification::LoyaltyAtInstantSpeed",
-            Seen::Via("player effect program and legal loyalty activations"),
-        ),
-        Modification::AdditionalLandPlay => (
-            "Modification::AdditionalLandPlay",
-            Seen::Via("shared player effect and an additional legal land play"),
-        ),
-    }
-}
-
 /// A witness's record form: fixed amounts only.
 fn resolved(modification: &Modification<EffectValue>) -> Modification {
     modification.resolve(|value| match value {
@@ -3288,21 +3034,31 @@ fn every_permanent_and_player_field_names_where_it_is_seen() {
 
 #[test]
 fn every_continuous_effect_variant_reaches_the_learning_tokens() {
+    use strum::VariantNames;
+
     let witnesses = modification_witnesses();
+    let kinds: BTreeSet<_> = witnesses.iter().map(|(_, rule)| rule.into_str()).collect();
+    assert_eq!(
+        kinds,
+        Modification::<EffectValue>::VARIANTS
+            .iter()
+            .copied()
+            .collect()
+    );
+
     let variants = managym::agent::observation::MODIFICATION_NAMES;
-    assert_eq!(witnesses.len(), variants.len());
     let names: BTreeSet<_> = witnesses
         .iter()
-        .map(|(_, modification)| modification_seen(modification).0)
+        .map(|(_, rule)| rule.record_name())
         .collect();
-    assert!(
-        variants
-            .iter()
-            .all(|name| names.contains(format!("Modification::{name}").as_str())),
+    assert_eq!(witnesses.len(), variants.len());
+    assert_eq!(
+        names,
+        BTreeSet::from(variants),
         "one witness per observed modification"
     );
     for (on_player, modification) in witnesses {
-        let name = modification_seen(&modification).0;
+        let name = format!("Modification::{}", modification.record_name());
         if matches!(modification, Modification::Copy(_)) {
             // The resolved snapshot is a shared effect, not a card program.
             assert!(managym::agent::record_vocabulary::runtime_tokens()
@@ -3324,7 +3080,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         let expected = match modification {
             Modification::Restriction(kind) => format!("Restriction::{}", kind.name()),
             Modification::Replacement(effect) => format!("ReplacementEffect::{}", effect.name()),
-            _ => name.to_owned(),
+            _ => name,
         };
         assert!(
             tokens.contains(&(TokenKind::Variant, name_value(&expected))),
@@ -7100,10 +6856,10 @@ fn each_modification_reaches_a_shared_effect_row_with_its_duration_and_order() {
             record.clone(),
             EffectDuration::Indefinite,
         );
-        let (name, _) = modification_seen(&modification);
+        let name = format!("Modification::{}", modification.record_name());
         // The opponent sees every record too.
         for viewer in [0, 1] {
-            let (_, header) = effect_row(&s, viewer, name);
+            let (_, header) = effect_row(&s, viewer, &name);
             assert_eq!(
                 header[8],
                 duration_code(EffectDuration::Indefinite),

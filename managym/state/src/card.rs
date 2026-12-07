@@ -566,7 +566,19 @@ pub struct StaticRestriction {
     pub unless: Option<Condition>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    strum::EnumDiscriminants,
+    strum::IntoStaticStr,
+    strum::VariantNames,
+)]
+#[strum(const_into_str)]
+#[strum_discriminants(vis(pub(self)))]
 pub enum Restriction {
     CantActivateNonmanaAbilities,
     /// CR 508.1c, 509.1b.
@@ -607,7 +619,7 @@ pub enum Restriction {
 }
 
 impl Restriction {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; <Self as strum::VariantNames>::VARIANTS.len()] = [
         Self::CantActivateNonmanaAbilities,
         Self::CantAttackOrBlock,
         Self::DoesntUntap,
@@ -626,34 +638,14 @@ impl Restriction {
         Self::MustBeBlockedByAllAble,
     ];
 
-    const fn variant(self) -> (&'static str, u32) {
-        match self {
-            Self::CantActivateNonmanaAbilities => ("CantActivateNonmanaAbilities", 0),
-            Self::CantAttackOrBlock => ("CantAttackOrBlock", 1),
-            Self::DoesntUntap => ("DoesntUntap", 2),
-            Self::CantBecomeUntapped => ("CantBecomeUntapped", 3),
-            Self::CantBeBlocked => ("CantBeBlocked", 4),
-            Self::CantBeBlockedByMoreThanOne => ("CantBeBlockedByMoreThanOne", 5),
-            Self::MinBlockers(_) => ("MinBlockers", 6),
-            Self::CantBeAttackedByMoreThanOne => ("CantBeAttackedByMoreThanOne", 7),
-            Self::AttacksEachCombat => ("AttacksEachCombat", 8),
-            Self::CantBlock => ("CantBlock", 9),
-            Self::BlocksEachCombat => ("BlocksEachCombat", 10),
-            Self::CantAttackAlone => ("CantAttackAlone", 11),
-            Self::CantAttack => ("CantAttack", 12),
-            Self::CantActivateAbilities => ("CantActivateAbilities", 13),
-            Self::MustBeBlocked => ("MustBeBlocked", 14),
-            Self::MustBeBlockedByAllAble => ("MustBeBlockedByAllAble", 15),
-        }
-    }
-
     pub const fn name(self) -> &'static str {
-        self.variant().0
+        self.into_str()
     }
 
     /// Bit for the kind of restriction, independent of its payload.
-    pub const fn bit(self) -> u32 {
-        1 << self.variant().1
+    pub fn bit(self) -> u32 {
+        const { assert!(Restriction::ALL.len() <= u32::BITS as usize) };
+        1 << RestrictionDiscriminants::from(self) as u32
     }
 }
 
@@ -704,31 +696,7 @@ impl DamageTransform {
 impl ReplacementEffect {
     /// The variant's rules name, independent of its parameters.
     pub const fn name(&self) -> &'static str {
-        match self {
-            Self::AsEntersChoose { .. } => "AsEntersChoose",
-            Self::AdventureExile => "AdventureExile",
-            Self::ExileIfWouldDie { .. } => "ExileIfWouldDie",
-            Self::GraveyardInstead { .. } => "GraveyardInstead",
-            Self::DiscardedInstead { .. } => "DiscardedInstead",
-            Self::EntersPrepared => "EntersPrepared",
-            Self::DrawInstead { .. } => "DrawInstead",
-            Self::ConniveInstead { .. } => "ConniveInstead",
-            Self::AsTransforms(_) => "AsTransforms",
-            Self::ModifyLifeGain { .. } => "ModifyLifeGain",
-            Self::ModifyMill { .. } => "ModifyMill",
-            Self::EntersUntapped { .. } => "EntersUntapped",
-            Self::ModifyDamage { .. } => "ModifyDamage",
-            Self::EntersTapped { .. } => "EntersTapped",
-            Self::EntersTappedUnless(_) => "EntersTappedUnless",
-            Self::EntersWithCounters { .. } => "EntersWithCounters",
-            Self::UnspentManaBecomesRed => "UnspentManaBecomesRed",
-            Self::ModifyCounters { .. } => "ModifyCounters",
-            Self::MultiplyTappedMana { .. } => "MultiplyTappedMana",
-            Self::MultiplyTokens { .. } => "MultiplyTokens",
-            Self::AddTokens { .. } => "AddTokens",
-            Self::ReplaceTokenCreation { .. } => "ReplaceTokenCreation",
-            Self::EntersAsCopy { .. } => "EntersAsCopy",
-        }
+        self.into_str()
     }
 
     /// This object enters the battlefield tapped (CR 614.1c).
@@ -1049,7 +1017,9 @@ pub enum EntryUnless {
 ///
 /// The event pipeline rechecks applicability after each replacement and retains
 /// each exact source/definition identity so it applies once per event.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, strum::IntoStaticStr)]
+#[strum(const_into_str)]
+#[cfg_attr(test, derive(strum::VariantNames))]
 pub enum ReplacementEffect {
     AsEntersChoose {
         kind: EntryChoiceKind,
@@ -2208,6 +2178,7 @@ pub enum InheritedAbilitySource {
 
 /// A static ability (CR 604), interpreted by the rules engine.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(test, derive(strum::VariantNames))]
 pub enum StaticAbility {
     /// "The first time you flip a coin each turn, you win the flip."
     FirstCoinFlipWins,

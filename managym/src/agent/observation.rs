@@ -786,6 +786,20 @@ impl ContinuousEffectData {
         data
     }
 
+    fn describe_program(
+        &mut self,
+        modification: &Modification,
+        affected: &crate::state::ability::ObjectSelector,
+    ) {
+        self.program = crate::cards::tokens::rules_tokens(modification, default_content_pack())
+            .expect("registered rules payload");
+        self.description = Some(super::ability_description::continuous_description(
+            affected,
+            &modification.map_amount(|amount| (*amount).into()),
+            crate::state::effect::EffectDuration::Indefinite,
+        ));
+    }
+
     /// One modification with its provenance: a record's, or a copy
     /// exception's (`CopyData`).
     fn of_modification(
@@ -794,8 +808,15 @@ impl ContinuousEffectData {
         source: Option<CardDefId>,
         timestamp: i32,
     ) -> Self {
+        use crate::state::ability::{EffectValue, ObjectSelector};
+
+        let name = modification.record_name();
+        debug_assert!(
+            MODIFICATION_NAMES.contains(&name),
+            "unknown modification {name}"
+        );
         let mut data = Self {
-            modification: String::new(),
+            modification: name.to_owned(),
             duration,
             source_registry_key: source.map(|id| id.0 as i32),
             source_name: source
@@ -804,10 +825,9 @@ impl ContinuousEffectData {
             timestamp,
             ..Default::default()
         };
-        let name = match modification {
+        match modification {
             Modification::Copy(values) => {
                 data.description = Some(format!("Copy of {}", values.definition.name));
-                "Copy"
             }
             Modification::StateBasedActionDoesntApply(action) => {
                 data.description = Some(format!(
@@ -815,11 +835,9 @@ impl ContinuousEffectData {
                 ));
                 data.program = crate::cards::tokens::rules_tokens(action, default_content_pack())
                     .expect("SBA token program");
-                "StateBasedActionDoesntApply"
             }
-            Modification::SetCreatureTypes(subtypes) => {
+            Modification::SetCreatureTypes(subtypes) | Modification::AddSubtypes(subtypes) => {
                 data.subtypes = subtypes.clone();
-                "SetCreatureTypes"
             }
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
@@ -831,108 +849,40 @@ impl ContinuousEffectData {
             | Modification::GrantActivated(_)
             | Modification::GrantTriggered(_)
             | Modification::GrantStatic(_) => {
-                data.description = Some(super::ability_description::continuous_description(
-                    &crate::state::ability::ObjectSelector::This,
-                    &modification.map_amount(|n| crate::state::ability::EffectValue::Fixed(*n)),
-                    crate::state::effect::EffectDuration::Indefinite,
-                ));
-                data.program =
-                    crate::cards::tokens::rules_tokens(modification, default_content_pack())
-                        .expect("registered rules payload");
-                match modification {
-                    Modification::LoyaltyAtInstantSpeed(_) => "LoyaltyAtInstantSpeed",
-                    Modification::CantCast(_) => "CantCast",
-                    Modification::SetName(_) => "SetName",
-                    Modification::AddTypes(_) => "AddTypes",
-                    Modification::SetTypes { .. } => "SetTypes",
-                    Modification::SetColors(_) => "SetColors",
-                    Modification::AddColors(_) => "AddColors",
-                    Modification::GrantActivated(_) => "GrantActivated",
-                    Modification::GrantTriggered(_) => "GrantTriggered",
-                    Modification::GrantStatic(_) => "GrantStatic",
-                    _ => unreachable!(),
-                }
+                data.describe_program(modification, &ObjectSelector::This);
             }
-            Modification::SwitchPt => "SwitchPt",
-            Modification::LoseNonManaAbilities => "LoseNonManaAbilities",
-            Modification::AddSubtypes(subtypes) => {
-                data.subtypes = subtypes.clone();
-                "AddSubtypes"
-            }
-            Modification::LoseLandTypes => "LoseLandTypes",
-            Modification::BecomeCreature => "BecomeCreature",
-            Modification::AllCreatureTypes => "AllCreatureTypes",
-            Modification::Nonlegendary => "Nonlegendary",
-            Modification::AddKeywords(keywords) => {
+            Modification::AddKeywords(keywords) | Modification::LoseKeywords(keywords) => {
                 data.keywords = keywords.names().into_iter().map(str::to_owned).collect();
-                "AddKeywords"
             }
-            Modification::LoseAllAbilities => "LoseAllAbilities",
             Modification::Firebending(amount) => {
                 data.amount = Some(i32::from(*amount));
-                "Firebending"
             }
             Modification::SetBasePt { power, toughness } => {
                 (data.power, data.toughness) = (*power, *toughness);
-                "SetBasePt"
             }
             Modification::ModifyPt { power, toughness } => {
                 (data.power, data.toughness) = (Some(*power), Some(*toughness));
-                "ModifyPt"
             }
             Modification::Restriction(kind) => {
                 if let Restriction::MinBlockers(count) = kind {
                     data.amount = Some(i32::from(*count));
                 }
-                kind.name()
             }
-            Modification::Saddled => "Saddled",
-            Modification::Prepared => "Prepared",
-            Modification::Harnessed => "Harnessed",
-            Modification::LoseKeywords(keywords) => {
-                data.keywords = keywords.names().into_iter().map(str::to_owned).collect();
-                "LoseKeywords"
-            }
-            Modification::ExileIfWouldLeave => "ExileIfWouldLeave",
             Modification::KeepUnspentMana(color) => {
                 data.color = Some(format!("{color:?}"));
-                "KeepUnspentMana"
             }
-            Modification::AdditionalLandPlay => "AdditionalLandPlay",
-            Modification::NextCreatureCastFlash => "NextCreatureCastFlash",
-            Modification::SkipsCombatPhasesNextTurn => "SkipsCombatPhasesNextTurn",
-            Modification::LifeTotalCantChange => "LifeTotalCantChange",
-            Modification::CantActivatePowerUp => "CantActivatePowerUp",
-            Modification::Hexproof => "Hexproof",
-            Modification::ProtectionFromEverything => "ProtectionFromEverything",
-            Modification::ProtectionFromOpponents => "ProtectionFromOpponents",
-            Modification::PhasedOut => "PhasedOut",
-            Modification::Control => "Control",
             Modification::ModeChosen { mode } => {
                 data.amount = Some(i32::from(*mode));
-                "ModeChosen"
             }
-            Modification::HasAbilitiesOfSource => "HasAbilitiesOfSource",
             Modification::MaxHandSize(change) => {
                 data.amount = match change {
                     MaxHandSize::Set(size) => Some(i32::from(*size)),
                     MaxHandSize::Adjust(delta) => Some(*delta),
                     MaxHandSize::Unlimited => None,
                 };
-                data.program =
-                    crate::cards::tokens::rules_tokens(modification, default_content_pack())
-                        .expect("registered hand size modification");
-                data.description = Some(super::ability_description::continuous_description(
-                    &crate::state::ability::ObjectSelector::This,
-                    &modification.map_amount(|n| (*n).into()),
-                    crate::state::effect::EffectDuration::Indefinite,
-                ));
-                "MaxHandSize"
+                data.describe_program(modification, &ObjectSelector::This);
             }
-            Modification::DamageCantBePrevented => "DamageCantBePrevented",
             Modification::Replacement(effect) => {
-                use crate::state::ability::{EffectValue, ObjectSelector};
-
                 data.amount = match effect.as_ref() {
                     ReplacementEffect::MultiplyTokens { multiplier } => Some(*multiplier),
                     ReplacementEffect::EntersWithCounters {
@@ -957,22 +907,32 @@ impl ContinuousEffectData {
                 } else {
                     ObjectSelector::This
                 };
-                data.program =
-                    crate::cards::tokens::rules_tokens(modification, default_content_pack())
-                        .expect("registered replacement payload");
-                data.description = Some(super::ability_description::continuous_description(
-                    &affected,
-                    &modification.map_amount(|n| (*n).into()),
-                    crate::state::effect::EffectDuration::Indefinite,
-                ));
-                effect.name()
+                data.describe_program(modification, &affected);
             }
-        };
-        debug_assert!(
-            MODIFICATION_NAMES.contains(&name),
-            "{name} is missing from MODIFICATION_NAMES"
-        );
-        data.modification = name.to_string();
+            Modification::SwitchPt
+            | Modification::LoseNonManaAbilities
+            | Modification::LoseLandTypes
+            | Modification::BecomeCreature
+            | Modification::AllCreatureTypes
+            | Modification::Nonlegendary
+            | Modification::LoseAllAbilities
+            | Modification::Saddled
+            | Modification::Prepared
+            | Modification::Harnessed
+            | Modification::ExileIfWouldLeave
+            | Modification::AdditionalLandPlay
+            | Modification::NextCreatureCastFlash
+            | Modification::SkipsCombatPhasesNextTurn
+            | Modification::LifeTotalCantChange
+            | Modification::CantActivatePowerUp
+            | Modification::Hexproof
+            | Modification::ProtectionFromEverything
+            | Modification::ProtectionFromOpponents
+            | Modification::PhasedOut
+            | Modification::Control
+            | Modification::HasAbilitiesOfSource
+            | Modification::DamageCantBePrevented => {}
+        }
         data
     }
 

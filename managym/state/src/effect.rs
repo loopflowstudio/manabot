@@ -41,7 +41,10 @@ pub enum MaxHandSize {
 /// `EffectValue` for a static ability (read in its layer, CR 613.4) or a
 /// resolving instruction (locked as it resolves, CR 608.2h), and `i32` for
 /// the resulting record.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, serde::Serialize, strum::IntoStaticStr, strum::VariantNames,
+)]
+#[strum(const_into_str)]
 pub enum Modification<N = i32> {
     /// Layer 1 copy values fixed when the effect resolves (CR 707.2).
     Copy(std::sync::Arc<super::game_object::CopiableValues>),
@@ -189,6 +192,15 @@ pub enum Modification<N = i32> {
 }
 
 impl<N> Modification<N> {
+    /// The flat observation name of the rule carried by this record.
+    pub fn record_name(&self) -> &'static str {
+        match self {
+            Self::Restriction(kind) => kind.name(),
+            Self::Replacement(effect) => effect.name(),
+            _ => self.into_str(),
+        }
+    }
+
     pub fn replacement(effect: ReplacementEffect) -> Self {
         Self::Replacement(Box::new(effect))
     }
@@ -520,166 +532,9 @@ mod tests {
 
     #[test]
     fn modification_restriction_replacement_and_static_variants_are_disjoint() {
-        use std::collections::BTreeSet;
+        use strum::VariantNames;
 
         use crate::card::StaticScope;
-
-        macro_rules! variants {
-            ($ty:ident; $($variant:ident),+ $(,)?) => {{
-                // The same pattern covers unit, tuple, and struct variants.
-                #[deny(unreachable_patterns)]
-                let _exhaustive = |value: &$ty| match value {
-                    $($ty::$variant { .. } => (),)+
-                };
-                BTreeSet::from([$(stringify!($variant)),+])
-            }};
-        }
-
-        let modification = variants!(Modification;
-            Copy,
-            StateBasedActionDoesntApply,
-            SetName,
-            SetCreatureTypes,
-            AddTypes,
-            SetTypes,
-            SetColors,
-            AddColors,
-            GrantActivated,
-            GrantTriggered,
-            GrantStatic,
-            SwitchPt,
-            AddSubtypes,
-            LoseLandTypes,
-            BecomeCreature,
-            Nonlegendary,
-            AddKeywords,
-            LoseAllAbilities,
-            LoseNonManaAbilities,
-            Firebending,
-            SetBasePt,
-            ModifyPt,
-            Restriction,
-            Replacement,
-            Saddled,
-            LoseKeywords,
-            ExileIfWouldLeave,
-            KeepUnspentMana,
-            MaxHandSize,
-            DamageCantBePrevented,
-            AdditionalLandPlay,
-            LoyaltyAtInstantSpeed,
-            NextCreatureCastFlash,
-            SkipsCombatPhasesNextTurn,
-            LifeTotalCantChange,
-            CantActivatePowerUp,
-            CantCast,
-            ProtectionFromEverything,
-            ProtectionFromOpponents,
-            Hexproof,
-            PhasedOut,
-            ModeChosen,
-            Control,
-            HasAbilitiesOfSource,
-            AllCreatureTypes,
-            Prepared,
-            Harnessed,
-        );
-        let restriction = variants!(Restriction;
-            CantActivateNonmanaAbilities,
-            CantAttackOrBlock,
-            DoesntUntap,
-            CantBecomeUntapped,
-            CantBeBlocked,
-            CantBeBlockedByMoreThanOne,
-            MinBlockers,
-            CantBeAttackedByMoreThanOne,
-            AttacksEachCombat,
-            CantBlock,
-            BlocksEachCombat,
-            CantAttackAlone,
-            CantAttack,
-            CantActivateAbilities,
-            MustBeBlocked,
-            MustBeBlockedByAllAble,
-        );
-        let replacement = variants!(ReplacementEffect;
-            AsEntersChoose,
-            AdventureExile,
-            ExileIfWouldDie,
-            GraveyardInstead,
-            DiscardedInstead,
-            EntersPrepared,
-            DrawInstead,
-            ConniveInstead,
-            AsTransforms,
-            ModifyLifeGain,
-            ModifyMill,
-            EntersUntapped,
-            ModifyDamage,
-            EntersTapped,
-            EntersTappedUnless,
-            EntersWithCounters,
-            UnspentManaBecomesRed,
-            ModifyCounters,
-            MultiplyTappedMana,
-            MultiplyTokens,
-            AddTokens,
-            ReplaceTokenCreation,
-            EntersAsCopy,
-        );
-        let statics = variants!(StaticAbility;
-            FirstCoinFlipWins,
-            ReuseExhaustOnceEachTurn,
-            ExtraPowerUpActivation,
-            ActivateAbilitiesAsThoughHaste,
-            HasChosenCreatureType,
-            BeginOnBattlefield,
-            AnyNumberInDeck,
-            HexproofFrom,
-            Protection,
-            PlayerHas,
-            SpellsCantBeCountered,
-            Continuous,
-            PlayPermission,
-            CastSpellsAsThoughFlash,
-            GrantsAnyColorManaAbility,
-            HasActivatedAbilitiesOf,
-            CantBeBlockedIf,
-            PlayersCantGainLife,
-            CantAttackOrBlockUnlessYouControlAnother,
-            BlockRestriction,
-            CostModification,
-            Prohibit,
-            CantBeCountered,
-            FlashIf,
-            Flashback,
-            Foretell,
-            SkipStep,
-            OpponentsCastOnlyFromHand,
-            CantLoseAndOpponentsCantWin,
-            Ward,
-            Vanishing,
-            LookAtLibraryTop,
-            RevealLibraryTop,
-            OpponentsRevealHands,
-            SpendAnyManaToCast,
-            AttachedHas,
-            AttachedSetsCharacteristics,
-            KeywordGrant,
-            Restriction,
-            TypeGrant,
-            CombatRule,
-            AttackTax,
-            SuppressEntersTriggers,
-            KeepMarkedDamage,
-            SetsLandType,
-            TriggersAdditionalTime,
-            TriggeredGrant,
-            UntapsDuringOtherUntapSteps,
-            SpellsHave,
-            Disturb,
-            PayLifeForMana,
-        );
 
         // Both containers wrap the same rule type under the same name.
         let rule = Restriction::CantBlock;
@@ -689,21 +544,21 @@ mod tests {
         assert!(matches!(printed, StaticAbility::Restriction(ability) if ability.kind == rule));
 
         let enums = [
-            ("Modification", modification),
-            ("Restriction", restriction),
-            ("ReplacementEffect", replacement),
-            ("StaticAbility", statics),
+            ("Modification", Modification::<i32>::VARIANTS),
+            ("StaticAbility", StaticAbility::VARIANTS),
+            ("Restriction", Restriction::VARIANTS),
+            ("ReplacementEffect", ReplacementEffect::VARIANTS),
         ];
-        for (i, (left, left_variants)) in enums.iter().enumerate() {
-            for (right, right_variants) in &enums[i + 1..] {
-                let overlap: Vec<_> = left_variants
-                    .intersection(right_variants)
-                    .copied()
-                    .collect();
-                if (*left, *right) == ("Modification", "StaticAbility") {
-                    assert_eq!(overlap, ["Restriction"], "{left} and {right}");
-                } else {
-                    assert!(overlap.is_empty(), "{left} and {right}: {overlap:?}");
+        for (i, &(left, names)) in enums.iter().enumerate() {
+            for &(right, other_names) in &enums[i + 1..] {
+                for name in names {
+                    if (left, right, *name) == ("Modification", "StaticAbility", "Restriction") {
+                        continue;
+                    }
+                    assert!(
+                        !other_names.contains(name),
+                        "{left} and {right} share {name}"
+                    );
                 }
             }
         }

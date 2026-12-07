@@ -2020,59 +2020,10 @@ they control. [Crystal Barricade and Twinflame Tyrant](../managym/cards/src/fdn.
 
 ### Continuous restrictions, replacements, and player statics
 
-Printed and duration-limited forms share rule types where they have the same
-semantics. Duration-limited continuous effects wrap `Restriction` in
-`Modification::Restriction` and `ReplacementEffect` in
-`Modification::Replacement`, and player-affecting static abilities reuse
-`Modification` through `StaticAbility::PlayerHas`:
-
-```rust
-// Fleeting Flight: prevent combat damage dealt to target creature this turn.
-Effect::until_end_of_turn(
-    target,
-    Modification::Replacement(Box::new(ReplacementEffect::ModifyDamage {
-        source: DamageSource::any(),
-        recipient: DamageRecipient::This,
-        combat: Some(true),
-        transform: DamageTransform::PreventAll,
-    })),
-)
-
-// Lightning, Army of One: double damage dealt to the triggering player or
-// their permanents until your next turn.
-Effect::ApplyContinuous {
-    affected: ObjectSelector::TriggeringPlayer,
-    modification: Modification::Replacement(Box::new(ReplacementEffect::ModifyDamage {
-        source: DamageSource::any(),
-        recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-        combat: None,
-        transform: DamageTransform::Double,
-    })),
-    duration: EffectDuration::UntilYourNextTurn,
-}
-
-// Void Winnower: opponents can't cast spells with even mana values.
-StaticAbility::PlayerHas {
-    who: Actor::Opponent,
-    modification: Box::new(Modification::CantCast(Box::new(even))),
-    condition: None,
-}
-```
-
-With these rules active, combat damage to Fleeting Flight's target is prevented
-even if the creature loses all abilities (it is an effect record, not an
-ability), a 3/3 dealing damage to the player affected by Lightning deals 6
-through the same `ModifyDamage` matcher as printed Twinflame Tyrant, and Void
-Winnower blocks opposing even-mana-value casts through the same `CantCast` path
-as a resolving spell's temporary cast prohibition.
-
-One frame rule covers every wrapped record: **the holder stands where a printed
-source would stand.** A `Modification::Restriction(r)` record restricts the
-permanent it sits on; a `Modification::Replacement(r)` record is matched as
-though the affected object or player had `r` printed (`This` is the affected
-object, `Actor::You` is the affected player). Unearth uses
-`Modification::ExileIfWouldLeave` to exile the permanent if it would leave
-the battlefield for another zone (CR 702.84a).
+A temporary restriction or replacement applies from its holder. For Fleeting
+Flight, `DamageRecipient::This` is the protected creature, even if it loses
+all abilities. For Lightning, Army of One, `Actor::You` is the player affected
+by its damage-doubling record.
 
 | Rule kind | Printed / static form | Duration-limited continuous form |
 | --- | --- | --- |
@@ -2082,28 +2033,16 @@ the battlefield for another zone (CR 702.84a).
 | State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `StaticAbility::continuous(scope, condition, vec![Modification::StateBasedActionDoesntApply(action)])` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
 | Stack-only "can't be countered" (CR 113.6b) | `StaticAbility::CantBeCountered` | `Modification::GrantStatic(Box::new(StaticAbility::CantBeCountered))` |
 
-- `StaticAbility::PlayerHas.condition` is always evaluated for the static
-  source's controller, never for the affected seat, so “during your turn, your
-  opponents can't cast spells” checks the source's controller.
-- `StaticAbility::Continuous` carries layer-applied modifications only; placing
-  `Modification::Restriction` or `Modification::Replacement` inside it fails
-  the debug layer assertion (`layer(m).is_some()`).
-- An exhaustive contract test in [`managym/state/src/effect.rs`](../managym/state/src/effect.rs)
-  guards disjointness across `Modification`, `Restriction`, `ReplacementEffect`,
-  and `StaticAbility` (`Modification` and `StaticAbility` share only the
-  `Restriction` wrapper; every other pair is empty).
-- **Observations and Experience v1 JSON.** Wrapped records are observed under
-  their inner rule's variant name (`"CantBeBlocked"`, `"ModifyDamage"`,
-  `"GraveyardInstead"`, `"MultiplyTokens"`, `"EntersWithCounters"`), never
-  `"Restriction"` or `"Replacement"`; enum disjointness keeps that flat
-  `modification` namespace unambiguous. `ContinuousEffectView` carries an
-  optional `description` string (omitted when absent) for display labels such
-  as Academy chips on `ModifyDamage` and `GraveyardInstead` records; consumers
-  key behavior by `modification` rather than parsing `description`, and
-  historical captures without `description` keep their legacy labels.
-  Retired token and record names stay mapped in
-  [`token_renames.rs`](../managym/src/cards/token_renames.rs) for stored
-  checkpoints.
+`PlayerHas.condition` reads the source's controller. For “during your turn,
+your opponents can't cast spells,” the prohibition applies on that controller's
+turn, and `who: Actor::Opponent` selects the affected seat. Use
+`StaticAbility::Continuous` for modifications applied in a layer.
+
+Observations and Experience v1 use the inner rule's name as the record's
+`modification` key (for example, `CantBeBlocked` or `ModifyDamage`). Academy
+uses the optional `description` for display. The enum contract guards name
+collisions, and the checkpoint vocabulary records historical names.
+[Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs)
 
 [Fleeting Flight](../managym/cards/src/fdn.rs) · [Lightning, Army of One](../managym/cards/src/fin.rs) · [Void Winnower](../managym/cards/src/bfz.rs) · [Rites of Flourishing](../managym/cards/src/fut.rs) · [Theorist's Proxy](../managym/cards/src/fra.rs)
 
