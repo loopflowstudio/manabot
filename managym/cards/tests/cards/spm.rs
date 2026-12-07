@@ -1160,3 +1160,34 @@ fn costume_closet_counts_modified_creatures_that_leave_together() {
     let counters = permanent(&s, closet).counter_count(CounterKind::PlusOnePlusOne);
     assert_eq!(counters, 3, "only your modified creature is counted");
 }
+
+/// SP//dr draws once per modified creature that connects; an unmodified
+/// attacker (or a blocked modified one) draws nothing.
+#[test]
+fn sp_dr_draws_when_a_modified_creature_deals_combat_damage_to_a_player() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        play::{attack_with_group, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["SP//dr, Piloted by Peni", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "SP//dr, Piloted by Peni");
+    let modified = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, modified, CounterKind::PlusOnePlusOne, 1);
+    let plain = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, modified);
+    clear_summoning_sickness(&mut s, plain);
+    let before = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[modified, plain]);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        before + 1,
+        "only the modified attacker draws"
+    );
+}
