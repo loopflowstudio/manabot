@@ -1769,7 +1769,18 @@ mod tests {
                     .unwrap();
                 game.step(pass).unwrap();
             }
-            assert!(game.state.stack_objects.is_empty());
+            if name == "Dreadwing Scavenger" {
+                let space = game.action_space().unwrap();
+                assert_eq!(space.kind, ActionSpaceKind::Discard);
+                assert_eq!(space.player, Some(PlayerId(0)));
+                let discard = space
+                    .actions
+                    .iter()
+                    .position(|action| matches!(action, Action::SelectCard { .. }))
+                    .unwrap();
+                game.step(discard).unwrap();
+            }
+            assert!(game.state.stack_objects.is_empty(), "{name} did not finish");
             assert_eq!(
                 game.state
                     .players
