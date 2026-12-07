@@ -5,6 +5,7 @@ import os
 from shutil import copyfile
 import subprocess
 import sys
+from typing import Literal
 
 from etude.jobs import TrainingJob
 from etude.spec import Input, Variable
@@ -32,6 +33,7 @@ FDN_INPUT = "fdn-trophy-pools.json"
 
 class FdnScore(BaseModel):
     control: bool
+    arms: tuple[Literal["raw-open", "search"], ...]
     pairs: PositiveInt = 50
 
 
@@ -65,11 +67,11 @@ def play_fdn(config: FdnScore) -> None:
         matchup = "control" if config.control else "forge"
         if config.control:
             common.append("--control")
-        for arm, search in (
-            ("raw-open", ["--search", "none"]),
-            (
-                "search",
-                [
+        for arm in config.arms:
+            search = (
+                ["--search", "none"]
+                if arm == "raw-open"
+                else [
                     "--search",
                     "flat_mirror",
                     "--search-budget",
@@ -80,9 +82,8 @@ def play_fdn(config: FdnScore) -> None:
                     "0.02",
                     "--search-threads",
                     "1",
-                ],
-            ),
-        ):
+                ]
+            )
             name = f"fdn-{arm}-{matchup}"
             print(f"Playing {name}: {config.pairs} pairs", flush=True)
             subprocess.run(
@@ -121,9 +122,9 @@ def training_jobs() -> list[TrainingJob[FdnScore]]:
     )
     return [
         TrainingJob(
-            name=f"fdn-search-{matchup}",
+            name=name,
             train=play_fdn,
-            config=FdnScore(control=matchup == "control"),
+            config=config,
             seeds=(SEED,),
             inputs=inputs,
             setup=setup,
@@ -136,5 +137,24 @@ def training_jobs() -> list[TrainingJob[FdnScore]]:
             max_usd=Decimal(usd),
             max_attempts=1,
         )
-        for matchup, hours, usd in (("forge", 2.0, "2.00"), ("control", 3.5, "3.00"))
+        for name, config, hours, usd in (
+            (
+                "fdn-search-forge",
+                FdnScore(control=False, arms=("raw-open", "search")),
+                2.0,
+                "2.00",
+            ),
+            (
+                "fdn-search-control",
+                FdnScore(control=True, arms=("raw-open", "search")),
+                3.5,
+                "3.00",
+            ),
+            (
+                "fdn-search-forge-recovery",
+                FdnScore(control=False, arms=("search",)),
+                2.0,
+                "2.00",
+            ),
+        )
     ]

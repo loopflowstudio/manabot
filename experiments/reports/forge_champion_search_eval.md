@@ -17,3 +17,16 @@ deck, starting at seed `60401`. The search budget is 96, depth is 12, beta is
 results from the [Forge pilot](forge_external_eval_pilot.md). Those games used
 a 120-second clock and had zero timeouts. Only the newly played raw-open and
 search arms are used to measure search lift.
+
+## Foundations run log
+
+On December 7 UTC, Etude submission `2b22cd0df3b5` ran both jobs on one L4.
+Raw open against Forge scored 56–44 (56.0%, Wilson 95% interval 46.2–65.3%)
+with zero timeouts. The receipt matches all 100 seat/deck/seed keys and both
+input digests from the closed pilot. Forge handled 15.5% of nontrivial
+prompts and made 1,183 delegated payments. The search arm did not score. A
+rollout exposed the anonymous token definition sentinel as a catalog ID in
+a continuation target after the token departed. Adding the one-based column
+offset made the value too large for the packed observation. The recovery
+job plays only search on the same schedule. Neither the completed raw-open
+games nor the closed pilot are rerun.
