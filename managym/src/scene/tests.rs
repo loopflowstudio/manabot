@@ -2076,7 +2076,10 @@ fn scene_reads_the_free_cast_choice_with_both_prices() {
         .add(&Mana::parse("3GG"), None);
     let hulk = hand_card(&mut game, player, "World War Hulk");
     game.scenario_refresh_priority().unwrap();
-    step_offer(&mut game, |a| matches!(a, Action::CastSpell { object, .. } if *object == hulk));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == hulk),
+    );
     while !game.stack_is_empty() {
         step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
     }
@@ -2085,7 +2088,10 @@ fn scene_reads_the_free_cast_choice_with_both_prices() {
         .add(&Mana::parse("2R"), None);
     let ogre = hand_card(&mut game, player, "Gray Ogre");
     game.scenario_refresh_priority().unwrap();
-    step_offer(&mut game, |a| matches!(a, Action::CastSpell { object, .. } if *object == ogre));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == ogre),
+    );
     let scene = project(&game).unwrap().admit().unwrap();
     let literals: Vec<_> = offers(&scene).map(|offer| offer.literal.clone()).collect();
     assert_eq!(literals.len(), 2, "pay or decline");

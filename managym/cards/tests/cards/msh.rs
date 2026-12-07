@@ -10155,6 +10155,41 @@ fn world_war_hulk_free_cast_is_a_choice_and_paying_still_ends_the_grant() {
     assert!(!castable(&mut s, second), "the paid cast used the grant up");
 }
 
+/// A free cast replaces the printed X, so X is zero and never announced
+/// (CR 107.3b); declining the free cast announces X as usual.
+#[test]
+fn world_war_hulk_free_cast_of_an_x_creature_fixes_x_at_zero() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{counters, permanent_named},
+        play::enter_and_settle,
+    };
+    for free in [true, false] {
+        let mut s = five_color_setup(&["World War Hulk", "The Ruinous Wrecking Crew"]);
+        enter_and_settle(&mut s, "World War Hulk");
+        s.set_player_mana_pool(0, "3BR");
+        let crew = force_new_card_in_hand(&mut s, 0, "The Ruinous Wrecking Crew");
+        cast_card(&mut s, crew);
+        assert!(
+            has_action(&s, |a| matches!(a, Action::PayCost { .. })),
+            "the free cast is offered before X"
+        );
+        if free {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            assert!(
+                has_action(&s, |a| matches!(a, Action::ChooseMode { mode: 3, .. })),
+                "X is announced after declining"
+            );
+            choose_mode(&mut s, 3);
+        }
+        settle(&mut s);
+        let permanent = permanent_named(&s, "The Ruinous Wrecking Crew");
+        assert_eq!(counters(&s, permanent), if free { 0 } else { 3 });
+    }
+}
+
 /// Two World War Hulk grants are both used up by one matching spell (CR 601.2i).
 #[test]
 fn stacked_world_war_hulk_grants_are_both_consumed_by_one_cast() {

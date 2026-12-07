@@ -1081,7 +1081,11 @@ impl Game {
         }
         self.announce(Announcement::Spell, |game| {
             let (object, cast) = game.announce_spell_on_stack(player, object, cast)?;
-            if game.cast_needs_x_announcement(object, cast) {
+            // CR 118.9d/107.3b: a free cast fixes X at zero, so the free-cast
+            // choice comes first and X is announced only when it is declined.
+            if game.cast_needs_x_announcement(object, cast)
+                && !game.free_cast_offered(player, object, cast)
+            {
                 game.pending_choice = Some(PendingChoice::AnnounceX {
                     player,
                     object,
@@ -1616,7 +1620,12 @@ impl Game {
             return Err(AgentError("illegal value of X".into()));
         }
         self.pending_choice = None;
-        self.begin_kicker_choice(player, object, CastChoices { x, ..cast })
+        let cast = CastChoices { x, ..cast };
+        if self.free_cast_offered(player, object, cast) {
+            // The free cast was already declined before X was announced.
+            return self.begin_mode_selection(player, object, cast);
+        }
+        self.begin_kicker_choice(player, object, cast)
     }
 
     /// CR 601.2b — offer the optional additional cost when the total cost
@@ -1829,10 +1838,18 @@ impl Game {
         }
         self.pending_choice = None;
         let cast = if self.free_cast_offered(player, object, cast) {
+            if !pay && self.cast_needs_x_announcement(object, cast) {
+                self.pending_choice = Some(PendingChoice::AnnounceX {
+                    player,
+                    object,
+                    cast,
+                });
+                return Ok(());
+            }
+            // CR 107.3b: a free cast fixes X at zero.
             CastChoices {
                 free: pay,
-                // CR 107.3b: a free cast fixes X at zero.
-                x: if pay { 0 } else { cast.x },
+                x: 0,
                 ..cast
             }
         } else {
