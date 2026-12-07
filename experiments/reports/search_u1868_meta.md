@@ -1,5 +1,31 @@
 # Where search helps the u1868 policy
 
+## Fresh confirmation
+
+End-of-turn search with **β = 0.05 and 32 worlds per retained offer** won
+156 of 256 games against sampled u1868 and scored 73.8% against native-v4.
+That is a paired gain of 12.5 percentage points over sampled u1868 against
+native-v4, with gains in both sets. The core comparison used 32 fresh deals
+per set on a shared L40S. Intervals bootstrap whole deals.
+
+| Candidate | Opponent | TLA | FDN | Pooled win rate [95% CI] | Paired gain [95% CI], pp |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Sampled u1868 | Native-v4 | 63.3% | 59.4% | 61.3% [55.9, 66.8] | — |
+| End-of-turn | Sampled u1868 | 65.6% | 56.2% | 60.9% [56.6, 65.6] | — |
+| End-of-turn | Native-v4 | 75.0% | 72.7% | 73.8% [68.8, 78.9] | +12.5 [+6.6, +18.8] |
+
+Against native-v4, end-of-turn averaged 0.186 s per decision with a p95 of
+0.752 s. Sampled u1868 averaged 0.020 s with a p95 of 0.023 s. Early main
+sequencing was the first difference in 19 positive and seven regressive
+win flips. The first difference was in midgame main sequencing for another
+ten positive and three regressive flips. Late mana payments consumed 16.2% of
+candidate decision time in TLA and 12.7% in FDN with about +0.001 in held-out
+value per eligible root in each. The selective-search gates will test whether
+these patterns hold when search is disabled outside a bucket.
+
+The fresh greedy and β = 0.02 controls are pending. They will show how much
+of the gain carries over from simpler changes to the policy.
+
 ## Beta screen
 
 Carry **β = 0.05** into the allocation and depth comparisons. With 32 worlds
@@ -56,8 +82,10 @@ bootstrap whole deals. These are screen results.
 
 Against the common sampled-policy opponent, end-of-turn was 2.3 pp behind
 depth 24 [−9.4, +4.7] and full-turn-cycle was 4.7 pp behind [−11.7, +2.3].
-The direct duels against depths 12 and 24 are pending. The tree calibration
-ran at 1.81× mean and 2.01× p95 latency relative to depth 12. Raising the
+In the direct duel against depth 12, end-of-turn scored 57.0% [51.6, 62.5]
+across the 32 screen deals. Its mean and p95 were 0.169 s and 0.687 s versus
+0.178 s and 0.492 s for depth 12. The other direct duels are pending. The
+tree calibration ran at 1.81× mean and 2.01× p95 latency relative to depth 12. Raising the
 world count from 32 to 128 cost 2.04× mean latency for two more wins.
 
 Both turn cutoffs used more plies late than early.
@@ -168,6 +196,10 @@ cap remains USD 20. The first six-shard L40S pack has a USD 3.00 cap.
   estimated for the study to date, with zero reserved of the USD 20 cap.
 - The direct horizon duels use frozen revision `b40fdc55bb`. Etude admitted
   all eight shards on a shared Blackwell at a USD 6.05 quote.
+- The six core confirmation shards used the same scoring revision on L40S
+  at a USD 2.45 quote. All 768 legs replay-verified with zero truncations,
+  and the rental released. The controller refused the subsequent controls
+  quote because RunPod had no available L40S machines.
 
 | Candidate | TLA held run | FDN held run |
 | --- | --- | --- |
@@ -195,3 +227,9 @@ cap remains USD 20. The first six-shard L40S pack has a USD 3.00 cap.
 | End of turn vs depth 24 | `evals-76cf572b772f` | `evals-187740e31cb0` |
 | Full turn cycle vs depth 12 | `evals-14720a8a302a` | `evals-61345acdbb00` |
 | Full turn cycle vs depth 24 | `evals-92793a7d80f0` | `evals-1b3ad87d5225` |
+
+| Core confirmation arm | TLA held run | FDN held run |
+| --- | --- | --- |
+| Sampled u1868 vs native-v4 | `evals-2384632fc3ea` | `evals-3599cadf9557` |
+| End-of-turn vs sampled u1868 | `evals-eb37f382e1bb` | `evals-fe8c5ed3f228` |
+| End-of-turn vs native-v4 | `evals-91faed1ae7de` | `evals-973a891ece99` |
