@@ -91,7 +91,7 @@ fn scout_s_warning_ends_with_the_turn() {
 fn rites_of_flourishing_draws_for_each_player_and_grants_a_land_play() {
     use crate::support::{
         inspect::has_action,
-        play::{play_land, resolve_everything},
+        play::{play_land, play_land_as, resolve_everything},
     };
     use managym::agent::action::Action;
     let mut s = five_color_setup(&["Rites of Flourishing"]);
@@ -110,6 +110,9 @@ fn rites_of_flourishing_draws_for_each_player_and_grants_a_land_play() {
     assert_eq!(s.game().state.stack_objects.len(), 1);
     resolve_everything(&mut s);
     s.assert_zone_size(1, ZoneType::Hand, hand + 1);
+    s.advance_to_active_step(1, StepKind::Main);
+    play_land_as(&mut s, 1, "Forest");
+    play_land_as(&mut s, 1, "Island");
 }
 
 #[test]
@@ -404,7 +407,7 @@ fn akroma_s_memorial_prevents_damage_and_blocks_from_black_and_red_sources() {
 fn cr_113_12_petroglyphs_counts_abilities_and_not_continuous_effects() {
     use crate::support::{game::until_end_of_turn, inspect::card_of};
     use managym::state::{
-        card::{Keyword, Keywords},
+        card::{Keyword, Keywords, Restriction, StaticAbility, StaticScope},
         effect::Modification,
         mana::Color,
     };
@@ -421,18 +424,18 @@ fn cr_113_12_petroglyphs_counts_abilities_and_not_continuous_effects() {
             (2, 2),
         ),
         (Modification::SetColors([Color::Red].into()), (4, 4)),
-        (Modification::CantBeBlocked, (4, 4)),
+        (
+            Modification::Restriction(Restriction::CantBeBlocked),
+            (4, 4),
+        ),
     ] {
         let mut branch = s.clone();
         let aura = move_to_hand(&mut branch, "Pacifism");
         let definition = &mut branch.game_mut().state[aura];
-        use managym::state::card::{Restriction, StaticAbility, StaticRestriction, StaticScope};
         definition.statics = vec![match modification {
-            Modification::CantBeBlocked => StaticAbility::Restriction(StaticRestriction {
-                scope: StaticScope::Attached,
-                kind: Restriction::CantBeBlocked,
-                unless: None,
-            }),
+            Modification::Restriction(rule) => {
+                StaticAbility::restriction(StaticScope::Attached, rule)
+            }
             modification => {
                 StaticAbility::continuous(StaticScope::Attached, None, vec![modification])
             }

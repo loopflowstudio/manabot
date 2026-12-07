@@ -576,7 +576,7 @@ def test_kaito_binds_the_optional_target_then_draws_and_discards() -> None:
             assert discard.nodes[edge.source].kind == word("NodeKind", "Effect")
             assert printing(names, discard, edge.source) == kaito
             (effect,) = discard.nodes[edge.source].programs
-            for token in ("Modification::CantBeBlocked", "EffectDuration::EndOfTurn"):
+            for token in ("Restriction::CantBeBlocked", "EffectDuration::EndOfTurn"):
                 assert (
                     TOKEN_KINDS["variant"],
                     managym.catalog_token_value(token),

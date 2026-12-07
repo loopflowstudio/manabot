@@ -23,11 +23,10 @@ use super::{
     ability::{Ability, EffectValue},
     card::{
         ActivatedAbilityDefinition, CardDefId, CardType, Keywords, PrintedCharacteristics,
-        StaticAbility,
+        ReplacementEffect, Restriction, StaticAbility,
     },
     game_object::{CopiableValues, ObjectId, PlayerId, PublicId},
     mana::{Color, Colors},
-    permanent::CounterKind,
 };
 
 /// How a continuous effect changes a player's maximum hand size (CR 402.2).
@@ -42,11 +41,15 @@ pub enum MaxHandSize {
 /// `EffectValue` for a static ability (read in its layer, CR 613.4) or a
 /// resolving instruction (locked as it resolves, CR 608.2h), and `i32` for
 /// the resulting record.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, serde::Serialize, strum::IntoStaticStr, strum::VariantNames,
+)]
+#[strum(const_into_str)]
 pub enum Modification<N = i32> {
     /// Layer 1 copy values fixed when the effect resolves (CR 707.2).
     Copy(std::sync::Arc<super::game_object::CopiableValues>),
-    /// A state-based action is ignored for permanents the affected player controls.
+    /// A state-based action is ignored for the affected permanent, or for
+    /// permanents the affected player controls.
     StateBasedActionDoesntApply(super::card::StateBasedAction),
     /// Layer 1 name replacement (CR 613.1a, 201.2): "named [name]". The
     /// permanent loses every other name.
@@ -106,34 +109,15 @@ pub enum Modification<N = i32> {
         power: N,
         toughness: N,
     },
-    /// Rules effect: can't be blocked.
-    CantBeBlocked,
-    /// Rules effect: can't block (CR 509.1b).
-    CantBlock,
-    /// Rules effect: doesn't untap during its controller's untap step
-    /// (CR 502.3).
-    DoesntUntap,
-    /// Rules effect: it can't become untapped, by the untap step or any
-    /// effect (CR 101.2); a stun counter on it stays (CR 122.1d).
-    CantBecomeUntapped,
+    /// A rules restriction on the affected permanent.
+    Restriction(Restriction),
+    /// A replacement provided by the affected object or player (CR 614).
+    Replacement(Box<ReplacementEffect>),
     /// The Mount is saddled (CR 702.171b): a designation with no rules
     /// meaning of its own, read by "while saddled" abilities.
     Saddled,
-    /// Rules effect: its activated abilities, mana abilities included, can't
-    /// be activated (CR 602.5).
-    CantActivateAbilities,
-    /// Rules effect: every creature able to block it does so (CR 509.1c).
-    MustBeBlockedByAllAble,
-    /// At least one creature must block this attacker if able (CR 509.1c).
-    MustBeBlocked,
     /// Layer 6: loses these keywords, whatever grants them.
     LoseKeywords(Keywords),
-    /// Replacement: if it would die, exile it instead.
-    ExileIfWouldDie,
-    /// Prevention: combat damage that would be dealt to it is prevented
-    /// (CR 615.1a). It is a record, not an ability, so losing all abilities
-    /// leaves it in place; damage the permanent deals is unaffected.
-    PreventCombatDamage,
     /// Replacement: if it would leave the battlefield, exile it instead of
     /// putting it anywhere else (unearth, CR 702.84a).
     ExileIfWouldLeave,
@@ -170,8 +154,6 @@ pub enum Modification<N = i32> {
     /// Rules effect on a player: spells they cast are priced by this
     /// modification while the record lasts (CR 601.2f).
     SpellCost(std::sync::Arc<super::cost_modification::CostModification>),
-    /// The affected stack spell can't be countered.
-    CantBeCountered,
     /// Rules effect on a player: they skip every combat phase of their next
     /// turn, additional ones included (CR 500.11). It ends in the cleanup step
     /// of a turn that player takes.
@@ -218,14 +200,6 @@ pub enum Modification<N = i32> {
     /// A later type change that replaces its creature types or removes
     /// Creature ends it; losing abilities does not.
     AllCreatureTypes,
-    /// Replacement on a player: tokens that would be created under their
-    /// control are created this many times over instead (CR 614.1a).
-    MultiplyTokens(i32),
-    /// Prevention: all damage the affected permanent would deal is prevented
-    /// (CR 615.1a). It is a record, not an ability, so losing all abilities
-    /// leaves it in place; "damage can't be prevented" overrides it
-    /// (CR 615.12).
-    PreventDamageDealtBy,
     /// The permanent is prepared (CR 723.3), even while its associated
     /// spell copy does not exist during phasing.
     Prepared,
@@ -233,24 +207,22 @@ pub enum Modification<N = i32> {
     /// infinity abilities (CR 702.186). It is not copiable (CR 701.64b) and
     /// ends when the permanent leaves the battlefield.
     Harnessed,
-    /// Replacement on one permanent spell: the permanent it becomes enters
-    /// with these additional counters (CR 614.1c), evaluated as it enters
-    /// the battlefield (CR 608.2h).
-    EntersWithCounters {
-        kind: CounterKind,
-        count: Box<EffectValue>,
-    },
-    /// Prevention on a player: all damage that would be dealt to permanents
-    /// they control matching the predicate is prevented, read as the damage
-    /// is dealt (CR 611.2c, 615.1a).
-    PreventDamageTo(Box<crate::predicate::CardPredicate>),
-    /// Replacement on a player: damage that would be dealt to them or to a
-    /// permanent they control is doubled, read as the damage is dealt
-    /// (CR 614.1, 611.2c). Each record doubles once, so two stack.
-    DoubleDamageReceived,
 }
 
 impl<N> Modification<N> {
+    /// The flat observation name of the rule carried by this record.
+    pub fn record_name(&self) -> &'static str {
+        match self {
+            Self::Restriction(kind) => kind.name(),
+            Self::Replacement(effect) => effect.name(),
+            _ => self.into_str(),
+        }
+    }
+
+    pub fn replacement(effect: ReplacementEffect) -> Self {
+        Self::Replacement(Box::new(effect))
+    }
+
     /// A fixed power/toughness bonus (layer 7c).
     pub fn pump(power: i32, toughness: i32) -> Self
     where
@@ -314,31 +286,18 @@ impl<N> Modification<N> {
                 power: amount(power),
                 toughness: amount(toughness),
             },
-            Self::CantBeBlocked => Modification::CantBeBlocked,
-            Self::CantBlock => Modification::CantBlock,
-            Self::DoesntUntap => Modification::DoesntUntap,
-            Self::CantBecomeUntapped => Modification::CantBecomeUntapped,
+            Self::Restriction(kind) => Modification::Restriction(*kind),
+            Self::Replacement(effect) => Modification::Replacement(effect.clone()),
             Self::Saddled => Modification::Saddled,
             Self::Prepared => Modification::Prepared,
             Self::Harnessed => Modification::Harnessed,
-            Self::CantActivateAbilities => Modification::CantActivateAbilities,
-            Self::MustBeBlocked => Modification::MustBeBlocked,
-            Self::MustBeBlockedByAllAble => Modification::MustBeBlockedByAllAble,
             Self::LoseKeywords(keywords) => Modification::LoseKeywords(*keywords),
-            Self::ExileIfWouldDie => Modification::ExileIfWouldDie,
-            Self::PreventCombatDamage => Modification::PreventCombatDamage,
             Self::ExileIfWouldLeave => Modification::ExileIfWouldLeave,
             Self::KeepUnspentMana(color) => Modification::KeepUnspentMana(*color),
             Self::LoyaltyAtInstantSpeed(p) => Modification::LoyaltyAtInstantSpeed(p.clone()),
             Self::AdditionalLandPlay => Modification::AdditionalLandPlay,
             Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
             Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
-            Self::PreventDamageDealtBy => Modification::PreventDamageDealtBy,
-            Self::EntersWithCounters { kind, count } => Modification::EntersWithCounters {
-                kind: *kind,
-                count: count.clone(),
-            },
-            Self::CantBeCountered => Modification::CantBeCountered,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::NextSpellFree(p) => Modification::NextSpellFree(p.clone()),
             Self::CombatRule(rule) => Modification::CombatRule(*rule),
@@ -348,8 +307,6 @@ impl<N> Modification<N> {
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
-            Self::PreventDamageTo(permanents) => Modification::PreventDamageTo(permanents.clone()),
-            Self::DoubleDamageReceived => Modification::DoubleDamageReceived,
             Self::Hexproof => Modification::Hexproof,
             Self::ProtectionFromEverything => Modification::ProtectionFromEverything,
             Self::ProtectionFromOpponents => Modification::ProtectionFromOpponents,
@@ -358,7 +315,6 @@ impl<N> Modification<N> {
             Self::ModeChosen { mode } => Modification::ModeChosen { mode: *mode },
             Self::HasAbilitiesOfSource => Modification::HasAbilitiesOfSource,
             Self::AllCreatureTypes => Modification::AllCreatureTypes,
-            Self::MultiplyTokens(multiplier) => Modification::MultiplyTokens(*multiplier),
         }
     }
 }
@@ -632,6 +588,44 @@ mod tests {
     }
 
     #[test]
+    fn modification_restriction_replacement_and_static_variants_are_disjoint() {
+        use strum::VariantNames;
+
+        use crate::card::StaticScope;
+
+        // Both containers wrap the same rule type under the same name.
+        let rule = Restriction::CantBlock;
+        let temporary: Modification = Modification::Restriction(rule);
+        let printed = StaticAbility::restriction(StaticScope::This, rule);
+        assert!(matches!(temporary, Modification::Restriction(kind) if kind == rule));
+        assert!(matches!(printed, StaticAbility::Restriction(ability) if ability.kind == rule));
+
+        let enums = [
+            ("Modification", Modification::<i32>::VARIANTS),
+            ("StaticAbility", StaticAbility::VARIANTS),
+            ("Restriction", Restriction::VARIANTS),
+            ("ReplacementEffect", ReplacementEffect::VARIANTS),
+        ];
+        for (i, &(left, names)) in enums.iter().enumerate() {
+            for &(right, other_names) in &enums[i + 1..] {
+                for name in names {
+                    // These containers share the same rule payloads.
+                    if left == "Modification"
+                        && right == "StaticAbility"
+                        && matches!(*name, "Restriction" | "CombatRule")
+                    {
+                        continue;
+                    }
+                    assert!(
+                        !other_names.contains(name),
+                        "{left} and {right} share {name}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn copy_exceptions_omit_cdas_for_replaced_color_and_creature_types() {
         let pt = StaticAbility::cda(vec![Modification::SetBasePt {
             power: Some(EffectValue::Fixed(2)),
@@ -750,8 +744,8 @@ pub struct ContinuousEffect {
     pub affected: Affected,
     pub modification: Modification,
     pub duration: EffectDuration,
-    /// The exact source object a `WhileYouControlSource`,
-    /// `WhileSourceOnBattlefield` or `UntilSourceCastFromExile` duration follows.
+    /// The exact source object for a source-bound duration or a replacement
+    /// record on a player.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::game_object::exact")]
     pub source_object: Option<ObjectId>,
@@ -780,8 +774,10 @@ pub struct EffectRecords {
     by_player: [Vec<usize>; 2],
     next_spell: [Vec<usize>; 2],
     /// Common battlefield reads skip the object index when these records are absent.
+    restriction_bits: u32,
     phased_out: bool,
     has_copy: bool,
+    has_replacement: bool,
 }
 
 impl EffectRecords {
@@ -795,6 +791,8 @@ impl EffectRecords {
         match record.modification {
             Modification::PhasedOut => self.phased_out = true,
             Modification::Copy(_) => self.has_copy = true,
+            Modification::Restriction(kind) => self.restriction_bits |= kind.bit(),
+            Modification::Replacement(_) => self.has_replacement = true,
             _ => {}
         }
         self.records.push(record);
@@ -883,6 +881,18 @@ impl EffectRecords {
         self.phased_out
     }
 
+    /// Whether any record carries this kind of restriction.
+    #[inline]
+    pub fn has_restriction(&self, kind: Restriction) -> bool {
+        self.restriction_bits & kind.bit() != 0
+    }
+
+    /// Whether any record carries a replacement or prevention effect.
+    #[inline]
+    pub fn has_replacement(&self) -> bool {
+        self.has_replacement
+    }
+
     /// Keep the records `keep` accepts, in order, and rebuild the index.
     pub fn retain(&mut self, mut keep: impl FnMut(&ContinuousEffect) -> bool) {
         let records = std::mem::take(&mut self.records);
@@ -891,6 +901,8 @@ impl EffectRecords {
         self.next_spell = Default::default();
         self.phased_out = false;
         self.has_copy = false;
+        self.has_replacement = false;
+        self.restriction_bits = 0;
         self.extend(records.into_iter().filter(|record| keep(record)));
     }
 }

@@ -661,6 +661,13 @@
             "null"
           ]
         },
+        "description": {
+          "description": "Display text for the rule.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "duration": {
           "description": "`EndOfTurn` or `Indefinite`.",
           "type": "string"
@@ -672,7 +679,7 @@
           }
         },
         "modification": {
-          "description": "The engine's `Modification` variant.",
+          "description": "The rule variant, including the inner name of a restriction or replacement.",
           "type": "string"
         },
         "power": {

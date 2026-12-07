@@ -2243,7 +2243,7 @@ fn combustion_technique() -> CardDefinition {
                 ),
                 Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature()),
-                    Modification::ExileIfWouldDie,
+                    Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
                 ),
             ],
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
@@ -2657,7 +2657,7 @@ fn deserter_s_disciple() -> CardDefinition {
                     requirement: TargetRequirement::another(target.clone()),
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::Target(target),
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     )],
                 }],
                 ..Default::default()
@@ -4346,7 +4346,7 @@ fn giant_koi() -> CardDefinition {
                     waterbend: true,
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     )],
                     ..Default::default()
                 },
@@ -5397,7 +5397,7 @@ fn jet_s_brainwashing() -> CardDefinition {
             spell_effects: vec![
                 Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature()),
-                    Modification::CantBlock,
+                    Modification::Restriction(Restriction::CantBlock),
                 ),
                 Effect::If {
                     condition: Condition::Kicked,
@@ -6771,7 +6771,10 @@ fn otter_penguin() -> CardDefinition {
                 },
                 program: vec![
                     Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 2)),
-                    Effect::until_end_of_turn(ObjectSelector::This, Modification::CantBeBlocked),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::Restriction(Restriction::CantBeBlocked),
+                    ),
                 ]
                 .into(),
             }],
@@ -7875,7 +7878,7 @@ fn secret_tunnel() -> CardDefinition {
                     effects: vec![Effect::ForEachTarget {
                         effects: vec![Effect::until_end_of_turn(
                             ObjectSelector::Target(TargetSpec::creature_you_control()),
-                            Modification::CantBeBlocked,
+                            Modification::Restriction(Restriction::CantBeBlocked),
                         )],
                     }],
                 }],
@@ -9914,7 +9917,7 @@ fn ty_lee_artful_acrobat() -> CardDefinition {
                             x: None,
                             program: vec![Effect::until_end_of_turn(
                                 ObjectSelector::Target(TargetSpec::creature()),
-                                Modification::CantBlock,
+                                Modification::Restriction(Restriction::CantBlock),
                             )]
                             .into(),
                         }],
@@ -9953,7 +9956,7 @@ fn ty_lee_chi_blocker() -> CardDefinition {
                         Effect::tap(ObjectSelector::Target(TargetSpec::creature())),
                         Effect::ApplyContinuous {
                             affected: ObjectSelector::Target(TargetSpec::creature()),
-                            modification: Modification::DoesntUntap,
+                            modification: Modification::Restriction(Restriction::DoesntUntap),
                             duration: EffectDuration::WhileYouControlSource,
                         },
                     ],
@@ -10469,7 +10472,7 @@ fn waterbender_ascension() -> CardDefinition {
                 waterbend: true,
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature()),
-                    Modification::CantBeBlocked,
+                    Modification::Restriction(Restriction::CantBeBlocked),
                 )],
                 ..Default::default()
             }],

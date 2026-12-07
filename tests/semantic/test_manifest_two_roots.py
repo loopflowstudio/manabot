@@ -87,7 +87,7 @@ def opponent_views(env: managym.Env) -> dict[str, object]:
             key: np.asarray(value).tobytes()
             for key, value in observation_arrays(SPACE, observation).items()
         },
-        "scene": _Scene.pack([scene]),
+        "scene": _Scene.pack([scene]).tables(),
         "text": text.text,
         "capture": text.capture_json,
         "frame": env.semantic_decision_frame_json(),

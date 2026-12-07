@@ -566,7 +566,19 @@ pub struct StaticRestriction {
     pub unless: Option<Condition>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    strum::EnumDiscriminants,
+    strum::IntoStaticStr,
+    strum::VariantNames,
+)]
+#[strum(const_into_str)]
+#[strum_discriminants(vis(pub(self)))]
 pub enum Restriction {
     CantActivateNonmanaAbilities,
     /// CR 508.1c, 509.1b.
@@ -608,6 +620,41 @@ pub enum Restriction {
     CantActivateAbilities,
     /// "Must be blocked if able" (CR 509.1c).
     MustBeBlocked,
+    /// Every creature able to block it does so (CR 509.1c).
+    MustBeBlockedByAllAble,
+}
+
+impl Restriction {
+    pub const ALL: [Self; <Self as strum::VariantNames>::VARIANTS.len()] = [
+        Self::CantActivateNonmanaAbilities,
+        Self::CantAttackOrBlock,
+        Self::DoesntUntap,
+        Self::CantBecomeUntapped,
+        Self::CantBeBlocked,
+        Self::CantBeBlockedByMoreThanOne,
+        Self::MinBlockers(3),
+        Self::CantBeAttackedByMoreThanOne,
+        Self::AttacksEachCombat,
+        Self::CantBlock,
+        Self::BlocksEachCombat,
+        Self::CantAttackAlone,
+        Self::CantAttack,
+        Self::CantAttackYou,
+        Self::CantBlockYourCreatures,
+        Self::CantActivateAbilities,
+        Self::MustBeBlocked,
+        Self::MustBeBlockedByAllAble,
+    ];
+
+    pub const fn name(self) -> &'static str {
+        self.into_str()
+    }
+
+    /// Bit for the kind of restriction, independent of its payload.
+    pub fn bit(self) -> u32 {
+        const { assert!(Restriction::ALL.len() <= u32::BITS as usize) };
+        1 << RestrictionDiscriminants::from(self) as u32
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -655,6 +702,11 @@ impl DamageTransform {
 }
 
 impl ReplacementEffect {
+    /// The variant's rules name, independent of its parameters.
+    pub const fn name(&self) -> &'static str {
+        self.into_str()
+    }
+
     /// This object enters the battlefield tapped (CR 614.1c).
     pub fn enters_tapped() -> Self {
         Self::EntersTapped {
@@ -662,11 +714,18 @@ impl ReplacementEffect {
         }
     }
 
+    /// If this permanent would die, exile it instead (CR 700.4).
+    pub const fn exile_this_instead_of_dying() -> Self {
+        Self::GraveyardInstead {
+            what: GraveyardMover::ThisPermanent,
+            to: Redirect::Exile,
+        }
+    }
+
     /// Whether this replacement prevents damage (CR 615.1).
     pub fn prevents_damage(&self) -> bool {
         match self {
             Self::ModifyDamage { transform, .. } => transform.prevents(),
-            Self::PreventCombatDamage => true,
             _ => false,
         }
     }
@@ -966,7 +1025,9 @@ pub enum EntryUnless {
 ///
 /// The event pipeline rechecks applicability after each replacement and retains
 /// each exact source/definition identity so it applies once per event.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, strum::IntoStaticStr)]
+#[strum(const_into_str)]
+#[cfg_attr(test, derive(strum::VariantNames))]
 pub enum ReplacementEffect {
     AsEntersChoose {
         kind: EntryChoiceKind,
@@ -1023,10 +1084,6 @@ pub enum ReplacementEffect {
         predicate: CardPredicate,
         effects: Vec<Effect>,
     },
-    /// Combat damage that would be dealt to the protected permanent is
-    /// prevented (CR 615.1a). Only a resolved `Modification::PreventCombatDamage`
-    /// record offers it; no definition prints it.
-    PreventCombatDamage,
     /// "As this creature transforms into [this face], ..." (CR 614.1c): part
     /// of the transform of a permanent already on the battlefield, read from
     /// the face it turns to. Nothing uses the stack, and a permanent entering
@@ -1046,9 +1103,10 @@ pub enum ReplacementEffect {
         multiplier: i32,
         additional: i32,
     },
-    /// Set an entering permanent's tapped status to untapped
-    /// (granted by `StaticAbility::EntersUntapped`).
-    EntersUntapped,
+    /// Matching permanents enter the battlefield untapped (CR 614.1c).
+    EntersUntapped {
+        on: EntryScope,
+    },
     ModifyDamage {
         source: DamageSource,
         recipient: DamageRecipient,
@@ -2139,6 +2197,7 @@ pub enum InheritedAbilitySource {
 
 /// A static ability (CR 604), interpreted by the rules engine.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(test, derive(strum::VariantNames))]
 pub enum StaticAbility {
     /// "The first time you flip a coin each turn, you win the flip."
     FirstCoinFlipWins,
@@ -2157,10 +2216,11 @@ pub enum StaticAbility {
     AnyNumberInDeck,
     HexproofFrom(SourceQuality),
     Protection(SourceQuality),
-    /// The controller has this player rule ("You have hexproof"), while
-    /// `condition` holds for them ("As long as you control another Elf, you
-    /// may play an additional land on each of your turns", CR 305.2).
-    ControllerHas {
+    /// Each matching player has this rule while `condition` holds for the
+    /// source's controller ("During your turn, your opponents can't cast spells").
+    PlayerHas {
+        #[serde(skip_serializing_if = "Actor::is_you")]
+        who: Actor,
         modification: Box<crate::effect::Modification>,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
@@ -2227,9 +2287,6 @@ pub enum StaticAbility {
     /// "Your opponents can't cast spells from anywhere other than their
     /// hands" while this is on the battlefield (Drannith Magistrate).
     OpponentsCastOnlyFromHand,
-    /// "Each player may play an additional land on each of their turns"
-    /// (CR 305.2): one more land play per such permanent, for every player.
-    AdditionalLandPlayEachPlayer,
     CantLoseAndOpponentsCantWin,
     /// Ward (CR 702.21): registration expands it into its "becomes the
     /// target" trigger, "counter it unless that player pays [cost]".
@@ -2244,15 +2301,6 @@ pub enum StaticAbility {
     RevealLibraryTop,
     /// This permanent's controller sees their opponents' hands (CR 402.3).
     OpponentsRevealHands,
-    /// `who` can't cast spells that match `spells` after proposal choices (CR 601.3a).
-    /// `condition` ("during your turn") is read from the controller as each
-    /// cast is proposed.
-    CantCast {
-        who: crate::ability::Actor,
-        spells: CardPredicate,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        condition: Option<Condition>,
-    },
     SpendAnyManaToCast(CardPredicate),
     /// "Equipped creature has \"...\"": an activated ability the creature
     /// this is attached to has, listed after its own in printed order.
@@ -2287,12 +2335,6 @@ pub enum StaticAbility {
     },
     /// Matching objects entering the battlefield don't cause abilities to trigger (CR 603.6a).
     SuppressEntersTriggers(CardPredicate),
-    /// "[predicate] permanents you control enter untapped" (CR 614.1c):
-    /// Wandering Minstrel's lands. The entering controller orders this with
-    /// any other applicable replacements (CR 616.1).
-    EntersUntapped {
-        predicate: CardPredicate,
-    },
     /// Damage marked on this permanent isn't removed as the turn's cleanup
     /// step ends (CR 514.2).
     KeepMarkedDamage,
@@ -2316,13 +2358,6 @@ pub enum StaticAbility {
     SpellsHave {
         predicate: crate::predicate::CardPredicate,
         cost: AdditionalCost,
-    },
-    /// "[Scope] aren't subject to [action]": that state-based action stops
-    /// applying to permanents `scope` covers; every other state-based action
-    /// and destruction still do.
-    StateBasedActionDoesntApply {
-        action: StateBasedAction,
-        scope: StaticScope,
     },
     /// Disturb (CR 702.146a): a transforming double-faced card may be cast
     /// transformed from its owner's graveyard by paying this cost rather
@@ -2380,9 +2415,7 @@ impl StaticAbility {
     pub fn coverage_rating(&self) -> AbilityRating {
         use crate::effect::Modification;
         match self {
-            Self::EntersUntapped { .. } | Self::KeepMarkedDamage | Self::Protection(_) => {
-                AbilityRating::Application
-            }
+            Self::KeepMarkedDamage | Self::Protection(_) => AbilityRating::Application,
             Self::AttachedHas(_)
             | Self::GrantsAnyColorManaAbility(_)
             | Self::HasActivatedAbilitiesOf { .. }
@@ -2413,7 +2446,8 @@ impl StaticAbility {
 
     /// "You have [modification]", unconditionally.
     pub fn controller_has(modification: crate::effect::Modification) -> Self {
-        Self::ControllerHas {
+        Self::PlayerHas {
+            who: Actor::You,
             modification: Box::new(modification),
             condition: None,
         }

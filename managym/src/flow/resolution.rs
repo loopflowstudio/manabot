@@ -1317,7 +1317,8 @@ impl Game {
                 .state
                 .effects
                 .on(object)
-                .any(|effect| effect.modification == Modification::CantBeCountered)
+                .any(|effect| matches!(&effect.modification,
+                    Modification::GrantStatic(ability) if **ability == StaticAbility::CantBeCountered))
         {
             return false;
         }

@@ -486,6 +486,9 @@ class ContinuousEffectView(ProtocolModel):
     """One continuous-effect record on a permanent or player (CR 611, 613)."""
 
     modification: str
+    description: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     power: Int32 | None = Field(default=None, exclude_if=lambda value: value is None)
     toughness: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None

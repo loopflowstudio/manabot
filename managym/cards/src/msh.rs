@@ -1359,9 +1359,9 @@ fn hero_mdfcs() -> Vec<CardDefinition> {
 
 /// "During your turn, your opponents can't cast spells."
 fn opponents_cant_cast_on_your_turn() -> StaticAbility {
-    StaticAbility::CantCast {
+    StaticAbility::PlayerHas {
         who: Actor::Opponent,
-        spells: CardPredicate::default(),
+        modification: Box::new(Modification::CantCast(Box::default())),
         condition: Some(Condition::YourTurn),
     }
 }
@@ -2246,7 +2246,8 @@ fn captain_america() -> CardDefinition {
                 condition: None,
             }],
             statics: vec![
-                StaticAbility::ControllerHas {
+                StaticAbility::PlayerHas {
+                    who: Actor::You,
                     modification: Box::new(Modification::Hexproof),
                     condition: Some(shielded()),
                 },
@@ -3484,7 +3485,7 @@ fn pym_particles() -> CardDefinition {
                     ),
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(creature),
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     ),
                     Effect::draw_cards(1.into()),
                 ],
@@ -4349,7 +4350,7 @@ fn spider_woman_secret_agent() -> CardDefinition {
                         Effect::tap(ObjectSelector::Target(TargetSpec::creature_opponent_controls())),
                         Effect::ApplyContinuous {
                             affected: ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
-                            modification: Modification::CantBecomeUntapped,
+                            modification: Modification::Restriction(Restriction::CantBecomeUntapped),
                             duration: EffectDuration::WhileYouControlSource,
                         },
                     ],
@@ -6084,7 +6085,7 @@ fn hawkeye_master_marksman() -> CardDefinition {
                                     creature.clone(),
                                     vec![Effect::until_end_of_turn(
                                         ObjectSelector::Target(creature),
-                                        Modification::CantBlock,
+                                        Modification::Restriction(Restriction::CantBlock),
                                     )],
                                 )],
                                 vec![on_target(

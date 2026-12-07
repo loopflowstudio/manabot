@@ -1289,10 +1289,8 @@ class ContinuousEffect:
     program: list[tuple[int, int]]
     description: str | None
 
-    # Modification variant: ModifyPt, SetBasePt, AddKeywords, AddSubtypes,
-    # BecomeCreature, Nonlegendary, LoseAllAbilities, Firebending,
-    # CantBeBlocked, CantBlock, ExileIfWouldDie, KeepUnspentMana or
-    # NoMaximumHandSize.
+    # Rule name, including the inner kind of a restriction or replacement
+    # (e.g. ModifyPt, CantBlock, GraveyardInstead, ModifyDamage).
     modification: str
     power: int | None
     toughness: int | None

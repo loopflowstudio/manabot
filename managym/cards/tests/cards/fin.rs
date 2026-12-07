@@ -17,6 +17,7 @@ use crate::support::{
     },
 };
 use managym::flow::zones::TransformCause;
+use managym::state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect};
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind, ActionType},
@@ -31,7 +32,7 @@ use managym::{
         turn::StepKind,
     },
     state::{
-        ability::{CopyTargets, Effect, ObjectSelector, TargetRequirement, TargetSpec},
+        ability::{Actor, CopyTargets, Effect, ObjectSelector, TargetRequirement, TargetSpec},
         card::{CardType, Keyword, Keywords},
         effect::{EffectDuration, Modification},
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
@@ -12717,6 +12718,31 @@ fn the_wandering_minstrel_and_enters_tapped_offer_both_orders() {
     assert_eq!(outcomes, [false, true]);
 }
 
+#[test]
+fn the_wandering_minstrel_and_orb_of_dreams_keep_entry_offer_order() {
+    use crate::support::{game::move_to_hand, inspect::offer_labels, play::choose_mode};
+    use managym::agent::action::Action;
+
+    let mut s = five_color_setup(&["The Wandering Minstrel", "Orb of Dreams"]);
+    s.force_permanent_on_battlefield(0, "The Wandering Minstrel");
+    s.force_permanent_on_battlefield(0, "Orb of Dreams");
+    let forest = move_to_hand(&mut s, "Forest");
+    let play = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::PlayLand { object, .. } if *object == forest))
+        .expect("Forest play offered");
+    s.step_action(play);
+    let offers = offer_labels(&s);
+    assert_eq!(offers.len(), 2);
+    assert!(offers[0].contains("Enter tapped"), "{offers:?}");
+    assert!(offers[1].contains("Enter untapped"), "{offers:?}");
+    choose_mode(&mut s, 0);
+    let forest = s.game().state.permanent_of(now(&s, forest)).unwrap();
+    assert!(!permanent(&s, forest).tapped);
+}
+
 /// A land put onto the battlefield tapped by an effect (Evolving Wilds)
 /// still enters untapped under The Wandering Minstrel.
 #[test]
@@ -13079,20 +13105,23 @@ fn lightning_stagger_doubles_damage_until_its_controllers_next_turn() {
     s.assert_life(1, 11);
     bolt_at(&mut s, Target::Permanent(wall));
     assert_eq!(permanent(&s, wall).damage, 6);
+    let stagger = Modification::replacement(ReplacementEffect::ModifyDamage {
+        source: DamageSource::any(),
+        recipient: DamageRecipient::player_or_their_permanents(Actor::You),
+        combat: None,
+        transform: DamageTransform::Double,
+    });
+    let affected_has_stagger = |s: &Scenario| {
+        s.game()
+            .state
+            .effects
+            .on_player(PlayerId(1))
+            .any(|effect| effect.modification == stagger)
+    };
     s.advance_to_active_step(1, StepKind::Upkeep);
-    assert!(s
-        .game()
-        .state
-        .effects
-        .on_player(PlayerId(1))
-        .any(|e| e.modification == Modification::DoubleDamageReceived));
+    assert!(affected_has_stagger(&s));
     s.advance_to_active_step(0, StepKind::Upkeep);
-    assert!(s
-        .game()
-        .state
-        .effects
-        .on_player(PlayerId(1))
-        .all(|e| e.modification != Modification::DoubleDamageReceived));
+    assert!(!affected_has_stagger(&s));
 }
 
 /// Ultima blights the land it targets: the land loses its land types and

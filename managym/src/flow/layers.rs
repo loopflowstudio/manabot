@@ -20,8 +20,7 @@ use crate::{
         },
         card::{
             AbilityGrant, ActivatedAbilityDefinition, ActivationZone, AttachedGrant, CardType,
-            CardTypes, InheritedAbilitySource, Keyword, Keywords, StateBasedAction, StaticAbility,
-            StaticScope,
+            CardTypes, InheritedAbilitySource, Keyword, Keywords, StaticAbility, StaticScope,
         },
         effect::Modification,
         game_object::{
@@ -1502,7 +1501,6 @@ enum Operation<N = EffectValue> {
     LandType(String),
     Inherit,
     CatalogTrigger(Box<crate::state::ability::Ability>),
-    ExemptStateBasedAction(StateBasedAction),
     AttachedActivated {
         ability: Box<ActivatedAbilityDefinition>,
         index: usize,
@@ -1534,7 +1532,6 @@ impl<N> Operation<N> {
             Self::LandType(_) => SUBTYPES | ABILITIES | KEYWORDS,
             Self::Inherit
             | Self::CatalogTrigger(_)
-            | Self::ExemptStateBasedAction(_)
             | Self::AttachedActivated { .. }
             | Self::InheritedActivated { .. } => 0,
             Self::Modify(m) => match m {
@@ -1562,7 +1559,8 @@ impl<N> Operation<N> {
                 Modification::Firebending(_)
                 | Modification::GrantActivated(_)
                 | Modification::GrantTriggered(_)
-                | Modification::HasAbilitiesOfSource => 0,
+                | Modification::HasAbilitiesOfSource
+                | Modification::StateBasedActionDoesntApply(_) => 0,
                 // Future rules payloads remain conservative until classified.
                 _ => u16::MAX,
             },
@@ -1766,7 +1764,8 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         | Modification::GrantActivated(_)
         | Modification::GrantTriggered(_)
         | Modification::GrantStatic(_)
-        | Modification::HasAbilitiesOfSource => Layer::Ability,
+        | Modification::HasAbilitiesOfSource
+        | Modification::StateBasedActionDoesntApply(_) => Layer::Ability,
         Modification::SetBasePt { .. } => Layer::BasePower,
         Modification::ModifyPt { .. } => Layer::ModifyPower,
         Modification::SwitchPt => Layer::SwitchPower,
@@ -3798,12 +3797,12 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         program: false,
                     });
             }
-            Operation::ExemptStateBasedAction(action) => {
-                if !self.view(id).exempt_sbas.contains(*action) {
-                    self.view_mut(id).exempt_sbas.insert(*action);
-                }
-            }
             Operation::Modify(modification) => match modification {
+                Modification::StateBasedActionDoesntApply(action) => {
+                    if !self.view(id).exempt_sbas.contains(*action) {
+                        self.view_mut(id).exempt_sbas.insert(*action);
+                    }
+                }
                 Modification::SetName(name) => {
                     let view = self.view_mut(id);
                     view.name_set = true;
@@ -4262,11 +4261,6 @@ fn build_source_plan(
                     predicate: predicate.clone(),
                 },
             ));
-        }
-        StaticAbility::StateBasedActionDoesntApply { action, scope } => {
-            plan.scope = scope.clone();
-            plan.parts
-                .push((Layer::Ability, Operation::ExemptStateBasedAction(*action)));
         }
         _ => return None,
     }

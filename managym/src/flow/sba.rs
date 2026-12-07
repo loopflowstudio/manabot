@@ -1012,7 +1012,8 @@ mod tests {
         let deck = BTreeMap::from([
             ("Sanctum Lurker".to_string(), 4),
             ("The Theorist, Jace Beleren".to_string(), 4),
-            ("Swamp".to_string(), 32),
+            ("Jace, Reality Sculptor".to_string(), 4),
+            ("Swamp".to_string(), 28),
         ]);
         let mut game = Game::new(
             vec![
@@ -1054,10 +1055,13 @@ mod tests {
         let id = game.state.id_gen_mut().next_id();
         let mut printed = PrintedCharacteristics::default();
         printed.name = "Emblem — Test".into();
-        printed.statics = vec![StaticAbility::StateBasedActionDoesntApply {
-            action: StateBasedAction::ZeroLoyalty,
-            scope: StaticScope::you_control(CardPredicate::card_type(CardType::Planeswalker)),
-        }];
+        printed.statics = vec![StaticAbility::continuous(
+            StaticScope::you_control(CardPredicate::card_type(CardType::Planeswalker)),
+            None,
+            vec![Modification::StateBasedActionDoesntApply(
+                StateBasedAction::ZeroLoyalty,
+            )],
+        )];
         let emblem = Object::from_definition(
             id,
             PlayerId(0),
@@ -1080,6 +1084,32 @@ mod tests {
         assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
         assert!(game.state.permanents[own_walker].is_some());
         assert!(game.state.permanents[opp_walker].is_none());
+    }
+
+    #[test]
+    fn temporary_zero_loyalty_exemption_applies_only_to_its_permanent() {
+        let mut game = zero_loyalty_fixture();
+        let controller = PlayerId(0);
+        let exempt = game
+            .scenario_force_battlefield(controller, "The Theorist, Jace Beleren", false)
+            .unwrap();
+        let other = game
+            .scenario_force_battlefield(controller, "Jace, Reality Sculptor", false)
+            .unwrap();
+        for walker in [exempt, other] {
+            set_zero_loyalty(&mut game, walker);
+        }
+        let affected = game.affected_permanent(exempt).unwrap();
+        game.apply_continuous(
+            None,
+            controller,
+            [affected],
+            Modification::StateBasedActionDoesntApply(StateBasedAction::ZeroLoyalty),
+            EffectDuration::EndOfTurn,
+        );
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        assert!(game.state.permanents[exempt].is_some());
+        assert!(game.state.permanents[other].is_none());
     }
 
     #[test]

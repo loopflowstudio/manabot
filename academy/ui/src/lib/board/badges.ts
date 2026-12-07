@@ -133,6 +133,11 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
   for (const [label, sources] of statuses) {
     badges.push({ kind: 'status', label, shortLabel: shortStatuses[label], source: [...sources].join(' · ') || undefined });
   }
+  for (const effect of p.effects ?? []) {
+    if (effect.description && (effect.modification === 'ModifyDamage' || effect.modification === 'GraveyardInstead')) {
+      badges.push({ kind: 'status', label: effect.description, source: effectLabel(effect) });
+    }
+  }
   if (p.abilities_lost) {
     const loss = p.effects?.findLast(e => e.modification === 'LoseAllAbilities' || e.modification === 'LoseNonManaAbilities');
     badges.push({ kind: 'status', label: abilities.length ? 'Lost base abilities' : 'No abilities',

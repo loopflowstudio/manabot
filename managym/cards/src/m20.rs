@@ -6,8 +6,8 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
-    Keyword, Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility,
-    StaticScope,
+    Keyword, Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,
+    StaticAbility, StaticScope,
 };
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::{Color, Mana, ManaCost};
@@ -332,7 +332,7 @@ fn goblin_smuggler() -> CardDefinition {
                 effects: vec![Effect::another_target(target, |target| {
                     vec![Effect::until_end_of_turn(
                         ObjectSelector::Target(target),
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     )]
                 })],
                 ..Default::default()
