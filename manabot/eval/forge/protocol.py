@@ -203,6 +203,7 @@ class Result(Wire):
     translation_errors: int
     delegated_payments: int
     opening_deal_mirrored: bool | None
+    opening: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
 
 
 EVENT = TypeAdapter(Annotated[Decision | Result, Field(discriminator="type")])

@@ -23,6 +23,7 @@ from manabot.eval.forge.protocol import (
     GameRequest,
     Ref,
     Reply,
+    Result,
 )
 from manabot.eval.forge.run import main
 from manabot.eval.forge.setup import JAR, _extract, launch_files
@@ -43,6 +44,23 @@ def test_game_clock_is_on_the_wire_and_bounded() -> None:
     for bad in (0, 3601, "600", True):
         with pytest.raises(ValidationError, match="game_timeout_seconds"):
             GameRequest(seed=42, seat=0, decks=(deck, deck), game_timeout_seconds=bad)
+
+
+def test_forge_result_accepts_receipts_without_an_opening_digest() -> None:
+    result = Result.model_validate(
+        {
+            "type": "result",
+            "outcome": "win",
+            "turns": 8,
+            "bridged_decisions": 8,
+            "auto_pass_no_options": 3,
+            "fallbacks": [],
+            "translation_errors": 0,
+            "delegated_payments": 2,
+            "opening_deal_mirrored": None,
+        }
+    )
+    assert result.opening is None
 
 
 def test_forge_scores_a_game_timeout_before_its_decision_timeout(
@@ -248,6 +266,40 @@ def test_ordinary_single_blocks_do_not_delegate_combat_damage(tmp_path: Path) ->
     assert receipt["games"] == {"wins": 1, "losses": 1, "draws": 0, "timeout_draws": 0}
     assert receipt["fallback_breakdown"] == []
     assert receipt["translation_errors"] == 0
+    assert all(leg["opening"] for leg in receipt["legs"])
+
+
+def test_forge_opening_digest_survives_a_changed_mulligan(tmp_path: Path) -> None:
+    try:
+        launch_files()
+    except RuntimeError as error:
+        pytest.skip(str(error))
+
+    deck = smoke_fdn_deck()
+    openings: dict[tuple[bool, int], str] = {}
+    for redraw in (False, True):
+        with forge_worker(tmp_path / f"opening-{redraw}.log") as play:
+            for seat in (0, 1):
+                mulligans = 0
+
+                def respond(prompt: Decision) -> Reply:
+                    if prompt.method != "mulliganKeepHand":
+                        return Reply(action="fallback")
+                    nonlocal mulligans
+                    mulligans += 1
+                    return Reply(
+                        action="mulligan" if redraw and mulligans == 1 else "keep"
+                    )
+
+                result = play(
+                    GameRequest(seed=42, seat=seat, decks=(deck, deck)), respond
+                )
+                assert result.outcome != "timeout_draw"
+                assert mulligans == (2 if redraw else 1)
+                assert result.opening
+                openings[redraw, seat] = result.opening
+    for seat in (0, 1):
+        assert openings[False, seat] == openings[True, seat]
 
 
 @pytest.mark.parametrize(

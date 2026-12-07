@@ -1999,10 +1999,12 @@ uv run python -m manabot.eval.forge.run \
 ```
 
 To run the corresponding native control, use the same arguments with
-`--control` and a separate output path. The control records each leg's
-`opening` digest so raw-open and search-open results can be paired on
-`(deck_id, seed, seat)` when the digests agree. Mirrored Forge legs within
-one run do not establish opening-deal equality across different arms.
+`--control` and a separate output path. Both receipts record each leg's
+`opening` digest. Forge hashes the starting seat and both ordered hands and
+libraries before mulligans. Pair raw-open and search-open on
+`(deck_id, seed, seat)` when both seats have terminal results and matching
+digests across arms. For older Forge receipts without a digest, report an
+unpaired interval.
 
 | Option | Meaning |
 | --- | --- |
