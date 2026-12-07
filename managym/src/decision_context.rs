@@ -34,7 +34,12 @@ use crate::{
     },
 };
 
-fn mana_symbols(amounts: [u32; 7], hybrids: &[[u8; 2]]) -> String {
+fn mana_symbols(
+    amounts: [u32; 7],
+    hybrids: &[[u8; 2]],
+    phyrexian: [u8; 5],
+    phyrexian_any: u8,
+) -> String {
     let mut symbols = String::new();
     let colors = ["W", "U", "B", "R", "G", "C", "2"];
     if amounts[6] != 0 {
@@ -51,6 +56,11 @@ fn mana_symbols(amounts: [u32; 7], hybrids: &[[u8; 2]]) -> String {
             colors[a as usize], colors[b as usize]
         ));
     }
+    crate::agent::ability_description::append_phyrexian_symbols(
+        &mut symbols,
+        phyrexian,
+        phyrexian_any,
+    );
     if symbols.is_empty() {
         symbols.push_str("{0}");
     }
@@ -628,19 +638,27 @@ impl Game {
                 }
             }
             view.mana_progress = Some(ManaProgressView {
-                remaining: mana_symbols(remaining.cost.map(u32::from), &remaining.hybrid),
-                floating: mana_symbols(floating, &[]),
+                remaining: mana_symbols(
+                    remaining.cost.map(u32::from),
+                    &remaining.hybrid,
+                    remaining.phyrexian,
+                    remaining.phyrexian_any,
+                ),
+                floating: mana_symbols(floating, &[], [0; 5], 0),
             });
             Some(frame)
         } else {
             subject
         };
         if let Some(frame) = cost_frame {
-            view.mana_cost = RequiredNullable(
-                frame
-                    .cost
-                    .map(|cost| mana_symbols(cost.map(u32::from), &frame.hybrid)),
-            );
+            view.mana_cost = RequiredNullable(frame.cost.map(|cost| {
+                mana_symbols(
+                    cost.map(u32::from),
+                    &frame.hybrid,
+                    frame.phyrexian,
+                    frame.phyrexian_any,
+                )
+            }));
         }
         // Chosen objects and actually spent mana, in receipt order. Floating
         // mana is not part of this receipt.

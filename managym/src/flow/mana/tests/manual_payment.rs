@@ -152,6 +152,21 @@ fn phyrexian_cast_waits_for_the_player_in_auto_mode() {
         game.action_description(&life).as_deref(),
         Some("Pay 2 life for {B/P}")
     );
+    let context = game.decision_context(player).unwrap();
+    assert_eq!(context.mana_cost.0.as_deref(), Some("{1}{B/P}"));
+    assert_eq!(context.mana_progress.unwrap().remaining, "{1}{B/P}");
+    let frame = game.semantic_decision_frame().unwrap();
+    let index = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| *action == life)
+        .unwrap();
+    let preview = game
+        .payment_preview(player, frame.revision, &frame.fingerprint, index)
+        .unwrap();
+    assert_eq!(preview.state, PaymentPreviewState::NotApplicable);
     crate::scene::project(&game).unwrap().admit().unwrap();
     assert_eq!(game.state.players[player.0].life, 20);
     assert!(!game.state.permanents[forest].as_ref().unwrap().tapped);

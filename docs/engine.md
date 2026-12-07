@@ -2268,6 +2268,8 @@ up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
   never reduce Phyrexian pips (CR 118.7). Observation JSON omits `phyrexian`
   when all counts are zero (and defaults an absent field in historical JSON to
   `[0, 0, 0, 0, 0]`); Python exposes it as `ManaCost.phyrexian: list[int]`.
+  `phyrexian_any` counts pips payable with any mana or 2 life and defaults to
+  zero. Payment prompts display them as `{P}`.
 - **Static rule (`StaticAbility::PayLifeForMana { color }`).** Functions on the
   battlefield for its controller and obeys Layer 6 ability loss, phasing and
   control changes. Because it changes how a pip may be paid rather than
@@ -2285,9 +2287,10 @@ up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
 - **Spending relaxations and scope limits.** Under "spend mana as though it
   were mana of any color/type" grants (`StaticAbility::SpendAnyManaToCast` /
   `PlayTerms.spending`), Phyrexian pips and colors covered by `PayLifeForMana`
-  keep their 2-life option alongside any-mana payment. Two-color hybrid
-  Phyrexian symbols (`{G/W/P}`, etc.) and colored cost reductions over
-  Phyrexian pips are not modeled.
+  keep their 2-life option alongside any-mana payment. Pricing locks in that
+  option for the converted pips, even if K'rrik leaves during mana production.
+  Two-color hybrid Phyrexian symbols (`{G/W/P}`, etc.) and colored cost
+  reductions over Phyrexian pips are not modeled.
 
 ### Maximum hand size
 

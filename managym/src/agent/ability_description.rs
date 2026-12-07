@@ -2588,18 +2588,22 @@ pub(crate) fn cost_description(cost: &ManaCost) -> String {
     for color in cost.monocolored_hybrid() {
         text.push_str(&format!("{{2/{}}}", color.symbol()));
     }
-    for color in Color::COLORS {
-        for _ in 0..cost.phyrexian[color as usize] {
-            text.push_str(&format!("{{{}/P}}", color.symbol()));
-        }
-    }
-    for _ in 0..cost.phyrexian_any {
-        text.push_str("{P}");
-    }
+    append_phyrexian_symbols(&mut text, cost.phyrexian, cost.phyrexian_any);
     if text.is_empty() {
         text.push_str("{0}");
     }
     text
+}
+
+pub(crate) fn append_phyrexian_symbols(text: &mut String, counts: [u8; 5], any: u8) {
+    for (color, count) in Color::COLORS.into_iter().zip(counts) {
+        for _ in 0..count {
+            text.push_str(&format!("{{{}/P}}", color.symbol()));
+        }
+    }
+    for _ in 0..any {
+        text.push_str("{P}");
+    }
 }
 
 /// What spending a unit of mana adds, as the object of "puts": "a +1/+1
