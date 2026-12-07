@@ -1661,11 +1661,17 @@ impl Game {
             Decision::CastDuringResolution {
                 offer:
                     CastOffer {
-                        cards: OfferedCards::LibraryTop(object),
+                        cards: OfferedCards::Library(objects),
+                        leftover,
                         ..
                     },
                 ..
-            } => rebind(std::iter::once(object), &rebinding.objects),
+            } => {
+                rebind(objects.iter_mut(), &rebinding.objects);
+                if let crate::flow::decision::Leftover::Bottom(bottom) = leftover {
+                    rebind(bottom.iter_mut(), &rebinding.objects);
+                }
+            }
             Decision::OrderLibrary { object_ids, .. } => {
                 rebind(object_ids.iter_mut(), &rebinding.objects)
             }
