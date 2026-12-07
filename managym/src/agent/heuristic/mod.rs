@@ -24,6 +24,7 @@ use prompt::Prompt;
 struct Board<'a> {
     raw: &'a Observation,
     actions: &'a [ActionOption],
+    levers: Levers,
 }
 
 impl<'a> Board<'a> {
@@ -153,17 +154,34 @@ impl<'a> Board<'a> {
     }
 }
 
-/// Keep one selector per chooser. Env clones it when it forks and clears it
-/// on reset. A declaration can span several visible decisions.
+/// Temporary treatments for the paired Rust heuristic benchmark.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Levers {
+    pub reply_losses: bool,
+}
+
+/// Keep one selector per chooser. Env clones it when it forks and clears
+/// combat memory on reset. A declaration can span several visible decisions.
 #[derive(Clone, Debug, Default)]
 pub struct Heuristic {
+    levers: Levers,
     declaration: Option<combat::Plan>,
     damage_assignment: Option<combat::DamageAssignment>,
 }
 
 impl Heuristic {
+    #[doc(hidden)]
+    pub fn with_levers(levers: Levers) -> Self {
+        Self {
+            levers,
+            ..Self::default()
+        }
+    }
+
     pub fn reset(&mut self) {
-        *self = Self::default();
+        self.declaration = None;
+        self.damage_assignment = None;
     }
 
     /// Return an original legal-offer index. The first-legal cap is opt-in.
@@ -181,7 +199,11 @@ impl Heuristic {
             return Err(AgentError("heuristic received no legal offers".into()));
         }
 
-        let board = Board { raw: obs, actions };
+        let board = Board {
+            raw: obs,
+            actions,
+            levers: self.levers,
+        };
         let prompt = Prompt::read(obs, actions);
         if !matches!(prompt, Prompt::Declare(_)) {
             self.declaration = None;

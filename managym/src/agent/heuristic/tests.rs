@@ -562,6 +562,30 @@ fn heuristic_attacks_for_lethal_and_respects_a_lethal_return_swing() {
 }
 
 #[test]
+fn heuristic_reply_losses_attacks_into_a_tapped_board_after_reset() {
+    let mut obs = board(Space::DeclareAttacker);
+    obs.turn.step = StepKind::DeclareAttackers;
+    let mut ours = creature(1, 10, 2, 2);
+    // Trading would also return the permanent this creature has exiled.
+    ours.has_exile_link = true;
+    obs.agent_permanents.push(ours);
+    let mut theirs = creature(2, 20, 3, 2);
+    theirs.tapped = true;
+    obs.opponent_permanents.push(theirs);
+    obs.opponent.life = 20;
+    attack(&mut obs, 1);
+
+    let mut candidate = Heuristic::with_levers(Levers { reply_losses: true });
+    obs.agent.life = 3;
+    assert_eq!(candidate.select_action(&obs, None).unwrap(), 1);
+
+    candidate.reset();
+    obs.agent.life = 20;
+    assert_eq!(choose(&obs), 1);
+    assert_eq!(candidate.select_action(&obs, None).unwrap(), 0);
+}
+
+#[test]
 fn heuristic_takes_a_profitable_first_strike_deathtouch_block() {
     let mut obs = board(Space::DeclareBlocker);
     obs.turn.step = StepKind::DeclareBlockers;

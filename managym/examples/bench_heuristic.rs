@@ -1,13 +1,14 @@
 //! Four-leg native heuristic deals on verified trophy pools. Each adjacent
 //! pair keeps the decks and seed fixed and swaps the policies; the second
 //! pair reverses the decks. Run from the checkout root:
-//! `cargo run --manifest-path managym/Cargo.toml --release --example bench_heuristic -- --split train --deals 4 --sets tla,fdn`.
+//! `cargo run --manifest-path managym/Cargo.toml --release --example bench_heuristic -- --split train --deals 4 --sets tla,fdn --levers reply_losses`.
+//! Omit `--levers` for an all-off mirror.
 
 use managym::{
     agent::{
         action::{ActionSpaceKind, ActionType},
         env::Env,
-        heuristic::Heuristic,
+        heuristic::{Heuristic, Levers},
         observation::Observation,
     },
     flow::turn::StepKind,
@@ -31,7 +32,8 @@ use std::{
 
 const MAX_ACTIONS: usize = 64;
 const MAX_DECISIONS: usize = 10_000;
-const USAGE: &str = "usage: bench_heuristic --split train|held_out --deals N [--sets tla,fdn]";
+const USAGE: &str =
+    "usage: bench_heuristic --split train|held_out --deals N [--sets tla,fdn] [--levers reply_losses]";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -84,11 +86,12 @@ struct Args {
     split: Split,
     deals: usize,
     sets: Vec<Set>,
+    levers: Levers,
 }
 
 impl Args {
     fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, Box<dyn Error>> {
-        let (mut split, mut deals, mut sets) = (None, None, None);
+        let (mut split, mut deals, mut sets, mut levers) = (None, None, None, None);
         while let Some(flag) = args.next() {
             let value = args
                 .next()
@@ -112,6 +115,19 @@ impl Args {
                         _ => return Err(format!("unknown set selection {value}").into()),
                     });
                 }
+                "--levers" if levers.is_none() => {
+                    let mut selected = Levers::default();
+                    for name in value.split(',') {
+                        let enabled = match name {
+                            "reply_losses" => &mut selected.reply_losses,
+                            _ => return Err(format!("unknown lever {name:?}").into()),
+                        };
+                        if std::mem::replace(enabled, true) {
+                            return Err(format!("duplicate lever {name}").into());
+                        }
+                    }
+                    levers = Some(selected);
+                }
                 _ => return Err(format!("unexpected argument {flag}").into()),
             }
         }
@@ -119,6 +135,7 @@ impl Args {
             split: split.ok_or("missing --split")?,
             deals: deals.ok_or("missing --deals")?,
             sets: sets.unwrap_or_else(|| vec![Set::Tla, Set::Fdn]),
+            levers: levers.unwrap_or_default(),
         })
     }
 }
@@ -463,6 +480,11 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let manifest: Manifest =
         serde_json::from_slice(&fs::read(root.join("experiments/data.manifest.json"))?)?;
+    let levers: Vec<_> = [(args.levers.reply_losses, "reply_losses")]
+        .into_iter()
+        .filter_map(|(on, name)| on.then_some(name))
+        .collect();
+    let policies = [Heuristic::with_levers(args.levers), Heuristic::default()];
     for set in args.sets {
         let path = set.corpus_path();
         let artifact = manifest
@@ -470,11 +492,12 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
             .get(path)
             .ok_or_else(|| format!("no artifact for {path}"))?;
         let decks = playable_decks(&root, path, artifact, args.split)?;
-        let result = bench(&decks, set.seed(args.split), args.deals, Default::default())?;
-        if result["score"]["mean"] != 0.5
-            || result["score"]["deal_sd"]
-                .as_f64()
-                .is_some_and(|sd| sd != 0.0)
+        let result = bench(&decks, set.seed(args.split), args.deals, policies.clone())?;
+        if levers.is_empty()
+            && (result["score"]["mean"] != 0.5
+                || result["score"]["deal_sd"]
+                    .as_f64()
+                    .is_some_and(|sd| sd != 0.0))
         {
             return Err(format!(
                 "{} all-off self-play was not exactly mirrored: {result}",
@@ -490,7 +513,8 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
                 "corpus_sha256": artifact.sha256,
                 "max_actions": MAX_ACTIONS,
                 "debug_assertions": cfg!(debug_assertions),
-                "all_off": result,
+                "levers": levers,
+                "result": result,
             })
         );
     }
@@ -515,6 +539,28 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn levers_are_opt_in_and_names_must_be_unique() {
+        let parse = |extra: &[&str]| {
+            Args::parse(
+                ["--split", "train", "--deals", "1"]
+                    .into_iter()
+                    .chain(extra.iter().copied())
+                    .map(str::to_owned),
+            )
+        };
+        assert!(!parse(&[]).unwrap().levers.reply_losses);
+        assert!(
+            parse(&["--levers", "reply_losses"])
+                .unwrap()
+                .levers
+                .reply_losses
+        );
+        for invalid in ["", "reply_loses", "reply_losses,reply_losses"] {
+            assert!(parse(&["--levers", invalid]).is_err());
+        }
+    }
 
     #[test]
     fn each_policy_gets_each_deck_on_play_and_draw() {

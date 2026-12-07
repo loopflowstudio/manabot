@@ -1092,9 +1092,15 @@ fn attacks(board: &Board<'_>) -> Plan {
                 let reply = exchange(&blocks, &reply_defense);
                 let incoming = reply.player_damage - reply.defender_life;
                 let life = reply_defense.life + exchange_now.attacker_life;
-                score -= value::life_loss(life, incoming) * 0.75;
+                let mut pressure = value::life_loss(life, incoming);
+                if board.levers.reply_losses && incoming < life {
+                    // Keeping a blocker does not make a costly trade free.
+                    // The opponent can also pass instead of making a bad swing.
+                    pressure = (pressure + reply.block_losses - reply.attack_losses).max(0.0);
+                }
+                score -= pressure * 0.75;
             }
-            if mask != 0 && reply_defense.tricks {
+            if mask != 0 && !enemy_blockers.is_empty() && reply_defense.tricks {
                 score -= defenses
                     .iter()
                     .filter(|f| !f.blockers.is_empty() && !f.outcome.attacker_died)
