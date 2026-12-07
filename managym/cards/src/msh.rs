@@ -6961,7 +6961,7 @@ fn rick_jones() -> CardDefinition {
 fn hex_magic() -> CardDefinition {
     CardDefinition {
         key: "msh.hex_magic",
-        scryfall_id: "2283729c-11db-471c-9f63-46092c97bd00",
+        scryfall_id: "259bed47-1950-43ae-8efd-3009537529a8",
         printed: PrintedCharacteristics {
             name: "Hex Magic".into(),
             mana_cost: Some(ManaCost::parse("{2}{R}")),
@@ -6993,7 +6993,7 @@ fn i_am_iron_man() -> CardDefinition {
     }));
     CardDefinition {
         key: "msh.i_am_iron_man",
-        scryfall_id: "deb16a9a-2fa9-4ad3-bb20-7c16066e3d14",
+        scryfall_id: "9c401abb-5978-41c0-962b-0432f9433929",
         printed: PrintedCharacteristics {
             name: "I Am Iron Man".into(),
             mana_cost: Some(ManaCost::parse("{2}{U}")),
@@ -7026,7 +7026,7 @@ fn i_am_iron_man() -> CardDefinition {
 fn multiversal_incursion() -> CardDefinition {
     CardDefinition {
         key: "msh.multiversal_incursion",
-        scryfall_id: "d3678fce-6897-4f2c-bf50-243facb6581b",
+        scryfall_id: "8a505f6f-933c-4644-838f-897f5e4133b0",
         printed: PrintedCharacteristics {
             name: "Multiversal Incursion".into(),
             mana_cost: Some(ManaCost::parse("{5}{U}{U}")),
@@ -7048,7 +7048,7 @@ fn multiversal_incursion() -> CardDefinition {
 fn photon_blast_barrage() -> CardDefinition {
     CardDefinition {
         key: "msh.photon_blast_barrage",
-        scryfall_id: "a5424e33-ff4e-4c82-8aa9-9d25ced7830a",
+        scryfall_id: "f85a77d2-e11e-44bc-a1e7-d783cd49d714",
         printed: PrintedCharacteristics {
             name: "Photon Blast Barrage".into(),
             mana_cost: Some(ManaCost::parse("{X}{R}{R}")),

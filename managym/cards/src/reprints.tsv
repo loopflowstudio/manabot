@@ -646,10 +646,15 @@ mrd.solemn_simulacrum	afc blc brc c14 c15 c16 c19 c20 c21 clb cm2 cmd cmm ddu dm
 mrd.viridian_joiner	plst
 msh.avengers_tower	pmei
 msh.baxter_building	sld
+msh.captain_america_living_legend	pmei
+msh.crimson_operative	msc
 msh.dark_deed	pw26
 msh.echo_perceptive_prodigy	pw26
+msh.hellcat_undying_vigilante	pw26
 msh.hero_in_training	msc
+msh.hex_magic	sld
 msh.hulk_gamma_goliath	pmei
+msh.loki_god_of_mischief	pmei
 msh.mister_fantastic_reed_richards	pw26
 msh.quicksilver_brash_blur	ppro
 msh.villainous_hideout	pmei
@@ -797,6 +802,7 @@ sos.vastlands_scavenger	psos
 sos.wildgrowth_archaic	psos
 sos.withering_curse	psos
 spm.supportive_parents	om1
+spm.web_up	msh om1
 sth.fling	akh dci dka eld j25 jmp m11 m12 otp pal01 pc2 pca plst prm sld
 sth.intruder_alarm	8ed plst sld tle wot
 sth.mulch	c15 cma dbl dsc isd plst tpr vow
