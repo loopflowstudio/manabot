@@ -290,7 +290,7 @@ pub(super) fn freeze(
 ) -> ObservationBatch {
     let tables = {
         let schema = layout.borrow(py);
-        rows.tables
+        rows.into_tables()
             .into_iter()
             .map(|(key, table)| {
                 let stride = schema.packed[&key].stride;

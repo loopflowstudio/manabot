@@ -25,6 +25,13 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
     match cost {
         PaymentCost::Mana(cost) => cost_description(cost),
         PaymentCost::Life(n) => format!("Pay {n} life"),
+        PaymentCost::LifeValue(_) => "Pay life".into(),
+        PaymentCost::GetCounters { kind, count } => {
+            format!(
+                "Get {count} {} counters",
+                crate::agent::ability_description::counter_description(*kind)
+            )
+        }
         PaymentCost::Reveal(_) => "Reveal a card".into(),
         PaymentCost::Discard | PaymentCost::DiscardMatching(_) => "Discard a card".into(),
         PaymentCost::Waterbend { .. } => {
@@ -44,6 +51,7 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
                 ", "
             }),
         PaymentCost::Sacrifice(cost) => format!("Sacrifice {} permanents", cost.count),
+        PaymentCost::ReturnToHand(cost) => format!("Return {} permanents to hand", cost.count),
         PaymentCost::RemoveCounters { count, kind, .. } => format!(
             "Remove {count} {} counters",
             kind.map(crate::agent::ability_description::counter_description)
@@ -128,6 +136,8 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
                 subject: TriggerSubject::This,
                 by: crate::state::ability::Actor::Opponent,
                 spell: None,
+                players: false,
+                abilities_only: false,
             }
         ) =>
         {
@@ -213,6 +223,11 @@ impl Game {
                         PermanentRestriction::DoesntUntap,
                         Restriction::DoesntUntap,
                         self.doesnt_untap(id),
+                    ),
+                    (
+                        PermanentRestriction::CantBecomeUntapped,
+                        Restriction::CantBecomeUntapped,
+                        self.cant_become_untapped(id),
                     ),
                     (
                         PermanentRestriction::MustAttack,

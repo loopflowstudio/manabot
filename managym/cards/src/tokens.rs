@@ -17,12 +17,15 @@ use managym_state::{
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
     payment::How,
+    permanent::CounterKind,
     predicate::CardPredicate,
 };
 
 pub(super) fn tokens() -> Vec<TokenDefinition> {
     vec![
         ally(),
+        zabu(),
+        moloid(),
         axe(),
         bird_soldier_4_4_w_flying(),
         ballistic_boulder(),
@@ -61,6 +64,9 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         alien_1_1_r_haste(),
         hero_3_2_w_vigilance(),
         robot_villain_2_2(),
+        robot_warrior_3_3_u(),
+        horror_2_2_b(),
+        doombot(),
         the_tiger_god(),
         white_soldier(),
         spirit(),
@@ -108,6 +114,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         lotus(),
         angel_3_3_u_flying(),
         fractal(),
+        black_green_pest_attack(),
         heartwood(),
         forest_tentacle(),
         blue_red_elemental(),
@@ -1717,6 +1724,30 @@ fn fractal() -> TokenDefinition {
     )
 }
 
+fn black_green_pest_attack() -> TokenDefinition {
+    token(
+        "token.black_green_pest_attack",
+        "ba854032-6ad2-4654-990a-64006e7f92fd",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::gain_life(1)].into(),
+            }],
+            ..creature(
+                face(
+                    [CardType::Creature],
+                    &["Pest"],
+                    "Whenever this token attacks, you gain 1 life.",
+                ),
+                1,
+                1,
+                [Color::Black, Color::Green],
+            )
+        },
+    )
+}
+
 fn phyrexian_goblin_1_1_r() -> TokenDefinition {
     token(
         "token.phyrexian_goblin_1_1_r",
@@ -1862,6 +1893,60 @@ fn hero_3_2_w_vigilance() -> TokenDefinition {
     )
 }
 
+fn zabu() -> TokenDefinition {
+    let base = named_face(
+        "Zabu",
+        [CardType::Creature],
+        &["Cat"],
+        "Landfall \u{2014} Whenever a land you control enters, put a +1/+1 counter on Zabu.",
+    );
+    token(
+        "token.zabu",
+        "8ff55043-379e-400c-9847-30b75e4a1322",
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+                vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            )],
+            ..creature(base, 2, 2, [Color::Green])
+        },
+    )
+}
+
+fn moloid() -> TokenDefinition {
+    let base = named_face(
+        "Moloid",
+        [CardType::Creature],
+        &["Minion"],
+        "Whenever this token attacks, you may mill a card.",
+    );
+    token(
+        "token.moloid",
+        "57bcf5f4-da1e-4b6a-85ef-aad91d2276cf",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::choose_one(vec![
+                    vec![Effect::MillCards {
+                        count: 1.into(),
+                        target: None,
+                        player: None,
+                    }],
+                    vec![],
+                ])]
+                .into(),
+            }],
+            ..creature(base, 1, 1, [Color::Green])
+        },
+    )
+}
+
 fn the_tiger_god() -> TokenDefinition {
     let base = named_face(
         "The Tiger God",
@@ -1895,6 +1980,54 @@ fn robot_villain_2_2() -> TokenDefinition {
             ),
             2,
             2,
+            [],
+        ),
+    )
+}
+
+fn robot_warrior_3_3_u() -> TokenDefinition {
+    token(
+        "token.robot_warrior_3_3_u",
+        "c2b4e93b-6b27-4dd3-a6dd-a75d6fab14dc",
+        creature(
+            face(
+                [CardType::Artifact, CardType::Creature],
+                &["Robot", "Warrior"],
+                "",
+            ),
+            3,
+            3,
+            [Color::Blue],
+        ),
+    )
+}
+
+fn horror_2_2_b() -> TokenDefinition {
+    token(
+        "token.horror_2_2_b",
+        "ddcf50c2-24f5-46b4-bfe9-c636bb51bae5",
+        creature(
+            face([CardType::Creature], &["Horror"], ""),
+            2,
+            2,
+            [Color::Black],
+        ),
+    )
+}
+
+fn doombot() -> TokenDefinition {
+    token(
+        "token.doombot",
+        "452680b5-5032-413a-bb5a-3fc8cfe88be9",
+        creature(
+            named_face(
+                "Doombot",
+                [CardType::Artifact, CardType::Creature],
+                &["Robot", "Villain"],
+                "",
+            ),
+            3,
+            3,
             [],
         ),
     )

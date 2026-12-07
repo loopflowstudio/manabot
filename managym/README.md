@@ -5,11 +5,11 @@ behind Manabot. Rust, with PyO3 bindings consumed by `manabot` (the agent).
 Install the `managym` distribution for `import managym` without the training
 stack. `manabot` depends on the exact same version and keeps `manabot.managym`
 as a compatibility alias. Rust sources stay in this directory. Start with the
-[Python installation example](https://github.com/loopflowstudio/manabot/blob/main/docs/engine-python.md).
+[Python installation example](https://github.com/manabot-community/manabot/blob/main/docs/engine-python.md).
 Both `Env` and `VectorEnv` accept `player_policies=("agent", "heuristic")`:
 each native seat can use an external agent, random play or the built-in
 heuristic, without installing `manabot`. See
-[per-seat players](https://github.com/loopflowstudio/manabot/blob/main/docs/engine.md#per-seat-players).
+[per-seat players](https://github.com/manabot-community/manabot/blob/main/docs/engine.md#per-seat-players).
 
 ## Recording, statistics and diagnostics
 
@@ -39,7 +39,7 @@ can enable/read/drain counters directly on the Env.
 All of it works without manabot, Torch or Etude. Records and statistics hold
 hidden information: keep them private; Academy shows each viewer only what
 that seat could see. See the
-[engine guide](https://github.com/loopflowstudio/manabot/blob/main/docs/engine-python.md#record-games)
+[engine guide](https://github.com/manabot-community/manabot/blob/main/docs/engine-python.md#record-games)
 for options, costs, interrupted games and replay.
 
 Decision memory is also opt-in: construct `Env` or `VectorEnv` with
@@ -75,9 +75,9 @@ same command, and `uv run --no-project managym academy --help` lists the port,
 host and storage options. Cards show their Scryfall art with no extra step: the
 server fetches each image the first time it is shown and keeps it in
 `~/.cache/managym/card-art`; `ACADEMY_CARD_ART=off` turns that off
-([card art](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#card-art)).
+([card art](https://github.com/manabot-community/manabot/blob/main/docs/academy.md#card-art)).
 Installing `manabot` in the same environment adds trained opponents.
-The [Academy guide](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#running-academy)
+The [Academy guide](https://github.com/manabot-community/manabot/blob/main/docs/academy.md#running-academy)
 covers playing, replays, trained bots and launch troubleshooting.
 
 ### Start a game with your chosen decks
@@ -106,14 +106,14 @@ per line, with optional `Main` and `Sideboard` headings. Click **Check decklists
 fix any reported issues, and select **Start**. Imported decks use the
 development format and supported cards. Registered policies check the complete
 setup, including imported lists, against their own admission requirements. See the
-[play guide](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#play-a-game).
+[play guide](https://github.com/manabot-community/manabot/blob/main/docs/academy.md#play-a-game).
 
 When a game finishes, **Rematch**, **Swap sides** and **Deal new decks** (for
 deck pools) carry forward the setup of the game just played. Closing the tab or
 restarting the server never ends an unfinished game: opening `/` or pressing
 **Resume** in **History** rebuilds it from its stored record at the pending
 decision. See
-[rematch, swap sides and resuming](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#rematch-swap-sides-and-resuming).
+[rematch, swap sides and resuming](https://github.com/manabot-community/manabot/blob/main/docs/academy.md#rematch-swap-sides-and-resuming).
 
 ### Play against your own policy
 
@@ -139,7 +139,7 @@ custom model architectures, implement `managym.policy.Policy`
 `managym.bots` entry-point group. From Python, pass a live policy directly to
 `managym.academy.launch.serve(policies={"my-bot": policy})` or
 `managym.academy.launch.play(opponent=policy)`. See
-[independent Python policies](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#independent-python-policies)
+[independent Python policies](https://github.com/manabot-community/manabot/blob/main/docs/academy.md#independent-python-policies)
 for the full contract.
 
 ### Watch a recorded game
@@ -171,7 +171,7 @@ saved game from **History**, finished or unfinished.
 Evaluation command traces (`traces/<cell-id>.commands.jsonl.gz`) and exported
 training games written by earlier releases still open; those two are verified
 by manabot, installed at the same release version. The
-[replay guide](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#open-a-replay-directly)
+[replay guide](https://github.com/manabot-community/manabot/blob/main/docs/academy.md#open-a-replay-directly)
 covers selection and troubleshooting.
 
 ### Launch from Python
@@ -191,7 +191,7 @@ with serve(port=0) as academy:
 `serve` opens no browser; call `academy.open()` to open the bare table.
 `game.url` and replay URLs open in any browser that can reach the server.
 Failures raise `AcademyLaunchError` with a `code`. See
-[Launch from Python](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#launch-from-python).
+[Launch from Python](https://github.com/manabot-community/manabot/blob/main/docs/academy.md#launch-from-python).
 
 Use `managym.format.Limited()` with `pools=` / `pool=` for a known pool, and
 `managym.format.BoosterCollation.of_set(set_code, arena=...)` to open seeded
@@ -449,6 +449,10 @@ Public hand knowledge is a minimum multiset of `CardDefId` counts on `Player`,
 not a set of revealed physical cards. Exact library positions are retained
 per viewer in `Player.known_library`, and projected as `PlayerData.known_library`
 ([library knowledge](../docs/engine.md#remembered-library-positions)).
+A face-down permanent reveals its printing when it leaves the battlefield or
+the game ends. A bounce adds one known copy to its owner's hand.
+[Face-down reveals](../docs/engine.md#recent-events-and-hidden-zone-moves)
+
 Private moves discard uncertain locations and both world samplers preserve the
 remaining facts. Under CR 401.5, a top card that changes during a cast,
 activation or special action stays concealed through costs and nested mana
@@ -1192,6 +1196,12 @@ monocolored hybrid symbol or a matching colored reduction, the caster fixes
 the half before pricing and only sees choices that leave a payable completion.
 Printed mana value and colors follow the card.
 
+For each Phyrexian pip or symbol covered by K'rrik, the payer can choose
+“Pay 2 life” and keep funding the remaining cost. The engine records the
+life on `PaymentReceipt.life` when payment completes. A creature of the
+matching color can also convoke a printed Phyrexian pip.
+[Phyrexian mana and life-for-mana substitution](../docs/engine.md#phyrexian-mana-and-life-for-mana-substitution)
+
 Costs chosen while casting use the kicker choice: bargain
 (`AdditionalCost::Bargain`) adds a `Sacrifice` component toward `Bargain` and
 marks the spell kicked, and a conditional alternative
@@ -1234,12 +1244,10 @@ until you begin your first exhaust activation. The turn record counts the
 announcement before costs. A previously used exhaust mana ability cannot
 fund the activation that closes this permission.
 
-The automatic payer pays only the mana component, and pays it with mana:
-which creatures crew, saddle or station, every other object a cost takes, and
-each convoke or improvise tap or delve exile when mana alone cannot pay, is
-the player's choice under either `mana_payment` setting. With lands for the
-whole cost it asks nothing. Waterbend taps are the exception and are still
-made for the player.
+The automatic payer funds the mana component with mana. Both payment settings
+let the player choose objects for crew, saddle, station and other costs,
+contributions for convoke, improvise or delve when mana alone falls short,
+and whether to spend life on a pip. Waterbend taps are automatic.
 Spending is a native unit/class decision whenever receipts or remaining pools
 differ, including generic colors, restrictions, riders and combat expiry. Each
 offer can complete every saved payment. Partial spending, nested activation
@@ -1335,21 +1343,27 @@ zero mana and no mana abilities trigger from that tap.
 Bloom Tenders sharing a controller read one color union per layer board.
 An output restricted to matching permanents checks its predicate at each use.
 A sacrificed source keeps its entry choice for output that depends
-on its chosen color or type. An announced non-mana activated ability likewise
-keeps its finalized definition through X selection, targeting and payment: if
-paying its mana cost ends a static effect that granted it or shifts ability
-indices on the permanent, the announced ability still goes on the stack (card
-activations still verify the card remains in its activation zone).
+on its chosen color or type. A non-mana activated ability carries its
+announced X and reduced mana cost through targeting and payment. The same
+ability goes on the stack even if paying mana ends the effect that granted
+it or shifts its index on the permanent. Card activations also check that
+the card remains in its activation zone.
 
-For Boolean affordability on independent boards, a payment scan builds an
+For Boolean affordability on independent boards, the engine builds an
 index of equivalent single-unit taps. One permanent has one unit of capacity,
 whether it can make several colors or can tap for convoke, improvise or
 waterbend instead. Pooled units and tap classes are matched to the owed pips,
 including hybrid colors and restrictions on what each unit can pay. When
 checking a particular tap, the index subtracts it from its class. For a
 counted tap cost, eligible members of the same class share one check, and
-each tap can pay the counted cost or produce mana. The scan shares the
-unreserved sources and their index. Other reservations can change the model.
+each tap can pay the counted cost or produce mana. Priority windows and
+exact search forks share each player's unreserved sources and their index.
+On a board where every mana ability requires tapping its source, the scan
+also counts the most each permanent can contribute in mana or a waterbend
+tap. An independent payment that exceeds this total plus the ordinary mana
+pool can skip building the index. Saved mana outputs still count toward
+their caller's payment. Rules writes invalidate the affected state's cache.
+Each payment applies its own reservations.
 
 The matcher can prove a payment with the sources it understands. It can reject
 a payment only if its supply accounts for every way to fund it. For effects
@@ -1368,8 +1382,12 @@ still use abilities after its first spend, so the fixed-only index answers
 only single-spend prefixes. Unsupported shapes still use exact search.
 A coupled payment uses native transitions to prove that a sacrifice reaches
 the graveyard or another cost changes the board.
-Once those transitions are done, its feasibility check can use the matcher
-for the remaining independent sources.
+Once those transitions are done, its feasibility check can count the full
+output of an independent fixed tap, including mana multiplied by Nyxbloom
+Ancient. Counting the bundle uses up that permanent's tap. For a free tap
+with several output modes, one unit of any offered color can prove
+affordability. If the payment needs more from a mode or needs a different
+use of a committed tap, the exact solver checks those choices.
 
 For a single mana spend, an executable match expands to concrete taps and
 modes, spending from the pool first. The fixed-only automatic payer keeps its
@@ -1936,7 +1954,8 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
 
 - **When a manual payment skips.** A pending mana payment completes
   automatically when no non-simple mana ability, help action (convoke,
-  improvise, delve, waterbend) or extra float tap is available, automatic
+  improvise, delve, waterbend), life-payment offer (Phyrexian pip or
+  `PayLifeForMana`) or extra float tap is available, automatic
   payment can fund the cost, no choice source floats unspent mana, spent-color
   counts cannot differ (converge spells keep the prompt when a source can
   contribute more than one color), useful modes on each source share one spend
@@ -1959,8 +1978,22 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
   counted taps, once-per-turn limits, non-mana side effects, or triggered mana
   bonuses that open a color choice on either a choice ability or a fixed-output
   tap), extra taps under
-  `mana_floats="usable"` or `"all"`, and costs needing help taps keep the
-  payment open.
+  `mana_floats="usable"` or `"all"`, costs needing help taps, and
+  life-for-mana payment choices (Phyrexian pips and `PayLifeForMana`) keep the
+  payment open. Life-for-mana choices stop under `mana_payment="auto"` as well:
+  casting K'rrik, Son of Yawgmoth (`{4}{B/P}{B/P}{B/P}`) with four Plains,
+  three Swamps and 20 life under automatic payment offers:
+
+  ```text
+  0  ChooseMode  Pay 2 life for {B/P}
+  1  PayCost     Pay the cost
+  ```
+
+  Picking `PayCost` taps four Plains and three Swamps and loses 0 life; picking
+  `Pay 2 life for {B/P}` once and then `PayCost` taps four Plains and two
+  Swamps and loses 2 life. With only four Plains and 20 life (no black mana),
+  `skip_trivial` takes the three forced life payments. The caster ends at 14
+  life with four tapped Plains.
 - **Actions and wording.** When a payment stops, each class of
   [indistinguishable](#indistinguishable-objects) useful permanents gets one
   offer (its other copies travel in `InteractionOffer.aliases` on Academy
@@ -2142,9 +2175,9 @@ from another offer set raises `managym.AgentError` and returns no plan.
 | `state` | Meaning |
 | --- | --- |
 | `exact` | `sources` is the plan, in tapping order; empty when the cost is zero or the pool covers it. `pool_after_production` is always present. `pool_after_spending` is present only when every unit spend is forced. |
-| `needs_choice` | X, an optional, alternative or additional cost, an open target, or a triggered bonus mana choice on the hovered tap can still change the cost or output, or mana alone cannot pay a cost that taps or exiled cards may help pay. `explanation` names the choice; there are no sources. |
+| `needs_choice` | X, an optional, alternative or additional cost, an open target, or a triggered bonus mana choice on the hovered tap can still change the cost or output, or mana alone cannot pay a cost that life, taps or exiled cards may help pay. `explanation` names the choice; there are no sources. |
 | `unavailable` | Automatic payment cannot fund the cost; only activated mana abilities could. |
-| `not_applicable` | The action has no automatic payment to preview. This includes choosing which floating mana to spend and activating a mana ability (whether it has a color choice or its own fee). |
+| `not_applicable` | The action has no automatic payment to preview. This includes choosing which floating mana to spend, paying 2 life for a pip, and activating a mana ability (whether it has a color choice or its own fee). |
 
 The preview reads the cost as the payment owes it (`Payment.owed`). While a
 sacrifice, discard, exile or forage is still the payer's to choose, the state
@@ -2154,13 +2187,15 @@ of the pending decision, `decision_context.paid`, one phrase per object in the
 order committed ("Gray Ogre will tap when you finish") with the current
 object. Same-name reserved creatures include the board number from that object
 reference. It is there at every payment step, including one with no Pay offer. A
-chosen sacrifice leaves as the payment completes, so until then its phrase is
-"Gray Ogre, sacrificed when the payment completes". A waterbend paid as an
-effect resolves lists its taps the same way. A cost with convoke, improvise or delve previews its
-mana route like any other: automatic payment pays mana with mana and never
-picks a creature, artifact or card. When mana alone cannot pay, the state is
-`needs_choice` ("Mana alone cannot pay this cost. Choose what to tap or
-exile.") until the payer's own taps and exiles leave a remainder mana covers.
+chosen sacrifice or return-to-hand permanent leaves as the payment completes, so
+until then its phrase is "Gray Ogre, sacrificed when the payment completes" or
+"Gray Ogre, returned to its owner's hand when the payment completes". A
+waterbend paid as an
+effect resolves lists its taps the same way. A cost with Phyrexian pips, `PayLifeForMana` substitution, convoke, improvise
+or delve previews its mana route like any other: automatic payment pays mana
+with mana and never spends life or picks a creature, artifact or card. When
+mana alone cannot pay, the state is `needs_choice` until the payer's own life
+payments, taps or exiles leave a remainder mana covers.
 
 A cast offer, or the target that completes it, previews the spell's cost; a
 non-mana activated ability previews its fee; `PayCost` previews the pending
@@ -2515,3 +2550,13 @@ Command the Stage checks the immediately preceding turn at each upkeep.
 Ruric Thar, Magecrusher loses hexproof after dealing combat damage. That
 history survives turn changes and starts fresh if Ruric Thar leaves the
 battlefield and returns.
+
+## Licence
+
+`managym` is licensed under the [MIT licence](../LICENSE) for project-authored
+software.
+
+Manabot is unofficial Fan Content permitted under the Wizards of the Coast
+[Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy).
+Not approved or endorsed by Wizards. Portions of the materials used are
+property of Wizards of the Coast. ©Wizards of the Coast LLC.

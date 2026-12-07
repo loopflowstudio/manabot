@@ -106,6 +106,7 @@ def test_bolt_replacement_offers_bind_source_recipient_and_effect(
                 text
                 for text in scene.nodes[source].programs
                 if word("variant", "CounterKind::fire") in text
+                and (TOKEN_KINDS["integer"], 1) in text
             ]
             assert (
                 word("variant", "CounterKind::fire") in counters

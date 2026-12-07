@@ -33,7 +33,13 @@ from manabot.backends.inference import (
     select_device,
 )
 from manabot.infra.profiler import ForwardMetrics, Profiler
-from manabot.policy.inference import InferenceLayout, PolicyEvaluator, V11Policy
+from manabot.policy.inference import (
+    InferenceLayout,
+    PolicyEvaluator,
+    ScenePolicy,
+    V11Policy,
+)
+from manabot.scene.config import SceneConfig
 from manabot.sim.registration import EvalPrecision
 import managym
 from managym.policy import (
@@ -51,7 +57,6 @@ from managym.policy import (
 from managym.search import policy_probabilities
 
 if TYPE_CHECKING:
-    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.env.env import Env
     from manabot.model.catalog import CheckpointSummary
 
@@ -85,15 +90,18 @@ def runner_identity(
 
 
 def checkpoint_runner(summary: CheckpointSummary) -> str:
-    if summary.policy_input == "scene":
-        return runner_identity("cpu", "float32")
+    if summary.incompatibility is not None:
+        return runner_identity()
     device = baseline_device(checkpoints=(summary.path,))
-    if summary.model_config is None:
+    config = summary.model_config
+    if config is None:
         return runner_identity(device)
     return runner_identity(
         device,
-        resolve_eval_precision(device, summary.model_config),
-        InferenceLayout.fastest(device, summary.model_config.attention_on, rows=1),
+        resolve_eval_precision(device, config),
+        None
+        if isinstance(config, SceneConfig)
+        else InferenceLayout.fastest(device, config.attention_on, rows=1),
     )
 
 
@@ -223,9 +231,8 @@ class BaselineFactory:
         if summary is None:
             return AnchorSession(str(self.spec.config["kind"]))
         if summary.policy_input == "scene":
-            evaluator = load_scene_evaluator(
-                summary.path, "float32", device="cpu", profiler=None, metrics=None
-            )
+            device = baseline_device(checkpoints=(summary.path,))
+            evaluator = load_scene_evaluator(summary.path, None, device=device)
             return SceneSession(self.spec, evaluator, seed=seed)
         return BaselineSession(self.spec, seed=seed)
 

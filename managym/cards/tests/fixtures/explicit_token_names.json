@@ -6,6 +6,7 @@
   "token.boo": "Boo",
   "token.cadet": "Cadet",
   "token.darkstar": "Darkstar",
+  "token.doombot": "Doombot",
   "token.komas_coil": "Koma's Coil",
   "token.lotus": "Lotus",
   "token.marit_lage": "Marit Lage",
@@ -18,5 +19,7 @@
   "token.redwing": "Redwing",
   "token.galactus": "Galactus",
   "token.the_void": "The Void",
-  "token.sturdy_shield": "Sturdy Shield"
+  "token.sturdy_shield": "Sturdy Shield",
+  "token.zabu": "Zabu",
+  "token.moloid": "Moloid"
 }

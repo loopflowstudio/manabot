@@ -9,7 +9,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     experience::PresentationRule,
     flow::{
-        cast_permission::FaceDownExile,
+        cast_permission::{FaceDownExile, FaceDownViewer},
         decision::{Decision, EffectFrame, FrameCompletion},
         event::GameEvent,
         game::{CastChoices, Game},
@@ -592,6 +592,14 @@ impl Game {
     /// nothing here: triggered mana abilities wait for the mana ability to
     /// produce mana (CR 106.12a; `flow/mana.rs`).
     pub(crate) fn tap_permanent(&mut self, permanent_id: PermanentId, for_mana: bool) -> bool {
+        self.break_simultaneous_batch();
+        self.tap_in_batch(permanent_id, for_mana)
+    }
+
+    /// Tap a permanent as part of the open simultaneous batch: a declaration or
+    /// one multi-permanent instruction taps everything at once (CR 603.2c).
+    pub(crate) fn tap_in_batch(&mut self, permanent_id: PermanentId, for_mana: bool) -> bool {
+        let first_this_turn = !self.state.tapped_this_turn(permanent_id);
         if !self.state.tap(permanent_id) {
             return false;
         }
@@ -599,6 +607,7 @@ impl Game {
             permanent: permanent_id,
             for_mana,
             toward: None,
+            first_this_turn,
         });
         true
     }
@@ -609,6 +618,12 @@ impl Game {
     /// untap, the untap step's included, comes through here. Returns whether
     /// the permanent transitioned.
     pub(crate) fn untap_permanent(&mut self, permanent_id: PermanentId) -> bool {
+        // CR 101.2: a permanent that can't become untapped never "would
+        // become untapped", so a stun counter on it stays (CR 122.1d). The
+        // untap step and "untap during each other untap step" both land here.
+        if self.cant_become_untapped(permanent_id) {
+            return false;
+        }
         let untapped = self.state.untap(permanent_id);
         if untapped {
             self.emit(GameEvent::PermanentUntapped {
@@ -1026,6 +1041,7 @@ impl Game {
             x: cast.x,
             chosen_modes: Vec::new(),
             spent: Default::default(),
+            extra_entry_counters: None,
         }));
         Some(arrival)
     }
@@ -1361,13 +1377,14 @@ impl Game {
     pub(crate) fn commit_zone_move(
         &mut self,
         prior: LatestAppearance,
-        old_zone: Option<ZoneType>,
         to_zone: ZoneType,
         mut entry: ZoneEntry,
+        shown_printing: Option<CardDefId>,
         departing_lki: Option<ObjectLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> Option<Transition> {
         let prior_object = prior.id();
+        let old_zone = self.state.zones.zone_of(prior_object);
         // CR 111.8: a token that has left the battlefield can't move to
         // another zone; it waits where it is to cease to exist (CR 704.5d).
         if old_zone.is_some_and(|zone| zone != ZoneType::Battlefield)
@@ -1378,16 +1395,16 @@ impl Game {
         let object = self.state.entry_object(prior_object);
         let owner = object.owner;
         let definition = object.definition_id;
+        let public_source = old_zone.is_some_and(|zone| {
+            zone.is_public()
+                && !(zone == ZoneType::Exile && self.is_face_down_in_exile(prior_object))
+        });
         if object.is_card() && old_zone == Some(ZoneType::Library) && to_zone == ZoneType::Graveyard
         {
             self.state
                 .turn_history_mut(owner)
                 .cards_from_library_to_graveyard += 1;
         }
-        let public_source = old_zone.is_some_and(|zone| {
-            zone.is_public()
-                && !(zone == ZoneType::Exile && self.is_face_down_in_exile(prior_object))
-        });
         let known_top = self.forget_zone_departure(prior_object, old_zone, to_zone, &entry);
         let holder = match (to_zone, entry.controller) {
             (ZoneType::Battlefield, Some(controller)) => controller,
@@ -1446,6 +1463,8 @@ impl Game {
         }
         if let Some(player) = entry.adventure_player {
             if self.state[object_id].is_card() {
+                // CR 716.3d: "play", so a land face is playable from exile.
+                let play_lands = self.state[object_id].types.is_land();
                 self.state
                     .cast_permissions
                     .grant(crate::flow::cast_permission::PlayGrant {
@@ -1456,6 +1475,7 @@ impl Game {
                             PlayDuration::WhileInZone,
                             PlayTerms {
                                 face: PlayFace::FrontOnly,
+                                play_lands,
                                 ..PlayTerms::default()
                             },
                         )
@@ -1463,17 +1483,26 @@ impl Game {
             }
         }
         let entered_definition = self.state[object_id].definition_id;
+        // A copied or transformed source can restore a different printing.
+        let public_printing = shown_printing
+            .or(public_source.then_some(definition))
+            .and_then(CardDefId::catalog_id)
+            .filter(|&shown| shown == entered_definition);
         if to_zone == ZoneType::Library {
             self.state.library_order_pins_mut(owner).insert(object_id);
-            // A copied or transformed source can restore a different printing.
-            // Never carry its old visible definition into the hidden zone.
-            let same_definition = entered_definition == definition;
-            let public = (public_source && same_definition).then_some(entered_definition);
-            let own = ((public_source || old_zone == Some(ZoneType::Hand)) && same_definition)
-                .then_some(entered_definition);
-            self.state.known_library_mut(owner).insert_top(public, own);
+            let own = public_printing.or_else(|| {
+                (old_zone == Some(ZoneType::Hand) && entered_definition == definition)
+                    .then_some(entered_definition)
+            });
+            self.state
+                .known_library_mut(owner)
+                .insert_top(public_printing, own);
         }
-        if to_zone == ZoneType::Hand && known_top == Some(entered_definition) {
+        if to_zone == ZoneType::Hand
+            && (known_top == Some(entered_definition)
+                || (shown_printing.and_then(CardDefId::catalog_id) == Some(entered_definition)
+                    && self.state[object_id].is_card()))
+        {
             *self
                 .state
                 .known_hand_mut(owner)
@@ -1546,6 +1575,7 @@ impl Game {
                     }
                 }));
             }
+            self.state.record_entered(object_id, holder);
             if is_land {
                 self.state.turn_history_mut(holder).land_entered = true;
             }
@@ -1795,13 +1825,22 @@ impl Game {
         if let Some(combat) = &mut self.state.combat {
             combat.remove_defender(object_id);
         }
-        let permanent = self.state.permanents[permanent_id].as_mut().unwrap();
+        let state = &mut *self.state;
+        let permanent = state.permanents[permanent_id].as_mut().unwrap();
         permanent.control_differs_from_entry = controller != permanent.entry_controller();
         let from = permanent.controller;
         permanent.controller = controller;
         permanent.summoning_sick = true;
-        self.state
-            .place_object(object_id, controller, ZoneType::Battlefield);
+        state.place_object(object_id, controller, ZoneType::Battlefield);
+        for record in &mut state.cast_permissions.face_down {
+            if let Some(FaceDownViewer::Source { source, viewers }) = &mut record.viewer {
+                if *source == object_id
+                    && state.zones.zone_of(record.object) == Some(ZoneType::Exile)
+                {
+                    viewers.insert(controller);
+                }
+            }
+        }
         self.remove_permanent_from_combat(permanent_id);
         self.presentation_control_changed(object_id, controller, returned, rule);
         self.emit(GameEvent::ControlChanged {
@@ -1938,8 +1977,7 @@ impl Game {
             zone_spell_objects.sort_unstable();
             stack_spell_objects.sort_unstable();
             assert_eq!(
-                zone_spell_objects,
-                stack_spell_objects,
+                zone_spell_objects, stack_spell_objects,
                 "stack/zone spell mismatch: zone={zone_spell_objects:?}, stack={stack_spell_objects:?}"
             );
         }
@@ -1963,6 +2001,7 @@ impl Game {
             values: self.copiable_values(spell.object),
             spell: SpellOnStack {
                 spent: spell.spent.without_mana(),
+                extra_entry_counters: None,
                 ..spell
             },
         });

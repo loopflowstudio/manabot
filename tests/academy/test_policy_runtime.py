@@ -130,20 +130,28 @@ def test_independent_policies_watch_both_seats_and_cleanup(
 
 @pytest.mark.parametrize("card_frames", [False, True])
 def test_scene_checkpoint_watch_scores_the_complete_native_offer_set(
-    registry: PolicyRegistry, tmp_path: Path, card_frames: bool
+    registry: PolicyRegistry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    card_frames: bool,
 ) -> None:
+    from manabot.backends import inference
     from manabot.backends.torch.checkpoint import BACKEND
     from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.env.decision_settings import DecisionSettings
     from manabot.scene.rows import SceneSpace
     from manabot.sim.policy_provider import BaselineFactory
 
+    device = "mlx" if inference.mlx_available() else "cpu"
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", device)
     path = tmp_path / "scene.safetensors"
     space = SceneSpace(
         DecisionSettings(max_actions=1, action_overflow="first-legal"), card_frames
     )
     BACKEND.save_policy(
-        ScenePolicy(16, 2, depth=1, space=space, card_frames=card_frames),
+        ScenePolicy(
+            160 if card_frames else 16, 2, depth=1, space=space, card_frames=card_frames
+        ),
         space,
         path,
         player_configs=None,
@@ -156,6 +164,8 @@ def test_scene_checkpoint_watch_scores_the_complete_native_offer_set(
     assert descriptor.incompatibility is None
     assert not descriptor.supports_search
     assert "Scene" in (descriptor.search_reason or "")
+    precision = "bf16" if device == "mlx" and card_frames else "float32"
+    assert descriptor.runner.endswith(f":{device}:{precision}")
     created = create_watch(WatchRequest(players=[f"policy:{key}", "random"], seed=609))
     for revision in range(12):
         step_watch(created["id"], revision)

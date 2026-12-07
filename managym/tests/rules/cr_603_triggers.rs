@@ -411,7 +411,9 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
             min: 0,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
             when_kicked: None,
+            costs: Vec::new(),
         }),
     }];
     s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -453,7 +455,9 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
             min: 0,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
             when_kicked: None,
+            costs: Vec::new(),
         }),
     }];
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -642,7 +646,9 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
             min: 0,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
             when_kicked: None,
+            costs: Vec::new(),
         })),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::ThisTurn,

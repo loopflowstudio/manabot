@@ -2990,7 +2990,9 @@ fn modal_trigger_rechecks_its_intervening_if_on_resolution() {
                 min: 0,
                 up_to: None,
                 unchosen: false,
+                unchosen_this_turn: false,
                 when_kicked: None,
+                costs: Vec::new(),
             }),
         },
     );
@@ -3759,8 +3761,18 @@ fn pass_until_over(s: &mut Scenario, passes: usize) {
 /// win.
 #[test]
 fn bloodthirsty_conqueror_draws_a_mandatory_loop_against_a_protected_opponent() {
+    use crate::support::game::force_from_library;
+    use managym::flow::event::GameEvent;
+
     for herald in [true, false] {
         let (mut s, _) = conqueror_drain_loop(herald, if herald { 20 } else { 200 }, 0, false);
+        let manifests = [PlayerId(0), PlayerId(1)].map(|owner| {
+            let card = force_from_library(&mut s, owner.0, "Forest");
+            let definition = s.game().state[card].definition_id;
+            s.game_mut().manifest(card, owner);
+            (owner, definition)
+        });
+        s.drain_events();
         s.game_mut().skip_trivial = true;
         s.pass_priority();
         assert!(s.game().is_game_over());
@@ -3772,6 +3784,16 @@ fn bloodthirsty_conqueror_draws_a_mandatory_loop_against_a_protected_opponent() 
             assert_eq!(s.game().winner_index(), Some(0));
             assert_eq!(s.life(1), 0);
         }
+        assert_eq!(
+            s.drain_events()
+                .into_iter()
+                .filter_map(|event| match event {
+                    GameEvent::CardRevealed { owner, definition } => Some((owner, definition)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+            manifests
+        );
     }
 }
 
@@ -8458,7 +8480,9 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
             min: 0,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
             when_kicked: None,
+            costs: Vec::new(),
         }),
     }];
     let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);

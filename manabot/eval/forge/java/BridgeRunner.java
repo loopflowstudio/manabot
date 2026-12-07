@@ -46,12 +46,16 @@ public final class BridgeRunner {
     record Request(String type, long seed, int seat, List<List<DeckCard>> decks,
                    String forge_mc, int game_timeout_seconds) {}
     record Prompt(String type, String method, PositionSerializer.Position position,
-                  List<PositionSerializer.Option> options, int min, int max) {}
-    record Reply(String type, String action, List<Integer> choices, List<PositionSerializer.Ref> targets,
-                 String reason) {}
+                  List<PositionSerializer.Option> options, int min, int max,
+                  TriggerConfirmation trigger_confirmation) {}
+    record TriggerConfirmation(String mana) {}
+    record TriggerPlay(int index, PositionSerializer.Announced announced) {}
+    record Reply(String type, String action, List<Integer> choices, PositionSerializer.Announced announced,
+                 List<TriggerPlay> triggers, String reason) {}
     record Fallback(String method, String card, String phase, String reason) {}
     record Result(String type, String outcome, int turns, int bridged_decisions, int auto_pass_no_options,
-                  List<Fallback> fallbacks, int translation_errors, Boolean opening_deal_mirrored) {}
+                  List<Fallback> fallbacks, int translation_errors, int delegated_payments,
+                  Boolean opening_deal_mirrored) {}
     record OpeningDeal(long seed, int seat, int first, List<List<String>> hands, List<List<String>> libraries) {
         boolean mirrors(OpeningDeal other) {
             return other != null && seed == other.seed && seat != other.seat && first != other.first
@@ -106,14 +110,30 @@ public final class BridgeRunner {
         private int bridged;
         private int autoPasses;
         private int errors;
+        private int delegatedPayments;
 
         Reply ask(Player viewer, String method, List<PositionSerializer.Option> options, int min, int max) {
+            return ask(viewer, method, options, min, max, List.of());
+        }
+
+        Reply ask(Player viewer, String method, List<PositionSerializer.Option> options, int min, int max,
+                  List<PositionSerializer.PendingTrigger> pending) {
+            return ask(viewer, method, options, min, max, pending, null);
+        }
+
+        Reply askTriggerConfirmation(Player viewer, TriggerConfirmation confirmation) {
+            return ask(viewer, "confirmTrigger", List.of(), 0, 1, List.of(), confirmation);
+        }
+
+        private Reply ask(Player viewer, String method, List<PositionSerializer.Option> options, int min, int max,
+                          List<PositionSerializer.PendingTrigger> pending, TriggerConfirmation confirmation) {
             try {
                 socket.setSoTimeout(DECISION_TIMEOUT_MS);
-                send(new Prompt("decision", method, PositionSerializer.capture(viewer), options, min, max));
+                send(new Prompt("decision", method, PositionSerializer.capture(viewer, pending),
+                    options, min, max, confirmation));
                 var reply = read(Reply.class);
                 if (reply == null || !"reply".equals(reply.type()) || reply.action() == null
-                        || reply.choices() == null || reply.targets() == null) {
+                        || reply.choices() == null) {
                     throw new IOException("Invalid reply to Forge decision");
                 }
                 return reply;
@@ -139,8 +159,13 @@ public final class BridgeRunner {
             errors++;
         }
 
+        synchronized void delegatedPayment() {
+            delegatedPayments++;
+        }
+
         synchronized Result result(String outcome, int turns, Boolean mirrored) {
-            return new Result("result", outcome, turns, bridged, autoPasses, List.copyOf(fallbacks), errors, mirrored);
+            return new Result("result", outcome, turns, bridged, autoPasses, List.copyOf(fallbacks),
+                errors, delegatedPayments, mirrored);
         }
     }
 

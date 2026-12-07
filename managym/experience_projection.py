@@ -54,8 +54,21 @@ def _mana_symbols(cost: managym.ManaCost) -> str:
         for symbol, count in zip("WUBRGC", cost.cost, strict=True)
     )
     hybrid = "".join(f"{{{'WUBRG'[a]}/{'WUBRG'[b]}}}" for a, b in cost.hybrid)
-    generic = int(cost.mana_value) - sum(cost.cost) - len(cost.hybrid)
-    return (f"{{{generic}}}" if generic else "") + colored + hybrid or "{0}"
+    phyrexian = (
+        "".join(
+            f"{{{symbol}/P}}" * count
+            for symbol, count in zip("WUBRG", cost.phyrexian, strict=True)
+        )
+        + "{P}" * cost.phyrexian_any
+    )
+    generic = (
+        int(cost.mana_value)
+        - sum(cost.cost)
+        - len(cost.hybrid)
+        - sum(cost.phyrexian)
+        - cost.phyrexian_any
+    )
+    return (f"{{{generic}}}" if generic else "") + colored + hybrid + phyrexian or "{0}"
 
 
 def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, Any]:
@@ -209,6 +222,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
     counters = {kind: int(count) for kind, count in permanent.counters.items() if count}
     values: dict[str, Any] = {
         "counters": counters or None,
+        "counters_put_this_turn": list(permanent.counters_put_this_turn) or None,
         "attached_to": permanent.attached_to,
         "chosen": permanent.chosen,
         "creature_types": permanent.creature_types,

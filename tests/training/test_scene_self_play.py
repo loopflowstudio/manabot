@@ -1,6 +1,6 @@
 """Exercise Scene through native self-play, rollout admission and Adam."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import fields, is_dataclass, replace
 from functools import partial
@@ -25,14 +25,16 @@ from experiments import tla_frontier, tla_scene_scale, tla_scene_timing
 from manabot.backends.torch import learner as torch_learner
 from manabot.backends.torch.arrays import array_fields, on_device
 from manabot.backends.torch.checkpoint import TorchBackend
-from manabot.backends.torch.collection import CollectionSession
+from manabot.backends.torch.collection import CollectionScope, CollectionSession
 from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.precision import forward_precision
 from manabot.backends.torch.rl import policy_logs
 from manabot.backends.torch.rollout import AdmittedRollout
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
 from manabot.infra.config import ModelConfig, RewardConfig
+from manabot.infra.identity import file_sha256
 from manabot.infra.profiler import Profiler
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import gray_ogre_self_play
@@ -44,11 +46,13 @@ from manabot.scene.input import (
     PreparedScene,
     ProgramRanges,
     ProgramTable,
+    prepare_card_batch,
 )
 from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
 from manabot.training.rollout.collection import close_collector, collect, open_collector
+from manabot.training.rollout.numerics import SampledRows
 from manabot.training.state import game_errors
 from manabot.training.state.game_errors import (
     GameAttempt,
@@ -71,6 +75,8 @@ from tests.training.test_two_seat_learning import _agent, _collector
 
 WORD = "(1, 1234567)"
 ERROR = f"unadmitted Scene program word {WORD}"
+PARITY_REGROUP = (13, 3, 8, 1, 15)
+BF16_KERNEL_VALUE_ATOL = 1e-2
 
 
 @pytest.mark.parametrize("card_frames", [False, True])
@@ -180,7 +186,14 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
             card_frames=card_frames,
         )
         _assert_collection_learner_parity(
-            backend, model, device, precision, atol, monkeypatch, tmp_path
+            backend,
+            model,
+            device,
+            precision,
+            atol,
+            monkeypatch,
+            tmp_path,
+            regroup=PARITY_REGROUP if device == "cpu" else (),
         )
 
 
@@ -209,7 +222,7 @@ def test_blackwell_scene_study_parity(
             2e-3,
             monkeypatch,
             tmp_path,
-            regroup=(13, 3, 8, 1, 15),
+            regroup=PARITY_REGROUP,
         )
 
 
@@ -253,6 +266,152 @@ def test_scene_collection_and_learner_agree_at_training_sizes(
         )
 
 
+def assert_grouping_parity(
+    sampled: SampledRows,
+    logs: torch.Tensor,
+    values: torch.Tensor,
+    legal: torch.Tensor,
+    *,
+    label: str,
+    atol: float,
+    precision: Precision,
+    regroup: tuple[int, ...] = (),
+    cache_split: bool = False,
+    different_kernel: bool = False,
+) -> None:
+    """Compare corresponding legal offers and scalar values in learner row order."""
+    collector_logs = torch.from_numpy(sampled.log_probabilities)
+    collector_values = torch.from_numpy(sampled.values)
+    if regroup:
+        collector_logs = collector_logs[list(regroup)]
+        collector_values = collector_values[list(regroup)]
+    collector_logs = collector_logs[legal.cpu()]
+    learner_logs = logs[legal].detach().cpu()
+    learner_values = values.detach().float().flatten().cpu()
+    print(
+        f"{label} learner_rows={len(values)} "
+        f"log-prob error={(collector_logs - learner_logs).abs().max().item():.8g} "
+        f"value error={(collector_values - learner_values).abs().max().item():.8g}",
+        flush=True,
+    )
+    torch.testing.assert_close(collector_logs, learner_logs, atol=atol, rtol=0)
+    # BF16 changes rounding when retained rows or incremental card-cache misses
+    # run a different GEMM batch shape than the learner's full minibatch.
+    # Compiled collection also changes kernels even when the batch is identical.
+    value_atol = (
+        BF16_KERNEL_VALUE_ATOL
+        if precision == "bf16" and (regroup or cache_split or different_kernel)
+        else atol
+    )
+    # Float32 GEMM batch-size changes can shift scalar outputs by a few ULPs
+    # when untrained weights land at larger magnitudes (~1e-7 relative error).
+    value_rtol = 1e-6 if precision == "float32" else 0
+    torch.testing.assert_close(
+        collector_values, learner_values, atol=value_atol, rtol=value_rtol
+    )
+
+
+def report_critic_roundoff[T](
+    forward: Callable[[T], tuple[torch.Tensor, torch.Tensor]],
+    full: T,
+    subset: T,
+    full_values: torch.Tensor,
+    subset_values: torch.Tensor,
+    *,
+    label: str,
+    comparison: tuple[str, str] = ("full", "regrouped"),
+) -> None:
+    """Report BF16 drift when a float32 reference is available."""
+    # CUDA FlashAttention is BF16 here. Use math SDPA for the float32 reference.
+    matmul_precision = torch.get_float32_matmul_precision()
+    try:
+        torch.set_float32_matmul_precision("highest")
+        with (
+            torch.no_grad(),
+            torch.autocast(full_values.device.type, enabled=False),
+            sdpa_kernel(SDPBackend.MATH),
+        ):
+            _, full_reference = forward(full)
+            subset_reference = full_reference if subset is full else forward(subset)[1]
+        full_error = (full_values.detach().float() - full_reference).abs().max().item()
+        subset_error = (
+            (subset_values.detach().float() - subset_reference).abs().max().item()
+        )
+    except Exception as error:
+        # The reference is diagnostic. The BF16 parity assertions still decide the gate.
+        print(
+            f"{label} critic float32 reference unavailable: {type(error).__name__}: {error}",
+            flush=True,
+        )
+        return
+    finally:
+        torch.set_float32_matmul_precision(matmul_precision)
+    print(
+        f"{label} critic vs float32: {comparison[0]}={full_error:.8g} "
+        f"{comparison[1]}={subset_error:.8g}",
+        flush=True,
+    )
+
+
+@torch.no_grad()
+def _assert_compiled_board(
+    collection: CollectionScope, rows: SceneRows, *, label: str, atol: float
+) -> None:
+    """Compare both board scorers on identical collection programs and graph tensors."""
+    inference = collection.inference
+    assert isinstance(inference, SceneInference)
+    if not inference.compile_board:
+        return
+    obs = collection._prepare(rows)
+    assert isinstance(obs, PreparedScene)
+    model = inference.policy
+    precision = collection.session.precision
+    with forward_precision(precision, collection.session.device):
+        programs = model.encode_programs(obs.programs, inference)
+        max_nodes = max(obs.graph.node_lengths)
+        eager_logits, eager_values = model._score_board(obs.graph, programs, max_nodes)
+        compiled_logits, compiled_values = inference.score_board(
+            obs.graph, programs, max_nodes
+        )
+
+    def legal_logs(logits: torch.Tensor) -> torch.Tensor:
+        dense = (
+            logits.float()
+            .new_zeros(obs.legal.numel())
+            .index_copy(0, obs.offer_slots, logits.float())
+        )
+        return policy_logs(dense.view_as(obs.legal), obs.legal, check_numerics=True)[
+            obs.legal
+        ]
+
+    eager_logs, compiled_logs = map(legal_logs, (eager_logits, compiled_logits))
+    print(
+        f"{label} same-input rows={len(obs.legal)} "
+        f"log-prob error={(eager_logs - compiled_logs).abs().max().item():.8g} "
+        f"value error={(eager_values - compiled_values).abs().max().item():.8g}",
+        flush=True,
+    )
+    if precision == "bf16":
+        # Re-encode in float32 without the BF16 card-rules cache. Both BF16
+        # scorers used the exact same graph and programs above.
+        report_critic_roundoff(
+            model.forward_distribution,
+            obs,
+            obs,
+            eager_values[:, None],
+            compiled_values[:, None],
+            label=label,
+            comparison=("eager", "compiled"),
+        )
+    torch.testing.assert_close(compiled_logs, eager_logs, atol=atol, rtol=0)
+    torch.testing.assert_close(
+        compiled_values,
+        eager_values,
+        atol=BF16_KERNEL_VALUE_ATOL if precision == "bf16" else atol,
+        rtol=0,
+    )
+
+
 def _assert_collection_learner_parity(
     backend: TorchBackend,
     model: ScenePolicy,
@@ -264,88 +423,121 @@ def _assert_collection_learner_parity(
     *,
     regroup: tuple[int, ...] = (),
 ) -> None:
-    if device == "cpu":
-        monkeypatch.setattr(torch_learner, "_use_fused_adam", lambda *_: True)
     encoder = model.config.encoder
     card_frames = model.config.card_frames
     warm, rows = _parity_rows(card_frames=card_frames)
     shape = f"w{model.config.width}l{model.config.depth}"
+    # Exercise fused Adam on CPU too, independently of its runtime default.
+    if device == "cpu":
+        monkeypatch.setattr(torch_learner, "_use_fused_adam", lambda *_: True)
     learner = Learner(
         model, device, minibatch_rows=16, execution_rows=16, precision=precision
     )
     assert learner.optimizer.param_groups[0]["fused"]
     session = CollectionSession(device=device, seed=609, precision=precision)
     original = model.words.weight.detach().clone()
+    subset = rows.select(np.asarray(regroup)) if regroup else None
     regrouped = (
-        on_device(model.prepare_admitted(rows.select(np.asarray(regroup))), device)
-        if regroup
+        on_device(model.prepare_admitted(subset), device)
+        if subset is not None
         else None
     )
+
     for step in range(2):
+        label = f"{shape} Adam={step}"
         collected = {}
-        if regrouped is not None:
+        if subset is not None:
             with session.scope(model) as collection:
                 collected["cold"] = collection.sample(rows, Profiler())
+                _assert_compiled_board(
+                    collection, rows, label=f"{label} cold", atol=atol
+                )
+                _assert_compiled_board(
+                    collection, subset, label=f"{label} regrouped", atol=atol
+                )
         with (
             session.scope(model) as collection,
             patch.object(
-                model, "encode_printing", wraps=model.encode_printing
+                model, "encode_card_rules", wraps=model.encode_card_rules
             ) as encode,
         ):
             collection.sample(warm, Profiler())
-            (warm_printing,) = [call.args[0] for call in encode.call_args_list]
+            assert len(encode.call_args_list) == 1
+            (warm_definition,) = encode.call_args_list[0].args[0]
             encode.reset_mock()
             sampled = collection.sample(rows, Profiler())
             collected["partial"] = sampled
-            missing = [call.args[0] for call in encode.call_args_list]
-            assert missing and warm_printing not in missing
+            assert len(encode.call_args_list) == 1
+            missing = encode.call_args_list[0].args[0]
+            assert missing and warm_definition not in missing
             encode.reset_mock()
-            collected["warm"] = collection.sample(rows, Profiler())
+            inference = collection.inference
+            assert isinstance(inference, SceneInference)
+            with patch.object(
+                inference, "score_board", wraps=inference.score_board
+            ) as scorer:
+                collected["warm"] = collection.sample(rows, Profiler())
             encode.assert_not_called()
+            compiled = scorer.called
+            assert compiled == inference.compile_board
+            _assert_compiled_board(collection, rows, label=f"{label} warm", atol=atol)
         admitted = on_device(model.prepare_admitted(rows), device)
+        assert isinstance(admitted, PreparedScene)
         if encoder == "transformer":
-            assert isinstance(admitted.programs.schedule, JaggedPrograms)
-            assert len(set(admitted.programs.schedule.lengths)) > 1
+            schedule = admitted.programs.schedule
+            assert isinstance(schedule, JaggedPrograms)
+            assert len(set(schedule.lengths)) > 1
         with learner.forward_precision():
             logits, values = model.forward_distribution(admitted)
         logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
         values = values.float()
-        comparisons = [(list(range(len(rows))), admitted.legal, logs, values)]
+        label = (
+            f"{shape} {encoder} card_frames={card_frames} {device} {precision} "
+            f"fused Adam steps={step}"
+        )
+        for cache, response in collected.items():
+            assert_grouping_parity(
+                response,
+                logs,
+                values,
+                admitted.legal,
+                label=f"{label} cache={cache} full",
+                atol=atol,
+                precision=precision,
+                cache_split=cache != "cold",
+                different_kernel=compiled,
+            )
         if regrouped is not None:
-            with torch.no_grad(), learner.forward_precision():
+            with learner.forward_precision():
                 regrouped_logits, regrouped_values = model.forward_distribution(
                     regrouped
                 )
             regrouped_logs = policy_logs(
                 regrouped_logits.float(), regrouped.legal, check_numerics=True
             )
-            comparisons.append(
-                (list(regroup), regrouped.legal, regrouped_logs, regrouped_values)
-            )
-        for indices, legal, learned_logs, learned_values in comparisons:
-            legal_host = legal.cpu()
-            learner_logs = learned_logs[legal].detach().cpu()
-            learner_values = learned_values[:, 0].detach().float().cpu()
+            if precision == "bf16":
+                report_critic_roundoff(
+                    model.forward_distribution,
+                    admitted,
+                    regrouped,
+                    values,
+                    regrouped_values,
+                    label=label,
+                )
             for cache, response in collected.items():
-                sampled_logs = torch.from_numpy(response.log_probabilities)[indices][
-                    legal_host
-                ]
-                sampled_values = torch.from_numpy(response.values)[indices]
-                print(
-                    f"{shape} {encoder} card_frames={card_frames} {device} {precision} "
-                    f"fused Adam steps={step} cache={cache} learner_rows={len(indices)} "
-                    f"log-prob error={(sampled_logs - learner_logs).abs().max().item():.8g} "
-                    f"value error={(sampled_values - learner_values).abs().max().item():.8g}"
-                )
-                torch.testing.assert_close(
-                    sampled_logs, learner_logs, atol=atol, rtol=0
-                )
-                torch.testing.assert_close(
-                    sampled_values, learner_values, atol=atol, rtol=0
+                assert_grouping_parity(
+                    response,
+                    regrouped_logs,
+                    regrouped_values,
+                    regrouped.legal,
+                    label=f"{label} cache={cache} regrouped",
+                    atol=atol,
+                    precision=precision,
+                    regroup=regroup,
                 )
         if (model.config.width, model.config.depth) == (160, 8):
             with learner.forward_precision():
-                check_printing_gradients(
+                check_card_rules_gradients(
                     model, admitted.programs.card_definitions, step
                 )
         if step == 0:
@@ -355,14 +547,15 @@ def _assert_collection_learner_parity(
                 - logs[torch.arange(len(rows), device=device), actions].mean()
             )
             assert learner.step(loss, 1.0).isfinite()
-            program_weight = (
-                model.transformer[0].qkv.weight
-                if model.gru is None
-                else model.gru.weight_ih_l0
-            )
-            gradient = program_weight.grad
-            assert gradient is not None
-            assert gradient.isfinite().all() and gradient.count_nonzero()
+            layers = [model.blocks[index].qkv.weight for index in (0, -1)]
+            if model.gru is None:
+                layers.extend(model.transformer[index].qkv.weight for index in (0, -1))
+            else:
+                layers.append(model.gru.weight_ih_l0)
+            for weight in layers:
+                gradient = weight.grad
+                assert gradient is not None
+                assert gradient.isfinite().all() and gradient.count_nonzero()
             assert not torch.equal(original, model.words.weight)
     path = tmp_path / "updated.safetensors"
     backend.save_policy(model, model.observation_space, path, player_configs=None)
@@ -375,9 +568,124 @@ def _assert_collection_learner_parity(
     torch.testing.assert_close(
         reopened_values.float(), values.detach(), atol=atol, rtol=0
     )
+    print(f"reopened {path.name} sha256={file_sha256(path)}", flush=True)
 
 
-def check_printing_gradients(
+def test_bf16_regrouping_and_kernel_changes_only_relax_critic_roundoff() -> None:
+    legal = torch.ones((2, 1), dtype=torch.bool)
+    logs = torch.zeros((2, 1))
+    values = torch.tensor([[0.10], [0.16]])
+    sampled = SampledRows(
+        np.zeros(2, dtype=np.int64),
+        np.zeros(2, dtype=np.float32),
+        values.flatten().numpy(),
+        logs.numpy(),
+        None,
+        None,
+    )
+    regroup = (1, 0)
+    regrouped = values.flip(0)
+
+    def check(
+        logs: torch.Tensor,
+        values: torch.Tensor,
+        order: tuple[int, ...] = (),
+        *,
+        different_kernel: bool = False,
+    ) -> None:
+        assert_grouping_parity(
+            sampled,
+            logs,
+            values,
+            legal,
+            label="fixture",
+            atol=2e-3,
+            precision="bf16",
+            regroup=order,
+            different_kernel=different_kernel,
+        )
+
+    check(logs, regrouped + 4e-3, regroup)
+    check(logs, values + 4e-3, different_kernel=True)
+    with pytest.raises(AssertionError):
+        check(logs, values + 1.1e-2, different_kernel=True)
+    with pytest.raises(AssertionError):
+        check(logs + 4e-3, values, different_kernel=True)
+    with pytest.raises(AssertionError):
+        check(logs, values + 4e-3, ())  # Same grouping stays strict.
+    with pytest.raises(AssertionError):
+        check(logs + 4e-3, regrouped, regroup)  # Regrouped legal logs stay strict.
+    with pytest.raises(AssertionError):
+        check(logs, values, regroup)  # Swapped critic rows must still fail.
+
+
+def test_critic_roundoff_logs_float32_distances_on_real_scene_rows(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with TorchBackend().runtime.scoped(1, "float32", "cpu"), torch.no_grad():
+        torch.manual_seed(609)
+        model = ScenePolicy(64, 4, depth=2).train()
+        _, rows = _parity_rows()
+        full = on_device(model.prepare_admitted(rows), "cpu")
+        subset = on_device(
+            model.prepare_admitted(rows.select(np.asarray(PARITY_REGROUP))), "cpu"
+        )
+        with torch.autocast("cpu", dtype=torch.bfloat16):
+            _, full_values = model.forward_distribution(full)
+            _, subset_values = model.forward_distribution(subset)
+            report_critic_roundoff(
+                model.forward_distribution,
+                full,
+                subset,
+                full_values,
+                subset_values,
+                label="fixture",
+            )
+    assert "fixture critic vs float32: full=" in capsys.readouterr().out
+
+
+def test_bf16_scene_gate_checks_regrouping_without_float32_reference(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Use CPU autocast for this fixture without advertising BF16 CPU training.
+    backend = TorchBackend()
+    with (
+        backend.runtime.scoped(1, "bf16", "cpu"),
+        patch("manabot.backends.torch.learner.validate_precision"),
+        patch("manabot.backends.torch.precision.validate_precision"),
+    ):
+        torch.manual_seed(609)
+        model = ScenePolicy(64, 4, depth=2)
+        forward = model.forward_distribution
+
+        def without_reference(
+            inputs: PreparedScene,
+            *,
+            inference: SceneInference | None = None,
+        ) -> tuple[torch.Tensor, torch.Tensor]:
+            if not torch.is_autocast_enabled("cpu"):
+                raise RuntimeError("float32 math attention failed")
+            return forward(inputs, inference=inference)
+
+        with patch.object(model, "forward_distribution", side_effect=without_reference):
+            _assert_collection_learner_parity(
+                backend,
+                model,
+                "cpu",
+                "bf16",
+                2e-3,
+                monkeypatch,
+                tmp_path,
+                regroup=PARITY_REGROUP,
+            )
+
+    output = capsys.readouterr().out
+    assert "critic float32 reference unavailable:" in output
+    assert "RuntimeError: float32 math attention failed" in output
+    assert "fused Adam steps=1 cache=warm regrouped learner_rows=5" in output
+
+
+def check_card_rules_gradients(
     model: ScenePolicy,
     definitions: tuple[int, ...],
     step: int,
@@ -386,14 +694,14 @@ def check_printing_gradients(
         ranges = ProgramRanges(model.config.encoder, model.vocabulary.catalog)
         rows = [
             ranges.reference(program)
-            for program in model.vocabulary.catalog.printed[definition]
+            for program in model.vocabulary.catalog.card_rules[definition]
         ]
         table = ranges.table(partial(torch.as_tensor, device=model.words.weight.device))
         states = model.encode_program_tokens(table)
         return model.pool_programs(table, states)[rows].sum(dim=0)
 
-    result = model.encode_printings(definitions)
-    reversed_vectors = model.encode_printings(tuple(reversed(definitions))).flip(0)
+    result = model.encode_card_rules(definitions)
+    reversed_vectors = model.encode_card_rules(tuple(reversed(definitions))).flip(0)
     expected = torch.stack([reference(definition) for definition in definitions])
     encoder = model.gru if model.gru is not None else model.transformer
     parameters = (
@@ -407,9 +715,9 @@ def check_printing_gradients(
     gradients = torch.autograd.grad(result, parameters, weights)
     reference_gradients = torch.autograd.grad(expected, parameters, weights)
     comparisons = {
-        "printing order": ((result.detach(),), (reversed_vectors.detach(),)),
-        "independent printing vectors": ((result.detach(),), (expected.detach(),)),
-        "independent printing gradients": (gradients, reference_gradients),
+        "card order": ((result.detach(),), (reversed_vectors.detach(),)),
+        "independent card vectors": ((result.detach(),), (expected.detach(),)),
+        "independent card gradients": (gradients, reference_gradients),
     }
     print(
         f"Scene {model.config.encoder} Adam steps {step}, layout deltas",
@@ -421,13 +729,14 @@ def check_printing_gradients(
             for label, (actual, target) in comparisons.items()
         },
     )
+    bf16 = torch.is_autocast_enabled(result.device.type)
     for label, (actual, target) in comparisons.items():
         torch.testing.assert_close(
             actual,
             target,
             msg=lambda message: f"{label}: {message}",
-            atol=2e-6 if label.endswith("gradients") else 0,
-            rtol=1e-4 if label.endswith("gradients") else 0,
+            atol=5e-3 if bf16 else 2e-6,
+            rtol=1e-2 if bf16 else 1e-4,
         )
 
 
@@ -460,27 +769,15 @@ def test_scene_printing_layout_cost(device: str, encoder: str) -> None:
     with runtime.scoped(1, precision, device), torch.no_grad():
         torch.manual_seed(609)
         model = ScenePolicy(160, 5, depth=8, encoder=encoder).to(device)
-        ranges = ProgramRanges(model.config.encoder, model.vocabulary.catalog)
-        card_rows = []
-        program_rows = []
-        for index, definition in enumerate(definitions):
-            for program in model.vocabulary.catalog.card_bank[definition]:
-                card_rows.append(index)
-                program_rows.append(ranges.expanded_reference(program, 0, len(program)))
-        array = partial(torch.as_tensor, device=device)
-        table = ranges.table(array)
-        card = array(card_rows)
-        program = array(program_rows)
-
-        def grouped() -> torch.Tensor:
-            vectors = model.pool_programs(table, model.encode_program_tokens(table))
-            return vectors.new_zeros((len(definitions), model.config.width)).index_add(
-                0, card, vectors[program]
-            )
-
+        batch = prepare_card_batch(
+            definitions,
+            model.vocabulary.catalog,
+            partial(torch.as_tensor, device=device),
+            model.config.encoder,
+        )
         modes = {
-            "grouped": grouped,
-            "per_printing": partial(model.encode_printings, definitions),
+            "grouped": partial(model.encode_card_rules, definitions, batch=batch),
+            "encode_card_rules": partial(model.encode_card_rules, definitions),
         }
         samples: dict[str, list[float]] = {name: [] for name in modes}
         with torch.autocast(device, dtype=torch.bfloat16, enabled=device == "cuda"):
@@ -495,7 +792,7 @@ def test_scene_printing_layout_cost(device: str, encoder: str) -> None:
                     samples[name].append((perf_counter() - start) * 1000)
                     assert torch.isfinite(output).all()
         print(
-            "Scene printing layout cost "
+            "Scene card-rules layout cost "
             + json.dumps(
                 {
                     "encoder": encoder,
@@ -504,7 +801,7 @@ def test_scene_printing_layout_cost(device: str, encoder: str) -> None:
                     else device,
                     "precision": precision,
                     "definitions": len(definitions),
-                    "program_references": len(program_rows),
+                    "program_references": len(batch.program_rows),
                     "prepared_sha256": parity_digest(definitions),
                     "weights_sha256": parity_digest(tuple(model.state_dict().items())),
                     "samples_ms": samples,
@@ -791,11 +1088,13 @@ def test_scene_block_attribution(
             previous_tf32 = torch.backends.cudnn.allow_tf32
             torch.backends.cudnn.allow_tf32 = False
             try:
-                printings = model.encode_printings(table.card_definitions)
+                card_vectors = model.encode_card_rules(table.card_definitions)
             finally:
                 torch.backends.cudnn.allow_tf32 = previous_tf32
 
-        with patch.object(model, "encode_printings", return_value=printings) as encode:
+        with patch.object(
+            model, "encode_card_rules", return_value=card_vectors
+        ) as encode:
             for deterministic in (False, True):
                 with _deterministic_algorithms(deterministic):
                     _compare_block_forwards(model, learner, admitted, atol)

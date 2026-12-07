@@ -110,6 +110,9 @@ pub enum Modification<N = i32> {
     /// Rules effect: doesn't untap during its controller's untap step
     /// (CR 502.3).
     DoesntUntap,
+    /// Rules effect: it can't become untapped, by the untap step or any
+    /// effect (CR 101.2); a stun counter on it stays (CR 122.1d).
+    CantBecomeUntapped,
     /// The Mount is saddled (CR 702.171b): a designation with no rules
     /// meaning of its own, read by "while saddled" abilities.
     Saddled,
@@ -145,9 +148,9 @@ pub enum Modification<N = i32> {
     AdditionalLandPlay,
     /// CR 606.3 timing permission on the affected player.
     LoyaltyAtInstantSpeed(Box<super::predicate::CardPredicate>),
-    /// Rules effect on a player: the next creature card they cast may be
-    /// cast as though it had flash (Scout's Warning). Casting any creature
-    /// card ends every such record, whether or not it needed the timing.
+    /// The next creature card the player plays may be played as though it had
+    /// flash (Scout's Warning). Playing a creature card ends every such record,
+    /// even at ordinary timing.
     NextCreatureCastFlash,
     /// The affected stack spell can't be countered.
     CantBeCountered,
@@ -213,10 +216,11 @@ pub enum Modification<N = i32> {
     /// ends when the permanent leaves the battlefield.
     Harnessed,
     /// Replacement on one permanent spell: the permanent it becomes enters
-    /// with these additional counters (CR 614.1c).
+    /// with these additional counters (CR 614.1c), evaluated as it enters
+    /// the battlefield (CR 608.2h).
     EntersWithCounters {
         kind: CounterKind,
-        count: N,
+        count: Box<EffectValue>,
     },
     /// Prevention on a player: all damage that would be dealt to permanents
     /// they control matching the predicate is prevented, read as the damage
@@ -294,6 +298,7 @@ impl<N> Modification<N> {
             Self::CantBeBlocked => Modification::CantBeBlocked,
             Self::CantBlock => Modification::CantBlock,
             Self::DoesntUntap => Modification::DoesntUntap,
+            Self::CantBecomeUntapped => Modification::CantBecomeUntapped,
             Self::Saddled => Modification::Saddled,
             Self::Prepared => Modification::Prepared,
             Self::Harnessed => Modification::Harnessed,
@@ -312,7 +317,7 @@ impl<N> Modification<N> {
             Self::PreventDamageDealtBy => Modification::PreventDamageDealtBy,
             Self::EntersWithCounters { kind, count } => Modification::EntersWithCounters {
                 kind: *kind,
-                count: amount(count),
+                count: count.clone(),
             },
             Self::CantBeCountered => Modification::CantBeCountered,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,

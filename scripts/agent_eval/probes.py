@@ -88,7 +88,7 @@ def probe_experiment_minibatch_screen(checkout: Path) -> list[ProbeResult]:
 import json
 from importlib import import_module
 from pathlib import Path
-from etude.controller.declarations import asked, read_experiment, read_training_jobs
+from etude.reconciler.declarations import asked, read_experiment, read_training_jobs
 from etude.jobs import ExperimentState, TrainingJob, EvalJob
 from pydantic import BaseModel
 

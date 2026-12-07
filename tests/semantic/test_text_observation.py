@@ -636,6 +636,46 @@ def _viewer_observation(decision: TextDecision) -> managym.Observation:
     return managym.Observation.from_json(json.dumps(source.observation.viewer_state))
 
 
+def test_phyrexian_cost_reaches_observation_text_and_remaining_payment() -> None:
+    name = "K'rrik, Son of Yawgmoth"
+    printed = "{4}{B/P}{B/P}{B/P}"
+    env = priority_root((name,), ("Plains",) * 4)
+    priority = capture_text_decision(env)
+    assert f"cost {printed}" in priority.text
+    card = next(
+        card
+        for card in _viewer_observation(priority).agent_cards
+        if card.characteristics.name == name
+    )
+    assert card.characteristics.mana_cost.phyrexian == [0, 0, 3, 0, 0]
+    assert card.characteristics.mana_cost.mana_value == 7
+
+    _choose(env, "Cast ")
+    payment = capture_text_decision(env)
+    assert f"remaining cost {printed}" in payment.text
+    assert any(
+        "Pay 2 life for {B/P}" in action.description for action in payment.actions
+    )
+    context = decision_surface_view(env, env.current_agent_index())["decision_context"]
+    assert context["mana_progress"]["remaining"] == printed
+    rows = observation_arrays(ObservationSpace(), env.decision_observation())[
+        "relations"
+    ]
+    announcement = rows[rows[:, column("relations", "frame_kind")] == 4]
+    row_kind = announcement[:, column("relations", "kind")]
+    assert announcement[
+        row_kind == 1, column("relations", "mana_remaining")
+    ].tolist() == [7]
+    assert (
+        announcement[row_kind == 5, column("relations", "hybrid_first")].tolist()
+        == [3] * 3
+    )
+    assert (
+        announcement[row_kind == 5, column("relations", "hybrid_second")].tolist()
+        == [0] * 3
+    )
+
+
 def test_foretold_card_and_its_permission_reach_only_its_owner() -> None:
     """Text and the policy input show the owner its foretold card and terms; the
     opponent's text, JSON and tensor hold no trace beyond the exile count."""
@@ -1384,6 +1424,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "mana_value": "the battlefield form’s mana value",
         "attacked_permanent": "attacking <defender alias>",
         "loyalty_activated_this_turn": "activated a loyalty ability this turn",
+        "counters_put_this_turn": "counter_put_this_turn",
         "characteristics": "effective name, P/T, types, keywords, cost, ward and Rules",
         "object_id": "the permanent's exact object alias",
         "owner_id": "owner",

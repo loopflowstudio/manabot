@@ -277,6 +277,12 @@ impl Serialize for ManaCostJson<'_> {
                 .collect();
             map.serialize_entry("monocolored_hybrid", &colors)?;
         }
+        if value.phyrexian != [0; 5] {
+            map.serialize_entry("phyrexian", &value.phyrexian)?;
+        }
+        if value.phyrexian_any != 0 {
+            map.serialize_entry("phyrexian_any", &value.phyrexian_any)?;
+        }
         map.serialize_entry("mana_value", &i32::from(value.mana_value))?;
         map.end()
     }
@@ -554,6 +560,10 @@ struct CardMana {
     hybrid: Vec<[u8; 2]>,
     #[serde(default)]
     monocolored_hybrid: Vec<u8>,
+    #[serde(default)]
+    phyrexian: [u8; 5],
+    #[serde(default)]
+    phyrexian_any: u8,
 }
 pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost, D::Error> {
     let raw = CardMana::deserialize(deserializer)?;
@@ -561,7 +571,13 @@ pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost,
     cost[..6].copy_from_slice(&raw.cost);
     let colored = raw.cost.iter().map(|v| *v as usize).sum::<usize>()
         + raw.hybrid.len()
-        + 2 * raw.monocolored_hybrid.len();
+        + 2 * raw.monocolored_hybrid.len()
+        + raw
+            .phyrexian
+            .iter()
+            .map(|&count| usize::from(count))
+            .sum::<usize>()
+        + usize::from(raw.phyrexian_any);
     cost[6] = usize::from(raw.mana_value)
         .checked_sub(colored)
         .ok_or_else(|| serde::de::Error::custom("invalid mana value"))? as u8;
@@ -598,6 +614,8 @@ pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost,
         hybrid,
         purpose: Default::default(),
         x: 0,
+        phyrexian: raw.phyrexian,
+        phyrexian_any: raw.phyrexian_any,
     })
 }
 pub fn optional_mana_cost<'de, D: Deserializer<'de>>(
@@ -725,6 +743,31 @@ fn upgrade_historical(mut observation: Observation) -> Result<Observation, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn phyrexian_cost_json_preserves_pips_and_historical_omissions() {
+        let mut cost = ManaCost::parse("{2}{W/U}{B/P}{R/P}{R/P}");
+        cost.phyrexian_any = 1;
+        cost.mana_value += 1;
+        let wire = serde_json::to_value(ManaCostJson(&cost)).unwrap();
+        assert_eq!(wire["phyrexian"], serde_json::json!([0, 0, 1, 2, 0]));
+        assert_eq!(wire["phyrexian_any"], 1);
+        assert_eq!(mana_cost(wire).unwrap(), cost);
+
+        let historical = serde_json::json!({"cost": [0, 0, 1, 0, 0, 0], "mana_value": 3});
+        let decoded = mana_cost(historical.clone()).unwrap();
+        assert_eq!(decoded, ManaCost::parse("{2}{B}"));
+        assert_eq!(
+            serde_json::to_value(ManaCostJson(&decoded)).unwrap(),
+            historical
+        );
+        assert!(mana_cost(serde_json::json!({
+            "cost": [0, 0, 0, 0, 0, 0],
+            "phyrexian": [0, 0, 2, 0, 0],
+            "mana_value": 1
+        }))
+        .is_err());
+    }
 
     #[test]
     fn historical_captures_move_battlefield_and_spell_rows_onto_their_records() {
@@ -998,6 +1041,10 @@ pub(super) struct WirePermanentData {
     /// snake case), only the kinds present.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub counters: BTreeMap<String, i32>,
+    /// Counter kinds (`CounterKind` names in snake case) this permanent's
+    /// controller put on this appearance this turn (CR 122.6, 400.7).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub counters_put_this_turn: Vec<String>,
     /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
     /// 303.4); a player is named by its player id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1194,6 +1241,7 @@ impl From<WirePermanentData> for PermanentData {
             granted_firebending: w.granted_firebending,
             temp_subtypes: w.temp_subtypes,
             counters: w.counters,
+            counters_put_this_turn: w.counters_put_this_turn,
             attached_to: w.attached_to,
             name: w.name,
             creature_types: w.creature_types,
@@ -1282,6 +1330,7 @@ impl Serialize for PermanentData {
             granted_firebending: self.granted_firebending,
             temp_subtypes: self.temp_subtypes.clone(),
             counters: self.counters.clone(),
+            counters_put_this_turn: self.counters_put_this_turn.clone(),
             attached_to: self.attached_to,
             name: self.name.clone(),
             creature_types: self.creature_types.clone(),

@@ -175,12 +175,11 @@ A win rate can rise while a specific skill is missing. Beside paired win rate:
 
 Train the two-update local recipe, then score its final EMA policy against the
 native heuristic on the selected Allies/Lessons setup using
-`manabot.eval.head_to_head` (requires `--extra evaluation` for Etude
-`evaluating` and DuckDB `statsdb`):
+`manabot.eval.head_to_head`:
 
 ```sh
 uv run etude train manabot/recipes/local.py
-uv run --extra evaluation python -m manabot.eval.head_to_head \
+uv run python -m manabot.eval.head_to_head \
   --candidate ~/.etude/track/local/out/policies/00000002-ema.safetensors \
   --opponent heuristic \
   --deal-seed 101 --out .runs/local-check
@@ -275,7 +274,6 @@ close to initialization while the raw policy is improving.
 
 ## Etude evaluation
 
-Install the evaluation extra with `uv sync --locked --extra evaluation`.
 Etude runs every evaluation as a plain, importable top-level synchronous
 function inside its persistent worker pool: `play(match)` for one match at a
 time (`EvalJob(play=...)`) or `play_batch(matches, emit)` for vectorized waves
@@ -283,17 +281,19 @@ time (`EvalJob(play=...)`) or `play_batch(matches, emit)` for vectorized waves
 checkpoint-locality bucketing, retries and performance records; each worker
 loads and caches its own checkpoints through `manabot.eval.agents`.
 
-Torch workers can seat a private Scene checkpoint and a v11 checkpoint in the
-same paired deal. Each checkpoint reads the native decision of its own seat.
+Torch and MLX workers can seat a private Scene checkpoint and a v11 checkpoint
+in the same paired deal (or two Scene checkpoints with different encoders or
+layouts). Each checkpoint reads the native decision of its own seat.
 The two policies must agree on action capacity, overflow and own-decision
 capture. Automatic selection checks whether MLX can score every seated
-checkpoint: Scene checkpoints and v11 checkpoints with a `ModelConfig` field
-outside the MLX forward's supported set off its default use CUDA where
-available, then MPS or CPU (Etude's Metal lane uses MPS or CPU for these
-deals). Supported v11 deals prefer MLX on Apple Silicon. An explicit
-`--device mlx` request on an unsupported checkpoint fails at admission naming
-Scene or the unsupported field. Automatic batch results record the backend and
-device used for each deal.
+checkpoint: Scene checkpoints, supported v11 checkpoints, and mixed Scene-vs-v11
+deals prefer MLX on Apple Silicon. Non-safetensors checkpoints and v11
+checkpoints with a `ModelConfig` field outside the MLX forward's supported set
+off its default use CUDA where available, then MPS or CPU (Etude's Metal lane
+uses MPS or CPU for these deals). An explicit `--device mlx` request on an
+unsupported checkpoint fails at admission naming the portable-checkpoint
+requirement or the unsupported field. Automatic batch results record the
+backend and device used for each deal.
 
 TLA trophy evaluation sets `play_batch=play_batch` on its `EvalJob` and
 declares precision on each deal's config (`Deal.precision`). `play_deals`
@@ -403,9 +403,9 @@ each deal (`pairing-deal-role-v1`). For trace comparisons, use
 | `--device` | With `--runner managed`, Etude picks the lane. The worker default ignores ambient `MANABOT_EVAL_DEVICE` and selects MLX on Metal when it can score the checkpoint, then MPS or CPU. Explicit choices must belong to Etude's lane (`mlx` or `mps` on Metal, `cuda` on CUDA, `cpu` on CPU). With `--runner vector`, device selection reads `MANABOT_EVAL_DEVICE`, then `ETUDE_EVAL_DEVICE`, then picks the first available compatible device in the order CUDA, MLX, MPS, CPU. |
 | `--workers` | Vector only. Maximum standalone Manabot workers. Defaults by device are below. On `--runner managed`, Etude sizes its pool from the host's hardware (overridable with `ETUDE_EVAL_WORKERS`). |
 | `--deals` | `128` by default. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
-| `--checkpoint` | Use a local v11 policy. Omitting it generates the seeded `w384l8` checkpoint. `--random-width 160` selects `w160l8`. |
+| `--checkpoint` | Use a local v11 or Scene `.safetensors` policy. Omitting it generates the seeded v11 `w384l8` checkpoint. `--random-width 160` selects `w160l8`. |
 | `--precision` | `auto` uses the checkpoint shape and available hardware. Pass `float32` or `bf16` to select either explicitly. |
-| `--layout padded` | Vector only. Use full observation capacities for a reference comparison. Omit it to select the device layout automatically. |
+| `--layout padded` | Vector only, v11 checkpoints only. Use full observation capacities for a reference comparison. Omit it to select the device layout automatically. |
 | `--profile-inference` | Vector only. Write per-worker forward phases and counters to `performance.json`. CUDA diagnostics synchronize each forward. |
 | `--slots` | Up to 64 game slots per vector worker by default. |
 | `--replay-workers` | Two replay threads per vector worker by default. |
@@ -463,9 +463,11 @@ synchronization, readback and mask phases where the backend exposes them.
 CUDA event durations and transfer counts sit beside the host timers. Use
 unprofiled runs for the games/hour comparison and separate profiled runs for
 phase and transfer diagnostics. Paired Etude results record the resolved
-layout, precision, device and backend for each checkpoint seat in
-`Result.execution`. Scene uses its native graph rows through the Torch
-evaluator.
+layout, precision, compilation, device and backend for each checkpoint seat in
+`Result.execution`. Scene uses its native graph rows (`PreparedScene`) through
+`load_scene_evaluator` on Torch or MLX (with `layout=None`). MLX Scene seats
+record `compiled=true` for the bucketed board trunk.
+[Scene profiling on M4 Max](../manabot/backends/mlx.md#scene-profiling-on-m4-max)
 
 The [M4 Max synchronous worker smoke](../experiments/reports/eval_throughput.md#etude-synchronous-worker-smoke-mtg-527-november-29-2026)
 records the managed and standalone measurements and their host load.
@@ -610,21 +612,24 @@ loaders.
 and Metal are usable and MLX can score the checkpoint, else `mps`; `cuda` and
 `cpu` as named; unknown values
 raise `ValueError` naming the variable), then the first available device in the
-order CUDA, MLX, MPS, CPU (skipping MLX when a checkpoint is Scene or sets an
-unsupported `ModelConfig` field off its default). MLX uses Metal on Apple Silicon and requires
-`uv sync --extra evaluation --extra mlx` ([MLX Metal evaluation](../manabot/backends/mlx.md)). Loading an
-MLX policy casts fixed weights once to the declared dtype and caches the
-encoded catalog. Attention runs eagerly in both precisions. The worker prepares
-the inputs and calls the forward. The checkpoint sampler uses each decision's
-recorded seed for NumPy PCG64 sampling.
+order CUDA, MLX, MPS, CPU (skipping MLX when a checkpoint is non-safetensors or
+is a v11 checkpoint that sets an unsupported `ModelConfig` field off its
+default). Install MLX for Apple Silicon Metal with `uv sync --extra mlx`.
+[MLX Metal evaluation](../manabot/backends/mlx.md)
+
+Loading an MLX policy casts its fixed weights once to the declared dtype. v11
+pre-encodes the card catalog and runs attention eagerly in both precisions.
+Scene caches card rules on demand and runs a shape-bucketed compiled board
+scorer. The worker prepares the inputs and calls the forward. The checkpoint
+sampler uses each decision's recorded seed for NumPy PCG64 sampling.
 
 Use `manabot.eval.agent_loader.recommended_eval_precision(device, model)` when
 authoring an experiment off-GPU. It chooses from the device family and model shape.
 
 | Device | Recommended precision |
 | --- | --- |
-| CUDA | bf16 with attention enabled, hidden width ≥160 and head width divisible by 8. Otherwise float32. |
-| MLX | bf16 at hidden width ≥160. Otherwise float32. |
+| CUDA | bf16 for v11 with attention enabled, hidden width ≥160 and head width divisible by 8. Otherwise float32. |
+| MLX | bf16 at hidden width ≥160 (v11 `hidden_dim` or Scene `width`). Otherwise float32. |
 | MPS, CPU | float32 |
 
 On the L4, 32-, 40- and 48-wide bf16 heads used memory-efficient SDPA.
@@ -838,7 +843,7 @@ tables:
 
 ```bash
 uv run --extra artifacts python -m experiments.search_ladder smoke --deals 1
-uv run --extra evaluation python -m experiments.search_ladder summarize \
+uv run python -m experiments.search_ladder summarize \
   --input .runs/search-ladder --run <held-run>
 ```
 
@@ -868,10 +873,9 @@ probe. Use `"opponent": null` to seat only native-v4.
 Use `positions` for explicit deal indices, or `deals` to
 take a prefix of the panel. A one-deal probe uses its own `pass_id` and
 `"deals": 1`. Use `"panel": "confirm"` with explicit reserve indices to
-schedule a fresh promotion panel. The ladder puts each matchup in a separate
-Etude slot so a stage of three default comparisons (`raw`, `flat_mirror`,
-`mirror_tree`) packs five shards. Quote the
-whole stage before submitting it.
+schedule a fresh promotion panel. The three default comparisons (`raw`, `flat_mirror`,
+`mirror_tree`) produce five matchup shards. Each shard reserves a whole machine.
+Quote the whole stage before submitting it.
 
 `summarize` reads stored tournaments and their deliveries. Repeat `--run` for
 the shards of a ladder stage to pair both anchors on shared complete deals.
@@ -890,14 +894,13 @@ needed for historical stages that lack in-match raw-seat timings). If you use
 the same file.
 
 ```bash
-uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
-  etude launch experiments/top2_flat.py --rent rp-l40s-s6 --quote
-uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' python -m experiments.search_ladder summarize \
+uv run etude launch experiments/top2_flat.py --rent rp-l40s-s6 --quote
+uv run python -m experiments.search_ladder summarize \
   --experiment top2_flat --input r2://manabot/jobs/top2_flat --run <held-run>
-uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' python -m experiments.search_ladder calibrate \
+uv run python -m experiments.search_ladder calibrate \
   --experiment top2_flat --input r2://manabot/jobs/top2_flat --run <held-run> \
   --comparison top2_flat --target 0.5
-uv run --extra evaluation python -m experiments.search_ladder calibrate \
+uv run python -m experiments.search_ladder calibrate \
   --input .runs/search-ladder --run <held-screen> --stage screen.json \
   --comparison flat --target 0.5
 ```
@@ -910,14 +913,12 @@ files, give one per run or use `--stage initial` for the built-in stage.
 Without stage files, use the recorded pass ID or algorithm as the comparison.
 A null `next_budget` freezes the closest measured budget for confirmation.
 
-For launched Etude timings, run `summarize` and `calibrate` with a client
-compatible with the selected Etude launcher. Use
-`uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' ...` with the 0.5.3 launcher.
-The reader joins each delivery's worker attempt to its held allocation. Without
-the allocation, the summary shows the original replay scores but cannot verify
-placement or match timing. Historical screens without placement in their
-schedule show their observed latencies, labeled unverified, and cannot set a new
-budget.
+For launched Etude timings, run `summarize` and `calibrate` with the repository's
+locked Etude client. The reader joins each delivery's worker attempt to its held
+allocation. A missing allocation leaves placement and match timing unverified.
+The summary still shows the original replay scores. Historical screens without
+placement in their schedule show their observed latencies, labeled unverified,
+and cannot set a new budget.
 
 Once a screen or confirmation stops, retry missing deals from the original
 Etude stage and exact scoring source with `etude queue --retry-failed`. Keep the
@@ -1030,7 +1031,7 @@ Every maintained evaluator resumes through Etude `evaluating(..., resume=True)`:
 
 ```sh
 # Local head-to-head: re-run against the same --out directory to finish missing or failed deals
-uv run --extra evaluation python -m manabot.eval.head_to_head \
+uv run python -m manabot.eval.head_to_head \
   --candidate ~/.etude/track/local/out/policies/00000002-ema.safetensors \
   --opponent heuristic --deal-seed 101 --deal-seed 102 --out .runs/local-check
 
@@ -1077,7 +1078,7 @@ the card table, render a self-contained HTML page, or audit the blobs by
 replaying the games:
 
 ```sh
-uv run --extra evaluation python -m manabot.eval.cards verify --games 8 --out /tmp/cards-demo
+uv run python -m manabot.eval.cards verify --games 8 --out /tmp/cards-demo
 ```
 
 ```json
@@ -1092,9 +1093,9 @@ uv run --extra evaluation python -m manabot.eval.cards verify --games 8 --out /t
 ```
 
 ```sh
-uv run --extra evaluation python -m manabot.eval.cards data --experiment EXP --source .runs/eval --seat play
-uv run --extra evaluation python -m manabot.eval.cards data --experiment EXP --source .runs/eval --html page.html
-uv run --extra evaluation python -m manabot.eval.cards audit --experiment EXP --source .runs/eval --replay
+uv run python -m manabot.eval.cards data --experiment EXP --source .runs/eval --seat play
+uv run python -m manabot.eval.cards data --experiment EXP --source .runs/eval --html page.html
+uv run python -m manabot.eval.cards audit --experiment EXP --source .runs/eval --replay
 ```
 
 `data` prints tab-separated rows by default and writes JSON with `--json`.
@@ -1113,7 +1114,7 @@ through `batch_play.play_deals`; checkpoints are seated by their bytes, so a
 resumed tournament keeps its match keys across revisions:
 
 ```sh
-uv run --extra evaluation python -m manabot.eval.cards evaluate --spec evaluation.json --out .runs/eval
+uv run python -m manabot.eval.cards evaluate --spec evaluation.json --out .runs/eval
 ```
 
 **Columns.** GP (games with the card in deck), OH (opening-hand copies), GD
@@ -1143,7 +1144,7 @@ An existing run keeps its declared rollups, and a changed rollup needs a new
 name. Only games stored with card tables appear on the page. An experiment
 with no such games reports “this experiment has no card evaluations”.
 
-**Arena logs.** `uv run --extra evaluation python -m manabot.eval.cards export-log
+**Arena logs.** `uv run python -m manabot.eval.cards export-log
 --experiment EXP --source .runs/eval --run RUN --game GAME --viewer 0
 --mapping printings.json --out game.log` writes seat 0's
 [Arena-style log](engine-python.md#export-an-arena-style-log) through managym's
@@ -1794,10 +1795,13 @@ drivers, is in [llm.md at 055dddab1](https://github.com/loopflowstudio/manabot/b
 Use headless Forge 2.0.16 as an external opponent for `native-v4` or a local
 checkpoint. Forge referees the game. At each supported prompt it sends the
 choosing seat's visible position and legal options over authenticated loopback
-TCP. Managym rebuilds the position, steps through targeting and payment, and
-returns a play or a complete combat declaration. Each new prompt starts from
-Forge's current position. The [Foundations pilot](../experiments/reports/forge_external_eval_pilot.md)
-reports scores, fallback rates and reconstruction losses on held-out decks.
+TCP. Managym rebuilds the position, steps through priority casts (including
+multi-group targeting, kicker, X, modes and payment), simultaneous trigger
+placement, combat declarations or resolution-time selections, and returns the
+completed choice. Each new prompt starts from Forge's current position. The
+[Foundations pilot](../experiments/reports/forge_external_eval_pilot.md)
+reports the initial pilot scores, fallback rates and reconstruction losses on
+held-out decks.
 
 ### Run a match
 
@@ -1849,6 +1853,13 @@ without a Forge prompt. When measuring search, the rebuilt arm's search tally
 covers projected decisions only. Its elapsed time also includes the live
 choices used for action agreement and as fallback when projection fails.
 
+For every rebuilt non-spell stack item resolved to a native ability, the
+control arm checks its resolved `ability_index` against the live stack object
+and reports `rebuilt_stack_ability_agreement` alongside the raw counts
+(`stack_abilities_resolved`, `stack_abilities_matched`,
+`stack_abilities_mismatched` and `stack_abilities_opaque`) under `decisions`.
+Any mismatch indicates a wrong ability match rather than an opaque stub.
+
 ### Fidelity metrics and limits
 
 - **Score.** A win scores one point and a terminal draw scores half a point.
@@ -1857,23 +1868,58 @@ choices used for action agreement and as fallback when projection fails.
   shuffles and AI choices. It checks opening hands, library order and starting
   player locally across swapped seats. A paired bootstrap interval requires
   verified mirrored deals and terminal outcomes for every leg.
-- **Fallbacks.** Forge's AI acts for Manabot on unsupported prompts, including
-  ambiguous targets, modes and combat-damage splits. Each fallback records
-  the method, card, phase and reason. `fallback_rate` divides fallbacks by
-  bridged decisions plus fallbacks. Read `fallbacks_per_game` and
-  `zero_fallback_win_rate` alongside the score. Empty priority windows
-  (`auto_pass_no_options`) and Forge paying a manual checkpoint's mana costs
-  (`delegated_payments`) are counted separately.
+- **Fallbacks.** Priority plays bridge multi-target-group spells, kicker, X
+  values, modal casts, multi-ability permanents, printed Crew and alternate
+  cast zones such as Flashback. Native trigger placement drives simultaneous
+  ordering and targeting, including printed trigger modes offered separately.
+  At the start of resolution, matching optional triggers can ask the policy
+  whether to pay a mana cost or search its own library. Forge handles the
+  resulting payment or library card selection. Surveil bridges card selection
+  and top-of-library ordering. Forge's AI handles granted exile plays,
+  resolution-time color choices, nontrivial combat damage assignments and
+  other prompts without a viewer-safe native match, including opponent-library
+  searches, unmatched pending triggers or targets, `allowRepeat` multi-mode
+  choices and copy retargeting. Each fallback records the method, card, phase
+  and reason.
+  `fallback_rate` divides fallbacks by accepted decisions plus fallbacks. Read
+  `fallbacks_per_game` and `zero_fallback_win_rate` alongside the score. Empty
+  priority windows (`auto_pass_no_options`) are counted separately.
+  `delegated_payments` counts costs Forge finishes for a bridged play —
+  including mana payment for a manual checkpoint, color choices on dual lands
+  and multi-color mana abilities during cost payment, and additional-cost card
+  or permanent selections — without counting them as prompts or fallbacks.
 - **Legal options.** `legal_set_agreement` reports the fraction of Forge offers
   matched in Managym and the reverse, summed across comparable menus. Folded
   copies count as covered when the native engine identifies them as equivalent.
-- **Position loss.** Reconstruction restores visible permanents, residual power,
-  toughness and keyword effects, and cards under inspection. It loses prior
+- **Stack resolution.** Rebuilt stack spells carry their announced target
+  groups, kicker, X value and chosen modes. Rebuilt non-spell stack items
+  (activated and triggered abilities) resolve to an executable native printed
+  ability on the source card only when the match is unique and
+  the snapshot contains the state its resolution needs. This includes intrinsic
+  Crew and Prowess on the original printing. Granted abilities, effect-card
+  abilities, other keyword-derived abilities and ambiguous matches stay opaque.
+  So do abilities that read missing facts such as the triggering event, costs
+  already paid, or state recorded by the source, such as cards exiled with Koh,
+  the Face Stealer.
+  `rebuilt_stack_executable_rate` reports the fraction of
+  distinct non-spell Forge stack items per game resolved to executable native
+  abilities (`rebuilt_stack_executable / rebuilt_stack_non_spell_total`).
+  `opaque_stack_prompt_rate` reports the fraction of rebuilt prompts with at
+  least one opaque stack item.
+- **Position loss.** Reconstruction restores visible permanents (excluding
+  Forge's synthetic immutable effect objects), residual power, toughness and
+  keyword effects, pending simultaneous triggers and cards under inspection.
+  An object mid-resolution (such as a spell prompting for a discard or
+  sacrifice) is accounted for outside the live stack so its card is not
+  re-queued or resolved a second time; its remaining post-decision continuation
+  is marked truncated rather than simulated. Reconstruction still loses prior
   knowledge, hidden library order, recent events, decision history and the
-  identities behind cast counts. Existing stack abilities retain their visible
-  source, controller and targets without an executable effect. Forge remains the
-  match referee, not a rules oracle. The harness supports single games with
-  swapped seats, not sideboarding or Etude replay storage.
+  identities behind cast counts. `_build_external_position` returns the rebuild
+  loss (opaque stack item IDs and whether the root continuation is truncated)
+  alongside the rebuilt environment so search skips only roots with genuine
+  loss. Forge remains the match referee, not a rules oracle. The harness
+  supports single games with swapped seats, not sideboarding or Etude replay
+  storage.
 
 ### Search benchmark
 
@@ -1918,12 +1964,12 @@ failures use the raw policy without delegating to Forge AI.
 `single-retained`), `opaque-stack`, `delegated-payment`, `action-overflow`,
 `search-timeout` and `search-unavailable:<reason>`.
 
-Forge and the control's rebuilt arm skip search on `opaque-stack` because
-non-spell stack items have no executable effects after reconstruction. The
-live arm can search its real stack, so the rebuilt-minus-live gap includes
-the cost of that gate and any other reconstruction losses. All arms skip
-manual payment sub-decisions. The control reports search telemetry separately
-for live and rebuilt.
+Forge and the control's rebuilt arm skip search on `opaque-stack` only when
+`_build_external_position` reports genuine rebuild loss (opaque stack item IDs
+or a truncated root continuation). The live arm can search its real stack, so
+the rebuilt-minus-live gap includes the cost of that gate and any other
+reconstruction losses. All arms skip manual payment sub-decisions. The control
+reports search telemetry separately for live and rebuilt.
 
 An illustrative search receipt, not a benchmark result:
 
@@ -2001,10 +2047,10 @@ replays, and deliver results through Etude.
   decomposition, root-pack caching, and multi-checkpoint critic re-scoring.
 - **External Forge bridge (`manabot.eval.forge`, internal)** owns the referee
   connection, action translation and native reconstruction control. Managym
-  owns position reconstruction through its private `_build_external_position`
-  binding. The search benchmark extension reuses `SearchArm` and
-  `flat_mirror_choice` from `manabot.eval.search_benchmark`. The bridge stays
-  outside `PUBLIC_MODULES` and Etude's tournament schema.
+  owns position reconstruction and rebuild-loss reporting through its private
+  `_build_external_position` binding. The search benchmark extension reuses
+  `SearchArm` and `flat_mirror_choice` from `manabot.eval.search_benchmark`.
+  The bridge stays outside `PUBLIC_MODULES` and Etude's tournament schema.
 - **Evidence and replay (`manabot.sim.card_evidence`, `manabot.sim.replay`):**
   `LegContext` (wire format for `record.context["evaluation"]`), `GameEvidence`,
   in-memory `capture_record_evidence` and `encode_evidence`, `ReplayReceipt`,

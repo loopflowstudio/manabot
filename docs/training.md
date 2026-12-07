@@ -773,6 +773,44 @@ decks before installing that mix for fresh deals. An opening saved before its
 first decision counts as a start when played. Resume refuses an added,
 removed or changed schedule.
 
+#### Automated guild curricula
+
+The internal `build_2x2_curriculum` builds a `DeckSchedule` and roster groups
+from complete-deck profiles. Supply four sets in expansion order, each with
+one row per deck from `summarize(deck_stats(cards), counts)`.
+
+```python
+from manabot.training.deck_schedule import active_group_weights
+from manabot.training.guild_curriculum import build_2x2_curriculum
+
+plan = build_2x2_curriculum("expand-piecewise", profiles_by_set, updates=600)
+print(plan.guild_order)
+# ('UW', 'BU', 'UR', 'GU', 'GR', 'BG', 'RW', 'GW', 'WB', 'BR')
+weights = active_group_weights(plan.schedule, 110)
+print([name for name, weight in zip(plan.schedule.groups, weights) if weight])
+# ['FDN-k3', 'VOW-k3']
+```
+
+`guild_labels` takes each deck's two largest positive pip shares, breaking
+ties in WUBRG order. A mono-color deck joins its set's largest natural guild
+containing that color, breaking ties by guild name. A raw all-zero row joins
+the largest local guild. A zero-pip deck processed by `summarize` has uniform
+pip shares and therefore joins UW.
+
+`order_guilds` starts with the highest equal-set mean share. It adds the guild
+whose centroid is closest to any active guild's centroid, breaking distance
+ties by higher share, then guild name. Centroids average each set's mean in
+the 12 dimensions formed by `pips / 0.2` and `macro / MACRO_SCALES`.
+
+`expand-set` adds sets, `expand-archetype` widens the guild prefix (1, 3, 6,
+then all 10), and `expand-piecewise` does both. Each group holds the member
+indices for one set and guild prefix. Both seats draw from the same group,
+so different guilds can meet within a set. The ten-update blends start after
+updates `i * max(updates, 400) // 6` for `i = 1, 2, 3`. The combined arm
+multiplies the marginal weights at each update. All three converge to the
+`flat-all` control's equal mix of the four full sets. Empty groups raise
+`ValueError`.
+
 ### Learning from both seats
 
 `SelfPlay.learning_seats` defaults to `"both"` for current-self and
@@ -1101,11 +1139,6 @@ and refuses to train if it fails. The committed dependency requirements and
 setup. Refresh it only through the
 [explicit dependency update workflow](development.md#environment-and-commands)
 before freezing a new run; never upgrade dependencies inside a training attempt.
-
-The launcher keeps its records in `~/.etude/launcher.sqlite`, which only
-`uv run etude database upgrade` creates or migrates; run it once after the
-locked Etude revision moves
-([launcher database](experiments.md#what-an-experiment-is)).
 
 Pick the machine at launch (`--pool`, `--rent`); read progress with
 `etude status`, `etude logs` and `etude usage`. A provider can report stock

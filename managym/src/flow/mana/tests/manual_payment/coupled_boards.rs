@@ -8,7 +8,7 @@ use crate::{
         decision::{Decision, EffectFrame},
         game::Game,
         payment::{
-            CostComponent, CostPermissionContext, Help, PaymentProgress, TapPayment, TapPip,
+            CostComponent, CostPermissionContext, CostPip, Help, PaymentProgress, TapPayment,
         },
     },
     state::{
@@ -116,6 +116,33 @@ fn cast_offer(game: &Game, spell: ObjectId) -> Option<usize> {
         .actions
         .iter()
         .position(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+}
+
+#[test]
+fn nyxbloom_still_multiplies_after_the_last_mana_trigger_leaves() {
+    let mut game = payment_game(
+        361,
+        [
+            ("Nyxbloom Ancient", 1),
+            ("Kinnan, Bonder Prodigy", 1),
+            ("Sol Ring", 1),
+            ("Forest", 37),
+        ],
+    );
+    game.keep_opening_hands();
+    put(&mut game, "Nyxbloom Ancient");
+    put(&mut game, "Sol Ring");
+    let kinnan = put(&mut game, "Kinnan, Bonder Prodigy");
+    let source = game.live_permanent(kinnan).object;
+    let seven = ManaCost::parse("{7}");
+    assert_eq!(game.producible_mana(PAYER), Mana::parse("CCCCCCC"));
+    assert!(game.can_pay_mana_cost(PAYER, &seven));
+
+    game.move_object(source, ZoneType::Graveyard);
+    assert!(game.with_layer_board(|board| board.mana_trigger_sources[PAYER.0].is_empty()));
+    assert_eq!(game.producible_mana(PAYER), Mana::parse("CCCCCC"));
+    assert!(!game.can_pay_mana_cost(PAYER, &seven));
+    assert!(game.can_pay_mana_cost(PAYER, &ManaCost::parse("{6}")));
 }
 
 #[test]
@@ -288,8 +315,8 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
     ]
     .into_iter()
     .map(|transform| ReplacementEffect::ModifyDamage {
-        source: DamageSource::this(),
-        recipient: DamageRecipient::any(Actor::Opponent),
+        source: DamageSource::This,
+        recipient: DamageRecipient::player_or_their_permanents(Actor::Opponent),
         combat: Some(false),
         transform,
     })
@@ -1850,7 +1877,7 @@ fn delve_witness_can_tap_a_sacrifice_but_skips_an_owed_tap() {
         PAYER,
         &cost,
         CostPermissionContext::from_help(help),
-        0,
+        0.into(),
         true,
     );
     for (reservation, payer) in [
@@ -1976,8 +2003,8 @@ fn coupled_damage_prevention_is_needed_before_sacrifice() {
     let citadel = put(&mut game, "Tarnished Citadel");
     let object = game.permanent_object(protection).unwrap();
     game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
-        source: DamageSource::any(Actor::AnyPlayer),
-        recipient: DamageRecipient::any(Actor::You),
+        source: DamageSource::any(),
+        recipient: DamageRecipient::player_or_their_permanents(Actor::You),
         combat: Some(false),
         transform: DamageTransform::PreventAll,
     }];
@@ -2209,18 +2236,29 @@ fn check_published_help_taps(waterbend: bool) {
     }
 }
 
-/// Convoking a two-color hybrid pip offers the hybrid pair as a mode, reads
-/// cleanly through Scene admission, and removes that hybrid pip from the
-/// remaining mana cost.
 #[test]
-fn convoke_tap_pays_two_color_hybrid_pip() {
+fn convoke_tap_pays_hybrid_and_phyrexian_pips() {
+    for pip in [
+        CostPip::Hybrid {
+            hybrid: [Color::Red, Color::White],
+        },
+        CostPip::Phyrexian {
+            phyrexian: Color::Red,
+        },
+    ] {
+        convoke_pip(pip);
+    }
+}
+
+fn convoke_pip(pip: CostPip) {
     let mut game = payment_game(372, [("Mountain", 38), ("Gray Ogre", 2)]);
     game.keep_opening_hands();
     let creature = put(&mut game, "Gray Ogre");
     let mountain = put(&mut game, "Mountain");
     let _extra_mountain = put(&mut game, "Mountain");
     let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
-    game.state[spell].mana_cost = Some(ManaCost::parse("{1}{R/W}"));
+    let symbol = pip.symbol();
+    game.state[spell].mana_cost = Some(ManaCost::parse(&format!("{{1}}{symbol}")));
     game.state[spell].additional_costs = vec![AdditionalCost::Convoke];
     game.scenario_refresh_priority().unwrap();
     game.step(cast_offer(&game, spell).unwrap()).unwrap();
@@ -2233,34 +2271,32 @@ fn convoke_tap_pays_two_color_hybrid_pip() {
         .action_description(&tap_action)
         .expect("convoke tap has a label");
     assert!(
-        tap_label.contains("{R/W}"),
-        "expected hybrid pip in tap offer label, got {tap_label:?}"
+        tap_label.contains(&symbol),
+        "expected {symbol} in tap offer label, got {tap_label:?}"
     );
     crate::scene::project(&game)
         .and_then(crate::scene::Scene::admit)
-        .expect("scene admits hybrid convoke tap offer");
+        .expect("scene admits convoke tap offer");
 
     step_action(&mut game, tap_action).unwrap();
-    let hybrid_payment = TapPayment {
+    let payment = TapPayment {
         toward: Toward::Convoke,
-        pip: TapPip::Hybrid {
-            hybrid: [Color::Red, Color::White],
-        },
+        pip,
     };
     let mode_action = Action::ChooseMode {
         player: PAYER,
-        mode: hybrid_payment.mode(),
+        mode: payment.mode(),
     };
     let mode_label = game
         .action_description(&mode_action)
-        .expect("hybrid convoke mode has a label");
+        .expect("convoke mode has a label");
     assert!(
-        mode_label.contains("{R/W}"),
-        "expected hybrid pip in mode label, got {mode_label:?}"
+        mode_label.contains(&symbol),
+        "expected {symbol} in mode label, got {mode_label:?}"
     );
     crate::scene::project(&game)
         .and_then(crate::scene::Scene::admit)
-        .expect("scene admits hybrid convoke mode choice");
+        .expect("scene admits convoke mode choice");
 
     step_action(&mut game, mode_action).unwrap();
     let context = game.decision_context(PAYER).unwrap();

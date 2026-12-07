@@ -7658,6 +7658,7 @@ fn day_of_black_sun_strips_and_destroys_creatures_with_mana_value_x_or_less() {
                         ..Default::default()
                     },
                     except_from: None,
+                    per: managym_state::ability::Per::Object,
                 }),
             },
             intervening_if: None,
@@ -16835,14 +16836,18 @@ fn zhao_land_type_candidates_follow_state_and_fork_changes() {
 /// costs.
 #[test]
 fn boiling_rock_rioter_exiles_with_itself_and_casts_your_exiled_allies() {
-    let mut s = five_color_setup(&["Boiling Rock Rioter", "Ty Lee, Chi Blocker", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Boiling Rock Rioter",
+        "Ty Lee, Chi Blocker",
+        "Act of Treason",
+    ]);
     let rioter = s.force_permanent_on_battlefield(0, "Boiling Rock Rioter");
     let ally = s
         .game_mut()
         .create_token("token.ally", PlayerId(0))
         .unwrap();
     let ty_lee = plant_in_graveyard(&mut s, 0, "Ty Lee, Chi Blocker");
-    let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let theirs = plant_in_graveyard(&mut s, 1, "Ty Lee, Chi Blocker");
     assert!(permanent(&s, ally).summoning_sick && permanent(&s, rioter).summoning_sick);
     for (object_id, payer) in [(ty_lee, ally), (theirs, rioter)] {
         let object = now(&s, object_id);
@@ -16865,30 +16870,40 @@ fn boiling_rock_rioter_exiles_with_itself_and_casts_your_exiled_allies() {
     }
     assert_eq!(s.game().state.exile_links.len(), 2);
 
+    let mut stolen = s.clone();
+    stolen.advance_to_active_step(1, StepKind::Main);
+    let treason = force_new_card_in_hand(&mut stolen, 1, "Act of Treason");
+    stolen.set_player_mana_pool(1, "2R");
+    cast_card(&mut stolen, treason);
+    assert!(stolen.choose_target(Target::Permanent(rioter)));
+    spend_colorless(&mut stolen);
+    resolve_top(&mut stolen);
+    assert_eq!(permanent(&stolen, rioter).controller, PlayerId(1));
+
     clear_summoning_sickness(&mut s, rioter);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    choose(
-        &mut s,
-        |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == rioter),
-    );
-    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
-        s.decline_attack();
+    for (mut game, caster, yours, other) in [(s, 0, ty_lee, theirs), (stolen, 1, theirs, ty_lee)] {
+        game.advance_to_active_step(caster, StepKind::DeclareAttackers);
+        attack_with(&mut game, rioter);
+        // Ty Lee's {2}{U} is paid as she is cast.
+        game.set_player_mana_pool(caster, "2U");
+        game.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            "the Rioter's cast offer".into(),
+        );
+        let yours = now(&game, yours);
+        assert_eq!(offered_cards(&game), vec![yours], "only an Ally you own");
+        crate::support::inspect::assert_execution_tokens(
+            &game,
+            &[
+                (TokenKind::Text, "cast owner"),
+                (TokenKind::Variant, "Actor::You"),
+            ],
+        );
+        select_card(&mut game, yours);
+        settle(&mut game);
+        assert_eq!(zone_of(&game, yours), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&game, other), Some(ZoneType::Exile));
     }
-    // Ty Lee's {2}{U} is paid as she is cast.
-    s.set_player_mana_pool(0, "2U");
-    s.advance_until(
-        |s| {
-            s.action_space().kind == ActionSpaceKind::LookAndSelect
-                && offered_cards(s).contains(&now(s, ty_lee))
-        },
-        "the Rioter's cast offer".into(),
-    );
-    let ty_lee = now(&s, ty_lee);
-    assert_eq!(offered_cards(&s), vec![ty_lee], "only an Ally you own");
-    select_card(&mut s, ty_lee);
-    settle(&mut s);
-    assert_eq!(zone_of(&s, ty_lee), Some(ZoneType::Battlefield));
-    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Exile));
 }
 
 #[test]
@@ -20965,14 +20980,14 @@ fn replacement_order_separates_prevented_combat_damage_from_prohibited_lifelink(
         let object = card_of(&s, shield);
         s.game_mut().state[object].replacement_effects = vec![
             ReplacementEffect::ModifyDamage {
-                source: DamageSource::any(Actor::AnyPlayer),
-                recipient: DamageRecipient::any(Actor::You),
+                source: DamageSource::any(),
+                recipient: DamageRecipient::player_or_their_permanents(Actor::You),
                 combat: None,
                 transform: DamageTransform::Prevent(2),
             },
             ReplacementEffect::ModifyDamage {
-                source: DamageSource::any(Actor::AnyPlayer),
-                recipient: DamageRecipient::any(Actor::You),
+                source: DamageSource::any(),
+                recipient: DamageRecipient::player_or_their_permanents(Actor::You),
                 combat: None,
                 transform: DamageTransform::Double,
             },
@@ -21931,8 +21946,9 @@ fn oracle_foretell_combines_with_additional_costs_but_not_cleave() {
             count: 1,
             predicate: CardPredicate::creature(),
             another: false,
+            attached_to_source: false,
         })),
-        AdditionalCost::Kicker(ManaCost::parse("{2}")),
+        AdditionalCost::kicker(ManaCost::parse("{2}")),
     ]);
     let target = s.force_permanent_on_battlefield(0, "Trusty Boomerang");
     s.set_player_mana_pool(0, "3UU");
@@ -23164,6 +23180,7 @@ fn oracle_battle_fan_token_enters_as_one_one_before_becoming_equipped() {
             Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::another_you_control(predicate),
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::gain_life(amount)].into(),

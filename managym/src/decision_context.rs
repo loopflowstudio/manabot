@@ -34,7 +34,12 @@ use crate::{
     },
 };
 
-fn mana_symbols(amounts: [u32; 7], hybrids: &[[u8; 2]]) -> String {
+fn mana_symbols(
+    amounts: [u32; 7],
+    hybrids: &[[u8; 2]],
+    phyrexian: [u8; 5],
+    phyrexian_any: u8,
+) -> String {
     let mut symbols = String::new();
     let colors = ["W", "U", "B", "R", "G", "C", "2"];
     if amounts[6] != 0 {
@@ -51,6 +56,11 @@ fn mana_symbols(amounts: [u32; 7], hybrids: &[[u8; 2]]) -> String {
             colors[a as usize], colors[b as usize]
         ));
     }
+    crate::agent::ability_description::append_phyrexian_symbols(
+        &mut symbols,
+        phyrexian,
+        phyrexian_any,
+    );
     if symbols.is_empty() {
         symbols.push_str("{0}");
     }
@@ -628,19 +638,27 @@ impl Game {
                 }
             }
             view.mana_progress = Some(ManaProgressView {
-                remaining: mana_symbols(remaining.cost.map(u32::from), &remaining.hybrid),
-                floating: mana_symbols(floating, &[]),
+                remaining: mana_symbols(
+                    remaining.cost.map(u32::from),
+                    &remaining.hybrid,
+                    remaining.phyrexian,
+                    remaining.phyrexian_any,
+                ),
+                floating: mana_symbols(floating, &[], [0; 5], 0),
             });
             Some(frame)
         } else {
             subject
         };
         if let Some(frame) = cost_frame {
-            view.mana_cost = RequiredNullable(
-                frame
-                    .cost
-                    .map(|cost| mana_symbols(cost.map(u32::from), &frame.hybrid)),
-            );
+            view.mana_cost = RequiredNullable(frame.cost.map(|cost| {
+                mana_symbols(
+                    cost.map(u32::from),
+                    &frame.hybrid,
+                    frame.phyrexian,
+                    frame.phyrexian_any,
+                )
+            }));
         }
         // Chosen objects and actually spent mana, in receipt order. Floating
         // mana is not part of this receipt.
@@ -700,7 +718,7 @@ impl Game {
             _ => String::new(),
         };
         let discard_instruction;
-        let sacrifice_instruction;
+        let reservation_instruction;
         let (stage, instruction) = match &self.pending_choice {
             Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
                 CostComponent::Mana { help, .. } if *help != Help::default() =>
@@ -730,15 +748,20 @@ impl Game {
                     ("additional_cost", "Choose another untapped creature to tap to station. The ability puts charge counters equal to that creature's power on its source as it resolves."),
                 CostComponent::Tap(..) =>
                     ("additional_cost", "Choose an untapped permanent to tap as an activation cost."),
-                CostComponent::Sacrifice(..) => match payment.sacrifices_remaining() {
-                    Some(count) => {
-                        sacrifice_instruction = format!(
-                            "Choose a permanent to sacrifice; {count} still owed, including this one. Each selection is reserved until the announced payment completes."
-                        );
-                        ("additional_cost", sacrifice_instruction.as_str())
-                    }
-                    None => ("additional_cost", "Choose an additional cost. A sacrifice selection is reserved until the announced payment completes."),
-                },
+                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(_) => {
+                    let verb = if matches!(payment.owed[0], CostComponent::Sacrifice(..)) {
+                        "sacrifice"
+                    } else {
+                        "return to its owner's hand"
+                    };
+                    let balance = payment.reserved_remaining().map_or_else(String::new, |(_, count)| {
+                        format!(" {count} still owed, including this one.")
+                    });
+                    reservation_instruction = format!(
+                        "Choose a permanent to {verb}.{balance} Each selection is reserved until the announced payment completes."
+                    );
+                    ("additional_cost", reservation_instruction.as_str())
+                }
                 CostComponent::Reveal(_) =>
                     ("additional_cost", "Choose a matching card from your hand to reveal."),
                 CostComponent::Forage { .. } =>
@@ -751,7 +774,7 @@ impl Game {
                     ("additional_cost", "Choose which kind of counter to remove from the chosen creature. Each mode is one counter kind on it."),
                 CostComponent::TapPays { .. } =>
                     ("payment", "Choose what the permanent just tapped pays: an owed color or {1} by convoke, {1} by improvise, or {1} of the waterbend cost. Each mode names the same payment in every decision; only payable ones are offered."),
-                CostComponent::Life(_) | CostComponent::RemoveSourceCounters(..) | CostComponent::AddCounters(..) | CostComponent::Loyalty(_) | CostComponent::Source(_) | CostComponent::ExileGrantor(_) | CostComponent::TapGrantor(_) =>
+                CostComponent::Life(_) | CostComponent::LifeForMana(_) | CostComponent::RemoveSourceCounters(..) | CostComponent::AddCounters(..) | CostComponent::GetCounters(..) | CostComponent::Loyalty(_) | CostComponent::Source(_) | CostComponent::ExileGrantor(_) | CostComponent::TapGrantor(_) =>
                     unreachable!("paid as the payment completes, after its mana"),
                 CostComponent::TapPower { toward: Toward::Saddle, .. } =>
                     ("additional_cost", "Choose creatures to saddle. When their total power is enough, you can finish or choose more. They tap together when you finish."),
@@ -821,6 +844,7 @@ impl Game {
                 Decision::SearchNamed { owner, name, remaining, any_number, .. } if !self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number) => ("private_search", "Choose a matching card to exile. You must exile all graveyard matches before you can stop and shuffle."),
                 Decision::SearchNamed { .. } => ("private_search", "Inspect the searched zones. Choose a matching card to exile, or stop and shuffle."),
                 Decision::Payment(progress) if matches!(progress.owed.first(), Some(CostComponent::Discard)) => ("resolution_payment", "Choose a card from your hand to discard, or decline."),
+                Decision::Payment(progress) if matches!(progress.owed.first(), Some(CostComponent::GetCounters(..))) => ("resolution_payment", "Get the stated counters for the resolving effect, or decline. The counters are put on you at once."),
                 Decision::Payment(progress) if matches!(progress.owed.first(), Some(CostComponent::Life(_))) => ("resolution_payment", "Pay the stated life for the resolving effect, or decline. Paying is offered only when your life total is at least that amount, and the life is lost at once."),
                 Decision::Payment(_) => ("resolution_payment", "Choose a legal payment for the resolving effect, or decline when offered. Submitted costs remain committed."),
                 Decision::NameCard { scope, .. } if scope.artifact_only && !scope.is_leaf() => ("name_card", "Choose the group containing the artifact card name you want. Choosing a group only narrows the prompt."),

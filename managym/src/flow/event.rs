@@ -212,6 +212,9 @@ pub enum GameEvent {
         /// The cost this tap paid, when it paid one (crew, saddle, teamwork).
         #[serde(skip_serializing_if = "Option::is_none")]
         toward: Option<Toward>,
+        /// It had not become tapped yet this turn.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        first_this_turn: bool,
     },
     /// A permanent transitioned from tapped to untapped.
     PermanentUntapped {
@@ -227,6 +230,12 @@ pub enum GameEvent {
     /// 702.21): `by` is a `Target::StackSpell` or `Target::StackAbility`.
     PermanentTargeted {
         permanent: PermanentId,
+        by: Target,
+        by_controller: PlayerId,
+    },
+    /// A player became the target of a spell or ability (CR 115.1).
+    PlayerTargeted {
+        player: PlayerId,
         by: Target,
         by_controller: PlayerId,
     },
@@ -371,6 +380,16 @@ pub enum GameEvent {
     DeathBatch {
         deaths: Vec<Death>,
     },
+    /// Every event one simultaneous commit emitted, for "one or more"
+    /// triggers (CR 603.2c) that fire once for the whole batch. Built by the
+    /// trigger drain; trigger-only.
+    Simultaneous {
+        events: Vec<GameEvent>,
+    },
+    /// Ends the open simultaneous batch: events emitted after it are a
+    /// separate commit (CR 603.2c), e.g. two taps paid one after the other.
+    /// Trigger-only; the drain consumes it.
+    BatchBreak,
     /// One simultaneous state-based death batch in deterministic object order.
     PermanentsDied {
         objects: Vec<ObjectEventRef>,
@@ -432,6 +451,7 @@ pub enum EventKind {
     CardDrawn,
     PermanentTapped,
     PermanentTargeted,
+    PlayerTargeted,
     AttackersDeclared,
     CombatAttackersDeclared,
     BlockersDeclared,
@@ -458,6 +478,8 @@ pub enum EventKind {
     LoyaltyAbilityActivated,
     AbilityActivated,
     DeathBatch,
+    Simultaneous,
+    BatchBreak,
     CardsDiscarded,
     BlocksAssigned,
     CardCycled,
@@ -499,6 +521,8 @@ impl GameEvent {
             GameEvent::LoyaltyAbilityActivated { .. } => EventKind::LoyaltyAbilityActivated,
             GameEvent::AbilityActivated { .. } => EventKind::AbilityActivated,
             GameEvent::DeathBatch { .. } => EventKind::DeathBatch,
+            GameEvent::Simultaneous { .. } => EventKind::Simultaneous,
+            GameEvent::BatchBreak => EventKind::BatchBreak,
             GameEvent::CardDrawn { .. } => EventKind::CardDrawn,
             GameEvent::PermanentTapped { .. } => EventKind::PermanentTapped,
             GameEvent::PermanentUntapped { .. } => EventKind::PermanentUntapped,
@@ -506,6 +530,7 @@ impl GameEvent {
             GameEvent::ControlChanged { .. } => EventKind::ControlChanged,
             GameEvent::DayNightChanged { .. } => EventKind::DayNightChanged,
             GameEvent::PermanentTargeted { .. } => EventKind::PermanentTargeted,
+            GameEvent::PlayerTargeted { .. } => EventKind::PlayerTargeted,
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,
             GameEvent::CardCycled { .. } => EventKind::CardCycled,

@@ -469,6 +469,8 @@ def _mana(cost: ManaCost | managym.ManaCost, *, include_x: bool = True) -> str:
             - sum(cost.cost)
             - len(cost.hybrid)
             - 2 * len(cost.monocolored_hybrid)
+            - sum(cost.phyrexian)
+            - cost.phyrexian_any
         )
     )
     if generic < 0:
@@ -506,6 +508,13 @@ def _mana(cost: ManaCost | managym.ManaCost, *, include_x: bool = True) -> str:
             )
             + "}"
         )
+    symbols += (
+        "".join(
+            f"{{{symbol}/P}}" * count
+            for symbol, count in zip("WUBRG", cost.phyrexian, strict=True)
+        )
+        + "{P}" * cost.phyrexian_any
+    )
     return (symbols or "{0}") + (
         " (restricted spending)" if getattr(cost, "spend_on_lesson", False) else ""
     )
@@ -545,6 +554,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CantBeBlocked": "can't be blocked",
         "CantBeCountered": "can't be countered",
         "CantBlock": "can't block",
+        "CantBecomeUntapped": "can't become untapped",
         "DoesntUntap": "doesn't untap during its controller's untap step",
         "Saddled": "saddled",
         "Prepared": "prepared",
@@ -559,7 +569,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "KeepUnspentMana": f"keeps unspent {(effect.color or '').lower()} mana",
         "NoMaximumHandSize": "no maximum hand size",
         "NextCreatureCastFlash": (
-            "the next creature card cast can be cast as though it had flash"
+            "the next creature card played can be played as though it had flash"
         ),
         "SkipsCombatPhasesNextTurn": "skips all combat phases of their next turn",
         "LifeTotalCantChange": "life total can't change",
@@ -923,8 +933,15 @@ class _Renderer:
                 + _mana(
                     ManaCost(
                         cost=list(relation.cost),
-                        mana_value=sum(relation.cost) + len(relation.hybrid),
+                        mana_value=(
+                            sum(relation.cost)
+                            + len(relation.hybrid)
+                            + sum(relation.phyrexian)
+                            + relation.phyrexian_any
+                        ),
                         hybrid=[list(pair) for pair in relation.hybrid],
+                        phyrexian=list(relation.phyrexian),
+                        phyrexian_any=relation.phyrexian_any,
                         spend_on_lesson=relation.lesson,
                     )
                 )
@@ -1264,6 +1281,11 @@ class _Renderer:
                 optional += f"; temporary subtypes {', '.join(permanent.temp_subtypes)}"
             if permanent.exhausted_abilities:
                 optional += f"; exhaust abilities used {permanent.exhausted_abilities}"
+            if permanent.counters_put_this_turn:
+                kinds = ", ".join(
+                    kind.replace("_", " ") for kind in permanent.counters_put_this_turn
+                )
+                optional += f"; controller put counters on it this turn: {kinds}"
             if characteristics.printed_loyalty is not None:
                 optional += f"; printed loyalty {characteristics.printed_loyalty}"
             if permanent.loyalty_activated_this_turn:

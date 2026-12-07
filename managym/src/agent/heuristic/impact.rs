@@ -1170,6 +1170,7 @@ fn observed_predicate_atoms(
         subtypes_any,
         colors_any,
         no_abilities,
+        has_flashback,
         even_mana_value,
         supertype,
         any_of: _,
@@ -1180,6 +1181,8 @@ fn observed_predicate_atoms(
         toughness_greater_than_power,
         attacked_this_turn,
         dealt_damage_this_turn,
+        has_dealt_damage_this_turn,
+        counter_put_by_you_this_turn,
         equipped,
         card_type: _,
         card_types_any: _,
@@ -1196,6 +1199,7 @@ fn observed_predicate_atoms(
         || !subtypes_any.is_empty()
         || !colors_any.is_empty()
         || *no_abilities
+        || *has_flashback
         || *no_counters
         || with_counter.is_some()
         || keyword.is_some_and(|k| k != Keyword::Flying);
@@ -1219,6 +1223,8 @@ fn observed_predicate_atoms(
             && !attacking
             && !attacked_this_turn
             && !dealt_damage_this_turn
+            && !has_dealt_damage_this_turn
+            && counter_put_by_you_this_turn.is_none()
             && !tapped
             && !entered_this_turn
             && !from_battlefield_this_turn

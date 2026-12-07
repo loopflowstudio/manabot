@@ -824,13 +824,9 @@ fn bilbo_baggins_burglar() -> CardDefinition {
             subtypes: vec!["Halfling".into(), "Rogue".into()],
             power: Some(2),
             toughness: Some(1),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                intervening_if: None,
-                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(
+                EffectValue::Fixed(1),
+            )])],
             inset: Some(InsetSpell::Adventure(inset.into())),
             text_box: "When Bilbo Baggins enters, draw a card.".into(),
             ..Default::default()
@@ -1182,16 +1178,13 @@ fn thranduil_sindarin_liege() -> CardDefinition {
                     toughness: EffectValue::Fixed(1),
                 }],
             })],
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(CardPredicate {
-                        card_type: Some(CardType::Land),
-                        ..Default::default()
-                    }),
-                },
-                intervening_if: None,
-                program: vec![Effect::create_tokens("token.elf", 1)].into(),
-            }],
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate {
+                    card_type: Some(CardType::Land),
+                    ..Default::default()
+                }),
+                vec![Effect::create_tokens("token.elf", 1)],
+            )],
             inset: Some(InsetSpell::Adventure(inset.into())),
             ..Default::default()
         },
@@ -1380,6 +1373,7 @@ fn tom_bert_and_william() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::creature(),
                     another: true,
+                    attached_to_source: false,
                 })],
                 effects: vec![
                     Effect::draw_cards(
@@ -1487,6 +1481,7 @@ fn my_precious() -> CardDefinition {
             count: 1,
             predicate: CardPredicate::creature(),
             another: false,
+            attached_to_source: false,
         }))],
         ..Default::default()
     };
@@ -1565,6 +1560,7 @@ fn gandalf_goblins_bane() -> CardDefinition {
             },
             Effect::MayLookAtWhileExiled {
                 what: ObjectSelector::Moved,
+                viewer: managym_state::ability::ExileViewer::You,
                 condition: Some(controls_a_wizard()),
             },
         ],
@@ -1632,12 +1628,9 @@ fn last_light_of_durins_day() -> CardDefinition {
             name: "Last Light of Durin's Day".into(),
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Enchantment]),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(CardPredicate::subtype("Mountain")),
-                },
-                intervening_if: None,
-                program: vec![
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::subtype("Mountain")),
+                vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::Quest, 1),
                     Effect::If {
                         condition: Condition::at_least(
@@ -1656,9 +1649,8 @@ fn last_light_of_durins_day() -> CardDefinition {
                         ],
                         otherwise: vec![],
                     },
-                ]
-                .into(),
-            }],
+                ],
+            )],
             activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
                 ManaCost::parse("{2}"),
                 CardPredicate::subtype("Mountain"),
@@ -2868,6 +2860,8 @@ fn old_fat_spider() -> CardDefinition {
                     subject: TriggerSubject::This,
                     by: Actor::Opponent,
                     spell: None,
+                    players: false,
+                    abilities_only: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(1.into())].into(),
@@ -2897,7 +2891,11 @@ fn quarrel() -> CardDefinition {
         "Quarrel",
         "{1}{G}",
         "Target creature you control deals damage equal to its power to target creature an opponent controls.",
-        vec![Effect::TargetCreaturesDealPowerDamageToLastTarget],
+        vec![Effect::DealDamage {
+            amount: ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum),
+            what: ObjectSelector::ClauseTarget(1),
+            by: Some(ObjectSelector::ClauseTarget(0)),
+        }],
     );
     card.printed.targeting = vec![
         TargetRequirement::one(TargetSpec::creature_you_control()),
@@ -3679,7 +3677,7 @@ fn the_eagles_are_coming() -> CardDefinition {
             name: "The Eagles Are Coming!".into(),
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{2}{W}{W}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{2}{W}{W}"))],
             targeting: vec![TargetRequirement {
                 up_to_if_kicked: Some(TargetRequirement::ANY_NUMBER),
                 ..TargetRequirement::one(creature_you_own.clone())
@@ -4287,7 +4285,9 @@ fn pinecone_strike() -> CardDefinition {
             min: 1,
             up_to: Some(2.into()),
             unchosen: false,
+            unchosen_this_turn: false,
             when_kicked: None,
+            costs: Vec::new(),
             modes: vec![
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(creature.clone()),
@@ -4341,6 +4341,7 @@ fn stone_giant_of_high_pass() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::card_type(CardType::Artifact),
                     another: false,
+                    attached_to_source: false,
                 })],
                 effects: vec![Effect::deal_damage(
                     4,
@@ -4460,6 +4461,7 @@ fn silvan_reveler() -> CardDefinition {
                     condition: TriggerCondition::InGraveyard {
                         condition: Box::new(TriggerCondition::EntersTheBattlefield {
                             subject: TriggerSubject::you_control(land.clone()),
+                            per: managym_state::ability::Per::Object,
                         }),
                     },
                     intervening_if: None,
@@ -4594,6 +4596,7 @@ fn kili_the_resourceful() -> CardDefinition {
                             subtypes_any: vec!["Dwarf".into(), "Equipment".into()],
                             ..Default::default()
                         }),
+                        per: managym_state::ability::Per::Object,
                     }),
                 },
                 intervening_if: None,
@@ -4751,6 +4754,7 @@ fn the_great_goblin() -> CardDefinition {
                         who: Actor::You,
                         kind: None,
                         subject: TriggerSubject::you_control(goblin_orc_or_army()),
+                        per: managym_state::ability::Per::Object,
                     },
                     intervening_if: None,
                     program: vec![Effect::deal_damage(
@@ -4999,17 +5003,13 @@ fn woodland_weavemaster() -> CardDefinition {
         (1, 2),
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Vigilance]),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(CardPredicate::subtype("Elf")),
-                },
-                intervening_if: None,
-                program: vec![Effect::until_end_of_turn(
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate::subtype("Elf")),
+                vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::pump(1, 1),
-                )]
-                .into(),
-            }],
+                )],
+            )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddOneColorManaValue {
@@ -5056,6 +5056,7 @@ fn bolgs_company() -> CardDefinition {
                         count: 1,
                         predicate: CardPredicate::subtype("Goblin"),
                         another: true,
+                        attached_to_source: false,
                     }),
                 ],
                 effects: vec![Effect::add_mana(Mana::parse("BR"))],
@@ -5103,6 +5104,7 @@ fn bifur_melodic_rider() -> CardDefinition {
                 condition: TriggerCondition::AnyOf(vec![
                     TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
+                        per: managym_state::ability::Per::Object,
                     },
                     TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 ]),
@@ -5148,7 +5150,9 @@ fn gollum_riddle_master() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: true,
+                    unchosen_this_turn: false,
                     when_kicked: None,
+                    costs: Vec::new(),
                     modes: vec![
                         vec![plus_one_counter(ObjectSelector::This)],
                         vec![
@@ -5506,6 +5510,7 @@ fn the_queen_of_dale() -> CardDefinition {
             supertypes: vec!["Legendary".into()],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
+                    owner: Default::default(),
                     who: Actor::Opponent,
                     predicate: CardPredicate::noncreature(),
                     nth: Some(1),
@@ -5584,7 +5589,7 @@ fn uncover_the_moon_letters() -> CardDefinition {
                     ),
                     Effect::Discard {
                         what: ObjectSelector::You,
-                        count: 2,
+                        count: 2.into(),
                     },
                 ],
                 vec![],
@@ -5701,6 +5706,7 @@ fn stir_up_trouble() -> CardDefinition {
                         ..Default::default()
                     },
                     another: false,
+                    attached_to_source: false,
                 }),
                 PaymentCost::Mana(ManaCost::parse("{4}")),
             ]))],
@@ -6326,6 +6332,7 @@ fn gollum_the_abandoned() -> CardDefinition {
                     count: 1,
                     predicate: artifact_or_creature(),
                     another: false,
+                    attached_to_source: false,
                 })],
                 effects: vec![Effect::return_to_hand(ObjectSelector::This)],
                 ..Default::default()
@@ -6559,6 +6566,7 @@ fn snowslope_hunter() -> CardDefinition {
                     count: 1,
                     predicate: artifact_or_creature(),
                     another: true,
+                    attached_to_source: false,
                 })],
                 restrictions: ActivationRestrictions {
                     own_turn_only: true,
@@ -6588,6 +6596,7 @@ fn the_notary_hobbits() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: Some(Condition::SourceMatches(CardPredicate::nontoken())),
                 program: vec![Effect::CreateTokenCopy {

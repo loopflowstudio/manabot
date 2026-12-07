@@ -130,6 +130,8 @@ pub enum CostComponent {
     /// Sacrifice matching permanents; the second value is the part of the
     /// cost the sacrifice pays.
     Sacrifice(SacrificeCost, Toward),
+    /// "Return a [predicate] you control to its owner's hand" (CR 118.3).
+    ReturnToHand(SacrificeCost),
     /// Forage (CR 701.61a): sacrifice a Food, or exile
     /// three cards from the payer's graveyard, `exiled` of them chosen so
     /// far. The first card chosen commits to that branch; the chosen cards
@@ -174,6 +176,12 @@ pub enum CostComponent {
     /// "Pay N life" (CR 119.4): an ability's life cost, or a spell's life
     /// paid rather than its other cost.
     Life(u32),
+    /// Two life for a pip under a static payment permission.
+    LifeForMana(CostPip),
+    /// "Get N [kind] counters" (CR 122.1): the paying player gets them,
+    /// through counter replacements, as the payment is accepted. Resolving
+    /// payments only (ward).
+    GetCounters(CounterKind, u16),
     #[serde(rename = "RemoveCounters")]
     RemoveSourceCounters(CounterKind, i32),
     /// "Put N [kind] counters on this" (CR 118.3): always payable while the
@@ -191,7 +199,9 @@ pub enum CostComponent {
 
 impl CostComponent {
     pub(crate) fn label(&self) -> String {
-        use crate::agent::ability_description::{cost_description, predicate_description};
+        use crate::agent::ability_description::{
+            cost_description, counter_description, predicate_description,
+        };
         match self {
             Self::Mana { cost, .. } => format!("Pay {}", cost_description(cost)),
             Self::Behold(predicate) => {
@@ -200,11 +210,21 @@ impl CostComponent {
             Self::Reveal(_) => "Reveal a card".into(),
             Self::Discard | Self::DiscardMatching(_) => "Discard a card".into(),
             Self::Life(life) => format!("Pay {life} life"),
+            Self::GetCounters(kind, count) => {
+                format!("Get {count} {} counters", counter_description(*kind))
+            }
             Self::Sacrifice(cost, _) if cost.count == 1 => format!(
                 "Sacrifice {}",
                 predicate_description(&cost.predicate, "a permanent")
             ),
             Self::Sacrifice(cost, _) => format!("Sacrifice {} permanents", cost.count),
+            Self::ReturnToHand(cost) if cost.count == 1 => format!(
+                "Return {} to its owner's hand",
+                predicate_description(&cost.predicate, "a permanent")
+            ),
+            Self::ReturnToHand(cost) => {
+                format!("Return {} permanents to their owner's hand", cost.count)
+            }
             Self::Forage { .. } => "Forage".into(),
             Self::RemoveCounters { .. } => "Remove counters".into(),
             Self::Exile { .. } => "Exile a card".into(),
@@ -271,6 +291,9 @@ impl CostComponent {
                     ..Help::default()
                 },
             }],
+            // Read into `Life` when the resolving ability starts paying.
+            PaymentCost::LifeValue(_) => Vec::new(),
+            PaymentCost::GetCounters { kind, count } => vec![Self::GetCounters(*kind, *count)],
             PaymentCost::Discard => vec![Self::Discard],
             PaymentCost::DiscardMatching(predicate) => {
                 vec![Self::DiscardMatching(predicate.clone())]
@@ -287,6 +310,9 @@ impl CostComponent {
                 vec![Self::AnyOf(parts.iter().map(Self::resolving).collect())]
             }
             PaymentCost::Sacrifice(cost) => vec![Self::Sacrifice(cost.clone(), Toward::Printed)],
+            PaymentCost::ReturnToHand(cost) => {
+                vec![Self::ReturnToHand(cost.clone())]
+            }
             PaymentCost::Exile { what } => vec![Self::Exile { what: what.clone() }],
             PaymentCost::RemoveCounters { from, kind, count } if *count > 0 => {
                 vec![Self::RemoveCounters {
@@ -451,29 +477,201 @@ impl CostPermissionContext {
 pub struct TapPayment {
     pub toward: Toward,
     #[serde(flatten)]
-    pub pip: TapPip,
+    pub pip: CostPip,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(untagged)]
-pub enum TapPip {
+pub enum CostPip {
     Fixed { color: Color },
     Hybrid { hybrid: [Color; 2] },
+    Phyrexian { phyrexian: Color },
+    PhyrexianAny {},
+}
+
+impl CostPip {
+    pub(crate) fn remaining(self, cost: &ManaCost) -> ManaCost {
+        match self {
+            Self::Fixed { color } => cost.less_pip(color),
+            Self::Hybrid { hybrid } => cost.less_hybrid_pip(hybrid),
+            Self::Phyrexian { phyrexian } => cost.less_phyrexian_pip(Some(phyrexian)),
+            Self::PhyrexianAny { .. } => cost.less_phyrexian_pip(None),
+        }
+    }
+
+    fn hybrid_mode([a, b]: [Color; 2]) -> usize {
+        let (a, b) = (a.min(b) as usize, a.max(b) as usize);
+        b * (b + 1) / 2 + a
+    }
+
+    fn life_permission(self) -> u8 {
+        match self {
+            Self::Fixed { color } => color.bit(),
+            Self::Hybrid { hybrid } => hybrid[0].bit() | hybrid[1].bit(),
+            Self::Phyrexian { .. } | Self::PhyrexianAny {} => 0,
+        }
+    }
+
+    pub(crate) fn symbol(self) -> String {
+        match self {
+            Self::Fixed {
+                color: Color::Generic,
+            } => "{1}".into(),
+            Self::Fixed { color } => format!("{{{}}}", color.symbol()),
+            Self::Hybrid { hybrid: [a, b] } => format!("{{{}/{}}}", a.symbol(), b.symbol()),
+            Self::Phyrexian { phyrexian } => format!("{{{}/P}}", phyrexian.symbol()),
+            Self::PhyrexianAny { .. } => "{P}".into(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct LifePayment {
+    pub pip: CostPip,
+}
+
+impl LifePayment {
+    pub const LIFE: u32 = 2;
+
+    pub(super) fn candidates(cost: &ManaCost, colors: u8) -> impl Iterator<Item = Self> + '_ {
+        let printed = Color::COLORS
+            .into_iter()
+            .filter(|&color| cost.phyrexian[color as usize] != 0)
+            .map(|phyrexian| CostPip::Phyrexian { phyrexian });
+        let fixed = Color::COLORS
+            .into_iter()
+            .filter(move |&color| colors & color.bit() != 0 && cost.cost[color as usize] != 0)
+            .map(|color| CostPip::Fixed { color });
+        let mut seen = 0u64;
+        let hybrids = cost
+            .hybrid
+            .iter()
+            .copied()
+            .filter(move |&pair| {
+                if colors & (pair[0].bit() | pair[1].bit()) == 0 {
+                    return false;
+                }
+                let bit = 1u64 << CostPip::hybrid_mode(pair);
+                let first = seen & bit == 0;
+                seen |= bit;
+                first
+            })
+            .map(|hybrid| CostPip::Hybrid { hybrid });
+        printed
+            .chain((cost.phyrexian_any != 0).then_some(CostPip::PhyrexianAny {}))
+            .chain(fixed)
+            .chain(hybrids)
+            .map(|pip| Self { pip })
+    }
+
+    pub(crate) fn for_mode(cost: &ManaCost, mode: usize) -> Option<Self> {
+        Self::candidates(cost, 0b1_1111).find(|payment| payment.mode() == mode)
+    }
+
+    pub(crate) fn available(cost: &ManaCost, colors: u8) -> bool {
+        cost.has_phyrexian() || colors != 0 && Self::candidates(cost, colors).next().is_some()
+    }
+
+    pub(crate) fn mode(self) -> usize {
+        match self.pip {
+            CostPip::Phyrexian { phyrexian } => phyrexian as usize,
+            CostPip::PhyrexianAny { .. } => 5,
+            CostPip::Fixed { color } => 6 + color as usize,
+            CostPip::Hybrid { hybrid } => 13 + CostPip::hybrid_mode(hybrid),
+        }
+    }
+
+    pub(crate) fn action(self, player: PlayerId) -> Action {
+        Action::ChooseMode {
+            player,
+            mode: self.mode(),
+        }
+    }
+
+    pub(super) fn apply(self, owed: &mut Vec<CostComponent>) {
+        let CostComponent::Mana { cost, .. } = &mut owed[0] else {
+            unreachable!("life substitution requires an owed mana cost");
+        };
+        *cost = self.pip.remaining(cost);
+        owed.push(if self.pip.life_permission() == 0 {
+            CostComponent::Life(Self::LIFE)
+        } else {
+            CostComponent::LifeForMana(self.pip)
+        });
+    }
+}
+
+/// Deferred life and the alternative colors that can authorize each substitution.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+pub(crate) struct LifeCost {
+    #[serde(rename = "life_cost")]
+    pub(crate) amount: u32,
+    /// Bit N requires at least one color in the WUBRG mask N.
+    #[serde(
+        rename = "life_permissions",
+        skip_serializing_if = "crate::state::is_zero"
+    )]
+    permissions: u32,
+}
+
+impl From<u32> for LifeCost {
+    fn from(amount: u32) -> Self {
+        Self {
+            amount,
+            permissions: 0,
+        }
+    }
+}
+
+impl LifeCost {
+    pub(super) fn permits(self, colors: u8) -> bool {
+        let mut pending = self.permissions;
+        while pending != 0 {
+            let accepted = pending.trailing_zeros() as u8;
+            if accepted & colors == 0 {
+                return false;
+            }
+            pending &= pending - 1;
+        }
+        true
+    }
+
+    pub(super) fn substitute(self, payment: LifePayment) -> Self {
+        let colors = payment.pip.life_permission();
+        Self {
+            amount: self.amount.saturating_add(LifePayment::LIFE),
+            permissions: self.permissions | if colors == 0 { 0 } else { 1 << colors },
+        }
+    }
+
+    pub(super) fn plus(self, other: Self) -> Self {
+        Self {
+            amount: self.amount.saturating_add(other.amount),
+            permissions: self.permissions | other.permissions,
+        }
+    }
+
+    fn owed(components: impl Iterator<Item = impl Borrow<CostComponent>>) -> Self {
+        components.fold(Self::default(), |life, component| {
+            match *component.borrow() {
+                CostComponent::Life(amount) => life.plus(amount.into()),
+                CostComponent::LifeForMana(pip) => life.substitute(LifePayment { pip }),
+                _ => life,
+            }
+        })
+    }
 }
 
 impl TapPayment {
     pub(crate) fn fixed(toward: Toward, color: Color) -> Self {
         Self {
             toward,
-            pip: TapPip::Fixed { color },
+            pip: CostPip::Fixed { color },
         }
     }
 
     pub(crate) fn remaining(self, cost: &ManaCost) -> ManaCost {
-        match self.pip {
-            TapPip::Fixed { color } => cost.less_pip(color),
-            TapPip::Hybrid { hybrid } => cost.less_hybrid_pip(hybrid),
-        }
+        self.pip.remaining(cost)
     }
 
     /// The `ChooseMode` code naming this payment in a tap-pays choice, the
@@ -483,11 +681,10 @@ impl TapPayment {
     /// Only feasible payments are offered, so a choice's modes are sparse.
     pub fn mode(self) -> usize {
         let color = match self.pip {
-            TapPip::Fixed { color } => color,
-            TapPip::Hybrid { hybrid: [a, b] } => {
-                let (a, b) = (a.min(b) as usize, a.max(b) as usize);
-                return 8 + b * (b + 1) / 2 + a;
-            }
+            CostPip::Fixed { color } => color,
+            CostPip::Hybrid { hybrid } => return 8 + CostPip::hybrid_mode(hybrid),
+            CostPip::Phyrexian { phyrexian } => return 29 + phyrexian as usize,
+            CostPip::PhyrexianAny { .. } => return 34,
         };
         match (self.toward, color) {
             (Toward::Convoke, Color::Generic) => 5,
@@ -570,6 +767,8 @@ static NO_MANA: ManaCost = ManaCost {
     hybrid: Vec::new(),
     monocolored_hybrid: None,
     x: 0,
+    phyrexian: [0; 5],
+    phyrexian_any: 0,
 };
 
 impl<A> Payment<A> {
@@ -599,13 +798,11 @@ impl<A> Payment<A> {
 
     /// The life this payment takes as it completes.
     pub fn life(&self) -> u32 {
-        self.owed
-            .iter()
-            .map(|component| match component {
-                CostComponent::Life(life) => *life,
-                _ => 0,
-            })
-            .sum()
+        self.life_cost().amount
+    }
+
+    pub(super) fn life_cost(&self) -> LifeCost {
+        LifeCost::owed(self.owed.iter())
     }
 
     /// Whether completing this payment pays `source_cost` (a `Source`
@@ -666,18 +863,15 @@ impl<A> Payment<A> {
         (cost, help, &mut self.receipt)
     }
 
-    /// How many more permanents the current cost of several sacrifices
-    /// still needs (Falkenrath Forebear's "Sacrifice two Blood tokens");
-    /// `None` for any other cost, including a single sacrifice.
-    pub fn sacrifices_remaining(&self) -> Option<usize> {
-        match self.owed.first() {
-            Some(CostComponent::Sacrifice(cost, toward))
-                if cost.count + self.receipt.contributed(How::Sacrificed, *toward).count() > 1 =>
-            {
-                Some(cost.count)
-            }
-            _ => None,
-        }
+    /// The current multi-permanent sacrifice or return cost and how many
+    /// more permanents it needs, including after the first selection.
+    pub(crate) fn reserved_remaining(&self) -> Option<(How, usize)> {
+        let (how, toward, count) = match self.owed.first()? {
+            CostComponent::Sacrifice(cost, toward) => (How::Sacrificed, *toward, cost.count),
+            CostComponent::ReturnToHand(cost) => (How::Returned, Toward::Printed, cost.count),
+            _ => return None,
+        };
+        (count + self.receipt.contributed(how, toward).count() > 1).then_some((how, count))
     }
 
     /// Owe `extra` mana as well (a sacrifice cost's "or pay" branch).
@@ -783,13 +977,11 @@ impl PaymentProgress {
     }
 
     pub(super) fn tail_life(&self) -> u32 {
-        self.owed
-            .iter()
-            .skip(1)
-            .fold(0u32, |life, component| match component {
-                CostComponent::Life(amount) => life.saturating_add(*amount),
-                _ => life,
-            })
+        self.tail_life_cost().amount
+    }
+
+    pub(super) fn tail_life_cost(&self) -> LifeCost {
+        LifeCost::owed(self.owed.iter().skip(1))
     }
 
     pub(crate) fn decision(self) -> Decision {
@@ -854,6 +1046,16 @@ impl Game {
 
     /// Candidates for a nonmana component, independent of whether the rest
     /// of the cost is payable. The receipt excludes reserved sacrifices.
+    /// "Attached to this" (CR 301.5c): the permanent is attached to `source`.
+    fn attached_to_source(&self, object: ObjectId, source: Option<ObjectId>) -> bool {
+        source.is_some()
+            && self
+                .state
+                .permanent_of(object)
+                .and_then(|id| self.state.permanents[id].as_ref())
+                .is_some_and(|permanent| permanent.attached_object() == source)
+    }
+
     pub(crate) fn cost_objects(
         &self,
         player: PlayerId,
@@ -863,14 +1065,16 @@ impl Game {
         receipt: &PaymentReceipt,
     ) -> Vec<ObjectId> {
         match component {
-            CostComponent::Sacrifice(cost, _) => self
+            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => self
                 .sacrifice_candidates(player, &cost.predicate, Asker::Frame(frame))
                 .into_iter()
                 .filter_map(|id| self.permanent_object(id))
                 .filter(|&object| {
                     !(cost.another && Some(object) == source)
+                        && (!cost.attached_to_source || self.attached_to_source(object, source))
                         && !receipt
                             .paid_as(How::Sacrificed)
+                            .chain(receipt.paid_as(How::Returned))
                             .any(|other| other == object)
                 })
                 .collect(),
@@ -973,7 +1177,7 @@ impl Game {
     }
 
     /// Record one legal object payment and return whether this completes
-    /// the component. Sacrifices are reserved until the whole cost is paid.
+    /// the component. Sacrifices and returns are reserved until the whole cost is paid.
     pub(crate) fn pay_cost_object(
         &mut self,
         player: PlayerId,
@@ -984,6 +1188,11 @@ impl Game {
         match component {
             CostComponent::Sacrifice(cost, toward) => {
                 receipt.contribute(object, How::Sacrificed, *toward);
+                cost.count -= 1;
+                cost.count == 0
+            }
+            CostComponent::ReturnToHand(cost) => {
+                receipt.contribute(object, How::Returned, Toward::Printed);
                 cost.count -= 1;
                 cost.count == 0
             }
@@ -1066,6 +1275,11 @@ impl Game {
                 CostPermissionContext::from_help(*help),
             ),
             CostComponent::Life(life) => self.can_pay_life(player, *life),
+            CostComponent::LifeForMana(pip) => {
+                self.can_pay_life(player, LifePayment::LIFE)
+                    && self.life_payment_colors(player) & pip.life_permission() != 0
+            }
+            CostComponent::GetCounters(..) => true,
             CostComponent::AnyOf(branches) => branches.iter().any(|branch| {
                 branch
                     .iter()
@@ -1074,7 +1288,7 @@ impl Game {
             CostComponent::Behold(predicate) => {
                 !self.behold_candidates(player, source, predicate).is_empty()
             }
-            CostComponent::Sacrifice(cost, _) => {
+            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => {
                 self.cost_objects(player, source, frame, component, receipt)
                     .len()
                     >= cost.count
@@ -1208,8 +1422,10 @@ impl Game {
         payment.owed.remove(0);
         payment.committed = true;
         while !payment.can_decline() {
-            let Some(&CostComponent::Life(life)) = payment.owed.first() else {
-                break;
+            let life = match payment.owed.first() {
+                Some(CostComponent::Life(life)) => *life,
+                Some(CostComponent::LifeForMana(_)) => LifePayment::LIFE,
+                _ => break,
             };
             payment.owed.remove(0);
             self.pay_life_cost(payment.player, life, &mut payment.receipt);
@@ -1236,20 +1452,21 @@ impl Game {
         if payment.waterbend || payment.waterbends() {
             self.record_bending(payment.player, crate::flow::turn::Bending::Water);
         }
-        let sacrifices: Vec<_> = payment
+        let cost_events: Vec<_> = payment
             .receipt
             .paid_as(How::Sacrificed)
             .map(|target| ProposedEvent::Sacrifice { target })
+            .chain(self.returned_permanent_moves(&payment.receipt))
             .collect();
         frame.prepend_effects(payment.if_paid.into_iter());
-        if sacrifices.is_empty() {
+        if cost_events.is_empty() {
             if !matches!(frame.completion, FrameCompletion::TurnFaceUp(_)) {
                 self.record_public_resolution_payment(payment.player, &payment.receipt);
             }
             self.run_frame(frame);
         } else {
             self.run_frame(EffectFrame {
-                batch: Some(self.event_batch(EventBinding::None, sacrifices)),
+                batch: Some(self.event_batch(EventBinding::None, cost_events)),
                 spent: payment.receipt,
                 completion: FrameCompletion::ResolutionPayment(Box::new(frame)),
                 ..EffectFrame::new(payment.player, Vec::new())
@@ -1268,6 +1485,7 @@ impl Game {
         let chosen: Vec<PermanentId> = payment
             .receipt
             .paid_as(How::Sacrificed)
+            .chain(payment.receipt.paid_as(How::Returned))
             .filter_map(|object| self.state.permanent_of(object))
             .collect();
         let source = self.payment_source_object(&payment.operation);
@@ -1684,9 +1902,9 @@ impl Game {
                 let mut cost = if ability.mana_cost.x == 0 {
                     ability.mana_cost.clone()
                 } else {
-                    ability
-                        .mana_cost
-                        .with_x(u8::try_from(*x).expect("payable mana X"))
+                    let x =
+                        u8::try_from(*x).map_err(|_| AgentError("illegal value of X".into()))?;
+                    ability.mana_cost.with_x(x)
                 };
                 let mut after_mana = Vec::new();
                 for component in ability
@@ -1836,6 +2054,7 @@ impl Game {
         let chooses = !paying || payment.waterbends();
         let waterbent = paying
             && payment.waterbends()
+            && !self.offers_life_for_mana(player, payment.mana().0)
             && !payment.help().keyworded()
             && payment.mana().1 == 0
             && !self.offers_extra_payment_taps(player)
@@ -2060,6 +2279,7 @@ impl Game {
                 payment.owed.remove(0);
             }
             component @ (CostComponent::Sacrifice(..)
+            | CostComponent::ReturnToHand(_)
             | CostComponent::RemoveCounters {
                 choosing_from: None,
                 ..
@@ -2175,8 +2395,10 @@ impl Game {
                 return Err(AgentError("choose what the tapped permanent pays".into()));
             }
             CostComponent::Life(_)
+            | CostComponent::LifeForMana(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
+            | CostComponent::GetCounters(..)
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::ExileGrantor(_)
@@ -2265,15 +2487,21 @@ impl Game {
     }
 
     pub(super) fn commit_cost_taps(&mut self, tapped: Vec<PermanentId>, toward: Option<Toward>) {
+        let firsts: Vec<bool> = tapped
+            .iter()
+            .map(|&permanent| !self.state.tapped_this_turn(permanent))
+            .collect();
         for &permanent in &tapped {
             assert!(self.state.tap(permanent), "selected tap payer is untapped");
         }
+        self.break_simultaneous_batch();
         // Every tap has happened before any observer sees the event.
-        for permanent in tapped {
+        for (permanent, first_this_turn) in tapped.into_iter().zip(firsts) {
             self.emit(GameEvent::PermanentTapped {
                 permanent,
                 for_mana: false,
                 toward,
+                first_this_turn,
             });
         }
     }
@@ -2359,7 +2587,17 @@ impl Game {
         self.advance_payment(player, payment)
     }
 
-    /// The chosen discards and graveyard exiles the payment has not yet
+    fn returned_permanent_moves<'a>(
+        &'a self,
+        receipt: &'a PaymentReceipt,
+    ) -> impl Iterator<Item = ProposedEvent> + 'a {
+        receipt
+            .paid_as(How::Returned)
+            .filter(|object| self.state.permanent_of(*object).is_some())
+            .map(|object| self.zone_move_proposal(object, ZoneType::Hand, Default::default()))
+    }
+
+    /// The chosen returns, discards and graveyard exiles the payment has not yet
     /// done (CR 601.2h); `announced_cost_batch` adds the chosen sacrifices.
     /// A chosen card that has left its zone since is no longer the object
     /// chosen (CR 400.7): the cost can't be paid.
@@ -2371,7 +2609,7 @@ impl Game {
         if payment.stage == CostStage::ChosenCostsMade {
             return Ok(Vec::new());
         }
-        let mut events = Vec::new();
+        let mut events: Vec<_> = self.returned_permanent_moves(&payment.receipt).collect();
         for object in payment.receipt.paid_as(How::Discarded) {
             if !self.state.zones.is_latest(object)
                 || self.state.zones.zone_of(object) != Some(ZoneType::Hand)
@@ -2422,7 +2660,7 @@ impl Game {
         mut payment: Payment,
     ) -> Result<(), AgentError> {
         // Read before the source's own costs join the receipt.
-        let exiles = self.chosen_card_events(player, &payment)?;
+        let chosen = self.chosen_card_events(player, &payment)?;
         self.commit_announced_taps(&payment)?;
         let life = payment.life();
         self.pay_life_cost(player, life, &mut payment.receipt);
@@ -2430,7 +2668,7 @@ impl Game {
         let mut frame = EffectFrame::new(player, Vec::new());
         frame.completion = match payment.operation {
             Operation::Spell { .. } => {
-                frame.batch = Some(self.announced_cost_batch(&payment.receipt, exiles));
+                frame.batch = Some(self.announced_cost_batch(&payment.receipt, chosen));
                 FrameCompletion::Paid { player, payment }
             }
             Operation::Activation {
@@ -2537,7 +2775,7 @@ impl Game {
                 }
                 frame.batch = Some(self.announced_cost_batch(
                     &payment.receipt,
-                    exiles.into_iter().chain(source_costs),
+                    chosen.into_iter().chain(source_costs),
                 ));
                 ability.paid = payment.receipt;
                 FrameCompletion::Activated {
@@ -2682,17 +2920,9 @@ impl Game {
     /// Untapped artifacts/creatures `player` controls, as the layers see
     /// them — the permanents that can each pay {1} of a waterbend cost.
     pub(crate) fn waterbend_candidates(&self, player: PlayerId) -> Vec<PermanentId> {
-        self.battlefield_permanents(player)
-            .into_iter()
-            .filter(|id| {
-                self.state.permanents[*id]
-                    .as_ref()
-                    .is_some_and(|permanent| !permanent.tapped)
-                    && {
-                        let view = self.characteristics(*id);
-                        view.types.is_artifact() || view.is_creature()
-                    }
-            })
+        let board = self.layer_board();
+        self.iter_battlefield_permanents(player)
+            .filter(|&id| !self.live_permanent(id).tapped && board.view(id).has_waterbend_type())
             .collect()
     }
 
@@ -2704,7 +2934,7 @@ impl Game {
         payment: &Payment,
         component: &CostComponent,
     ) -> Vec<ObjectId> {
-        if let CostComponent::Sacrifice(cost, _) = component {
+        if let CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) = component {
             return self
                 .sacrifice_payment_choices(player, payment, cost, None)
                 .filter_map(|permanent| self.permanent_object(permanent))
@@ -2966,6 +3196,7 @@ pub(super) fn forage_food_cost() -> SacrificeCost {
             ..Default::default()
         },
         another: false,
+        attached_to_source: false,
     }
 }
 
@@ -2987,5 +3218,6 @@ pub(super) fn bargain_cost() -> SacrificeCost {
             ..Default::default()
         },
         another: false,
+        attached_to_source: false,
     }
 }

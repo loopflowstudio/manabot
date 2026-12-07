@@ -4,7 +4,9 @@ use managym_state::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
         TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
-    card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics, StaticAbility},
+    card::{
+        CardDefinition, CardType, CardTypes, PrintedCharacteristics, StaticAbility, StaticScope,
+    },
     effect::{MaxHandSize, Modification},
     mana::ManaCost,
     permanent::CounterKind,
@@ -12,7 +14,11 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![make_your_move(), proft_s_eidetic_memory()]
+    vec![
+        make_your_move(),
+        proft_s_eidetic_memory(),
+        warleaders_call(),
+    ]
 }
 
 fn proft_s_eidetic_memory() -> CardDefinition {
@@ -30,13 +36,7 @@ fn proft_s_eidetic_memory() -> CardDefinition {
                 MaxHandSize::Unlimited,
             ))],
             abilities: vec![
-                Ability::Triggered {
-                    intervening_if: None,
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
-                    program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
-                },
+                Ability::enters(vec![Effect::draw_cards(EffectValue::Fixed(1))]),
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                     intervening_if: Some(Condition::this_turn_at_least(
@@ -86,6 +86,35 @@ fn make_your_move() -> CardDefinition {
             ))],
             text_box: "Destroy target artifact, enchantment, or creature with power 4 or greater."
                 .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn warleaders_call() -> CardDefinition {
+    let text_box = "Creatures you control get +1/+1.\nWhenever a creature you control enters, this enchantment deals 1 damage to each opponent.";
+    CardDefinition {
+        key: "mkm.warleaders_call",
+        scryfall_id: "b3e8f8bd-1c8b-4a7c-96c4-57a247ce9ccc",
+        printed: PrintedCharacteristics {
+            name: "Warleader's Call".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::you_control(CardPredicate::creature()),
+                None,
+                vec![Modification::pump(1, 1)],
+            )],
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::matching(Actor::You, CardPredicate::creature(), false),
+                vec![Effect::DealDamageToPlayer {
+                    player: PlayerSelector::EachOpponent,
+                    amount: 1.into(),
+                    by: None,
+                }],
+            )],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

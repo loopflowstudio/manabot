@@ -28,7 +28,7 @@ use crate::{
 /// Increment this when changing the encoding of existing state values or the
 /// digest algorithm. Adding or removing state can keep the version when the
 /// encoding is byte-identical for states that do not use that state.
-pub const MATCH_STATE_HASH_VERSION: u32 = 48;
+pub const MATCH_STATE_HASH_VERSION: u32 = 50;
 
 /// A versioned BLAKE3 digest of canonical mutable match state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -106,7 +106,7 @@ struct CanonicalTurn<'a> {
         skip_serializing_if = "Vec::is_empty",
         serialize_with = "crate::state::game_object::exact"
     )]
-    lore_counters_put_this_turn: &'a Vec<(ObjectId, PlayerId)>,
+    counters_put_this_turn: &'a Vec<(ObjectId, PlayerId, crate::state::permanent::CounterKind)>,
 
     history: [crate::flow::turn::PlayerTurnHistory; 2],
     #[serde(
@@ -114,6 +114,11 @@ struct CanonicalTurn<'a> {
         serialize_with = "crate::state::game_object::exact"
     )]
     graveyard_arrivals: Vec<(ObjectId, bool)>,
+    #[serde(
+        skip_serializing_if = "<[_]>::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    entered_this_turn: &'a [(ObjectId, PlayerId)],
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     ability_triggers_this_turn: Vec<(ObjectId, (CardDefId, usize), u32)>,
@@ -175,10 +180,11 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             combat_hit_sources: &turn.combat_hit_sources,
             attacks_this_turn: &turn.attacks_this_turn,
             crewed_this_turn: &turn.crewed_this_turn,
-            lore_counters_put_this_turn: &turn.lore_counters_put_this_turn,
+            counters_put_this_turn: &turn.counters_put_this_turn,
 
             history: turn.history,
             graveyard_arrivals: turn.graveyard_arrivals.clone(),
+            entered_this_turn: &turn.entered_this_turn,
             ability_triggers_this_turn,
             ability_resolutions_this_turn,
             acquired_ability_triggers,

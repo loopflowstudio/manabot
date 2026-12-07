@@ -25,6 +25,7 @@ use crate::{
         knowledge::LibraryTopAnnouncement,
         payment::Payment,
         priority::PriorityState,
+        sba::SbaReads,
         statics::DerivedCache,
         targeting::TargetAnnouncement,
         trigger::{DelayedTrigger, ExileLink, PendingTrigger, TriggerPlacement},
@@ -400,12 +401,19 @@ pub struct CastChoices {
     /// The selected additional-cost branch, if the spell offered a choice.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub additional_cost: Option<usize>,
+    /// The bullet chosen for a tiered spell, whose price it adds (CR 702.183).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tiered_mode: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hybrid: Option<HybridAnnouncement>,
     /// Cast without paying its mana cost (CR 118.9): a resolving effect's
     /// free offer or a permission such as Omniscience.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub free: bool,
+    /// Mana of this kind may pay for the spell, whatever its source (CR 609.4b):
+    /// a resolving effect's offer ("mana of any type can be spent to cast it").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spending: Option<crate::state::mana::ManaSpending>,
     /// Cast as a resolving effect directs, paid or free: timing and zone
     /// permissions don't apply (CR 608.2g), so no flash surcharge is owed.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -732,8 +740,13 @@ pub(crate) struct Revisions {
 pub struct TrackedState {
     state: GameState,
     revisions: Revisions,
-    // Exact forks may share this immutable answer. Keep it with the state
-    // it describes so replacing the whole state replaces the answer too.
+    /// Inputs to the last stable SBA check. A rules write clears it by default.
+    pub(super) stable_sba: Option<SbaReads>,
+    /// Every token and spell copy was in its ordinary zone (or had ceased).
+    pub(super) transients_checked: bool,
+    // Exact forks share immutable payment data. Replacing the state also
+    // replaces its cached answers, even when two forks have equal revisions.
+    pub(super) payment_sources: [std::sync::OnceLock<Arc<super::mana::ScannedSources>>; 2],
     pub(super) help_taps: super::payment::RetainedHelpTaps,
     #[cfg(debug_assertions)]
     writes: std::num::NonZeroU32,
@@ -744,7 +757,10 @@ impl TrackedState {
         Self {
             state,
             revisions: Revisions::default(),
+            stable_sba: None,
+            transients_checked: false,
             help_taps: Default::default(),
+            payment_sources: Default::default(),
             #[cfg(debug_assertions)]
             writes: std::num::NonZeroU32::MIN,
         }
@@ -763,6 +779,21 @@ impl TrackedState {
 
     #[inline(always)]
     fn note_write(&mut self) {
+        self.stable_sba = None;
+        self.note_payment_write();
+    }
+
+    #[inline(always)]
+    fn note_turn_or_stack_write(&mut self) {
+        if self.stable_sba == Some(SbaReads::TurnOrStack) {
+            self.stable_sba = None;
+        }
+        self.note_payment_write();
+    }
+
+    #[inline(always)]
+    fn note_payment_write(&mut self) {
+        self.payment_sources = Default::default();
         self.help_taps.take();
         self.note_debug_write();
     }
@@ -842,7 +873,9 @@ impl TrackedState {
     }
 
     pub(crate) fn priority_mut(&mut self) -> &mut PriorityState {
-        self.note_write();
+        // Payment sources depend on the turn and stack, independently of who holds priority.
+        self.help_taps.take();
+        self.note_debug_write();
         &mut self.state.priority
     }
 
@@ -865,17 +898,17 @@ impl TrackedState {
     /// Ids are read from the objects and records that carry them, never
     /// from the generator.
     pub(crate) fn id_gen_mut(&mut self) -> &mut IdGenerator {
-        self.note_write();
+        self.note_payment_write();
         &mut self.state.id_gen
     }
 
     pub(crate) fn events_mut(&mut self) -> &mut EventLedger {
-        self.note_write();
+        self.note_payment_write();
         &mut self.state.events
     }
 
     pub(crate) fn pending_events_mut(&mut self) -> &mut Vec<GameEvent> {
-        self.note_write();
+        self.note_payment_write();
         &mut self.state.pending_events
     }
 
@@ -885,7 +918,7 @@ impl TrackedState {
     }
 
     pub(crate) fn stack_objects_mut(&mut self) -> &mut Vec<StackObject> {
-        self.note_write();
+        self.note_turn_or_stack_write();
         &mut self.state.stack_objects
     }
 
@@ -901,7 +934,7 @@ impl TrackedState {
     }
 
     pub(super) fn unplaced_triggers_mut(&mut self) -> impl Iterator<Item = &mut PendingTrigger> {
-        self.note_write();
+        self.note_turn_or_stack_write();
         let placing = self
             .state
             .trigger_placement
@@ -917,32 +950,32 @@ impl TrackedState {
     }
 
     pub(crate) fn pending_triggers_mut(&mut self) -> &mut Vec<PendingTrigger> {
-        self.note_write();
+        self.note_turn_or_stack_write();
         &mut self.state.pending_triggers
     }
 
     pub(crate) fn trigger_placement_mut(&mut self) -> &mut Option<Box<TriggerPlacement>> {
-        self.note_write();
+        self.note_payment_write();
         &mut self.state.trigger_placement
     }
 
     pub(crate) fn trigger_enqueue_counter_mut(&mut self) -> &mut u64 {
-        self.note_write();
+        self.note_payment_write();
         &mut self.state.trigger_enqueue_counter
     }
 
     pub(crate) fn delayed_triggers_mut(&mut self) -> &mut Vec<DelayedTrigger> {
-        self.note_write();
+        self.note_payment_write();
         &mut self.state.delayed_triggers
     }
 
     pub(crate) fn cast_caller_mut(&mut self) -> &mut Option<Box<SuspendedResolution>> {
-        self.note_write();
+        self.note_payment_write();
         &mut self.state.cast_caller
     }
 
     pub(crate) fn suspended_decision_mut(&mut self) -> &mut Option<SuspendedResolution> {
-        self.note_write();
+        self.note_payment_write();
         &mut self.state.suspended_decision
     }
 
@@ -973,7 +1006,6 @@ impl TrackedState {
     /// At stable priority with an empty stack only delayed instructions can
     /// still refer to a departed form. Pending decisions never reach this point.
     pub(crate) fn release_resolved_forms(&mut self) {
-        self.note_write();
         if self.state.stack_objects.is_empty() {
             let delayed = &self.state.delayed_triggers;
             let still_watched = |object| {
@@ -985,23 +1017,32 @@ impl TrackedState {
                             .any(|binding| binding.object == object)
                 })
             };
-            self.state.object_lki.retain_forms(still_watched);
+            let mut released = false;
+            self.state.object_lki.retain_forms(|object| {
+                let keep = still_watched(object);
+                released |= !keep;
+                keep
+            });
+            let links_before = self.state.exile_links.len();
             let zones = &self.state.zones;
             self.state.exile_links.retain(|link| {
                 zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
                     && (zones.zone_of(link.source) == Some(ZoneType::Battlefield)
                         || still_watched(link.source))
             });
+            if released || self.state.exile_links.len() != links_before {
+                self.note_turn_or_stack_write();
+            }
         }
     }
 
     pub(crate) fn object_lki_mut(&mut self) -> &mut ObjectLkiLog {
-        self.note_write();
+        self.note_turn_or_stack_write();
         &mut self.state.object_lki
     }
 
     pub(crate) fn spell_lki_mut(&mut self) -> &mut BTreeMap<ObjectId, SpellLki> {
-        self.note_write();
+        self.note_turn_or_stack_write();
         &mut self.state.spell_lki
     }
 
@@ -1040,28 +1081,29 @@ impl TrackedState {
 
     /// Step progress flags, which only the game loop reads.
     pub(crate) fn set_step_initialized(&mut self, value: bool) {
-        self.note_write();
+        self.note_payment_write();
         self.state.turn.step_initialized = value;
     }
 
     pub(crate) fn set_turn_based_actions_complete(&mut self, value: bool) {
-        self.note_write();
+        self.note_payment_write();
         self.state.turn.turn_based_actions_complete = value;
     }
 
     pub(crate) fn set_cleanup_priority(&mut self, value: bool) {
-        self.note_write();
+        self.note_payment_write();
         self.state.turn.cleanup_priority = value;
     }
 
     /// Advance to the next step; a new turn changes the active player and
     /// resets the turn histories conditions read.
     pub(super) fn advance_step_from(&mut self, step: usize) {
-        self.note_write();
+        self.note_turn_or_stack_write();
         let turn_number = self.state.turn.turn_number;
         self.state.turn.current_step = step;
         self.state.turn.advance_step();
         if self.state.turn.turn_number != turn_number {
+            self.stable_sba = None;
             self.revisions.characteristics += 1;
             self.revisions.triggers += 1;
             self.revisions.history += 1;
@@ -1079,9 +1121,18 @@ impl TrackedState {
             .and_then(Option::as_mut)
     }
 
+    /// Whether the permanent has become tapped this turn.
+    pub(crate) fn tapped_this_turn(&self, permanent_id: PermanentId) -> bool {
+        self.state
+            .permanents
+            .get(permanent_id.0)
+            .and_then(Option::as_ref)
+            .is_some_and(|permanent| permanent.damage_history.tapped_this_turn())
+    }
+
     /// Returns whether the permanent was untapped.
     pub(crate) fn tap(&mut self, permanent_id: PermanentId) -> bool {
-        self.note_write();
+        self.note_turn_or_stack_write();
         self.revisions.tapped += 1;
         match self.permanent_untracked(permanent_id) {
             Some(permanent) if !permanent.tapped => {
@@ -1095,7 +1146,7 @@ impl TrackedState {
     /// Untap (CR 122.1d): a removed stun counter advances `counters`.
     /// Returns whether the permanent went from tapped to untapped.
     pub(crate) fn untap(&mut self, permanent_id: PermanentId) -> bool {
-        self.note_write();
+        self.note_turn_or_stack_write();
         self.revisions.tapped += 1;
         let Some(permanent) = self.permanent_untracked(permanent_id) else {
             return false;
@@ -1103,6 +1154,7 @@ impl TrackedState {
         let removes_stun = permanent.tapped && permanent.counter_count(CounterKind::Stun) > 0;
         let untapped = permanent.untap();
         if removes_stun {
+            self.stable_sba = None;
             self.revisions.counters += 1;
         }
         untapped
@@ -1110,7 +1162,7 @@ impl TrackedState {
 
     /// Direct tap-state edit without a rules untap or a stun-counter spend.
     pub(super) fn set_tapped(&mut self, permanent: PermanentId, tapped: bool) {
-        self.note_write();
+        self.note_turn_or_stack_write();
         self.revisions.tapped += 1;
         self.permanent_untracked(permanent)
             .expect("live permanent")
@@ -1132,14 +1184,14 @@ impl TrackedState {
         &mut self,
         player: PlayerId,
     ) -> &mut super::turn::PlayerTurnHistory {
-        self.note_write();
+        self.note_turn_or_stack_write();
         self.revisions.history += 1;
         &mut self.state.turn.history[player.0]
     }
 
     /// Record a completed draw and return its ordinal for draw triggers.
     pub(super) fn record_draw(&mut self, player: PlayerId) -> u32 {
-        self.note_write();
+        self.note_turn_or_stack_write();
         if player == self.state.turn.active_player {
             self.state.turn.active_drew_this_step = true;
         }
@@ -1148,8 +1200,24 @@ impl TrackedState {
         history.cards_drawn
     }
 
+    /// Record a battlefield entry for "entered under your control this turn".
+    pub(crate) fn record_entered(&mut self, object: ObjectId, controller: PlayerId) {
+        self.note_turn_or_stack_write();
+        self.revisions.history += 1;
+        self.state.turn.entered_this_turn.push((object, controller));
+    }
+
+    pub(crate) fn record_damage_dealt(&mut self, permanent: PermanentId) {
+        self.note_turn_or_stack_write();
+        if let Some(permanent) = self.permanent_untracked(permanent) {
+            if permanent.damage_history.record_dealt() {
+                self.revisions.history += 1;
+            }
+        }
+    }
+
     pub(crate) fn record_combat_damage_dealt(&mut self, permanent: PermanentId) {
-        self.note_write();
+        self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {
             if permanent.damage_history.record_dealt_combat() {
                 self.revisions.history += 1;
@@ -1160,7 +1228,7 @@ impl TrackedState {
     /// Trigger matching and resolution read hits directly. Neither the layer
     /// board nor the index of potential trigger sources depends on them.
     pub(crate) fn damage_history_mut(&mut self) -> &mut DamageHistory {
-        self.note_write();
+        self.note_turn_or_stack_write();
         &mut self.state.turn.damage_pairs
     }
 
@@ -1168,7 +1236,7 @@ impl TrackedState {
     /// player.
     pub(crate) fn record_combat_hit_source(&mut self, hit: super::turn::CombatHitSource) {
         if !self.state.turn.combat_hit_sources.contains(&hit) {
-            self.note_write();
+            self.note_turn_or_stack_write();
             self.revisions.history += 1;
             self.state.turn.combat_hit_sources.push(hit);
         }
@@ -1203,7 +1271,7 @@ impl TrackedState {
     }
 
     pub(crate) fn mark_dealt_damage(&mut self, permanent_id: PermanentId) {
-        self.note_write();
+        self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             if permanent.damage_history.record_taken() {
                 self.revisions.history += 1;
@@ -1261,14 +1329,14 @@ impl TrackedState {
     }
 
     pub(crate) fn clear_summoning_sickness(&mut self, permanent_id: PermanentId) {
-        self.note_write();
+        self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             permanent.summoning_sick = false;
         }
     }
 
     pub(crate) fn clear_permanent_turn_history(&mut self, permanent_id: PermanentId) {
-        self.note_write();
+        self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             permanent.clear_turn_history();
         }
@@ -1281,7 +1349,7 @@ impl TrackedState {
         ability_index: usize,
         ability: &ActivatedAbilityDefinition,
     ) {
-        self.note_write();
+        self.note_turn_or_stack_write();
         if !ability.is_use_limited() {
             return;
         }
@@ -1293,7 +1361,7 @@ impl TrackedState {
     // Mana pools feed `mana_pools` only.
 
     pub(crate) fn mana_pool_mut(&mut self, player: PlayerId) -> &mut ManaPool {
-        self.note_write();
+        self.note_turn_or_stack_write();
         self.revisions.mana_pools += 1;
         &mut self.state.players[player.0].mana_pool
     }
@@ -1317,6 +1385,9 @@ impl TrackedState {
         let object = appearance.id();
         self.note_write();
         let from_zone = self.state.zones.zone_of(object);
+        if object.slot() >= self.state.cards.len() {
+            self.transients_checked = false;
+        }
         if from_zone == Some(ZoneType::Library) {
             self.forget_library_appearance(self.state.objects[object.slot()].owner, object);
         }
@@ -1365,6 +1436,7 @@ impl Deref for TrackedState {
 
 impl DerefMut for TrackedState {
     fn deref_mut(&mut self) -> &mut GameState {
+        self.transients_checked = false;
         self.revisions.characteristics += 1;
         self.revisions.mana_pools += 1;
         self.revisions.tapped += 1;
@@ -1432,6 +1504,8 @@ pub struct Game {
     pub(crate) capture_drawing: Option<ObjectId>,
     /// The capture payload is allocated only for games that record it.
     pub(crate) card_capture: Option<Box<crate::flow::card_capture::CardCapture>>,
+    #[cfg(any(test, feature = "python"))]
+    pub(crate) external_trigger_batch: Option<Box<super::external_position::ExternalTriggerBatch>>,
     pub(crate) committed_choices: Option<std::sync::Arc<Vec<(usize, usize)>>>,
     /// Academy's told facts; like `statistics`, omitted by search clones,
     /// kept by rollback snapshots, never hashed.
@@ -1444,9 +1518,8 @@ pub struct Game {
     pub(crate) derived: RefCell<DerivedCache>,
     /// Bounded exact payment queries; copied by value on forks, never hashed.
     pub(crate) payment_cache: RefCell<crate::flow::mana::PaymentCache>,
-    /// One player's mana sources for the questions of a live `PaymentScan`;
-    /// empty outside one and in every clone.
-    pub(crate) payment_sources: RefCell<crate::flow::mana::SharedSources>,
+    /// One-shot actions bridging payment advancement and publication.
+    pub(crate) staged_announced: RefCell<Option<super::mana::StagedAnnouncedActions>>,
     /// Derived public suffix, updated only by emit; excluded from rules-state
     /// hashing like other projections. Ordinary observation reads share it.
     pub(crate) decision_memory_enabled: bool,
@@ -1513,7 +1586,7 @@ impl Clone for Game {
             state: self.state.clone(),
             derived: RefCell::new(self.derived.borrow().clone()),
             payment_cache: self.payment_cache.clone(),
-            payment_sources: Default::default(),
+            staged_announced: Default::default(),
             policy_history: self.policy_history.clone(),
             decision_memory: self.decision_memory.clone(),
             // Search branches retain past facts but never record hypothetical choices.
@@ -1532,6 +1605,8 @@ impl Clone for Game {
             skip_trivial_count: self.skip_trivial_count,
             skipped_priority_passes: self.skipped_priority_passes,
             card_capture: None,
+            #[cfg(any(test, feature = "python"))]
+            external_trigger_batch: None,
             committed_choices: None,
             statistics: None,
             ability_coverage: None,

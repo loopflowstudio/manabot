@@ -25,6 +25,7 @@ import torch.nn as nn
 
 from manabot.backends.torch.arrays import device_of, on_device, to_numpy, transfer
 from manabot.backends.torch.compile import compilation_allowed, run_compiled_forward
+from manabot.backends.torch.compile_cache import cache_key
 from manabot.backends.torch.continuation import ContinuationEncoder
 from manabot.backends.torch.decision_memory import DecisionMemory
 from manabot.backends.torch.facts import FactEncoder, RecordVocabulary
@@ -802,12 +803,17 @@ class ActorCritic(nn.Module):
             and obs.legal.device.type == "cuda"
             and compilation_allowed()
         ):
+            grad_enabled = torch.is_grad_enabled()
             return run_compiled_forward(
                 self,
                 type(self)._forward_distribution_body,
                 obs,
                 programs,
-                grad_enabled=torch.is_grad_enabled(),
+                device=obs.legal.device,
+                grad_enabled=grad_enabled,
+                make_key=lambda: cache_key(
+                    self, obs.legal.device, grad_enabled=grad_enabled, obs=obs
+                ),
             )
         return self._forward_distribution_body(obs, programs)
 

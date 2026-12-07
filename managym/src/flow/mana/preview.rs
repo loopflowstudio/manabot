@@ -316,6 +316,7 @@ impl Game {
                 match suspended.decision {
                     Decision::Payment(payment) => match payment.owed.first().cloned() {
                         Some(CostComponent::Mana { cost, .. }) => {
+                            helped = keyword_help(&payment.owed);
                             resolution = Some((payment, suspended.frame));
                             Some(cost)
                         }
@@ -394,10 +395,21 @@ impl Game {
             ));
         };
         let Ok(taps) = position.automatic_taps(player, &cost) else {
-            let mut preview = if helped {
+            let life = position.offers_life_for_mana(player, &cost)
+                && position.can_pay_life(
+                    player,
+                    self.payment_life_owed(player)
+                        .amount
+                        .saturating_add(LifePayment::LIFE),
+                );
+            let mut preview = if helped || life {
                 PaymentPreview::message(
                     PaymentPreviewState::NeedsChoice,
-                    "Mana alone cannot pay this cost. Choose what to tap or exile.",
+                    match (helped, life) {
+                        (true, true) => "Mana alone cannot pay this cost. Choose which pips to pay with life or what to tap or exile.",
+                        (false, true) => "Mana alone cannot pay this cost. Choose which pips to pay with life.",
+                        _ => "Mana alone cannot pay this cost. Choose what to tap or exile.",
+                    },
                 )
             } else {
                 PaymentPreview::message(
@@ -543,6 +555,34 @@ mod tests {
         let frame = game.semantic_decision_frame().unwrap();
         game.payment_preview(PlayerId(0), frame.revision, &frame.fingerprint, index)
             .unwrap()
+    }
+
+    #[test]
+    fn phyrexian_preview_reports_player_choice_and_keeps_the_mana_route() {
+        let mut game = preview_game();
+        let payer = PlayerId(0);
+        let Action::CastSpell { object, .. } =
+            game.action_space().unwrap().actions[cast_index(&game)]
+        else {
+            unreachable!()
+        };
+        game.state[object].mana_cost = Some(ManaCost::parse("{U/P}{B/P}"));
+        game.scenario_refresh_priority().unwrap();
+
+        let before = witness(&game);
+        let result = preview(&game, cast_index(&game));
+        assert_eq!(result.state, PaymentPreviewState::NeedsChoice);
+        assert!(result.explanation.contains("pay with life"));
+        assert_eq!(result.cost.as_deref(), Some("{U/P}{B/P}"));
+        assert!(result.sources.is_empty());
+        assert_eq!(before, witness(&game));
+
+        game.state.mana_pool_mut(payer).add(&Mana::parse("B"), None);
+        game.scenario_refresh_priority().unwrap();
+        assert_eq!(
+            preview(&game, cast_index(&game)).state,
+            PaymentPreviewState::Exact
+        );
     }
 
     #[test]

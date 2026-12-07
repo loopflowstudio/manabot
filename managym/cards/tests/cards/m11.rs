@@ -530,3 +530,159 @@ fn ajanis_pridemate_dies_before_its_simultaneous_lifegain_trigger_resolves() {
     s.assert_life(0, 21);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
+
+/// Pass priority until the trigger's two-way "you may search" choice.
+fn reach_search_choice(s: &mut Scenario) {
+    use managym::agent::action::Action;
+    for _ in 0..30 {
+        let space = s.action_space();
+        if space
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::ChooseMode { .. }))
+            .count()
+            == 2
+        {
+            return;
+        }
+        let index = space
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    panic!("no search choice offered");
+}
+
+/// Primeval Titan's entry search takes up to two lands (nonbasics included),
+/// which enter tapped.
+#[test]
+fn primeval_titan_fetches_two_lands_tapped_on_entry() {
+    use crate::support::play::choose_mode;
+    use crate::support::{inspect::offered_cards_with_aliases, play::select_card};
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Primeval Titan", "Forest", "Plains"]);
+    cast(&mut s, "Primeval Titan");
+    reach_search_choice(&mut s);
+    choose_mode(&mut s, 0);
+    let before = s.battlefield_permanents_named(0, "Forest").len()
+        + s.battlefield_permanents_named(0, "Plains").len();
+    for _ in 0..2 {
+        for _ in 0..30 {
+            if s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+            {
+                break;
+            }
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PassPriority { .. }))
+                .unwrap_or(0);
+            s.step_action(index);
+        }
+        let offered = offered_cards_with_aliases(&s)[0];
+        select_card(&mut s, offered);
+    }
+    settle(&mut s);
+    let lands: Vec<_> = ["Forest", "Plains"]
+        .iter()
+        .flat_map(|n| s.battlefield_permanents_named(0, n))
+        .collect();
+    assert_eq!(lands.len(), before + 2);
+    assert!(lands.iter().rev().take(2).all(|l| tapped(&s, *l)));
+}
+
+/// "You may search": declining leaves the battlefield and library order
+/// alone, with no shuffle.
+#[test]
+fn primeval_titan_may_decline_its_search_without_shuffling() {
+    use crate::support::play::choose_mode;
+    let mut s = five_color_setup(&["Primeval Titan", "Forest", "Plains"]);
+    cast(&mut s, "Primeval Titan");
+    let lands_before = s.battlefield_permanents_named(0, "Forest").len()
+        + s.battlefield_permanents_named(0, "Plains").len();
+    reach_search_choice(&mut s);
+    let library = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(0))
+        .to_vec();
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Forest").len()
+            + s.battlefield_permanents_named(0, "Plains").len(),
+        lands_before
+    );
+    assert_eq!(
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .to_vec(),
+        library
+    );
+}
+
+/// "Land cards", not basic land cards: a nonbasic land is offered too.
+#[test]
+fn primeval_titan_offers_nonbasic_lands() {
+    use crate::support::{
+        inspect::{library_card, offered_cards_with_aliases},
+        play::choose_mode,
+    };
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Primeval Titan", "Dryad Arbor"]);
+    cast(&mut s, "Primeval Titan");
+    reach_search_choice(&mut s);
+    choose_mode(&mut s, 0);
+    for _ in 0..30 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    let arbor = library_card(&s, 0, "Dryad Arbor");
+    assert!(offered_cards_with_aliases(&s).contains(&arbor));
+}
+
+/// "Whenever Primeval Titan enters or attacks": attacking offers the same
+/// optional search, and the fetched land enters tapped.
+#[test]
+fn primeval_titan_attack_trigger_fetches_a_tapped_land() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::offered_cards_with_aliases,
+        play::{attack_with_group, choose_mode, select_card},
+    };
+    let mut s = five_color_setup(&["Primeval Titan", "Forest"]);
+    let titan = s.force_permanent_on_battlefield(0, "Primeval Titan");
+    clear_summoning_sickness(&mut s, titan);
+    let before = s.battlefield_permanents_named(0, "Forest").len();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[titan]);
+    reach_search_choice(&mut s);
+    choose_mode(&mut s, 0);
+    let offered = offered_cards_with_aliases(&s)[0];
+    select_card(&mut s, offered);
+    settle(&mut s);
+    let forests = s.battlefield_permanents_named(0, "Forest");
+    assert_eq!(forests.len(), before + 1);
+    assert!(tapped(&s, *forests.last().unwrap()));
+}
