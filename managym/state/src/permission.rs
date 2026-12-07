@@ -107,6 +107,17 @@ pub enum PlayKeyword {
     Mayhem,
 }
 
+impl PlayKeyword {
+    pub const ALL: [Self; 6] = [
+        Self::Flashback,
+        Self::Disturb,
+        Self::Foretold,
+        Self::Adventure,
+        Self::Prepared,
+        Self::Mayhem,
+    ];
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub enum PlayFace {
     #[default]

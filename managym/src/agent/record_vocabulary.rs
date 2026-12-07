@@ -139,6 +139,9 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
         let printed = format!("Keyword::{}", keyword.name());
         out.record(Token, keyword.name(), Some((TokenKind::Variant, &printed)));
     }
+    for keyword in crate::state::permission::PlayKeyword::ALL {
+        out.variant(&format!("PlayKeyword::{keyword:?}"));
+    }
     for kind in CounterKind::ALL {
         out.variant(&format!("CounterKind::{}", kind.name()));
     }
