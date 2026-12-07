@@ -1,0 +1,31 @@
+{
+  "name": "landfall_makes_trample",
+  "category": "sequencing",
+  "note": "Play the land before combat to make Earth Rumble Wrestlers trample over the two ground blockers.",
+  "decks": {
+    "hero": {"Cat-Owl": 1, "Earth Rumble Wrestlers": 1, "Forest": 38},
+    "villain": {"Plains": 38, "Water Tribe Rallier": 2}
+  },
+  "setup": {
+    "hero": {
+      "hand": ["Forest"],
+      "battlefield": [{"name": "Earth Rumble Wrestlers", "counters": {"plus_one_plus_one": 1}}, {"name": "Cat-Owl"}]
+    },
+    "villain": {
+      "battlefield": [{"name": "Water Tribe Rallier"}, {"name": "Water Tribe Rallier", "tapped": true}],
+      "life": 6
+    }
+  },
+  "win": [
+    {"kind": "play_land", "card": "Forest"},
+    {"kind": "attack", "card": "Cat-Owl"},
+    {"kind": "attack", "card": "Earth Rumble Wrestlers"},
+    {"kind": "target", "side": "hero", "card": "Earth Rumble Wrestlers"},
+    {"kind": "block", "card": "Water Tribe Rallier", "attacker": "Earth Rumble Wrestlers"},
+    {"kind": "mode", "mode": 2}
+  ],
+  "traps": [
+    [{"kind": "pass"}]
+  ],
+  "win_by": 1
+}

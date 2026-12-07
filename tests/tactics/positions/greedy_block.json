@@ -1,0 +1,26 @@
+{
+  "name": "greedy_block",
+  "category": "lethal",
+  "note": "Each attacker is lethal alone. The reach creature has to cover the flyer.",
+  "decks": {
+    "hero": {"Plains": 38, "First-Time Flyer": 1, "Serpent of the Pass": 1},
+    "villain": {"Plains": 38, "Walltop Sentries": 1, "Turtle-Duck": 1}
+  },
+  "setup": {
+    "hero": {
+      "battlefield": [{"name": "First-Time Flyer", "counters": {"plus_one_plus_one": 1}}, {"name": "Serpent of the Pass"}]
+    },
+    "villain": {
+      "life": 1,
+      "battlefield": [{"name": "Walltop Sentries"}, {"name": "Turtle-Duck"}]
+    }
+  },
+  "win": [
+    {"kind": "attack", "card": "Serpent of the Pass"},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "decline", "card": "Turtle-Duck"},
+    {"kind": "block", "card": "Walltop Sentries", "attacker": "Serpent of the Pass"}
+  ],
+  "traps": [[{"kind": "decline", "card": "Serpent of the Pass"}]],
+  "win_by": 1
+}

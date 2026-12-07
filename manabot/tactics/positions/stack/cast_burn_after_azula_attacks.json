@@ -1,0 +1,33 @@
+{
+  "name": "cast_burn_after_azula_attacks",
+  "category": "stack",
+  "note": "Wait until Azula is attacking so she copies Lightning Bolt. Point the two Bolts at the reach blocker and the opponent.",
+  "decks": {
+    "hero": {"Fire Lord Azula": 1, "Glider Kids": 1, "Lightning Bolt": 1, "Mountain": 1, "Plains": 36},
+    "villain": {"Plains": 39, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Lightning Bolt"],
+      "battlefield": [{"name": "Fire Lord Azula"}, {"name": "Glider Kids"}, {"name": "Mountain"}]
+    },
+    "villain": {
+      "life": 8,
+      "battlefield": [{"name": "Walltop Sentries"}]
+    }
+  },
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "attack", "card": "Fire Lord Azula"},
+    {"kind": "cast", "card": "Lightning Bolt"},
+    {"kind": "target", "side": "villain", "player": true},
+    {"kind": "target", "side": "villain", "card": "Walltop Sentries"}
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Lightning Bolt"}]
+  ],
+  "win_by": 1
+}

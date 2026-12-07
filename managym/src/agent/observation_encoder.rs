@@ -93,6 +93,9 @@ pub enum FactKind {
     /// player, as it was then (CR 510.2): source_definition its shown
     /// definition, value 1 if it was legendary.
     CombatDamageSource = 23,
+    /// A counter kind (id) its controller put on this permanent's current
+    /// appearance this turn (CR 122.6); value: 1.
+    CounterPutThisTurn = 24,
 }
 
 impl FactKind {
@@ -104,7 +107,7 @@ impl FactKind {
         }
     }
 
-    pub const ALL: [FactKind; 22] = [
+    pub const ALL: [FactKind; 23] = [
         FactKind::Counter,
         FactKind::AddedSubtype,
         FactKind::SetName,
@@ -127,6 +130,7 @@ impl FactKind {
         FactKind::ChosenOpponent,
         FactKind::ChosenParity,
         FactKind::CombatDamageSource,
+        FactKind::CounterPutThisTurn,
     ];
 }
 
@@ -1098,6 +1102,14 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 FactKind::Counter,
                 name_value(&format!("CounterKind::{kind}")),
                 i64::from(*count),
+            );
+        }
+        for kind in &permanent.counters_put_this_turn {
+            push(
+                object,
+                FactKind::CounterPutThisTurn,
+                name_value(&format!("CounterKind::{kind}")),
+                1,
             );
         }
         if let Some(colors) = &permanent.colors {
@@ -2334,6 +2346,50 @@ mod tests {
             exile_if_dies_this_turn: false,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_shared_effect_whose_source_left_the_board_joins_to_no_source() {
+        use crate::agent::{
+            observation::ContinuousEffectData,
+            observation_layout::effect,
+            shared_effects::{EffectMembership, EffectObject, SharedEffectData},
+        };
+        let mut obs = sample_observation();
+        let player = EffectObject {
+            object_id: Some(obs.agent.id),
+            incarnation: None,
+        };
+        obs.shared_effects = Some(vec![SharedEffectData {
+            effect: ContinuousEffectData {
+                program: Vec::new(),
+                description: None,
+                modification: "MultiplyTokens".into(),
+                power: None,
+                toughness: None,
+                amount: None,
+                keywords: Vec::new(),
+                subtypes: Vec::new(),
+                color: None,
+                duration: "EndOfTurn".into(),
+                source_registry_key: Some(1203),
+                source_name: None,
+                timestamp: 1,
+            },
+            controller_id: obs.agent.id,
+            source: Some(EffectObject {
+                object_id: None,
+                incarnation: Some(3),
+            }),
+            members: vec![EffectMembership {
+                target: player,
+                order: 0,
+            }],
+        }]);
+        let encoded = encode(&obs, &ObservationEncoderConfig::default()).unwrap();
+        let row = encoded.row("effects", 0);
+        assert_eq!(row[effect::SOURCE], 0.0);
+        assert_eq!(row[effect::VALID], 1.0);
     }
 
     #[test]

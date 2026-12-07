@@ -43,6 +43,11 @@ pub struct SpellOnStack {
     /// cast" and converge; empty for a spell cast without paying mana.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub spent: PaymentReceipt,
+    /// Additional counters this spell enters with from resolved triggers or
+    /// effects targeting/referencing it on the stack (e.g., Wildgrowth Archaic).
+    /// Non-copiable (CR 707.10) and dropped if the spell leaves the stack (CR 400.7).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extra_entry_counters: Option<Box<super::permanent::Counters>>,
 }
 
 /// Preserve the v16 scalar field for positions expressible by a single mode.
@@ -165,6 +170,9 @@ pub struct TriggeredAbilityOnStack {
     pub source_face: Option<std::sync::Arc<super::card::PrintedCharacteristics>>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub program: bool,
+    /// Whether this occurrence can find its source's departure arrival (CR 400.7e, f).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub follows_departure: bool,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub triggering_amount: i32,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
@@ -317,6 +325,16 @@ impl StackObject {
         }
     }
 
+    /// The mana spent to cast the spell, or to cast the permanent whose
+    /// entering triggered this ability; empty for an activated ability.
+    pub fn spent(&self) -> &PaymentReceipt {
+        match self {
+            Self::Spell(spell) => &spell.spent,
+            Self::TriggeredAbility(trigger) => &trigger.spent,
+            Self::ActivatedAbility(_) => PaymentReceipt::none(),
+        }
+    }
+
     pub fn x(&self) -> i32 {
         match self {
             Self::Spell(spell) => i32::from(spell.x),
@@ -352,6 +370,10 @@ impl StackObject {
             StackObject::ActivatedAbility(ability) => &ability.targets,
             StackObject::TriggeredAbility(triggered) => &triggered.targets,
         }
+    }
+
+    pub fn follows_departure(&self) -> bool {
+        matches!(self, Self::TriggeredAbility(trigger) if trigger.follows_departure)
     }
 
     pub fn targets_mut(&mut self) -> &mut [Target] {

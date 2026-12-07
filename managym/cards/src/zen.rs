@@ -50,10 +50,11 @@ fn goblin_bushwhacker() -> CardDefinition {
             subtypes: vec!["Goblin".into(), "Warrior".into()],
             power: Some(1),
             toughness: Some(1),
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{R}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{R}"))],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: Some(Condition::Kicked),
                 program: Effect::pump_and_grant_until_end_of_turn(
@@ -84,19 +85,15 @@ fn lotus_cobra() -> CardDefinition {
             subtypes: vec!["Snake".into()],
             power: Some(2),
             toughness: Some(1),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(CardPredicate {
-                        card_type: Some(CardType::Land),
-                        ..Default::default()
-                    }),
-                },
-                program: vec![Effect::mana_choice(
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate {
+                    card_type: Some(CardType::Land),
+                    ..Default::default()
+                }),
+                vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
-                )]
-                .into(),
-            }],
+                )],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -186,6 +183,7 @@ fn bloodchief_ascension() -> CardDefinition {
                         whose: Actor::Opponent,
                         predicate: CardPredicate::default(),
                         except_from: None,
+                        per: managym_state::ability::Per::Object,
                     },
                     program: vec![may(vec![
                         Effect::LoseLife {
@@ -228,6 +226,7 @@ fn valakut_the_molten_pinnacle() -> CardDefinition {
                 intervening_if: Some(Condition::at_least(other_mountains.count(), 5)),
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::you_control(mountain),
+                    per: managym_state::ability::Per::Object,
                 },
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::any_target()),
@@ -258,7 +257,7 @@ fn burst_lightning() -> CardDefinition {
             name: "Burst Lightning".into(),
             mana_cost: Some(ManaCost::parse("{R}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{4}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{4}"))],
             spell_effects: vec![Effect::If {
                 condition: Condition::Kicked,
                 then: vec![Effect::deal_damage(
@@ -318,7 +317,7 @@ fn into_the_roil() -> CardDefinition {
             name: "Into the Roil".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{1}{U}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{1}{U}"))],
             spell_effects: vec![
                 Effect::return_to_hand(ObjectSelector::Target(TargetSpec::permanent(
                     CardPredicate::nonland(),
@@ -440,7 +439,7 @@ fn rite_of_replication() -> CardDefinition {
             name: "Rite of Replication".into(),
             mana_cost: Some(ManaCost::parse("{2}{U}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{5}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{5}"))],
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             spell_effects: vec![Effect::If {
                 condition: Condition::Kicked,
@@ -465,9 +464,9 @@ types: CardTypes::new([CardType::Creature]),
 subtypes: vec!["Vampire".into(), "Warrior".into()],
 power: Some(2),
 toughness: Some(2),
-additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{B}"))],
+additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{B}"))],
 abilities: vec![Ability::Triggered {
-condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This },
+condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This, per: managym_state::ability::Per::Object, },
 intervening_if: Some(Condition::Kicked),
 program: vec![Effect::ForPlayer { player: PlayerSelector::Target(Box::new(TargetSpec::player())), effects: vec![Effect::sacrifice(CardPredicate::creature())] }].into()
 }],

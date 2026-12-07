@@ -1578,6 +1578,7 @@ fn ascendant_packleader() -> CardDefinition {
             }],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
+                    owner: Default::default(),
                     who: Actor::You,
                     predicate: mana_value_four(CardPredicate::default()),
                     nth: None,
@@ -1650,6 +1651,7 @@ fn howling_moon() -> CardDefinition {
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::Casts {
+                        owner: Default::default(),
                         who: Actor::Opponent,
                         predicate: CardPredicate::default(),
                         nth: Some(2),
@@ -2211,8 +2213,7 @@ fn cloaked_cadet() -> CardDefinition {
                     condition: Box::new(TriggerCondition::PutsCountersOn {
                         who: Actor::AnyPlayer,
                         kind: Some(CounterKind::PlusOnePlusOne),
-                        subject: TriggerSubject::you_control(CardPredicate::subtype("Human")),
-                    }),
+                        subject: TriggerSubject::you_control(CardPredicate::subtype("Human")), per: managym_state::ability::Per::Object, }),
                 },
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             }],
@@ -2379,6 +2380,7 @@ fn geralf_visionary_stitcher() -> CardDefinition {
                             ..CardPredicate::nontoken()
                         },
                         another: true,
+                        attached_to_source: false,
                     }),
                 ],
                 effects: vec![Effect::create_sized_token(
@@ -2463,6 +2465,7 @@ fn catapult_fodder() -> CardDefinition {
                         count: 1,
                         predicate: CardPredicate::creature(),
                         another: true,
+                        attached_to_source: false,
                     }),
                 ],
                 effects: vec![Effect::LoseLife {
@@ -2592,6 +2595,7 @@ fn sacrifice_two_blood() -> PaymentCost {
         predicate: blood_token(),
         another: false,
         count: 2,
+        attached_to_source: false,
     })
 }
 
@@ -2756,9 +2760,7 @@ fn olivia_crimson_bride() -> CardDefinition {
                                     you_control_at_least(1, legendary_vampire),
                                 ))),
                                 intervening_if: None,
-                                // That battlefield appearance only: once it
-                                // has left, the trigger finds nothing to exile.
-                                program: vec![Effect::exile(ObjectSelector::ExactSource)].into(),
+                                program: vec![Effect::exile(ObjectSelector::This)].into(),
                             })),
                         ),
                     ],
@@ -2967,6 +2969,7 @@ fn vampire_slayer() -> CardDefinition {
                     kind: DamageKind::Any,
                     source: TriggerSubject::This,
                     to: DamageRecipientFilter::Permanent(Box::new(TriggerSubject::any(vampire()))),
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::destroy(ObjectSelector::Triggering)].into(),
@@ -3491,6 +3494,7 @@ fn voldaren_bloodcaster() -> CardDefinition {
                     condition: TriggerCondition::WasCreated {
                         condition: Box::new(TriggerCondition::EntersTheBattlefield {
                             subject: TriggerSubject::you_control(blood_token()),
+                            per: managym_state::ability::Per::Object,
                         }),
                     },
                     intervening_if: Some(you_control_at_least(5, blood_token())),
@@ -3731,8 +3735,7 @@ fn sanguine_statuette() -> CardDefinition {
     let text_box = format!(
         "When this artifact enters, create a Blood token. {BLOOD_REMINDER}\nWhenever you sacrifice a Blood token, you may have this artifact become a 3/3 Vampire artifact creature with haste until end of turn."
     );
-    let becomes =
-        |modification| Effect::until_end_of_turn(ObjectSelector::ExactSource, modification);
+    let becomes = |modification| Effect::until_end_of_turn(ObjectSelector::This, modification);
     CardDefinition {
         key: "vow.sanguine_statuette",
         scryfall_id: "706fafd4-443f-4e16-972e-86c16f22670a",
@@ -3843,6 +3846,7 @@ fn anje_maid_of_dishonor() -> CardDefinition {
                         subject: TriggerSubject::ThisOr(Box::new(
                             TriggerSubject::another_you_control(vampire()),
                         )),
+                        per: managym_state::ability::Per::Object,
                     }),
                 },
                 intervening_if: None,
@@ -3857,6 +3861,7 @@ fn anje_maid_of_dishonor() -> CardDefinition {
                     },
                     another: true,
                     count: 1,
+                    attached_to_source: false,
                 })],
                 effects: vec![
                     Effect::LoseLife {
@@ -4082,6 +4087,7 @@ fn welcoming_vampire() -> CardDefinition {
                             max_power: Some(2),
                             ..CardPredicate::creature()
                         }),
+                        per: managym_state::ability::Per::Object,
                     }),
                 },
                 intervening_if: None,
@@ -4177,6 +4183,7 @@ fn henrika_domnathi() -> CardDefinition {
                     up_to: None,
                     unchosen: true,
                     when_kicked: None,
+                    costs: Vec::new(),
                     modes: vec![
                         vec![Effect::each_player_sacrifices(
                             CardPredicate::creature(),
@@ -5153,6 +5160,7 @@ fn sawblade_slinger() -> CardDefinition {
                 up_to: Some(1.into()),
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
                 modes: vec![
                     vec![Effect::destroy(ObjectSelector::Target(
                         TargetSpec::permanent_opponent_controls(CardPredicate {
@@ -5161,7 +5169,7 @@ fn sawblade_slinger() -> CardDefinition {
                             }),
                     ))],
                     vec![Effect::Fight {
-                        first: ObjectSelector::ExactSource,
+                        first: ObjectSelector::This,
                         second: ObjectSelector::Target(their_zombie),
                     }],
                 ],
@@ -5693,6 +5701,7 @@ fn spirit_on_enter_or_aura_target(subject: TriggerSubject) -> Ability {
         condition: TriggerCondition::AnyOf(vec![
             TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
+                per: managym_state::ability::Per::Object,
             },
             TriggerCondition::BecomesTargeted {
                 subject,
@@ -5904,6 +5913,7 @@ fn curse_of_hospitality() -> CardDefinition {
                     kind: DamageKind::Combat,
                     source: TriggerSubject::any(CardPredicate::creature()),
                     to: DamageRecipientFilter::EnchantedPlayer,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![
@@ -5965,8 +5975,7 @@ fn soulcipher_board() -> CardDefinition {
                 condition: TriggerCondition::PutIntoGraveyard {
                     whose: Actor::You,
                     predicate: CardPredicate::creature(),
-                    except_from: None,
-                },
+                    except_from: None, per: managym_state::ability::Per::Object, },
                 intervening_if: None,
                 program: vec![
                     Effect::remove_counter(ObjectSelector::This, CounterKind::Omen),
@@ -6096,6 +6105,7 @@ fn dreamshackle_geist() -> CardDefinition {
                     up_to: Some(1.into()),
                     unchosen: false,
                     when_kicked: None,
+                    costs: Vec::new(),
                     modes: vec![
                         vec![Effect::tap(ObjectSelector::Target(TargetSpec::creature()))],
                         vec![Effect::ApplyContinuous {
@@ -6136,7 +6146,7 @@ fn fleeting_spirit() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     costs: vec![PaymentCost::Discard],
                     effects: vec![
-                        Effect::exile(ObjectSelector::ExactSource),
+                        Effect::exile(ObjectSelector::This),
                         Effect::at_next_end_step(
                             ObjectSelector::Moved,
                             vec![Effect::return_to_owner(
@@ -6782,6 +6792,7 @@ fn resistance_squad() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: Some(Condition::compare(
                     ObjectSelector::each_other_you_control(CardPredicate::subtype("Human")).count(),
@@ -7102,6 +7113,7 @@ fn hullbreaker_horror() -> CardDefinition {
                     up_to: Some(1.into()),
                     unchosen: false,
                     when_kicked: None,
+                    costs: Vec::new(),
                     modes: vec![
                         vec![Effect::return_to_hand(ObjectSelector::Target(
                             ObjectClause {
@@ -7176,6 +7188,7 @@ fn enters_or_attacks(effects: Vec<Effect>) -> Ability {
         condition: TriggerCondition::AnyOf(vec![
             TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
+                per: managym_state::ability::Per::Object,
             },
             TriggerCondition::attacks(TriggerSubject::This, Per::Object),
         ]),
@@ -7264,6 +7277,7 @@ fn cemetery_desecrator() -> CardDefinition {
             up_to: None,
             unchosen: false,
             when_kicked: None,
+            costs: Vec::new(),
             modes: vec![
                 vec![Effect::remove_counters(
                     ObjectSelector::Target(TargetSpec::permanent(CardPredicate::default())),
@@ -7292,8 +7306,7 @@ fn cemetery_desecrator() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::AnyOf(vec![
                     TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
+                        subject: TriggerSubject::This, per: managym_state::ability::Per::Object, },
                     TriggerCondition::dies(TriggerSubject::This),
                 ]),
                 intervening_if: None,
@@ -7363,32 +7376,6 @@ fn cemetery_prowler() -> CardDefinition {
     )
 }
 
-/// "Exile [what] face down. You may look at that card for as long as it
-/// remains exiled", linked to this permanent.
-fn exile_face_down_to_look_at(what: ObjectSelector) -> Vec<Effect> {
-    vec![
-        Effect::Move {
-            unrevealed: false,
-            face_down: true,
-            library_end: None,
-            what,
-            to: ZoneType::Exile,
-            tapped: false,
-            transformed: false,
-            attacking: false,
-            under: None,
-            with_counter: None,
-            entry_modifications: Vec::new(),
-            linked: Some(LinkedExile::WithSource),
-            attach_to: None,
-        },
-        Effect::MayLookAtWhileExiled {
-            what: ObjectSelector::Moved,
-            condition: None,
-        },
-    ]
-}
-
 fn jacob_hauken_inspector() -> CardDefinition {
     let jacob = "{T}: Draw a card, then exile a card from your hand face down. You may look at that card for as long as it remains exiled. You may pay {4}{U}{U}. If you do, transform Jacob Hauken.";
     let insight = "At the beginning of your upkeep, exile the top card of your library face down. You may look at that card for as long as it remains exiled.\nOnce during each of your turns, you may play a land or cast a spell from among the cards exiled with this permanent without paying its mana cost.";
@@ -7399,7 +7386,7 @@ fn jacob_hauken_inspector() -> CardDefinition {
             CardPredicate::default(),
             1,
             1.into(),
-            exile_face_down_to_look_at(ObjectSelector::Selected),
+            Effect::exile_face_down_to_look_at(ObjectSelector::Selected),
             Vec::new(),
         ),
     ];
@@ -7435,7 +7422,7 @@ fn jacob_hauken_inspector() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
-                program: exile_face_down_to_look_at(ObjectSelector::LibraryTop(Box::new(
+                program: Effect::exile_face_down_to_look_at(ObjectSelector::LibraryTop(Box::new(
                     EffectValue::Fixed(1),
                 )))
                 .into(),
@@ -7731,6 +7718,7 @@ fn toxrill_the_corrosive() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::subtype("Slug"),
                     another: false,
+                    attached_to_source: false,
                 })],
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
@@ -7775,6 +7763,7 @@ fn grolnok_the_omnivore() -> CardDefinition {
                             whose: Actor::You,
                             predicate: CardPredicate::permanent(),
                             except_from: None,
+                            per: managym_state::ability::Per::Object,
                         }),
                     },
                     intervening_if: None,
@@ -8306,6 +8295,7 @@ fn biolume_egg() -> CardDefinition {
                     predicate: CardPredicate::subtype("Island"),
                     another: false,
                     count: 2,
+                    attached_to_source: false,
                 })],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
@@ -8683,6 +8673,7 @@ fn glorious_sunrise() -> CardDefinition {
                     up_to: None,
                     unchosen: false,
                     when_kicked: None,
+                    costs: Vec::new(),
                     modes: vec![
                         Effect::pump_and_grant_until_end_of_turn(
                             ObjectSelector::each_you_control(CardPredicate::creature()),
@@ -8783,7 +8774,7 @@ fn boarded_window() -> CardDefinition {
                     4,
                 )),
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
-                program: vec![Effect::exile(ObjectSelector::ExactSource)].into(),
+                program: vec![Effect::exile(ObjectSelector::This)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -9066,7 +9057,7 @@ fn thirst_for_discovery() -> CardDefinition {
                     if_paid: vec![],
                     if_declined: vec![Effect::Discard {
                         what: ObjectSelector::You,
-                        count: 2,
+                        count: 2.into(),
                     }],
                 },
             ],
@@ -9109,6 +9100,7 @@ fn courier_bat() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: Some(Condition::this_turn_at_least(
                     PlayerSelector::You,
@@ -9457,6 +9449,7 @@ fn crawling_infestation() -> CardDefinition {
                                 whose: Actor::You,
                                 predicate: CardPredicate::creature(),
                                 except_from: None,
+                                per: managym_state::ability::Per::Object,
                             }),
                         }),
                     },

@@ -85,6 +85,7 @@ fn sublime_epiphany() -> CardDefinition {
                 modes: clauses.into_iter().map(|clause| vec![clause]).collect(),
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
             })],
             text_box: "Choose one or more —\n• Counter target spell.\n• Counter target activated or triggered ability.\n• Return target nonland permanent to its owner's hand.\n• Create a token that's a copy of target creature you control.\n• Target player draws a card.".into(),
             ..Default::default()
@@ -163,7 +164,7 @@ fn mazemind_tome() -> CardDefinition {
                     4,
                 )),
                 program: vec![
-                    Effect::exile(ObjectSelector::ExactSource),
+                    Effect::exile(ObjectSelector::This),
                     Effect::if_you_do(vec![Effect::gain_life(4)]),
                 ]
                 .into(),
@@ -294,6 +295,7 @@ fn garruks_uprising() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
+                        per: managym_state::ability::Per::Object,
                     },
                     intervening_if: Some(Condition::at_least(
                         ObjectSelector::each_you_control(powerful.clone()).count(),
@@ -340,6 +342,7 @@ fn wildwood_scourge() -> CardDefinition {
                     subject: TriggerSubject::another_you_control(
                         CardPredicate::creature().and_not(CardPredicate::subtype("Hydra")),
                     ),
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::put_counters(

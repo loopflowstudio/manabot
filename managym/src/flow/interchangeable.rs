@@ -43,7 +43,9 @@ use crate::{
         turn::{RecordedCast, TurnState},
     },
     state::{
-        ability::{AbilitySet, ContextRead, Effect, GrantKey, LinkedAbilitySource},
+        ability::{
+            AbilitySet, Condition, ContextRead, Effect, GrantKey, LinkedAbilitySource, TriggerEvent,
+        },
         binding::ObjectBinding,
         card::{AbilityGrant, CardDefId, CardType, SpellProfile, StaticAbility},
         effect::{Affected, ContinuousEffect, Modification},
@@ -489,7 +491,7 @@ impl<'a> ReferenceCensus<'a> {
             combat_hit_sources,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
-            lore_counters_put_this_turn,
+            counters_put_this_turn: _, // per-object entries compared in `post_census_permanents_equivalent` for readers
             ability_triggers_this_turn,
             ability_resolutions_this_turn,
             extra_turns: _,
@@ -516,9 +518,6 @@ impl<'a> ReferenceCensus<'a> {
         damage_pairs.visit_objects(|obj| self.mark_object(obj));
         for hit in combat_hit_sources {
             self.walk_object_lki(&hit.source);
-        }
-        for &(saga, _) in lore_counters_put_this_turn {
-            self.mark_object(saga);
         }
         for &(crewer, vehicle) in crewed_this_turn {
             self.mark_object(crewer);
@@ -630,8 +629,10 @@ impl<'a> ReferenceCensus<'a> {
             kicked: _,
             x: _,
             additional_cost: _,
+            tiered_mode: _,
             hybrid: _,
             free: _,
+            spending: _,
             resolving: _,
             origin: _,
         } = cast;
@@ -710,6 +711,7 @@ impl<'a> ReferenceCensus<'a> {
             x: _,
             chosen_modes: _,
             spent,
+            extra_entry_counters: _,
         } = spell;
         self.mark_object(*object);
         for &target in targets {
@@ -753,6 +755,7 @@ impl<'a> ReferenceCensus<'a> {
         let TriggeredAbilityOnStack {
             source_face: _,
             program: _,
+            follows_departure: _,
             triggering_amount: _,
             remembered,
             source_transforms: _,
@@ -834,6 +837,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_pending_trigger(&mut self, trigger: &PendingTrigger) {
         let PendingTrigger {
             program: _,
+            follows_departure: _,
             triggering_amount: _,
             remembered,
             source_identity,
@@ -1031,6 +1035,12 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(death.departed);
                 }
             }
+            GameEvent::Simultaneous { events } => {
+                for event in events {
+                    self.walk_game_event(event);
+                }
+            }
+            GameEvent::BatchBreak => {}
             GameEvent::PermanentTapped { permanent, .. }
             | GameEvent::PermanentUntapped { permanent }
             | GameEvent::CountersPut { permanent, .. }
@@ -1234,6 +1244,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::DiscardMatching(_)
             | CostComponent::ExileFromHand
             | CostComponent::Sacrifice(..)
+            | CostComponent::ReturnToHand(_)
             | CostComponent::Forage { .. }
             | CostComponent::ExileFromGraveyard { .. }
             | CostComponent::Reveal(_)
@@ -1305,6 +1316,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_effect_frame(&mut self, frame: &EffectFrame) {
         let EffectFrame {
             program: _,
+            follows_departure: _,
             copiable_ability: _,
             batch,
             iteration,
@@ -1336,6 +1348,7 @@ impl<'a> ReferenceCensus<'a> {
             selected_revealed: _,
             selected_library_top: _,
             won_flip: _,
+            counters_put: _,
             chosen,
             created,
             amassed,
@@ -1540,6 +1553,7 @@ impl<'a> ReferenceCensus<'a> {
         }
         match binding {
             EventBinding::None
+            | EventBinding::CountersPut
             | EventBinding::Surveil
             | EventBinding::ThisWay
             | EventBinding::Milled
@@ -1933,6 +1947,8 @@ impl<'a> ReferenceCensus<'a> {
                         leave_stack: _,
                         if_none_cast: _,
                         leftover,
+                        spending: _,
+                        play_lands: _,
                     },
                 spends,
             } => {
@@ -1942,12 +1958,14 @@ impl<'a> ReferenceCensus<'a> {
                     OfferedCards::ExiledWith(source) => self.mark_linked_ability_source(*source),
                     // Cards with somewhere to go afterwards stay marked while
                     // their decision is current; others fold alike copies.
-                    OfferedCards::Exiled(objects) if !is_current || !leftover.is_stay() => {
+                    OfferedCards::Exiled(objects) | OfferedCards::Objects(objects)
+                        if !is_current || !leftover.is_stay() =>
+                    {
                         for &object in objects {
                             self.mark_object(object);
                         }
                     }
-                    OfferedCards::Exiled(_) => {}
+                    OfferedCards::Exiled(_) | OfferedCards::Objects(_) => {}
                 }
                 if let Leftover::Bottom(exiled) = leftover {
                     for &item in exiled {
@@ -2110,6 +2128,34 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && spent_abilities == r_spent
         && activated_this_turn == r_activated
         && loyalty_activated_this_turn == r_loyalty_activated
+}
+
+fn reads_counters_put_this_turn(view: &Characteristics) -> bool {
+    view.triggered_abilities.iter().any(|trigger| {
+        let rule = trigger.ability.trigger_rule();
+        let event_reads = match rule.event {
+            TriggerEvent::Condition(condition) => condition.reads_counters_put_this_turn(),
+            TriggerEvent::Delayed | TriggerEvent::Reflexive => false,
+        };
+        event_reads
+            || rule
+                .intervening_if
+                .is_some_and(Condition::reads_counters_put_this_turn)
+            || rule
+                .program
+                .all_effects()
+                .any(Effect::reads_counters_put_this_turn)
+    }) || view.activated_abilities.iter().any(|ability| {
+        ability
+            .restrictions
+            .condition
+            .as_ref()
+            .is_some_and(Condition::reads_counters_put_this_turn)
+            || ability
+                .effects
+                .iter()
+                .any(Effect::reads_counters_put_this_turn)
+    })
 }
 
 fn can_become_creature(view: &Characteristics) -> bool {
@@ -2701,6 +2747,16 @@ impl Game {
                 .activated_abilities
                 .iter()
                 .any(|ability| ability.restrictions.power_up)
+        {
+            return false;
+        }
+        if !self.state.turn.counters_put_this_turn.is_empty()
+            && reads_counters_put_this_turn(left_view)
+            && !self
+                .state
+                .turn
+                .counters_put_entries(left.object)
+                .eq(self.state.turn.counters_put_entries(right.object))
         {
             return false;
         }

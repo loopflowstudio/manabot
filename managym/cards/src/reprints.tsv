@@ -54,6 +54,7 @@ clb.carnelian_orb_of_dragonkind	fdc fdn hbg j25
 cmd.scavenging_ooze	c16 cm2 dsc fdc fdn m14 m21 mm3 ncc onc pdp14 pfdn plg21 plst pm21 prm scd sld
 cmr.sakashima_of_a_thousand_faces	plst prm tle
 cmr.volcanic_torrent	clb otc plst soc tle
+con.path_to_exile	2x2 2xm acr arc blc cma cmd cmm dci ddi dmc e02 ecc f15 fic frc gn3 jmp lcc ltc mar mb2 md1 mkc mm3 mma moc msc ncc omb onc otc otp pf20 pip plst prm pza scd sld slz soc ss2 trc tsr who
 con.progenitus	fdn mma pfdn pgpx plst sld v11
 csp.dark_depths	2xm dmr m3c plst puma sld tle uma v16
 csp.deathmark	10e fdn m10 m11 m12 mm2
@@ -212,6 +213,7 @@ fin.buster_sword	pfin
 fin.cecil_dark_knight	pfin
 fin.choco_seeker_of_paradise	pfin
 fin.clive_ifrits_dominant	pfin
+fin.clives_hideaway	pfin
 fin.cloud_planets_champion	pmei
 fin.dion_bahamuts_dominant	pfin
 fin.edgar_king_of_figaro	pfin
@@ -219,24 +221,35 @@ fin.emet_selch_unsundered	pfin
 fin.esper_origins	pfin
 fin.excalibur_ii	pfin
 fin.firion_wild_rose_warrior	pfin
+fin.from_father_to_son	pfin
 fin.genji_glove	pfin
 fin.gilgamesh_master_at_arms	pfin
 fin.gogo_master_of_mimicry	pfin
+fin.ishgard_the_holy_see	pfin
 fin.jecht_reluctant_guardian	pfin
+fin.jidoor_aristocratic_capital	pfin
 fin.jill_shivas_dominant	pfin
 fin.joshua_phoenixs_dominant	pfin
 fin.kefka_court_mage	pfin
 fin.kuja_genome_sorcerer	pfin
 fin.lightning_army_of_one	pfin
+fin.lightning_security_sergeant	pmei
+fin.lindblum_industrial_regency	pfin
+fin.louisoixs_sacrifice	pfin
 fin.machinists_arsenal	pfin
 fin.memories_returning	pfin
+fin.midgar_city_of_mako	pfin
 fin.moogles_valor	pfin
 fin.ninjas_blades	pfin
+fin.noctis_prince_of_lucis	pfin
+fin.raubahn_bull_of_ala_mhigo	pfin
 fin.sazh_katzroy	pfin
 fin.sazh_s_chocobo	pmei
+fin.seifer_almasy	pfin
 fin.sephiroth_fabled_soldier	pfin
 fin.serah_farron	pfin
 fin.sin_spiras_punishment	pfin
+fin.squall_seed_mercenary	pfin pss5
 fin.starting_town	pfin
 fin.stiltzkin_moogle_merchant	pfin
 fin.summon_bahamut	pfin
@@ -251,18 +264,25 @@ fin.terra_magical_adept	pfin
 fin.the_darkness_crystal	pfin
 fin.the_earth_crystal	pfin
 fin.the_fire_crystal	pfin
+fin.the_lunar_whale	pfin
 fin.the_masamune	pfin
 fin.the_regalia	pfin
 fin.the_wandering_minstrel	pfin
 fin.the_water_crystal	pfin
 fin.the_wind_crystal	pfin
+fin.traveling_chocobo	pfin
+fin.triple_triad	pfin
 fin.ultima	pfin pss5
 fin.ultima_origin_of_oblivion	pfin
+fin.vaan_street_thief	pfin
 fin.venat_heart_of_hydaelyn	pfin
 fin.vincent_valentine	pfin
 fin.vivi_ornitier	pfin
 fin.yshtola_rhul	pfin
+fin.yuna_hope_of_spira	pfin
 fin.zack_fair	pmei
+fin.zanarkand_ancient_metropolis	pfin
+fin.zell_dincht	pfin
 fin.zenos_yae_galvus	pfin
 fin.zidane_tantalus_thief	pmei
 fin.zodiark_umbral_god	pfin
@@ -457,6 +477,7 @@ lea.clone	10e 2ed 30a 3ed 9ed ced cei ddi fbb leb m10 m11 m13 m14 ons sld slz su
 lea.copy_artifact	2ed 30a 3ed ced cei fbb leb me4 prm sum
 lea.counterspell	2ed 30a 3ed 4bb 4ed 5ed 6ed 7ed a25 brb btd ced cei cmm cmr dd2 dmr dsc ema f05 fbb fca fdc g00 gn3 ice jvc leb mar mb2 me2 me4 mh2 mmq mp2 omb pf24 pf26 plgm plst pmei prm ptc purl s99 scd sld ss1 sta sum tmp tpr vma wc00 wc01 wc02 wc97 wc98
 lea.craw_wurm	10e 2ed 30a 3ed 4bb 4ed 5ed 8ed 9ed ced cei fbb leb m10 sum
+lea.dark_ritual	2ed 30a 3ed 40k 4bb 4ed 5ed a25 brb btd ced cei cst ddc dde dkm dvd fbb fca g09 hop ice itp j21 leb mb2 me4 mir mmq mp2 msc plst pmei prm ptc rqs sld slp slz sta sum tmc tmp tpr usg v13 vma wc01 wc99
 lea.disenchant	2ed 30a 3ed 4bb 4ed 5ed 6ed 7ed a25 ath brb bro ced cei cmr cn2 cst f03 fbb fdn ice ima leb m20 me2 me3 mir mmq olep p07 parl plst pmei prm ptc scd sum tmp tpr tsb usg wc97 wc98 znr
 lea.fire_elemental	2ed 30a 3ed 4bb 4ed 6ed 7ed ced cei dom fbb fdn leb m13 m19 m20 plst s99 sum
 lea.forest	10e 2ed 2xm 30a 3ed 40k 4bb 4ed 5ed 6ed 7ed 8ed 9ed acr afr akh akr ala ana anb arc ath avr bbd bfz blb brb bro btd c13 c14 c15 c16 c17 c18 c19 ced cei chk clb clu cm2 cma cmd cmm cmr cst dd1 ddd dde ddg ddh ddj ddl ddm ddo ddp ddr dds ddu dft dkm dmr dmu dom dpa dsk dtk e01 ecl eld eoe evg fbb fdn fic fin fra frf g17 gk1 gk2 gn2 gn3 gnt grn gs1 gvl h09 hbg hob hop hou ice iko inr inv isd itp j14 j22 j25 jmp khm kld klr ktk lci leb lrw ltr m10 m11 m12 m13 m14 m15 m19 m20 m21 mbs mdd me1 me3 mh2 mh3 mid mir mkm mmq mom mrd msh neo nph ody olep one ons ori otj p02 p23 pal00 pal01 pal03 pal04 pal05 pal06 pal99 palp pana parl pc2 pca pelp pf19 pf20 pgpx pgru pip pl25 plst pmps pmps06 pmps07 pmps08 pmps09 pmps10 pmps11 por ppp1 prm prw2 prwk ps11 psal pss2 pss3 pss4 ptc ptk pz2 rav rix rna roe rqs rtr s99 scd shm sir sld slp slz snc soi som sos spm stx sum td0 td2 tdm thb ths tla tmp tmt tpr trk tsp ugl und unf unh usg ust vow war wc00 wc01 wc02 wc03 wc04 wc97 wc98 wc99 who woe xana xln zen znr
@@ -478,6 +499,7 @@ lea.serra_angel	10e 2ed 30a 3ed 4bb 4ed 7ed 8ed 9ed anb ath ced cei cma cmd ddc 
 lea.shivan_dragon	10e 2ed 30a 3ed 4bb 4ed 5ed 7ed 8ed 9ed btd ced cei dmr dpa drb fbb fdn gn3 j21 leb m10 m14 m15 m19 m20 me4 o90p ori p30h p30t p9ed pmei prm ps11 slc sld slz sum w16 w17
 lea.sol_ring	2ed 30a 3ed 40k afc blc brc c13 c14 c15 c16 c17 c18 c19 c20 c21 cc1 cc2 ced cei clb cm2 cma cmd cmm cmr dmc drc dsc ecc eoc fbb fdc fic frc g05 khc lcc leb ltc m3c mb2 me4 mic mkc moc mps msc ncc nec onc otc pf19 pfdn pip plg22 plst prm pw26 pz1 scd slc sld slp slz soc sum tdc tle tmc trc v10 vma voc who woc znc
 lea.swamp	10e 2ed 2xm 30a 3ed 40k 4bb 4ed 5ed 6ed 7ed 8ed 9ed acr afr akh akr ala ana anb arc ath avr bbd bfz blb brb brc bro btd c13 c14 c15 c16 c17 c18 c19 ced cei chk clb clu cm2 cma cmd cmm cst ddc ddd dde ddh ddj ddk ddm ddn ddp ddq ddr dft dkm dmr dmu dom dpa dsk dtk dvd e01 ecl eld eoe fbb fdn fic fin fra frf g17 gk1 gk2 gn2 gn3 gnt grn gvl h09 hbg hob hop hou ice iko inr inv isd itp j14 j22 j25 jmp khm kld klr ktk lci leb lrw ltr m10 m11 m12 m13 m14 m15 m19 m20 m21 mbs md1 mdd me1 me3 mh2 mh3 mid mir mkm mmq mom mrd msh neo nph ody olep one ons ori otj p02 p23 pal00 pal01 pal03 pal04 pal05 pal06 pal99 palp pana parl pc2 pca pd3 pelp pf19 pf20 pgpx pgru phuk pip plst pmps pmps06 pmps07 pmps08 pmps09 pmps10 pmps11 por ppp1 prm prw2 prwk ps11 psal pss2 pss3 pss4 ptc ptk rav rix rna roe rqs rtr s99 scd shm sir sld slp slz snc soi som sos spm stx sum td0 td2 tdm thb ths tla tmp tmt tpr trk tsp ugl und unf unh usg ust vow war wc01 wc02 wc03 wc97 wc98 wc99 who woe xana xln zen znr
+lea.swords_to_plowshares	2ed 30a 3ed 40k 4bb 4ed a25 afc ath bbd blc brb brc c16 c17 ced cei cmm cmr cns cst ddf dmr drc dsc ema eoc f01 fbb fdc fic frc gn3 ice ima j13 j21 lcc leb ltc m3c mb2 me2 me4 mic mkc moc msc ncc nec olep onc pf25 pip plst pmei prm ptc scd sld slp soc spg sta sum td0 tdc trc v13 vma voc wc97 who woc
 lea.unsummon	10e 2ed 30a 3ed 4bb 4ed 5ed 6ed 7ed 8ed anb ced cei con dpa e02 fbb fdn fra hou itp leb m10 m11 m12 m13 m20 ps11 rqs sum wc03
 lea.wall_of_stone	2ed 30a 3ed 4bb 4ed 5ed 8ed ced cei fbb leb sum
 lea.war_mammoth	2ed 30a 3ed 4bb 4ed 5ed ced cei fbb itp leb me4 rqs sum
@@ -492,6 +514,7 @@ m10.honor_of_the_pure	m11 m12 md1 pm10 prm ps11
 m10.mold_adder	fdn
 m10.runeclaw_bear	dpa j21 m11 m12 m15 plst ps11
 m11.ajanis_pridemate	c13 clu ddh fdn ima j22 j25 m15 m19 plst tsr war
+m11.diminish	ima plst
 m11.hoarding_dragon	cmm fdn ima m15 plst
 m11.reassembling_skeleton	afc arc cmm ddj ddk fdn gn3 j21 j22 j25 m12 m19 mm2 plst sld tdc
 m11.redirect	m12 m13
@@ -590,7 +613,9 @@ mir.pacifism	10e 6ed 7ed 8ed 9ed a25 anb ath bbd brb ddc dmr dtk dvd ema fdn iko
 mir.quirion_elves	btd dde inv plst
 mkm.make_your_move	fdn msc tmt
 mkm.proft_s_eidetic_memory	pmkm
+mkm.warleaders_call	mar pmkm trc
 mmq.bribery	8ed cmm j13 prm sld tle
+mmq.rishadan_port	a25 j15 mb2 olgc prm wc00 wc01
 mom.elspeths_smite	fdn plst
 mom.wary_thespian	fdn
 mor.ballyrush_banneret	fdn
@@ -601,11 +626,16 @@ mor.taurean_mauler	afc arc c15 c16 cm2 fdc fdn hop nec plst sld tdc
 mrd.fireshrieker	cmm cmr cns fdn j25 m14 nec pip
 mrd.gilded_lotus	40k blc brr cmm dom fdn m13 msc pdom pw26 sld v13
 mrd.leonin_skyhunter	9ed ddg fdn mbs psal
+mrd.seething_song	9ed arc c21 ddg plst sld wc04
 mrd.solemn_simulacrum	afc blc brc c14 c15 c16 c19 c20 c21 clb cm2 cmd cmm ddu dmc drc dsc fdn fic j22 m12 m21 m3c mkc mps msc ncc nec onc pfdn pip plst pm21 prm pw26 scd sld soc tdc tsr who
 mrd.viridian_joiner	plst
+msh.avengers_tower	pmei
+msh.baxter_building	sld
 msh.dark_deed	pw26
+msh.echo_perceptive_prodigy	pw26
 msh.hero_in_training	msc
 msh.hulk_gamma_goliath	pmei
+msh.mister_fantastic_reed_richards	pw26
 msh.quicksilver_brash_blur	ppro
 msh.villainous_hideout	pmei
 ncc.extravagant_replication	dsc fdn pfdn pncc prm
@@ -629,6 +659,7 @@ one.offer_immortality	fdn
 one.ovika_enigma_goliath	fdn pone
 ons.arcanis_the_omnipotent	10e c17 ddn dmr ema fdn plst prm sld wc03
 ons.glory_seeker	8ed 9ed ddf roe w17
+ons.goblin_sharpshooter	c13 pz1 sld spg wc03
 ons.gratuitous_violence	afc blc cn2 fdn sld
 ons.insurrection	cmd cmm hop tle
 ori.boggart_brute	ddt j25 jmp m19 plst
@@ -699,6 +730,7 @@ rtr.selesnya_guildgate	c13 c17 clu cma dgm fdn grn mm3 pio plst rvr znc
 s99.grim_tutor	m21 me3 pm21 prm sld spg
 scg.dragon_mage	c15 c16 fdn gn3 j22 m20 plst scd
 scg.fierce_empath	2xm a25 arc cmd cmm ddu fdn m21 plst sld
+scg.stifle	cns g09 ha5 mb2 mp2 prm sld wc04
 shm.rhys_the_redeemed	2xm pana plst tle
 shm.wilt_leaf_liege	2x2 fdn mm2
 snc.an_offer_you_cant_refuse	blc fdn fic plst sld slp slz
@@ -718,15 +750,36 @@ som.genesis_wave	fdn ima ltc pfdn slc sld
 som.mimic_vat	c18 c19 c20 lcc ncc plst
 som.painful_quandary	bro fdn pbro pfdn prm
 som.steel_hellkite	brc c14 c17 c18 c21 clb cm2 cmm fdc fdn mkc pl24 prm psom scd tdc
+sos.ambitious_augmenter	psos
+sos.berta_wise_extrapolator	psos
+sos.colorstorm_stallion	psos
+sos.conciliator_s_duelist	psos
 sos.emeritus_of_abundance	psos
 sos.emeritus_of_conflict	psos
+sos.emeritus_of_ideation	psos
 sos.emeritus_of_truce	psos
+sos.emeritus_of_woe	psos
+sos.exhibition_tidecaller	psos
+sos.grave_researcher	psos
 sos.harmonized_trio	psos
+sos.informed_inkwright	psos
 sos.jadzi_steward_of_fate	psos
 sos.joined_researchers	psos
+sos.leech_collector	plst
 sos.maelstrom_artisan	psos
+sos.magmablood_archaic	psos
+sos.molten_core_maestro	psos
+sos.moseo_vein_s_new_dean	psos
+sos.pensive_professor	psos
+sos.scheming_silvertongue	psos
 sos.skycoach_conductor	psos
+sos.stirring_hopesinger	psos
+sos.thunderdrum_soloist	plst
+sos.together_as_one	psos
+sos.tragedy_feaster	psos
 sos.vastlands_scavenger	psos
+sos.wildgrowth_archaic	psos
+sos.withering_curse	psos
 spm.supportive_parents	om1
 sth.fling	akh dci dka eld j25 jmp m11 m12 otp pal01 pc2 pca plst prm sld
 sth.intruder_alarm	8ed plst sld tle wot
@@ -844,6 +897,7 @@ tla.yue_the_moon_spirit	ptla
 tla.zhao_the_moon_slayer	ptla
 tla.zuko_conflicted	ptla
 tle.aang_air_nomad	pmei
+tmp.goblin_bombardment	c13 ddn f03 mar mh2 omb plst prm sch sld tpr wot
 tmp.lobotomy	f06 inv prm wc01 wc98
 tmp.overrun	10e ath c14 c15 cma cn2 ddd dpa fdn gn3 gvl m10 m12 ody pc2 pca plst ps11 scd tpr wc99
 tmp.rolling_thunder	bfz brb gnt hop plst tpr
@@ -854,6 +908,8 @@ tsp.paradise_plume	c21 tsr
 tsp.think_twice	c19 fdn ha4 inr isd msc otc plst tdc tsr uma who
 uds.emperor_crocodile	8ed 9ed ema
 uds.splinter	bok wc00
+ulg.no_mercy	dmr mar mp2 p22
+ulg.rancor	2x2 a25 afc arc ddd e02 ema f05 gvl m13 mar pc2 pca pip plst prm pz1 wc99
 ulg.treetop_village	10e ddd ddg ddr ddu f04 gvl j22 p10e plst prm tle wc99
 usg.blanchwood_armor	10e 7ed 8ed 9ed bro dpa fdn m19 plst ps11
 usg.chimeric_staff	10e

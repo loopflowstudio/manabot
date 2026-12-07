@@ -1,0 +1,37 @@
+{
+  "name": "the_blocker_should_become_small",
+  "category": "threat_assessment",
+  "note": "Aim Searing Blood at the Moose-Lion and shrink it with Diminish. The death trigger deals three, and the Flyer deals the last two. Targeting either menace creature leaves the reach block and a lethal return attack.",
+  "decks": {
+    "hero": {"Searing Blood": 1, "Diminish": 1, "First-Time Flyer": 1, "Island": 1, "Mountain": 36},
+    "villain": {"Saber-Tooth Moose-Lion": 1, "Callous Inspector": 1, "Vindictive Warden": 1, "Forest": 37}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Searing Blood", "Diminish"],
+      "battlefield": [
+        {"name": "First-Time Flyer", "counters": {"plus_one_plus_one": 1}},
+        {"name": "Island"},
+        {"name": "Mountain"},
+        {"name": "Mountain"}
+      ]
+    },
+    "villain": {
+      "life": 5,
+      "battlefield": [{"name": "Saber-Tooth Moose-Lion"}, {"name": "Callous Inspector"}, {"name": "Vindictive Warden"}]
+    }
+  },
+  "prelude": [{"kind": "cast", "card": "Searing Blood"}],
+  "win": [
+    {"kind": "target", "side": "villain", "card": "Saber-Tooth Moose-Lion"},
+    {"kind": "cast", "card": "Diminish"},
+    {"kind": "target", "side": "villain", "card": "Saber-Tooth Moose-Lion"},
+    {"kind": "attack", "card": "First-Time Flyer"}
+  ],
+  "traps": [
+    [{"kind": "target", "side": "villain", "card": "Callous Inspector"}],
+    [{"kind": "target", "side": "villain", "card": "Vindictive Warden"}]
+  ],
+  "win_by": 2
+}

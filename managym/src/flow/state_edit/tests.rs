@@ -3,7 +3,8 @@ use std::collections::BTreeSet;
 use crate::state::permission::{PlayDuration, PlayTerms};
 
 use super::{
-    validate_edit_card, GameStateEdit, GameStateEdit::*, PermanentDestination::*, SourceZone,
+    validate_edit_card, CardDestination, GameStateEdit, GameStateEdit::*, PermanentDestination::*,
+    SourceZone,
 };
 use crate::{
     agent::{
@@ -1192,9 +1193,92 @@ fn scalar_edits_preserve_turn_facts_and_validate_the_entire_batch() {
 }
 
 #[test]
-fn card_edits_move_a_known_library_card_to_hand_or_graveyard() {
-    use super::CardDestination;
+fn clear_hand_and_move_card_preserve_library_and_hand_invariants() {
+    let mut game = game();
+    let total_cards = game.state.zones.size(ZoneType::Hand, HERO)
+        + game.state.zones.size(ZoneType::Library, HERO);
+    // Record a public top-of-library fact before clearing hand to bottom.
+    let top = game.library_from_top(HERO).next().unwrap();
+    let top_def = game.state[top].definition_id;
+    game.state.known_library_mut(HERO).public.insert(0, top_def);
 
+    game.edit_game_state(&[ClearHand { player: HERO.0 }])
+        .unwrap();
+    assert_eq!(game.state.zones.size(ZoneType::Hand, HERO), 0);
+    assert_eq!(game.state.zones.size(ZoneType::Library, HERO), total_cards);
+    assert!(game.state.players[HERO.0].known_hand.is_empty());
+    assert_eq!(game.library_from_top(HERO).next().unwrap(), top);
+
+    game.edit_game_state(&[
+        MoveCard {
+            player: HERO.0,
+            name: "Lightning Bolt".into(),
+            to: CardDestination::Hand,
+            zone: Some(SourceZone::Library),
+        },
+        MoveCard {
+            player: HERO.0,
+            name: "Gray Ogre".into(),
+            to: CardDestination::Graveyard,
+            zone: Some(SourceZone::Library),
+        },
+        MoveCard {
+            player: HERO.0,
+            name: "Pacifism".into(),
+            to: CardDestination::Exile,
+            zone: Some(SourceZone::Library),
+        },
+        MoveCard {
+            player: HERO.0,
+            name: "Banishing Light".into(),
+            to: CardDestination::LibraryBottom,
+            zone: Some(SourceZone::Library),
+        },
+    ])
+    .unwrap();
+
+    let hand_names: Vec<_> = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, HERO)
+        .iter()
+        .map(|&id| game.state[id].name.as_str())
+        .collect();
+    assert_eq!(hand_names, ["Lightning Bolt"]);
+    let gy_names: Vec<_> = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, HERO)
+        .iter()
+        .map(|&id| game.state[id].name.as_str())
+        .collect();
+    assert_eq!(gy_names, ["Gray Ogre"]);
+    let exile_names: Vec<_> = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, HERO)
+        .iter()
+        .map(|&id| game.state[id].name.as_str())
+        .collect();
+    assert_eq!(exile_names, ["Pacifism"]);
+    let bottom = game.state.zones.zone_objects(ZoneType::Library, HERO)[0];
+    assert_eq!(game.state[bottom].name, "Banishing Light");
+
+    // Moving a card to the same non-library zone is rejected without mutating state.
+    let before = game.state.deterministic_hash();
+    assert!(game
+        .edit_game_state(&[MoveCard {
+            player: HERO.0,
+            name: "Lightning Bolt".into(),
+            to: CardDestination::Hand,
+            zone: Some(SourceZone::Hand),
+        }])
+        .is_err());
+    assert_eq!(game.state.deterministic_hash(), before);
+}
+
+#[test]
+fn card_edits_move_a_known_library_card_to_hand_or_graveyard() {
     let mut game = game();
     let top = game.state.zones.top(ZoneType::Library, HERO).unwrap();
     let card = game.state.card_of(top).unwrap();

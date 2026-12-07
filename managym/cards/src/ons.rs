@@ -2,11 +2,14 @@
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
-    ability::{Actor, Effect, ObjectClause, ObjectSelector, PlayerSelector},
+    ability::{
+        Ability, Actor, Effect, ObjectClause, ObjectSelector, PlayerSelector, TargetSpec,
+        TriggerCondition, TriggerSubject,
+    },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, DamageRecipient,
         DamageSource, DamageTransform, Keyword, Keywords, PrintedCharacteristics,
-        ReplacementEffect,
+        ReplacementEffect, Restriction, StaticAbility, StaticRestriction, StaticScope,
     },
     effect::{EffectDuration, Modification},
     mana::ManaCost,
@@ -16,11 +19,49 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         arcanis_the_omnipotent(),
+        goblin_sharpshooter(),
         glory_seeker(),
         gratuitous_violence(),
         insurrection(),
         daunting_defender(),
     ]
+}
+
+fn goblin_sharpshooter() -> CardDefinition {
+    let text_box = "This creature doesn't untap during your untap step.\nWhenever a creature dies, untap this creature.\n{T}: This creature deals 1 damage to any target.";
+    CardDefinition {
+        key: "ons.goblin_sharpshooter",
+        scryfall_id: "7e689df7-b85d-4346-bee8-5e978b5cbbbc",
+        printed: PrintedCharacteristics {
+            name: "Goblin Sharpshooter".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Goblin".into()],
+            power: Some(1),
+            toughness: Some(1),
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::DoesntUntap,
+                unless: None,
+            })],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::any(CardPredicate::creature())),
+                intervening_if: None,
+                program: vec![Effect::untap(ObjectSelector::This)].into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Target(TargetSpec::any_target()),
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn glory_seeker() -> CardDefinition {
@@ -117,7 +158,7 @@ fn arcanis_the_omnipotent() -> CardDefinition {
                 },
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{2}{U}{U}"),
-                    effects: vec![Effect::return_to_hand(ObjectSelector::ExactSource)],
+                    effects: vec![Effect::return_to_hand(ObjectSelector::This)],
                     ..Default::default()
                 },
             ],

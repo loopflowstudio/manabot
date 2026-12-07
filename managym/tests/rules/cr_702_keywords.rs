@@ -845,6 +845,7 @@ fn cr_702_ward_counters_an_opponents_triggered_ability() {
             intervening_if: None,
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
+                per: managym::state::ability::Per::Object,
             },
             program: vec![Effect::deal_damage(
                 2,
@@ -1142,7 +1143,7 @@ fn cr_702_11c_player_hexproof_checks_the_abilitys_controller() {
         s.game_mut().state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
             effects: vec![Effect::Discard {
                 what: ObjectSelector::Target(TargetSpec::player()),
-                count: 1,
+                count: 1.into(),
             }],
             ..Default::default()
         }];

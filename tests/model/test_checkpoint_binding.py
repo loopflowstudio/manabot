@@ -499,6 +499,26 @@ def test_program_rename_preserves_learned_vectors(
     assert report.renamed_keys == int(not learned_successor)
 
 
+@pytest.mark.parametrize("learned_this", [False, True])
+def test_program_keeps_exact_source_separate_from_this(learned_this: bool) -> None:
+    exact_source = catalog_key(TOKEN_KINDS["variant"], "ObjectSelector::ExactSource")
+    this = catalog_key(TOKEN_KINDS["variant"], "ObjectSelector::This")
+    writer = token_program([exact_source, this] if learned_this else [exact_source])
+    running = token_program([this])
+    weights = np.arange(
+        2 * (len(writer["record_token_keys"]) + 1), dtype=np.float32
+    ).reshape(-1, 2)
+    rows, report = rebind_program_tokens(len(weights), writer, running, 2, {0: 0})
+
+    np.testing.assert_array_equal(rows.sources, [0, 2 if learned_this else -1, 1])
+    np.testing.assert_array_equal(
+        rows.weights(weights)[running["tokens"][0]], weights[1:]
+    )
+    assert report.retired_keys == 1
+    assert report.renamed_keys == 0
+    assert report.new_tokens == int(not learned_this)
+
+
 def test_program_keeps_each_retired_discard_and_offset_vector() -> None:
     # /EventBinding::Discard, offset, EventBinding::Discard in the TLA writer.
     writer = token_program([5219941014, 9927844101, 14209698619])

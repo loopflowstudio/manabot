@@ -1,0 +1,177 @@
+{
+  "name": "stop_the_trigger_not_its_source",
+  "category": "stack",
+  "note": "Counter the pending damage trigger with Stifle. Disenchant removes the source, but the Soldier's lethal damage is already on the stack.",
+  "decks": {
+    "hero": {
+      "Disenchant": 1,
+      "Earth Kingdom Soldier": 1,
+      "Glider Kids": 1,
+      "Island": 34,
+      "Plains": 2,
+      "Stifle": 1
+    },
+    "villain": {
+      "Cruel Administrator": 1,
+      "Plains": 38,
+      "Warstorm Surge": 1
+    }
+  },
+  "setup": {
+    "hero": {
+      "life": 2,
+      "hand": [
+        "Stifle",
+        "Disenchant"
+      ],
+      "battlefield": [
+        {
+          "name": "Glider Kids"
+        },
+        {
+          "name": "Earth Kingdom Soldier",
+          "counters": {
+            "plus_one_plus_one": 2
+          }
+        },
+        {
+          "name": "Island"
+        },
+        {
+          "name": "Plains"
+        },
+        {
+          "name": "Plains"
+        }
+      ]
+    },
+    "villain": {
+      "life": 2,
+      "battlefield": [
+        {
+          "name": "Cruel Administrator",
+          "tapped": true
+        },
+        {
+          "name": "Warstorm Surge"
+        }
+      ]
+    }
+  },
+  "prelude": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "Cruel Administrator"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "target",
+      "side": "hero",
+      "player": true
+    }
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {
+      "kind": "cast",
+      "card": "Stifle"
+    },
+    {
+      "kind": "cast",
+      "card": "Disenchant"
+    },
+    {
+      "kind": "block",
+      "card": "Earth Kingdom Soldier",
+      "attacker": "Cruel Administrator"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "play_land",
+      "card": "Island"
+    },
+    {
+      "kind": "attack",
+      "card": "Earth Kingdom Soldier"
+    },
+    {
+      "kind": "attack",
+      "card": "Glider Kids"
+    },
+    {
+      "kind": "decline"
+    }
+  ],
+  "allow_prefixes": [
+    [
+      {
+        "kind": "cast",
+        "card": "Disenchant"
+      }
+    ]
+  ],
+  "traps": [
+    [
+      {
+        "kind": "cast",
+        "card": "Disenchant"
+      },
+      {
+        "kind": "pay",
+        "card": "Island"
+      }
+    ],
+    [
+      {
+        "kind": "pass"
+      }
+    ]
+  ],
+  "win_by": 3
+}

@@ -1862,6 +1862,17 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
             out.retained_target(target, ability.departed_spell.as_deref());
         }
     }
+    if let StackObject::Spell(spell) = object {
+        if let Some(extra) = spell
+            .extra_entry_counters
+            .as_deref()
+            .filter(|counters| !counters.is_empty())
+        {
+            let counters: Vec<_> = extra.iter().collect();
+            out.field("entry counters", &counters);
+            out.summary(|| format!("Additional entry counters: {counters:?}."));
+        }
+    }
     if let Some(spent) = super::continuation::stack_receipt(object) {
         out.receipt(spent, Some(object.source_object()), || {
             game.stack_object_reads(object, ContextRead::PaidCost)
@@ -2481,6 +2492,11 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 OfferedCards::Exiled(objects) => {
                     for object in objects {
                         out.object_id("cast from exile", *object);
+                    }
+                }
+                OfferedCards::Objects(objects) => {
+                    for object in objects {
+                        out.object_id("cast from graveyard", *object);
                     }
                 }
                 OfferedCards::LibraryTop(object_id) => {
@@ -3229,6 +3245,7 @@ mod tests {
         game.state
             .stack_objects_mut()
             .push(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+                follows_departure: false,
                 inherited_from: None,
                 id,
                 controller: viewer,

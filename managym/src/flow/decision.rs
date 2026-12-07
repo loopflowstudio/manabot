@@ -327,6 +327,8 @@ pub struct EffectFrame {
         serialize_with = "crate::state::game_object::serialize_frame_source"
     )]
     pub source_identity: Option<crate::state::game_object::AbilitySource>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub follows_departure: bool,
     /// The player the effects resolve for ("you").
     pub controller: PlayerId,
     /// The spell or ability's controller when an instruction acts for a different player.
@@ -413,6 +415,10 @@ pub struct EffectFrame {
     /// (`Condition::WonFlip`, CR 705.2).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub won_flip: bool,
+    /// Whether the scope's latest `PutCounters` placed a counter
+    /// (`Condition::CountersPut`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub counters_put: bool,
     /// The permanent the resolving player chose for the instruction now
     /// running over a `Chosen` selector; cleared once it has run.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -507,9 +513,11 @@ impl EffectFrame {
         controller: PlayerId,
         source_identity: Option<AbilitySource>,
         x: i32,
+        follows_departure: bool,
     ) -> Self {
         Self {
             source_identity,
+            follows_departure,
             x,
             ..Self::new(controller, Vec::new())
         }
@@ -546,6 +554,7 @@ impl EffectFrame {
             inherited_from: None,
             source_transforms: 0,
             source_identity: None,
+            follows_departure: false,
             controller,
             resolving_controller: None,
             resolutions_this_turn: 0,
@@ -567,6 +576,7 @@ impl EffectFrame {
             selected_revealed: false,
             selected_library_top: false,
             won_flip: false,
+            counters_put: false,
             selected_from: None,
             moved: Vec::new(),
             moved_from: Arc::default(),
@@ -603,6 +613,7 @@ impl EffectFrame {
             inherited_from: self.inherited_from,
             source_transforms: self.source_transforms,
             source_identity: self.source_identity,
+            follows_departure: self.follows_departure,
             resolutions_this_turn: self.resolutions_this_turn,
             triggering_amount: self.triggering_amount,
             kicked: self.kicked,
@@ -763,6 +774,12 @@ pub struct CastOffer {
     /// Where offered exiled cards not cast go when the window closes.
     #[serde(skip_serializing_if = "Leftover::is_stay")]
     pub leftover: Leftover,
+    /// Mana of any type may be spent on spells cast this way (CR 609.4b).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spending: Option<crate::state::mana::ManaSpending>,
+    /// Offered land cards may be played, not cast (CR 305.2).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub play_lands: bool,
 }
 
 /// Where a [`CastOffer`]'s candidates come from.
@@ -772,6 +789,8 @@ pub enum OfferedCards {
     Zone(ZoneType),
     /// Exact appearances in exile.
     Exiled(#[serde(serialize_with = "crate::state::game_object::exact")] Vec<ObjectId>),
+    /// Exact appearances in a graveyard or in exile.
+    Objects(#[serde(serialize_with = "crate::state::game_object::exact")] Vec<ObjectId>),
     /// The top card of the deciding player's library, which they have looked
     /// at and which stays there if not cast.
     LibraryTop(ObjectId),
@@ -793,6 +812,16 @@ pub enum Leftover {
 }
 
 impl CastOffer {
+    fn record_play(&mut self, object: ObjectId) {
+        if let OfferedCards::Exiled(objects) | OfferedCards::Objects(objects) = &mut self.cards {
+            objects.retain(|offered| *offered != object);
+        }
+        if let Some(remaining) = &mut self.remaining {
+            *remaining -= 1;
+        }
+        self.if_none_cast.clear();
+    }
+
     /// One spell from `cards`, paying its costs, with no further bound.
     pub fn new(cards: OfferedCards) -> Self {
         Self {
@@ -805,6 +834,8 @@ impl CastOffer {
             leave_stack: LeaveStack::Normal,
             if_none_cast: Vec::new(),
             leftover: Leftover::Stay,
+            spending: None,
+            play_lands: false,
         }
     }
 }
@@ -2188,24 +2219,13 @@ impl Game {
                     }
                     FrameCompletion::Paid { player, payment } => {
                         self.commit_spell_payment(player, payment)?;
-                        if let Some(caller) = self.state.cast_caller_mut().take() {
-                            let mut caller = *caller;
-                            // The window stays open while it allows another
-                            // cast and offers a candidate.
-                            match caller.decision {
-                                Decision::CastDuringResolution {
-                                    player, ref offer, ..
-                                } if !self.resolution_cast_candidates(player, offer).is_empty() => {
-                                    *self.state.suspended_decision_mut() = Some(caller);
-                                    return Ok(());
-                                }
-                                Decision::CastDuringResolution { offer, .. } => {
-                                    self.close_cast_window(offer, &mut caller.frame)
-                                }
-                                _ => {}
+                        match self.resume_cast_caller() {
+                            Some(Some(caller_frame)) => {
+                                frame = caller_frame;
+                                continue;
                             }
-                            frame = caller.frame;
-                            continue;
+                            Some(None) => return Ok(()),
+                            None => {}
                         }
                         self.state.priority_mut().on_non_pass_action();
                         return Ok(());
@@ -2282,6 +2302,15 @@ impl Game {
                             });
                             self.process_game_events();
                         }
+                        // A land an instruction offered returns to its window.
+                        match self.resume_cast_caller() {
+                            Some(Some(caller_frame)) => {
+                                frame = caller_frame;
+                                continue;
+                            }
+                            Some(None) => return Ok(()),
+                            None => {}
+                        }
                         self.complete_announcement(Announcement::Land);
                         self.state.priority_mut().on_non_pass_action();
                         return Ok(());
@@ -2291,10 +2320,16 @@ impl Game {
                         // has already left the stack (CR 608.2n); the entry
                         // batch always moves a card still on it.
                         if self.state.zones.zone_of(object) == Some(ZoneType::Stack) {
-                            let profile = self
-                                .spell_on_stack(object)
-                                .expect("resolving spell on stack")
-                                .profile;
+                            let (profile, cast_from, extra_entry_counters) = {
+                                let spell = self
+                                    .spell_on_stack(object)
+                                    .expect("resolving spell on stack");
+                                (
+                                    spell.profile,
+                                    self.state[object].is_card().then_some(spell.cast_from),
+                                    spell.extra_entry_counters.clone(),
+                                )
+                            };
                             let (to, entry) = if self.state[object].types.is_permanent() {
                                 let spell = SpellEntry {
                                     kicked: frame.kicked,
@@ -2307,12 +2342,13 @@ impl Game {
                                     ZoneType::Battlefield,
                                     ZoneEntry {
                                         attached_to: attach_to,
-                                        cast_from: self
-                                            .spell_on_stack(object)
-                                            .filter(|_| self.state[object].is_card())
-                                            .map(|spell| spell.cast_from),
+                                        cast_from,
                                         face: EntryFace::played_as(profile, &self.state[object]),
-                                        ..ZoneEntry::from_spell(frame.controller, spell)
+                                        ..ZoneEntry::from_spell(
+                                            frame.controller,
+                                            spell,
+                                            extra_entry_counters.as_deref(),
+                                        )
                                     },
                                 )
                             } else {
@@ -2443,6 +2479,9 @@ impl Game {
             frame.moved_from = departures.into();
         }
         match batch.binding {
+            EventBinding::CountersPut => {
+                frame.counters_put = results.iter().any(|result| result.committed);
+            }
             EventBinding::None
             | EventBinding::Deaths
             | EventBinding::Combat
@@ -2774,6 +2813,7 @@ impl Game {
                 let player = payment.player;
                 if let Some(
                     CostComponent::Sacrifice(..)
+                    | CostComponent::ReturnToHand(_)
                     | CostComponent::Exile { .. }
                     | CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::RemoveCounters { .. }
@@ -2984,10 +3024,21 @@ impl Game {
             }
             Decision::CastDuringResolution { player, offer, .. } => {
                 let candidates = self.resolution_cast_candidates(*player, offer);
-                let cards: Vec<_> = candidates.iter().map(|&(object, _)| object).collect();
+                let lands = self.resolution_land_candidates(*player, offer);
+                let cards: Vec<_> = candidates
+                    .iter()
+                    .map(|&(object, _)| object)
+                    .chain(lands.iter().map(|&(object, _)| object))
+                    .collect();
                 let actions = candidates
                     .into_iter()
                     .map(|(object, cast)| resolution_cast_action(*player, object, cast))
+                    .chain(lands.into_iter().map(|(object, profile)| Action::PlayLand {
+                        player: *player,
+                        object,
+                        profile,
+                        route: None,
+                    }))
                     .chain([Action::Decline { player: *player }])
                     .collect();
                 ActionSpace {
@@ -3683,6 +3734,7 @@ impl Game {
                 payment.current(),
                 Some(
                     CostComponent::Sacrifice(..)
+                        | CostComponent::ReturnToHand(_)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
@@ -4254,9 +4306,6 @@ impl Game {
                 if let Some(key) = spends {
                     self.spend_once_each_turn(*key);
                 }
-                if let OfferedCards::Exiled(objects) = &mut offer.cards {
-                    objects.retain(|object| *object != object_id);
-                }
                 if let Some(budget) = &mut offer.budget {
                     *budget -= i32::from(
                         cast.spell(&self.state[object_id])
@@ -4265,10 +4314,7 @@ impl Game {
                             .map_or(0, |mana| mana.mana_value),
                     );
                 }
-                if let Some(remaining) = &mut offer.remaining {
-                    *remaining -= 1;
-                }
-                offer.if_none_cast.clear();
+                offer.record_play(object_id);
                 *self.state.cast_caller_mut() = Some(Box::new(suspended));
                 self.begin_cast(player, object_id, cast)
             }
@@ -4310,6 +4356,27 @@ impl Game {
             }
             (Decision::ExileLinked { up_to: true, .. }, Action::Decline { .. }) => {
                 self.run_frame(suspended.frame);
+                Ok(())
+            }
+            (
+                Decision::CastDuringResolution { player, offer, .. },
+                Action::PlayLand {
+                    object: object_id,
+                    profile,
+                    ..
+                },
+            ) => {
+                let player = *player;
+                if !self
+                    .resolution_land_candidates(player, offer)
+                    .contains(&(*object_id, *profile))
+                {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("not a playable offered land".into()));
+                }
+                offer.record_play(*object_id);
+                *self.state.cast_caller_mut() = Some(Box::new(suspended));
+                self.commit_land_play(player, *object_id, *profile);
                 Ok(())
             }
             (Decision::CastDuringResolution { .. }, Action::Decline { .. }) => {
@@ -4809,37 +4876,7 @@ impl Game {
         {
             return Vec::new();
         }
-        let mut objects: Vec<ObjectId> = match &offer.cards {
-            OfferedCards::Zone(zone) => self
-                .state
-                .zone_cards(*zone, player)
-                .map(|card| self.state.object_of(card))
-                .collect(),
-            OfferedCards::Exiled(objects) => objects
-                .iter()
-                .copied()
-                .filter(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile))
-                .collect(),
-            OfferedCards::ExiledWith(source) => self
-                .state
-                .exiled_with(*source)
-                .filter(|object| self.state.zones.contains(*object, ZoneType::Exile, player))
-                .collect(),
-            OfferedCards::LibraryTop(object) => self
-                .library_top_card(player)
-                .map(|card| self.state.object_of(card))
-                .filter(|top| top == object)
-                .into_iter()
-                .collect(),
-        };
-
-        objects.sort_unstable_by_key(|object| {
-            (
-                self.state[*object].definition_id,
-                self.state.card_of(*object),
-                *object,
-            )
-        });
+        let objects = self.resolution_offered_objects(player, offer);
         let board = self.layer_board();
         let prohibitions = &board.play_rules[player.0].cast_prohibitions;
         let mut candidates = Vec::new();
@@ -4868,6 +4905,90 @@ impl Game {
             }
         }
         candidates
+    }
+
+    /// Land cards a resolving instruction lets `player` play (CR 305.2): the
+    /// land play follows the turn's own limit, never an opponent's turn.
+    pub(crate) fn resolution_land_candidates(
+        &self,
+        player: PlayerId,
+        offer: &CastOffer,
+    ) -> Vec<(ObjectId, SpellProfile)> {
+        if !offer.play_lands
+            || offer.remaining == Some(0)
+            || self.active_player() != player
+            || !self.land_play_available(player)
+        {
+            return Vec::new();
+        }
+        let mut lands = Vec::new();
+        for object in self.resolution_offered_objects(player, offer) {
+            let definition = &self.state[object];
+            for profile in definition.spell_profiles() {
+                let cast = CastChoices {
+                    profile,
+                    ..Default::default()
+                };
+                let face = cast.spell(definition);
+                if face.types.is_land()
+                    && cast.matches_spell(self, object, &offer.predicate, Asker::SourceNotKept)
+                {
+                    lands.push((object, profile));
+                }
+            }
+        }
+        lands
+    }
+
+    /// Everything a window can still act on: spells to cast and lands to play.
+    pub(crate) fn resolution_window_open(&self, player: PlayerId, offer: &CastOffer) -> bool {
+        !self.resolution_cast_candidates(player, offer).is_empty()
+            || !self.resolution_land_candidates(player, offer).is_empty()
+    }
+
+    fn resolution_offered_objects(&self, player: PlayerId, offer: &CastOffer) -> Vec<ObjectId> {
+        let mut objects: Vec<ObjectId> = match &offer.cards {
+            OfferedCards::Zone(zone) => self
+                .state
+                .zone_cards(*zone, player)
+                .map(|card| self.state.object_of(card))
+                .collect(),
+            OfferedCards::Exiled(objects) => objects
+                .iter()
+                .copied()
+                .filter(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile))
+                .collect(),
+            OfferedCards::Objects(objects) => objects
+                .iter()
+                .copied()
+                .filter(|object| {
+                    matches!(
+                        self.state.zones.zone_of(*object),
+                        Some(ZoneType::Exile | ZoneType::Graveyard)
+                    )
+                })
+                .collect(),
+            OfferedCards::ExiledWith(source) => self
+                .state
+                .exiled_with(*source)
+                .filter(|object| self.state.zones.contains(*object, ZoneType::Exile, player))
+                .collect(),
+            OfferedCards::LibraryTop(object) => self
+                .library_top_card(player)
+                .map(|card| self.state.object_of(card))
+                .filter(|top| top == object)
+                .into_iter()
+                .collect(),
+        };
+
+        objects.sort_unstable_by_key(|object| {
+            (
+                self.state[*object].definition_id,
+                self.state.card_of(*object),
+                *object,
+            )
+        });
+        objects
     }
 
     /// Matching hand objects for `DiscardFromRevealedHand`. Indistinguishable
@@ -5151,6 +5272,29 @@ impl Game {
         self.assert_library_knowledge();
     }
 
+    /// Return to the resolution window that started a cast or land play.
+    /// `None`: no window is waiting. `Some(None)`: the window stays open and
+    /// holds the decision. `Some(Some(frame))`: the window closed; keep
+    /// resolving its frame.
+    fn resume_cast_caller(&mut self) -> Option<Option<EffectFrame>> {
+        let mut caller = *self.state.cast_caller_mut().take()?;
+        // The window stays open while it allows another cast and offers a
+        // candidate.
+        match caller.decision {
+            Decision::CastDuringResolution {
+                player, ref offer, ..
+            } if self.resolution_window_open(player, offer) => {
+                *self.state.suspended_decision_mut() = Some(caller);
+                return Some(None);
+            }
+            Decision::CastDuringResolution { offer, .. } => {
+                self.close_cast_window(offer, &mut caller.frame)
+            }
+            _ => {}
+        }
+        Some(Some(caller.frame))
+    }
+
     /// Close a resolution cast window: with nothing cast, its "if you don't"
     /// instructions run next in `frame`; offered exiled cards not cast go
     /// where the window says.
@@ -5159,7 +5303,8 @@ impl Game {
         match offer.leftover {
             Leftover::Stay => {}
             Leftover::Hand => {
-                if let OfferedCards::Exiled(objects) = offer.cards {
+                if let OfferedCards::Exiled(objects) | OfferedCards::Objects(objects) = offer.cards
+                {
                     for object in objects {
                         if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
                             let owner = self.state[object].owner;
@@ -6160,6 +6305,7 @@ mod payment_tests {
             count: 3,
             predicate: CardPredicate::default(),
             another: false,
+            attached_to_source: false,
         });
         let names = ["Island", "Plains", "Swamp"];
         for board in [2, 3] {
@@ -6580,7 +6726,9 @@ mod source_scope_tests {
         let object = game.state.latest_objects().next().unwrap().0;
         let mut parent = EffectFrame::new(PlayerId(0), vec![]);
         parent.bind_source(Some(object), Some(object));
+        parent.follows_departure = true;
         let child = parent.child_scope(vec![]);
+        assert!(child.follows_departure);
         assert_eq!(
             child.source_identity,
             Some(AbilitySource::new(object, Some(object)))

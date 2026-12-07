@@ -1889,12 +1889,12 @@ This needs only `managym`. Replaying does not require the original checkpoint.
 A game bound to an incompatible world must be opened with the build that
 recorded it, which the refusal names. Academy keeps the source file as written.
 
-Two kinds of evaluation game are command traces
-(`traces/<cell-id>.commands.jsonl.gz`) instead: every game of an evaluation
-run before this record, and games that start from a constructed scenario
-position, which no seed and decklist can reproduce. They open through the same
-command and file picker, verified by manabot. Stop any running Academy server
-and install it into the same environment, at the matching release version:
+Evaluation runs recorded before this format use command traces
+(`traces/<cell-id>.commands.jsonl.gz`) instead. They open through the same
+command and file picker, verified by manabot. Traces from the retired S1–S5
+checkpoint scenarios require the manabot build that recorded them. Stop any
+running Academy server and install manabot into the same environment, at the
+matching release version:
 
 ```bash
 uv pip install --python .venv/bin/python --only-binary :all: --torch-backend cpu manabot
