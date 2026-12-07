@@ -4,7 +4,7 @@ Manabot's public website runs on Fly.io behind Cloudflare DNS,
 following the kata/loopflow deployment pattern:
 
 - **fantasia-website** — the manabot.gg site (`website/`), a FastHTML app serving the blog.
-  Serves `manabot.gg` (canonical); `etude.gg`, `etudefantasia.com`,
+  Serves `manabot.gg` (canonical); `etudefantasia.com`,
   `etudefantasia.gg`, and all `www.` variants 301 onto it.
 
 Academy runs locally (`./scripts/play`, `managym academy`) and has no hosted deployment.
@@ -15,7 +15,7 @@ deploy/academy-fly.sh dns      # sync Cloudflare records
 deploy/academy-fly.sh health   # check every domain
 ```
 
-The Fly app belongs to the `loopflow-studio` organization. `fantasia-website`
+The Fly app belongs to the `personal` organization. `fantasia-website`
 serves the project site (`manabot.gg`) and keeps its existing Fly app
 identifier; legacy website hosts redirect to `manabot.gg` with status 301,
 preserving encoded paths and query strings. The Doppler project is `manabot`.
