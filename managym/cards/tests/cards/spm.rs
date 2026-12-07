@@ -1433,3 +1433,58 @@ fn venomized_cat_mills_two_when_it_enters() {
     s.assert_zone_size(0, ZoneType::Graveyard, graveyard + 2);
     s.assert_zone_size(1, ZoneType::Library, opponent);
 }
+
+/// Oscorp Research Team's {6}{U} ability draws exactly two cards.
+#[test]
+fn oscorp_research_team_draws_two() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate_named, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&["Oscorp Research Team"]);
+    s.force_permanent_on_battlefield(0, "Oscorp Research Team");
+    s.set_player_mana_pool(0, "6U");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate_named(&mut s, "Oscorp Research Team", 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 2);
+}
+
+/// Merciless Enforcers' {3}{B} ability deals 1 damage to each opponent; its
+/// lifelink (CR 702.15b) gains its controller that much.
+#[test]
+fn merciless_enforcers_pings_each_opponent() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate_named, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&["Merciless Enforcers"]);
+    s.force_permanent_on_battlefield(0, "Merciless Enforcers");
+    s.set_player_mana_pool(0, "3B");
+    activate_named(&mut s, "Merciless Enforcers", 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 21);
+    s.assert_life(1, 19);
+}
+
+/// Mysterio's Phantasm mills its controller (not the opponent) when it attacks.
+#[test]
+fn mysterios_phantasm_mills_one_when_it_attacks() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Mysterio's Phantasm"]);
+    let phantasm = s.force_permanent_on_battlefield(0, "Mysterio's Phantasm");
+    clear_summoning_sickness(&mut s, phantasm);
+    let library = s.zone_size(0, ZoneType::Library);
+    let opponent = s.zone_size(1, ZoneType::Library);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, phantasm);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Library, library - 1);
+    s.assert_zone_size(1, ZoneType::Library, opponent);
+}
