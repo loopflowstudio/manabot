@@ -294,6 +294,7 @@ fn garruks_uprising() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
+                        per: managym_state::ability::Per::Object,
                     },
                     intervening_if: Some(Condition::at_least(
                         ObjectSelector::each_you_control(powerful.clone()).count(),
@@ -340,6 +341,7 @@ fn wildwood_scourge() -> CardDefinition {
                     subject: TriggerSubject::another_you_control(
                         CardPredicate::creature().and_not(CardPredicate::subtype("Hydra")),
                     ),
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::put_counters(

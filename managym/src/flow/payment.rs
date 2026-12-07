@@ -854,6 +854,16 @@ impl Game {
 
     /// Candidates for a nonmana component, independent of whether the rest
     /// of the cost is payable. The receipt excludes reserved sacrifices.
+    /// "Attached to this" (CR 301.5c): the permanent is attached to `source`.
+    fn attached_to_source(&self, object: ObjectId, source: Option<ObjectId>) -> bool {
+        source.is_some()
+            && self
+                .state
+                .permanent_of(object)
+                .and_then(|id| self.state.permanents[id].as_ref())
+                .is_some_and(|permanent| permanent.attached_object() == source)
+    }
+
     pub(crate) fn cost_objects(
         &self,
         player: PlayerId,
@@ -869,6 +879,7 @@ impl Game {
                 .filter_map(|id| self.permanent_object(id))
                 .filter(|&object| {
                     !(cost.another && Some(object) == source)
+                        && (!cost.attached_to_source || self.attached_to_source(object, source))
                         && !receipt
                             .paid_as(How::Sacrificed)
                             .any(|other| other == object)
@@ -2268,6 +2279,7 @@ impl Game {
         for &permanent in &tapped {
             assert!(self.state.tap(permanent), "selected tap payer is untapped");
         }
+        self.break_simultaneous_batch();
         // Every tap has happened before any observer sees the event.
         for permanent in tapped {
             self.emit(GameEvent::PermanentTapped {
@@ -2966,6 +2978,7 @@ pub(super) fn forage_food_cost() -> SacrificeCost {
             ..Default::default()
         },
         another: false,
+        attached_to_source: false,
     }
 }
 
@@ -2987,5 +3000,6 @@ pub(super) fn bargain_cost() -> SacrificeCost {
             ..Default::default()
         },
         another: false,
+        attached_to_source: false,
     }
 }

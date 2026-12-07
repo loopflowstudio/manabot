@@ -373,6 +373,10 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::DoesntUntap",
             Seen::Via("its effect fact row and the tapped column after the untap step"),
         ),
+        Modification::CantBecomeUntapped => (
+            "Modification::CantBecomeUntapped",
+            Seen::Via("its effect fact row and the tapped column after the untap step"),
+        ),
         Modification::CantActivateAbilities => (
             "Modification::CantActivateAbilities",
             Seen::Via("its effect fact row; the action tensor omits its activations"),
@@ -552,6 +556,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::CantBeBlocked),
         permanent(Modification::CantBlock),
         permanent(Modification::DoesntUntap),
+        permanent(Modification::CantBecomeUntapped),
         permanent(Modification::Saddled),
         permanent(Modification::Prepared),
         permanent(Modification::Harnessed),
@@ -1658,10 +1663,18 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
 
 fn trigger_witnesses() -> Vec<TriggerCondition> {
     let this = || TriggerSubject::This;
-    let enters = || Box::new(TriggerCondition::EntersTheBattlefield { subject: this() });
+    let enters = || {
+        Box::new(TriggerCondition::EntersTheBattlefield {
+            subject: this(),
+            per: managym_state::ability::Per::Object,
+        })
+    };
     vec![
         TriggerCondition::AnyOf(vec![
-            TriggerCondition::EntersTheBattlefield { subject: this() },
+            TriggerCondition::EntersTheBattlefield {
+                subject: this(),
+                per: managym_state::ability::Per::Object,
+            },
             TriggerCondition::dies(this()),
         ]),
         TriggerCondition::YouCycleThis,
@@ -1731,6 +1744,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::You,
             kind: Some(CounterKind::PlusOnePlusOne),
             subject: TriggerSubject::This,
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::ActivatesAbility {
             who: Actor::You,
@@ -1767,6 +1781,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             whose: Actor::Opponent,
             predicate: CardPredicate::default(),
             except_from: Some(ZoneType::Battlefield),
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::LeavesGraveyard {
             whose: Actor::You,
@@ -1784,16 +1799,19 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             kind: DamageKind::Noncombat,
             source: TriggerSubject::you_control(CardPredicate::default()),
             to: DamageRecipientFilter::Player(Actor::Opponent),
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Combat,
             source: TriggerSubject::you_control(CardPredicate::creature()),
             to: DamageRecipientFilter::Any,
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Combat,
             source: TriggerSubject::any(CardPredicate::creature()),
             to: DamageRecipientFilter::EnchantedPlayer,
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Any,
@@ -1802,6 +1820,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
                 subtype: Some("Vampire".into()),
                 ..Default::default()
             }))),
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::PlaysExiledWithThis { who: Actor::You },
         TriggerCondition::PlaysLand {
@@ -1828,7 +1847,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::OnceEachTurn {
             condition: enters(),
         },
-        TriggerCondition::EntersTheBattlefield { subject: this() },
+        TriggerCondition::EntersTheBattlefield {
+            subject: this(),
+            per: managym_state::ability::Per::Object,
+        },
         TriggerCondition::dies(this()),
         TriggerCondition::attacks(this(), Per::Object),
         TriggerCondition::Blocks {
@@ -1845,6 +1867,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::BecomesTapped {
             subject: this(),
             toward: None,
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::BecomesUntapped {
             subject: TriggerSubject::Attached,
@@ -1859,6 +1882,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::You,
             kind: None,
             subject: TriggerSubject::you_control(CardPredicate::creature()),
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::LeavesTheBattlefield {
             subject: TriggerSubject::This,
@@ -1973,6 +1997,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::TriggeringSpellManaFrom(_) => "Condition::TriggeringSpellManaFrom",
         Condition::Moved => "Condition::Moved",
         Condition::WonFlip => "Condition::WonFlip",
+        Condition::CountersPut => "Condition::CountersPut",
         Condition::TargetControlledByYou => "Condition::TargetControlledByYou",
     }
 }
@@ -2072,6 +2097,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::Moved,
         Condition::WonFlip,
+        Condition::CountersPut,
         Condition::TargetControlledByYou,
     ]
 }
@@ -2270,6 +2296,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Waterfall Aerialist",
             "stx",
             "ward_asks_spell_controller_and_counters_on_decline",
+        ),
+        StaticAbility::ActivateAbilitiesAsThoughHaste(_) => witnessed(
+            "StaticAbility::ActivateAbilitiesAsThoughHaste",
+            Seen::Actions("a {T} ability is offered the turn its creature entered"),
+            "Shang-Chi, Master of Kung Fu",
+            "msh",
+            "shang_chi_lets_summoning_sick_creatures_activate_tap_abilities_but_not_attack",
         ),
         StaticAbility::OpponentsRevealHands => witnessed(
             "StaticAbility::OpponentsRevealHands",
@@ -2597,6 +2630,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::LookAtLibraryTop,
         StaticAbility::RevealLibraryTop,
         StaticAbility::OpponentsRevealHands,
+        StaticAbility::ActivateAbilitiesAsThoughHaste(CardPredicate::creature()),
         StaticAbility::CantCast {
             who: Actor::Opponent,
             spells: CardPredicate {
@@ -2621,6 +2655,11 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Restriction(StaticRestriction {
             scope: StaticScope::This,
             kind: Restriction::DoesntUntap,
+            unless: None,
+        }),
+        StaticAbility::Restriction(StaticRestriction {
+            scope: StaticScope::This,
+            kind: Restriction::CantBecomeUntapped,
             unless: None,
         }),
         StaticAbility::UntapsDuringOtherUntapSteps,
@@ -2708,6 +2747,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             count: 1,
             predicate: CardPredicate::creature(),
             another: false,
+            attached_to_source: false,
         })),
         AdditionalCost::Kicker(ManaCost::parse("{4}")),
         AdditionalCost::FlashSurcharge(ManaCost::parse("{2}")),
@@ -7647,7 +7687,10 @@ fn self_entry_adds_to_the_learning_tokens_for_another_nontoken_cat() {
     let encode = |subject| {
         tokens_of(&ObjectDefinition::face(PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield { subject },
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject,
+                    per: managym_state::ability::Per::Object,
+                },
                 intervening_if: None,
                 program: vec![Effect::create_tokens("token.cat_1_1_w", 1)].into(),
             }],

@@ -101,16 +101,13 @@ fn elemental_bond() -> CardDefinition {
             name: "Elemental Bond".into(),
             mana_cost: Some(ManaCost::parse("{2}{G}")),
             types: CardTypes::new([CardType::Enchantment]),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(CardPredicate {
-                        min_power: Some(3),
-                        ..CardPredicate::creature()
-                    }),
-                },
-                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
-            }],
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate {
+                    min_power: Some(3),
+                    ..CardPredicate::creature()
+                }),
+                vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -195,6 +192,7 @@ fn dwynens_elite() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: Some(Condition::compare(
                     ObjectSelector::each_other_you_control(CardPredicate::subtype("Elf")).count(),
@@ -248,24 +246,17 @@ fn harbinger_of_the_tides() -> CardDefinition {
             toughness: Some(2),
             text_box: text.into(),
             additional_costs: vec![AdditionalCost::FlashSurcharge(ManaCost::parse("{2}"))],
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                intervening_if: None,
-                program: vec![Effect::TargetClause {
-                    requirement: managym_state::ability::TargetRequirement::one(target.clone()),
-                    effects: vec![Effect::select_cards(
-                        ObjectSelector::Target(target),
-                        CardPredicate::default(),
-                        0,
-                        EffectValue::Fixed(1),
-                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                        vec![],
-                    )],
-                }]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: managym_state::ability::TargetRequirement::one(target.clone()),
+                effects: vec![Effect::select_cards(
+                    ObjectSelector::Target(target),
+                    CardPredicate::default(),
+                    0,
+                    EffectValue::Fixed(1),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    vec![],
+                )],
+            }])],
             ..Default::default()
         },
         ..Default::default()

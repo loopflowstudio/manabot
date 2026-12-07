@@ -2274,7 +2274,7 @@ impl Game {
         if permanent.activation_used(ability_index, ability, self.activation_limits(player)) {
             return Err(AgentError("ability was already activated".into()));
         }
-        if ability.taps_source() && !self.permanent_can_tap(permanent_id) {
+        if ability.taps_source() && !self.permanent_can_pay_tap_cost(permanent_id) {
             return Err(AgentError("source cannot tap".into()));
         }
         if !self.can_tap_grantor(ability) {
@@ -2511,7 +2511,7 @@ impl Game {
         let ability = self
             .card_ability_in_zone(player, card, ability_index)
             .ok_or_else(|| AgentError("no ability of this card functions here".into()))?;
-        self.check_activation_terms(player, ability)?;
+        self.check_activation_terms(player, object, ability)?;
         if !self.activation_costs_payable(player, object, ability) {
             return Err(AgentError("cannot pay activation costs".into()));
         }
@@ -2556,7 +2556,11 @@ impl Game {
                 ));
             }
         }
-        self.check_activation_terms(player, ability)
+        let object = self.state.permanents[source]
+            .as_ref()
+            .map(|permanent| permanent.object)
+            .ok_or_else(|| AgentError("activation source is not on the battlefield".into()))?;
+        self.check_activation_terms(player, object, ability)
     }
 
     /// The turn and condition terms every activation shares, whatever
@@ -2565,6 +2569,7 @@ impl Game {
     pub(crate) fn check_activation_terms(
         &self,
         player: PlayerId,
+        source: ObjectId,
         ability: &ActivatedAbilityDefinition,
     ) -> Result<(), AgentError> {
         if ability.restrictions.own_turn_only && self.active_player() != player {
@@ -2579,7 +2584,7 @@ impl Game {
             ));
         }
         if let Some(condition) = &ability.restrictions.condition {
-            if !self.check_static_condition(condition, player) {
+            if !self.check_source_condition(condition, player, source) {
                 return Err(AgentError("activation condition does not hold".into()));
             }
         }
@@ -2722,7 +2727,7 @@ impl Game {
             &ability.effects,
         );
         if tap {
-            if !self.permanent_can_tap(permanent_id) {
+            if !self.permanent_can_pay_tap_cost(permanent_id) {
                 return Err(AgentError("source cannot pay tap cost".into()));
             }
             self.tap_permanent(permanent_id, false);

@@ -31,7 +31,10 @@ impl Ability {
 
     pub fn when_enters(subject: TriggerSubject, effects: impl Into<TriggerProgram>) -> Self {
         Self::Triggered {
-            condition: TriggerCondition::EntersTheBattlefield { subject },
+            condition: TriggerCondition::EntersTheBattlefield {
+                subject,
+                per: Per::Object,
+            },
             intervening_if: None,
             program: effects.into(),
         }
@@ -474,6 +477,8 @@ pub enum TriggerCondition {
     /// "When [subject] enters the battlefield."
     EntersTheBattlefield {
         subject: TriggerSubject,
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// The subject turns to its other face (CR 701.27), optionally matching
     /// its resulting characteristics. Some abilities also trigger on entry.
@@ -562,6 +567,8 @@ pub enum TriggerCondition {
         /// teamwork cost"); `None` matches any tap.
         #[serde(skip_serializing_if = "Option::is_none")]
         toward: Option<Toward>,
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "Whenever [subject] becomes untapped": a tapped permanent untaps,
     /// in its untap step or otherwise; a stun counter removed instead
@@ -616,6 +623,8 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "Option::is_none")]
         kind: Option<CounterKind>,
         subject: TriggerSubject,
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "Whenever [who] casts a [predicate] spell" (CR 601.2i); with `nth`,
     /// only the Nth matching spell its caster cast this turn ("whenever
@@ -695,6 +704,8 @@ pub enum TriggerCondition {
         predicate: CardPredicate,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         except_from: Option<ZoneType>,
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "Whenever a [predicate] card leaves [whose] graveyard" (`Per::Object`)
     /// or "whenever one or more [predicate] cards leave [whose] graveyard"
@@ -734,6 +745,8 @@ pub enum TriggerCondition {
         kind: DamageKind,
         source: TriggerSubject,
         to: DamageRecipientFilter,
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "Whenever [subject] is dealt [kind] damage" (CR 120.3): once for each
     /// matching permanent dealt damage in one simultaneous damage event,
@@ -956,6 +969,9 @@ pub enum Condition {
     /// Resolution only: the scope's latest coin flip was won by the player
     /// who flipped it ("If you win the flip", CR 705.2).
     WonFlip,
+    /// Resolution only: the scope's latest `PutCounters` placed at least one
+    /// counter ("When you do" after putting counters, CR 603.12).
+    CountersPut,
     /// Resolution only: the frame's primary target is a permanent the
     /// resolving player controls, or last controlled once it has left ("If
     /// you controlled it").
@@ -1219,9 +1235,11 @@ impl Condition {
             Self::TargetMatches(predicate)
             | Self::TargetCardExiled(predicate)
             | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
-            Self::AllTargetsLegal | Self::Moved | Self::WonFlip | Self::TargetControlledByYou => {
-                Needs::FRAME
-            }
+            Self::AllTargetsLegal
+            | Self::Moved
+            | Self::WonFlip
+            | Self::CountersPut
+            | Self::TargetControlledByYou => Needs::FRAME,
             Self::TargetIsSource => Needs::FRAME.union(Needs::SOURCE),
             Self::AttachedToYours { attachment, host } => {
                 Needs::predicate(attachment).union(Needs::predicate(host))
@@ -3910,13 +3928,16 @@ impl ObjectClause {
 }
 
 /// A stack ability has a controller but no owner (CR 112.2).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct AbilityTarget {
     #[serde(skip_serializing_if = "Actor::is_any")]
     pub controller: Actor,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<StackAbilityKind>,
+    /// The ability's source as it is now, or as it last existed (CR 113.7a).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<Box<CardPredicate>>,
 }
 
 /// The admissible players, objects and stack abilities of one targeting clause.
@@ -4177,7 +4198,7 @@ impl TargetSpec {
         targets: usize,
     ) -> bool {
         self.matches_stack_target_count(targets)
-            && self.abilities.is_some_and(|ability| {
+            && self.abilities.as_ref().is_some_and(|ability| {
                 ability.kind.is_none_or(|required| required == kind)
                     && ability.controller.includes(you, controller)
             })
@@ -4204,7 +4225,7 @@ impl TargetSpec {
             .player_selector()
             .into_iter()
             .chain(object_actors)
-            .chain(self.abilities.map(|ability| ability.controller));
+            .chain(self.abilities.as_ref().map(|ability| ability.controller));
         let actor = actors.next()?;
         (!actor.is_any() && actors.all(|other| other == actor)).then_some(actor)
     }

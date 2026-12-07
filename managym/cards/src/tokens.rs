@@ -61,6 +61,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         alien_1_1_r_haste(),
         hero_3_2_w_vigilance(),
         robot_villain_2_2(),
+        doombot(),
         the_tiger_god(),
         white_soldier(),
         spirit(),
@@ -1895,6 +1896,24 @@ fn robot_villain_2_2() -> TokenDefinition {
             ),
             2,
             2,
+            [],
+        ),
+    )
+}
+
+fn doombot() -> TokenDefinition {
+    token(
+        "token.doombot",
+        "452680b5-5032-413a-bb5a-3fc8cfe88be9",
+        creature(
+            named_face(
+                "Doombot",
+                [CardType::Artifact, CardType::Creature],
+                &["Robot", "Villain"],
+                "",
+            ),
+            3,
+            3,
             [],
         ),
     )

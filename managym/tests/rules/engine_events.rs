@@ -173,6 +173,7 @@ fn combat_damage_to_a_creature_triggers_deals_damage() {
                 kind: DamageKind::Combat,
                 source: TriggerSubject::you_control(CardPredicate::creature()),
                 to: DamageRecipientFilter::Any,
+                per: managym::state::ability::Per::Object,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(EffectValue::TriggeringAmount)].into(),
@@ -214,6 +215,7 @@ fn deals_damage_binds_source_as_triggering_object() {
                 kind: DamageKind::Combat,
                 source: TriggerSubject::you_control(CardPredicate::creature()),
                 to: DamageRecipientFilter::Any,
+                per: managym::state::ability::Per::Object,
             },
             intervening_if: None,
             program: vec![Effect::put_counters(
@@ -319,6 +321,7 @@ fn becomes_tapped_fires_when_attacker_taps() {
             condition: TriggerCondition::BecomesTapped {
                 subject: TriggerSubject::This,
                 toward: None,
+                per: managym::state::ability::Per::Object,
             },
             program: vec![Effect::gain_life(1)].into(),
         },
@@ -354,6 +357,7 @@ fn vigilance_attacker_does_not_become_tapped() {
             condition: TriggerCondition::BecomesTapped {
                 subject: TriggerSubject::This,
                 toward: None,
+                per: managym::state::ability::Per::Object,
             },
             program: vec![Effect::gain_life(1)].into(),
         },
