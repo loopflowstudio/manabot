@@ -643,3 +643,22 @@ fn bolt_bend_counts_target_slots_and_keeps_a_target_with_no_replacement() {
     settle(&mut s);
     assert_eq!(zone_of(&s, creature), Some(ZoneType::Graveyard));
 }
+
+/// Dovin's Veto counters a noncreature spell.
+#[test]
+fn dovins_veto_counters_a_noncreature_spell() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast_owned, settle},
+    };
+    use managym::state::{game_object::PlayerId, target::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Dovin's Veto", "Lightning Bolt"]);
+    let bolt = cast_owned(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    cast_owned(&mut s, "Dovin's Veto");
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+}

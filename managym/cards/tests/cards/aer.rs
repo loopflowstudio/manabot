@@ -76,3 +76,45 @@ fn foundations_5f_druid_of_the_cowl() {
         &Mana::parse("G")
     );
 }
+
+/// Fatal Push: mana value 2 or less always; with revolt (any permanent left
+/// the battlefield under your control this turn) mana value 4 or less.
+fn push_into(creature: &str, revolt: bool) -> Option<managym::state::zone::ZoneType> {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::bolt,
+    };
+    let mut s = five_color_setup(&["Fatal Push", creature, "Llanowar Elves", "Lightning Bolt"]);
+    let victim = s.force_permanent_on_battlefield(1, creature);
+    let card = card_of(&s, victim);
+    if revolt {
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        bolt(&mut s, elves);
+        settle(&mut s);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_owned(&mut s, "Fatal Push");
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    zone_of(&s, card)
+}
+
+#[test]
+fn fatal_push_destroys_mana_value_two_or_less_without_revolt() {
+    assert_eq!(
+        push_into("Llanowar Elves", false),
+        Some(ZoneType::Graveyard)
+    );
+}
+
+#[test]
+fn fatal_push_spares_mana_value_three_without_revolt_and_kills_it_with() {
+    assert_eq!(push_into("Gray Ogre", false), Some(ZoneType::Battlefield));
+    assert_eq!(push_into("Gray Ogre", true), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn fatal_push_with_revolt_still_spares_mana_value_five_or_more() {
+    assert_eq!(push_into("Siege Wurm", true), Some(ZoneType::Battlefield));
+}

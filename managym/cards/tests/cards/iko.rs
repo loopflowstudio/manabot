@@ -6,8 +6,8 @@ use crate::support::{
         plant_in_graveyard, until_end_of_turn, Scenario,
     },
     inspect::{
-        card_of, keywords, library, library_card, library_top, offered_cards, permanent_named, permanent_of,
-        tapped, zone_of,
+        card_of, keywords, library, library_card, library_top, offered_cards, permanent_named,
+        permanent_of, tapped, zone_of,
     },
     play::{
         activate, activate_first, cast, choose, choose_mode, command, offers_ability, pass_until,
@@ -581,13 +581,24 @@ fn kinnan_puts_a_non_human_creature_from_the_top_five_onto_the_battlefield() {
     let kinnan = s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
     let top = pin_top(
         &mut s,
-        &["Opt", "Gray Ogre", "Kinnan, Bonder Prodigy", "Llanowar Elves", "Forest", "Island"],
+        &[
+            "Opt",
+            "Gray Ogre",
+            "Kinnan, Bonder Prodigy",
+            "Llanowar Elves",
+            "Forest",
+            "Island",
+        ],
     );
     s.set_player_mana_pool(0, "5GU");
     activate(&mut s, kinnan, 0);
     resolve_top(&mut s);
     let offered = offered_cards(&s);
-    assert_eq!(offered.len(), 2, "only the non-Human creatures: {offered:?}");
+    assert_eq!(
+        offered.len(),
+        2,
+        "only the non-Human creatures: {offered:?}"
+    );
     assert!(offered.contains(&top[1]) && offered.contains(&top[3]));
     select_card(&mut s, top[1]);
     settle(&mut s);

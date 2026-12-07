@@ -1,7 +1,10 @@
 //! Aether Revolt.
 use managym_state::effect::Modification;
 use managym_state::{
-    ability::{Effect, ObjectSelector},
+    ability::{
+        Actor, Aggregate, CompareOp, Condition, Effect, ObjectProperty, ObjectSelector, TargetRequirement,
+        TargetSpec,
+    },
     card::{
         CardDefinition, CardType, CardTypes, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
     },
@@ -10,7 +13,7 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![druid_of_the_cowl(), heroic_intervention()]
+    vec![druid_of_the_cowl(), heroic_intervention(), fatal_push()]
 }
 
 fn heroic_intervention() -> CardDefinition {
@@ -50,6 +53,45 @@ fn druid_of_the_cowl() -> CardDefinition {
             toughness: Some(3),
             mana_abilities: vec![ManaAbility {
                 mana: Mana::parse("G"),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn fatal_push() -> CardDefinition {
+    let text_box = "Destroy target creature if it has mana value 2 or less.\nRevolt — Destroy that creature if it has mana value 4 or less instead if a permanent left the battlefield under your control this turn.";
+    let target = || ObjectSelector::Target(TargetSpec::creature());
+    let value_at_most = |n: i32| {
+        Condition::compare(
+            target().property(ObjectProperty::ManaValue, Aggregate::Sum),
+            CompareOp::Le,
+            n,
+        )
+    };
+    CardDefinition {
+        key: "aer.fatal_push",
+        scryfall_id: "b5e81649-9954-424c-89d1-f87d73b66047",
+        printed: PrintedCharacteristics {
+            name: "Fatal Push".into(),
+            mana_cost: Some(ManaCost::parse("{B}")),
+            types: CardTypes::new([CardType::Instant]),
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
+            spell_effects: vec![Effect::If {
+                condition: Condition::AnyOf(vec![
+                    value_at_most(2),
+                    Condition::AllOf(vec![
+                        Condition::PermanentLeftThisTurn {
+                            who: Actor::You,
+                            nonland: false,
+                        },
+                        value_at_most(4),
+                    ]),
+                ]),
+                then: vec![Effect::destroy(target())],
+                otherwise: vec![],
             }],
             text_box: text_box.into(),
             ..Default::default()
