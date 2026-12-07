@@ -50,6 +50,7 @@ scene_words!(AnswerLabel {
     Remaining => field("remaining"),
     Remembered => field("remembered"),
     Resolving => field("resolving"),
+    Returned => field("returned"),
     Sacrificed => field("sacrificed"),
     Selected => field("selected"),
     Tapped => field("tapped"),

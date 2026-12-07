@@ -2,8 +2,8 @@
 use managym_state::ability::AbilityTarget;
 use managym_state::ability::{
     Aggregate, ArithmeticOp, CastFrom, CastManaValue, CastWindow, CompareOp, DamageKind,
-    DamageRecipientFilter, EntryCounters, HistoryTurn, KeywordAction, LinkedExile, Modes,
-    ObjectProperty, PlayerQuantity, TargetsTogether, TriggerProgram, TurnCount,
+    DamageRecipientFilter, EntryCounters, ExileViewer, HistoryTurn, KeywordAction, LinkedExile,
+    Modes, ObjectProperty, PlayerQuantity, TargetsTogether, TriggerProgram, TurnCount,
 };
 use managym_state::card::{AdditionalCost, AdditionalTriggerEvent, AdditionalTriggers};
 use managym_state::cost_modification::{ActivatedKind, CostModification, CostSubject, CostTarget};
@@ -10507,7 +10507,7 @@ fn vaan_street_thief() -> CardDefinition {
                         },
                         Effect::MayCast(CastWindow {
                             if_none_cast: vec![Effect::create_tokens("token.treasure", 1)],
-                            ..CastWindow::new(CastFrom::Exiled(ObjectSelector::Remembered))
+                            ..CastWindow::new(CastFrom::Objects(ObjectSelector::Remembered))
                         }),
                     ]
                     .into(),
@@ -10682,7 +10682,8 @@ fn triple_triad() -> CardDefinition {
 }
 
 fn clives_hideaway() -> CardDefinition {
-    let mut hideaway = Effect::exile_face_down_to_look_at(ObjectSelector::Selected);
+    let mut hideaway =
+        Effect::exile_face_down_to_look_at(ObjectSelector::Selected, ExileViewer::SourceController);
     hideaway.push(Effect::put_in_library(
         ObjectSelector::Unselected,
         LibraryEnd::BottomRandom,
@@ -10715,7 +10716,10 @@ fn clives_hideaway() -> CardDefinition {
                     then: vec![Effect::MayCast(CastWindow {
                         play_lands: true,
                         any_number: true,
-                        ..CastWindow::new(CastFrom::ExiledWithSource).free()
+                        ..CastWindow::new(CastFrom::ExiledWithSource {
+                            owner: Actor::AnyPlayer,
+                        })
+                        .free()
                     })],
                     otherwise: vec![],
                 }],
