@@ -148,9 +148,9 @@ pub enum Modification<N = i32> {
     AdditionalLandPlay,
     /// CR 606.3 timing permission on the affected player.
     LoyaltyAtInstantSpeed(Box<super::predicate::CardPredicate>),
-    /// Rules effect on a player: the next creature card they cast may be
-    /// cast as though it had flash (Scout's Warning). Casting any creature
-    /// card ends every such record, whether or not it needed the timing.
+    /// The next creature card the player plays may be played as though it had
+    /// flash (Scout's Warning). Playing a creature card ends every such record,
+    /// even at ordinary timing.
     NextCreatureCastFlash,
     /// The affected stack spell can't be countered.
     CantBeCountered,
