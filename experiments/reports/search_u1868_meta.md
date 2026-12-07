@@ -41,6 +41,12 @@ sharpening the policy. First-divergence buckets describe where trajectories spli
 and matched selective gates test whether those decision groups earn their cost.
 The total Etude spend cap is USD 20.
 
+The allocation and depth screen holds β at 0.05 and repeats the 32-world,
+depth-12 reference alongside the challengers on the same screen deals. We
+expect the 128-world arm to cost more with diminishing strength gains, and
+the tree's realized latency may differ from its earlier calibration on u800.
+The paired comparison holds deal, checkpoint and rollout precision fixed.
+
 ## Run notes
 
 - The beta screen reserves six slots per population. RunPod reported no L40S

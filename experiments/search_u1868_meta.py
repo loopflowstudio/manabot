@@ -21,7 +21,7 @@ from etude.jobs import EvalJob, ExperimentState
 from etude.records import ArtifactRef
 from etude.report import Report, Score
 from etude.run import RunListing
-from etude.spec import Input
+from etude.spec import Input, Resources
 from etude.storage import storage_from_uri
 
 from experiments.search_ladder import (
@@ -173,11 +173,12 @@ def comparisons(wave: str) -> tuple[Comparison, ...]:
             params={"beta": beta, "worlds": 4, "depth": 24, "confidence_skip": True},
         )
         return (
+            Comparison("worlds32", flat(beta)),
             Comparison("rollouts96", incumbent(beta)),
-            Comparison("worlds128", flat(beta, worlds=128), cap="0.85"),
+            Comparison("worlds128", flat(beta, worlds=128)),
             Comparison("depth6", flat(beta, depth=6)),
-            Comparison("depth24", flat(beta, depth=24), cap="0.65"),
-            Comparison("tree", tree, cap="0.65"),
+            Comparison("depth24", flat(beta, depth=24)),
+            Comparison("tree", tree),
         )
     if wave not in ("confirm", "gates"):
         raise ValueError(
@@ -225,11 +226,22 @@ def jobs_for(
     environment = search_environment(corpus=corpus, extra_sources=(Path(__file__),))
     # Etude prices the full two-hour reservation and startup across the six
     # screen shards in a population, including the faster greedy control.
-    beta_cap = (
-        "1.05" if deployment.search_execution.placement == "rp-pro6000-s8" else "0.60"
-    )
+    blackwell = deployment.search_execution.placement == "rp-pro6000-s8"
+    screen_caps = {
+        "beta": "1.05" if blackwell else "0.60",
+        "allocation": "1.25" if blackwell else "0.60",
+    }
     return [
-        job
+        job.model_copy(
+            update={
+                # The RunPod offer omits VRAM before provisioning. CPU and
+                # RAM shares keep six one-worker shards on the rental.
+                "resources": Resources(
+                    ram_gb=8 if comparison.arm.params.get("worlds") == 128 else 5,
+                    vcpus=2,
+                ),
+            }
+        )
         for comparison in comparisons(wave)
         for job in search_eval_jobs(
             deployment=deployment,
@@ -244,7 +256,7 @@ def jobs_for(
             deal=partial(population_deal, population),
             corpus=corpus,
             max_hours=2,
-            max_usd=Decimal(beta_cap if wave == "beta" else comparison.cap),
+            max_usd=Decimal(screen_caps.get(wave, comparison.cap)),
         )
     ]
 
