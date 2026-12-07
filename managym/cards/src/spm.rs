@@ -642,7 +642,7 @@ fn the_soul_stone() -> CardDefinition {
                 mana_cost: ManaCost::parse("{6}{B}"),
                 costs: vec![
                     PaymentCost::source(How::Tapped),
-                    PaymentCost::Exile { what: ObjectSelector::chosen(CardPredicate::creature()) },
+                    PaymentCost::Exile { what: ObjectSelector::each(ObjectClause::creature_you_control()) },
                 ],
                 effects: vec![Effect::Harness { what: ObjectSelector::This }],
                 ..Default::default()

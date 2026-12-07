@@ -428,3 +428,42 @@ fn unstable_experiment_draws_then_connives_the_chosen_creature() {
     let ogre = permanent_named(&s, "Gray Ogre");
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
 }
+
+/// The Soul Stone: exiling a creature pays the harness cost, and the harnessed
+/// upkeep trigger then returns a creature card from the graveyard.
+#[test]
+fn the_soul_stone_harness_cost_then_upkeep_reanimation() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{permanent_named, zone_of},
+        play::{activate_named, choose, resolve_top, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["The Soul Stone", "Gray Ogre", "Savannah Lions"]);
+    s.force_permanent_on_battlefield(0, "The Soul Stone");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    s.set_player_mana_pool(0, "6B");
+    assert!(s
+        .game()
+        .characteristics(permanent_named(&s, "The Soul Stone"))
+        .triggered_abilities
+        .is_empty());
+    activate_named(&mut s, "The Soul Stone", 0);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1, "the Ogre paid the harness cost");
+    assert_eq!(
+        s.game()
+            .characteristics(permanent_named(&s, "The Soul Stone"))
+            .triggered_abilities
+            .len(),
+        1
+    );
+    for step in [StepKind::Upkeep, StepKind::End, StepKind::Upkeep] {
+        s.advance_to_step(step);
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Battlefield));
+}
