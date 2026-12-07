@@ -1724,3 +1724,81 @@ fn spider_sense_counters_a_triggered_ability() {
 fn web_up_exiles_its_target_until_it_leaves_and_binds_both_appearances() {
     crate::support::cards::assert_linked_exile_departure("Web Up", false, 0);
 }
+
+/// Release notes: web-slinging follows normal timing, so a tapped creature
+/// does not make a creature spell castable outside a main phase.
+#[test]
+fn web_slinging_follows_normal_timing() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::can_cast,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Spider-Man, Web-Slinger", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Plains");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let spider = force_new_card_in_hand(&mut s, 0, "Spider-Man, Web-Slinger");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, spider), "main phase, empty stack");
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    assert!(!can_cast(&s, spider), "creature spells are sorcery speed");
+}
+
+/// Release notes: the returned creature is tapped when costs are paid, so a
+/// mana creature tapped for the web-slinging cost can be the one returned.
+#[test]
+#[ignore = "372098: castability requires an already-tapped creature"]
+fn web_slinging_taps_a_mana_creature_then_returns_it() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{can_cast, top_spell},
+        play::{cast_card, pay_rest},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_unfunded_setup(&["Scarlet Spider, Ben Reilly", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    crate::support::game::clear_summoning_sickness(&mut s, elves);
+    let elves_object = s.game().state.permanents[elves].as_ref().unwrap().object;
+    let spider = force_new_card_in_hand(&mut s, 0, "Scarlet Spider, Ben Reilly");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, spider), "{{R}}{{G}}, Elves tapped for the {{G}}");
+    cast_card(&mut s, spider);
+    for _ in 0..6 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        pay_rest(&mut s);
+    }
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    assert_eq!(zone_of(&s, elves_object), Some(ZoneType::Hand));
+}
+
+/// Release notes: a leaves-the-battlefield trigger from the returned creature
+/// goes on the stack after casting finishes, above the spell it paid for.
+#[test]
+fn web_slinging_return_trigger_resolves_before_the_spell() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, pay_rest},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::stack_object::StackObject};
+    let mut s = five_color_unfunded_setup(&["Spider-Man, Web-Slinger", "City Pigeon"]);
+    s.force_permanent_on_battlefield(0, "Plains");
+    let pigeon = s.force_permanent_on_battlefield(0, "City Pigeon");
+    s.game_mut().state.permanents[pigeon].as_mut().unwrap().tapped = true;
+    let spider = force_new_card_in_hand(&mut s, 0, "Spider-Man, Web-Slinger");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spider);
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        pay_rest(&mut s);
+    }
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::Spell(_), StackObject::TriggeredAbility(_)]
+    ));
+}
