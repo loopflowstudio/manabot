@@ -1144,3 +1144,28 @@ the 1.15× target.
 Etude `scene_column_shape_probe/matched@40902` froze the probe in
 `47156e9942d6` and retained `before.log`, `cold.log`, and `replay.log`.
 It quoted USD 0.53 against a USD 0.64 cap.
+
+### Packed Blackwell comparison stopped at host memory pressure
+
+The follow-up `scene_collection_packed_probe/matched@40902` (snapshot
+`eda0bd449f15`, attempt `16552f92e9ce`) joined the existing
+`rp-pro6000-s8-da31f16992f9` Blackwell. Etude quoted USD 0.18 against a
+USD 0.45 cap. Slot admission did not account for available host memory.
+The new process overlapped seven existing training jobs and the host's
+cgroup recorded two OOM kills. The probe was cancelled and its remaining
+processes were stopped. No new machine was rented. An open GPU slot does
+not establish enough host memory for another training process and its
+cold compiler workers.
+
+The v11 control completed six updates. Updates 4–6 took 0.611 active
+ms/decision (0.554–0.683 across updates), or 66.74 ms/vector step at
+109.28 decisions/step. Dynamo hit the limit in the shared-effects frame
+during update 5. The one full update after that event took 0.592
+ms/decision and 66.14 ms/step. These timings were recovered from the
+completed control cell before cancellation, not from a sealed comparison.
+The probe stopped during the first compiled Scene cell. Neither depth
+has matched throughput evidence for the combined defaults, and the
+earlier solo Blackwell probe's second v11 control never sealed. The 1.15×
+target remains unverified. Keep the separately verified defaults and use
+an isolated host, or one with measured spare host memory including
+compiler startup, for the next matched run.
