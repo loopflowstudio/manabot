@@ -6661,3 +6661,115 @@ fn punishing_punch_deals_twice_the_creatures_power() {
         "4 damage kills the Angel"
     );
 }
+
+/// With `ManaFloats::Usable` and nothing to spend, a mana creature's tap is
+/// offered at priority only when a battlefield trigger (Rewrite History) would
+/// fire from that tap.
+#[test]
+fn rewrite_history_makes_a_llanowar_float_useful_at_priority() {
+    use crate::support::game::clear_summoning_sickness;
+    use managym::state::player::ManaFloats;
+    for (history, offered) in [(true, true), (false, false)] {
+        let mut s = five_color_unfunded_setup(&["Rewrite History", "Llanowar Elves"]);
+        if history {
+            s.force_permanent_on_battlefield(0, "Rewrite History");
+        }
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        clear_summoning_sickness(&mut s, elves);
+        s.game_mut().skip_trivial = true;
+        s.game_mut().mana_floats[0] = ManaFloats::Usable;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(
+            has_action(&s, |a| matches!(
+                a,
+                Action::TapForMana { permanent, .. }
+                | Action::ActivateAbility { permanent, .. } if *permanent == elves
+            )),
+            offered,
+            "history={history}"
+        );
+    }
+}
+
+/// Robot Domination: two creature cards dying together (Fumigate) fire one
+/// batch trigger; a CreatureDies doubler on it doubles that trigger.
+#[test]
+fn robot_domination_batches_simultaneous_deaths_and_honors_a_doubler() {
+    use managym::state::{
+        card::{AdditionalTriggerEvent, AdditionalTriggers, StaticAbility, StaticScope},
+        permanent::CounterKind,
+    };
+    for doubled in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Robot Domination", "Gray Ogre", "Fumigate"]);
+        let plan = s.force_permanent_on_battlefield(0, "Robot Domination");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if doubled {
+            let card = card_of(&s, plan);
+            s.game_mut().state[card]
+                .statics
+                .push(StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
+                    on: Some(AdditionalTriggerEvent::CreatureDies),
+                    ..AdditionalTriggers::of(StaticScope::This)
+                }));
+        }
+        let fumigate = force_new_card_in_hand(&mut s, 0, "Fumigate");
+        s.set_player_mana_pool(0, "3WW");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let life = s.game().state.players[0].life;
+        cast_card(&mut s, fumigate);
+        crate::support::play::spend_colorless(&mut s);
+        for _ in 0..10 {
+            if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+                s.step_action(0);
+            } else if s.game().state.stack_objects.is_empty() {
+                break;
+            } else {
+                resolve_top(&mut s);
+            }
+        }
+        let times = if doubled { 2 } else { 1 };
+        assert_eq!(
+            counter_count(&s, plan, CounterKind::Plan),
+            times,
+            "doubled={doubled}"
+        );
+        // Fumigate gains life for each creature destroyed; the trigger costs 1.
+        assert_eq!(s.game().state.players[0].life, life + 2 - times as i32);
+    }
+}
+
+/// XMage `RobotDominationTest`: destroying Robot Domination in response to its
+/// third plan-counter trigger still creates the three Robot Villains.
+#[test]
+fn robot_domination_pays_robots_when_destroyed_in_response_to_the_third_counter() {
+    use crate::support::{game::set_counters, play::move_and_settle};
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Robot Domination", "Gray Ogre"]);
+    let plan = s.force_permanent_on_battlefield(0, "Robot Domination");
+    set_counters(&mut s, plan, CounterKind::Plan, 2);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    crate::support::game::move_card(&mut s, ogre, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    // Run the trigger up to the third-counter trigger on the stack, then
+    // remove the enchantment before it resolves.
+    let mut guard = 0;
+    while counter_count(&s, plan, CounterKind::Plan) < 3 && guard < 8 {
+        resolve_top(&mut s);
+        guard += 1;
+    }
+    let card = card_of(&s, plan);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    for _ in 0..8 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        resolve_top(&mut s);
+    }
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Robot Villain Token")
+            .len(),
+        3
+    );
+}

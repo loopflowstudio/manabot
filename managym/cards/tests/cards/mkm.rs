@@ -158,3 +158,30 @@ fn warleaders_call_pumps_and_pings_once_per_entering_creature() {
     s.assert_life(0, 20);
     s.assert_life(1, 19);
 }
+
+/// Warleader's Call pings once for each creature of yours that enters, even
+/// simultaneously (Dragon Fodder's two Goblins), and an opposing creature
+/// entering through the real zone-change path does not.
+#[test]
+fn warleaders_call_counts_simultaneous_entries_and_ignores_opposing_ones() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, move_and_settle, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Warleader's Call", "Dragon Fodder", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Warleader's Call");
+    let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    s.set_player_mana_pool(0, "1R");
+    cast_card(&mut s, fodder);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
+    s.assert_life(1, 18);
+    s.assert_life(0, 20);
+
+    let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    move_and_settle(&mut s, giant, ZoneType::Battlefield);
+    s.assert_life(0, 20);
+    s.assert_life(1, 18);
+}
