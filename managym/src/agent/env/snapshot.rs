@@ -259,8 +259,6 @@ impl GameSnapshot {
             presentation: None,
             public_facts: None,
             card_capture: None,
-            #[cfg(any(test, feature = "python"))]
-            external_trigger_batch: None,
             committed_choices: None,
             capture_originals: Default::default(),
             capture_drawing: None,

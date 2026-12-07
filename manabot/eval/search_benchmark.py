@@ -32,7 +32,7 @@ from etude.eval.records import (
 )
 from etude.eval.result import Result, Row
 from etude.jobs import EvalJob
-from etude.spec import Variable
+from etude.spec import Input, Variable
 import numpy as np
 from pydantic import Field, JsonValue
 
@@ -58,7 +58,16 @@ from manabot.policy.inference import Evaluator
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
 from manabot.sim.heuristic import HEURISTIC_VERSION, require_heuristic_version
 from manabot.sim.registration import EvalPrecision
-from manabot.sim.search.flat_mirror import SearchChoice as SearchChoice, flat_mirror
+from manabot.sim.search.decision_bucket import (
+    SEARCH_GATES,
+    DecisionBucket,
+    classify_decision,
+)
+from manabot.sim.search.flat_mirror import (
+    ROOT_FLOOR,
+    SearchChoice as SearchChoice,
+    flat_mirror,
+)
 from manabot.sim.search.mirror_tree import mirror_tree
 import managym
 from managym.decision import Command, DecisionFrame
@@ -71,6 +80,7 @@ from managym.search import (
     Root,
     physical_search_worlds,
     policy_probabilities,
+    restrict_prior,
     rollout_values,
     sample_search_target,
 )
@@ -120,6 +130,7 @@ class DecisionContext:
     draw_worlds: Callable[[int], Sequence[PhysicalSearchWorld]]
     action_overflow: str
     threads: int
+    bucket: DecisionBucket | None = None
 
     def check_deadline(self) -> None:
         check_deadline(self.deadline)
@@ -147,29 +158,64 @@ STANDARD_ANCHORS = (RAW, None)  # None seats the versioned native trophy heurist
 
 
 def raw_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
+    if arm.params.get("greedy", False) is True:
+        return SearchChoice(int(ctx.prior.argmax()), "raw-greedy")
     return SearchChoice(sample_search_target(ctx.prior, seed=ctx.seed), "raw")
+
+
+def gate_skips(ctx: DecisionContext, arm: SearchArm) -> bool:
+    gate = arm.params.get("gate", "all")
+    if not isinstance(gate, str) or gate not in SEARCH_GATES:
+        raise ValueError(f"unknown selective search gate: {gate!r}")
+    if gate == "all":
+        return False
+    if ctx.bucket is None:
+        raise ValueError(f"{gate} requires a decision bucket")
+    return not SEARCH_GATES[gate](ctx.bucket)
 
 
 def flat_mirror_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
     """Floor-gated plain-interior flat mirror search (MTG-720) with MTG-794 beta=0.02 default."""
+    worlds = arm.positive_int("worlds", 32) if "worlds" in arm.params else None
+    if worlds is not None and arm.budget is not None:
+        raise ValueError(
+            "set only one of budget (total rollouts) and worlds (per offer)"
+        )
+    if gate_skips(ctx, arm):
+        return SearchChoice(
+            sample_search_target(ctx.prior, seed=ctx.seed), "gate-skip", skipped=True
+        )
+    turn_limit = None
+    if "turns" in arm.params:
+        if ctx.bucket is None:
+            raise ValueError("turn-boundary search requires a decision bucket")
+        turn_limit = ctx.bucket.turn_number + arm.positive_int("turns", 1)
     return flat_mirror(
         ctx.prior,
         ctx.draw_worlds,
         ctx.forward,
         ctx.layout,
         gate="floor",
-        root_floor=0.01,
-        budget=arm.budget or 32,
+        root_floor=ROOT_FLOOR,
+        budget=(arm.budget or 32) if worlds is None else None,
+        worlds=worlds,
         depth=arm.positive_int("depth", 12),
         seed=ctx.seed,
         threads=ctx.threads,
         action_overflow=ctx.action_overflow,
         beta=arm.positive_float("beta", 0.02),
         check=ctx.check_deadline,
+        turn_limit=turn_limit,
     )
 
 
 def mirror_tree_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
+    if gate_skips(ctx, arm):
+        return SearchChoice(
+            sample_search_target(ctx.prior, seed=ctx.seed), "gate-skip", skipped=True
+        )
+    if arm.params.get("confidence_skip") is True and ctx.prior.max() >= 0.98:
+        return SearchChoice(int(ctx.prior.argmax()), "confidence-skip", skipped=True)
     worlds = [
         world.snapshot for world in ctx.draw_worlds(arm.positive_int("worlds", 2))
     ]
@@ -271,6 +317,7 @@ def decision_context(
     deadline: float,
     action_overflow: str = "error",
     threads: int = 1,
+    bucket: DecisionBucket | None = None,
 ) -> DecisionContext:
     # Extend a common prefix only when requested. The live Env stays inside
     # the sampler and every returned world is a detached snapshot.
@@ -304,6 +351,7 @@ def decision_context(
         draw_worlds,
         action_overflow,
         threads,
+        bucket,
     )
 
 
@@ -320,9 +368,11 @@ class SearchDeal(Deal):
     )
 
 
-def search_pairing(deal: SearchDeal) -> PairingSpec:
-    source = corpus_input()
-    spec = held_out_pairing(deal, corpus_path(), source.sha256, arena=ARENA)
+def search_pairing(
+    deal: SearchDeal, *, corpus: Input | None = None, path: Path | None = None
+) -> PairingSpec:
+    source = corpus or corpus_input()
+    spec = held_out_pairing(deal, path or corpus_path(), source.sha256, arena=ARENA)
     return replace(
         spec,
         matchup=spec.matchup.model_copy(update={"decklists": "open"}),
@@ -485,14 +535,25 @@ def play_search_leg(
                 chosen_at: float | None = None
                 try:
                     check_deadline(deadline)
+                    prior = None
                     if seated is None:
                         assert heuristic is not None
+                        bucket = classify_decision(obs)
                         choice = SearchChoice(heuristic.select_action(obs), "heuristic")
                         offers = frame.offers
                         root_cut = 0
                     else:
                         choose, arm = seated
                         prior, _ = predict_root(evaluator, space.layout, obs, overflow)
+                        retained = len(prior)
+                        if arm.algorithm == "flat_mirror":
+                            _, actions = restrict_prior(prior, ROOT_FLOOR)
+                            retained = len(actions)
+                        bucket = classify_decision(
+                            obs,
+                            retained_offers=retained,
+                            max_prior=float(prior.max()),
+                        )
                         ctx = decision_context(
                             env,
                             frame,
@@ -503,6 +564,7 @@ def play_search_leg(
                             deadline,
                             overflow,
                             threads,
+                            bucket,
                         )
                         offers = ctx.offers
                         root_cut = int(len(offers) < len(frame.offers))
@@ -513,13 +575,27 @@ def play_search_leg(
                         )
                     offer = offers[choice.action]
                     chosen_at = check_deadline(deadline)
+                    choice_row = asdict(choice)
+                    evidence = choice_row.pop("evidence")
                     decisions.append(
                         {
                             "seat": PARTICIPANTS.index(participant),
                             "game": leg.index,
                             "revision": revision,
+                            "offer_id": str(offer["id"]),
+                            "seed": str(seed),
                             "seconds": chosen_at - clock,
-                            **asdict(choice),
+                            **asdict(bucket),
+                            **choice_row,
+                            "evidence": json.dumps(evidence, allow_nan=False)
+                            if evidence is not None
+                            else None,
+                            "raw_action": sample_search_target(prior, seed=seed)
+                            if prior is not None
+                            else None,
+                            "greedy_action": int(prior.argmax())
+                            if prior is not None
+                            else None,
                             "root_truncated": root_cut,
                         }
                     )
@@ -574,7 +650,9 @@ class SearchDeployment:
     workers: int = 1
 
 
-def search_environment(*, extra_sources: Sequence[Path] = ()) -> Environment:
+def search_environment(
+    *, extra_sources: Sequence[Path] = (), corpus: Input | None = None
+) -> Environment:
     paths = {
         Path(__file__).resolve(),
         *scoring_sources(),
@@ -584,7 +662,7 @@ def search_environment(*, extra_sources: Sequence[Path] = ()) -> Environment:
         name=ARENA,
         files=source_bundle_sha256(paths),
         config={
-            "pools": corpus_input().sha256,
+            "pools": (corpus or corpus_input()).sha256,
             "decklists": "open",
             "heuristic_version": HEURISTIC_VERSION,
             "card_digest": managym.world_identity()["card_digest"],
@@ -613,12 +691,16 @@ def search_eval_jobs(
     opponents: Sequence[SearchArm | None] = STANDARD_ANCHORS,
     pass_id: str = "initial",
     positions: Sequence[int] | None = None,
+    eligible: range | None = None,
+    deal: Callable[[int, EvalPrecision], Deal] = held_out_deal,
+    corpus: Input | None = None,
     max_hours: float = 1,
     max_usd: Decimal | None = None,
 ) -> list[EvalJob]:
     """Seat each arm against both standard anchors (skipping raw vs raw) unless opponents are specified."""
     default = SCREEN if panel == "screen" else CONFIRM
-    eligible = SCREEN if panel == "screen" else range(CONFIRM.start, RESERVE.stop)
+    if eligible is None:
+        eligible = SCREEN if panel == "screen" else range(CONFIRM.start, RESERVE.stop)
     positions = tuple(default if positions is None else positions)
     if (
         not positions
@@ -670,7 +752,7 @@ def search_eval_jobs(
         (
             index,
             SearchDeal(
-                **held_out_deal(index, deployment.precision).model_dump(),
+                **deal(index, deployment.precision).model_dump(),
                 pass_id=pass_id,
                 search_execution=deployment.search_execution,
             ).model_dump(mode="json"),
@@ -678,7 +760,7 @@ def search_eval_jobs(
         for index in positions
     ]
     setup = machine_setup("".join(f" --extra {extra}" for extra in extras))
-    corpus = (corpus_input(),)
+    inputs = (corpus or corpus_input(),)
     jobs: list[EvalJob] = []
     for arm in arms:
         candidate = player(arm)
@@ -705,7 +787,7 @@ def search_eval_jobs(
                             for index, config in deal_configs
                         ),
                     ),
-                    inputs=corpus,
+                    inputs=inputs,
                     # Etude groups equivalent worker environments into one machine job;
                     # naming the matchup gives each its own slot without changing match identity.
                     environment=(

@@ -532,7 +532,7 @@ fixed or filed. [Release-note mechanic rulings ledger](../managym/README.md#rele
    `CLOSED_LIMITED_SETS` in `scripts/cards/coverage.py` and `CLOSED_COLLATIONS`
    in `managym/cards/tests/cards/scryfall.rs` to enforce them on future runs.
 4. Compare the set against 17Lands unopened packs with
-   `uv run python -m scripts.cards.validate_collation --table --set <set>`
+   `uv run python scripts/cards/validate_collation.py --table --set <set>`
    and paste the table in the PR. `tests/training/test_pack_collation.py`
    checks the comparison against the accepted tolerances.
    [Booster collation](../managym/cards/tests/cards/README.md#booster-collation)

@@ -5,14 +5,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 import logging
 
-from manabot.eval.forge.protocol import (
-    Announced,
-    Decision,
-    Ref,
-    Reply,
-    TargetGroup,
-    TriggerPlay,
-)
+from manabot.eval.forge.protocol import Decision, Ref, Reply
 from managym import (
     Action,
     ActionEnum as A,
@@ -21,30 +14,16 @@ from managym import (
     Env,
     GameSetup,
     Observation,
-    StackObject,
     StackObjectKindEnum,
     StackTarget,
 )
-from managym._managym import (
-    _build_external_position,
-    _external_announced,
-    _external_placed_triggers,
-)
+from managym._managym import _build_external_position
 
 Choose = Callable[[Env, Observation], int]
 PublicIds = dict[str, dict[int, int]]
 # Bound local continuation work even when the engines disagree about progress.
 MAX_SUBDECISIONS = 256
 _PRIORITY = "chooseSpellAbilityToPlay"
-_TRIGGER_PLACEMENT = {
-    "orderAndPlaySimultaneousSa",
-    "orderSimultaneousSa",
-    "playTrigger",
-    "chooseTargetsFor",
-    "chooseModeForAbility",
-}
-_TRIGGER_CONFIRMATION = "confirmTrigger"
-_CAST_ROUTES = {"hand": 1, "flashback": 4}
 _COMBAT = {
     "declareAttackers": (S.DECLARE_ATTACKER, A.DECLARE_ATTACKER),
     "declareBlockers": (S.DECLARE_BLOCKER, A.DECLARE_BLOCKER),
@@ -94,10 +73,6 @@ class DecisionMetrics:
     agreement: Agreement = field(default_factory=Agreement)
     delegated_payments: int = 0
     native_translation_errors: int = 0
-    rebuilt_prompts: int = 0
-    opaque_stack_prompts: int = 0
-    rebuilt_stack_non_spell_ids: set[int] = field(default_factory=set)
-    rebuilt_stack_executable_ids: set[int] = field(default_factory=set)
 
 
 # A menu key uses native public IDs. The kind keeps plays and targets separate.
@@ -125,9 +100,20 @@ def match_offers(
     }
 
 
+def _public(ref: Ref, ids: PublicIds) -> Iterable[int]:
+    if ref.kind == "player":
+        if ref.id in ids["player"]:
+            yield ids["player"][ref.id]
+    elif ref.kind == "card":
+        for domain in ("card", "permanent"):
+            if ref.id in ids[domain]:
+                yield ids[domain][ref.id]
+    elif ref.id in ids["stack"]:
+        yield ids["stack"][ref.id]
+
+
 def _forge_menu(prompt: Decision, ids: PublicIds) -> dict[int, Offer | None]:
     menu: dict[int, Offer | None] = {}
-    zones = {card.id: card.zone for card in prompt.position.cards}
     for index, option in enumerate(prompt.options):
         menu[index] = None
         if option.source is None or option.source.kind != "card":
@@ -151,33 +137,28 @@ def _forge_menu(prompt: Decision, ids: PublicIds) -> dict[int, Offer | None]:
                 menu[index] = (option.kind, (source,))
             elif target.kind == "card" and target.id in ids["permanent"]:
                 menu[index] = (option.kind, (source, ids["permanent"][target.id]))
-        elif prompt.method == _PRIORITY:
-            if option.kind == "ability":
-                identity = ids["activation_offer"].get(index)
-                if identity is not None:
-                    menu[index] = (option.kind, (source, identity))
-            elif option.cast_route in _CAST_ROUTES:
-                menu[index] = (option.kind, (source, _CAST_ROUTES[option.cast_route]))
-            elif option.cast_route is None and zones.get(card) == "Hand":
-                menu[index] = (option.kind, (source, _CAST_ROUTES["hand"]))
         else:
             menu[index] = (option.kind, (source,))
     return menu
 
 
 def _priority_key(action: Action) -> Offer | None:
-    if len(action.focus) != 1 or action.spell_profile:
+    # Native play route 1 is an ordinary play from hand, not an alternate grant.
+    if (
+        len(action.focus) != 1
+        or action.spell_profile
+        or action.play_route not in (None, 1)
+    ):
         return None
-    if action.action_type in (A.PRIORITY_PLAY_LAND, A.PRIORITY_CAST_SPELL):
-        route = action.play_route or _CAST_ROUTES["hand"]
-        if route in _CAST_ROUTES.values():
-            kind = "land" if action.action_type == A.PRIORITY_PLAY_LAND else "spell"
-            return kind, (*action.focus, route)
+    if action.action_type == A.PRIORITY_PLAY_LAND:
+        return "land", tuple(action.focus)
+    if action.action_type == A.PRIORITY_CAST_SPELL:
+        return "spell", tuple(action.focus)
     if (
         action.action_type == A.PRIORITY_ACTIVATE_ABILITY
         and action.ability_index is not None
     ):
-        return "ability", (*action.focus, action.ability_index)
+        return "ability", tuple(action.focus)
     return None
 
 
@@ -199,7 +180,7 @@ def _priority_join(
             owners[key].add(index)
             for alias in offer.aliases:
                 if alias.kind == "object":
-                    owners[key[0], (alias.id.entity, *key[1][1:])].add(index)
+                    owners[key[0], (alias.id.entity,)].add(index)
 
     multiplicity = Counter(forge.values())
     joined: dict[int, int] = {}
@@ -228,52 +209,24 @@ def _choose(
     return index, actions[index]
 
 
-def _target(target: StackTarget, ids: PublicIds, menu: list[Ref] | None) -> Ref:
-    for domain, public_id in (
-        ("player", target.player_id),
-        ("permanent", target.permanent_id),
-        ("card", target.card_id),
-        ("stack", target.stack_object_id),
-    ):
-        if public_id is None:
-            continue
-        kind = "card" if domain == "permanent" else domain
-        mapping = ids[domain]
-        candidates = (
-            mapping if menu is None else (ref.id for ref in menu if ref.kind == kind)
-        )
-        matches = [key for key in candidates if mapping.get(key) == public_id]
-        if len(matches) == 1:
-            return Ref(kind=kind, id=matches[0])
-        break
-    raise CannotTranslate("unmatched_target")
-
-
-def _announced(
-    env: Env,
-    committed: StackObject,
-    menu: list[TargetGroup],
-    ids: PublicIds,
-) -> Announced:
-    count, clauses, modes = _external_announced(env, committed.stack_object_id)
-    if len(clauses) != len(committed.targets):
-        raise CannotTranslate("unmatched_target")
-    groups: list[list[Ref]] = [[] for _ in range(count)]
-    # Forge supplies the first ordinary clause's menu up front. It validates
-    # dependent and modal targets after installing the earlier choices.
-    first_menu = None
-    if menu and not modes and not committed.kicked and committed.announced_x is None:
-        first_menu = menu[0].candidates
-    for clause, target in zip(clauses, committed.targets):
-        if clause >= len(groups):
-            raise CannotTranslate("unmatched_target_group")
-        groups[clause].append(_target(target, ids, first_menu if clause == 0 else None))
-    return Announced(
-        target_groups=groups,
-        kicked=committed.kicked,
-        x=committed.announced_x,
-        modes=modes,
+def _target(target: StackTarget, menu: list[Ref], ids: PublicIds) -> Ref:
+    public_id = next(
+        (
+            value
+            for value in (
+                target.player_id,
+                target.permanent_id,
+                target.card_id,
+                target.stack_object_id,
+            )
+            if value is not None
+        ),
+        None,
     )
+    matches = [ref for ref in menu if public_id in _public(ref, ids)]
+    if len(matches) == 1:
+        return matches[0]
+    raise CannotTranslate("unmatched_target")
 
 
 def _step(env: Env, index: int) -> Observation:
@@ -326,7 +279,7 @@ def _priority(
         if action.action_type == A.PRIORITY_PLAY_LAND:
             if paid_mana:
                 raise CannotTranslate("untransmitted_floated_mana")
-            return Reply(action="play", choices=[option_index], announced=Announced())
+            return Reply(action="play", choices=[option_index])
 
         previous_stack = {item.stack_object_id for item in observation.stack_objects}
         stack_kind = (
@@ -334,8 +287,7 @@ def _priority(
             if action.action_type == A.PRIORITY_CAST_SPELL
             else StackObjectKindEnum.ACTIVATED_ABILITY
         )
-        target_groups = prompt.options[option_index].target_groups
-        delegated_costs = 0
+        target_menu = prompt.options[option_index].targets
         for _ in range(MAX_SUBDECISIONS):
             observation = _step(env, index)
             committed = next(
@@ -354,103 +306,38 @@ def _priority(
                 S.PRIORITY,
                 S.ORDER_TRIGGERS,
             ):
-                announced = _announced(env, committed, target_groups, ids)
-                metrics.delegated_payments += delegated_costs
+                if (
+                    committed.kicked
+                    or committed.announced_x is not None
+                    or committed.chosen_mode is not None
+                ):
+                    raise CannotTranslate("unsupported_spell_variant")
                 if manual and (paid_mana or committed.mana_spent):
                     metrics.delegated_payments += 1
-                return Reply(action="play", choices=[option_index], announced=announced)
+                return Reply(
+                    action="play",
+                    choices=[option_index],
+                    targets=[
+                        _target(target, target_menu, ids)
+                        for target in committed.targets
+                    ],
+                )
             index, action = _choose(choose, env, observation, viewer)
-            kind = observation.action_space.action_space_type
-            if action.division_amount is not None:
-                raise CannotTranslate("unsupported_cast_continuation")
-            if kind in (S.LOOK_AND_SELECT, S.DISCARD) and action.action_type in (
-                A.SELECT_CARD,
-                A.DECLINE_CHOICE,
-            ):
-                delegated_costs += action.action_type == A.SELECT_CARD
-            elif action.pays_directly:
-                delegated_costs += 1
-            elif action.action_type == A.TAP_FOR_COST:
-                paid_mana = True
-            elif (
-                action.announces_x
-                or (
-                    kind == S.CHOOSE_TARGET
-                    and action.action_type in (A.CHOOSE_TARGET, A.DECLINE_CHOICE)
-                )
-                or (
-                    kind == S.MODAL
-                    and action.action_type in (A.CHOOSE_MODE, A.DECLINE_CHOICE)
-                )
-                or (
-                    kind == S.PAY_OR_NOT
-                    and action.action_type in (A.PAY_COST, A.DECLINE_CHOICE)
-                )
-                or action.action_type == A.PAY_COST
+            if (
+                observation.action_space.action_space_type == S.CHOOSE_TARGET
+                and action.action_type in (A.CHOOSE_TARGET, A.DECLINE_CHOICE)
             ):
                 pass
+            elif (
+                action.action_type in (A.TAP_FOR_COST, A.PAY_COST)
+                and not action.announces_x
+                and not action.pays_directly
+            ):
+                paid_mana |= action.action_type == A.TAP_FOR_COST
             else:
                 raise CannotTranslate("unsupported_cast_continuation")
         break
     raise CannotTranslate("continuation_limit")
-
-
-def _place_triggers(
-    prompt: Decision,
-    env: Env,
-    observation: Observation,
-    ids: PublicIds,
-    choose: Choose,
-) -> Reply:
-    waiting = prompt.position.pending_triggers
-    for _ in range(MAX_SUBDECISIONS):
-        placed = _external_placed_triggers(env)
-        if placed is not None:
-            if len(placed) != len(waiting):
-                raise CannotTranslate("incomplete_trigger_placement")
-            stack = {item.stack_object_id: item for item in observation.stack_objects}
-            if any(stack_id not in stack for _, stack_id in placed):
-                raise CannotTranslate("incomplete_trigger_placement")
-            return Reply(
-                action="place_triggers",
-                triggers=[
-                    TriggerPlay(
-                        index=occurrence,
-                        announced=_announced(
-                            env, stack[stack_id], waiting[occurrence].target_groups, ids
-                        ),
-                    )
-                    for occurrence, stack_id in placed
-                ],
-            )
-
-        kind = observation.action_space.action_space_type
-        if kind not in (S.ORDER_TRIGGERS, S.CHOOSE_TARGET, S.MODAL):
-            raise CannotTranslate("unsupported_trigger_continuation")
-        index, action = _choose(choose, env, observation, prompt.position.viewer)
-        if action.division_amount is not None:
-            raise CannotTranslate("unsupported_trigger_continuation")
-        observation = _step(env, index)
-    raise CannotTranslate("continuation_limit")
-
-
-def _confirm_trigger(
-    prompt: Decision, env: Env, observation: Observation, choose: Choose
-) -> Reply:
-    space = observation.action_space
-    confirmation = prompt.trigger_confirmation
-    if confirmation is None:
-        raise CannotTranslate("unmatched_trigger_confirmation")
-    if confirmation.mana is None and space.action_space_type == S.MODAL:
-        _, action = _choose(choose, env, observation, prompt.position.viewer)
-        if action.action_type == A.CHOOSE_MODE and action.mode_index in (0, 1):
-            return Reply(action="select", choices=[int(action.mode_index == 0)])
-    elif space.action_space_type == S.PAY_OR_NOT and all(
-        action.action_type in (A.PAY_COST, A.DECLINE_CHOICE) for action in space.actions
-    ):
-        _, action = _choose(choose, env, observation, prompt.position.viewer)
-        return Reply(action="select", choices=[int(action.action_type == A.PAY_COST)])
-    raise CannotTranslate("unmatched_trigger_confirmation")
 
 
 def _combat(
@@ -495,47 +382,6 @@ def _combat(
         metrics.agreement.add(Agreement(len(seen), len(forge), matched, offered))
 
 
-def _surveil(
-    prompt: Decision,
-    env: Env,
-    observation: Observation,
-    remaining: dict[int, Offer | None],
-    choose: Choose,
-    metrics: DecisionMetrics,
-) -> Reply:
-    keeping = False
-    top: list[int] = []
-    for step in range(len(remaining) + 1):
-        if not remaining or (keeping and len(remaining) == 1):
-            return Reply(action="select", choices=[*top, *remaining])
-        if observation.action_space.action_space_type != S.LOOK_AND_SELECT:
-            break
-        native = {
-            i: ("card", tuple(action.focus))
-            for i, action in enumerate(observation.action_space.actions)
-            if action.action_type == A.SELECT_CARD
-        }
-        joined = match_offers(native.items(), remaining.items())
-        if step == 0:
-            metrics.agreement.add(
-                Agreement(len(joined), len(remaining), len(joined), len(native))
-            )
-        index, action = _choose(choose, env, observation, prompt.position.viewer)
-        if action.action_type == A.DECLINE_CHOICE and not keeping:
-            # Native surveil now orders the kept cards, first to draw first.
-            keeping = True
-        else:
-            item = joined.get(index)
-            if item is None:
-                raise CannotTranslate("unmatched_selection")
-            del remaining[item]
-            if keeping:
-                top.append(item)
-        if remaining and (not keeping or len(remaining) > 1):
-            observation = _step(env, index)
-    raise CannotTranslate("incomplete_selection")
-
-
 def _selection(
     prompt: Decision,
     env: Env,
@@ -554,9 +400,8 @@ def _selection(
         else None
         for i, option in enumerate(prompt.options)
     }
-    if prompt.method == "arrangeForSurveil":
-        return _surveil(prompt, env, observation, forge, choose, metrics)
     scry = prompt.method == "arrangeForScry"
+    surveil = prompt.method == "arrangeForSurveil"
     london_bottom = prompt.method == "tuckCardsViaMulligan"
     choices: list[int] = []
     bottom: list[int] = []
@@ -568,6 +413,10 @@ def _selection(
             or len(seen) == prompt.max
             or observation.action_space.action_space_type != kind
         ):
+            if surveil:
+                choices = [i for i in forge if i not in seen]
+                if len(choices) > 1 or bottom != sorted(bottom):
+                    raise CannotTranslate("untransmitted_surveil_order")
             # Forge appends the omitted cards in menu order. Native scry and
             # London bottom both announce the deepest card first.
             if scry and bottom != sorted(bottom, reverse=True):
@@ -607,7 +456,7 @@ def _selection(
         if item is None or item in seen:
             raise CannotTranslate("unmatched_selection")
         seen.add(item)
-        if action.action_type == A.SCRY_BOTTOM:
+        if action.action_type == A.SCRY_BOTTOM or surveil:
             bottom.append(item)
         else:
             choices.append(item)
@@ -631,43 +480,15 @@ def translate(
         and prompt.min == 0
     ):
         return Reply(action="select")
-    if prompt.method not in {
-        _PRIORITY,
-        "mulliganKeepHand",
-        *_COMBAT,
-        *_SELECTION,
-        *_TRIGGER_PLACEMENT,
-        _TRIGGER_CONFIRMATION,
-    }:
+    if prompt.method not in {_PRIORITY, "mulliganKeepHand", *_COMBAT, *_SELECTION}:
         return Reply(action="fallback", reason="unsupported_prompt")
     try:
-        env, ids, loss = _build_external_position(
-            prompt.model_dump_json(), setup, seed=seed
-        )
+        env, ids = _build_external_position(prompt.model_dump_json(), setup, seed=seed)
         observation = env.decision_observation()
     except AgentError as error:
         logging.getLogger(__name__).debug("%s: %s", prompt.method, error)
-        if prompt.method in _TRIGGER_PLACEMENT and str(error) in {
-            "external position: unmatched pending trigger",
-            "external position: no pending trigger decision",
-        }:
-            return Reply(
-                action="fallback", reason=str(error).split(": ", 1)[1].replace(" ", "_")
-            )
-        if (
-            prompt.method == _TRIGGER_CONFIRMATION
-            and str(error) == "external position: unmatched trigger confirmation"
-        ):
-            return Reply(action="fallback", reason="unmatched_trigger_confirmation")
         metrics.native_translation_errors += 1
         return Reply(action="fallback", reason="position_rejected")
-    metrics.rebuilt_prompts += 1
-    metrics.opaque_stack_prompts += bool(loss.opaque_stack_ids)
-    abilities = {item.id for item in prompt.position.stack if item.kind != "spell"}
-    metrics.rebuilt_stack_non_spell_ids.update(abilities)
-    metrics.rebuilt_stack_executable_ids.update(
-        abilities.difference(loss.opaque_stack_ids)
-    )
     ids["player"] = {
         p.player_index: p.id for p in (observation.agent, observation.opponent)
     }
@@ -682,10 +503,6 @@ def translate(
                 metrics,
                 setup.mana_payment[prompt.position.viewer] == "manual",
             )
-        if prompt.method in _TRIGGER_PLACEMENT:
-            return _place_triggers(prompt, env, observation, ids, choose)
-        if prompt.method == _TRIGGER_CONFIRMATION:
-            return _confirm_trigger(prompt, env, observation, choose)
         if prompt.method in _COMBAT:
             return _combat(prompt, env, observation, ids, choose, metrics)
         if prompt.method == "mulliganKeepHand":

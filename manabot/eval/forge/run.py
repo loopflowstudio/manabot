@@ -45,12 +45,6 @@ def summarize(legs: Sequence[Leg], elapsed: float) -> dict:
     )
     fallback_count = sum(fallback_counts.values())
     bridged = sum(leg.result.bridged_decisions for leg in legs)
-    rebuilt_prompts = sum(leg.metrics.rebuilt_prompts for leg in legs)
-    opaque_stack_prompts = sum(leg.metrics.opaque_stack_prompts for leg in legs)
-    stack_total = sum(len(leg.metrics.rebuilt_stack_non_spell_ids) for leg in legs)
-    stack_executable = sum(
-        len(leg.metrics.rebuilt_stack_executable_ids) for leg in legs
-    )
     agreement = Agreement()
     for leg in legs:
         agreement.add(leg.metrics.agreement)
@@ -104,18 +98,7 @@ def summarize(legs: Sequence[Leg], elapsed: float) -> dict:
             {"method": method, "reason": reason, "count": count}
             for (method, reason), count in sorted(fallback_counts.items())
         ],
-        "delegated_payments": sum(
-            leg.result.delegated_payments + leg.metrics.delegated_payments
-            for leg in legs
-        ),
-        "rebuilt_stack_non_spell_total": stack_total,
-        "rebuilt_stack_executable": stack_executable,
-        "rebuilt_stack_executable_rate": stack_executable / stack_total
-        if stack_total
-        else None,
-        "opaque_stack_prompt_rate": opaque_stack_prompts / rebuilt_prompts
-        if rebuilt_prompts
-        else None,
+        "delegated_payments": sum(leg.metrics.delegated_payments for leg in legs),
         "translation_errors": sum(
             leg.result.translation_errors + leg.metrics.native_translation_errors
             for leg in legs
@@ -127,18 +110,7 @@ def summarize(legs: Sequence[Leg], elapsed: float) -> dict:
                 "seed": leg.seed,
                 "seat": leg.seat,
                 **leg.result.model_dump(exclude={"type"}),
-                "agreement": asdict(leg.metrics.agreement),
-                "delegated_payments": leg.result.delegated_payments
-                + leg.metrics.delegated_payments,
-                "native_translation_errors": leg.metrics.native_translation_errors,
-                "rebuilt_prompts": leg.metrics.rebuilt_prompts,
-                "opaque_stack_prompts": leg.metrics.opaque_stack_prompts,
-                "rebuilt_stack_non_spell_total": len(
-                    leg.metrics.rebuilt_stack_non_spell_ids
-                ),
-                "rebuilt_stack_executable": len(
-                    leg.metrics.rebuilt_stack_executable_ids
-                ),
+                **asdict(leg.metrics),
             }
             for leg in legs
         ],

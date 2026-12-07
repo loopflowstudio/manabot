@@ -1150,21 +1150,9 @@ pub enum ContextRead {
     /// The permanent or spell whose event triggered the ability, which may
     /// have left its zone by the time the ability resolves.
     TriggeringObject,
-    /// The player or amount supplied by the triggering event.
-    TriggeringEventValue,
     /// The objects that produced mana spent to cast the triggering spell.
     TriggeringSpellManaSources,
     PaidCost,
-    /// What was paid to cast the trigger's source, including kicker.
-    SourceCastPayment,
-    /// The value of X supplied when the ability was put on the stack.
-    AnnouncedX,
-    /// Object or player attached to the ability's source.
-    SourceAttachment,
-    /// State recorded for the source, such as linked exile, choices or combat damage.
-    SourceRecordedState,
-    /// The exact appearance that supplied the ability.
-    SourceObject,
     /// A characteristic of the source other than power, read as it last
     /// existed once it has left (CR 608.2h).
     SourceLki,
@@ -1238,8 +1226,6 @@ impl Condition {
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
-            Self::AttachedMatches(_) => read == ContextRead::SourceAttachment,
-            Self::Kicked => read == ContextRead::SourceCastPayment,
             Self::TriggeringSpellManaFrom(_) => matches!(
                 read,
                 ContextRead::TriggeringObject | ContextRead::TriggeringSpellManaSources
@@ -1695,17 +1681,6 @@ pub enum PlayerSelector {
 }
 
 impl PlayerSelector {
-    fn reads(&self, read: ContextRead) -> bool {
-        match self {
-            Self::TriggeringController => read == ContextRead::TriggeringObject,
-            Self::TriggeringPlayer | Self::TriggeringPlayersOpponents => {
-                read == ContextRead::TriggeringEventValue
-            }
-            Self::EnchantedPlayer => read == ContextRead::SourceAttachment,
-            _ => false,
-        }
-    }
-
     fn is_you(&self) -> bool {
         *self == Self::You
     }
@@ -4617,13 +4592,6 @@ impl ObjectSelector {
     fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::Triggering => read == ContextRead::TriggeringObject,
-            Self::TriggeringPlayer => read == ContextRead::TriggeringEventValue,
-            Self::Attached => read == ContextRead::SourceAttachment,
-            Self::ExiledWithSource => read == ContextRead::SourceRecordedState,
-            Self::Target(spec) | Self::Targets(spec) | Self::TargetAndSameName(spec) => {
-                read == ContextRead::SourceRecordedState && spec.exiled_with_source
-            }
-            Self::This => read == ContextRead::SourceObject,
             Self::Remembered => read == ContextRead::Remembered,
             Self::Selected => read == ContextRead::Selected,
             Self::Paid(_) => read == ContextRead::PaidCost,
@@ -4631,25 +4599,13 @@ impl ObjectSelector {
             Self::CanEquip { equipment, hosts } => equipment.reads(read) || hosts.reads(read),
             Self::LibraryTop(count) => count.reads(read),
             Self::Each {
-                controller,
                 except,
                 exact_mana_value,
                 max_mana_value,
                 ..
             } => {
-                (read == ContextRead::SourceRecordedState
-                    && matches!(
-                        controller,
-                        Some(
-                            BoundController::ChosenPlayer
-                                | BoundController::DamagedBySourceInCombat
-                        )
-                    ))
-                    || matches!(
-                        (read, except),
-                        (ContextRead::TriggeringObject, Some(Except::Triggering))
-                            | (ContextRead::Remembered, Some(Except::Remembered))
-                    )
+                (read == ContextRead::TriggeringObject
+                    && matches!(except, Some(Except::Triggering)))
                     || [exact_mana_value, max_mana_value]
                         .into_iter()
                         .flatten()
@@ -4807,19 +4763,6 @@ impl Effect {
             Self::MayExileTriggeringWithSource | Self::CopyTriggeringObject => {
                 read == ContextRead::TriggeringObject
             }
-            Self::ChooseExiledWithSource { .. } | Self::HaveAbilitiesOf { .. } => {
-                read == ContextRead::SourceRecordedState
-            }
-            Self::MayCast(CastWindow {
-                from: CastFrom::ExiledWithSource { .. },
-                ..
-            }) if read == ContextRead::SourceRecordedState => true,
-            Self::TargetClause { requirement, .. }
-                if read == ContextRead::SourceRecordedState
-                    && requirement.spec.exiled_with_source =>
-            {
-                true
-            }
             Self::ApplyContinuous { modification, .. } => modification_reads(modification),
             Self::Move {
                 entry_modifications,
@@ -4854,18 +4797,10 @@ impl Effect {
             Self::Modal(Modes {
                 up_to: Some(limit), ..
             }) if limit.reads(read) => true,
-            Self::ForPlayer { player, effects } => player.reads(read) || read.in_effects(effects),
-            Self::DealDamage { by: None, .. } | Self::DealDamageToPlayer { by: None, .. }
-                if read == ContextRead::SourceObject =>
-            {
-                true
-            }
-            Self::DrawCards { who, .. }
-            | Self::DiscardHand { who }
-            | Self::LoseLife { player: who, .. }
-            | Self::GivePlayerCounters { player: who, .. }
-            | Self::DealDamageToPlayer { player: who, .. } => who.reads(read),
-            Self::MillCards { player, .. } => player.as_ref().is_some_and(|who| who.reads(read)),
+            Self::ForPlayer {
+                player: PlayerSelector::TriggeringController,
+                ..
+            } if read == ContextRead::TriggeringObject => true,
             _ => self.any_child_effect(|effect| effect.reads(read)),
         }
     }
@@ -6123,17 +6058,8 @@ impl EffectValue {
             Self::Property { of, .. } if **of == ObjectSelector::This => {
                 read == ContextRead::SourceLki
             }
-            Self::X => read == ContextRead::AnnouncedX,
-            Self::SharedCardTypesWithExiledWithSource => read == ContextRead::SourceRecordedState,
             Self::StationAmount => read == ContextRead::PaidCost,
-            Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => {
-                read == ContextRead::SourceCastPayment
-            }
             Self::SpellsCastBeforeTriggering(_) => read == ContextRead::TriggeringObject,
-            Self::TriggeringAmount => read == ContextRead::TriggeringEventValue,
-            Self::Player { who, .. }
-            | Self::TurnHistory { who, .. }
-            | Self::Devotion { who, .. } => who.reads(read),
             Self::Arithmetic { left, right, .. } => left.reads(read) || right.reads(read),
             Self::Property { of, .. } | Self::Objects { of, .. } => of.reads(read),
             _ => false,

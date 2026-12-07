@@ -5,8 +5,8 @@
 (`pack_card_<name>` columns). The unopened packs (pick 0) are real Arena
 boosters, so their rarity mix, land count and color spread test a collation.
 
-    uv run python -m scripts.cards.validate_collation --refresh  # rewrite the fixture
-    uv run python -m scripts.cards.validate_collation --table    # Markdown comparison
+    uv run python scripts/cards/validate_collation.py --refresh  # rewrite the fixture
+    uv run python scripts/cards/validate_collation.py --table    # Markdown comparison
 
 `--refresh` caches `draft_data_public.<SET>.PremierDraft.csv.gz` under
 .cache/17lands/ and writes aggregates only (histograms, per-card counts) to
