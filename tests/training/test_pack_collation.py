@@ -98,18 +98,6 @@ def test_hob_booster_pool_comes_from_its_collation() -> None:
     assert managym.CARD_DEFINITION_COUNT == len(hob.cards)
 
 
-# 17Lands Arena Premier Draft unopened packs (tests/fixtures/collation) against
-# packs opened here. FIN's Through the Ages sheet gives too little weight to
-# mythics (0.0233 per pack modeled vs. 0.0337 observed). Bound the two affected
-# z-scores separately so that gap cannot grow unnoticed.
-Z_LIMIT = 3.0
-KNOWN_GAPS: dict[tuple[str, str], float] = {
-    ("fin", "mythic"): -3.6,
-    ("fin", "mythic_rate"): -3.7,
-}
-GAP_SLACK = 1.0
-
-
 @pytest.fixture(scope="module")
 def sample() -> dict:
     return json.loads(validate_collation.FIXTURE.read_text(encoding="utf-8"))["sets"]
@@ -132,11 +120,24 @@ def test_opened_packs_match_17lands_unopened_packs(set_code: str, sample: dict) 
     bonus_names = set(validate_collation.bonus_cards(collation).values())
     scores = validate_collation.z_scores(_opened(set_code), real, bonus_names)
     for metric, z in scores.items():
-        gap = KNOWN_GAPS.get((set_code, metric))
-        if gap is None:
-            assert abs(z) <= Z_LIMIT, (metric, z)
-        else:
-            assert abs(z - gap) <= GAP_SLACK, (metric, z, gap)
+        assert abs(z) <= 3.0, (metric, z)
+
+
+@pytest.mark.parametrize("set_code", validate_collation.SETS)
+def test_individual_card_rates_match_17lands(set_code: str, sample: dict) -> None:
+    opened, real = _opened(set_code), sample[set_code]
+    cards = opened["cards"].keys() | real["cards"].keys()
+    outliers = {}
+    for card in sorted(cards):
+        z = validate_collation.proportion_z(
+            opened["cards"].get(card, 0),
+            opened["packs"],
+            real["cards"].get(card, 0),
+            real["packs"],
+        )
+        if abs(z) > 5.0:
+            outliers[card] = z
+    assert not outliers
 
 
 @pytest.mark.parametrize("set_code", validate_collation.SETS)

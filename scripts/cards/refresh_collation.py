@@ -92,8 +92,17 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
         },
     },
     ("fin", "arena", "uncommon"): {"card_weights": FIN_CID_WEIGHT},
-    # None of the 420,711 packs contained Wastes.
-    ("fin", "arena", "land"): {"card_weights": {"Wastes": None}},
+    # None of the 420,711 packs contained Wastes. The five basics and ten towns
+    # fit equal weights (chi-squared 9.06 vs 349.31 with MTGJSON's basic weights).
+    ("fin", "arena", "land"): {
+        "card_weights": {
+            "Wastes": None,
+            **dict.fromkeys(
+                ("Plains", "Island", "Swamp", "Mountain", "Forest"),
+                "Baron, Airship Kingdom",
+            ),
+        },
+    },
     # Paper wildcard: https://magic.wizards.com/en/news/feature/collecting-avatar-the-last-airbender
     # https://github.com/Senryoku/Draftmancer/blob/2c5e5ba865e9d1ef16b2eae78a940f548ad86fa8/src/BoosterFactory.ts#L3910
     # In 24,022 non-TLE Arena packs (https://www.17lands.com/public_datasets),

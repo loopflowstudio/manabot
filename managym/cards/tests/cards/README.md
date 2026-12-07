@@ -361,19 +361,17 @@ unmatched card names.
     "card_weights": {"Strixhaven Stadium": "Fatal Push"},
     "rarity_weights": {"uncommon": 87, "rare": 22, "mythic": 11},
 },
-("fin", "arena", "land"): {"card_weights": {"Wastes": None}},
 ```
 
-The first entry adds `Strixhaven Stadium` to Arena's bonus sheet at
-`Fatal Push`'s uncommon weight, then rescales the sheet to 87:22:11
-uncommon:rare:mythic; the second removes `Wastes` from Arena's land sheet.
+The entry adds `Strixhaven Stadium` to Arena's bonus sheet at `Fatal Push`'s
+uncommon weight, then rescales the sheet to 87:22:11 uncommon:rare:mythic.
 
 Compare 100,000 opened Arena packs per set (adjust with `--packs`) against
 the frozen 10,000-pack 17Lands sample (`validate_collation.py` discovers sets
 from `managym/cards/src/collation/*.json`):
 
 ```sh
-uv run python scripts/cards/validate_collation.py --table --set tla --set fra
+uv run python -m scripts.cards.validate_collation --table --set tla --set fra
 ```
 
 The table reports rarity mix, mythic rate, basics, lands, bonus cards, and
