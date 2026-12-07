@@ -2473,6 +2473,19 @@
     "oracle_text": "Black spells you cast cost {1} less to cast.\nIf a nontoken creature an opponent controls would die, instead exile it and you gain 2 life.\n{4}{B}{B}, {T}: Put target creature card exiled with The Darkness Crystal onto the battlefield tapped under your control with two additional +1/+1 counters on it.",
     "keywords": []
   },
+  "0fb03437-32cf-4c97-bf91-ea8b2ad3f964": {
+    "id": "0fb03437-32cf-4c97-bf91-ea8b2ad3f964",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Scorpion's Sting",
+    "type_line": "Instant",
+    "mana_cost": "{1}{B}",
+    "colors": [
+      "B"
+    ],
+    "oracle_text": "Target creature gets -3/-3 until end of turn.",
+    "keywords": []
+  },
   "0feb9817-56e1-465a-851c-b2fe202aa8ae": {
     "id": "0feb9817-56e1-465a-851c-b2fe202aa8ae",
     "set": "hob",
@@ -2808,6 +2821,23 @@
     ],
     "oracle_text": "Choose one —\n• Exile target Zombie.\n• Target opponent exiles two cards from their hand.",
     "keywords": []
+  },
+  "1183262e-1f02-46b3-8cfa-fe30e0016c11": {
+    "id": "1183262e-1f02-46b3-8cfa-fe30e0016c11",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Spiders-Man, Heroic Horde",
+    "type_line": "Legendary Creature — Spider Hero",
+    "mana_cost": "{1}{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "2",
+    "toughness": "3",
+    "oracle_text": "Web-slinging {4}{G}{G} (You may cast this spell for {4}{G}{G} if you also return a tapped creature you control to its owner's hand.)\nWhen Spiders-Man enters, if they were cast using web-slinging, you gain 3 life and create two 2/1 green Spider creature tokens with reach.",
+    "keywords": [
+      "Web-slinging"
+    ]
   },
   "118995a6-8471-47ac-9404-700ce7fc46f6": {
     "id": "118995a6-8471-47ac-9404-700ce7fc46f6",
@@ -4175,6 +4205,21 @@
       "First strike"
     ]
   },
+  "1982f910-a9bd-4e94-a187-84381b22aacc": {
+    "id": "1982f910-a9bd-4e94-a187-84381b22aacc",
+    "set": "spm",
+    "layout": "normal",
+    "name": "The Soul Stone",
+    "type_line": "Legendary Artifact — Infinity Stone",
+    "mana_cost": "{1}{B}",
+    "colors": [
+      "B"
+    ],
+    "oracle_text": "Indestructible\n{T}: Add {B}.\n{6}{B}, {T}, Exile a creature you control: Harness The Soul Stone. (Once harnessed, its ∞ ability is active.)\n∞ — At the beginning of your upkeep, return target creature card from your graveyard to the battlefield.",
+    "keywords": [
+      "Indestructible"
+    ]
+  },
   "19acb2b5-3b3e-43f0-bd81-8426ed3d9c55": {
     "id": "19acb2b5-3b3e-43f0-bd81-8426ed3d9c55",
     "set": "fra",
@@ -4916,6 +4961,19 @@
       "Double"
     ]
   },
+  "1e609d6e-9e37-45d2-87de-8c76675f7cec": {
+    "id": "1e609d6e-9e37-45d2-87de-8c76675f7cec",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Oscorp Industries",
+    "type_line": "Land",
+    "mana_cost": "",
+    "colors": [],
+    "oracle_text": "This land enters tapped.\nWhen this land enters from a graveyard, you lose 2 life.\n{T}: Add {U}, {B}, or {R}.\nMayhem (You may play this card from your graveyard if you discarded it this turn. Timing rules still apply.)",
+    "keywords": [
+      "Mayhem"
+    ]
+  },
   "1ea179e9-9c0d-46c1-9ee8-60be68e1f79c": {
     "id": "1ea179e9-9c0d-46c1-9ee8-60be68e1f79c",
     "set": "vow",
@@ -5372,6 +5430,21 @@
       "Equip"
     ]
   },
+  "210ae606-12a4-453b-bfb4-73ca9c22b8b5": {
+    "id": "210ae606-12a4-453b-bfb4-73ca9c22b8b5",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Spider-Byte, Web Warden",
+    "type_line": "Legendary Creature — Spider Avatar Hero",
+    "mana_cost": "{2}{U}",
+    "colors": [
+      "U"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "When Spider-Byte enters, return up to one target nonland permanent to its owner's hand.",
+    "keywords": []
+  },
   "211045e1-85c7-4088-b830-a2afa0fe520b": {
     "id": "211045e1-85c7-4088-b830-a2afa0fe520b",
     "set": "tla",
@@ -5634,6 +5707,19 @@
     "keywords": [
       "Empower Jace",
       "Behold"
+    ]
+  },
+  "23190d7e-5165-49bd-b307-bf81877d228d": {
+    "id": "23190d7e-5165-49bd-b307-bf81877d228d",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Sinister Hideout",
+    "type_line": "Land",
+    "mana_cost": "",
+    "colors": [],
+    "oracle_text": "This land enters tapped.\n{T}: Add {U} or {B}.\n{4}, {T}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+    "keywords": [
+      "Surveil"
     ]
   },
   "233f4a05-057b-48f4-8f56-8d4a060a40e4": {
@@ -6097,6 +6183,21 @@
       "Exhaust"
     ]
   },
+  "25fe063f-35e4-4fca-9889-06834a8ef9b9": {
+    "id": "25fe063f-35e4-4fca-9889-06834a8ef9b9",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Electro's Bolt",
+    "type_line": "Sorcery",
+    "mana_cost": "{2}{R}",
+    "colors": [
+      "R"
+    ],
+    "oracle_text": "Electro's Bolt deals 4 damage to target creature.\nMayhem {1}{R} (You may cast this card from your graveyard for {1}{R} if you discarded it this turn. Timing rules still apply.)",
+    "keywords": [
+      "Mayhem"
+    ]
+  },
   "2625c00d-0a51-4481-bf36-cf13a2546242": {
     "id": "2625c00d-0a51-4481-bf36-cf13a2546242",
     "set": "fin",
@@ -6326,6 +6427,19 @@
     "keywords": [
       "Treasure",
       "Rat Tail"
+    ]
+  },
+  "2752f21c-f535-4772-a8b3-e97e1339e9c9": {
+    "id": "2752f21c-f535-4772-a8b3-e97e1339e9c9",
+    "set": "spm",
+    "layout": "normal",
+    "name": "University Campus",
+    "type_line": "Land",
+    "mana_cost": "",
+    "colors": [],
+    "oracle_text": "This land enters tapped.\n{T}: Add {W} or {U}.\n{4}, {T}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+    "keywords": [
+      "Surveil"
     ]
   },
   "275a47e1-816c-44f9-bd05-b8b56410436f": {
@@ -7172,6 +7286,25 @@
     "keywords": [
       "Flying",
       "Treasure"
+    ]
+  },
+  "2cb00060-8cc5-42dc-bcbf-affd9e59f8fd": {
+    "id": "2cb00060-8cc5-42dc-bcbf-affd9e59f8fd",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Scarlet Spider, Kaine",
+    "type_line": "Legendary Creature — Spider Human Hero",
+    "mana_cost": "{B}{R}",
+    "colors": [
+      "B",
+      "R"
+    ],
+    "power": "2",
+    "toughness": "1",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen Scarlet Spider enters, you may discard a card. If you do, put a +1/+1 counter on him.\nMayhem {B/R} (You may cast this card from your graveyard for {B/R} if you discarded it this turn. Timing rules still apply.)",
+    "keywords": [
+      "Mayhem",
+      "Menace"
     ]
   },
   "2ce066be-e5ad-4b93-8245-1b5018990d03": {
@@ -8186,6 +8319,23 @@
     "toughness": "2",
     "oracle_text": "This creature enters with a +1/+1 counter on it.\nWhen this creature dies, put its counters on up to one target creature you control.",
     "keywords": []
+  },
+  "32bff506-efc0-42ef-8286-ed939bf853d7": {
+    "id": "32bff506-efc0-42ef-8286-ed939bf853d7",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Spectacular Spider-Man",
+    "type_line": "Legendary Creature — Spider Human Hero",
+    "mana_cost": "{1}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "3",
+    "toughness": "2",
+    "oracle_text": "Flash\n{1}: Spectacular Spider-Man gains flying until end of turn.\n{1}, Sacrifice Spectacular Spider-Man: Creatures you control gain hexproof and indestructible until end of turn.",
+    "keywords": [
+      "Flash"
+    ]
   },
   "32d05c3d-cf03-492e-a956-2e77c36e36c4": {
     "id": "32d05c3d-cf03-492e-a956-2e77c36e36c4",
@@ -9376,6 +9526,22 @@
       }
     ]
   },
+  "398fbcd8-fac7-4396-9c69-5c72695121a9": {
+    "id": "398fbcd8-fac7-4396-9c69-5c72695121a9",
+    "set": "tspm",
+    "layout": "token",
+    "name": "Human Citizen",
+    "type_line": "Token Creature — Human Citizen",
+    "mana_cost": "",
+    "colors": [
+      "G",
+      "W"
+    ],
+    "power": "1",
+    "toughness": "1",
+    "oracle_text": "",
+    "keywords": []
+  },
   "399bb699-e61d-4b41-b6e9-e594cbad6194": {
     "id": "399bb699-e61d-4b41-b6e9-e594cbad6194",
     "set": "fin",
@@ -9948,6 +10114,44 @@
     ],
     "oracle_text": "For each creature target player controls, create a token that's a copy of that creature, except it has haste and \"At the beginning of the end step, if you don't control a planeswalker, sacrifice this token.\"",
     "keywords": []
+  },
+  "3ce33422-5dba-4a42-8375-dd8ccc692a7b": {
+    "id": "3ce33422-5dba-4a42-8375-dd8ccc692a7b",
+    "set": "spm",
+    "layout": "modal_dfc",
+    "name": "Peter Parker // Amazing Spider-Man",
+    "type_line": "Legendary Creature — Human Scientist Hero // Legendary Creature — Spider Human Hero",
+    "keywords": [
+      "Reach",
+      "Vigilance",
+      "Transform"
+    ],
+    "card_faces": [
+      {
+        "name": "Peter Parker",
+        "type_line": "Legendary Creature — Human Scientist Hero",
+        "mana_cost": "{1}{W}",
+        "colors": [
+          "W"
+        ],
+        "power": "0",
+        "toughness": "1",
+        "oracle_text": "When Peter Parker enters, create a 2/1 green Spider creature token with reach.\n{1}{G}{W}{U}: Transform Peter Parker. Activate only as a sorcery."
+      },
+      {
+        "name": "Amazing Spider-Man",
+        "type_line": "Legendary Creature — Spider Human Hero",
+        "mana_cost": "{1}{G}{W}{U}",
+        "colors": [
+          "G",
+          "U",
+          "W"
+        ],
+        "power": "4",
+        "toughness": "4",
+        "oracle_text": "Vigilance, reach\nEach legendary spell you cast that's one or more colors has web-slinging {G}{W}{U}. (You may cast a spell for its web-slinging cost if you also return a tapped creature you control to its owner's hand.)"
+      }
+    ]
   },
   "3cebccbb-dde2-41fe-bfdc-0a46ee185749": {
     "id": "3cebccbb-dde2-41fe-bfdc-0a46ee185749",
@@ -11142,6 +11346,19 @@
       "Surveil"
     ]
   },
+  "4329f94a-9110-4f07-b4a6-f1ccae97ccc9": {
+    "id": "4329f94a-9110-4f07-b4a6-f1ccae97ccc9",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Ominous Asylum",
+    "type_line": "Land",
+    "mana_cost": "",
+    "colors": [],
+    "oracle_text": "This land enters tapped.\n{T}: Add {B} or {R}.\n{4}, {T}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+    "keywords": [
+      "Surveil"
+    ]
+  },
   "433a7d97-9c0b-4f5c-85ad-b55342c02d22": {
     "id": "433a7d97-9c0b-4f5c-85ad-b55342c02d22",
     "set": "msh",
@@ -11354,6 +11571,21 @@
     ],
     "oracle_text": "Target creature you control gets +1/+1 and gains hexproof until end of turn. Untap it.",
     "keywords": []
+  },
+  "4499a25b-f4a5-4f2c-9ebd-bc68c7840b39": {
+    "id": "4499a25b-f4a5-4f2c-9ebd-bc68c7840b39",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Spider-Sense",
+    "type_line": "Instant",
+    "mana_cost": "{1}{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "Web-slinging {U} (You may cast this spell for {U} if you also return a tapped creature you control to its owner's hand.)\nCounter target instant spell, sorcery spell, or triggered ability.",
+    "keywords": [
+      "Web-slinging"
+    ]
   },
   "44d23652-077e-4c1f-b640-b284685db911": {
     "id": "44d23652-077e-4c1f-b640-b284685db911",
@@ -11764,6 +11996,19 @@
         "toughness": "3",
         "oracle_text": "Lifelink"
       }
+    ]
+  },
+  "467df77a-a99c-4cfd-9af4-502eaa2eb2e3": {
+    "id": "467df77a-a99c-4cfd-9af4-502eaa2eb2e3",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Suburban Sanctuary",
+    "type_line": "Land",
+    "mana_cost": "",
+    "colors": [],
+    "oracle_text": "This land enters tapped.\n{T}: Add {G} or {W}.\n{4}, {T}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+    "keywords": [
+      "Surveil"
     ]
   },
   "46974d94-e900-43e4-92b5-4fb9b9f7cf46": {
@@ -12401,6 +12646,23 @@
     "toughness": "3",
     "oracle_text": "As an additional cost to cast this spell, exile a creature card from your graveyard.\n{3}{U}, Exile this card from your graveyard: Draw a card.",
     "keywords": []
+  },
+  "4a40f6e1-3545-4503-af3e-f0acfb735e3a": {
+    "id": "4a40f6e1-3545-4503-af3e-f0acfb735e3a",
+    "set": "tspm",
+    "layout": "token",
+    "name": "Spider",
+    "type_line": "Token Creature — Spider",
+    "mana_cost": "",
+    "colors": [
+      "G"
+    ],
+    "power": "2",
+    "toughness": "1",
+    "oracle_text": "Reach",
+    "keywords": [
+      "Reach"
+    ]
   },
   "4a6976f2-0bd5-449a-8fcf-f5a732ce22c1": {
     "id": "4a6976f2-0bd5-449a-8fcf-f5a732ce22c1",
@@ -14815,6 +15077,24 @@
       "Earthbend"
     ]
   },
+  "56d67fb4-5b23-432c-9ffb-39545035c117": {
+    "id": "56d67fb4-5b23-432c-9ffb-39545035c117",
+    "set": "spm",
+    "layout": "normal",
+    "name": "City Pigeon",
+    "type_line": "Creature — Bird",
+    "mana_cost": "{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "1",
+    "toughness": "1",
+    "oracle_text": "Flying\nWhen this creature leaves the battlefield, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")",
+    "keywords": [
+      "Flying",
+      "Food"
+    ]
+  },
   "56f54fee-b48d-4582-8982-ca4c7b8ef553": {
     "id": "56f54fee-b48d-4582-8982-ca4c7b8ef553",
     "set": "sos",
@@ -15149,6 +15429,24 @@
     "toughness": "3",
     "oracle_text": "",
     "keywords": []
+  },
+  "588dc8d9-6ce0-4bd7-afbd-84bb251fdcb1": {
+    "id": "588dc8d9-6ce0-4bd7-afbd-84bb251fdcb1",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Silk, Web Weaver",
+    "type_line": "Legendary Creature — Spider Human Hero",
+    "mana_cost": "{2}{G}{W}",
+    "colors": [
+      "G",
+      "W"
+    ],
+    "power": "3",
+    "toughness": "5",
+    "oracle_text": "Web-slinging {1}{G}{W} (You may cast this spell for {1}{G}{W} if you also return a tapped creature you control to its owner's hand.)\nWhenever you cast a creature spell, create a 1/1 green and white Human Citizen creature token.\n{3}{G}{W}: Creatures you control get +2/+2 and gain vigilance until end of turn.",
+    "keywords": [
+      "Web-slinging"
+    ]
   },
   "58ccdcfc-a669-480f-bded-4273cfaf2045": {
     "id": "58ccdcfc-a669-480f-bded-4273cfaf2045",
@@ -16903,6 +17201,24 @@
     "oracle_text": "Whenever another creature you control enters, you gain 1 life.",
     "keywords": []
   },
+  "6330f3e9-e031-4d55-b5d8-536c16bba063": {
+    "id": "6330f3e9-e031-4d55-b5d8-536c16bba063",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Venomized Cat",
+    "type_line": "Creature — Symbiote Cat Villain",
+    "mana_cost": "{2}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "2",
+    "toughness": "3",
+    "oracle_text": "Deathtouch\nWhen this creature enters, mill two cards. (Put the top two cards of your library into your graveyard.)",
+    "keywords": [
+      "Mill",
+      "Deathtouch"
+    ]
+  },
   "6348b6bf-08a7-45f0-8b2d-2827ab89f21c": {
     "id": "6348b6bf-08a7-45f0-8b2d-2827ab89f21c",
     "set": "tla",
@@ -17369,6 +17685,25 @@
       "Flying"
     ]
   },
+  "65b8af30-559b-43a9-8526-62c28c378339": {
+    "id": "65b8af30-559b-43a9-8526-62c28c378339",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Spider-Man India",
+    "type_line": "Legendary Creature — Spider Human Hero",
+    "mana_cost": "{3}{G}{W}",
+    "colors": [
+      "G",
+      "W"
+    ],
+    "power": "4",
+    "toughness": "4",
+    "oracle_text": "Web-slinging {1}{G}{W} (You may cast this spell for {1}{G}{W} if you also return a tapped creature you control to its owner's hand.)\nPavitr's Sevā — Whenever you cast a creature spell, put a +1/+1 counter on target creature you control. It gains flying until end of turn.",
+    "keywords": [
+      "Web-slinging",
+      "Pavitr's Sevā"
+    ]
+  },
   "65c89431-0881-4aa6-ac15-d4c13b075273": {
     "id": "65c89431-0881-4aa6-ac15-d4c13b075273",
     "set": "ori",
@@ -17396,6 +17731,23 @@
     "toughness": "4",
     "oracle_text": "{2}{W}: Look at the top four cards of your library. You may reveal a creature card with power 2 or less from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
     "keywords": []
+  },
+  "65e97c06-55a6-4841-be0f-055c015df90a": {
+    "id": "65e97c06-55a6-4841-be0f-055c015df90a",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Guy in the Chair",
+    "type_line": "Creature — Human Advisor",
+    "mana_cost": "{2}{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "2",
+    "toughness": "3",
+    "oracle_text": "{T}: Add one mana of any color.\nWeb Support — {2}{G}, {T}: Put a +1/+1 counter on target Spider. Activate only as a sorcery.",
+    "keywords": [
+      "Web Support"
+    ]
   },
   "66286631-c16e-410c-b963-25cfe8005d8f": {
     "id": "66286631-c16e-410c-b963-25cfe8005d8f",
@@ -17673,6 +18025,19 @@
       "Unearth",
       "Trample"
     ]
+  },
+  "67a8bf52-7562-4cdd-b970-106717a0aad6": {
+    "id": "67a8bf52-7562-4cdd-b970-106717a0aad6",
+    "set": "spm",
+    "layout": "normal",
+    "name": "The Spot's Portal",
+    "type_line": "Instant",
+    "mana_cost": "{2}{B}",
+    "colors": [
+      "B"
+    ],
+    "oracle_text": "Put target creature on the bottom of its owner's library. You lose 2 life unless you control a Villain.",
+    "keywords": []
   },
   "67d52db5-597e-46d5-af39-c3a2de107d30": {
     "id": "67d52db5-597e-46d5-af39-c3a2de107d30",
@@ -18541,6 +18906,21 @@
       }
     ]
   },
+  "6c45a5df-048e-4b73-89c6-5cdaa330319e": {
+    "id": "6c45a5df-048e-4b73-89c6-5cdaa330319e",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Prison Break",
+    "type_line": "Sorcery",
+    "mana_cost": "{4}{B}",
+    "colors": [
+      "B"
+    ],
+    "oracle_text": "Return target creature card from your graveyard to the battlefield with an additional +1/+1 counter on it.\nMayhem {3}{B} (You may cast this card from your graveyard for {3}{B} if you discarded it this turn. Timing rules still apply.)",
+    "keywords": [
+      "Mayhem"
+    ]
+  },
   "6c6be129-56da-4fe7-a6bd-6a1d402c09e1": {
     "id": "6c6be129-56da-4fe7-a6bd-6a1d402c09e1",
     "set": "fdn",
@@ -18873,6 +19253,19 @@
     "oracle_text": "This land enters tapped unless you control a planeswalker.\n{T}: Add {B} or {R}.",
     "keywords": []
   },
+  "6eea2718-93d2-4d83-9b5d-eb943a0f1d11": {
+    "id": "6eea2718-93d2-4d83-9b5d-eb943a0f1d11",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Sudden Strike",
+    "type_line": "Instant",
+    "mana_cost": "{1}{W}",
+    "colors": [
+      "W"
+    ],
+    "oracle_text": "Destroy target attacking or blocking creature.",
+    "keywords": []
+  },
   "6f1c8cb0-38eb-408b-94e8-16db83999b3b": {
     "id": "6f1c8cb0-38eb-408b-94e8-16db83999b3b",
     "set": "lea",
@@ -18883,6 +19276,23 @@
     "colors": [],
     "oracle_text": "({T}: Add {G}.)",
     "keywords": []
+  },
+  "6f5872df-e692-44aa-b18d-22447f5f274c": {
+    "id": "6f5872df-e692-44aa-b18d-22447f5f274c",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Common Crook",
+    "type_line": "Creature — Human Rogue Villain",
+    "mana_cost": "{1}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "When this creature dies, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "keywords": [
+      "Treasure"
+    ]
   },
   "6f6e6767-4d20-469c-9f4b-7286b8cc1979": {
     "id": "6f6e6767-4d20-469c-9f4b-7286b8cc1979",
@@ -20707,6 +21117,25 @@
       }
     ]
   },
+  "79aa0a78-80a2-44be-8a79-92bcba9c040f": {
+    "id": "79aa0a78-80a2-44be-8a79-92bcba9c040f",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Mysterio's Phantasm",
+    "type_line": "Creature — Illusion Villain",
+    "mana_cost": "{1}{U}",
+    "colors": [
+      "U"
+    ],
+    "power": "1",
+    "toughness": "3",
+    "oracle_text": "Flying, vigilance\nWhenever this creature attacks, mill a card. (Put the top card of your library into your graveyard.)",
+    "keywords": [
+      "Flying",
+      "Vigilance",
+      "Mill"
+    ]
+  },
   "79b9ace7-eceb-4f97-9ee7-d5ee3e0b3515": {
     "id": "79b9ace7-eceb-4f97-9ee7-d5ee3e0b3515",
     "set": "sos",
@@ -20966,6 +21395,21 @@
     "keywords": [
       "Vigilance"
     ]
+  },
+  "7b0eda7c-e44d-4d9b-9042-4a1eb8c4ed4a": {
+    "id": "7b0eda7c-e44d-4d9b-9042-4a1eb8c4ed4a",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Wild Pack Squad",
+    "type_line": "Creature — Human Mercenary",
+    "mana_cost": "{2}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "2",
+    "toughness": "3",
+    "oracle_text": "At the beginning of combat on your turn, up to one target creature gains first strike and vigilance until end of turn.",
+    "keywords": []
   },
   "7b2d2a7f-88e0-45a9-8579-a6736bcd66eb": {
     "id": "7b2d2a7f-88e0-45a9-8579-a6736bcd66eb",
@@ -22693,6 +23137,24 @@
     "oracle_text": "Return target creature to its owner's hand.",
     "keywords": []
   },
+  "8519598f-ab7f-49b0-90cc-c0b6422ebdf8": {
+    "id": "8519598f-ab7f-49b0-90cc-c0b6422ebdf8",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Raging Goblinoids",
+    "type_line": "Creature — Goblin Berserker Villain",
+    "mana_cost": "{4}{R}",
+    "colors": [
+      "R"
+    ],
+    "power": "5",
+    "toughness": "4",
+    "oracle_text": "Haste\nMayhem {2}{R} (You may cast this card from your graveyard for {2}{R} if you discarded it this turn. Timing rules still apply.)",
+    "keywords": [
+      "Mayhem",
+      "Haste"
+    ]
+  },
   "851e842e-a497-4c36-90ee-8d64f806c378": {
     "id": "851e842e-a497-4c36-90ee-8d64f806c378",
     "set": "dmu",
@@ -22732,6 +23194,19 @@
     "oracle_text": "Vigilance\nWhenever you draw your second card each turn, put a +1/+1 counter on this creature.\nWhen this creature dies, create a Clue token. (It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
     "keywords": [
       "Vigilance"
+    ]
+  },
+  "855f59a5-17a8-4aca-8a4d-f98111eba14c": {
+    "id": "855f59a5-17a8-4aca-8a4d-f98111eba14c",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Savage Mansion",
+    "type_line": "Land",
+    "mana_cost": "",
+    "colors": [],
+    "oracle_text": "This land enters tapped.\n{T}: Add {R} or {G}.\n{4}, {T}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+    "keywords": [
+      "Surveil"
     ]
   },
   "85629088-2007-4db5-9397-bac12a3d7498": {
@@ -23327,6 +23802,23 @@
     ],
     "oracle_text": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. Create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
     "keywords": []
+  },
+  "897418bc-df8c-4c97-b6bf-7c9133a8a577": {
+    "id": "897418bc-df8c-4c97-b6bf-7c9133a8a577",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Spider-Man, Web-Slinger",
+    "type_line": "Legendary Creature — Spider Human Hero",
+    "mana_cost": "{2}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "3",
+    "toughness": "3",
+    "oracle_text": "Web-slinging {W} (You may cast this spell for {W} if you also return a tapped creature you control to its owner's hand.)",
+    "keywords": [
+      "Web-slinging"
+    ]
   },
   "898c14a2-d897-4341-83ed-eee666df9648": {
     "id": "898c14a2-d897-4341-83ed-eee666df9648",
@@ -25063,6 +25555,25 @@
     "oracle_text": "Whenever a creature you control dies, put a charge counter on this enchantment.\nAt the beginning of your first main phase, add {G} for each charge counter on this enchantment.",
     "keywords": []
   },
+  "930befba-6068-493e-baa2-e9371cd99e93": {
+    "id": "930befba-6068-493e-baa2-e9371cd99e93",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Carnage, Crimson Chaos",
+    "type_line": "Legendary Creature — Symbiote Villain",
+    "mana_cost": "{2}{B}{R}",
+    "colors": [
+      "B",
+      "R"
+    ],
+    "power": "4",
+    "toughness": "3",
+    "oracle_text": "Trample\nWhen Carnage enters, return target creature card with mana value 3 or less from your graveyard to the battlefield. It gains \"This creature attacks each combat if able\" and \"When this creature deals combat damage to a player, sacrifice it.\"\nMayhem {B}{R}",
+    "keywords": [
+      "Mayhem",
+      "Trample"
+    ]
+  },
   "932b865c-bfe7-4bb7-82e9-2403cf0e0522": {
     "id": "932b865c-bfe7-4bb7-82e9-2403cf0e0522",
     "set": "fin",
@@ -25474,6 +25985,22 @@
     "oracle_text": "Whenever another Ally you control enters, earthbend 1. (Target land you control becomes a 0/0 creature with haste that's still a land. Put a +1/+1 counter on it. When it dies or is exiled, return it to the battlefield tapped.)",
     "keywords": [
       "Earthbend"
+    ]
+  },
+  "9658fdab-9702-4e13-bc53-01a25a2ed41a": {
+    "id": "9658fdab-9702-4e13-bc53-01a25a2ed41a",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Biorganic Carapace",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{2}{W}{U}",
+    "colors": [
+      "U",
+      "W"
+    ],
+    "oracle_text": "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+2 and has \"Whenever this creature deals combat damage to a player, draw a card for each modified creature you control.\" (Equipment, Auras you control, and counters are modifications.)\nEquip {2}",
+    "keywords": [
+      "Equip"
     ]
   },
   "96630531-8eb7-4e3e-8d63-60c562a5571b": {
@@ -27895,6 +28422,24 @@
       "Vigilance"
     ]
   },
+  "a383c442-3f4a-4115-97e4-23f0eb88465b": {
+    "id": "a383c442-3f4a-4115-97e4-23f0eb88465b",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Doc Ock's Henchmen",
+    "type_line": "Creature — Human Villain",
+    "mana_cost": "{2}{U}",
+    "colors": [
+      "U"
+    ],
+    "power": "2",
+    "toughness": "1",
+    "oracle_text": "Flash\nWhenever this creature attacks, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)",
+    "keywords": [
+      "Flash",
+      "Connive"
+    ]
+  },
   "a391da36-0b40-46ea-b771-50d2b920207e": {
     "id": "a391da36-0b40-46ea-b771-50d2b920207e",
     "set": "thb",
@@ -28628,6 +29173,21 @@
       }
     ]
   },
+  "a800ffb4-0c48-41eb-b221-cf1d855131d9": {
+    "id": "a800ffb4-0c48-41eb-b221-cf1d855131d9",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Oscorp Research Team",
+    "type_line": "Creature — Human Scientist",
+    "mana_cost": "{3}{U}",
+    "colors": [
+      "U"
+    ],
+    "power": "1",
+    "toughness": "5",
+    "oracle_text": "{6}{U}: Draw two cards.",
+    "keywords": []
+  },
   "a803dbe7-153a-4e92-ad4d-c2babebe003d": {
     "id": "a803dbe7-153a-4e92-ad4d-c2babebe003d",
     "set": "fra",
@@ -28673,6 +29233,21 @@
     "keywords": [
       "Mill"
     ]
+  },
+  "a80d3ed9-5e81-41b7-bb74-ab86cba841c8": {
+    "id": "a80d3ed9-5e81-41b7-bb74-ab86cba841c8",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Taxi Driver",
+    "type_line": "Creature — Human Pilot",
+    "mana_cost": "{1}{R}",
+    "colors": [
+      "R"
+    ],
+    "power": "3",
+    "toughness": "1",
+    "oracle_text": "{1}, {T}: Target creature gains haste until end of turn.",
+    "keywords": []
   },
   "a82fdb2f-b199-44ff-9615-90fc074cb8b0": {
     "id": "a82fdb2f-b199-44ff-9615-90fc074cb8b0",
@@ -29821,6 +30396,21 @@
       "Kicker"
     ]
   },
+  "ad96343b-baac-428c-8270-fcffbbbe9fb8": {
+    "id": "ad96343b-baac-428c-8270-fcffbbbe9fb8",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Aunt May",
+    "type_line": "Legendary Creature — Human Citizen",
+    "mana_cost": "{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "0",
+    "toughness": "2",
+    "oracle_text": "Whenever another creature you control enters, you gain 1 life. If it's a Spider, put a +1/+1 counter on it.",
+    "keywords": []
+  },
   "add7d3ce-aa58-4da0-8c2a-cfd01c3a8975": {
     "id": "add7d3ce-aa58-4da0-8c2a-cfd01c3a8975",
     "set": "msh",
@@ -30249,6 +30839,22 @@
     "keywords": [
       "Storied"
     ]
+  },
+  "b02bfa0e-f761-45e1-b35c-f44ff7c5d0e8": {
+    "id": "b02bfa0e-f761-45e1-b35c-f44ff7c5d0e8",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Araña, Heart of the Spider",
+    "type_line": "Legendary Creature — Spider Human Hero",
+    "mana_cost": "{1}{R}{W}",
+    "colors": [
+      "R",
+      "W"
+    ],
+    "power": "3",
+    "toughness": "3",
+    "oracle_text": "Whenever you attack, put a +1/+1 counter on target attacking creature.\nWhenever a modified creature you control deals combat damage to a player, exile the top card of your library. You may play that card this turn. (Equipment, Auras you control, and counters are modifications.)",
+    "keywords": []
   },
   "b05adb48-980c-49a0-9ce6-7c7f3f20715d": {
     "id": "b05adb48-980c-49a0-9ce6-7c7f3f20715d",
@@ -31543,6 +32149,21 @@
       "Reach"
     ]
   },
+  "b7795e17-6717-464c-9ae3-20da52ba005a": {
+    "id": "b7795e17-6717-464c-9ae3-20da52ba005a",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Sandman's Quicksand",
+    "type_line": "Sorcery",
+    "mana_cost": "{1}{B}{B}",
+    "colors": [
+      "B"
+    ],
+    "oracle_text": "Mayhem {3}{B} (You may cast this card from your graveyard for {3}{B} if you discarded it this turn. Timing rules still apply.)\nAll creatures get -2/-2 until end of turn. If this spell's mayhem cost was paid, creatures your opponents control get -2/-2 until end of turn instead.",
+    "keywords": [
+      "Mayhem"
+    ]
+  },
   "b7850794-4c85-4844-a461-650cd4eaec93": {
     "id": "b7850794-4c85-4844-a461-650cd4eaec93",
     "set": "ody",
@@ -32074,6 +32695,23 @@
       "Flying"
     ]
   },
+  "babbf53d-3e10-4110-8725-91f766c8cdad": {
+    "id": "babbf53d-3e10-4110-8725-91f766c8cdad",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Starling, Aerial Ally",
+    "type_line": "Legendary Creature — Human Hero",
+    "mana_cost": "{4}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "3",
+    "toughness": "4",
+    "oracle_text": "Flying\nWhen Starling enters, another target creature you control gains flying until end of turn.",
+    "keywords": [
+      "Flying"
+    ]
+  },
   "bac81940-d717-49ff-83b2-16a22bb2c988": {
     "id": "bac81940-d717-49ff-83b2-16a22bb2c988",
     "set": "tla",
@@ -32149,6 +32787,23 @@
       "Basic landcycling",
       "Typecycling",
       "Cycling"
+    ]
+  },
+  "bb7c3ae2-6b01-4472-8bd1-9a7456401ddc": {
+    "id": "bb7c3ae2-6b01-4472-8bd1-9a7456401ddc",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Ezekiel Sims, Spider-Totem",
+    "type_line": "Legendary Creature — Spider Human Advisor",
+    "mana_cost": "{4}{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "3",
+    "toughness": "5",
+    "oracle_text": "Reach\nAt the beginning of combat on your turn, target Spider you control gets +2/+2 until end of turn.",
+    "keywords": [
+      "Reach"
     ]
   },
   "bb90a6f1-c7f2-4c2e-ab1e-59c5c7937841": {
@@ -32585,6 +33240,25 @@
     "oracle_text": "Whenever you attack, target attacking equipped creature gains menace until end of turn. (It can't be blocked except by two or more creatures.)",
     "keywords": []
   },
+  "bd31953a-7259-44e3-a94f-013bda68006d": {
+    "id": "bd31953a-7259-44e3-a94f-013bda68006d",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Prowler, Clawed Thief",
+    "type_line": "Legendary Creature — Human Rogue Villain",
+    "mana_cost": "{1}{U}{B}",
+    "colors": [
+      "B",
+      "U"
+    ],
+    "power": "2",
+    "toughness": "3",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nWhenever another Villain you control enters, Prowler connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)",
+    "keywords": [
+      "Menace",
+      "Connive"
+    ]
+  },
   "bd32d736-7a58-46b9-90b4-2cac3c3e80a1": {
     "id": "bd32d736-7a58-46b9-90b4-2cac3c3e80a1",
     "set": "fra",
@@ -32750,6 +33424,21 @@
     "toughness": "1",
     "oracle_text": "As this creature enters, choose a color.\n{T}: Add {G}.\n{T}: Add one mana of the chosen color.",
     "keywords": []
+  },
+  "be9d5985-0a39-4ee3-80de-30d17d08f404": {
+    "id": "be9d5985-0a39-4ee3-80de-30d17d08f404",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Unstable Experiment",
+    "type_line": "Instant",
+    "mana_cost": "{1}{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "Target player draws a card, then up to one target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
+    "keywords": [
+      "Connive"
+    ]
   },
   "bec748e6-7245-4a71-aeee-cefed8346948": {
     "id": "bec748e6-7245-4a71-aeee-cefed8346948",
@@ -33782,6 +34471,24 @@
       "Flying"
     ]
   },
+  "c47c1d83-e76d-4939-9ed6-05a9e709dea1": {
+    "id": "c47c1d83-e76d-4939-9ed6-05a9e709dea1",
+    "set": "spm",
+    "layout": "normal",
+    "name": "SP//dr, Piloted by Peni",
+    "type_line": "Legendary Artifact Creature — Spider Hero",
+    "mana_cost": "{3}{W}{U}",
+    "colors": [
+      "U",
+      "W"
+    ],
+    "power": "4",
+    "toughness": "4",
+    "oracle_text": "Vigilance\nWhen SP//dr enters, put a +1/+1 counter on target creature.\nWhenever a modified creature you control deals combat damage to a player, draw a card. (Equipment, Auras you control, and counters are modifications.)",
+    "keywords": [
+      "Vigilance"
+    ]
+  },
   "c49e8e79-8673-41c2-a1ad-273c37e27aca": {
     "id": "c49e8e79-8673-41c2-a1ad-273c37e27aca",
     "set": "tafr",
@@ -34068,6 +34775,20 @@
     "oracle_text": "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {W} or {U}.",
     "keywords": [
       "Scry"
+    ]
+  },
+  "c6c39232-72cc-4363-83d0-b5873f14f231": {
+    "id": "c6c39232-72cc-4363-83d0-b5873f14f231",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Rocket-Powered Goblin Glider",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{3}",
+    "colors": [],
+    "oracle_text": "When this Equipment enters, if it was cast from your graveyard, attach it to target creature you control.\nEquipped creature gets +2/+0 and has flying and haste.\nEquip {2}\nMayhem {2}",
+    "keywords": [
+      "Mayhem",
+      "Equip"
     ]
   },
   "c6c73092-5195-4bdc-b039-a699f6e297b2": {
@@ -34464,6 +35185,23 @@
     "colors": [],
     "oracle_text": "{T}: Add {C}.\n{T}: Add {W} or {U}. Activate only if this land entered this turn or if you control a basic land.",
     "keywords": []
+  },
+  "c9132e45-4ddb-4565-ac45-86f1ecc6230d": {
+    "id": "c9132e45-4ddb-4565-ac45-86f1ecc6230d",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Spider-Islanders",
+    "type_line": "Creature — Spider Horror Citizen",
+    "mana_cost": "{3}{R}",
+    "colors": [
+      "R"
+    ],
+    "power": "4",
+    "toughness": "3",
+    "oracle_text": "Mayhem {1}{R} (You may cast this card from your graveyard for {1}{R} if you discarded it this turn. Timing rules still apply.)",
+    "keywords": [
+      "Mayhem"
+    ]
   },
   "c91ac3f2-9fcd-4b41-a168-ae7f70b67d3c": {
     "id": "c91ac3f2-9fcd-4b41-a168-ae7f70b67d3c",
@@ -34904,6 +35642,25 @@
       "Amass"
     ]
   },
+  "cb83d54e-6641-4929-99ad-c0ba5b610902": {
+    "id": "cb83d54e-6641-4929-99ad-c0ba5b610902",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Swarm, Being of Bees",
+    "type_line": "Legendary Creature — Insect Villain",
+    "mana_cost": "{2}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Flash\nFlying\nMayhem {B} (You may cast this card from your graveyard for {B} if you discarded it this turn. Timing rules still apply.)",
+    "keywords": [
+      "Flying",
+      "Mayhem",
+      "Flash"
+    ]
+  },
   "cb9006c1-2e6f-4bca-a1c4-3cf2a8b6e964": {
     "id": "cb9006c1-2e6f-4bca-a1c4-3cf2a8b6e964",
     "set": "mid",
@@ -35124,6 +35881,19 @@
     "keywords": [
       "Rough Divide"
     ]
+  },
+  "cc641f4a-ddbe-4f7d-bb55-eabf11f8b7fb": {
+    "id": "cc641f4a-ddbe-4f7d-bb55-eabf11f8b7fb",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Costume Closet",
+    "type_line": "Artifact",
+    "mana_cost": "{1}{W}",
+    "colors": [
+      "W"
+    ],
+    "oracle_text": "This artifact enters with two +1/+1 counters on it.\n{T}: Move a +1/+1 counter from this artifact onto target creature you control. Activate only as a sorcery.\nWhenever a modified creature you control leaves the battlefield, put a +1/+1 counter on this artifact. (Equipment, Auras you control, and counters are modifications.)",
+    "keywords": []
   },
   "cc6686e6-4535-49be-b0b3-e76464656cd2": {
     "id": "cc6686e6-4535-49be-b0b3-e76464656cd2",
@@ -35580,6 +36350,21 @@
       "U"
     ],
     "oracle_text": "Counter target red or green spell.",
+    "keywords": []
+  },
+  "cf0d4116-acee-4d9a-985c-396d10e03838": {
+    "id": "cf0d4116-acee-4d9a-985c-396d10e03838",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Silver Sable, Mercenary Leader",
+    "type_line": "Legendary Creature — Human Mercenary Hero",
+    "mana_cost": "{2}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "2",
+    "toughness": "3",
+    "oracle_text": "When Silver Sable enters, put a +1/+1 counter on another target creature.\nWhenever Silver Sable attacks, target modified creature you control gains lifelink until end of turn. (Equipment, Auras you control, and counters are modifications.)",
     "keywords": []
   },
   "cf0eec8c-0475-4050-8144-481a9bb13a0f": {
@@ -36471,6 +37256,46 @@
     "oracle_text": "Enchant permanent\nWhen this Aura enters, draw a card.\nAs long as enchanted permanent is a creature, it has flying.\nAs long as enchanted permanent is an Equipment, it has \"Equipped creature has flying.\"",
     "keywords": [
       "Enchant"
+    ]
+  },
+  "d5c53af9-7150-4e78-8771-2de7980aa307": {
+    "id": "d5c53af9-7150-4e78-8771-2de7980aa307",
+    "set": "spm",
+    "layout": "modal_dfc",
+    "name": "Norman Osborn // Green Goblin",
+    "type_line": "Legendary Creature — Human Scientist Villain // Legendary Creature — Goblin Human Villain",
+    "keywords": [
+      "Flying",
+      "Goblin Formula",
+      "Transform",
+      "Menace",
+      "Connive"
+    ],
+    "card_faces": [
+      {
+        "name": "Norman Osborn",
+        "type_line": "Legendary Creature — Human Scientist Villain",
+        "mana_cost": "{1}{U}",
+        "colors": [
+          "U"
+        ],
+        "power": "1",
+        "toughness": "1",
+        "oracle_text": "Norman Osborn can't be blocked.\nWhenever Norman Osborn deals combat damage to a player, he connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)\n{1}{U}{B}{R}: Transform Norman Osborn. Activate only as a sorcery."
+      },
+      {
+        "name": "Green Goblin",
+        "type_line": "Legendary Creature — Goblin Human Villain",
+        "mana_cost": "{1}{U}{B}{R}",
+        "colors": [
+          "B",
+          "R",
+          "U"
+        ],
+        "power": "3",
+        "toughness": "3",
+        "oracle_text": "Flying, menace\nSpells you cast from your graveyard cost {2} less to cast.\nGoblin Formula — Each nonland card in your graveyard has mayhem. The mayhem cost is equal to its mana cost. (You may cast a card from your graveyard for its mayhem cost if you discarded it this turn. Timing rules still apply.)"
+      }
     ]
   },
   "d5cb9810-3c2d-4ae4-b8b6-0155ca3f47ad": {
@@ -38282,6 +39107,24 @@
       "Flashback"
     ]
   },
+  "e0e3b660-d391-454b-ba57-bff4ddcf27b7": {
+    "id": "e0e3b660-d391-454b-ba57-bff4ddcf27b7",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Mob Lookout",
+    "type_line": "Creature — Human Rogue Villain",
+    "mana_cost": "{1}{U/B}",
+    "colors": [
+      "B",
+      "U"
+    ],
+    "power": "0",
+    "toughness": "3",
+    "oracle_text": "When this creature enters, target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
+    "keywords": [
+      "Connive"
+    ]
+  },
   "e16365a2-4969-4ad5-af95-9dd2d0499f06": {
     "id": "e16365a2-4969-4ad5-af95-9dd2d0499f06",
     "set": "tle",
@@ -38313,6 +39156,23 @@
     "toughness": "1",
     "oracle_text": "When this creature dies, create a 1/1 colorless Hero creature token.",
     "keywords": []
+  },
+  "e19929bc-cbe1-4970-952d-8e9d0193ddce": {
+    "id": "e19929bc-cbe1-4970-952d-8e9d0193ddce",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Spider-Man, Brooklyn Visionary",
+    "type_line": "Legendary Creature — Spider Human Hero",
+    "mana_cost": "{4}{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "4",
+    "toughness": "3",
+    "oracle_text": "Web-slinging {2}{G} (You may cast this spell for {2}{G} if you also return a tapped creature you control to its owner's hand.)\nWhen Spider-Man enters, search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+    "keywords": [
+      "Web-slinging"
+    ]
   },
   "e1b0739a-dcc4-4034-96d7-69e551b2f36b": {
     "id": "e1b0739a-dcc4-4034-96d7-69e551b2f36b",
@@ -39405,6 +40265,25 @@
     "oracle_text": "{T}: Add {R}. If that mana is spent on a Dragon creature spell, it gains haste until end of turn.",
     "keywords": []
   },
+  "e82d3f71-8404-40e7-b7fa-35713d1b384e": {
+    "id": "e82d3f71-8404-40e7-b7fa-35713d1b384e",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Ultimate Green Goblin",
+    "type_line": "Legendary Creature — Goblin Villain",
+    "mana_cost": "{1}{B/R}{B/R}",
+    "colors": [
+      "B",
+      "R"
+    ],
+    "power": "5",
+    "toughness": "4",
+    "oracle_text": "At the beginning of your upkeep, discard a card, then create a Treasure token.\nMayhem {2}{B/R} (You may cast this card from your graveyard for {2}{B/R} if you discarded it this turn. Timing rules still apply.)",
+    "keywords": [
+      "Mayhem",
+      "Treasure"
+    ]
+  },
   "e8372167-383f-4302-a8ea-b6bf495c870c": {
     "id": "e8372167-383f-4302-a8ea-b6bf495c870c",
     "set": "tla",
@@ -40303,6 +41182,26 @@
     "oracle_text": "Reach\nWhenever you gain life, put two +1/+1 counters on Titanbones.\nWhen you discard this card, you gain 3 life.",
     "keywords": [
       "Reach"
+    ]
+  },
+  "ee771581-f867-48d7-9ddb-897a1ffcdf0a": {
+    "id": "ee771581-f867-48d7-9ddb-897a1ffcdf0a",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Scarlet Spider, Ben Reilly",
+    "type_line": "Legendary Creature — Spider Human Hero",
+    "mana_cost": "{1}{R}{G}",
+    "colors": [
+      "G",
+      "R"
+    ],
+    "power": "4",
+    "toughness": "3",
+    "oracle_text": "Web-slinging {R}{G} (You may cast this spell for {R}{G} if you also return a tapped creature you control to its owner's hand.)\nTrample\nSensational Save — If Scarlet Spider was cast using web-slinging, he enters with X +1/+1 counters on him, where X is the mana value of the returned creature.",
+    "keywords": [
+      "Trample",
+      "Web-slinging",
+      "Sensational Save"
     ]
   },
   "ee7ba92d-d327-4b1c-be40-708c5abb27df": {
@@ -41579,6 +42478,42 @@
       "Exploit"
     ]
   },
+  "f5cbb580-cd02-4c60-acb7-b7ed1f1fce59": {
+    "id": "f5cbb580-cd02-4c60-acb7-b7ed1f1fce59",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Skyward Spider",
+    "type_line": "Creature — Spider Human Hero",
+    "mana_cost": "{W/U}{W/U}",
+    "colors": [
+      "U",
+      "W"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nThis creature has flying as long as it's modified. (Equipment, Auras you control, and counters are modifications.)",
+    "keywords": [
+      "Ward"
+    ]
+  },
+  "f5f80d82-d64c-466f-8874-9cfb00469f02": {
+    "id": "f5f80d82-d64c-466f-8874-9cfb00469f02",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Agent Venom",
+    "type_line": "Legendary Creature — Symbiote Soldier Hero",
+    "mana_cost": "{2}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "2",
+    "toughness": "3",
+    "oracle_text": "Flash\nMenace\nWhenever another nontoken creature you control dies, you draw a card and lose 1 life.",
+    "keywords": [
+      "Menace",
+      "Flash"
+    ]
+  },
   "f5fff00b-c9a0-4e90-abc0-349f8716c885": {
     "id": "f5fff00b-c9a0-4e90-abc0-349f8716c885",
     "set": "fin",
@@ -42170,6 +43105,19 @@
     "oracle_text": "End the turn. (Exile all spells and abilities, including this spell. The player whose turn it is discards down to their maximum hand size. Damage heals and \"this turn\" and \"until end of turn\" effects end.)",
     "keywords": []
   },
+  "f9b2ff2a-6dfe-4635-8da2-22d525e82b94": {
+    "id": "f9b2ff2a-6dfe-4635-8da2-22d525e82b94",
+    "set": "sth",
+    "layout": "normal",
+    "name": "Shock",
+    "type_line": "Instant",
+    "mana_cost": "{R}",
+    "colors": [
+      "R"
+    ],
+    "oracle_text": "Shock deals 2 damage to any target.",
+    "keywords": []
+  },
   "f9b9f9d6-b50c-4b29-80be-284ba773c70b": {
     "id": "f9b9f9d6-b50c-4b29-80be-284ba773c70b",
     "set": "msh",
@@ -42465,6 +43413,23 @@
     "oracle_text": "Whenever Kang attacks, he connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)\nWhenever you draw your second card each turn, each opponent loses 1 life and you gain 1 life.",
     "keywords": [
       "Connive"
+    ]
+  },
+  "fba9c76c-1432-4554-88bd-3f5e8709a963": {
+    "id": "fba9c76c-1432-4554-88bd-3f5e8709a963",
+    "set": "spm",
+    "layout": "normal",
+    "name": "Merciless Enforcers",
+    "type_line": "Creature — Human Mercenary Villain",
+    "mana_cost": "{1}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "2",
+    "toughness": "1",
+    "oracle_text": "Lifelink\n{3}{B}: This creature deals 1 damage to each opponent.",
+    "keywords": [
+      "Lifelink"
     ]
   },
   "fbaa4800-30cc-4a80-a6cc-9a24ada9eb40": {
