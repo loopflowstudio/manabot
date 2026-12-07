@@ -575,7 +575,10 @@ fn heuristic_reply_losses_attacks_into_a_tapped_board_after_reset() {
     obs.opponent.life = 20;
     attack(&mut obs, 1);
 
-    let mut candidate = Heuristic::with_levers(Levers { reply_losses: true });
+    let mut candidate = Heuristic::with_levers(Levers {
+        reply_losses: true,
+        ..Levers::default()
+    });
     obs.agent.life = 3;
     assert_eq!(candidate.select_action(&obs, None).unwrap(), 1);
 
@@ -583,6 +586,136 @@ fn heuristic_reply_losses_attacks_into_a_tapped_board_after_reset() {
     obs.agent.life = 20;
     assert_eq!(choose(&obs), 1);
     assert_eq!(candidate.select_action(&obs, None).unwrap(), 0);
+}
+
+#[test]
+fn heuristic_attack_ties_prefers_the_attack_only_when_ahead() {
+    let mut obs = board(Space::DeclareAttacker);
+    obs.turn.step = StepKind::DeclareAttackers;
+    obs.agent_permanents = vec![creature(1, 10, 0, 4)];
+    let mut wall = creature(2, 20, 0, 10);
+    wall.tapped = true;
+    obs.opponent_permanents = vec![wall];
+    obs.agent.life = 21;
+    obs.opponent.life = 20;
+    attack(&mut obs, 1);
+    let mut candidate = Heuristic::with_levers(Levers {
+        attack_ties: true,
+        ..Levers::default()
+    });
+    assert_eq!(choose(&obs), 1);
+    assert_eq!(candidate.select_action(&obs, None).unwrap(), 0);
+
+    candidate.reset();
+    obs.agent.life = 19;
+    assert_eq!(candidate.select_action(&obs, None).unwrap(), 1);
+}
+
+#[test]
+fn heuristic_wide_search_finds_all_ground_attackers_while_holding_both_flyers() {
+    let mut obs = board(Space::DeclareAttacker);
+    obs.turn.step = StepKind::DeclareAttackers;
+    let mut flyer = creature(1, 10, 4, 4);
+    flyer.keywords.0.insert(Keyword::Flying);
+    let mut second_flyer = flyer.clone();
+    second_flyer.id = 2;
+    obs.agent_permanents = vec![
+        flyer,
+        second_flyer,
+        creature(3, 10, 3, 3),
+        creature(4, 10, 2, 2),
+        creature(5, 10, 1, 1),
+    ];
+    let mut their_flyer = creature(6, 20, 6, 6);
+    their_flyer.keywords.0.insert(Keyword::Flying);
+    their_flyer.keywords.0.insert(Keyword::Menace);
+    their_flyer.tapped = true;
+    obs.opponent_permanents = vec![their_flyer];
+    obs.agent.life = 6;
+    obs.opponent.life = 20;
+    attack(&mut obs, 5);
+    assert_eq!(choose(&obs), 1);
+
+    let mut candidate = Heuristic::with_levers(Levers {
+        wide_search: true,
+        ..Levers::default()
+    });
+    for (id, expected) in [(1, 1), (2, 1), (3, 0), (4, 0), (5, 0)] {
+        attack(&mut obs, id);
+        assert_eq!(
+            candidate.select_action(&obs, None).unwrap(),
+            expected,
+            "{id}"
+        );
+        obs.agent_permanents[(id - 1) as usize].attacking = expected == 0;
+    }
+}
+
+#[test]
+fn heuristic_combat_triggers_project_the_counter_before_attacks_but_not_blocks() {
+    let mut obs = board(Space::DeclareAttacker);
+    obs.turn.step = StepKind::DeclareAttackers;
+    let mut alesha = creature(1, 10, 2, 2);
+    alesha.registry_key = definition("Alesha, Who Laughs at Fate");
+    alesha.keywords.0.insert(Keyword::FirstStrike);
+    let mut guard = creature(2, 20, 3, 3);
+    obs.agent_permanents = vec![alesha.clone()];
+    obs.opponent_permanents = vec![guard.clone()];
+    attack(&mut obs, 1);
+    let mut candidate = Heuristic::with_levers(Levers {
+        combat_triggers: true,
+        ..Levers::default()
+    });
+    assert_eq!(choose(&obs), 1);
+    assert_eq!(candidate.select_action(&obs, None).unwrap(), 0);
+    candidate.reset();
+    obs.agent_permanents[0].abilities_lost = true;
+    assert_eq!(candidate.select_action(&obs, None).unwrap(), 1);
+
+    // From the defending seat the attack trigger has already resolved.
+    candidate.reset();
+    obs.turn.active_player_id = 20;
+    obs.turn.step = StepKind::DeclareBlockers;
+    obs.action_space.action_space_type = Space::DeclareBlocker;
+    alesha.controller_id = 20;
+    alesha.attacking = true;
+    alesha.characteristics.power = 3;
+    alesha.characteristics.toughness = 3;
+    guard.controller_id = 10;
+    guard.characteristics.power = 4;
+    guard.characteristics.toughness = 4;
+    obs.agent_permanents = vec![guard];
+    obs.opponent_permanents = vec![alesha];
+    obs.action_space.actions = vec![
+        offer(Action::DeclareBlocker, &[2, 1], Some(true)),
+        offer(Action::DeclareBlocker, &[2], Some(false)),
+    ];
+    assert_eq!(candidate.select_action(&obs, None).unwrap(), 0);
+}
+
+#[test]
+fn heuristic_combat_triggers_predict_a_preblock_tap_without_assuming_its_target() {
+    let mut obs = board(Space::DeclareAttacker);
+    obs.turn.step = StepKind::DeclareAttackers;
+    let mut villagers = creature(1, 10, 3, 3);
+    villagers.registry_key = definition("Vengeful Villagers");
+    obs.agent_permanents = vec![villagers];
+    obs.opponent_permanents = vec![creature(2, 20, 4, 4)];
+    obs.opponent.life = 3;
+    attack(&mut obs, 1);
+    let mut candidate = Heuristic::with_levers(Levers {
+        combat_triggers: true,
+        ..Levers::default()
+    });
+    assert_eq!(choose(&obs), 1);
+    assert_eq!(candidate.select_action(&obs, None).unwrap(), 0);
+
+    candidate.reset();
+    obs.opponent_permanents[0]
+        .keywords
+        .0
+        .insert(Keyword::Hexproof);
+    assert_eq!(candidate.select_action(&obs, None).unwrap(), 1);
 }
 
 #[test]

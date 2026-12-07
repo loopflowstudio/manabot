@@ -221,6 +221,71 @@ impl Effects {
         result
     }
 
+    /// Only effects that can be priced before damage without assuming payment,
+    /// a mode, hidden cards, or a specific resolution decision.
+    fn combat(effects: &[Effect]) -> Self {
+        let mut result = Self::default();
+        for effect in effects {
+            match effect {
+                Effect::Train => result.pump.add(1, 1),
+                Effect::PutCounters {
+                    on: ObjectSelector::This,
+                    kind: CounterKind::PlusOnePlusOne,
+                    amount: EffectValue::Fixed(n),
+                } => result.pump.add(*n, *n),
+                Effect::ApplyContinuous {
+                    affected: ObjectSelector::This,
+                    modification,
+                    ..
+                } => match modification {
+                    Modification::ModifyPt {
+                        power: EffectValue::Fixed(p),
+                        toughness: EffectValue::Fixed(t),
+                    } => result.pump.add(*p, *t),
+                    Modification::AddKeywords(keywords) => {
+                        result.pump.keywords = result.pump.keywords.union(*keywords);
+                    }
+                    _ => {}
+                },
+                Effect::DealDamageToPlayer {
+                    player: PlayerSelector::EachOpponent,
+                    amount: EffectValue::Fixed(n),
+                    ..
+                }
+                | Effect::LoseLife {
+                    player: PlayerSelector::EachOpponent,
+                    amount: EffectValue::Fixed(n),
+                } => result.burn.fixed += n,
+                Effect::DrainLife {
+                    amount: EffectValue::Fixed(n),
+                } => {
+                    result.burn.fixed += n;
+                    result.life += *n as f32;
+                }
+                Effect::GainLife {
+                    amount: EffectValue::Fixed(n),
+                } => result.life += *n as f32,
+                Effect::LoseLife {
+                    player: PlayerSelector::You,
+                    amount: EffectValue::Fixed(n),
+                } => result.life -= *n as f32,
+                Effect::CreateToken {
+                    count: EffectValue::Fixed(n),
+                    ..
+                } => result.tokens += *n as f32,
+                Effect::Tap {
+                    what: ObjectSelector::Target(spec),
+                } if *spec == TargetSpec::creature_opponent_controls()
+                    || *spec == TargetSpec::creature() =>
+                {
+                    result.removal = Some(Removal::Tap);
+                }
+                _ => {}
+            }
+        }
+        result
+    }
+
     fn add_modes(&mut self, rule: &'static Modes, kicked: bool) {
         let Modes { modes, .. } = rule;
         for mode in modes {
@@ -612,11 +677,11 @@ pub(super) struct Profile {
     pub(super) mana_colors: u8,
     abilities: Vec<Activation>,
     triggers: Vec<Effects>,
+    combat_triggers: Vec<(usize, Effects)>,
     pub(super) attachment: Boost,
     pub(super) board_bonus: f32,
     pub(super) entry_bonus: f32,
     pub(super) entry_interacts: bool,
-    pub(super) attacks_trigger: bool,
     pub(super) rewards_filtering: bool,
     pub(super) attached_restrictions: Vec<Restriction>,
 }
@@ -636,17 +701,19 @@ impl Profile {
                 .map(|_| Effects::compile(&p.spell_effects, true)),
             abilities: Vec::with_capacity(p.activated_abilities.len()),
             triggers: Vec::with_capacity(p.abilities.len()),
+            combat_triggers: Vec::new(),
             board_bonus: 0.0,
             entry_bonus: 0.0,
             entry_interacts: false,
             attachment: Boost::default(),
-            attacks_trigger: false,
             rewards_filtering: false,
             attached_restrictions: Vec::new(),
         };
-        for ability in &p.abilities {
+        for (index, ability) in p.abilities.iter().enumerate() {
             let Ability::Triggered {
-                condition, program, ..
+                condition,
+                program,
+                intervening_if,
             } = ability;
             let trigger = match program {
                 TriggerProgram::Effects(effects) => Effects::compile(effects, false),
@@ -662,13 +729,27 @@ impl Profile {
                     TriggerCondition::Performs { who: Actor::You, any_of } if
                         any_of.iter().any(|action| matches!(action, KeywordAction::Scry | KeywordAction::Surveil))
                 );
-            profile.attacks_trigger |= matches!(
+            if matches!(
                 condition,
                 TriggerCondition::Attacks {
                     subject: TriggerSubject::This,
                     ..
+                } | TriggerCondition::Blocks {
+                    subject: TriggerSubject::This,
+                    ..
+                } | TriggerCondition::BecomesBlocked {
+                    subject: TriggerSubject::This,
+                    ..
                 }
-            );
+            ) {
+                let projected = match program {
+                    TriggerProgram::Effects(effects) if intervening_if.is_none() => {
+                        Effects::combat(effects)
+                    }
+                    _ => Effects::default(),
+                };
+                profile.combat_triggers.push((index, projected));
+            }
             let impact = 0.25
                 + trigger
                     .parts()
@@ -813,6 +894,20 @@ impl Profile {
 
     pub(super) fn trigger(&self, index: Option<usize>) -> Option<&Effects> {
         self.triggers.get(index?)
+    }
+
+    pub(super) fn combat_triggers(
+        &self,
+    ) -> impl Iterator<Item = (&'static TriggerCondition, &Effects)> {
+        self.combat_triggers.iter().map(|(index, effects)| {
+            let Ability::Triggered { condition, .. } = &self.printed.abilities[*index];
+            (condition, effects)
+        })
+    }
+
+    pub(super) fn attacks_trigger(&self) -> bool {
+        self.combat_triggers()
+            .any(|(condition, _)| matches!(condition, TriggerCondition::Attacks { .. }))
     }
 }
 

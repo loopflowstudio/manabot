@@ -33,7 +33,7 @@ use std::{
 const MAX_ACTIONS: usize = 64;
 const MAX_DECISIONS: usize = 10_000;
 const USAGE: &str =
-    "usage: bench_heuristic --split train|held_out --deals N [--sets tla,fdn] [--levers reply_losses]";
+    "usage: bench_heuristic --split train|held_out --deals N [--sets tla,fdn] [--levers reply_losses,attack_ties,wide_search,combat_triggers]";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -120,6 +120,9 @@ impl Args {
                     for name in value.split(',') {
                         let enabled = match name {
                             "reply_losses" => &mut selected.reply_losses,
+                            "attack_ties" => &mut selected.attack_ties,
+                            "wide_search" => &mut selected.wide_search,
+                            "combat_triggers" => &mut selected.combat_triggers,
                             _ => return Err(format!("unknown lever {name:?}").into()),
                         };
                         if std::mem::replace(enabled, true) {
@@ -480,10 +483,15 @@ fn run(args: Args) -> Result<(), Box<dyn Error>> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let manifest: Manifest =
         serde_json::from_slice(&fs::read(root.join("experiments/data.manifest.json"))?)?;
-    let levers: Vec<_> = [(args.levers.reply_losses, "reply_losses")]
-        .into_iter()
-        .filter_map(|(on, name)| on.then_some(name))
-        .collect();
+    let levers: Vec<_> = [
+        (args.levers.reply_losses, "reply_losses"),
+        (args.levers.attack_ties, "attack_ties"),
+        (args.levers.wide_search, "wide_search"),
+        (args.levers.combat_triggers, "combat_triggers"),
+    ]
+    .into_iter()
+    .filter_map(|(on, name)| on.then_some(name))
+    .collect();
     let policies = [Heuristic::with_levers(args.levers), Heuristic::default()];
     for set in args.sets {
         let path = set.corpus_path();
@@ -551,11 +559,17 @@ mod tests {
             )
         };
         assert!(!parse(&[]).unwrap().levers.reply_losses);
+        let levers = parse(&[
+            "--levers",
+            "reply_losses,attack_ties,wide_search,combat_triggers",
+        ])
+        .unwrap()
+        .levers;
         assert!(
-            parse(&["--levers", "reply_losses"])
-                .unwrap()
-                .levers
-                .reply_losses
+            levers.reply_losses
+                && levers.attack_ties
+                && levers.wide_search
+                && levers.combat_triggers
         );
         for invalid in ["", "reply_loses", "reply_losses,reply_losses"] {
             assert!(parse(&["--levers", invalid]).is_err());

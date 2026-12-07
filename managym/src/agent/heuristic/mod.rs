@@ -159,6 +159,9 @@ impl<'a> Board<'a> {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Levers {
     pub reply_losses: bool,
+    pub attack_ties: bool,
+    pub wide_search: bool,
+    pub combat_triggers: bool,
 }
 
 /// Keep one selector per chooser. Env clones it when it forks and clears
