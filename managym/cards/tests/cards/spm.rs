@@ -1417,3 +1417,19 @@ fn scorpions_sting_kills_a_gray_ogre() {
     }
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
+
+/// Venomized Cat's entry trigger mills exactly two cards from its
+/// controller's library and no one else's.
+#[test]
+fn venomized_cat_mills_two_when_it_enters() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["Venomized Cat"]);
+    let library = s.zone_size(0, ZoneType::Library);
+    let opponent = s.zone_size(1, ZoneType::Library);
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    enter_and_settle(&mut s, "Venomized Cat");
+    // The Cat itself came out of the library, then two cards were milled.
+    s.assert_zone_size(0, ZoneType::Library, library - 3);
+    s.assert_zone_size(0, ZoneType::Graveyard, graveyard + 2);
+    s.assert_zone_size(1, ZoneType::Library, opponent);
+}
