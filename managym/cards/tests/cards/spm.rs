@@ -1729,10 +1729,7 @@ fn web_up_exiles_its_target_until_it_leaves_and_binds_both_appearances() {
 /// does not make a creature spell castable outside a main phase.
 #[test]
 fn web_slinging_follows_normal_timing() {
-    use crate::support::{
-        game::force_new_card_in_hand,
-        inspect::can_cast,
-    };
+    use crate::support::{game::force_new_card_in_hand, inspect::can_cast};
     use managym::flow::turn::StepKind;
     let mut s = five_color_unfunded_setup(&["Spider-Man, Web-Slinger", "Gray Ogre"]);
     s.force_permanent_on_battlefield(0, "Plains");
@@ -1763,7 +1760,10 @@ fn web_slinging_taps_a_mana_creature_then_returns_it() {
     let elves_object = s.game().state.permanents[elves].as_ref().unwrap().object;
     let spider = force_new_card_in_hand(&mut s, 0, "Scarlet Spider, Ben Reilly");
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can_cast(&s, spider), "{{R}}{{G}}, Elves tapped for the {{G}}");
+    assert!(
+        can_cast(&s, spider),
+        "{{R}}{{G}}, Elves tapped for the {{G}}"
+    );
     cast_card(&mut s, spider);
     for _ in 0..6 {
         if s.action_space().kind == ActionSpaceKind::Priority {
@@ -1787,7 +1787,10 @@ fn web_slinging_return_trigger_resolves_before_the_spell() {
     let mut s = five_color_unfunded_setup(&["Spider-Man, Web-Slinger", "City Pigeon"]);
     s.force_permanent_on_battlefield(0, "Plains");
     let pigeon = s.force_permanent_on_battlefield(0, "City Pigeon");
-    s.game_mut().state.permanents[pigeon].as_mut().unwrap().tapped = true;
+    s.game_mut().state.permanents[pigeon]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
     let spider = force_new_card_in_hand(&mut s, 0, "Spider-Man, Web-Slinger");
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, spider);
@@ -1801,4 +1804,40 @@ fn web_slinging_return_trigger_resolves_before_the_spell() {
         s.game().state.stack_objects.as_slice(),
         [StackObject::Spell(_), StackObject::TriggeredAbility(_)]
     ));
+}
+
+/// Brooklyn Visionary's entry trigger fetches a basic land onto the
+/// battlefield tapped, from the controller's library.
+#[test]
+fn brooklyn_visionary_fetches_a_tapped_basic_land() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Spider-Man, Brooklyn Visionary"]);
+    let library = s.zone_size(0, ZoneType::Library);
+    let id = crate::support::inspect::library_card(&s, 0, "Spider-Man, Brooklyn Visionary");
+    crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..3 {
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::SelectCard { .. }))
+        .unwrap();
+    s.step_action(index);
+    settle(&mut s);
+    // The Spider itself and the fetched land both left the library.
+    s.assert_zone_size(0, ZoneType::Library, library - 2);
+    let tapped_basics = s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .filter(|p| p.tapped && s.game().state[p.object].types.is_land())
+        .count();
+    assert_eq!(tapped_basics, 1);
 }

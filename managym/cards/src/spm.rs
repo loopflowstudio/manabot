@@ -186,7 +186,6 @@ fn scarlet_spider_ben_reilly() -> CardDefinition {
     }
 }
 
-const WEB_SLINGING_REMINDER: &str = "(You may cast this spell for its web-slinging cost if you also return a tapped creature you control to its owner's hand.)";
 
 fn web_slinging_creature(
     key: &'static str,
@@ -211,7 +210,7 @@ fn web_slinging_creature(
             power: Some(power),
             toughness: Some(toughness),
             additional_costs: vec![AdditionalCost::WebSlinging(ManaCost::parse(web_cost))],
-            text_box: format!("Web-slinging {web_cost} {WEB_SLINGING_REMINDER}\n{rest}").into(),
+            text_box: format!("Web-slinging {web_cost} (You may cast this spell for {web_cost} if you also return a tapped creature you control to its owner's hand.)\n{rest}").into(),
             ..printed
         },
         ..Default::default()
@@ -1343,7 +1342,7 @@ fn rocket_powered_goblin_glider() -> CardDefinition {
                 }),
                 StaticAbility::Mayhem(Some(ManaCost::parse("{2}"))),
             ],
-            text_box: "When this Equipment enters, if it was cast from your graveyard, attach it to target creature you control.\nEquipped creature gets +2/+0 and has flying and haste.\nEquip {2}\nMayhem {2} (You may cast this card from your graveyard for {2} if you discarded it this turn. Timing rules still apply.)".into(),
+            text_box: "When this Equipment enters, if it was cast from your graveyard, attach it to target creature you control.\nEquipped creature gets +2/+0 and has flying and haste.\nEquip {2}\nMayhem {2}".into(),
             ..Default::default()
         },
         ..Default::default()
@@ -1499,7 +1498,7 @@ fn carnage_crimson_chaos() -> CardDefinition {
                 ],
             }])],
             statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{B}{R}")))],
-            text_box: "Trample\nWhen Carnage enters, return target creature card with mana value 3 or less from your graveyard to the battlefield. It gains \"This creature attacks each combat if able\" and \"When this creature deals combat damage to a player, sacrifice it.\"\nMayhem {B}{R} (You may cast this card from your graveyard for {B}{R} if you discarded it this turn. Timing rules still apply.)".into(),
+            text_box: "Trample\nWhen Carnage enters, return target creature card with mana value 3 or less from your graveyard to the battlefield. It gains \"This creature attacks each combat if able\" and \"When this creature deals combat damage to a player, sacrifice it.\"\nMayhem {B}{R}".into(),
             ..Default::default()
         },
         ..Default::default()
