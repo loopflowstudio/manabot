@@ -451,7 +451,7 @@ pub(in crate::flow::mana) fn tapping_ability(outputs: Vec<Mana>) -> ManaActivati
         tap_source: true,
         chosen: None,
         limited: false,
-        sacrifice_source: false,
+        source_departure: None,
         counter_cost: None,
         cost: ManaCost::default(),
         outputs: outputs.into(),
@@ -1156,7 +1156,7 @@ fn payment_search_preserves_witnesses_and_counted_tap_membership() {
     let mut model = forests(4);
     let mut sacrifice = tapping_ability(vec![Mana::parse("U"), Mana::parse("R")]);
     sacrifice.tap_source = false;
-    sacrifice.sacrifice_source = true;
+    sacrifice.source_departure = Some(How::Sacrificed);
     for source in Arc::make_mut(&mut model.sources) {
         source.abilities.push(sacrifice.clone());
         source.waterbend = true;
@@ -1337,7 +1337,7 @@ fn payment_bound_does_not_search_subsets_of_alternative_taps() {
 fn payment_bound_keeps_non_tapping_production_after_a_tap() {
     let mut sacrifice = tapping_ability(vec![Mana::parse("U")]);
     sacrifice.tap_source = false;
-    sacrifice.sacrifice_source = true;
+    sacrifice.source_departure = Some(How::Sacrificed);
     let model = PaymentModel {
         scan: None,
         coupled: None,
@@ -2118,7 +2118,12 @@ fn registered_mana_activations_consume_finite_payment_resources() {
     }
     assert_eq!(
         suffixes,
-        ["Foreboding Statue", "Tarnished Citadel", "The Great Henge"]
+        [
+            "Ether",
+            "Foreboding Statue",
+            "Tarnished Citadel",
+            "The Great Henge"
+        ]
     );
 }
 
@@ -2652,7 +2657,7 @@ fn witness_sibling_pruning_matches_identity_search_on_duplicate_filters() {
         tap_source: true,
         chosen: None,
         limited: false,
-        sacrifice_source: false,
+        source_departure: None,
         counter_cost: None,
         cost: ManaCost::parse("1"),
         outputs: vec![Mana::parse("W"), Mana::parse("U")].into(),
@@ -2679,4 +2684,90 @@ fn witness_sibling_pruning_matches_identity_search_on_duplicate_filters() {
         let state = search_state(&model, obligations);
         bounded_search(&model, state, SourcePolicy::All, 200, true);
     }
+}
+
+#[test]
+fn delayed_trigger_mana_suffix_coupling_respects_event_and_departure_observers() {
+    use crate::flow::game::Game;
+    use crate::flow::mana::is_payment_inert_mana_suffix;
+    use crate::state::{
+        ability::{DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, TriggerProgram},
+        card::CardType,
+        game_object::PlayerId,
+        mana::Mana,
+        player::PlayerConfig,
+        predicate::CardPredicate,
+    };
+    use std::collections::BTreeMap;
+
+    let player = PlayerId(0);
+    let deck = BTreeMap::from([
+        ("Ether".into(), 4),
+        ("Island".into(), 4),
+        ("The Darkness Crystal".into(), 4),
+        ("Unsummon".into(), 4),
+    ]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        710,
+        true,
+    );
+    game.keep_opening_hands();
+    game.scenario_clear_hand(player);
+
+    let ether = game
+        .scenario_force_battlefield(player, "Ether", true)
+        .unwrap();
+    let ether_object = game.state.permanents[ether].as_ref().unwrap().object;
+    game.scenario_force_battlefield(player, "Island", true)
+        .unwrap();
+
+    // Plain board: Ether's `YouCastSpell` delayed-trigger suffix is verified
+    // non-mutating, keeps `automatic = false`, and stays uncoupled.
+    let model = game.payment_model(player, None);
+    assert!(
+        model.coupled.is_none(),
+        "Ether on a plain board should not trigger coupled payment search"
+    );
+    let ether_ability = &model
+        .sources
+        .iter()
+        .find(|source| source.permanent == ether)
+        .expect("Ether mana source")
+        .abilities[0];
+    assert!(!ether_ability.automatic);
+    assert!(!ether_ability.facts.unverified_suffix);
+    assert!(!ether_ability.facts.life);
+    assert!(ether_ability.facts.sacrifices);
+    assert_eq!(ether_ability.life_delta, 0);
+
+    // A `TappedForMana` delayed-trigger suffix can add bonus mana mid-payment
+    // and must remain unverified/coupled.
+    let tapped_for_mana_suffix = [Effect::CreateDelayedTrigger {
+        intervening_if: None,
+        event: DelayedEvent::TappedForMana(Box::new(CardPredicate::card_type(CardType::Land))),
+        frequency: DelayedFrequency::EachMatch,
+        expiry: DelayedExpiry::ThisTurn,
+        remember: None,
+        x: None,
+        program: TriggerProgram::Effects(vec![Effect::add_mana(Mana::parse("U"))]),
+    }];
+    assert!(!is_payment_inert_mana_suffix(&tapped_for_mana_suffix));
+    assert_eq!(
+        game.mana_suffix_life_delta(player, ether_object, &tapped_for_mana_suffix),
+        None
+    );
+
+    // When a board replacement observes Ether's exile departure, coupling stays
+    // active through `facts.sacrifices`.
+    game.scenario_force_battlefield(player, "The Darkness Crystal", true)
+        .unwrap();
+    let coupled_model = game.payment_model(player, None);
+    assert!(
+        coupled_model.coupled.is_some(),
+        "departure replacement observer must keep Ether coupled"
+    );
 }

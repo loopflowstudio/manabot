@@ -1,6 +1,9 @@
 //! Ravnica cards expressed in the shared proposed-event rules.
 use managym_state::{
-    ability::{Actor, Effect, EffectValue, ObjectSelector, TargetSpec},
+    ability::{
+        Ability, Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector,
+        PlayerSelector, TargetSpec, TriggerCondition, TurnStep,
+    },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility,
@@ -19,6 +22,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         svogthos_the_restless_tomb(),
         siege_wurm(),
         last_gasp(),
+        dark_confidant(),
     ]
 }
 
@@ -174,6 +178,39 @@ fn farseek() -> CardDefinition {
                 EffectValue::Fixed(1),
                 vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
             )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dark_confidant() -> CardDefinition {
+    let text_box = "At the beginning of your upkeep, reveal the top card of your library and put that card into your hand. You lose life equal to its mana value.";
+    CardDefinition {
+        key: "rav.dark_confidant",
+        scryfall_id: "94f7a441-bf2d-46fb-a7b6-9bd6137f86d9",
+        printed: PrintedCharacteristics {
+            name: "Dark Confidant".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Wizard".into()],
+            power: Some(2),
+            toughness: Some(1),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                program: vec![
+                    Effect::RevealLibraryTop,
+                    Effect::return_to_hand(ObjectSelector::CardsThisWay),
+                    Effect::LoseLife {
+                        player: PlayerSelector::You,
+                        amount: ObjectSelector::Moved
+                            .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                    },
+                ]
+                .into(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
