@@ -2,9 +2,11 @@
 
 from collections import Counter
 from dataclasses import replace
+from decimal import Decimal
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
+from unittest.mock import Mock
 
 from etude.checkpoints import CheckpointRecord, PolicyKey
 from etude.eval.query import read_blobs, statsdb
@@ -22,6 +24,8 @@ from etude.eval.tournament import evaluating
 from etude.jobs import Checkpoints, EvalJob, ExperimentState, TrainingRunSummary
 from etude.reconciler.declarations import asked, read_experiment
 from etude.records import ArtifactRef
+from etude.train.read import read
+import numpy as np
 import pytest
 import torch
 
@@ -31,6 +35,8 @@ from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.search_benchmark import SearchDeal
 from manabot.eval.value_lens import LensCapture, RootPack
+from manabot.sim.search.decision_bucket import DecisionBucket
+from manabot.training.updates.search_target import SearchTarget, held_out_q_gain
 import managym
 
 
@@ -121,6 +127,101 @@ def scheduled(job: EvalJob) -> list[Scheduled]:
     return assemble([job.recorded()]).schedule()
 
 
+def test_hosted_experiment_jobs_request_packed_resources_within_study_cap() -> None:
+    (probe,) = search_exit.training_jobs(probe=True)
+    assert probe.name == "throughput-probe"
+    assert probe.seeds == search_exit.SEEDS[:1]
+    assert probe.max_usd == Decimal("3.50")
+    assert probe.max_hours == 2
+    training = search_exit.training_jobs()
+    assert len(training) == 3
+    assert all(job.max_hours == 4.5 for job in training)
+    assert all(
+        job.resources == search_exit.tla_trophy.DEFAULT_TRAINING_RESOURCES
+        for job in [probe, *training]
+    )
+    evals = search_exit.eval_jobs(full_state())
+    assert all(job.resources == search_exit.DEFAULT_EVAL_RESOURCES for job in evals)
+    assert all(job.max_hours >= 2 for job in evals)
+    assert probe.max_usd + sum(job.max_usd * len(job.seeds) for job in training) + sum(
+        job.max_usd for job in evals
+    ) <= Decimal("25.00")
+
+
+def test_probe_records_disjoint_quality_and_fixed_stream_timings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (job,) = search_exit.training_jobs(fixture=True, probe=True)
+    name = "throughput-probe@79101"
+    directory = tmp_path / "track"
+    monkeypatch.setenv("ETUDE_EXPERIMENT", "search_exit")
+    monkeypatch.setenv("ETUDE_RUN", name)
+    monkeypatch.setenv("ETUDE_SEED", "79101")
+    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
+    monkeypatch.setenv("ETUDE_TRACK_DIR", str(directory))
+    job.train(job.config)
+
+    run = read(directory, "search_exit", name)
+    (quality,) = run.read_table("probe/quality", "updates")
+    assert run.incomplete == quality.x == 0
+    assert len(quality.rows) == 2
+    assert {row["roots"] for row in quality.rows} == {4}
+    assert all("end_of_turn_paired_q_gain_se" in row for row in quality.rows)
+    assert run.points("probe/fit_worlds", "updates").y.tolist() == [4]
+    assert run.points("probe/judge_worlds", "updates").y.tolist() == [2]
+    assert run.points("probe/games_started", "updates").y.tolist() == [2, 2, 2]
+    assert run.points("probe/warmup", "updates").y.tolist() == [1, 0, 0]
+    assert all(run.points("probe/peak_process_tree_rss_bytes", "updates").y > 0)
+    assert len(run.points("probe/reproducible_overrides_per_wall_second").y) == 3
+    assert len(run.points("probe/phase_seconds/learning", "updates").y) == 4
+
+
+def test_probe_pairs_by_game_and_counts_gate_skips_as_zero_gain() -> None:
+    incumbent = search_exit.SearchTeacher(rollouts=4)
+    finalist = search_exit.SearchTeacher(
+        worlds=2, turn_horizon=1, gate="no_mana_payment"
+    )
+    prior = np.array([0.5, 0.5])
+    depth = SearchTarget(
+        (Mock(spec=managym.ObservationBatch), 0),
+        0,
+        prior,
+        [0, 1],
+        np.array([[0.0, 0.0]] * 4 + [[0.7, -0.7]] * 2),
+        played_action=0,
+        raw_value=0.0,
+        decision_index=0,
+    )
+    turn = replace(
+        depth,
+        values=np.array([[-0.5, 0.5]] * 2 + [[1.0, -1.0]] * 2 + [[0.0, 0.8]] * 2),
+    )
+    bucket = DecisionBucket(
+        2, 1, "early", "main_sequencing", "main", "main", "priority", 0, 2, 0.5
+    )
+    eligible = search_exit.ProbeRoot(1, bucket, (depth, turn), False, (0, 0))
+    gated = replace(
+        eligible, game_seed=2, bucket=replace(bucket, decision_kind="mana_payment")
+    )
+    quality = search_exit.probe_quality(
+        (incumbent, finalist), incumbent, [eligible, eligible, gated], 4, 0.1
+    )
+    row = quality[finalist]
+    gain = held_out_q_gain(
+        prior,
+        depth.actions,
+        turn.values[:2],
+        turn.values[-2:],
+        alpha=finalist.alpha,
+        beta=finalist.beta,
+    )
+    assert row["searched_roots"] == 2
+    assert row["gate_skipped"] == 1
+    assert row["end_of_turn_paired_q_gain"] == pytest.approx(gain / 2)
+    assert row["end_of_turn_paired_q_gain_se"] == pytest.approx(gain / 2)
+    assert row["depth_paired_q_gain"] < 0
+
+
 def test_etude_declares_paired_deals_on_the_matched_saves() -> None:
     state = full_state()
     discover = read_experiment(Path(search_exit.__file__)).eval
@@ -182,8 +283,8 @@ def test_etude_declares_paired_deals_on_the_matched_saves() -> None:
         assert isinstance(first, CheckpointPlayer)
         assert first.config == {
             "algorithm": "flat_mirror",
-            "budget": 32,
-            "params": {"beta": 0.02, "depth": 12},
+            "budget": 64,
+            "params": {"beta": 0.02, "depth": 12, "gate": "all"},
         }
         if first.checkpoint != search_exit.WARM_CHECKPOINT:
             ref = first.checkpoint

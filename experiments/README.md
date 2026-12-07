@@ -336,11 +336,13 @@ spending:
 ```sh
 # Offline CPU fixtures (publishes fixture checkpoints and runs Stage A + B probe cells)
 uv run --no-sync etude smoke experiments/search_exit.py --step train --fixture --keep
-uv run --no-sync etude smoke experiments/search_exit.py --step train --probe --fixture --keep
+ETUDE_HOME="$(mktemp -d)" ETUDE_TRACK_DIR="$(mktemp -d)" \
+  uv run --no-sync etude train experiments/search_exit.py \
+    --probe --fixture --job throughput-probe --seed 79101
 
 # Hosted GPU quote (checks Etude Resources packing and timed-rental USD caps without launching)
 doppler run -p manabot -c prd -- doppler run -p etude -c prd -- \
-  uv run etude launch experiments/search_exit.py --probe --quote
+  uv run --no-sync etude launch experiments/search_exit.py --probe --rent rp-l40s-s6 --quote
 ```
 
 The training fixtures publish policy checkpoints for `pure-rl`, `exit-pure`, and
@@ -349,7 +351,8 @@ packed rental (`tla_trophy.DEFAULT_TRAINING_RESOURCES`: `10 GiB` VRAM, `9 GiB`
 RAM, `2` vCPUs):
 
 - **Stage A (shared roots, shared worlds):** advances a 64-stream closed-deck
-  warm `u1600` cohort on raw actions (2 streams in fixtures), draws `64 + 32`
+  warm `u1600` cohort on raw actions (2 streams in fixtures), keeps up to six
+  roots per completed game, and draws `64 + 32`
   worlds per kept root (`4 + 2` in fixtures: 64 fit worlds sliced by each
   candidate plus 32 disjoint judge worlds), and scores every prefix at both
   `depth=12` and end-of-turn (`turn_horizon=1, depth=48`). Each `SearchTeacher`
@@ -357,7 +360,7 @@ RAM, `2` vCPUs):
   game-clustered paired `held_out_q_gain` difference against the incumbent
   (roots skipped by `gate` score `0` and stay in the denominator), alongside
   reproducible overrides, paired gap standard error, discarded prior mass, and
-  prefix overflow.
+  prefix overflow. The run records the ranking in the `probe/quality` table.
 - **Stage B (fixed-stream packed timing):** warms up and times finalist teachers
   through real `search_exit_step` at fixed `search_streams=64` (rewinding
   weights, EMA, and Adam per cell, plus a `search_streams=32` saturation check
@@ -365,7 +368,7 @@ RAM, `2` vCPUs):
   `reproducible_overrides / cell_wall_seconds`; inspect phase timings
   (`determinization`, `load`, `step`, `encode`, `forward`, `gather`, `sample`,
   `gate`, `live_step`, `learning`), per-cell peak process-tree RSS, CUDA peak
-  VRAM, and GPU utilization.
+  VRAM, and shared GPU utilization.
 
 Matched training launches only after the probe gate passes (beating the
 incumbent on both Stage B reproducible overrides per wall second and Stage A

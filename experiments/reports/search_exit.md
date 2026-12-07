@@ -93,6 +93,9 @@ with the paired raw result, then check whether gameplay changes and critic or
 search results support the same recommendation. A tight raw result is still
 useful if the search lift replicates and the training cost is practical.
 
+The December 7 hosted quote for `throughput-probe@79101` planned USD 2.45 on
+an L40S at USD 1.09/hour, within the USD 3.50 probe cap.
+
 | Stage | Paid cap | Settled so far |
 | --- | ---: | ---: |
 | GPU two-stage probe (quality + packed timing) | USD 3.50 | USD 0.00 |

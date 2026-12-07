@@ -1,16 +1,15 @@
 """Calibrate search distillation, then compare it with hot-LR self-play."""
 
 from collections import defaultdict
-from collections.abc import Iterator, Sequence
-from dataclasses import asdict
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
+from functools import partial
 from hashlib import sha256
 from itertools import product
 from math import isfinite
 from pathlib import Path
-import resource
 from statistics import fmean
-import sys
 from time import perf_counter
 from typing import TYPE_CHECKING, Literal, get_args
 
@@ -35,32 +34,44 @@ from etude.run import RunListing
 from etude.spec import Input, Variable
 from etude.stopping import Stopped
 from etude.storage import storage_from_uri
-from etude.train.tracking import track
+from etude.train.tracking import TrainingRun, track
 import numpy as np
-from pydantic import Field
+from pydantic import Field, JsonValue
+import torch
 
 from manabot.backends.inference import load_evaluator, select_device
 from manabot.backends.torch import runtime
+from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.eval import search_benchmark, tla_trophy_deals
 from manabot.eval.agents import checkpoint_digest
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.eval.results import bootstrap_mean_interval
-from manabot.eval.tla_control import read_endpoint_deals
+from manabot.eval.tla_control import DEFAULT_EVAL_RESOURCES, read_endpoint_deals
 from manabot.eval.value_lens import LensCapture, capture_root_pack, score_root_pack
 from manabot.experiment.setup import machine_setup
 from manabot.infra.identity import StrictModel
+from manabot.infra.profiler import Profiler
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.policy.inference import PolicyEvaluator, V11Policy
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.sim.heuristic import HEURISTIC_VERSION
+from manabot.sim.search.decision_bucket import SEARCH_GATES, DecisionBucket
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.loops.search_exit import (
     SearchExit,
     SearchTeacher,
+    SelectedRoot,
+    determinize_search_roots,
+    evaluate_search_batch,
+    score_search_roots,
     search_exit,
     search_exit_step,
+    search_game_outcome,
+    select_search_roots,
+    start_search_games,
+    step_search_games,
 )
 from manabot.training.loops.self_play import (
     CLOCKS,
@@ -68,15 +79,25 @@ from manabot.training.loops.self_play import (
     MINIBATCH_SEED,
     Counts,
     SelfPlay,
+    collection_layout,
     create,
     device_settings,
+    resource_metrics,
+    sample_resources,
     self_play,
 )
 from manabot.training.panels import ML, PERF
 from manabot.training.state.game_errors import GameErrorPolicy, GameErrorState
 from manabot.training.state.policy_sources import admit_policies
-from manabot.training.updates.search_target import SearchTargetLearning
+from manabot.training.updates.search_target import (
+    SearchTarget,
+    SearchTargetLearning,
+    held_out_q_gain,
+    paired_game_gain,
+    search_target_quality,
+)
 import managym
+from managym.search import FloatArray
 
 if TYPE_CHECKING:
     from duckdb import DuckDBPyConnection
@@ -92,6 +113,22 @@ SEARCH_SHARD_USD = Decimal("0.40")
 LENS_USD = Decimal("1.00")
 LENS = "value-lens"
 PROBE_ENTROPY_BETAS = (0.02, 0.1, 0.3, 1.0)
+PROBE_MAX_USD = Decimal("3.50")
+TRAINING_MAX_USD = Decimal("1.80")
+PROBE_INCUMBENT = SearchTeacher(rollouts=64, depth=12)
+PROBE_INCUMBENT_PROBABILITY = 0.25
+PROBE_PHASES = (
+    "determinization",
+    "load",
+    "step",
+    "encode",
+    "forward",
+    "gather",
+    "sample",
+    "gate",
+    "live_step",
+    "learning",
+)
 WARM_SHA256 = "71c317f6796c133c38cc3b9107aa528200661f24fd9af5060ba53478ae9cdbba"
 WARM = Input(
     name="warm.safetensors",
@@ -122,14 +159,8 @@ class Config(tla_trophy.Config):
     max_training_seconds: float | None = Field(
         default=ACTIVE_SECONDS, gt=0, allow_inf_nan=False
     )
-    teacher: SearchTeacher = SearchTeacher(
-        rollouts=64,
-        depth=12,
-        alpha=0.02,
-        beta=0.02,
-        prior_floor=0.01,
-    )
-    search_probability: float = Field(default=0.25, gt=0, le=1)
+    teacher: SearchTeacher = PROBE_INCUMBENT
+    search_probability: float = Field(default=PROBE_INCUMBENT_PROBABILITY, gt=0, le=1)
     search_streams: int = Field(default=64, ge=1)
     batch_roots: int = Field(default=2048, ge=1)
     target_beta: float = Field(default=0.1, gt=0, allow_inf_nan=False)
@@ -206,20 +237,297 @@ def train(config: Config) -> None:
             )
 
 
-def probe(config: Config) -> None:
-    """Time one grid in one rental, rewinding to the same warm policy each cell."""
-    budgets = (4, 6) if config.fixture else (32, 64, 128, 256)
-    # Balance approximate label counts by reducing the number of whole games,
-    # not by cutting off search partway through games in denser cells.
-    cohorts = (
-        ((1.0, config.search_streams),)
-        if config.fixture
-        else ((0.1, 64), (0.25, 32), (0.5, 16), (1.0, 8))
+@dataclass(frozen=True)
+class ProbeRoot:
+    game_seed: int
+    bucket: DecisionBucket
+    scores: tuple[SearchTarget, SearchTarget]  # depth-only, then end-of-turn
+    prefix_overflow: bool
+    rollout_overflows: tuple[int, int]
+
+
+def probe_root_chunks(
+    roots: Sequence[SelectedRoot], worlds: int, *, slots: int = 8192
+) -> Iterator[list[SelectedRoot]]:
+    chunk: list[SelectedRoot] = []
+    used = 0
+    for root in roots:
+        cost = worlds * len(root.actions)
+        if chunk and used + cost > slots:
+            yield chunk
+            chunk, used = [], 0
+        chunk.append(root)
+        used += cost
+    if chunk:
+        yield chunk
+
+
+@torch.no_grad()
+def probe_quality_roots(
+    window: SearchExit,
+    incumbent: SearchTeacher,
+    learner: Learner[ActorCritic],
+    *,
+    seed: int,
+    worlds: int,
+    roots_per_game: int,
+    profiler: Profiler,
+    check: Callable[[], None],
+) -> tuple[list[ProbeRoot], dict[str, int]]:
+    """Sample one raw-policy cohort and score the same worlds at both horizons."""
+    base = window.self_play
+    agent = learner.agent
+    layout = agent.observation_space.layout
+    vector, traces, buffers = start_search_games(
+        base, layout, window.search_streams, seed
     )
-    grid = tuple(product(budgets, cohorts))
-    # One real collection/learn window to warm both compiled paths. Retain
-    # its timings, but keep it out of operating-point comparisons.
-    cells = ((grid[0] if config.fixture else (64, cohorts[1])), *grid)
+    active = [True] * window.search_streams
+    pending: list[list[ProbeRoot]] = [[] for _ in active]
+    collected: list[ProbeRoot] = []
+    rng = np.random.default_rng(seed)
+    fallbacks = completed = 0
+    with agent.inference_scope(layout=collection_layout(base)) as inference:
+        evaluate = partial(evaluate_search_batch, learner, inference, profiler)
+        while any(active):
+            check()
+            selection = select_search_roots(
+                window, vector, active, learner, inference, rng, profiler
+            )
+            selected = [
+                item
+                for item in selection.roots
+                if len(pending[item.slot]) < roots_per_game
+            ]
+            for chunk in probe_root_chunks(selected, worlds):
+                roots = determinize_search_roots(
+                    vector, traces, chunk, lambda _: worlds, profiler, check
+                )
+                fallbacks += len(chunk) - len(roots)
+                if not roots:
+                    continue
+                depth_scores = score_search_roots(
+                    base, incumbent, roots, evaluate, layout, profiler, check
+                )
+                turn_scores = score_search_roots(
+                    base, window.teacher, roots, evaluate, layout, profiler, check
+                )
+                batch = selection.batch
+                compact = batch.gather([(batch, item.decision.row) for item in roots])
+                for row, (item, depth, turn) in enumerate(
+                    zip(roots, depth_scores, turn_scores, strict=True)
+                ):
+                    decision = item.decision
+                    assert decision.bucket is not None
+                    game = traces[decision.slot]
+                    target = SearchTarget(
+                        (compact, row),
+                        item.root.viewer,
+                        decision.prior,
+                        decision.actions,
+                        depth.values,
+                        selection.actions[decision.slot],
+                        decision.raw_value,
+                        decision_index=len(game.actions),
+                    )
+                    pending[decision.slot].append(
+                        ProbeRoot(
+                            game.seed,
+                            decision.bucket,
+                            (target, replace(target, values=turn.values)),
+                            decision.prefix_overflow,
+                            (depth.truncated_decisions, turn.truncated_decisions),
+                        )
+                    )
+
+            with profiler.track("live_step"):
+                infos = step_search_games(base, vector, selection.actions, active)
+            for slot, enabled in enumerate(active):
+                if not enabled:
+                    continue
+                game = traces[slot]
+                game.actions.append(selection.actions[slot])
+                outcome = search_game_outcome(
+                    base, buffers, slot, infos[slot], len(game.actions)
+                )
+                if outcome is None:
+                    continue
+                if outcome == "completed":
+                    completed += 1
+                    collected.extend(pending[slot])
+                pending[slot].clear()
+                active[slot] = False
+    return collected, {"games_completed": completed, "search_fallbacks": fallbacks}
+
+
+def probe_candidates(
+    incumbent: SearchTeacher, end_of_turn: SearchTeacher, *, fixture: bool
+) -> tuple[SearchTeacher, ...]:
+    if fixture:
+        return incumbent, end_of_turn
+    budgets = [
+        *[{"rollouts": budget, "worlds": None} for budget in (32, 64, 96, 128)],
+        *[{"worlds": worlds, "rollouts": None} for worlds in (8, 16, 32)],
+    ]
+    return tuple(
+        horizon.model_copy(update=budget | {"beta": beta, "gate": gate})
+        for horizon, budget, beta, gate in product(
+            (incumbent, end_of_turn),
+            budgets,
+            (0.02, 0.05, 0.10),
+            ("all", "no_mana_payment"),
+        )
+    )
+
+
+def measure_probe_teacher(
+    teacher: SearchTeacher,
+    roots: Sequence[ProbeRoot],
+    fit_worlds: int,
+    target_beta: float,
+) -> tuple[FloatArray, dict[str, float | int]]:
+    fit_horizon = int(teacher.turn_horizon is not None)
+    gate = SEARCH_GATES[teacher.gate]
+    gains = np.zeros((len(roots), 2))
+    targets: list[SearchTarget] = []
+    prefix_overflows = 0
+    for row, root in enumerate(roots):
+        if not gate(root.bucket):
+            continue
+        target = root.scores[fit_horizon]
+        count = teacher.world_count(len(target.actions))
+        if count > fit_worlds:
+            raise ValueError("probe candidate needs more worlds than the fit prefix")
+        fit = target.values[:count]
+        targets.append(replace(target, values=fit))
+        prefix_overflows += root.prefix_overflow
+        for horizon, judge in enumerate(root.scores):
+            gains[row, horizon] = held_out_q_gain(
+                target.prior,
+                target.actions,
+                fit,
+                judge.values[fit_worlds:],
+                alpha=teacher.alpha,
+                beta=teacher.beta,
+            )
+    metrics = {
+        "roots": len(roots),
+        "searched_roots": len(targets),
+        "gate_skipped": len(roots) - len(targets),
+        "searched_prefix_overflows": prefix_overflows,
+        "reproducible_overrides": 0,
+    }
+    if targets:
+        quality = search_target_quality(
+            targets,
+            alpha=teacher.alpha,
+            beta=teacher.beta,
+            target_beta=target_beta,
+            entropy_betas=PROBE_ENTROPY_BETAS,
+        )
+        # This is split-half fit-prefix telemetry. The disjoint judge ranks candidates.
+        quality["fit_split_half_q_gain"] = quality.pop("held_out_q_gain")
+        metrics.update(quality)
+    return gains, metrics
+
+
+def probe_quality(
+    candidates: Sequence[SearchTeacher],
+    incumbent: SearchTeacher,
+    roots: Sequence[ProbeRoot],
+    fit_worlds: int,
+    target_beta: float,
+) -> dict[SearchTeacher, dict[str, float | int]]:
+    baseline, _ = measure_probe_teacher(incumbent, roots, fit_worlds, target_beta)
+    seeds = [root.game_seed for root in roots]
+    results = {}
+    for teacher in candidates:
+        gains, metrics = measure_probe_teacher(teacher, roots, fit_worlds, target_beta)
+        if roots:
+            for horizon, judge in enumerate(("depth", "end_of_turn")):
+                gain, _ = paired_game_gain(gains[:, horizon].tolist(), seeds)
+                paired, se = paired_game_gain(
+                    (gains - baseline)[:, horizon].tolist(), seeds
+                )
+                metrics[f"{judge}_held_out_q_gain"] = gain
+                metrics[f"{judge}_paired_q_gain"] = paired
+                if se is not None:
+                    metrics[f"{judge}_paired_q_gain_se"] = se
+        results[teacher] = metrics
+    return results
+
+
+def phase_metrics(metrics: dict[str, float | int]) -> dict[str, float]:
+    return {
+        f"probe/phase_seconds/{phase}": sum(
+            value
+            for key, value in metrics.items()
+            if key.startswith("time/") and key.rsplit("/", 1)[-1] == phase
+        )
+        for phase in PROBE_PHASES
+    }
+
+
+def time_probe_cell(
+    run: TrainingRun,
+    window: SearchExit,
+    learner: Learner[ActorCritic],
+    ema: ActorCritic | None,
+    *,
+    check: Callable[[], None],
+) -> dict[str, float | int]:
+    device = window.self_play.device
+    runtime.synchronize(device)
+    runtime.reset_peak_memory(device)
+    counts = Counts()
+    started = perf_counter()
+    with sample_resources(device) as resources:
+        metrics, _ = search_exit_step(
+            window,
+            learner,
+            ema,
+            counts,
+            np.random.default_rng(run.seed + MINIBATCH_SEED),
+            seed=run.seed + COLLECTION_SEED,
+            check=check,
+            game_errors=GameErrorState(),
+            label_entropy_betas=PROBE_ENTROPY_BETAS,
+        )
+        wall = perf_counter() - started
+    return (
+        metrics
+        | phase_metrics(metrics)
+        | {
+            **{f"probe/{key}": value for key, value in resources.items()},
+            "probe/cell_wall_seconds": wall,
+            "probe/reproducible_overrides_per_wall_second": (
+                metrics.get("labels/reproducible_overrides", 0) / wall
+            ),
+        }
+    )
+
+
+def probe(config: Config) -> None:
+    """Judge teacher quality on shared roots, then time fixed cohorts."""
+    incumbent = config.teacher if config.fixture else PROBE_INCUMBENT
+    end_of_turn = SearchTeacher(
+        worlds=2 if config.fixture else 32,
+        depth=3 if config.fixture else 48,
+        turn_horizon=1,
+        gate="no_mana_payment",
+        beta=0.05,
+    )
+    fit_worlds, judge_worlds = (4, 2) if config.fixture else (64, 32)
+    candidates = probe_candidates(incumbent, end_of_turn, fixture=config.fixture)
+    probability = 1.0 if config.fixture else PROBE_INCUMBENT_PROBABILITY
+    timings = [(incumbent, probability)]
+    if config.fixture:
+        timings.append((end_of_turn, probability))
+    else:
+        half_worlds = end_of_turn.model_copy(update={"worlds": 16})
+        total = end_of_turn.model_copy(update={"worlds": None, "rollouts": 64})
+        timings.extend(product((half_worlds, end_of_turn), (0.25, 0.5)))
+        timings.append((total, 0.5))
+
     with track(clocks=CLOCKS, config=config, strict=True) as run:
         base = settings(config)
         if not config.fixture:
@@ -237,62 +545,143 @@ def probe(config: Config) -> None:
                 name: tensor.detach().to("cpu", copy=True)
                 for name, tensor in learner.agent.state_dict().items()
             }
-            for update in run.steps("updates", to=len(cells)):
-                budget, (probability, games) = cells[update - 1]
-                streams = min(games, config.search_streams)
-                teacher = config.teacher.model_copy(
-                    update={
-                        "rollouts": budget,
-                        "worlds": None,
-                    }
-                )
-                window = SearchExit(
-                    self_play=base,
-                    teacher=teacher,
-                    search_probability=probability,
-                    search_streams=streams,
-                    batch_roots=None,
-                    target_learning=SearchTargetLearning(
-                        target_beta=config.target_beta
+            fixed = SearchExit(
+                self_play=base,
+                teacher=incumbent,
+                search_streams=config.search_streams,
+                batch_roots=None,
+                target_learning=SearchTargetLearning(target_beta=config.target_beta),
+            )
+            started = perf_counter()
+            profiler = Profiler()
+            runtime.reset_peak_memory(base.device)
+            with sample_resources(base.device) as resources:
+                roots, collection = probe_quality_roots(
+                    fixed.model_copy(
+                        update={
+                            "teacher": end_of_turn.model_copy(update={"gate": "all"}),
+                            "search_probability": 1.0 if config.fixture else 0.20,
+                        }
                     ),
+                    incumbent,
+                    learner,
+                    seed=run.seed + COLLECTION_SEED,
+                    worlds=fit_worlds + judge_worlds,
+                    roots_per_game=2 if config.fixture else 6,
+                    profiler=profiler,
+                    check=check,
                 )
-                if update > 1:
-                    # Preserve the compiled handles, not weights or momentum
-                    # from a previous cell. Reuse the same seed for the deals.
-                    learner.agent.load_state_dict(initial)
-                    if ema is not None:
-                        ema.load_state_dict(initial)
-                    learner.optimizer.state.clear()
                 runtime.synchronize(base.device)
-                runtime.reset_peak_memory(base.device)
-                counts = Counts()
-                started = perf_counter()
-                metrics, _ = search_exit_step(
-                    window,
+                quality = probe_quality(
+                    candidates, incumbent, roots, fit_worlds, config.target_beta
+                )
+                elapsed = perf_counter() - started
+            clocks = {"updates": 0, "training_seconds": 0.0, "learner_transitions": 0}
+            run.log(
+                profiler.flame_seconds()
+                | phase_metrics(profiler.flame_seconds())
+                | resource_metrics(base.device)
+                | {
+                    "probe/stage": "quality",
+                    "probe/cell_wall_seconds": elapsed,
+                    "probe/fit_worlds": fit_worlds,
+                    "probe/judge_worlds": judge_worlds,
+                    "probe/roots": len(roots),
+                    "probe/games_with_roots": len({root.game_seed for root in roots}),
+                    "probe/depth_rollout_truncated_decisions": sum(
+                        root.rollout_overflows[0] for root in roots
+                    ),
+                    "probe/end_of_turn_rollout_truncated_decisions": sum(
+                        root.rollout_overflows[1] for root in roots
+                    ),
+                    **{
+                        f"probe/{key}": value
+                        for key, value in (collection | resources).items()
+                    },
+                },
+                **clocks,
+            )
+            run.log_table(
+                "probe/quality",
+                [
+                    {"teacher": teacher.model_dump(mode="json"), **row}
+                    for teacher, row in sorted(
+                        quality.items(),
+                        key=lambda item: item[1].get("end_of_turn_paired_q_gain", 0.0),
+                        reverse=True,
+                    )
+                ],
+                **clocks,
+            )
+            del roots
+
+            best: (
+                tuple[tuple[bool, float, float], tuple[SearchTeacher, float]] | None
+            ) = None
+            warmup = end_of_turn, probability if config.fixture else 0.5
+            cells = [warmup, *timings]
+            saturation = not config.fixture
+            for update in run.steps("updates", to=len(cells) + saturation):
+                streams = config.search_streams
+                is_saturation = update > len(cells)
+                if is_saturation:
+                    assert best is not None
+                    teacher, probability = best[1]
+                    streams = config.search_streams // 2
+                else:
+                    teacher, probability = cells[update - 1]
+                # Keep compiled handles and restore the warm weights and optimizer state.
+                learner.agent.load_state_dict(initial)
+                if ema is not None:
+                    ema.load_state_dict(initial)
+                learner.optimizer.state.clear()
+                metrics = time_probe_cell(
+                    run,
+                    fixed.model_copy(
+                        update={
+                            "teacher": teacher,
+                            "search_probability": probability,
+                            "search_streams": streams,
+                        }
+                    ),
                     learner,
                     ema,
-                    counts,
-                    np.random.default_rng(run.seed + MINIBATCH_SEED),
-                    seed=run.seed + COLLECTION_SEED,
                     check=check,
-                    game_errors=GameErrorState(),
-                    label_entropy_betas=PROBE_ENTROPY_BETAS,
                 )
-                seconds = run.at("training_seconds") + counts.training_seconds
-                transitions = run.at("learner_transitions") + counts.learner_transitions
-                wall = perf_counter() - started
+                judge = quality[teacher]
+                paired = judge.get("end_of_turn_paired_q_gain", 0.0)
+                se = judge.get("end_of_turn_paired_q_gain_se")
+                if 2 < update <= len(cells):
+                    rank = (
+                        se is not None and paired > 2 * se,
+                        metrics["probe/reproducible_overrides_per_wall_second"],
+                        paired,
+                    )
+                    if best is None or rank > best[0]:
+                        best = rank, (teacher, probability)
+                seconds = (
+                    run.at("training_seconds") + metrics["coordinates/training_seconds"]
+                )
+                transitions = (
+                    run.at("learner_transitions")
+                    + metrics["coordinates/learner_transitions"]
+                )
                 run.log(
                     metrics
                     | {
-                        "probe/rollouts": budget,
+                        "probe/stage": "timing",
+                        "probe/teacher": teacher.model_dump(
+                            mode="json", exclude_none=True
+                        ),
                         "probe/search_probability": probability,
                         "probe/games_started": streams,
                         "probe/warmup": int(update == 1),
-                        "probe/cell_wall_seconds": wall,
-                        "probe/peak_process_rss_bytes": resource.getrusage(
-                            resource.RUSAGE_SELF
-                        ).ru_maxrss
-                        * (1 if sys.platform == "darwin" else 1024),
+                        "probe/saturation": int(is_saturation),
+                        **{
+                            f"probe/{key}": value
+                            for key, value in judge.items()
+                            if "_paired_q_gain" in key
+                        },
                         "coordinates/wall_seconds": 3600 * run.at(RUNNING_HOURS),
                         "coordinates/updates": update,
                         "coordinates/training_seconds": seconds,
@@ -350,9 +739,10 @@ def training_jobs(
                     Variable(name=name, value=str(smoke.threads if fixture else 2))
                     for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
                 ),
-                max_hours=2.0 if probe else 3.0,
-                max_usd=2.0 if probe else 1.8,
+                max_hours=2.0 if probe else 4.5,
+                max_usd=PROBE_MAX_USD if probe else TRAINING_MAX_USD,
                 max_attempts=1 if fixture or probe else 2,
+                resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,
             )
         )
     return jobs
@@ -451,6 +841,7 @@ def raw_strength_job(
         max_hours=2.0,
         max_usd=RAW_SHARD_USD,
         max_attempts=1,
+        resources=DEFAULT_EVAL_RESOURCES,
     )
 
 
@@ -598,6 +989,7 @@ def value_lens_job(refs: dict[tuple[str, int], CheckpointRef], pools: Input) -> 
         max_hours=2.0,
         max_usd=LENS_USD,
         max_attempts=1,
+        resources=DEFAULT_EVAL_RESOURCES,
     )
 
 
@@ -610,6 +1002,19 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         return []
     pools = tla_trophy.corpus_input()
     raw_environment = tla_trophy_deals.trophy_environment(pools.sha256)
+    teacher = Config(arm="exit-pure").teacher
+    params: dict[str, JsonValue] = {
+        "beta": teacher.beta,
+        "depth": teacher.depth,
+        "gate": teacher.gate,
+    }
+    if teacher.worlds is not None:
+        params["worlds"] = teacher.worlds
+    if teacher.turn_horizon is not None:
+        params["turns"] = teacher.turn_horizon
+    search_arm = search_benchmark.SearchArm(
+        algorithm="flat_mirror", budget=teacher.rollouts, params=params
+    )
     jobs: list[EvalJob] = []
     for seconds in (ACTIVE_SECONDS / 2, ACTIVE_SECONDS):
         selected = {
@@ -651,17 +1056,12 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                     ),
                     environment=environment,
                     play=search_benchmark.play_search_match,
-                    arms=(
-                        search_benchmark.SearchArm(
-                            algorithm="flat_mirror",
-                            budget=32,
-                            params={"beta": 0.02, "depth": 12},
-                        ),
-                    ),
+                    arms=(search_arm,),
                     panel="screen",
                     pass_id="exit",
                     max_hours=2.0,
                     max_usd=SEARCH_SHARD_USD,
+                    resources=DEFAULT_EVAL_RESOURCES,
                 )
             )
     return jobs

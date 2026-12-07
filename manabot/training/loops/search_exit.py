@@ -469,6 +469,80 @@ def score_search_roots(
         )
 
 
+def start_search_games(
+    base: SelfPlay,
+    layout: managym.ObservationLayout,
+    size: int,
+    seed: int,
+) -> tuple[managym.VectorEnv, list[GameTrace], dict[str, np.ndarray]]:
+    buffers = {
+        "rewards": np.zeros(size, dtype=np.float64),
+        "terminated": np.zeros(size, dtype=np.uint8),
+        "truncated": np.zeros(size, dtype=np.uint8),
+    }
+    vector = managym.VectorEnv(
+        size,
+        seed=seed,
+        threads=min(size, base.workers),
+        decision_events=layout.policy_history,
+    )
+    vector.set_observation_layout(buffers, layout, base.observation.action_overflow)
+    if (source := base.deck_source) is not None:
+        vector.set_training_decks(
+            source.players(),
+            distinct=source.sampling == "uniform-distinct-v1",
+            group_sizes=source.group_sizes or None,
+        )
+    vector.reset_all_into_buffers(Match(root_match(base)).to_rust())
+    traces = [
+        GameTrace(setup, game_seed)
+        for setup, game_seed in zip(
+            vector.current_player_configs(), vector.current_game_seeds(), strict=True
+        )
+    ]
+    return vector, traces, buffers
+
+
+def step_search_games(
+    base: SelfPlay,
+    vector: managym.VectorEnv,
+    actions: list[int],
+    active: list[bool],
+) -> list[dict]:
+    if base.game_errors is None:
+        vector.step_into_buffers(actions, active)
+        return [{}] * len(active)
+    vector.step_isolated_into_buffers(
+        actions, active, base.game_errors.recover_capacity
+    )
+    return vector.get_last_info()
+
+
+def search_game_outcome(
+    base: SelfPlay,
+    buffers: dict[str, np.ndarray],
+    slot: int,
+    info: dict,
+    action_count: int,
+) -> GameOutcome | None:
+    if "game_error" in info:
+        return (
+            "resource_limit"
+            if info.get("game_error_kind") == "resource_limit"
+            else "engine_error"
+        )
+    if buffers["truncated"][slot]:
+        return "truncated"
+    if buffers["terminated"][slot]:
+        return "completed"
+    if (
+        base.game_errors is not None
+        and action_count >= base.game_errors.max_game_actions
+    ):
+        return "action_limit"
+    return None
+
+
 @torch.no_grad()
 def collect_search_targets(
     settings: SearchExit,
@@ -488,40 +562,13 @@ def collect_search_targets(
     errors = game_errors if game_errors is not None else GameErrorState()
     size = settings.search_streams
     active = [True] * size
-    buffers = {
-        "rewards": np.zeros(size, dtype=np.float64),
-        "terminated": np.zeros(size, dtype=np.uint8),
-        "truncated": np.zeros(size, dtype=np.uint8),
-    }
     targets: list[SearchTarget] = []
     games = decisions = contested = searched = fallbacks = 0
     gate_skipped = root_overflows = searched_overflows = rollout_overflows = 0
     root_position_sum = 0.0
 
     with profiler.track("collection"):
-        vector = managym.VectorEnv(
-            size,
-            seed=seed,
-            threads=min(size, base.workers),
-            decision_events=layout.policy_history,
-        )
-        vector.set_observation_layout(buffers, layout, base.observation.action_overflow)
-        if (source := base.deck_source) is not None:
-            vector.set_training_decks(
-                source.players(),
-                distinct=source.sampling == "uniform-distinct-v1",
-                group_sizes=source.group_sizes or None,
-            )
-        vector.reset_all_into_buffers(Match(root_match(base)).to_rust())
-
-        traces = [
-            GameTrace(setup, game_seed)
-            for setup, game_seed in zip(
-                vector.current_player_configs(),
-                vector.current_game_seeds(),
-                strict=True,
-            )
-        ]
+        vector, traces, buffers = start_search_games(base, layout, size, seed)
         with agent.inference_scope(layout=collection_layout(base)) as inference:
             evaluate = partial(evaluate_search_batch, learner, inference, profiler)
             while any(active):
@@ -580,41 +627,18 @@ def collect_search_targets(
 
                 with profiler.track("live_step"):
                     actors = vector.current_agent_indices()
-                    if base.game_errors is None:
-                        vector.step_into_buffers(actions, active)
-                    else:
-                        vector.step_isolated_into_buffers(
-                            actions, active, base.game_errors.recover_capacity
-                        )
+                    infos = step_search_games(base, vector, actions, active)
                 decisions += len(live)
                 finished = []
-                infos = (
-                    vector.get_last_info()
-                    if base.game_errors is not None
-                    else [{}] * size
-                )
                 winners = vector.winner_indices()
                 for slot in live:
                     game = traces[slot]
                     game.actions.append(actions[slot])
                     info = infos[slot]
-                    outcome: GameOutcome
-                    if "game_error" in info:
-                        outcome = (
-                            "resource_limit"
-                            if info.get("game_error_kind") == "resource_limit"
-                            else "engine_error"
-                        )
-                    elif buffers["truncated"][slot]:
-                        outcome = "truncated"
-                    elif buffers["terminated"][slot]:
-                        outcome = "completed"
-                    elif (
-                        base.game_errors is not None
-                        and len(game.actions) >= base.game_errors.max_game_actions
-                    ):
-                        outcome = "action_limit"
-                    else:
+                    outcome = search_game_outcome(
+                        base, buffers, slot, info, len(game.actions)
+                    )
+                    if outcome is None:
                         continue
                     errors = _settle_game(
                         base,

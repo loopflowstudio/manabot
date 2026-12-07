@@ -21,7 +21,11 @@ import math
 import os
 from pathlib import Path
 import random
+from shutil import which
+from statistics import fmean
+import subprocess
 from tempfile import TemporaryDirectory
+from threading import Event, Thread
 from time import perf_counter
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Protocol, cast
 from urllib.parse import quote
@@ -1164,6 +1168,61 @@ def resource_metrics(device: str) -> dict[str, float | int]:
     if (peak := runtime.vram_peak_bytes(device)) is not None:
         values["coordinates/vram_peak_bytes"] = peak
     return values
+
+
+@contextmanager
+def sample_resources(device: str) -> Iterator[dict[str, float | int]]:
+    """Sample this process tree's RSS and shared GPU utilization during a cell."""
+    process = psutil.Process()
+    stop = Event()
+    gpu_samples: list[float] = []
+    nvidia_smi = which("nvidia-smi") if device == "cuda" else None
+    result: dict[str, float | int] = {}
+
+    def rss() -> int:
+        total = process.memory_info().rss
+        for child in process.children(recursive=True):
+            try:
+                total += child.memory_info().rss
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+        return total
+
+    peak = rss()
+
+    def sample() -> None:
+        nonlocal peak
+        while not stop.is_set():
+            peak = max(peak, rss())
+            if nvidia_smi:
+                try:
+                    output = subprocess.check_output(
+                        [
+                            nvidia_smi,
+                            "--query-gpu=utilization.gpu",
+                            "--format=csv,noheader,nounits",
+                        ],
+                        text=True,
+                        stderr=subprocess.DEVNULL,
+                        timeout=1,
+                    )
+                    gpu_samples.append(float(output.splitlines()[0]))
+                except (OSError, subprocess.SubprocessError, IndexError, ValueError):
+                    pass
+            stop.wait(0.5)
+
+    thread = Thread(target=sample, name="training-resource-sampler")
+    thread.start()
+    try:
+        yield result
+    finally:
+        stop.set()
+        thread.join()
+        result["peak_process_tree_rss_bytes"] = max(peak, rss())
+        if device == "cuda":
+            result["gpu_utilization_samples"] = len(gpu_samples)
+            if gpu_samples:
+                result["shared_gpu_utilization_mean_pct"] = fmean(gpu_samples)
 
 
 # ---------------------------------------------------------------------------

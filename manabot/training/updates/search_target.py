@@ -1,9 +1,11 @@
 """Distill a search improvement from per-world scores, not from its acting policy."""
 
+from collections import defaultdict
 from collections.abc import Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass
-from math import ceil
+from math import ceil, sqrt
+from statistics import fmean, stdev
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
@@ -102,6 +104,17 @@ def held_out_q_gain(
     base /= base.sum()
     policy = search_policy(prior, actions, fit.mean(axis=0), alpha=alpha, beta=beta)
     return float((policy - base) @ judge.mean(axis=0))
+
+
+def paired_game_gain(
+    differences: Sequence[float], game_seeds: Sequence[int]
+) -> tuple[float, float | None]:
+    """Weight each sampled game equally and estimate SE across game means."""
+    by_game = defaultdict(list)
+    for gain, seed in zip(differences, game_seeds, strict=True):
+        by_game[seed].append(gain)
+    means = [fmean(values) for values in by_game.values()]
+    return fmean(means), stdev(means) / sqrt(len(means)) if len(means) > 1 else None
 
 
 def search_target_quality(
