@@ -5244,6 +5244,7 @@ fn events_cards() -> Vec<CardDefinition> {
         kid_loki(),
         black_widow_super_spy(),
         klaw_sonic_subjugator(),
+        worlds_within_worlds(),
         loki_god_of_mischief(),
         the_vision(),
         cosmic_cube(),
@@ -5801,6 +5802,42 @@ fn klaw_sonic_subjugator() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn worlds_within_worlds() -> CardDefinition {
+    CardDefinition {
+        key: "msh.worlds_within_worlds",
+        scryfall_id: "4765e39c-cbf2-4605-9bf1-3baad7d92cfb",
+        printed: PrintedCharacteristics {
+            name: "Worlds Within Worlds".into(),
+            mana_cost: Some(ManaCost::parse("{5}{G}{U}")),
+            types: sorcery(),
+            spell_effects: vec![
+                Effect::exile(ObjectSelector::each(ObjectClause::permanent(
+                    CardPredicate::creature(),
+                ))),
+                Effect::Remember {
+                    what: ObjectSelector::Moved,
+                },
+                Effect::EachPlayerChooses {
+                    from: ObjectSelector::Zone(ZoneType::Hand).matching(CardPredicate::creature()),
+                    own: true,
+                    starting_with_you: false,
+                    chooser: None,
+                    per_chooser: false,
+                    min: 0.into(),
+                    max: None,
+                    max_total_power: None,
+                    effects: vec![Effect::put_onto_battlefield(ObjectSelector::Selected, false)],
+                },
+                Effect::return_to_hand(ObjectSelector::Remembered),
+                Effect::exile(ObjectSelector::This),
+            ],
+            text_box: "Exile all creatures. Each player may put any number of creature cards from their hand onto the battlefield. Then put all cards exiled this way into their owners' hands. Exile Worlds Within Worlds.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn kid_loki() -> CardDefinition {

@@ -1789,9 +1789,24 @@ impl Game {
             let player = walk.waiting.remove(0);
             // "A card from their hand": each chooser's own zone, never the
             // resolving player's.
-            let hand = walk.own && walk.from == ObjectSelector::Zone(ZoneType::Hand);
-            let pool: Vec<ObjectId> = if hand {
+            let hand_filter = match &walk.from {
+                ObjectSelector::Zone(ZoneType::Hand) => Some(CardPredicate::default()),
+                ObjectSelector::Matching { of, predicate }
+                    if **of == ObjectSelector::Zone(ZoneType::Hand) =>
+                {
+                    Some(predicate.clone())
+                }
+                _ => None,
+            }
+            .filter(|_| walk.own);
+            let hand = hand_filter.is_some();
+            let pool: Vec<ObjectId> = if let Some(predicate) = &hand_filter {
                 self.selection_zone_objects(player, ZoneType::Hand)
+                    .into_iter()
+                    .filter(|&object| {
+                        self.object_matches_predicate(object, predicate, Asker::Frame(frame))
+                    })
+                    .collect()
             } else {
                 self.select(&walk.from, frame)
                     .into_iter()
@@ -1826,7 +1841,7 @@ impl Game {
                         SelectionDomain::Zone(Arc::new(ZoneSelection {
                             owner: player,
                             zone: ZoneType::Hand,
-                            predicate: CardPredicate::default(),
+                            predicate: hand_filter.clone().unwrap_or_default(),
                         }))
                     }),
                     candidates: pool.clone(),

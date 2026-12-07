@@ -11485,3 +11485,41 @@ fn klaw_reveals_the_whole_hand_when_the_count_covers_it() {
     settle(&mut s);
     assert_eq!(hand(&s, 1).len(), 3);
 }
+
+/// Worlds Within Worlds exiles every creature, lets each player put creature
+/// cards from hand onto the battlefield, returns the exiled cards to hand
+/// (CR 111.7: tokens do not come back), then exiles itself.
+#[test]
+fn worlds_within_worlds_swaps_creatures_for_hand_creatures_and_exiles_itself() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{hand, zone_of},
+        play::{cast, select_card},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Worlds Within Worlds", "Gray Ogre", "Typhoid Rats", "Giant Growth"]);
+    let ogre = enter_battlefield(&mut s, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let rats = force_new_card_in_hand(&mut s, 0, "Typhoid Rats");
+    let growth = force_new_card_in_hand(&mut s, 0, "Giant Growth");
+    cast(&mut s, "Worlds Within Worlds");
+    crate::support::play::spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    assert!(offered.contains(&rats) && !offered.contains(&growth), "{:?} {:?} {:?} {:?}", zone_of(&s, rats), zone_of(&s, ogre_card), zone_of(&s, growth), 0);
+    select_card(&mut s, rats);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, rats), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, growth), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+    assert_eq!(hand(&s, 0).len(), 2, "Gray Ogre and Giant Growth");
+    assert!(s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(0)).len() == 1, "Worlds Within Worlds exiles itself");
+}
