@@ -165,7 +165,8 @@ impl BoardArithmeticProfile {
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
             | SpellsHave { .. }
-            | Disturb(_) => return None,
+            | Disturb(_)
+            | Mayhem(_) => return None,
         }
         profile.reads = reads.state;
         Some(profile)

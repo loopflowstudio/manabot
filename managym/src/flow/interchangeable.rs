@@ -486,7 +486,8 @@ impl<'a> ReferenceCensus<'a> {
             lands_played: _,
             casts,
             history: _,
-            graveyard_arrivals: _, // per-object arrival flags compared in `same_object_pair_cheap`
+            discarded_this_turn: _, // per-object discard flag compared in `same_object_pair_cheap`
+            graveyard_arrivals: _,  // per-object arrival flags compared in `same_object_pair_cheap`
             damage_pairs,
             combat_hit_sources,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
@@ -2682,9 +2683,11 @@ impl Game {
                 && (
                     turn.in_graveyard_this_turn(left),
                     turn.in_graveyard_from_battlefield(left),
+                    turn.discarded_into_graveyard(left),
                 ) != (
                     turn.in_graveyard_this_turn(right),
                     turn.in_graveyard_from_battlefield(right),
+                    turn.discarded_into_graveyard(right),
                 )
             {
                 return false;

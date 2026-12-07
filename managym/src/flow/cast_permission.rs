@@ -214,6 +214,7 @@ impl PlayPermission<'_> {
             Some(PlayScope::ThisCard(_)) => match self.keyword {
                 Some(PlayKeyword::Flashback) => 4,
                 Some(PlayKeyword::Disturb) => 10,
+                Some(PlayKeyword::Mayhem) => 13,
                 _ => 9,
             },
             Some(PlayScope::Zone {

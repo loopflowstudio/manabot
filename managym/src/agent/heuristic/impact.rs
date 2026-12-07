@@ -1167,6 +1167,7 @@ fn observed_predicate_atoms(
         entered_this_turn,
         from_battlefield_this_turn,
         put_into_graveyard_this_turn,
+        discarded_this_turn,
         subtypes_any,
         colors_any,
         no_abilities,
@@ -1259,6 +1260,7 @@ fn observed_predicate_atoms(
         || (*token && !p.is_token)
         || *from_battlefield_this_turn
         || *put_into_graveyard_this_turn
+        || *discarded_this_turn
         || !rule.accepts_name(&p.characteristics.name)
     {
         return Some(false);

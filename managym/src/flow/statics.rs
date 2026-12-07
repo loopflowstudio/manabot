@@ -1754,6 +1754,7 @@ impl Game {
             GraveyardArrival {
                 from_battlefield_this_turn: self.state.turn.in_graveyard_from_battlefield(object),
                 put_into_graveyard_this_turn: self.state.turn.in_graveyard_this_turn(object),
+                discarded_this_turn: self.state.turn.discarded_into_graveyard(object),
             }
         } else {
             GraveyardArrival::default()

@@ -99,6 +99,7 @@ pub enum PlayKeyword {
     Foretold,
     Adventure,
     Prepared,
+    Mayhem,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]

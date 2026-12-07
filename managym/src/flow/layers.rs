@@ -4527,6 +4527,7 @@ impl CharacteristicView<'_> {
             // A permanent is on the battlefield, never a graveyard card.
             !p.from_battlefield_this_turn
                 && !p.put_into_graveyard_this_turn
+                && !p.discarded_this_turn
                 && p.accepts_name(self.name)
                 && p.keyword.is_none_or(|k| self.keywords.has(k))
                 && !p.has_flashback

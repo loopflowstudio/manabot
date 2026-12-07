@@ -774,6 +774,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 59] {
         casts,
         history,
         graveyard_arrivals: _,
+        discarded_this_turn: _,
         ability_triggers_this_turn: _,
         attacks_this_turn: _,
         crewed_this_turn: _,
@@ -964,6 +965,10 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 59] {
         (
             "history.life_lost",
             Seen::Via("player_turn_state column 0"),
+        ),
+        (
+            "discarded_this_turn",
+            Seen::Via("card column discarded_this_turn"),
         ),
         (
             "graveyard_arrivals",

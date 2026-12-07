@@ -2311,6 +2311,9 @@ pub enum StaticAbility {
     /// transformed from its owner's graveyard by paying this cost rather
     /// than its mana cost. Printed on the front face.
     Disturb(ManaCost),
+    /// Mayhem (CR 702.187a): a card its owner discarded this turn may be cast
+    /// from the graveyard for this cost, or (`None`, on a land) played from it.
+    Mayhem(Option<ManaCost>),
 }
 
 /// Casting and activation restrictions, distinct from timing permissions.
@@ -2419,7 +2422,7 @@ impl StaticAbility {
     pub fn play_scope(&self) -> Option<PlayScope> {
         match self {
             Self::PlayPermission(play) => Some(play.from),
-            Self::Flashback { .. } | Self::Disturb(_) => {
+            Self::Flashback { .. } | Self::Disturb(_) | Self::Mayhem(_) => {
                 Some(PlayScope::ThisCard(ZoneType::Graveyard))
             }
             _ => None,
@@ -2446,6 +2449,15 @@ impl StaticAbility {
                     ..PlayTerms::default()
                 },
                 PlayKeyword::Disturb,
+            ),
+            Self::Mayhem(mana) => (
+                PlayTerms {
+                    predicate: CardPredicate::default().discarded_this_turn(),
+                    play_lands: mana.is_none(),
+                    cost: mana.clone().map_or(PlayCost::Normal, PlayCost::Mana),
+                    ..PlayTerms::default()
+                },
+                PlayKeyword::Mayhem,
             ),
             _ => return None,
         };

@@ -51,6 +51,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         agent_venom(),
         ezekiel_sims_spider_totem(),
         guy_in_the_chair(),
+        spider_islanders(),
+        raging_goblinoids(),
+        electro_s_bolt(),
+        swarm_being_of_bees(),
     ]
 }
 
@@ -998,4 +1002,87 @@ fn guy_in_the_chair() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn spider_islanders() -> CardDefinition {
+    CardDefinition {
+        key: "spm.spider_islanders",
+        scryfall_id: "c9132e45-4ddb-4565-ac45-86f1ecc6230d",
+        printed: PrintedCharacteristics {
+            name: "Spider-Islanders".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Spider".into(), "Horror".into(), "Citizen".into()],
+            power: Some(4),
+            toughness: Some(3),
+            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{1}{R}")))],
+            text_box: "Mayhem {1}{R} (You may cast this card from your graveyard for {1}{R} if you discarded it this turn. Timing rules still apply.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn raging_goblinoids() -> CardDefinition {
+    CardDefinition {
+        key: "spm.raging_goblinoids",
+        scryfall_id: "8519598f-ab7f-49b0-90cc-c0b6422ebdf8",
+        printed: PrintedCharacteristics {
+            name: "Raging Goblinoids".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Goblin".into(), "Berserker".into(), "Villain".into()],
+            power: Some(5),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Haste]),
+            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{2}{R}")))],
+            text_box: "Haste\nMayhem {2}{R} (You may cast this card from your graveyard for {2}{R} if you discarded it this turn. Timing rules still apply.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn swarm_being_of_bees() -> CardDefinition {
+    CardDefinition {
+        key: "spm.swarm_being_of_bees",
+        scryfall_id: "cb83d54e-6641-4929-99ad-c0ba5b610902",
+        printed: PrintedCharacteristics {
+            name: "Swarm, Being of Bees".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Insect".into(), "Villain".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flash, Keyword::Flying]),
+            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{B}")))],
+            text_box: "Flash\nFlying\nMayhem {B} (You may cast this card from your graveyard for {B} if you discarded it this turn. Timing rules still apply.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn electro_s_bolt() -> CardDefinition {
+    CardDefinition {
+        key: "spm.electro_s_bolt",
+        scryfall_id: "25fe063f-35e4-4fca-9889-06834a8ef9b9",
+        printed: PrintedCharacteristics {
+            name: "Electro's Bolt".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            targeting: vec![TargetRequirement::one(TargetSpec::permanent(
+                CardPredicate::creature(),
+            ))],
+            spell_effects: vec![Effect::deal_damage(
+                4,
+                ObjectSelector::Target(TargetSpec::permanent(CardPredicate::creature())),
+            )],
+            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{1}{R}")))],
+            text_box: "Electro's Bolt deals 4 damage to target creature.\nMayhem {1}{R} (You may cast this card from your graveyard for {1}{R} if you discarded it this turn. Timing rules still apply.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

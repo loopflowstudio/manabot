@@ -107,6 +107,7 @@ impl SourceRelation {
 pub struct GraveyardArrival {
     pub from_battlefield_this_turn: bool,
     pub put_into_graveyard_this_turn: bool,
+    pub discarded_this_turn: bool,
 }
 
 /// A structural predicate over cards. Every populated field must match.
@@ -170,6 +171,10 @@ pub struct CardPredicate {
     /// (Abyssal Harvester): answered by the game from turn history.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub put_into_graveyard_this_turn: bool,
+    /// "card in a graveyard that its owner discarded this turn" (mayhem,
+    /// CR 702.187a): the exact graveyard appearance, from turn history.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub discarded_this_turn: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub subtypes_any: Vec<String>,
     /// Has at least one of these colors ("white or blue"), as its
@@ -282,6 +287,7 @@ impl CardPredicate {
                 entered_this_turn: false,
                 from_battlefield_this_turn: false,
                 put_into_graveyard_this_turn: false,
+                discarded_this_turn: false,
                 subtypes_any: _,
                 colors_any,
                 no_abilities: false,
@@ -322,6 +328,12 @@ impl CardPredicate {
             card_type: Some(card_type),
             ..Self::default()
         }
+    }
+
+    /// Chainable: also requires this graveyard appearance was discarded this turn.
+    pub fn discarded_this_turn(mut self) -> Self {
+        self.discarded_this_turn = true;
+        self
     }
 
     pub fn nonland() -> Self {
@@ -482,6 +494,7 @@ impl CardPredicate {
     pub fn reads_graveyard_arrival(&self) -> bool {
         self.from_battlefield_this_turn
             || self.put_into_graveyard_this_turn
+            || self.discarded_this_turn
             || self.children().any(Self::reads_graveyard_arrival)
     }
 
@@ -587,6 +600,7 @@ impl CardPredicate {
                 && !p.entered_this_turn
                 && (!p.from_battlefield_this_turn || arrival.from_battlefield_this_turn)
                 && (!p.put_into_graveyard_this_turn || arrival.put_into_graveyard_this_turn)
+                && (!p.discarded_this_turn || arrival.discarded_this_turn)
                 && (!p.no_abilities || !object.has_abilities())
                 && (!p.has_flashback || object.has_flashback())
                 && (!p.even_mana_value || mana_value.is_multiple_of(2))
@@ -707,7 +721,8 @@ mod tests {
         }));
         assert!(!matches(GraveyardArrival {
             from_battlefield_this_turn: true,
-            put_into_graveyard_this_turn: true
+            put_into_graveyard_this_turn: true,
+            ..Default::default()
         }));
     }
 

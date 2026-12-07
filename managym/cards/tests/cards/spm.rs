@@ -606,3 +606,51 @@ fn surveil_land_ability_bins_or_keeps_the_top_card() {
         );
     }
 }
+
+/// Mayhem (CR 702.187a): a card discarded this turn is castable from the
+/// graveyard for its mayhem cost; one put there by other means is not.
+#[test]
+fn mayhem_casts_only_the_card_discarded_this_turn() {
+    use crate::support::{
+        game::{clear_hand, force_lands, force_new_card_in_hand, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast_card, castable, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+    let mut s = five_color_unfunded_setup(&["Thrill of Possibility", "Spider-Islanders"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    force_lands(&mut s, 0, "Mountain", 4);
+    clear_hand(&mut s, 0);
+    let milled = plant_in_graveyard(&mut s, 0, "Spider-Islanders");
+    let thrill = force_new_card_in_hand(&mut s, 0, "Thrill of Possibility");
+    let islanders = force_new_card_in_hand(&mut s, 0, "Spider-Islanders");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!castable(&mut s, milled), "never discarded");
+
+    cast_card(&mut s, thrill);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    select_card(&mut s, islanders);
+    settle(&mut s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let islanders = s
+        .game()
+        .state
+        .zones
+        .latest()
+        .find(|&o| {
+            o != milled
+                && s.game().state[o].name == "Spider-Islanders"
+                && zone_of(&s, o) == Some(ZoneType::Graveyard)
+        })
+        .expect("discarded copy");
+    assert_eq!(zone_of(&s, islanders), Some(ZoneType::Graveyard));
+    assert!(!castable(&mut s, milled), "still never discarded");
+    assert!(castable(&mut s, islanders), "mayhem {{1}}{{R}}");
+    cast_card(&mut s, islanders);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Spider-Islanders").len(),
+        1
+    );
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}

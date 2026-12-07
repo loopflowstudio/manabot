@@ -1513,6 +1513,9 @@ impl Game {
             self.state
                 .turn
                 .record_graveyard_arrival(object_id, old_zone == Some(ZoneType::Battlefield));
+            if entry.discard.is_some() {
+                self.state.turn.discarded_this_turn.push(object_id);
+            }
         }
         if to_zone == ZoneType::Exile && entry_face_down {
             self.state
