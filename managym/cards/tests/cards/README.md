@@ -339,34 +339,44 @@ supply the pinned files or bump the pin before regenerating.
 
 When Arena observations or publisher evidence disagree with MTGJSON, cite the
 evidence beside the `(set, "paper" | "arena", sheet)` entry in `OVERRIDES`.
-The generator rejects unknown set codes, unknown options, and unmatched sheets.
+The generator rejects unknown set codes, unknown options, unmatched sheets, and
+unmatched card names.
 
 - `balance_colors` enables or disables color balancing in the native sampler.
-- `rarity_weights` sets the relative totals for `common`, `uncommon`, and
-  `rare_or_mythic` before printings merge by Oracle ID. Printings within each
-  bucket retain their relative weights.
+- `card_weights` adjusts individual card membership and weights on a sheet
+  before `rarity_weights` rescales it. Map a card name to `None` to remove it
+  from the sheet, or to another card name on the sheet to match that reference
+  card's total sheet weight. This collapses multiple printings of the same
+  card. To add a card already indexed by another booster sheet, the generator
+  uses a printing that matches the reference card's rarity.
+- `rarity_weights` sets positive integer relative totals by rarity before
+  printings merge by Oracle ID: `common`, `uncommon`, and either combined
+  `rare_or_mythic` or separate `rare` and `mythic` (never both), matching the
+  buckets present on the sheet. Printings within each bucket retain their
+  relative weights.
 
 Compare 100,000 opened Arena packs per set (adjust with `--packs`) against
 the frozen 10,000-pack 17Lands sample (`validate_collation.py` discovers sets
 from `managym/cards/src/collation/*.json`):
 
 ```sh
-uv run python scripts/cards/validate_collation.py --table --set tla --set fra
+uv run python -m scripts.cards.validate_collation --table --set tla --set fra
 ```
 
 The table reports rarity mix, mythic rate, basics, lands, bonus cards, and
-five-color common coverage. Offline tests also compare common card rates by
-color count. A column can reach `|z|` between 2 and 3 through sampling variance.
-Check a larger 17Lands sample before adjusting a weight. Use `--refresh` to
-cache the source under `.cache/17lands/` and rebuild the histograms and per-card
-counts in `tests/fixtures/collation/17lands_p1p1_sample.json`.
+five-color common coverage. Offline tests also compare each card's copies per
+pack and the rates of commons grouped by color count. A column can reach `|z|`
+between 2 and 3 through sampling variance. Check a larger 17Lands sample
+before adjusting a weight. Use `--refresh` to cache the source under
+`.cache/17lands/` and rebuild the histograms and per-card counts in
+`tests/fixtures/collation/17lands_p1p1_sample.json`.
 
 Run the offline collation guards (no network required) from the repository root
 after rebuilding the native extension:
 
 ```sh
 (cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test catalog scryfall:: -p managym-engine --lib format::collation)
-uv run --extra dev pytest tests/training/test_pack_collation.py -q
+uv run --extra dev python -m pytest tests/infra/test_refresh_collation.py tests/training/test_pack_collation.py -q
 ```
 
 ## Effect vocabulary checks
