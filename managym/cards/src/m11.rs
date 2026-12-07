@@ -35,6 +35,7 @@ fn diminish() -> CardDefinition {
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         diminish(),
+        primeval_titan(),
         CardDefinition {
             key: "m11.ajanis_pridemate",
             scryfall_id: "f70d1452-6b61-4c63-841f-4256ac498e9f",
@@ -146,6 +147,43 @@ fn redirect() -> CardDefinition {
                 may_keep: true,
             }],
             text_box: "You may choose new targets for target spell.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn primeval_titan() -> CardDefinition {
+    use managym_state::ability::{Per, TriggerCondition};
+    use managym_state::card::CardType;
+    let text_box = "Trample\nWhenever Primeval Titan enters or attacks, you may search your library for up to two land cards, put them onto the battlefield tapped, then shuffle.";
+    let search = || {
+        vec![Effect::search_library(
+            CardPredicate::card_type(CardType::Land),
+            2.into(),
+            vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+        )]
+    };
+    CardDefinition {
+        key: "m11.primeval_titan",
+        scryfall_id: "feee9327-b937-46ba-a2aa-6c015ab6cdd5",
+        printed: PrintedCharacteristics {
+            name: "Primeval Titan".into(),
+            mana_cost: Some(ManaCost::parse("{4}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Giant".into()],
+            power: Some(6),
+            toughness: Some(6),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![
+                Ability::when_enters(TriggerSubject::This, search()),
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    program: search().into(),
+                },
+            ],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

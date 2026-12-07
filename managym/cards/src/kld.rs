@@ -24,6 +24,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         brazen_scourge(),
         authority_of_the_consuls(),
         veteran_motorist(),
+        smugglers_copter(),
     ]
 }
 
@@ -281,6 +282,58 @@ fn veteran_motorist() -> CardDefinition {
                 },
             ],
             text_box: "When this creature enters, scry 2.\nWhenever this creature crews a Vehicle, that Vehicle gets +1/+1 until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn smugglers_copter() -> CardDefinition {
+    use managym_state::ability::{Condition, EffectValue, Per};
+    let text_box = "Flying\nWhenever Smuggler's Copter attacks or blocks, you may draw a card. If you do, discard a card.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)";
+    CardDefinition {
+        key: "kld.smugglers_copter",
+        scryfall_id: "7832abb5-5107-4603-904e-491b221bd3e3",
+        printed: PrintedCharacteristics {
+            name: "Smuggler's Copter".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Vehicle".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::AnyOf(vec![
+                    TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    TriggerCondition::Blocks {
+                        subject: TriggerSubject::This,
+                        attacker: None,
+                    },
+                ]),
+                intervening_if: None,
+                program: vec![Effect::choose_one(vec![
+                    vec![
+                        Effect::draw_cards(1.into()),
+                        // "If you do" reads the draw that happened.
+                        Effect::If {
+                            condition: Condition::at_least(EffectValue::CardsDrawnThisWay, 1),
+                            then: vec![Effect::discard()],
+                            otherwise: vec![],
+                        },
+                    ],
+                    vec![],
+                ])]
+                .into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::crew(1)],
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::BecomeCreature,
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

@@ -1247,3 +1247,40 @@ fn cultivators_caravan_crews_in_the_attack_and_block_priority_windows() {
         if *blocker == caravan && *attacker == ogre)
     ));
 }
+
+/// Crew 1 lets a summoning-sick creature animate Smuggler's Copter; when it
+/// attacks, declining the loot skips both the draw and the discard.
+#[test]
+fn smugglers_copter_crews_with_a_sick_creature_and_loots_on_attack() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{hand, offered_cards},
+        play::{activate, attack_with, choose_mode, pass_until, select_card},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    for loot in [false, true] {
+        let mut s = five_color_setup(&["Smuggler's Copter", "Llanowar Elves"]);
+        let copter = s.force_permanent_on_battlefield(0, "Smuggler's Copter");
+        clear_summoning_sickness(&mut s, copter);
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, copter, 0);
+        let offered = offered_cards(&s);
+        select_card(&mut s, offered[0]);
+        settle(&mut s);
+        assert!(tapped(&s, elves));
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, copter);
+        let before = hand(&s, 0).len();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        if loot {
+            choose_mode(&mut s, 0);
+            let offered = offered_cards(&s);
+            select_card(&mut s, offered[0]);
+            assert_eq!(hand(&s, 0).len(), before);
+        } else {
+            choose_mode(&mut s, 1);
+            assert_eq!(hand(&s, 0).len(), before);
+        }
+    }
+}

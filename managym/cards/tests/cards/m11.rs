@@ -530,3 +530,42 @@ fn ajanis_pridemate_dies_before_its_simultaneous_lifegain_trigger_resolves() {
     s.assert_life(0, 21);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
+
+/// Primeval Titan's entry search takes up to two lands (nonbasics included),
+/// which enter tapped.
+#[test]
+fn primeval_titan_fetches_two_lands_tapped_on_entry() {
+    use crate::support::{inspect::offered_cards_with_aliases, play::select_card};
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Primeval Titan", "Forest", "Plains"]);
+    cast(&mut s, "Primeval Titan");
+    let before = s.battlefield_permanents_named(0, "Forest").len()
+        + s.battlefield_permanents_named(0, "Plains").len();
+    for _ in 0..2 {
+        for _ in 0..30 {
+            if s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+            {
+                break;
+            }
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PassPriority { .. }))
+                .unwrap_or(0);
+            s.step_action(index);
+        }
+        let offered = offered_cards_with_aliases(&s)[0];
+        select_card(&mut s, offered);
+    }
+    settle(&mut s);
+    let lands: Vec<_> = ["Forest", "Plains"]
+        .iter()
+        .flat_map(|n| s.battlefield_permanents_named(0, n))
+        .collect();
+    assert_eq!(lands.len(), before + 2);
+    assert!(lands.iter().rev().take(2).all(|l| tapped(&s, *l)));
+}

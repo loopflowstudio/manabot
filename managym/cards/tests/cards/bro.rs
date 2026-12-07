@@ -720,3 +720,37 @@ fn powerstone_mana_pays_for_artifact_and_creature_activations_and_ward() {
     assert!(permanent(&s, stone).tapped, "Powerstone paid the ward fee");
     assert_eq!(zone_of(&s, swarm_card), Some(ZoneType::Graveyard));
 }
+
+/// Loran's entry may destroy an artifact or enchantment (nothing else), and
+/// its tap ability draws for its controller and the targeted opponent.
+#[test]
+fn loran_destroys_an_artifact_on_entry_then_taps_for_a_shared_draw() {
+    use crate::support::{
+        inspect::hand,
+        play::{activate, cast, choose, settle, target_opponent},
+    };
+    use managym::{agent::action::Action, state::game_object::Target};
+    let mut s = five_color_setup(&["Loran of the Third Path", "Sol Ring", "Gray Ogre"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Loran of the Third Path");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(!offered_targets(&s).contains(&Target::Permanent(
+        s.battlefield_permanents_named(1, "Gray Ogre")[0]
+    )));
+    choose(&mut s, |a| {
+        matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == ring)
+    });
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    let loran = s.battlefield_permanents_named(0, "Loran of the Third Path")[0];
+    crate::support::game::clear_summoning_sickness(&mut s, loran);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let (mine, theirs) = (hand(&s, 0).len(), hand(&s, 1).len());
+    activate(&mut s, loran, 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), mine + 1);
+    assert_eq!(hand(&s, 1).len(), theirs + 1);
+}
