@@ -549,6 +549,35 @@ impl Game {
             });
     }
 
+    /// "For as long as you control [source]" ends the moment that stops being
+    /// true, and regaining control does not restore it (CR 611.2b).
+    pub(crate) fn prune_lost_control_play_grants(&mut self) {
+        let lost = |game: &Self, grant: &PlayGrant| {
+            grant.until == PlayDuration::WhileControllingSource
+                && game.grant_player(grant).is_none()
+        };
+        if self
+            .state
+            .cast_permissions
+            .grants
+            .iter()
+            .any(|grant| lost(self, grant))
+        {
+            let kept: Vec<_> = self
+                .state
+                .cast_permissions
+                .grants
+                .iter()
+                .map(|grant| !lost(self, grant))
+                .collect();
+            let mut kept = kept.into_iter();
+            self.state
+                .cast_permissions
+                .grants
+                .retain(|_| kept.next().unwrap_or(true));
+        }
+    }
+
     /// "Until your next end step" grants end as the permitted player's end
     /// step begins (CR 513.1), before its triggers. A grant made during that
     /// step was not yet present, so it lasts until the player's next one,
