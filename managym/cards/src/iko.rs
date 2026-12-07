@@ -54,6 +54,7 @@ fn fiend_artisan() -> CardDefinition {
                         count: 1,
                         predicate: CardPredicate::creature(),
                         another: true,
+                        attached_to_source: false,
                     }),
                 ],
                 mana_cost: ManaCost::parse("{X}{B/G}"),
@@ -93,13 +94,7 @@ fn bastion_of_remembrance() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{B}")),
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![
-                Ability::Triggered {
-                    intervening_if: None,
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
-                    program: vec![Effect::create_tokens("token.human_soldier", 1)].into(),
-                },
+                Ability::enters(vec![Effect::create_tokens("token.human_soldier", 1)]),
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::dies(TriggerSubject::you_control(CardPredicate {
@@ -137,6 +132,7 @@ fn weaponize_the_monsters() -> CardDefinition {
                         ..Default::default()
                     },
                     another: false,
+                    attached_to_source: false,
                 })],
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::deal_damage(

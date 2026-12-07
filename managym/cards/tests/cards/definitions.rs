@@ -71,16 +71,16 @@ fn walk_values(
             for (key, field) in fields {
                 let child = format!("{path}/{key}");
                 let bindings = match (parent, key.as_str()) {
+                    // Ward's price is read by the ward trigger as it resolves.
+                    (_, "Ward") => Needs::RESOLUTION,
                     (_, "effects" | "spell_effects") | ("PreventAndRemoveCounters", "then") => {
                         Needs::RESOLUTION
                     }
-                    (
-                        _,
-                        "statics"
-                        | "replacement_effects"
-                        | "restrictions"
-                        | "triggered_mana_abilities",
-                    ) => Needs::default(),
+                    // `check_activation_terms(player, source, ability)` reads the source.
+                    (_, "restrictions") => Needs::SOURCE,
+                    (_, "statics" | "replacement_effects" | "triggered_mana_abilities") => {
+                        Needs::default()
+                    }
                     // A delayed trigger checks its condition with the frame
                     // that created it (`EffectFrame::for_delayed_check`).
                     ("CreateDelayedTrigger", "intervening_if") => Needs::RESOLUTION,
@@ -93,12 +93,16 @@ fn walk_values(
                     (_, "FlashIf")
                     | ("AlternativeMana" | "Prohibit", "condition")
                     | ("Modes", "up_to") => Needs::default(),
-                    // An exact-object grant can keep its source to ask about
-                    // it; other play permissions ask the player alone.
-                    ("GrantPlay", "terms") => Needs::SOURCE,
+                    // An exact-object grant, or a static permission, keeps its
+                    // source to ask about it; other play permissions ask the
+                    // player alone.
+                    ("GrantPlay" | "PlayPermission", "terms") => Needs::SOURCE,
                     (_, "terms") => Needs::default(),
                     ("Restriction", "unless")
-                    | ("ControllerHas" | "CastSpellsAsThoughFlash", "condition") => Needs::SOURCE,
+                    | (
+                        "ControllerHas" | "CastSpellsAsThoughFlash" | "TriggersAdditionalTime",
+                        "condition",
+                    ) => Needs::SOURCE,
                     (
                         _,
                         "active_if" | "CostModification" | "cost_modifications" | "TypeGrant"
@@ -132,6 +136,11 @@ fn walk_values(
                             bindings.union(Needs::AFFECTED)
                         }
                     }
+                    ("DealDamage", "amount")
+                        if fields.get("by").is_some_and(|by| !by.is_null()) =>
+                    {
+                        bindings.union(Needs::AFFECTED)
+                    }
                     _ => bindings,
                 };
                 let (needs, suffix) = match key.as_str() {
@@ -154,7 +163,7 @@ fn walk_values(
                     }
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
                     | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
-                    | "up_to" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
+                    | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
                         (value_needs(field), "")
                     }
                     // Announcement binds only the controller and X, never the
@@ -891,13 +900,6 @@ impl TargetAudit {
                 _ => {}
             }
             self.reads(body, scope, &path);
-        } else if matches!(effect, Effect::TargetCreaturesDealPowerDamageToLastTarget)
-            && !matches!(scope.clauses, [_, last] if has_exactly_one_target(last))
-        {
-            self.reject(
-                path,
-                "power damage needs two clauses and exactly one victim",
-            );
         }
     }
 
@@ -1043,24 +1045,6 @@ fn rejects_invalid_target_provenance() {
             ))],
             Placement::Spell,
             "a non-triggered counter tax needs one mandatory stack target",
-        ),
-        (
-            vec![Effect::TargetCreaturesDealPowerDamageToLastTarget],
-            vec![one.clone(), TargetRequirement::up_to(1, creature.clone())],
-            Placement::Spell,
-            "power damage needs two clauses and exactly one victim",
-        ),
-        (
-            vec![Effect::TargetCreaturesDealPowerDamageToLastTarget],
-            vec![
-                one.clone(),
-                TargetRequirement {
-                    up_to_if_kicked: Some(1),
-                    ..one.clone()
-                },
-            ],
-            Placement::Spell,
-            "power damage needs two clauses and exactly one victim",
         ),
         (
             vec![],

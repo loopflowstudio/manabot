@@ -1393,7 +1393,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   instead. `TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false)`
   matches a creature an opponent controls. The subject uses the same
   `Whose` restriction as `ObjectClause`, static and entry scopes, and
-  graveyard and connive replacements.
+  damage, graveyard and connive replacements.
   Object events include
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
   `Blocks { subject, attacker }`, `BecomesBlocked { subject, by }`,
@@ -1853,8 +1853,6 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
   reads within the placed clauses and outside `ForEachTarget`.
 - Reserve the triggering-context fallback in `CounterUnlessPays` for Ward.
   A spell or activation using it needs one mandatory stack target.
-- Give `TargetCreaturesDealPowerDamageToLastTarget` two requirements with
-  exactly one target in the second.
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
@@ -1968,6 +1966,35 @@ the exiled card to itself (CR 607.2a), and grants life during the move
 (CR 614.6).
 
 [Necrodominance](../managym/cards/src/mh3.rs) · [Dryad Militant](../managym/cards/src/prtr.rs) · [The Darkness Crystal](../managym/cards/src/fin.rs) · [Head of the Hunt](../managym/cards/src/hob.rs)
+
+### Damage replacements
+
+`ReplacementEffect::ModifyDamage` filters a proposed damage event by source,
+recipient and combat status before applying its transform (CR 614.1, 615.1).
+For example, Twinflame Tyrant doubles damage from sources you control to an
+opponent or a permanent they control.
+
+```rust
+ReplacementEffect::ModifyDamage {
+    source: DamageSource::controlled_by(Actor::You),
+    recipient: DamageRecipient::player_or_their_permanents(Actor::Opponent),
+    combat: None,
+    transform: DamageTransform::Double,
+}
+```
+
+`DamageSource::This` matches the replacement source. `Attached` matches its
+current host. `matching(whose, predicate)` reads ownership, control and card
+characteristics the same way as a damage trigger, including last known
+information for a departed permanent and the face a spell was cast as.
+
+For damage recipients, `Actor` selects players and `Whose` independently
+selects permanents by owner and controller. `another` excludes the replacement
+source from the permanents. Crystal Barricade uses
+`DamageRecipient::permanents(Whose::controlled_by(Actor::You), CardPredicate::creature(), true)`
+for other creatures you control. Ancient Adamantoise uses
+`player_or_permanents` to include its controller alongside other permanents
+they control. [Crystal Barricade and Twinflame Tyrant](../managym/cards/src/fdn.rs) · [Ancient Adamantoise](../managym/cards/src/fin.rs)
 
 ### Play permissions
 
@@ -3283,14 +3310,13 @@ name choices keep a public name literal so printings with identical rules text
 self-play retains the chooser's native decision with the sampled action and its
 behavior probability. Flat
 tables hold nodes, answer edges, native action metadata, and interned
-programs. Because no stochastic identity dropout runs during forward passes,
-a saved Scene policy reproduces its collection log-probabilities and value in
-both training and evaluation modes at fixed weights and precision. Each
-collection scope, loaded evaluator, scalar player, and Academy session caches
-its own pooled printing vectors at fixed weights, device, and precision.
-Collection discards those vectors before the optimizer updates the policy.
-Cache misses and learner minibatches use the same printed-program encoder
-and pooling, with gradients retained for the learner.
+programs. Each collection scope, loaded evaluator, scalar player and Academy
+session caches card-rules vectors at fixed weights, device and precision.
+The encoder processes all cache misses in one pass. Collection discards its
+cache before the optimizer step. The learner recomputes the vectors with
+gradients. Scene uses no stochastic identity dropout, so at fixed weights and
+precision both training and evaluation reproduce collection log-probabilities
+and values within batching tolerance.
 
 Scene applies the same action capacity as v11. A first-legal prefix keeps
 the engine's original indexes, and the native action kinds determine the

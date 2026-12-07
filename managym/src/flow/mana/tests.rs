@@ -451,7 +451,7 @@ pub(in crate::flow::mana) fn tapping_ability(outputs: Vec<Mana>) -> ManaActivati
         tap_source: true,
         chosen: None,
         limited: false,
-        sacrifice_source: false,
+        source_departure: None,
         counter_cost: None,
         cost: ManaCost::default(),
         outputs: outputs.into(),
@@ -850,7 +850,10 @@ fn direct_payment_leaves_searched_sources_and_obligations_to_the_search() {
 #[test]
 fn payment_query_prices_pending_output_after_its_fee() {
     let cache = std::cell::RefCell::new(super::PaymentCache::default());
+    let scan = super::ScannedSources::new(Vec::new());
     let mut model = PaymentModel {
+        scan: Some(&scan),
+        sources: scan.sources.clone(),
         cache: Some(&cache),
         ..forests(0)
     };
@@ -904,11 +907,55 @@ fn payment_query_automatic_prefix_can_activate_mana_after_the_first_spend() {
 }
 
 #[test]
-fn a_payment_scan_keeps_sources_until_its_last_guard_ends() {
+fn priority_activation_reserves_its_tap_only_when_pricing_mana() {
     use crate::{
+        agent::action::Action,
         flow::game::Game,
-        state::{game_object::PlayerId, player::PlayerConfig},
+        state::{card::ActivatedAbilityDefinition, game_object::PlayerId, player::PlayerConfig},
     };
+
+    let deck = std::collections::BTreeMap::from([("Mountain".to_string(), 40)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("a", deck.clone()),
+            PlayerConfig::new("b", deck),
+        ],
+        490,
+        true,
+    );
+    game.keep_opening_hands();
+    let player = PlayerId(0);
+    let source = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        ..Default::default()
+    }];
+    let activate = Action::ActivateAbility {
+        player,
+        permanent: source,
+        ability_index: 0,
+    };
+    assert!(game.compute_player_actions(player).contains(&activate));
+    assert!(game.state.payment_sources[player.0].get().is_none());
+    game.state.tap(source);
+    assert!(!game.compute_player_actions(player).contains(&activate));
+    game.state.untap(source);
+    game.state[object].activated_abilities[0].mana_cost = ManaCost::parse("R");
+    assert!(!game.compute_player_actions(player).contains(&activate));
+    let other = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    assert!(game.compute_player_actions(player).contains(&activate));
+    game.state.tap(other);
+    assert!(!game.compute_player_actions(player).contains(&activate));
+}
+
+#[test]
+fn priority_pass_and_exact_fork_reuse_unreserved_supply() {
+    use crate::{agent::action::Action, flow::game::Game, state::player::PlayerConfig};
     let deck: std::collections::BTreeMap<String, usize> = [("Mountain".into(), 40)].into();
     let mut game = Game::new(
         vec![
@@ -916,49 +963,39 @@ fn a_payment_scan_keeps_sources_until_its_last_guard_ends() {
             PlayerConfig::new("b", deck),
         ],
         339,
-        true,
+        false,
     );
-    game.play().unwrap();
-    let player = PlayerId(0);
-    let kept = |game: &Game| {
-        game.payment_sources.borrow().sources[player.0]
-            .as_ref()
-            .map(|scanned| scanned.sources.clone())
+    game.keep_opening_hands();
+    let player = game.state.priority.holder;
+    game.scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    let sources = game.payment_model(player, None).sources;
+    let query = |game: &Game, cost| {
+        game.payment_model(player, None)
+            .payable(PaymentQuery::new(&Mana::default(), &[pay(cost)]))
     };
-
-    // Outside a scan every question builds its own sources.
-    let unshared = game.payment_model(player, None).sources;
-    assert_eq!(kept(&game), None);
-    {
-        let _outer = game.payment_scan();
-        {
-            let _inner = game.payment_scan();
-            assert_eq!(game.payment_model(player, None).sources, unshared);
-        }
-        // The first question's sources outlive the nested computation,
-        // and a later question reads them.
-        assert_eq!(kept(&game), Some(unshared.clone()));
-        assert_eq!(game.payment_model(player, None).sources, unshared);
-        let query = |cost| {
-            game.payment_model(player, None)
-                .payable(PaymentQuery::new(&Mana::default(), &[pay(cost)]))
-        };
-        assert!(!query("U"));
-        let index = || {
-            game.payment_sources.borrow().sources[player.0]
-                .as_ref()
-                .unwrap()
-                .supply
-                .as_ref()
-                .unwrap() as *const super::SupplyIndex
-        };
-        let first = index();
-        assert!(!query("C"));
-        assert_eq!(index(), first);
-        // A clone can be written to, so it starts with nothing shared.
-        assert_eq!(kept(&game.clone()), None);
-    }
-    assert_eq!(kept(&game), None);
+    assert!(!query(&game, "U"));
+    let supply = game.shared_payment_sources(player).supply.get().unwrap() as *const _;
+    let pass = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| *action == Action::PassPriority { player })
+        .unwrap();
+    game.step(pass).unwrap();
+    assert_eq!(game.state.priority.holder, game.next_player(player));
+    assert!(Arc::ptr_eq(
+        &game.payment_model(player, None).sources,
+        &sources
+    ));
+    let fork = game.clone();
+    assert!(!query(&fork, "C"));
+    assert!(std::ptr::eq(
+        fork.shared_payment_sources(player).supply.get().unwrap(),
+        supply
+    ));
     game.payment_cache.borrow_mut().entries.clear();
     let binding = crate::search_state::witness(&game);
     game.payment_model(player, None).plan(
@@ -1156,7 +1193,7 @@ fn payment_search_preserves_witnesses_and_counted_tap_membership() {
     let mut model = forests(4);
     let mut sacrifice = tapping_ability(vec![Mana::parse("U"), Mana::parse("R")]);
     sacrifice.tap_source = false;
-    sacrifice.sacrifice_source = true;
+    sacrifice.source_departure = Some(How::Sacrificed);
     for source in Arc::make_mut(&mut model.sources) {
         source.abilities.push(sacrifice.clone());
         source.waterbend = true;
@@ -1337,7 +1374,7 @@ fn payment_bound_does_not_search_subsets_of_alternative_taps() {
 fn payment_bound_keeps_non_tapping_production_after_a_tap() {
     let mut sacrifice = tapping_ability(vec![Mana::parse("U")]);
     sacrifice.tap_source = false;
-    sacrifice.sacrifice_source = true;
+    sacrifice.source_departure = Some(How::Sacrificed);
     let model = PaymentModel {
         scan: None,
         coupled: None,
@@ -2118,7 +2155,12 @@ fn registered_mana_activations_consume_finite_payment_resources() {
     }
     assert_eq!(
         suffixes,
-        ["Foreboding Statue", "Tarnished Citadel", "The Great Henge"]
+        [
+            "Ether",
+            "Foreboding Statue",
+            "Tarnished Citadel",
+            "The Great Henge"
+        ]
     );
 }
 
@@ -2652,7 +2694,7 @@ fn witness_sibling_pruning_matches_identity_search_on_duplicate_filters() {
         tap_source: true,
         chosen: None,
         limited: false,
-        sacrifice_source: false,
+        source_departure: None,
         counter_cost: None,
         cost: ManaCost::parse("1"),
         outputs: vec![Mana::parse("W"), Mana::parse("U")].into(),
@@ -2679,4 +2721,90 @@ fn witness_sibling_pruning_matches_identity_search_on_duplicate_filters() {
         let state = search_state(&model, obligations);
         bounded_search(&model, state, SourcePolicy::All, 200, true);
     }
+}
+
+#[test]
+fn delayed_trigger_mana_suffix_coupling_respects_event_and_departure_observers() {
+    use crate::flow::game::Game;
+    use crate::flow::mana::is_payment_inert_mana_suffix;
+    use crate::state::{
+        ability::{DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, TriggerProgram},
+        card::CardType,
+        game_object::PlayerId,
+        mana::Mana,
+        player::PlayerConfig,
+        predicate::CardPredicate,
+    };
+    use std::collections::BTreeMap;
+
+    let player = PlayerId(0);
+    let deck = BTreeMap::from([
+        ("Ether".into(), 4),
+        ("Island".into(), 4),
+        ("The Darkness Crystal".into(), 4),
+        ("Unsummon".into(), 4),
+    ]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        710,
+        true,
+    );
+    game.keep_opening_hands();
+    game.scenario_clear_hand(player);
+
+    let ether = game
+        .scenario_force_battlefield(player, "Ether", true)
+        .unwrap();
+    let ether_object = game.state.permanents[ether].as_ref().unwrap().object;
+    game.scenario_force_battlefield(player, "Island", true)
+        .unwrap();
+
+    // Plain board: Ether's `YouCastSpell` delayed-trigger suffix is verified
+    // non-mutating, keeps `automatic = false`, and stays uncoupled.
+    let model = game.payment_model(player, None);
+    assert!(
+        model.coupled.is_none(),
+        "Ether on a plain board should not trigger coupled payment search"
+    );
+    let ether_ability = &model
+        .sources
+        .iter()
+        .find(|source| source.permanent == ether)
+        .expect("Ether mana source")
+        .abilities[0];
+    assert!(!ether_ability.automatic);
+    assert!(!ether_ability.facts.unverified_suffix);
+    assert!(!ether_ability.facts.life);
+    assert!(ether_ability.facts.sacrifices);
+    assert_eq!(ether_ability.life_delta, 0);
+
+    // A `TappedForMana` delayed-trigger suffix can add bonus mana mid-payment
+    // and must remain unverified/coupled.
+    let tapped_for_mana_suffix = [Effect::CreateDelayedTrigger {
+        intervening_if: None,
+        event: DelayedEvent::TappedForMana(Box::new(CardPredicate::card_type(CardType::Land))),
+        frequency: DelayedFrequency::EachMatch,
+        expiry: DelayedExpiry::ThisTurn,
+        remember: None,
+        x: None,
+        program: TriggerProgram::Effects(vec![Effect::add_mana(Mana::parse("U"))]),
+    }];
+    assert!(!is_payment_inert_mana_suffix(&tapped_for_mana_suffix));
+    assert_eq!(
+        game.mana_suffix_life_delta(player, ether_object, &tapped_for_mana_suffix),
+        None
+    );
+
+    // When a board replacement observes Ether's exile departure, coupling stays
+    // active through `facts.sacrifices`.
+    game.scenario_force_battlefield(player, "The Darkness Crystal", true)
+        .unwrap();
+    let coupled_model = game.payment_model(player, None);
+    assert!(
+        coupled_model.coupled.is_some(),
+        "departure replacement observer must keep Ether coupled"
+    );
 }

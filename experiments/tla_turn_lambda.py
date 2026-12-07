@@ -226,7 +226,6 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         seed: int | None,
     ) -> EvalJob:
         return EvalJob(
-            name=name,
             checkpoints=(),
             play_batch=play_batch,
             tournament=Benchmark(

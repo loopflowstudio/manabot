@@ -27,18 +27,21 @@ const restrictions: Record<PermanentRestriction, string> = {
   must_attack: 'Must attack',
   cant_attack_alone: "Can't attack alone",
   cant_attack: "Can't attack",
+  cant_become_untapped: "Can't become untapped",
 };
 
 const shortStatuses: Record<string, string> = {
   [restrictions.cant_be_blocked]: 'Unblockable',
   [restrictions.cant_attack_or_block]: 'No combat',
   [restrictions.doesnt_untap]: 'No untap',
+  [restrictions.cant_become_untapped]: 'No untap',
 };
 
 const recordStatuses: Record<string, string> = {
   CantBeBlocked: restrictions.cant_be_blocked,
   CantBlock: restrictions.cant_block,
   DoesntUntap: restrictions.doesnt_untap,
+  CantBecomeUntapped: restrictions.cant_become_untapped,
   Saddled: 'Saddled',
   CantActivateAbilities: "Can't activate abilities",
   MustBeBlockedByAllAble: 'Must be blocked by all able',

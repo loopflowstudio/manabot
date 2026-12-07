@@ -27,7 +27,9 @@ use crate::{
         turn::{StepKind, TurnState, PHASE_STEPS},
     },
     state::{
-        ability::{Effect, InlineTrigger, Modes, ObjectSelector, PlayerSelector, TriggerEvent},
+        ability::{
+            Effect, EffectValue, InlineTrigger, Modes, ObjectSelector, PlayerSelector, TriggerEvent,
+        },
         card::{CardDefId, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
         effect::{Affected, ContinuousEffect, EffectDuration, Modification},
         game_object::{
@@ -1031,6 +1033,7 @@ impl Game {
                         x,
                         chosen_modes: announced.modes.clone(),
                         spent: Default::default(),
+                        extra_entry_counters: None,
                     })
                 }
                 StackKind::Ability => {
@@ -1245,7 +1248,7 @@ impl Game {
                                 ZoneType::Hand,
                                 Effect::Discard {
                                     what: ObjectSelector::Selected,
-                                    count: 1,
+                                    count: EffectValue::Fixed(1),
                                 },
                             )
                         } else {

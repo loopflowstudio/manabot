@@ -39,26 +39,22 @@ replace the `.so` atomically. [Extension rebuild instructions](../managym/AGENTS
   `--no-frontend`, `--demo learn`.
 - `uv run etude train manabot/recipes/local.py` runs a training smoke.
 
-Use the locked Etude client (`etude-sdk~=0.5.1`, pinned to `0.5.1` in
-`uv.lock` and `play-runtime`) for synchronous evaluation alongside
-`torch>=2.15.0`.
+Use the locked Etude client (`etude-sdk>=0.7.0,<0.8`, locked to `0.7.0` in
+`uv.lock` and `play-runtime`) alongside `torch>=2.15.0`.
 
-Install the locked client and inspect its database:
+Install the locked client and verify declarations offline:
 
 ```bash
 uv sync --locked --python 3.13 --extra dev --extra artifacts
-uv run etude database status
+uv run etude check experiments/tla_trial_template.py
 ```
 
 When changing the dependency, update `pyproject.toml`, run `uv lock`, and commit
 both metadata and lock before preparing an experiment. Keep consumer install
-commands in `.github/workflows/release.yml` on the same release. Etude uses one
-`~/.etude/launcher.sqlite` across experiments and compatible branches. Installing
-a client does not migrate data: explicitly run `uv run etude database upgrade`
-when status reports pending migrations. Upgrades keep recovery backups and
-never launch or stop a worker. Recovery snapshots are not operational databases.
-This machine's historical files have already been consolidated; keep older
-clients in isolated homes so they cannot split the live ledger.
+commands in `.github/workflows/release.yml` on the same release. Hosted launches
+coordinate through Etude Server (`https://server.etude.gg`, configured with
+`ETUDE_SERVER_URL`/`ETUDE_SERVER_KEY`); check standing runs with
+`uv run etude status`.
 See [experiments](experiments.md#what-an-experiment-is).
 Training setup uses `uv sync --locked`; it never resolves a fresh branch head.
 Retained experiments keep their original source and lock, including the v7
@@ -1194,9 +1190,8 @@ The platform-specific `managym` wheels contain the compiled engine; its sdist
 needs Rust and a C linker (`--only-binary :all:` refuses source builds).
 `manabot` is a pure-Python wheel and gets the engine through its exact dependency.
 The engine's runtime requirements are NumPy and Pydantic. `manabot` retains its
-training requirements, including `torch>=2.15.0` and `etude-sdk~=0.5.1`.
-The Etude requirement admits 0.5.x updates starting at 0.5.1. Etude 0.6
-removed `RunFiles.run_file`, which training uses for run declarations.
+training requirements, including `torch>=2.15.0` and `etude-sdk>=0.7.0,<0.8`
+(which bundles DuckDB and S3 support in base).
 Keep your project's lockfile for reproducibility. If
 resolution fails, check for an incompatible Python version, an older exact
 Torch/Etude pin in your project, or a missing wheel on the selected backend.
@@ -1207,8 +1202,7 @@ Choose extras for the features you use:
 | Extra | Use |
 |---|---|
 | `academy` | The same as `managym[academy]`: the server dependencies for `managym academy`, the [browser UI](academy.md#running-academy) that the engine wheel carries |
-| `evaluation` | Etude evaluation |
-| `reports` | Reports and Etude S3 report sources |
+| `evaluation`, `reports` | Compatibility extras. The base install includes evaluation and report sources. |
 | `artifacts` | Artifact-store access |
 | `llm` | Local transformer inference |
 | `openrouter` | OpenRouter inference |
@@ -1354,7 +1348,7 @@ publishers with these exact fields:
 | Field | Engine | Training |
 |---|---|---|
 | PyPI project | `managym` | `manabot` |
-| Repository owner | `loopflowstudio` | `loopflowstudio` |
+| Repository owner | `manabot-community` | `manabot-community` |
 | Repository name | `manabot` | `manabot` |
 | Workflow filename | `release.yml` | `release.yml` |
 | Environment | `pypi` | `pypi` |

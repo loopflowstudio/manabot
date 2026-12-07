@@ -1,16 +1,45 @@
 //! Urza's Legacy.
 use managym_state::{
-    ability::{Ability, Effect, ObjectSelector, TargetSpec, TriggerCondition, TriggerSubject},
+    ability::{
+        Ability, Actor, DamageKind, DamageRecipientFilter, Effect, ObjectSelector, Per, TargetSpec,
+        TriggerCondition, TriggerSubject,
+    },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::{Color, Mana, ManaCost},
+    predicate::CardPredicate,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![rancor(), treetop_village()]
+    vec![no_mercy(), rancor(), treetop_village()]
+}
+
+fn no_mercy() -> CardDefinition {
+    CardDefinition {
+        key: "ulg.no_mercy",
+        scryfall_id: "4e2fc29c-0223-4b03-864f-eb9149abc921",
+        printed: PrintedCharacteristics {
+            name: "No Mercy".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{B}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsDamage {
+                    kind: DamageKind::Any,
+                    source: TriggerSubject::any(CardPredicate::creature()),
+                    to: DamageRecipientFilter::Player(Actor::You),
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![Effect::destroy(ObjectSelector::Triggering)].into(),
+            }],
+            text_box: "Whenever a creature deals damage to you, destroy it.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn rancor() -> CardDefinition {

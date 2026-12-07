@@ -11,7 +11,6 @@ use crate::state::{
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::flow) struct BoardArithmeticProfile {
-    pub(super) triggers: bool,
     pub(super) stateful_triggers: bool,
     pub(super) writes_non_pt: bool,
     stateful_abilities: bool,
@@ -24,7 +23,6 @@ pub(in crate::flow) struct BoardArithmeticProfile {
 impl BoardArithmeticProfile {
     pub(in crate::flow) fn of(view: &Characteristics, replacements: &[ReplacementEffect]) -> Self {
         let mut profile = Self {
-            triggers: !view.triggered_mana_abilities.is_empty(),
             stateful_triggers: view.triggered_mana_abilities.iter().any(|trigger| {
                 trigger.predicate
                     != (CardPredicate {
@@ -122,6 +120,7 @@ impl BoardArithmeticProfile {
             PlayersCantGainLife => profile.life_replacements = true,
             ReuseExhaustOnceEachTurn
             | ExtraPowerUpActivation
+            | ActivateAbilitiesAsThoughHaste(_)
             | FirstCoinFlipWins
             | HasChosenCreatureType
             | AttachedSetsCharacteristics(_) => {
@@ -224,6 +223,7 @@ impl BoardArithmeticProfile {
             | CantBeBlocked
             | CantBlock
             | DoesntUntap
+            | CantBecomeUntapped
             | Saddled
             | Prepared
             | Harnessed
@@ -263,7 +263,11 @@ impl BoardArithmeticProfile {
             } => {
                 self.damage_replacements = true;
                 let mut reads = ReadSet::default();
-                for predicate in source.predicate.iter().chain(&recipient.permanents) {
+                for predicate in source
+                    .predicate()
+                    .into_iter()
+                    .chain(recipient.permanent_predicate())
+                {
                     reads.predicate(predicate);
                 }
                 if let DamageTransform::Add(value) = transform {
@@ -304,7 +308,6 @@ impl BoardArithmeticProfile {
     }
 
     pub(in crate::flow) fn merge(&mut self, other: Self) {
-        self.triggers |= other.triggers;
         self.stateful_triggers |= other.stateful_triggers;
         self.writes_non_pt |= other.writes_non_pt;
         self.stateful_abilities |= other.stateful_abilities;

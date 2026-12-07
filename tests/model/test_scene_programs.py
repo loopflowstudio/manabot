@@ -148,7 +148,7 @@ def test_program_pooling_preserves_empty_and_overlapping_rows() -> None:
     kind = TOKEN_KINDS["integer"]
     program = tuple((kind, number) for number in (1, 2, 3, 4))
     whole = text.reference(program)
-    printing = text.printing(0)
+    card = text.card_row(0)
     span = text.reference(program, (1, 3))
     short = text.reference(program[:2])
     table = text.table(torch.from_numpy)
@@ -157,7 +157,7 @@ def test_program_pooling_preserves_empty_and_overlapping_rows() -> None:
     )
     pooled = model.pool_programs(table, states)
     torch.testing.assert_close(
-        pooled[[0, whole, printing, span, short], 0],
+        pooled[[0, whole, card, span, short], 0],
         torch.tensor([0.0, 6.0, 0.0, 6.0, 48.0]),
     )
     (gradient,) = torch.autograd.grad(pooled.sum(), states)
@@ -172,7 +172,7 @@ def test_program_pooling_preserves_cpu_scores_and_gradients() -> None:
     kind = TOKEN_KINDS["integer"]
     program = tuple((kind, number) for number in range(20))
     whole = text.reference(program)
-    text.printing(0)
+    text.card_row(0)
     first = text.reference(program, (2, 17))
     second = text.reference(program, (5, 14))
     short = text.reference(program[:2])
@@ -196,7 +196,7 @@ def test_program_pooling_preserves_cpu_scores_and_gradients() -> None:
 
 
 @pytest.mark.parametrize("encoder", ["gru", "transformer"])
-def test_definition_references_use_printed_content_in_contextual_spans(
+def test_definition_references_use_card_rules_in_contextual_spans(
     encoder: Encoder,
 ) -> None:
     model = ScenePolicy(32, 4, depth=1, encoder=encoder)
@@ -205,17 +205,19 @@ def test_definition_references_use_printed_content_in_contextual_spans(
     hare_reference = (TOKEN_KINDS["definition_ref"], hare)
     marker = (hare_reference[0], 0)
     expanded_hare = catalog.expand_word(hare_reference)
-    assert hare_reference in {word for text in catalog.printed[hare] for word in text}
+    assert hare_reference in {
+        word for text in catalog.card_rules[hare] for word in text
+    }
     assert expanded_hare.count(marker) == 1 and len(expanded_hare) > 2
     assert all(kind != marker[0] or value == 0 for kind, value in expanded_hare)
 
-    # Exercise a printing introduced by a runtime instruction, with an
+    # Exercise a card reference introduced by a runtime instruction, with an
     # unrelated catalog row inserted before it and its reference remapped.
     body = tuple((TOKEN_KINDS["integer"], n) for n in (2, 3, 4))
     prefix, suffix = (TOKEN_KINDS["integer"], 1), (TOKEN_KINDS["integer"], 5)
     results = []
     for definitions in (((body,),), (((suffix,),), (body,))):
-        current = replace(catalog, printed=definitions)
+        current = replace(catalog, card_rules=definitions)
         ranges = ProgramRanges(encoder, current)
         runtime = (prefix, (marker[0], len(definitions) - 1), suffix)
         referenced = ranges.reference(runtime, (1, 2))
@@ -230,13 +232,13 @@ def test_definition_references_use_printed_content_in_contextual_spans(
     torch.testing.assert_close(*results, atol=0, rtol=0)
 
 
-def test_node_normalization_keeps_printed_live_text_and_columns_separate() -> None:
+def test_node_normalization_keeps_card_rules_live_text_and_columns_separate() -> None:
     env = priority_root(("Opt",), ("Island", "Hill Giant"))
     policy = ScenePolicy(32, 4, depth=1)
     scene = policy.prepare(observe(env))
     programs = policy.encode_programs(scene.programs)
     empty = replace(scene, node_text=scene.node_text[:0], text_node=scene.text_node[:0])
-    references = scene.printed_text[scene.printed_text != 0].unique()[:2]
+    references = scene.node_card[scene.node_card != 0].unique()[:2]
     one = replace(
         empty,
         node_text=references[:1],
@@ -262,10 +264,10 @@ def test_node_normalization_keeps_printed_live_text_and_columns_separate() -> No
             atol=5e-7,
             rtol=1e-5,
         )
-    printed = replace(empty, printed_text=torch.zeros_like(scene.printed_text))
+    no_cards = replace(empty, node_card=torch.zeros_like(scene.node_card))
     torch.testing.assert_close(
-        baseline - policy.encode_nodes(printed, programs),
-        policy.printed_norm(programs[scene.printed_text]),
+        baseline - policy.encode_nodes(no_cards, programs),
+        policy.printed_norm(programs[scene.node_card]),
         atol=5e-7,
         rtol=1e-5,
     )
@@ -296,42 +298,94 @@ def test_owner_and_controller_columns_reach_the_scorer() -> None:
         assert not torch.allclose(value, alternative_value, atol=1e-7, rtol=0)
 
 
-def test_card_bank_reuses_inference_states_and_refreshes_after_weight_changes() -> None:
+def test_card_rules_encode_once_per_forward_and_cache_at_fixed_weights() -> None:
     env = priority_root(("Unsummon", "Opt"), ("Island", "Hill Giant"))
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
         model = ScenePolicy(32, 4, depth=1, encoder="transformer").eval()
     rows = SceneRows.from_scene(observe(env), 64)
     inputs = on_device(model.prepare(rows, inference=True), "cpu")
+    assert inputs.programs.card_batch is None
+    definitions = inputs.programs.card_definitions
+    assert len(definitions) > 1
 
     with (
         closing(model.scene_inference()) as inference,
-        patch.object(model, "encode_printing", wraps=model.encode_printing) as encode,
+        patch.object(
+            model, "encode_card_rules", wraps=model.encode_card_rules
+        ) as encode,
+        patch.object(
+            model, "encode_program_tokens", wraps=model.encode_program_tokens
+        ) as encode_tokens,
     ):
         cold = inference.evaluate_rows(rows)
-        assert tuple(call.args[0] for call in encode.call_args_list) == (
-            inputs.programs.card_definitions
-        )
+        encode.assert_called_once_with(definitions)
+        # One call for runtime programs, one for all card rules.
+        assert encode_tokens.call_count == 2
         encode.reset_mock()
+        encode_tokens.reset_mock()
         torch.testing.assert_close(inference.evaluate_rows(rows), cold)
         encode.assert_not_called()
+        assert encode_tokens.call_count == 1
+
+    admitted = on_device(model.prepare_admitted(rows), "cpu")
+    assert admitted.programs.card_batch is not None
 
     with torch.no_grad():
         model.transformer[0].mlp[2].bias[0].add_(2)
-        inputs = on_device(model.prepare(rows, inference=True), "cpu")
-        updated = model.forward_distribution(inputs)
+        with patch.object(
+            model, "encode_program_tokens", wraps=model.encode_program_tokens
+        ) as encode_tokens:
+            updated = model.forward_distribution(inputs)
+            assert encode_tokens.call_count == 2
     assert not torch.allclose(updated[0][inputs.legal], cold[0][inputs.legal])
 
-    differentiated = model.forward_distribution(inputs)
-    torch.testing.assert_close(differentiated, updated, atol=2e-6, rtol=1e-5)
+    with (
+        patch.object(
+            model, "encode_program_tokens", wraps=model.encode_program_tokens
+        ) as encode_tokens,
+        patch("manabot.backends.torch.scene_policy.prepare_card_batch") as repack,
+    ):
+        differentiated = model.forward_distribution(admitted)
+        assert encode_tokens.call_count == 2
+        assert (
+            encode_tokens.call_args_list[1].args[0]
+            is admitted.programs.card_batch.programs
+        )
+        repack.assert_not_called()
+    torch.testing.assert_close(differentiated, updated, atol=1e-6, rtol=0)
     (gradient,) = torch.autograd.grad(
         differentiated[1], model.transformer[0].mlp[0].weight
     )
     assert gradient.count_nonzero()
 
 
+def test_card_rules_handle_empty_and_repeated_definitions() -> None:
+    model = ScenePolicy(16, 2, depth=1)
+    first, second = (
+        managym.catalog_tokens()["registry_names"].index(name)
+        for name in ("Opt", "Unsummon")
+    )
+    definitions = (first, second, first)
+    assert model.encode_card_rules(()).shape == (0, model.config.width)
+    expected = model.encode_card_rules(definitions)
+    torch.testing.assert_close(expected[0], expected[2], atol=0, rtol=0)
+
+    with (
+        closing(model.scene_inference()) as inference,
+        patch.object(
+            model, "encode_card_rules", wraps=model.encode_card_rules
+        ) as encode,
+    ):
+        assert inference.encode_card_rules(()).shape == (0, model.config.width)
+        encode.assert_not_called()
+        actual = inference.encode_card_rules(definitions)
+        encode.assert_called_once_with((first, second))
+        torch.testing.assert_close(actual, expected, atol=1e-6, rtol=0)
+
+
 @pytest.mark.parametrize("encoder", ["transformer", "gru"])
-def test_batch_shares_printed_text_and_preserves_logits_and_gradients(
+def test_batch_shares_card_rules_and_preserves_logits_and_gradients(
     encoder: Encoder,
 ) -> None:
     model = ScenePolicy(32, 4, depth=3, encoder=encoder).eval()

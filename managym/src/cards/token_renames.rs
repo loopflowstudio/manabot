@@ -125,6 +125,14 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/EntryScope::OtherYouControl", None),
     (Variant, "EntryCopyScope::OtherYouControl", None),
     (Structure, "/EntryCopyScope::OtherYouControl", None),
+    // Damage scopes use named variants and separate player and permanent filters.
+    (Structure, "DamageSource", None),
+    (Structure, "/DamageSource", None),
+    (Structure, "DamageRecipient", None),
+    (Structure, "/DamageRecipient", None),
+    (Field, "this", None),
+    (Field, "attached", None),
+    (Field, "except_source", None),
     // Each old spending variant supplied only part of a live predicate.
     (Variant, "SpendPredicate::CastSubtype", None),
     (Structure, "/SpendPredicate::CastSubtype", None),
@@ -267,8 +275,21 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "TriggerCondition::CardsLeaveYourGraveyard",
         Some("TriggerCondition::LeavesGraveyard"),
     ),
+    // A Saga's lore counter is the `Lore` kind of the generic counter-put check.
+    (
+        Variant,
+        "Condition::PutLoreCounterOnSourceThisTurn",
+        Some("Condition::PutCounterOnSourceThisTurn"),
+    ),
     // "Discard a card at random" is a random `SelectCards` from the hand.
     (Variant, "Effect::DiscardAtRandom", None),
+    // Multi-source creature power damage uses `Effect::DealDamage` with `by`
+    // and per-source `ObjectSelector::Affected`.
+    (
+        Variant,
+        "Effect::TargetCreaturesDealPowerDamageToLastTarget",
+        None,
+    ),
     // Counter removal costs use the existing RemoveCounters token.
     (Variant, "CostComponent::Remove", None),
     (Structure, "/CostComponent::Remove", None),
@@ -1577,6 +1598,28 @@ mod tests {
                 PROGRAM_VOCABULARY.contains(&(live.0 as u16, name_value(live.1))),
                 "{}",
                 live.1
+            );
+        }
+    }
+
+    #[test]
+    fn retired_damage_scope_tokens_keep_their_checkpoint_dispositions() {
+        for (kind, name) in [
+            (Structure, "DamageSource"),
+            (Structure, "/DamageSource"),
+            (Structure, "DamageRecipient"),
+            (Structure, "/DamageRecipient"),
+            (Field, "this"),
+            (Field, "attached"),
+            (Field, "except_source"),
+        ] {
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(name))),
+                "{name}"
+            );
+            assert!(
+                token_renames().any(|entry| entry == (kind, name, None)),
+                "{name}"
             );
         }
     }

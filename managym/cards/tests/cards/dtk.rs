@@ -122,7 +122,9 @@ fn dragonlords_servant_reduces_alternative_and_additional_generic_costs() {
             // A purely colored baseline makes the kicker's generic part the
             // only mana the discount could remove.
             s.game_mut().state[dragon].mana_cost = Some(ManaCost::parse("{R}{R}"));
-            AdditionalCost::Kicker(ManaCost::parse("{1}"))
+            AdditionalCost::Kicker(managym::state::ability::PaymentCost::Mana(ManaCost::parse(
+                "{1}",
+            )))
         } else {
             AdditionalCost::AlternativeMana {
                 cost: ManaCost::parse("{1}{R}{R}"),

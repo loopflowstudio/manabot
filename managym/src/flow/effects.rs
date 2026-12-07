@@ -164,6 +164,26 @@ impl Game {
         }
     }
 
+    /// One indefinite record of `modification` on this stack or exile
+    /// appearance, owned by `controller`.
+    pub(super) fn push_object_effect(
+        &mut self,
+        object: ObjectId,
+        controller: PlayerId,
+        modification: Modification,
+    ) {
+        let timestamp = self.state.id_gen_mut().next_id();
+        self.push_effects([ContinuousEffect {
+            timestamp,
+            source: None,
+            controller,
+            affected: Affected::Object(object),
+            modification,
+            duration: EffectDuration::Indefinite,
+            source_object: None,
+        }]);
+    }
+
     /// Earthbend's animation (CR 701.66a): the object becomes a 0/0 creature
     /// with haste in addition to its other types, as three records of one
     /// timestamp (layers 4, 7b and 6) that last as long as the object does.
@@ -262,14 +282,36 @@ impl Game {
             || self.has_restriction(permanent_id, crate::state::card::Restriction::DoesntUntap)
     }
 
+    /// "It can't become untapped."
+    pub fn cant_become_untapped(&self, permanent_id: PermanentId) -> bool {
+        self.permanent_has_modification(permanent_id, &Modification::CantBecomeUntapped)
+            || self.has_restriction(
+                permanent_id,
+                crate::state::card::Restriction::CantBecomeUntapped,
+            )
+    }
+
     /// "Its activated abilities can't be activated this turn", mana
     /// abilities and fixed mana taps included.
     pub fn activations_prohibited(&self, permanent_id: PermanentId) -> bool {
-        self.permanent_has_modification(permanent_id, &Modification::CantActivateAbilities)
-            || self.has_restriction(
-                permanent_id,
-                crate::state::card::Restriction::CantActivateAbilities,
-            )
+        self.activations_prohibited_on(&self.layer_board(), permanent_id)
+    }
+
+    pub(super) fn activations_prohibited_on(
+        &self,
+        board: &super::statics::LayerBoard,
+        permanent_id: PermanentId,
+    ) -> bool {
+        (!self.state.effects.is_empty()
+            && self.permanent_has_modification(permanent_id, &Modification::CantActivateAbilities))
+            || self
+                .restriction_sources(
+                    board,
+                    permanent_id,
+                    crate::state::card::Restriction::CantActivateAbilities,
+                )
+                .next()
+                .is_some()
     }
 
     /// "If it would die this turn, exile it instead."

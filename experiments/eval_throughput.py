@@ -20,9 +20,9 @@ from uuid import uuid4
 
 from etude.checkpoints import CheckpointRef
 from etude.eval.records import Environment, Match, checkpoint_player
-from etude.eval.resources import detect_accelerator
 from etude.eval.result import Emit, Result, Tables
 from etude.eval.tournament import evaluating
+from etude.hardware import Accelerator, detect_accelerator
 from etude.records import ArtifactRef
 from pydantic import TypeAdapter
 
@@ -209,7 +209,7 @@ def select_managed_device(
 ) -> EvalTarget:
     """Resolve precision against the same checkpoint lane Etude will open."""
     detected = detect_accelerator()
-    lane = detected if detected in ("cuda", "metal") else "cpu"
+    lane = detected.kind if isinstance(detected, Accelerator) else "cpu"
     allowed = ("mlx", "mps") if lane == "metal" else (lane,)
     if device is not None and device not in allowed:
         raise ValueError(

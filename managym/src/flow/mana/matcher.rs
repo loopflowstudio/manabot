@@ -164,7 +164,7 @@ fn fixed_fee_unit_tap(ability: &ManaActivation) -> bool {
     ability.tap_source
         && ability.chosen.is_none()
         && !ability.limited
-        && !ability.sacrifice_source
+        && ability.source_departure.is_none()
         && ability.life_cost == 0
         && ability.life_delta == 0
         && ability.counter_cost.is_none()
@@ -185,7 +185,7 @@ fn counted_unit_cost(ability: &ManaActivation) -> Option<&ChosenObjects> {
     (cost.how == How::Tapped
         && cost.remaining > 0
         && ability.cost.mana_value == 0
-        && !ability.sacrifice_source
+        && ability.source_departure.is_none()
         && ability.life_cost == 0
         && ability.life_delta == 0
         && !ability.facts.life
@@ -778,6 +778,16 @@ impl<'a> Demand<'a> {
             }
         }
         None
+    }
+
+    /// A saved production can still fund its caller. Leave it and classed
+    /// pools to the matcher so the shortfall check takes constant time.
+    pub(super) fn exceeds_taps(&self, pool: &Mana, ceiling: u64) -> bool {
+        let owed = u64::from(self.total);
+        self.outputs.is_none()
+            && ceiling < owed
+            && pool.classes.is_none()
+            && ceiling + u64::from(pool.total()) < owed
     }
 }
 

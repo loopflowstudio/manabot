@@ -190,6 +190,7 @@ fn meaningful_mutable_facts_change_the_hash() {
         Some(Arc::new(managym::flow::turn::CompletedTurn {
             active_player: PlayerId(0),
             casts: Default::default(),
+            unidentified: [0; 2],
             history: Default::default(),
         }));
     let without_previous_cast = previous_cast.state.deterministic_hash();
@@ -265,6 +266,7 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
         kicked: false,
         x: 0,
         spent: Default::default(),
+        extra_entry_counters: None,
         chosen_modes: Vec::new(),
     };
     let stack_object = StackObject::Spell(spell.clone());
@@ -485,6 +487,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
         condition: TriggerCondition::OnceEachTurn {
             condition: Box::new(TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
+                per: managym::state::ability::Per::Object,
             }),
         },
         intervening_if: None,

@@ -954,7 +954,12 @@ fn resolution_positional_power_damage_never_substitutes_an_illegal_victim() {
                 Entry::Spell,
                 controller,
                 vec![
-                    Effect::TargetCreaturesDealPowerDamageToLastTarget,
+                    Effect::DealDamage {
+                        amount: ObjectSelector::Affected
+                            .property(ObjectProperty::Power, Aggregate::Sum),
+                        what: ObjectSelector::ClauseTarget(1),
+                        by: Some(ObjectSelector::ClauseTarget(0)),
+                    },
                     Effect::gain_life(7),
                 ],
                 vec![Target::Permanent(attacker), Target::Permanent(victim)],
@@ -2492,10 +2497,7 @@ fn simultaneous_damage_replacement_choices_follow_apnap_and_commit_lifelink_once
             decision::{Decision, EffectFrame},
             proposed_event::{EventBinding, ProposedDamageTarget, ProposedEvent},
         },
-        state::{
-            ability::Actor,
-            card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect},
-        },
+        state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect},
     };
 
     for (emblem, skip_trivial) in [(false, true), (true, false)] {
@@ -2526,8 +2528,8 @@ fn simultaneous_damage_replacement_choices_follow_apnap_and_commit_lifelink_once
             (adder, DamageTransform::add(EffectValue::Fixed(1))),
         ] {
             game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
-                source: DamageSource::any(Actor::AnyPlayer),
-                recipient: DamageRecipient::any(Actor::AnyPlayer),
+                source: DamageSource::any(),
+                recipient: DamageRecipient::any(),
                 combat: Some(false),
                 transform,
             }];
@@ -4252,6 +4254,7 @@ fn counter_replacement_drivers(game: &mut Game, player: PlayerId) {
             predicate: CardPredicate::default(),
             multiplier,
             additional,
+            who: crate::state::ability::Actor::AnyPlayer,
         }];
     }
 }
@@ -4512,6 +4515,7 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
         condition: crate::state::ability::TriggerCondition::BecomesTapped {
             subject: crate::state::ability::TriggerSubject::This,
             toward: None,
+            per: managym_state::ability::Per::Object,
         },
         program: vec![Effect::gain_life(9)].into(),
         intervening_if: None,
@@ -4654,14 +4658,14 @@ fn retained_batch_combat_defers_every_hit_until_all_replacements_are_chosen() {
     let (mut root, first, second) = fixture(defender);
     for effect in [
         ReplacementEffect::ModifyDamage {
-            source: DamageSource::any(Actor::AnyPlayer),
-            recipient: DamageRecipient::any(Actor::You),
+            source: DamageSource::any(),
+            recipient: DamageRecipient::player_or_their_permanents(Actor::You),
             combat: None,
             transform: DamageTransform::Prevent(1),
         },
         ReplacementEffect::ModifyDamage {
-            source: DamageSource::any(Actor::AnyPlayer),
-            recipient: DamageRecipient::any(Actor::You),
+            source: DamageSource::any(),
+            recipient: DamageRecipient::player_or_their_permanents(Actor::You),
             combat: None,
             transform: DamageTransform::Double,
         },

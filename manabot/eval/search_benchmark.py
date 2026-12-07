@@ -908,18 +908,22 @@ def delivery_rows(
     environment: Environment,
     keys: Sequence[str],
 ) -> tuple[dict[tuple[str, str], _Delivery], dict[tuple[str, str], _MeasuredDeal]]:
-    filters = [list(aliases), environment.identity, list(keys)]
+    alias_keys = list(aliases)
+    filters = [alias_keys, alias_keys, environment.identity, list(keys)]
     deliveries = db.execute(
         """
-        select m.run, m.match, m.state, m.error, m.execution, m.wall_ms
+        select m.run, r.name, m.match, m.state, m.error, m.execution, m.wall_ms
         from matches m join runs r using (run)
-        where m.run = any(?) and r.environment = ? and m.match = any(?)
+        where (m.run = any(?) or r.name = any(?)) and r.environment = ? and m.match = any(?)
+        order by m.wall_ms asc, m.run asc
         """,
         filters,
     ).fetchall()
     by_match = {
-        (aliases[attempt], key): _Delivery(state, error, execution, wall)
-        for attempt, key, state, error, execution, wall in deliveries
+        (aliases[run] if run in aliases else aliases[name], key): _Delivery(
+            state, error, execution, wall
+        )
+        for run, name, key, state, error, execution, wall in deliveries
     }
     tables = {row[0] for row in db.execute("show tables").fetchall()}
     measured: dict[tuple[str, str], _MeasuredDeal] = {}
@@ -947,25 +951,25 @@ def delivery_rows(
                 for column in ("root_truncated", "truncated_decisions")
             )
             measured = {
-                (aliases[attempt], key): _MeasuredDeal(
+                (aliases[run] if run in aliases else aliases[name], key): _MeasuredDeal(
                     score,
                     (tuple(first), tuple(second)),
                     SearchWork(*work),
                 )
-                for attempt, key, score, first, second, *work in db.execute(
+                for run, name, key, score, first, second, *work in db.execute(
                     f"""
                     with complete as (
-                        select p.run, p.match, avg(p.score) as score
+                        select p.run, r.name as run_name, p.match, avg(p.score) as score
                         from plays p join matches m using (run, match) join runs r using (run)
                         join blobs b on (b.run, b.match, b.sha256) = (p.run, p.match, p.replay_sha256)
-                        where p.run = any(?) and r.environment = ? and p.match = any(?)
+                        where (p.run = any(?) or r.name = any(?)) and r.environment = ? and p.match = any(?)
                           and m.state = 'done' and p.seat = 0
-                        group by p.run, p.match
+                        group by p.run, r.name, p.match
                         having count(*) = 4 and count(distinct p.game) filter (
                             where p.game between 0 and 3 and p.valid and p.score in (0, 0.5, 1)
                         ) = 4
                     )
-                    select c.run, c.match, c.score,
+                    select c.run, c.run_name, c.match, c.score,
                         list(d.seconds) filter (where d.seat = 0),
                         list(d.seconds) filter (where d.seat = 1),
                         sum(d.depth) filter (where d.seat = 0),
@@ -977,7 +981,7 @@ def delivery_rows(
                         ),
                         {cutoffs}
                     from complete c join search_decisions d using (run, match)
-                    group by c.run, c.match, c.score
+                    group by c.run, c.run_name, c.match, c.score
                     having count(distinct d.game) filter (where d.seat = 0 and d.game between 0 and 3) = 4
                        and count(distinct d.game) filter (where d.seat = 1 and d.game between 0 and 3) = 4
                     """,

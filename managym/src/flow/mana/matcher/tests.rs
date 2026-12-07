@@ -65,7 +65,7 @@ fn counted_mana_rejects_colored_shortfalls_without_claiming_a_witness() {
 
     // A source not covered by the bound still requires exact search.
     ability.chosen = None;
-    ability.sacrifice_source = true;
+    ability.source_departure = Some(How::Sacrificed);
     ability.outputs = vec![Mana::parse("B")].into();
     sources[4].abilities.push(ability);
     assert_eq!(payable(&sources, "B", ""), None);
