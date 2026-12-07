@@ -10417,6 +10417,30 @@ fn iron_fist_gains_tap_ability_when_you_target_your_creature() {
     assert_eq!(s.game().characteristics(fist).activated_abilities.len(), 1);
 }
 
+/// The granted ping taps Iron Fist and deals damage equal to his power to another target.
+#[test]
+fn iron_fist_granted_ping_taps_and_deals_damage_equal_to_power() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, cast_owned, settle, target_opponent},
+    };
+    use managym::state::target::Target;
+    let mut s = five_color_setup(&["Iron Fist, Living Weapon", "Bite Down", "Gray Ogre"]);
+    let fist = s.force_permanent_on_battlefield(0, "Iron Fist, Living Weapon");
+    clear_summoning_sickness(&mut s, fist);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_owned(&mut s, "Bite Down");
+    assert!(s.choose_target(Target::Permanent(fist)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let before = s.life(1);
+    activate(&mut s, fist, 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), before - 2, "Iron Fist has power 2");
+    assert!(s.game().state.permanents[fist].as_ref().unwrap().tapped);
+}
+
 /// Wiccan exiles another nonland, nontoken permanent when you cast a
 /// noncreature spell, and it returns at the next end step.
 #[test]
