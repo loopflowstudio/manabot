@@ -285,6 +285,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "elemental",
         "etude_execution",
         "fdn_vs_fdn_tla",
+        "forge_external_eval_pilot",
         "four_set_curriculum",
         "fra_vow_curriculum",
         "gpu_packing_bench",
@@ -357,7 +358,12 @@ def test_checkpoint_report_shows_behaviour_next_to_strength(
 
 
 def test_self_play_experiments_and_recipes_report_the_combat_probe() -> None:
-    non_self_play = {"cross_set_deck_belief", "search_sweep", "tla_scene_l4_parity"}
+    non_self_play = {
+        "cross_set_deck_belief",
+        "forge_external_eval_pilot",
+        "search_sweep",
+        "tla_scene_l4_parity",
+    }
     files = [
         path
         for path in experiment_files(EXPERIMENTS)

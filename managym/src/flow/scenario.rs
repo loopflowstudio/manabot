@@ -70,7 +70,8 @@ impl Game {
         turn: u32,
         sick: bool,
     ) -> PermanentId {
-        self.state.place_object(object, owner, ZoneType::Battlefield);
+        self.state
+            .place_object(object, owner, ZoneType::Battlefield);
         self.install_permanent(object, controller, entry, turn, sick)
     }
 
@@ -200,7 +201,12 @@ impl Game {
         self.policy_history = Default::default();
         self.decision_memory = Default::default();
         Ok(self.place_injected_permanent(
-            object_id, player, player, ZoneEntry::default(), 0, !ready,
+            object_id,
+            player,
+            player,
+            ZoneEntry::default(),
+            0,
+            !ready,
         ))
     }
 
