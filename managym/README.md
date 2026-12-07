@@ -1381,8 +1381,12 @@ still use abilities after its first spend, so the fixed-only index answers
 only single-spend prefixes. Unsupported shapes still use exact search.
 A coupled payment uses native transitions to prove that a sacrifice reaches
 the graveyard or another cost changes the board.
-Once those transitions are done, its feasibility check can use the matcher
-for the remaining independent sources.
+Once those transitions are done, its feasibility check can count the full
+output of an independent fixed tap, including mana multiplied by Nyxbloom
+Ancient. Counting the bundle uses up that permanent's tap. For a free tap
+with several output modes, one unit of any offered color can prove
+affordability. If the payment needs more from a mode or needs a different
+use of a committed tap, the exact solver checks those choices.
 
 For a single mana spend, an executable match expands to concrete taps and
 modes, spending from the pool first. The fixed-only automatic payer keeps its

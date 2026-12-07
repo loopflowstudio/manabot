@@ -1,8 +1,8 @@
 //! Ravnica cards expressed in the shared proposed-event rules.
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, PlayerSelector,
-        TargetSpec, TriggerCondition, TurnStep,
+        Ability, Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector,
+        PlayerSelector, TargetSpec, TriggerCondition, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
@@ -17,6 +17,7 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         doubling_season(),
+        farseek(),
         guardian_of_vitu_ghazi(),
         svogthos_the_restless_tomb(),
         siege_wurm(),
@@ -152,6 +153,32 @@ fn last_gasp() -> CardDefinition {
                 Modification::pump(-3, -3),
             )],
             text_box: "Target creature gets -3/-3 until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn farseek() -> CardDefinition {
+    let text_box = "Search your library for a Plains, Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle.";
+    CardDefinition {
+        key: "rav.farseek",
+        scryfall_id: "8180abec-9459-4b81-987e-b1794e45d543",
+        printed: PrintedCharacteristics {
+            name: "Farseek".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::search_library(
+                CardPredicate {
+                    subtypes_any: ["Plains", "Island", "Swamp", "Mountain"]
+                        .map(String::from)
+                        .into(),
+                    ..Default::default()
+                },
+                EffectValue::Fixed(1),
+                vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+            )],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

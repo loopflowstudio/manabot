@@ -1,0 +1,201 @@
+//! Tests for cards filed in `src/c16.rs`, in card order.
+
+use crate::support::{
+    game::{clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, pin_top},
+    inspect::{counters, hand, keywords, zone_of},
+    play::{activate, cast, choose, pass_until, resolve_top, settle, spend_colorless},
+};
+use managym::{
+    agent::action::{Action, ActionSpaceKind},
+    state::{card::Keyword, zone::ZoneType},
+};
+
+/// Each opposing cast adds a counter, even a spell that is then countered
+/// or one that is not a creature; Ishai's own controller's casts add none.
+#[test]
+fn ishai_grows_for_each_opposing_spell_only() {
+    let mut s = five_color_setup(&["Ishai, Ojutai Dragonspeaker", "Gray Ogre", "Opt"]);
+    let ishai = s.force_permanent_on_battlefield(1, "Ishai, Ojutai Dragonspeaker");
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters(&s, ishai), 1);
+    cast(&mut s, "Opt");
+    settle(&mut s);
+    assert_eq!(counters(&s, ishai), 2);
+}
+
+/// Only an opponent's second spell each turn draws; the first does not.
+#[test]
+fn kraum_draws_on_the_opponents_second_spell_only() {
+    let mut s = five_color_setup(&["Kraum, Ludevic's Opus", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Kraum, Ludevic's Opus");
+    let before = hand(&s, 1).len();
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before, "first spell: no draw");
+    cast(&mut s, "Hill Giant");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 1, "second spell draws");
+}
+
+/// Kraum triggers once per turn: a third spell draws nothing more.
+#[test]
+fn kraum_triggers_only_once_each_turn() {
+    let mut s = five_color_setup(&[
+        "Kraum, Ludevic's Opus",
+        "Gray Ogre",
+        "Hill Giant",
+        "Swiftfoot Boots",
+    ]);
+    s.force_permanent_on_battlefield(1, "Kraum, Ludevic's Opus");
+    let before = hand(&s, 1).len();
+    for name in ["Gray Ogre", "Hill Giant", "Swiftfoot Boots"] {
+        cast(&mut s, name);
+        spend_colorless(&mut s);
+        settle(&mut s);
+    }
+    assert_eq!(hand(&s, 1).len(), before + 1, "only the second spell draws");
+}
+
+/// The second spell of the turn counts even if the first was cast before
+/// Kraum entered the battlefield.
+#[test]
+fn kraum_counts_a_spell_cast_before_it_entered() {
+    let mut s = five_color_setup(&["Kraum, Ludevic's Opus", "Gray Ogre", "Hill Giant"]);
+    let before = hand(&s, 1).len();
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.force_permanent_on_battlefield(1, "Kraum, Ludevic's Opus");
+    cast(&mut s, "Hill Giant");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 1);
+}
+
+/// Kraum's draw resolves while the second spell is still on the stack.
+#[test]
+fn kraum_trigger_resolves_before_the_second_spell() {
+    let mut s = five_color_setup(&["Kraum, Ludevic's Opus", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Kraum, Ludevic's Opus");
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let before = hand(&s, 1).len();
+    let second = cast(&mut s, "Hill Giant");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 1);
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Stack));
+}
+
+/// Scry, then reveal the new top: a land enters tapped, otherwise draw.
+#[test]
+fn thrasios_puts_a_revealed_land_onto_the_battlefield_tapped_else_draws() {
+    for land in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Thrasios, Triton Hero", "Forest", "Gray Ogre"]);
+        let thrasios = s.force_permanent_on_battlefield(0, "Thrasios, Triton Hero");
+        clear_summoning_sickness(&mut s, thrasios);
+        let top = pin_top(
+            &mut s,
+            &[if land { "Forest" } else { "Gray Ogre" }, "Forest"],
+        );
+        s.set_player_mana_pool(0, "4");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let cards = hand(&s, 0).len();
+        activate(&mut s, thrasios, 0);
+        resolve_top(&mut s);
+        // Keep the card on top when asked about the scry.
+        for _ in 0..4 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                break;
+            }
+            choose(&mut s, |_| true);
+        }
+        settle(&mut s);
+        if land {
+            assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Battlefield));
+            assert_eq!(hand(&s, 0).len(), cards);
+        } else {
+            assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+            assert_eq!(hand(&s, 0).len(), cards + 1);
+        }
+    }
+}
+
+/// Nobody receives priority between the scry and the reveal: the first
+/// priority window after Thrasios's ability starts resolving already shows the
+/// land on the battlefield, with only the scry choice offered before it.
+#[test]
+fn thrasios_resolves_without_a_priority_window_between_scry_and_reveal() {
+    let mut s = five_color_unfunded_setup(&["Thrasios, Triton Hero", "Forest"]);
+    let thrasios = s.force_permanent_on_battlefield(0, "Thrasios, Triton Hero");
+    clear_summoning_sickness(&mut s, thrasios);
+    let top = pin_top(&mut s, &["Forest", "Forest"]);
+    s.set_player_mana_pool(0, "4");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, thrasios, 0);
+    resolve_top(&mut s);
+    let mut windows = Vec::new();
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        windows.push(s.action_space().kind);
+        choose(&mut s, |_| true);
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(!windows.contains(&ActionSpaceKind::Priority));
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Battlefield));
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// Entering and attacking each give a creature double strike and lifelink
+/// until end of turn; the target may be Bruse himself.
+#[test]
+fn bruse_tarl_grants_double_strike_and_lifelink_on_entry() {
+    let mut s = five_color_setup(&["Bruse Tarl, Boorish Herder", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Bruse Tarl, Boorish Herder");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: managym::state::game_object::Target::Permanent(p), .. } if *p == ogre),
+    );
+    settle(&mut s);
+    let k = keywords(&s, ogre);
+    assert!(k.has(Keyword::DoubleStrike) && k.has(Keyword::Lifelink));
+}
+
+/// Attacking retargets the grant: the attack trigger may pick another creature.
+#[test]
+fn bruse_tarl_attack_trigger_grants_to_a_chosen_creature() {
+    use crate::support::play::attack_with;
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+
+    let mut s = five_color_setup(&["Bruse Tarl, Boorish Herder", "Gray Ogre"]);
+    let bruse = s.force_permanent_on_battlefield(0, "Bruse Tarl, Boorish Herder");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, bruse);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, bruse);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let k = keywords(&s, ogre);
+    assert!(k.has(Keyword::DoubleStrike) && k.has(Keyword::Lifelink));
+    assert!(!keywords(&s, bruse).has(Keyword::DoubleStrike));
+}
+
+/// The controller's own spells add no counter.
+#[test]
+fn ishai_ignores_its_controllers_own_spells() {
+    let mut s = five_color_setup(&["Ishai, Ojutai Dragonspeaker", "Opt"]);
+    let ishai = s.force_permanent_on_battlefield(0, "Ishai, Ojutai Dragonspeaker");
+    cast(&mut s, "Opt");
+    settle(&mut s);
+    assert_eq!(counters(&s, ishai), 0);
+}
