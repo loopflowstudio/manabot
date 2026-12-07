@@ -17,7 +17,7 @@ pub(super) const STATES: &[(&str, &str)] = &[
     ("fin_kicker_land_sacrifice", "Chocobo Kick and Vayne's Treachery with N lands and N mana creatures; choose targets and a kicker payment. Four priority actions allocate 0.37 / 0.90 / 2.61 MB at N=4/8/16"),
     ("fin_chocobo_etb_doubler", "Splendid Reclamation returns N Clive's Hideaways beside ceil(N/4) Traveling Chocobos; order N * (1 + ceil(N/4)) hideaway triggers. At N=4/8/16 search runs 32/96/320 simulations"),
     ("fin_noctis_graveyard_artifacts", "Noctis prices N graveyard artifacts, including Valkyrie Aerial Unit with affinity; three-life casting and Relentless activation"),
-    ("fin_relentless_min_blockers", "Joraga Invocation requires ceil(N/4) Relentless robots and ceil(N/4) menace attackers to be blocked by N creatures. At N=4/8/16 the first blocker offers 2/4/8 choices and allocates 2.1/10.7/141 KB"),
+    ("fin_relentless_min_blockers", "Joraga Invocation requires ceil(N/4) Relentless robots and ceil(N/4) menace attackers to be blocked by N creatures. At N=4/8/16 the first blocker offers 2/4/8 choices"),
     ("fin_exile_play_grants", "N exiled spells and Adventure lands, with Lightning, Triple Triad and Haste Magic durations; use Clive's cast window and give Lightning away with Harmless Offering"),
     ("fin_town_affinity_pricing", "N Adventure Towns price Travel the Overworld and Qiqirn Merchant; Fate of the Sun-Cryst checks N tapped creatures"),
 ];

@@ -219,7 +219,9 @@ impl Game {
                 reward(blocker),
             )
         };
-        let mut chosen = if !required && rules.iter().all(|r| r.min_blockers == 0) {
+        let mut chosen = if required {
+            general()
+        } else if rules.iter().all(|r| r.min_blockers == 0) {
             let fast = no_minimum_best_choices(
                 &rules,
                 &edges,
@@ -237,6 +239,18 @@ impl Game {
                 );
             }
             fast
+        } else if let Some(choices) =
+            uniform_group_choices(&rules, &edges, decline_edges.as_deref(), &counts, &options)
+        {
+            #[cfg(debug_assertions)]
+            if attackers.len() <= 8 && active_remaining.len() <= 16 {
+                debug_assert_eq!(
+                    choices,
+                    general(),
+                    "uniform blocker groups diverged from matching"
+                );
+            }
+            choices
         } else {
             general()
         };
@@ -250,6 +264,68 @@ impl Game {
     }
 }
 
+/// With identical eligibility, every group draws from the same supply.
+fn uniform_group_choices(
+    rules: &[BlockRequirements],
+    edges: &[Vec<usize>],
+    decline_edges: Option<&[Vec<usize>]>,
+    counts: &[usize],
+    options: &[Option<usize>],
+) -> Option<Vec<Option<usize>>> {
+    let first = rules.first()?.first;
+    if first == 0
+        || rules
+            .iter()
+            .any(|r| r.first != first || r.each != 0 || r.limited)
+        || edges.iter().any(|eligible| eligible != &edges[0])
+    {
+        return None;
+    }
+
+    let mut unopened: Vec<_> = (0..rules.len()).filter(|&i| counts[i] == 0).collect();
+    unopened.sort_unstable_by_key(|&i| rules[i].min_blockers.max(1));
+    let started = rules.len() - unopened.len();
+    let deficit: usize = rules
+        .iter()
+        .zip(counts)
+        .filter(|(_, &count)| count > 0)
+        .map(|(r, &count)| r.min_blockers.saturating_sub(count))
+        .sum();
+    // Declining removes the same blocker identities from every eligible list.
+    let supply = edges[0].len();
+    let on_decline = decline_edges.map_or(supply, |filtered| filtered[0].len());
+    Some(maximizing_block_choices(options, |choice| {
+        let (available, needed, mut groups) = match choice {
+            Some(i) if counts[i] == 0 => (
+                supply,
+                deficit + rules[i].min_blockers.saturating_sub(1),
+                started + 1,
+            ),
+            Some(i) => (
+                supply,
+                deficit - usize::from(counts[i] < rules[i].min_blockers),
+                started,
+            ),
+            None => (on_decline, deficit, started),
+        };
+        // Finish every committed group first. Equal first-block rewards make
+        // the cheapest unopened groups an optimal use of the remaining blockers.
+        let mut left = available.checked_sub(needed)?;
+        for &i in &unopened {
+            if Some(i) == choice {
+                continue;
+            }
+            let cost = rules[i].min_blockers.max(1);
+            if cost > left {
+                break;
+            }
+            left -= cost;
+            groups += 1;
+        }
+        Some(groups)
+    }))
+}
+
 fn general_best_choices(
     rules: &[BlockRequirements],
     edges: &[Vec<usize>],
@@ -260,10 +336,8 @@ fn general_best_choices(
     current_reward: usize,
 ) -> Vec<Option<usize>> {
     let mut counts = counts.to_vec();
-    let mut best = None;
-    let mut legal = Vec::new();
     let mut blocked = vec![None; rules.len()];
-    for &choice in options {
+    maximizing_block_choices(options, |choice| {
         let choice_edges = match choice {
             Some(i) => {
                 counts[i] += 1;
@@ -282,6 +356,18 @@ fn general_best_choices(
         if let Some(i) = choice {
             counts[i] -= 1;
         }
+        bound
+    })
+}
+
+fn maximizing_block_choices(
+    options: &[Option<usize>],
+    mut bound: impl FnMut(Option<usize>) -> Option<usize>,
+) -> Vec<Option<usize>> {
+    let mut best = None;
+    let mut legal = Vec::new();
+    for &choice in options {
+        let bound = bound(choice);
         if bound.is_some() && bound >= best {
             if bound > best {
                 legal.clear();
@@ -405,9 +491,7 @@ fn no_minimum_best_choices(
         }
     }
 
-    let mut best_score: Option<usize> = None;
-    let mut legal = Vec::new();
-    for &choice in options {
+    maximizing_block_choices(options, |choice| {
         let score = match choice {
             None => decline_score,
             Some(a) => {
@@ -422,15 +506,8 @@ fn no_minimum_best_choices(
                 baseline_score + delta
             }
         };
-        if Some(score) >= best_score {
-            if Some(score) > best_score {
-                legal.clear();
-                best_score = Some(score);
-            }
-            legal.push(choice);
-        }
-    }
-    legal
+        Some(score)
+    })
 }
 
 /// Match remaining blockers to slots on attackers. The first slot earns all
@@ -671,6 +748,43 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn uniform_groups_preserve_all_maximizing_prefixes() {
+        let rules = [3, 0, 2].map(|min_blockers| BlockRequirements {
+            first: 2,
+            min_blockers,
+            ..Default::default()
+        });
+        let options = [Some(2), Some(0), Some(1), None];
+        for supply in 0..=6 {
+            // A common subset can contain holes after filtering blocker identities.
+            let edges = vec![(0..supply).map(|i| 2 * i).collect::<Vec<_>>(); 3];
+            let rewards = vec![0; supply * 2];
+            for on_decline in 0..=supply {
+                let decline = vec![edges[0][..on_decline].to_vec(); 3];
+                for counts in [[0, 0, 0], [1, 0, 1], [2, 0, 0], [3, 1, 2], [4, 0, 1]] {
+                    let expected = general_best_choices(
+                        &rules,
+                        &edges,
+                        Some(&decline),
+                        &counts,
+                        &options,
+                        &rewards,
+                        0,
+                    );
+                    assert_eq!(
+                        uniform_group_choices(&rules, &edges, Some(&decline), &counts, &options),
+                        Some(expected),
+                        "supply={supply}, on_decline={on_decline}, counts={counts:?}",
+                    );
+                }
+            }
+        }
+        // Equal numbers of eligible blockers need not mean the same blockers.
+        let different_edges = [vec![0], vec![1], vec![0]];
+        assert!(uniform_group_choices(&rules, &different_edges, None, &[0; 3], &options).is_none());
     }
 
     /// Exhaust three-attacker / three-blocker no-minimum declarations across
