@@ -1,0 +1,315 @@
+<header>
+  <h1>MTG-710 Ship Review — FIN 5: history and characteristic queries</h1>
+  <p>
+    <strong>Ships:</strong> 54 Final Fantasy (<code>FIN</code>) history and characteristic-query cards
+    (53 new definitions in <code>managym/cards/src/fin.rs</code>, 1 Ravnica reprint
+    <code>Dark Confidant</code> in <code>managym/cards/src/rav.rs</code>), four shared
+    <code>managym</code> rules-engine extensions, the deletion of one-off
+    <code>Effect::TargetCreaturesDealPowerDamageToLastTarget</code> across 6 existing cards,
+    and two superlinear hot-path fixes that also speed up ordinary workloads on CI
+    (<code>Engine Budget</code>: <strong>+2.94%</strong> steps/s, <strong>-5.35%</strong> search total,
+    <strong>-5.22%</strong> worst reply, all digests exact).
+  </p>
+  <p>
+    <strong>Head:</strong> <code>cb94ab5b3</code> (base <code>6dab22226</code>) ·
+    <strong>PR:</strong> <a href="https://github.com/manabot-community/manabot/pull/874">#874</a> ·
+    <strong>Tour:</strong> <code>.lf/scratch/tour.yaml</code> ·
+    <strong>Phone / Tailscale:</strong> <a href="https://mini-heart.tail0eda02.ts.net">mini-heart.tail0eda02.ts.net</a>
+    (Loopflow task: <code>loopflow://manabot/task/MTG-710</code>; pair phone via <code>lf server mobile</code> if not yet enabled).
+  </p>
+</header>
+
+<section>
+  <h2>What changes for the person</h2>
+  <p>
+    All 54 <code>FIN 5</code> cards (<code>history</code> and <code>queries</code> cohorts) are now playable across
+    Academy, self-play/v11 observations, and search forks, bringing <code>fin</code> to 254 of 305 Standard cards
+    (261 total including reprints/bonus slots) with zero missing or stale Wizards of the Coast (WotC) rulings:
+  </p>
+  <pre><code>$ uv run --no-project python scripts/rulings_census.py --set fin
+rulings snapshot: 2026-12-06T22:00:33.124+00:00
+scope: fin (261 cards: 179 with 829 rulings, 82 with none)
+ledger rows: 774 tested, 0 ignored, 13 needs, 42 out-of-scope
+missing rulings: 0
+missing zero-ruling cards: 0
+stale rows: 0</code></pre>
+  <p>
+    <strong>Try the four engine witness cards locally:</strong>
+  </p>
+  <pre><code>(cd managym &amp;&amp; cargo test -p managym-cards --test fin -- ether torgal cloud_midgar bartz self_destruct cid)</code></pre>
+  <ul>
+    <li><strong>Exile-self mana abilities &amp; delayed-trigger suffixes (<code>Ether</code>):</strong> Activating Ether resolves immediately as a mana ability without using the stack, exiles itself cleanly without firing dies/sacrifice triggers, stays non-automatic so the autotapper never silently exiles it, and copies the next instant/sorcery spell cast that turn (including the very spell being cast when activated during payment).</li>
+    <li><strong>Entry-time replacement counter counts (<code>Torgal, A Fine Hound</code>):</strong> Counts Dogs and Wolves you control <em>as the Human enters the battlefield</em> under Torgal's controller (CR 608.2h / 614.1c), rather than locking the count when Torgal's cast trigger resolves.</li>
+    <li><strong>Host-to-attachment trigger doubling (<code>Cloud, Midgar Mercenary</code>):</strong> While equipped, doubles triggers on Cloud and on any Equipment attached to Cloud (regardless of who controls the Equipment), including leaves-the-battlefield triggers via Last Known Information (LKI — the snapshot of a permanent's characteristics just before it left the battlefield) when Cloud dies equipped.</li>
+    <li><strong>Unified multi-source power damage (<code>Bartz and Boko</code>, <code>Self-Destruct</code>, <code>Nibelheim Aflame</code>):</strong> Expresses multi-source creature power damage on <code>Effect::DealDamage</code> in one simultaneous event batch and deletes the bespoke <code>Effect::TargetCreaturesDealPowerDamageToLastTarget</code> across <code>Allies at Last</code>, <code>Rocky Rebuke</code>, <code>Bite Down</code>, <code>Felling Blow</code>, <code>Quarrel</code>, and <code>Wolf Strike</code>.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Engine Budget &amp; performance</h2>
+  <p>
+    Because this diff touches <code>managym/</code> hot paths (mana payment solver, continuous-effect layer evaluation,
+    and damage resolution), CI ran the paired <code>Engine Budget</code> benchmark on the same GitHub-hosted
+    <code>ubuntu-24.04</code> runner (<code>Intel Xeon Platinum 8573C</code>, 4 vCPU, release) comparing
+    <code>cb94ab5b3</code> against reference <code data-no-check>780deb7b4</code> (CI run
+    <a href="https://github.com/manabot-community/manabot/actions/runs/47739973801">47739973801</a>,
+    job <code data-no-check>146368747649</code>, artifact <code>engine-budget</code> ID <code data-no-check>16026069302</code>):
+  </p>
+  <table>
+    <thead>
+      <tr>
+        <th>CI Engine Budget metric</th>
+        <th>Reference (<code data-no-check>780deb7b4</code>)</th>
+        <th>Candidate (<code>cb94ab5b3</code>)</th>
+        <th>Delta</th>
+        <th>Digest</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>bench_steps</code> throughput (512 games, 113,735 steps)</td>
+        <td>19,987.6 steps/s</td>
+        <td><strong>20,575.3 steps/s</strong></td>
+        <td><strong>+2.94%</strong> (faster)</td>
+        <td>Exact (<code data-no-check>4384023519714133525</code>)</td>
+      </tr>
+      <tr>
+        <td><code>bench_search</code> total (3 seeds)</td>
+        <td>127.692 s</td>
+        <td><strong>120.858 s</strong></td>
+        <td><strong>-5.35%</strong> (faster)</td>
+        <td>Exact (all 3 seeds)</td>
+      </tr>
+      <tr>
+        <td><code>bench_search</code> worst reply</td>
+        <td>2.702 s</td>
+        <td><strong>2.561 s</strong></td>
+        <td><strong>-5.22%</strong> (faster)</td>
+        <td>Seeds: 2.561 s / 2.556 s / 1.759 s</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>
+    <strong>No regressions; net speedup on non-FIN workloads.</strong> Local uninstrumented release ABBA checks on
+    <code>f059215d0</code> vs pre-optimization <code>6e5eeb1c5</code> (same merged base) independently confirmed
+    <code>-1.06%</code> retired instructions on <code>bench_steps</code> with zero branch-introduced symbols in CPU
+    <code>sample</code> profiles. Two superlinear new-card stress boards added in
+    <code>managym/examples/bench_states/fin_history.rs</code> were eliminated before review:
+  </p>
+  <ul>
+    <li><strong><code>ether-mana-search</code> (<code>N=32</code>):</strong> Treating non-<code>TappedForMana</code> delayed-trigger suffixes as payment-inert eliminated all unnecessary <code>CoupledSearch</code> (the full-game-clone mana solver) clones (<code>coupled_forks</code> <code>11,725 &rarr; 0</code>), speeding up <code>priority / search</code> <strong>22.3&times;</strong> (<code>279.5 &rarr; 12.5 ms</code>) and cutting <code>priority / actions</code> allocations <strong>61.9&times;</strong> (<code>3,078 &rarr; 49.7 KB</code>).</li>
+    <li><strong><code>cid-artificer-layers</code> (<code>N=64</code>):</strong> Hoisting target-independent P/T values via <code>PlanLayerParts</code> and hoisting graveyard predicates out of the per-card loop reduced <code>LayerBoard</code> rebuilds from <code>O(N&sup2;)</code> to <code>O(N)</code> — <strong>18.4&ndash;27.3&times;</strong> faster across characteristics/triggers and <strong>4.7&ndash;6.3&times;</strong> faster in search with a bit-for-bit identical state digest (<code data-no-check>77c7d9e5...</code>).</li>
+    <li><strong>Remaining 5 FIN 5 stress boards:</strong> <code>cloud-equipment-triggers</code>, <code>fin-live-count-statics</code>, <code>bartz-bird-damage</code>, <code>aerith-minwu-lifelink</code>, and <code>cactuar-tifa-power</code> (10,000+ / 65,536 power) all scale linearly. Pre-existing global hotspots (<code>Observation::populate_permanents</code>, <code>priority_action_space</code>, <code>evaluate_board</code>) stay tracked in <code>MTG-783</code>, <code>MTG-762</code>, and <code>MTG-776</code>.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>How it works</h2>
+
+  <h3>1. Exile-self mana abilities &amp; payment-inert delayed-trigger suffixes (<code>Ether</code>)</h3>
+  <p>
+    <code>ActivatedAbilityDefinition::source_departure()</code> unifies self-sacrifice and self-exile across the mana
+    solver, <code>ManaUpfrontActivation</code>, and choice projection. In <code>mana.rs</code> and
+    <code>coupled.rs</code>, a delayed-trigger suffix whose event is not <code>DelayedEvent::TappedForMana</code>
+    cannot alter mana supply, life, or permanents during payment, so <code>Ether</code> skips full-game-clone
+    <code>CoupledSearch</code> while staying non-automatic (<code>automatic = false</code>) and keeping departure
+    observers (such as <code>The Darkness Crystal</code>) coupled.
+  </p>
+  <lf-diff path="managym/state/src/card.rs" lines="1545-1589">
+    <lf-note line="1550">Replaces the separate <code>sacrifice_source: bool</code> flag across the payment pipeline so <code>How::Exiled</code> and <code>How::Sacrificed</code> share reservation and execution paths.</lf-note>
+  </lf-diff>
+  <lf-diff path="managym/src/flow/mana.rs" lines="68-83">
+    <lf-note line="74">Keeps <code>DelayedEvent::TappedForMana</code> suffixes coupled because they can fire mid-payment; all other delayed triggers (including Ether's <code>YouCastSpell</code>) only register a waiting trigger.</lf-note>
+  </lf-diff>
+  <lf-diff path="managym/src/flow/mana/coupled.rs" lines="440-452">
+    <lf-note line="443">Prevents Ether from tripping <code>upfront_mutates()</code> via <code>life</code>, cutting <code>coupled_forks</code> from 11,725 to 0 at <code>N=32</code> while keeping <code>sacrifices</code> and <code>rule_source</code> accurate.</lf-note>
+  </lf-diff>
+
+  <h3>2. Entry-time counter evaluation (<code>Torgal, A Fine Hound</code>)</h3>
+  <p>
+    <code>Modification::EntersWithCounters.count</code> now stores <code>Box&lt;EffectValue&gt;</code> instead of a
+    resolved integer so replacement counts evaluate at battlefield entry (CR 608.2h / 614.1c). Storing
+    <code>effect_controller</code> on <code>ReplacementCandidate</code> ensures &ldquo;you&rdquo; still refers to
+    Torgal's controller even if Torgal left the battlefield or the Human spell changed controllers on the stack.
+  </p>
+  <lf-diff path="managym/state/src/effect.rs" lines="213-224">
+    <lf-note line="220">Boxed to keep the <code>Modification</code> enum compact; P/T modifications keep fixed <code>N</code> because they lock at resolution under CR 611.2c.</lf-note>
+  </lf-diff>
+  <lf-diff path="managym/src/flow/proposed_event.rs" lines="3904-3925">
+    <lf-note line="3907">Uses <code>effect_controller</code> first and guards <code>Asker::Entering</code> so an external continuous replacement never reads the entering permanent's own prospective choices.</lf-note>
+  </lf-diff>
+
+  <h3>3. Host-to-attachment trigger doubling (<code>Cloud, Midgar Mercenary</code>)</h3>
+  <p>
+    <code>StaticScope::AttachedToThis(Box&lt;CardPredicate&gt;)</code> is the symmetric inverse of
+    <code>StaticScope::Attached</code>. Cloud declares two disjoint <code>TriggersAdditionalTime</code> statics
+    (<code>This</code> and <code>AttachedToThis(Equipment)</code>, both conditioned on <code>equipped: true</code>);
+    <code>snapshot_lookback_sources</code> already snapshots <code>additional_triggers</code> before departure, so
+    dies triggers double automatically via LKI.
+  </p>
+  <lf-diff path="managym/src/flow/statics.rs" lines="1997-2006">
+    <lf-note line="2000">Intentionally does not restrict the Equipment's controller, matching Cloud's text (&ldquo;an Equipment attached to it&rdquo;).</lf-note>
+  </lf-diff>
+
+  <h3>4. Multi-source <code>Effect::DealDamage</code> &amp; deletion of one-off bite effect</h3>
+  <p>
+    <code>GameValueEnv</code> gains <code>affected_object: Option&lt;ObjectId&gt;</code> so each damage source in
+    <code>by</code> evaluates <code>ObjectSelector::Affected</code> against its own layered power (or LKI if departed)
+    within one simultaneous <code>EventBatch</code>. This removes <code>Effect::TargetCreaturesDealPowerDamageToLastTarget</code>
+    from the rules vocabulary (retired in <code>token_renames.rs</code>) and migrates all 6 existing callers.
+  </p>
+  <lf-diff path="managym/src/flow/resolution.rs" lines="3432-3474">
+    <lf-note line="3466">One simultaneous <code>EventBatch</code> covers both multi-source (<code>Bartz and Boko</code>) and multi-recipient (<code>Self-Destruct</code>, <code>Nibelheim Aflame</code>, <code>Judgment Bolt</code>) damage, so lifelink and damage triggers see exact event batching.</lf-note>
+  </lf-diff>
+
+  <h3>5. Layer hot-path caching (<code>PlanLayerParts</code>)</h3>
+  <p>
+    In <code>layers.rs</code>, anthems whose power/toughness expressions do not read <code>ObjectSelector::Affected</code>
+    (such as <code>Cid, Timeless Artificer</code> counting Artificers across battlefield and graveyard) now resolve once
+    per <code>(SourcePlan, Layer)</code> on the first matching recipient instead of rescanning per target, and reuse the
+    evaluated value when <code>power == toughness</code>.
+  </p>
+  <lf-diff path="managym/src/flow/layers.rs" lines="2454-2538">
+    <lf-note line="2475">Parts whose <code>EffectValue</code> reads <code>ObjectSelector::Affected</code> store <code>None</code> and still evaluate per recipient, verified by the debug independent-board oracle.</lf-note>
+  </lf-diff>
+
+  <h3>Key types, wire shapes, and tables future work builds on</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Surface</th>
+        <th>Change</th>
+        <th>Compatibility &amp; consumers</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>StaticScope::AttachedToThis(Box&lt;CardPredicate&gt;)</code></td>
+        <td>New static scope variant in <code>managym/state/src/card.rs</code></td>
+        <td>Wired in <code>statics.rs</code>, <code>layers.rs</code>, <code>record_vocabulary.rs</code>, <code>ability_description.rs</code>.</td>
+      </tr>
+      <tr>
+        <td><code>Modification::EntersWithCounters.count</code></td>
+        <td>Changed from <code>N</code> to <code>Box&lt;EffectValue&gt;</code></td>
+        <td>Serialized shape changed; <code>observation.rs</code> populates <code>amount</code> for <code>Fixed(n)</code> and emits full <code>program</code> tokens for dynamic values.</td>
+      </tr>
+      <tr>
+        <td><code>ManaUpfrontActivation.source_departure</code></td>
+        <td>Replaced <code>sacrifice_source: bool</code> with <code>Option&lt;How&gt;</code></td>
+        <td>Serialized shape changed; projected into <code>PaymentCost::source(how)</code> in <code>scene/choices.rs</code>.</td>
+      </tr>
+      <tr>
+        <td><code>ReplacementCandidate.effect_controller</code></td>
+        <td>Added <code>Option&lt;PlayerId&gt;</code> (<code>skip_serializing_if = None</code>)</td>
+        <td>Populated only for resolved effect replacements (e.g. Torgal); omitted for printed/static replacements.</td>
+      </tr>
+      <tr>
+        <td><code>Effect::TargetCreaturesDealPowerDamageToLastTarget</code></td>
+        <td><strong>Deleted</strong>; retired in <code>token_renames.rs</code></td>
+        <td>All 6 callers migrated onto <code>Effect::DealDamage</code>; <code>heuristic/knowledge.rs</code> preserves bite-source scoring.</td>
+      </tr>
+      <tr>
+        <td><code>managym/examples/bench_states/fin_history.rs</code></td>
+        <td>Added 7 FIN 5 scaling stress boards</td>
+        <td><code>ether-mana-search</code>, <code>cid-artificer-layers</code>, <code>cloud-equipment-triggers</code>, <code>fin-live-count-statics</code>, <code>bartz-bird-damage</code>, <code>aerith-minwu-lifelink</code>, <code>cactuar-tifa-power</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Trade-offs &amp; security</h2>
+  <ul>
+    <li><strong>Settled default — <code>Ether</code> stays non-automatic and exits <code>CoupledSearch</code>:</strong> Exiling Ether is irreversible, so <code>automatic</code> stays <code>false</code> (never auto-tapped silently). Moving non-<code>TappedForMana</code> delayed-trigger suffixes out of <code>CoupledSearch</code> changes <code>bench_states</code>'s internal <code>payment.witness_digest</code> (from <code>0</code> under coupled search to a nonzero witness digest under pure <code>PaymentSearch</code>) and aligns Ether with Treasure under <code>ManaFloats::Off</code> when <code>missing == 0</code>, while preserving <code>ManaFloats::Usable</code>/<code>All</code> priority floats and departure-observer coupling.</li>
+    <li><strong>Settled default — <code>Modification::EntersWithCounters</code> evaluates at entry, P/T locks at resolution:</strong> Only <code>EntersWithCounters</code> moved to <code>Box&lt;EffectValue&gt;</code> (matching CR 614.1c/608.2h); keeping <code>N</code> on continuous P/T modifications preserves CR 611.2c resolution-time locking and avoids inflating <code>Modification</code> size.</li>
+    <li><strong>Alternative passed over — empty-zone guard in <code>LayerValueEnv::for_each_object</code>:</strong> Hoisting an early empty-zone check ahead of <code>card_matcher</code> did not appear in CPU profiles, so it was skipped to keep <code>layers.rs</code> minimal.</li>
+    <li><strong>Intentional catalog/fixture churn:</strong> Adding 54 cards and retiring one <code>Effect</code> variant shifts <code>content_digest</code> and <code>card_digest</code>. Conformance receipts and all 5 Academy opening fixtures were refreshed in place; <code>manabot/tactics/admitted.json</code> still needs regeneration after merging <code>6dab22226</code> (Finding 2 below).</li>
+    <li><strong>Security:</strong> Pure local Rust rules engine and card catalog changes. No auth, network, credential, filesystem, or privilege boundary is touched (<code>lf security-review</code> not needed). Serialized field shape changes on <code>Modification::EntersWithCounters</code> and <code>ManaUpfrontActivation</code> remain gated by existing strict world/schema admission checks.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Outside findings &amp; CI status</h2>
+  <p>
+    On CI run <a href="https://github.com/manabot-community/manabot/actions/runs/47739973801">47739973801</a> for
+    <code>cb94ab5b3</code>, <code>Engine Budget</code>, <code>Protocol v1 Conformance</code>,
+    <code>Semantic Kernel Conformance</code>, <code>Python Unit Tests</code>, <code>Academy UI</code>,
+    <code>Academy Integration (play, contracts)</code>, <code>Clean-machine Play</code>, and
+    <code>Integration (evaluation, evaluation-long, model, sim)</code> all <strong>passed</strong>.
+    Two deterministic CI blockers and one unrelated flake remain for
+    <code>deliver</code> / <code>ci-fix</code>, plus two low-impact pre-existing/speculative items left outside this PR:
+  </p>
+
+  <lf-component name="decision" id="f1" title="1. CI blocker: cargo fmt --check failed across 10 touched Rust files" recommendation="Fix here">
+    <p>
+      <strong>Where:</strong> CI <code>Rust Tests</code> (job <code data-no-check>146368747588</code>) exited in 19s on
+      <code>cargo fmt --manifest-path managym/Cargo.toml --all -- --check</code> across <code>fin.rs</code>,
+      <code>vow.rs</code>, <code>tests/cards/fin.rs</code>, <code>tests/cards/rav.rs</code>,
+      <code>fin_history.rs</code>, <code>mana.rs</code>, <code>coupled.rs</code>, <code>mana/tests.rs</code>,
+      <code>proposed_event.rs</code>, and <code>resolution.rs</code>.
+    </p>
+    <p>
+      <strong>Practical cost/effect:</strong> Formatting-only (one command:
+      <code>cargo fmt --manifest-path managym/Cargo.toml --all</code>). Because fmt failed first, the full CI Rust test
+      matrix has not yet run on <code>cb94ab5b3</code>. Owned by <code>deliver</code> / <code>ci-fix</code> right after
+      this step.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f2" title="2. CI blocker: refresh manabot/tactics/admitted.json after merging 6dab22226" recommendation="Fix here">
+    <p>
+      <strong>Where:</strong> CI <code>Integration (experiment)</code> (job <code data-no-check>146368747890</code>) failed 5 tactics
+      tests with <code>stale admission digest</code> (<code>alpha_strike/crew_with_the_small_body</code>,
+      <code>lethal/burn_the_blocker</code>, etc.).
+    </p>
+    <p>
+      <strong>Practical cost/effect:</strong> Commit <code>6dab22226</code> on <code>main</code> added the 115-position
+      tactics suite, whose <code>position_digest()</code> in <code>manabot/tactics/admission.py:104</code> hashes
+      <code>managym.world_identity()["card_digest"]</code>. Running
+      <code>uv run python -m manabot.tactics validate --admit</code> in <code>deliver</code> / <code>ci-fix</code>
+      re-pins the tactics index to FIN 5's shifted catalog digest with no rules changes.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f3" title="3. Unrelated CI flake: test_wdl_group_at_a_cut_averages_frozen_root_viewer_distributions" recommendation="Drop">
+    <p>
+      <strong>Where:</strong> CI <code>Integration (training)</code> (job <code data-no-check>146368747872</code>), 1 of 865 tests:
+      <code>tests/training/test_snapshot_rollouts.py:858</code> failed
+      <code>assert not torch.allclose(tensor([0.3333, 0.3333, 0.3333]), tensor([0.3333, 0.3333, 0.3333]))</code>.
+    </p>
+    <p>
+      <strong>Practical cost/effect:</strong> Unseeded PyTorch model init occasionally produces two near-uniform
+      <code>[1/3, 1/3, 1/3]</code> WDL distributions that pass <code>allclose</code>. Unrelated to <code>managym/</code>
+      or FIN 5; disappears on the next CI run once findings 1&ndash;2 are pushed.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f4" title="4. Pre-existing autotapper probe: followup_probe checks sacrifices_source() instead of source_leaves()" recommendation="Drop">
+    <p>
+      <strong>Where:</strong> <code>managym/src/flow/mana.rs:7042</code> (pre-existing non-mana follow-up probe for the
+      autotapper).
+    </p>
+    <p>
+      <strong>Practical cost/effect:</strong> One-line change (<code>ability.sacrifices_source()</code> &rarr;
+      <code>ability.source_leaves()</code>), zero impact on any FIN 5 card (only affects a permanent with a non-mana
+      <code>{X}, Exile this:</code> ability matching the active spell's exact mana cost). Dropping avoids expanding diff
+      scope; easy to fold in only if desired.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f5" title="5. Speculative edge case &amp; remaining FIN set closure" recommendation="Drop">
+    <p>
+      <strong>Where:</strong> Cloud equipped with a hypothetical Equipment granting a triggered <em>mana</em> ability
+      (routes through <code>mana.rs::tap_bonuses</code> rather than <code>triggers.rs::additional_trigger_times</code>);
+      FIN Limited collation closure (51 Standard / 104 Limited cards remaining across <code>MTG-709</code>,
+      <code>MTG-712</code>, <code>MTG-713</code>, <code>MTG-714</code>, <code>MTG-715</code> under <code>MTG-708</code>);
+      offline <code>judge_qa.jsonl</code> check (no open <code>needs</code> slugs newly cleared; CI runs
+      <code>cargo-nextest</code> / <code>clippy</code>).
+    </p>
+    <p>
+      <strong>Practical cost/effect:</strong> No Standard/FIN card exercises triggered-mana-ability Equipment, so wiring
+      <code>AttachedToThis</code> into <code>tap_bonuses</code> would be untested dead code. Remaining FIN collation
+      closure is already owned by the final FIN batch under <code>MTG-708</code>.
+    </p>
+  </lf-component>
+</section>
