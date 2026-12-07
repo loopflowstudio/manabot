@@ -229,6 +229,7 @@ pools ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)):
 
 ```sh
 uv run --no-sync etude smoke experiments/search_exit.py --step train --fixture --keep
+uv run --no-sync etude smoke experiments/search_exit.py --step train --probe --fixture --keep
 ```
 
 - The CPU fixtures need neither the warm weights nor the trophy corpus. The
@@ -236,6 +237,13 @@ uv run --no-sync etude smoke experiments/search_exit.py --step train --fixture -
   `rollout_values` (`flat_mirror`, `beta=0.02`). All three arms log `updates`,
   `learner_transitions` and `training_seconds` plus wall seconds, and write a
   `load_policy`-admitted `.safetensors` checkpoint.
+- `--probe` selects just `throughput-probe`. It runs a warmup and then crosses
+  32, 64, 128, and 256 target rollouts with search probabilities 0.1, 0.25,
+  0.5, and 1.0. The GPU job is capped at USD 2 and starts each cell from the
+  same warm weights and fresh Adam. The CPU fixture runs two tiny cells. A
+  probe writes metrics, not policies. Read `probe/`, `labels/`, `throughput/`,
+  and `time/` together, excluding the `probe/warmup=1` row when ranking cells.
+  Check GPU timings and memory before choosing the training settings.
 - Full training starts all three arms (2 seeds each: `79101`, `79102`) from the
   same warm raw weights with fresh Adam (`warmup_updates=5`, constant hot
   `lr=5e-5`) and packs all 6 jobs onto one shared `rp-pro6000-s8` to a matched

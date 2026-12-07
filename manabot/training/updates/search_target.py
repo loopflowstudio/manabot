@@ -41,6 +41,7 @@ class SearchTarget:
     actions: list[int]  # original offer indices, one per score column
     values: FloatArray
     played_action: int
+    raw_value: float
     outcome: int | None = None
 
 
@@ -72,6 +73,72 @@ def cross_fitted_value(
     pa = search_policy(prior, actions, a, alpha=alpha, beta=beta)
     pb = search_policy(prior, actions, b, alpha=alpha, beta=beta)
     return float((pa @ b + pb @ a) / 2)
+
+
+def search_target_quality(
+    targets: Sequence[SearchTarget],
+    *,
+    alpha: float,
+    beta: float,
+    target_beta: float,
+    entropy_betas: tuple[float, ...],
+) -> dict[str, float | int]:
+    """Assess retained labels using independent world halves, not sampled moves."""
+    agreements = overrides = override_agreements = reproducible_overrides = 0
+    gap_se = []
+    kl = value_delta = 0.0
+    entropy = dict.fromkeys(entropy_betas, 0.0)
+    for target in targets:
+        prior, actions, values = target.prior, target.actions, target.values
+        q = values.mean(axis=0)
+        policy = search_policy(prior, actions, q, alpha=alpha, beta=beta)
+        raw_top, search_top = int(prior.argmax()), actions[int(policy.argmax())]
+        a, b = (
+            actions[
+                int(
+                    search_policy(
+                        prior, actions, half.mean(0), alpha=alpha, beta=beta
+                    ).argmax()
+                )
+            ]
+            for half in np.array_split(values, 2)
+        )
+        agreements += a == b
+        if search_top != raw_top:
+            overrides += 1
+            override_agreements += a == b
+            reproducible_overrides += a == b == search_top
+
+        # Both columns see the same worlds. Pair before estimating noise so
+        # shared world difficulty cancels instead of inflating the gap SE.
+        top, second = np.argsort(-q, kind="stable")[:2]
+        gap = values[:, top] - values[:, second]
+        gap_se.append(gap.std(ddof=1) / np.sqrt(len(gap)))
+        kl += float(policy @ (np.log(policy) - np.log(prior[actions])))
+        value_delta += abs(
+            cross_fitted_value(prior, actions, values, alpha=alpha, beta=target_beta)
+            - target.raw_value
+        )
+        for temp in entropy:
+            p = search_policy(prior, actions, q, alpha=alpha, beta=temp)
+            entropy[temp] -= float(p @ np.log(p))
+
+    n = len(targets)
+    return {
+        "split_half_agreement": agreements / n,
+        "override_roots": overrides,
+        "override_rate": overrides / n,
+        **(
+            {"override_split_half_agreement": override_agreements / overrides}
+            if overrides
+            else {}
+        ),
+        "reproducible_overrides": reproducible_overrides,
+        "median_top_two_gap_se": float(np.median(gap_se)),
+        "kl_search_to_raw": kl / n,
+        "abs_value_delta": value_delta / n,
+        **{f"entropy_beta_{temp:g}": total / n for temp, total in entropy.items()},
+    }
 
 
 def search_target_loss(

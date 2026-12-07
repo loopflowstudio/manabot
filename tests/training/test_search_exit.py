@@ -1,6 +1,7 @@
 """Exercise closed-deck search targets through real native games and Adam."""
 
 from pathlib import Path
+from unittest.mock import Mock
 
 from etude.stopping import Stopped
 from etude.train.state import read_state
@@ -36,10 +37,12 @@ from manabot.training.state.game_errors import (
 )
 from manabot.training.state.training_setup import admitted_setup
 from manabot.training.updates.search_target import (
+    SearchTarget,
     SearchTargetLearning,
     cross_fitted_value,
     search_policy,
     search_target_loss,
+    search_target_quality,
     update_search_target_iteration,
 )
 import managym
@@ -136,6 +139,7 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
         )
         assert max(calls) == 2
         assert collection.fallbacks == 1
+        assert collection.searched == ex.batch_roots
         assert attempted == ex.batch_roots + 1
         assert collection.games == 2
         assert collection.game_errors.completed == 2
@@ -145,6 +149,7 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
             t.outcome in (-1, 0, 1) and t.played_action in t.actions for t in targets
         )
         assert all(t.values.shape == (2, len(t.actions)) for t in targets)
+        assert all(np.isfinite(t.raw_value) for t in targets)
         cursor = 0
         for attempt in attempts:
             env = managym.Env(seed=attempt.seed)
@@ -214,6 +219,45 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
             setup=admitted_setup(base, agent, None),
         )
         load_policy(path)
+
+
+def test_label_quality_pairs_worlds_and_requires_both_halves_to_confirm() -> None:
+    prior = np.array([0.65, 0.25, 0.10])
+    actions = [0, 2]
+    # Shared world difficulty varies much more than the gap. One genuine
+    # override, one noise-sensitive override, and one decision that stays raw.
+    difficulty = np.array([-0.6, 0.6, -0.5, 0.5])
+    gaps = ([0.4] * 4, [0.6, 0.6, -0.1, -0.1], [0.0] * 4)
+    targets = [
+        SearchTarget(
+            (Mock(spec=managym.ObservationBatch), 0),
+            0,
+            prior,
+            actions,
+            np.column_stack((difficulty, difficulty + gap)),
+            played_action=0,
+            raw_value=-0.2,
+        )
+        for gap in gaps
+    ]
+
+    def measure(rows):
+        return search_target_quality(
+            rows, alpha=0.02, beta=0.02, target_beta=0.1, entropy_betas=(0.02, 0.3)
+        )
+
+    summary = measure(targets)
+    assert summary["split_half_agreement"] == pytest.approx(2 / 3)
+    assert summary["override_roots"] == 2
+    assert summary["override_split_half_agreement"] == 0.5
+    assert summary["reproducible_overrides"] == 1
+    assert summary["kl_search_to_raw"] > 0
+    assert summary["abs_value_delta"] > 0
+    assert summary["median_top_two_gap_se"] == pytest.approx(0, abs=1e-12)
+    noisy = measure(targets[1:2])
+    assert noisy["median_top_two_gap_se"] == pytest.approx(np.std(gaps[1], ddof=1) / 2)
+    assert noisy["entropy_beta_0.02"] < noisy["entropy_beta_0.3"]
+    assert "override_split_half_agreement" not in measure(targets[2:])
 
 
 def test_target_temperature_changes_loss_without_recollecting() -> None:

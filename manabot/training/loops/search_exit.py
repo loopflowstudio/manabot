@@ -46,6 +46,7 @@ from manabot.training.updates.search_target import (
     SearchTarget,
     SearchTargetLearning,
     search_policy,
+    search_target_quality,
     update_search_target_iteration,
 )
 import managym
@@ -134,6 +135,7 @@ class SearchCollection:
     games: int
     decisions: int
     contested: int
+    searched: int
     fallbacks: int
     game_errors: GameErrorState
     phases: dict[str, float]
@@ -254,7 +256,7 @@ def collect_search_targets(
         "truncated": np.zeros(size, dtype=np.uint8),
     }
     targets: list[SearchTarget] = []
-    pending = games = decisions = contested = fallbacks = 0
+    pending = games = decisions = contested = searched = fallbacks = 0
 
     with profiler.track("collection"):
         vector = managym.VectorEnv(
@@ -284,6 +286,8 @@ def collect_search_targets(
 
             def evaluate(
                 batch: managym.ObservationBatch,
+                *,
+                clip_value: bool = True,
             ) -> tuple[np.ndarray, np.ndarray]:
                 with (
                     profiler.track("forward"),
@@ -300,7 +304,10 @@ def collect_search_targets(
                         value=scores,
                     )
                     # The scalar head is unconstrained; continuation outcomes are signed.
-                    return to_numpy(logits), to_numpy(scores.float().clamp(-1, 1))
+                    scores = scores.float()
+                    return to_numpy(logits), to_numpy(
+                        scores.clamp(-1, 1) if clip_value else scores
+                    )
 
             while any(active):
                 check()
@@ -317,13 +324,15 @@ def collect_search_targets(
                     )
                     else first.gather(rows)
                 )
-                logits, _ = evaluate(batch)
+                logits, raw_values = evaluate(batch, clip_value=False)
                 priors = policy_probabilities(logits, batch.action_counts)
                 choices = [0] * size
                 capacity = settings.batch_roots - len(targets) - pending
                 selected = []
                 mask = [False] * size
-                for slot, prior in zip(live, priors, strict=True):
+                for slot, prior, raw_value in zip(
+                    live, priors, raw_values, strict=True
+                ):
                     choices[slot] = int(rng.choice(len(prior), p=prior))
                     if capacity <= 0:
                         continue
@@ -333,7 +342,13 @@ def collect_search_targets(
                         if rng.random() < search.full_probability:
                             mask[slot] = True
                             selected.append(
-                                (slot, prior, actions, int(rng.integers(2**63)))
+                                (
+                                    slot,
+                                    prior,
+                                    actions,
+                                    float(raw_value),
+                                    int(rng.integers(2**63)),
+                                )
                             )
                             capacity -= 1
                 prepared_roots = []
@@ -341,7 +356,7 @@ def collect_search_targets(
                 if selected:
                     with profiler.track("determinization"):
                         snapshots = vector.snapshot_slots(mask)
-                        for slot, prior, actions, local_seed in selected:
+                        for slot, prior, actions, raw_value, local_seed in selected:
                             snapshot = snapshots[slot]
                             assert snapshot is not None
                             try:
@@ -362,7 +377,7 @@ def collect_search_targets(
                                 fallbacks += 1
                             else:
                                 prepared_roots.append(root)
-                                requests.append((slot, prior, actions))
+                                requests.append((slot, prior, actions, raw_value))
                     if prepared_roots:
                         with profiler.track("rollouts"):
                             scores = rollout_values(
@@ -377,9 +392,13 @@ def collect_search_targets(
                                 profiler=profiler,
                             )
                         compact = first.gather(
-                            [all_rows[slot] for slot, _, _ in requests]
+                            [all_rows[slot] for slot, _, _, _ in requests]
                         )
-                        for row, ((slot, prior, actions), root, result) in enumerate(
+                        for row, (
+                            (slot, prior, actions, raw_value),
+                            root,
+                            result,
+                        ) in enumerate(
                             zip(requests, prepared_roots, scores, strict=True)
                         ):
                             policy = search_policy(
@@ -399,9 +418,11 @@ def collect_search_targets(
                                     actions,
                                     result.values,
                                     action,
+                                    raw_value,
                                 )
                             )
                         pending += len(requests)
+                        searched += len(requests)
 
                 with profiler.track("live_step"):
                     actors = vector.current_agent_indices()
@@ -485,6 +506,7 @@ def collect_search_targets(
         games,
         decisions,
         contested,
+        searched,
         fallbacks,
         errors,
         profiler.flame_seconds(),
@@ -502,6 +524,7 @@ def search_exit_step(
     check: Callable[[], None],
     game_errors: GameErrorState,
     record_attempt: RecordAttempt | None = None,
+    label_entropy_betas: tuple[float, ...] = (),
 ) -> tuple[dict[str, float | int], GameErrorState]:
     """One generation mutates the shared Adam, EMA and cumulative clocks."""
     base = settings.self_play
@@ -542,7 +565,8 @@ def search_exit_step(
         update_ema(ema, learner.agent, decay)
     runtime.synchronize(base.device)
     phases = collection.phases | {"time/learning": perf_counter() - started}
-    counts.training_seconds += phases["time/collection"] + phases["time/learning"]
+    active_seconds = phases["time/collection"] + phases["time/learning"]
+    counts.training_seconds += active_seconds
     counts.updates += 1
     counts.learner_transitions += len(collection.targets)
     counts.games += collection.games
@@ -558,9 +582,38 @@ def search_exit_step(
             "exit/learning_rate": rate,
             "exit/roots": len(collection.targets),
             "exit/contested": collection.contested,
+            "exit/searched": collection.searched,
             "exit/search_fallbacks": collection.fallbacks,
             "exit/games": collection.games,
         }
     )
     runtime.reset_peak_memory(base.device)
+    if label_entropy_betas:
+        quality = search_target_quality(
+            collection.targets,
+            alpha=settings.search.alpha,
+            beta=settings.search.beta,
+            target_beta=target_learning.target_beta,
+            entropy_betas=label_entropy_betas,
+        )
+        attempts = collection.searched + collection.fallbacks
+        row |= {
+            **{f"labels/{name}": value for name, value in quality.items()},
+            "labels/reproducible_overrides_per_second": (
+                quality["reproducible_overrides"] / active_seconds
+            ),
+            "labels/rollouts_per_root": (
+                sum(target.values.size for target in collection.targets)
+                / len(collection.targets)
+            ),
+            "throughput/search_skip_rate": 1 - attempts / collection.contested,
+            "throughput/search_fallback_rate": collection.fallbacks / attempts,
+            "throughput/retained_roots_per_second": len(collection.targets)
+            / active_seconds,
+            "throughput/searched_roots_per_collection_second": (
+                collection.searched / phases["time/collection"]
+            ),
+            "throughput/decisions_per_second": collection.decisions / active_seconds,
+            "throughput/games_per_hour": 3600 * collection.games / active_seconds,
+        }
     return row, collection.game_errors

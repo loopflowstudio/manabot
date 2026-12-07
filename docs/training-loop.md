@@ -720,6 +720,15 @@ when `updates` is reached first) and publishes the final checkpoint.
   configured cadence and at the end. Equal-time evaluations select the nearest
   checkpoint by `training_seconds` and report its realized seconds.
 
+The [throughput probe](../experiments/README.md#search-expert-iteration-exit-experiment)
+measures agreement of the acting teacher's top action on separate world halves
+for retained roots. An override is reproducible only when both halves pick the
+full teacher's top action and it differs from the raw policy's top action. The
+top-two Q-gap standard error uses paired world rows. The skip rate counts only
+contested decisions eligible to be searched before the quota fills. Throughput
+includes finishing the in-flight games and running Adam, but excludes the extra
+label diagnostics. Forward phase times include policy input prep and readback.
+
 ## Write your own loop
 
 A new method is the pieces in a different arrangement. Write it as a loop of
