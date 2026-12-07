@@ -4,7 +4,7 @@ use managym_state::ability::TriggerProgram;
 use managym_state::{
     ability::{
         Ability, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
-        PaymentCost, Per, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
+        PaymentCost, Per, PlayerSelector, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
         TriggerSubject,
     },
     card::{
@@ -39,6 +39,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         scorching_dragonfire(),
         embercleave(),
         giant_killer(),
+        kenrith_the_returned_king(),
     ]
 }
 
@@ -578,6 +579,89 @@ fn giant_killer() -> CardDefinition {
                 .into(),
             )),
             text_box: "{1}{W}, {T}: Tap target creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn kenrith_the_returned_king() -> CardDefinition {
+    use managym_state::ability::ObjectClause;
+
+    let text_box = "{R}: All creatures gain trample and haste until end of turn.\n{1}{G}: Put a +1/+1 counter on target creature.\n{2}{W}: Target player gains 5 life.\n{3}{U}: Target player draws a card.\n{4}{B}: Put target creature card from a graveyard onto the battlefield under its owner's control.";
+    let player = || PlayerSelector::Target(Box::new(TargetSpec::player()));
+    let creature_card = TargetSpec::graveyard_card(CardPredicate::creature());
+    CardDefinition {
+        key: "eld.kenrith_the_returned_king",
+        scryfall_id: "56c1227e-bea7-47cb-bbec-389a3d585af5",
+        printed: PrintedCharacteristics {
+            name: "Kenrith, the Returned King".into(),
+            mana_cost: Some(ManaCost::parse("{4}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Noble".into()],
+            power: Some(5),
+            toughness: Some(5),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{R}"),
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::each(ObjectClause::creature()),
+                        Modification::AddKeywords(Keywords::of(&[
+                            Keyword::Trample,
+                            Keyword::Haste,
+                        ])),
+                    )],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{1}{G}"),
+                    effects: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::creature()),
+                        effects: vec![Effect::put_counters(
+                            ObjectSelector::Target(TargetSpec::creature()),
+                            CounterKind::PlusOnePlusOne,
+                            1,
+                        )],
+                    }],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{2}{W}"),
+                    effects: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::player()),
+                        effects: vec![Effect::ForPlayer {
+                            player: player(),
+                            effects: vec![Effect::gain_life(5)],
+                        }],
+                    }],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{3}{U}"),
+                    effects: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::player()),
+                        effects: vec![Effect::DrawCards {
+                            who: player(),
+                            count: 1.into(),
+                        }],
+                    }],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{4}{B}"),
+                    effects: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(creature_card.clone()),
+                        effects: vec![Effect::return_to_owner(
+                            ObjectSelector::Target(creature_card),
+                            false,
+                            None,
+                        )],
+                    }],
+                    ..Default::default()
+                },
+            ],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

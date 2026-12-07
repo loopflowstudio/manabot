@@ -954,3 +954,59 @@ fn the_great_henge_counts_maros_power_after_moving_to_the_stack() {
     let henge = s.battlefield_permanents_named(0, "The Great Henge")[0];
     assert_eq!(permanent(&s, henge).controller.0, 0);
 }
+
+#[test]
+fn kenrith_has_five_activations_with_their_own_targets() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_from_library},
+        inspect::{hand, keywords, now},
+        play::activate,
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+
+    let mut s = five_color_setup(&["Kenrith, the Returned King", "Craw Wurm", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "20RGWUB");
+    let kenrith = s.force_permanent_on_battlefield(0, "Kenrith, the Returned King");
+    clear_summoning_sickness(&mut s, kenrith);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+
+    // {R}: every creature, ours and theirs, gains trample and haste.
+    activate(&mut s, kenrith, 0);
+    settle(&mut s);
+    for id in [kenrith, wurm] {
+        assert!(keywords(&s, id).has(Keyword::Trample) && keywords(&s, id).has(Keyword::Haste));
+    }
+
+    // {1}{G}: +1/+1 counter on an opponent's creature.
+    s.set_player_mana_pool(0, "20RGWUB");
+    activate(&mut s, kenrith, 1);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, wurm, CounterKind::PlusOnePlusOne), 1);
+
+    // {2}{W}: an opponent may gain 5.
+    let opp_life = s.life(1);
+    s.set_player_mana_pool(0, "20RGWUB");
+    activate(&mut s, kenrith, 2);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, opp_life + 5);
+
+    // {3}{U}: an opponent draws.
+    let opp_hand = hand(&s, 1).len();
+    s.set_player_mana_pool(0, "20RGWUB");
+    activate(&mut s, kenrith, 3);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), opp_hand + 1);
+
+    // {4}{B}: reanimate the opponent's creature card under its owner's control.
+    let ogre = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "20RGWUB");
+    activate(&mut s, kenrith, 4);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(1, "Gray Ogre")[0];
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
+    assert_eq!(s.game().state.permanents[back].as_ref().unwrap().controller, PlayerId(1));
+}
