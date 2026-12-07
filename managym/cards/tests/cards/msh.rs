@@ -10088,6 +10088,54 @@ fn world_war_hulk_free_cast_is_a_choice_and_paying_still_ends_the_grant() {
     assert!(!castable(&mut s, second), "the paid cast used the grant up");
 }
 
+/// World War Hulk II puts three counters, then III doubles that creature's
+/// power and toughness and gives it trample until end of turn.
+#[test]
+fn world_war_hulk_chapters_two_and_three_counter_then_double() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, keywords},
+        play::enter_and_settle,
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+    let mut s = five_color_setup(&["World War Hulk", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_and_settle(&mut s, "World War Hulk");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 3);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (10, 10), "(2+3) doubled");
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+}
+
+/// Armor Wars III deals damage equal to the greatest artifact mana value, then
+/// the Saga is sacrificed.
+#[test]
+fn armor_wars_chapter_three_deals_greatest_artifact_value() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["Armor Wars", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    enter_and_settle(&mut s, "Armor Wars");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    let _ = s.choose_target(Target::Player(PlayerId(1)));
+    settle(&mut s);
+    assert_eq!(s.life(1), 19, "Sol Ring is the greatest artifact, mana value 1");
+    assert!(s
+        .battlefield_permanents_named(0, "Armor Wars")
+        .is_empty());
+}
+
 /// Training Regimen grants trample to creatures with +1/+1 counters, and puts
 /// a counter on one of your creatures at the beginning of your combat.
 #[test]
