@@ -1883,9 +1883,11 @@ impl Game {
             }
         }
         let paying = payment.paying_mana();
-        let paid = paying && payment.mana().0.mana_value == 0;
+        let awaiting = paying && self.awaiting_tapped_return(player, &payment);
+        let paid = paying && payment.mana().0.mana_value == 0 && !awaiting;
         let chooses = !paying || payment.waterbends();
         let waterbent = paying
+            && !awaiting
             && payment.waterbends()
             && !payment.help().keyworded()
             && payment.mana().1 == 0

@@ -4831,6 +4831,37 @@ impl Game {
         self.compute_announced_mana_actions(player, payment, Some(&self.state.help_taps))
     }
 
+    /// Web-slinging returns a creature tapped by now, possibly for this
+    /// spell's own mana (CR 702.188a, 601.2h). While none is tapped, the mana
+    /// step stays open so the player can tap one for mana.
+    pub(super) fn awaiting_tapped_return(&self, player: PlayerId, payment: &Payment) -> bool {
+        payment.owed.iter().any(|component| {
+            matches!(component, CostComponent::ReturnToHand(cost, _) if cost.predicate.tapped
+                && self.sacrifice_payment_candidates(player, payment, cost).next().is_none())
+        }) && !self.permanents_tappable_for_mana(player).is_empty()
+    }
+
+    /// Tapping any untapped creature for mana, so web-slinging has a tapped
+    /// creature to return whether or not its mana pays anything.
+    fn creature_tap_actions(&self, model: &PaymentModel<'_>, player: PlayerId) -> Vec<Action> {
+        let mut actions = Vec::new();
+        for source in model.sources.iter().filter(|source| source.untapped) {
+            if !self.characteristics(source.permanent).is_creature() {
+                continue;
+            }
+            if source.fixed.is_some() {
+                actions.push(Action::TapForMana {
+                    player,
+                    permanent: source.permanent,
+                });
+            }
+            for ability in source.abilities.iter().filter(|a| a.tap_source) {
+                actions.extend(ability.kind.step(source.permanent).action(player));
+            }
+        }
+        actions
+    }
+
     pub(super) fn compute_announced_mana_actions(
         &self,
         player: PlayerId,
@@ -4842,7 +4873,12 @@ impl Game {
         let model = self.payment_model(player, None);
         let explicit = extra || payment.waterbends() || model.coupled.is_some();
         let pool = self.pooled_mana(player);
-        let mut actions = self.mana_ability_actions_with(&model, player, explicit);
+        let awaiting = payment.paying_mana() && self.awaiting_tapped_return(player, payment);
+        let mut actions = if awaiting {
+            self.creature_tap_actions(&model, player)
+        } else {
+            self.mana_ability_actions_with(&model, player, explicit)
+        };
         let help = self.help_actions(
             player,
             payment,
@@ -4867,7 +4903,7 @@ impl Game {
             }
         }
         actions.extend(help);
-        if can_pay {
+        if can_pay && !awaiting {
             actions.push(Action::PayCost { player });
         }
         self.append_mana_floats(player, &mut actions);

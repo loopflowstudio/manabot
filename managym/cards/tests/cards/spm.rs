@@ -1974,6 +1974,37 @@ fn web_slinging_off_color_mana_creature_pays_nothing() {
     assert!(can_cast(&s, spider), "Plains pays {{W}}, Elves is returned");
 }
 
+/// A mana creature whose mana the cost does not need is still tapped, then
+/// returned: the payment offers its tap instead of finishing with nothing to
+/// return (CR 702.188a, 601.2h).
+#[test]
+fn web_slinging_taps_an_unneeded_mana_creature_to_return_it() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{can_cast, top_spell},
+        play::{cast_card, pay_rest},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_unfunded_setup(&["Spider-Man, Web-Slinger", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "Plains");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    crate::support::game::clear_summoning_sickness(&mut s, elves);
+    let elves_object = s.game().state.permanents[elves].as_ref().unwrap().object;
+    let spider = force_new_card_in_hand(&mut s, 0, "Spider-Man, Web-Slinger");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, spider));
+    cast_card(&mut s, spider);
+    for _ in 0..8 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        assert!(!s.action_space().actions.is_empty(), "payment offers a choice");
+        pay_rest(&mut s);
+    }
+    assert_eq!(top_spell(&s).spent.total(), 1);
+    assert_eq!(zone_of(&s, elves_object), Some(ZoneType::Hand));
+}
+
 /// Release notes: a leaves-the-battlefield trigger from the returned creature
 /// goes on the stack after casting finishes, above the spell it paid for.
 #[test]
