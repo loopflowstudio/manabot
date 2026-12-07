@@ -3377,8 +3377,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             )
                         })
                 }
-                Condition::SourceSaddled
-                | Condition::SourceDealtCombatDamage => return false,
+                Condition::SourceSaddled | Condition::SourceDealtCombatDamage => return false,
                 Condition::PaidToward(toward) => {
                     return entry
                         .permanent
