@@ -1879,8 +1879,8 @@ Any mismatch indicates a wrong ability match rather than an opaque stub.
   player locally across swapped seats. A paired bootstrap interval requires
   verified mirrored deals and terminal outcomes for every leg.
 - **Fallbacks.** Priority plays bridge multi-target-group spells, kicker, X
-  values, modal casts, multi-ability permanents and alternate cast zones such
-  as Flashback. Simultaneous triggers bridge trigger ordering, modes and
+  values, modal casts, multi-ability permanents, printed Crew and alternate
+  cast zones such as Flashback. Simultaneous triggers bridge ordering, modes and
   targeting through native trigger placement, and surveil bridges both card
   selection and top-of-library ordering. Forge's AI acts for Manabot on prompts
   that cannot be represented viewer-safely or matched unambiguously, including
@@ -1901,9 +1901,10 @@ Any mismatch indicates a wrong ability match rather than an opaque stub.
   groups, kicker, X value and chosen modes. Rebuilt non-spell stack items
   (activated and triggered abilities) resolve to an executable native printed
   ability on the source card only when the match is unique and
-  provenance-complete. Granted, keyword-derived, effect-card, ambiguous or
-  provenance-incomplete abilities remain opaque no-op stubs rather than risking
-  a wrong match. `rebuilt_stack_executable_rate` reports the fraction of
+  provenance-complete. This includes intrinsic Crew and Prowess on the original
+  printing. Granted abilities, effect-card abilities, other keyword-derived
+  abilities and items with ambiguous or incomplete provenance stay opaque.
+  `rebuilt_stack_executable_rate` reports the fraction of
   distinct non-spell Forge stack items per game resolved to executable native
   abilities (`rebuilt_stack_executable / rebuilt_stack_non_spell_total`).
   `opaque_stack_prompt_rate` reports the fraction of rebuilt prompts with at

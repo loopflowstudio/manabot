@@ -93,6 +93,7 @@ class TargetGroup(Wire):
 class ActivationCost(Wire):
     mana: str
     tap: bool
+    crew: PositiveInt | None = None
 
 
 class AbilityRef(Wire):

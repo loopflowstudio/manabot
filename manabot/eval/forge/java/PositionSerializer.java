@@ -20,7 +20,7 @@ final class PositionSerializer {
     record Ref(String kind, int id) {}
     record TargetGroup(int min, int max, List<Ref> candidates) {}
     record Announced(List<List<Ref>> target_groups, boolean kicked, Integer x, List<Integer> modes) {}
-    record ActivationCost(String mana, boolean tap) {}
+    record ActivationCost(String mana, boolean tap, Integer crew) {}
     record AbilityRef(String kind, boolean printed, String trigger_mode, ActivationCost cost, int target_group_count) {}
     record Option(String kind, Ref source, Ref target, String name, List<TargetGroup> target_groups,
                   AbilityRef ability, String cast_route) {
@@ -142,17 +142,29 @@ final class PositionSerializer {
         var trigger = ability.getTrigger();
         var original = ability.getOriginalAbility();
         CardTraitBase printedTrait = trigger != null ? trigger : original != null ? original : ability;
+        var keyword = printedTrait.getKeyword();
+        Integer crew = null;
+        boolean prowess = false;
         boolean printed = source != null && !source.isImmutable() && !source.isCloned()
             && !source.isFaceDown() && !ability.isCopied() && printedTrait.isIntrinsic()
-            && printedTrait.getKeyword() == null
             && printedTrait.getCardStateName() == CardStateName.Original
             && (trigger == null ? ability.isIntrinsic() : trigger.getSpawningAbility() == null);
+        if (printed && keyword != null) {
+            var face = source.getOriginalState(CardStateName.Original);
+            boolean intrinsic = keyword.isIntrinsic() && face.hasIntrinsicKeyword(keyword.getOriginal());
+            prowess = intrinsic && trigger != null && "Prowess".equals(keyword.getOriginal());
+            if (intrinsic && trigger == null && ability.isCrew()
+                    && ("Crew:" + keyword.getAmount()).equals(keyword.getOriginal())) {
+                crew = keyword.getAmount();
+            }
+            printed = prowess || crew != null;
+        }
         var costs = printed && trigger == null && ability.isActivatedAbility()
             ? ((SpellAbility) printedTrait).getPayCosts() : null;
         return new AbilityRef(ability.isTrigger() ? "trigger" : "ability", printed,
-            printed && trigger != null ? triggerMode(trigger) : null,
+            prowess ? "Prowess" : printed && trigger != null ? triggerMode(trigger) : null,
             costs == null ? null : new ActivationCost(
-                costs.hasNoManaCost() ? "" : costs.getTotalMana().toString(), costs.hasTapCost()),
+                costs.hasNoManaCost() ? "" : costs.getTotalMana().toString(), costs.hasTapCost(), crew),
             clauses);
     }
 

@@ -5,9 +5,11 @@ use crate::{
     agent::ability_description::cost_description,
     state::{
         ability::{
-            ContextRead, TargetRequirement, TriggerCondition, TriggerEvent, TriggerRule, TurnStep,
+            Ability, ContextRead, TargetRequirement, TriggerCondition, TriggerEvent, TriggerRule,
+            TurnStep,
         },
         card::{ActivatedAbilityDefinition, PrintedCharacteristics},
+        payment::Toward,
         zone::ZoneType,
     },
 };
@@ -28,6 +30,7 @@ pub(super) struct AbilityRef {
 pub(super) struct ActivationCost {
     mana: String,
     tap: bool,
+    crew: Option<i32>,
 }
 
 impl ActivationCost {
@@ -35,11 +38,19 @@ impl ActivationCost {
         Self {
             mana: cost_description(&ability.mana_cost),
             tap: ability.taps_source(),
+            crew: Self::crew(ability),
         }
+    }
+
+    fn crew(ability: &ActivatedAbilityDefinition) -> Option<i32> {
+        ability
+            .tap_power()
+            .and_then(|(power, toward)| (toward == Toward::Crew).then_some(power))
     }
 
     pub(super) fn matches(&self, ability: &ActivatedAbilityDefinition) -> bool {
         self.tap == ability.taps_source()
+            && self.crew == Self::crew(ability)
             && mana_symbols(&self.mana) == mana_symbols(&cost_description(&ability.mana_cost))
     }
 }
@@ -61,7 +72,7 @@ fn mana_symbols(cost: &str) -> Vec<String> {
     symbols
 }
 
-pub(super) fn trigger_mode(condition: &TriggerCondition) -> Option<&'static str> {
+fn trigger_mode(condition: &TriggerCondition) -> Option<&'static str> {
     use TriggerCondition as C;
     Some(match condition {
         C::OnceEachTurn { condition }
@@ -99,6 +110,17 @@ pub(super) fn trigger_mode(condition: &TriggerCondition) -> Option<&'static str>
         },
         _ => return None,
     })
+}
+
+pub(super) fn projected_trigger_mode(rule: TriggerRule<'_>) -> Option<&'static str> {
+    let TriggerEvent::Condition(condition) = rule.event else {
+        return None;
+    };
+    let mode = trigger_mode(condition)?;
+    if mode == "SpellCast" && rule == Ability::prowess().trigger_rule() {
+        return Some("Prowess");
+    }
+    Some(mode)
 }
 
 fn event_matches(condition: &TriggerCondition, mode: &str) -> bool {
@@ -147,10 +169,15 @@ impl AbilityRef {
             return None;
         }
         let mode = self.trigger_mode.as_deref()?;
+        let prowess = (mode == "Prowess").then(Ability::prowess);
         let mut candidates = face.abilities.iter().enumerate().filter(|(_, ability)| {
             let rule = ability.trigger_rule();
-            matches!(rule.event, TriggerEvent::Condition(condition) if event_matches(condition, mode))
-                && matches(rule)
+            let event_agrees = if let Some(prowess) = &prowess {
+                rule == prowess.trigger_rule()
+            } else {
+                matches!(rule.event, TriggerEvent::Condition(condition) if event_matches(condition, mode))
+            };
+            event_agrees && matches(rule)
         });
         let (index, _) = candidates.next()?;
         candidates.next().is_none().then_some(index)

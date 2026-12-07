@@ -1,6 +1,6 @@
 //! The control sees the same inputs as a Forge seat, not an engine clone.
 
-use super::ability_match::{trigger_mode, ActivationCost};
+use super::ability_match::{projected_trigger_mode, ActivationCost};
 use super::*;
 use crate::{
     agent::action::ActionSpaceKind,
@@ -340,14 +340,10 @@ impl ExternalPosition {
                             && trigger.inherited_from.is_none()
                             && trigger.acquired.is_none()
                             && trigger.source_face.is_none(),
-                        trigger_mode: match crate::flow::resolution::stacked_trigger_rule(trigger)
-                            .event
-                        {
-                            TriggerEvent::Condition(condition) => {
-                                trigger_mode(condition).map(str::to_owned)
-                            }
-                            _ => None,
-                        },
+                        trigger_mode: projected_trigger_mode(
+                            crate::flow::resolution::stacked_trigger_rule(trigger),
+                        )
+                        .map(str::to_owned),
                         cost: None,
                         target_group_count,
                     }),

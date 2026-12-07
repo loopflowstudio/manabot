@@ -1974,6 +1974,64 @@ mod tests {
     }
 
     #[test]
+    fn printed_crew_and_prowess_rebuild_their_effects() {
+        for (name, kind, printed, crew, expected_power) in [
+            ("Tundra Tank", StackKind::Ability, true, Some(1), 4),
+            ("Tundra Tank", StackKind::Ability, true, Some(2), 0),
+            ("Ty Lee, Chi Blocker", StackKind::Trigger, true, None, 3),
+            ("Ty Lee, Chi Blocker", StackKind::Trigger, false, None, 2),
+        ] {
+            let mut setup = setup();
+            let mut decision = fixture().remove("stack").unwrap();
+            let source = decision
+                .position
+                .cards
+                .iter_mut()
+                .find(|card| card.id == 6)
+                .unwrap();
+            *setup.players[0]
+                .deck
+                .main
+                .get_mut(source.name.as_ref().unwrap())
+                .unwrap() -= 1;
+            setup.players[0].deck.main.insert(name.into(), 1);
+            source.name = Some(name.into());
+            source.zone = ZoneType::Battlefield;
+            let item = &mut decision.position.stack[0];
+            item.kind = kind;
+            item.ability = Some(serde_json::from_value(serde_json::json!({
+                "kind": kind,
+                "printed": printed,
+                "trigger_mode": (kind == StackKind::Trigger).then_some("Prowess"),
+                "cost": crew.map(|crew| serde_json::json!({"mana": "", "tap": false, "crew": crew})),
+                "target_group_count": 0,
+            })).unwrap());
+
+            let (mut game, ids, loss) = Game::from_external_position(decision, &setup, 42).unwrap();
+            assert_eq!(
+                loss.opaque_stack_ids.is_empty(),
+                matches!(expected_power, 3 | 4),
+                "{name}"
+            );
+            for _ in 0..2 {
+                let pass = game
+                    .action_space()
+                    .unwrap()
+                    .actions
+                    .iter()
+                    .position(|action| matches!(action, Action::PassPriority { .. }))
+                    .unwrap();
+                game.step(pass).unwrap();
+            }
+            let view = game.layer_view(ids.cards[&6].1.unwrap());
+            assert_eq!(view.is_creature(), expected_power > 0, "{name}");
+            if view.is_creature() {
+                assert_eq!(view.power, expected_power, "{name}");
+            }
+        }
+    }
+
+    #[test]
     fn opaque_trigger_from_an_uncatalogued_token_has_observable_source() {
         let mut decision = fixture().remove("stack").unwrap();
         let source = decision
