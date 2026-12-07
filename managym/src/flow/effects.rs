@@ -294,11 +294,24 @@ impl Game {
     /// "Its activated abilities can't be activated this turn", mana
     /// abilities and fixed mana taps included.
     pub fn activations_prohibited(&self, permanent_id: PermanentId) -> bool {
-        self.permanent_has_modification(permanent_id, &Modification::CantActivateAbilities)
-            || self.has_restriction(
-                permanent_id,
-                crate::state::card::Restriction::CantActivateAbilities,
-            )
+        self.activations_prohibited_on(&self.layer_board(), permanent_id)
+    }
+
+    pub(super) fn activations_prohibited_on(
+        &self,
+        board: &super::statics::LayerBoard,
+        permanent_id: PermanentId,
+    ) -> bool {
+        (!self.state.effects.is_empty()
+            && self.permanent_has_modification(permanent_id, &Modification::CantActivateAbilities))
+            || self
+                .restriction_sources(
+                    board,
+                    permanent_id,
+                    crate::state::card::Restriction::CantActivateAbilities,
+                )
+                .next()
+                .is_some()
     }
 
     /// "If it would die this turn, exile it instead."

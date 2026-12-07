@@ -30,7 +30,7 @@ use crate::{
             TriggerProgram, TriggerRule, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
-        card::{CardDefId, PrintedCharacteristics},
+        card::{CardDefId, CardType, PrintedCharacteristics},
         effect::{EffectDuration, Modification},
         game_object::{
             AbilitySource, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId, Target,
@@ -248,15 +248,17 @@ impl From<ObjectLki> for TriggerSourceSnapshot {
     }
 }
 
-/// A set of `EventKind`s, one bit per variant, and a bit of its own for
-/// state triggers (CR 603.8), which are asked of their source, never an
-/// event.
+/// One bit per event kind, with separate index bits for per-object entries
+/// and state triggers (CR 603.8).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct EventKinds(u64);
 
 impl EventKinds {
     const NONE: Self = Self(0);
     const STATE_TRIGGER: Self = Self(1 << 63);
+    const ENTERS: Self = Self(1 << 62);
+    const SELF_ENTERS: Self = Self(1 << 61);
+    const LAND_ENTERS: Self = Self(1 << 60);
 
     fn of(kind: EventKind) -> Self {
         Self(1 << kind as u64)
@@ -2961,11 +2963,25 @@ impl Game {
     ) -> Option<TriggerSourceEntry> {
         let kinds = abilities.fold(EventKinds::NONE, |kinds, ability| {
             let Ability::Triggered { condition, .. } = ability;
-            if self.trigger_condition_functions(object, condition) {
-                kinds | condition_event_kinds(condition)
-            } else {
-                kinds
+            if !self.trigger_condition_functions(object, condition) {
+                return kinds;
             }
+            kinds
+                | match condition.leaf() {
+                    TriggerCondition::EntersTheBattlefield {
+                        subject,
+                        per: Per::Object,
+                    } => match subject {
+                        TriggerSubject::This => EventKinds::SELF_ENTERS,
+                        TriggerSubject::Matching { predicate, .. }
+                            if predicate.card_type == Some(CardType::Land) =>
+                        {
+                            EventKinds::LAND_ENTERS
+                        }
+                        _ => EventKinds::ENTERS,
+                    },
+                    _ => condition_event_kinds(condition),
+                }
         });
         (kinds != EventKinds::NONE).then_some(TriggerSourceEntry {
             object,
@@ -2974,13 +2990,55 @@ impl Game {
         })
     }
 
-    /// The sources whose abilities can see `event`: the indexed permanents
-    /// with a printed or grantable ability of its kind (the same facts
-    /// `snapshot_trigger_sources` reads, less sources nothing could fire
-    /// for), plus a moved card's last battlefield object, or a discarded
-    /// card everyone saw, whose hand abilities see their own discard.
+    fn entry_sources(&self, object: ObjectId) -> Vec<TriggerSourceSnapshot> {
+        let index = self.trigger_index();
+        let mut observers = EventKinds::of(EventKind::CardMoved) | EventKinds::ENTERS;
+        // A simultaneous entrant can change this permanent's type. If the
+        // appearance has already moved on, leave matching to the trigger.
+        if index.kinds.intersects(EventKinds::LAND_ENTERS)
+            && self
+                .state
+                .permanent_of(object)
+                .is_none_or(|id| self.with_layer_view(id, |view| view.is_land()))
+        {
+            observers = observers | EventKinds::LAND_ENTERS;
+        }
+        let mut sources: Vec<_> = index
+            .sources(observers)
+            .map(|entry| entry.snapshot(self))
+            .collect();
+        if !index.kinds.intersects(EventKinds::SELF_ENTERS) {
+            return sources;
+        }
+        // A self-entry trigger can only see this exact appearance. Merge it
+        // in occurrence order unless its other abilities already included it.
+        if let Ok(at) = index
+            .sources
+            .binary_search_by_key(&object, |entry| entry.object)
+        {
+            let entrant = &index.sources[at];
+            if entrant.kinds.intersects(EventKinds::SELF_ENTERS)
+                && !entrant.kinds.intersects(observers)
+            {
+                let at = sources.partition_point(|source| source.object < object);
+                sources.insert(at, entrant.snapshot(self));
+            }
+        }
+        sources
+    }
+
+    /// Current listeners for this event, plus a departed permanent's last
+    /// battlefield abilities or a card's own discard or cycling abilities.
     fn trigger_ability_sources(&self, event: &GameEvent) -> Vec<TriggerSourceSnapshot> {
-        let mut sources = self.indexed_sources(EventKinds::of(event.kind()));
+        let mut sources = match event {
+            GameEvent::CardMoved {
+                object_id,
+                from,
+                to: ZoneType::Battlefield,
+                ..
+            } if *from != Some(ZoneType::Battlefield) => self.entry_sources(*object_id),
+            _ => self.indexed_sources(EventKinds::of(event.kind())),
+        };
         if let GameEvent::CardCycled { object, player } = event {
             if let Ok(card) = self.state.object(*object) {
                 if card.abilities.iter().any(|ability| {
