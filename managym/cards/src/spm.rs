@@ -65,6 +65,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         scarlet_spider_kaine(),
         ultimate_green_goblin(),
         carnage_crimson_chaos(),
+        oscorp_industries(),
     ]
 }
 
@@ -1308,6 +1309,42 @@ fn carnage_crimson_chaos() -> CardDefinition {
             }])],
             statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{B}{R}")))],
             text_box: "Trample\nWhen Carnage enters, return target creature card with mana value 3 or less from your graveyard to the battlefield. It gains \"This creature attacks each combat if able\" and \"When this creature deals combat damage to a player, sacrifice it.\"\nMayhem {B}{R} (You may cast this card from your graveyard for {B}{R} if you discarded it this turn. Timing rules still apply.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn oscorp_industries() -> CardDefinition {
+    CardDefinition {
+        key: "spm.oscorp_industries",
+        scryfall_id: "1e609d6e-9e37-45d2-87de-8c76675f7cec",
+        printed: PrintedCharacteristics {
+            name: "Oscorp Industries".into(),
+            types: CardTypes::new([CardType::Land]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::mana_choice(["U", "B", "R"].map(Mana::parse))],
+                ..Default::default()
+            }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::FromZone {
+                    zone: ZoneType::Graveyard,
+                    condition: Box::new(TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::This,
+                        per: Per::Object,
+                    }),
+                },
+                intervening_if: None,
+                program: vec![Effect::LoseLife {
+                    player: PlayerSelector::You,
+                    amount: 2.into(),
+                }]
+                .into(),
+            }],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
+            statics: vec![StaticAbility::Mayhem(None)],
+            text_box: "This land enters tapped.\nWhen this land enters from a graveyard, you lose 2 life.\n{T}: Add {U}, {B}, or {R}.\nMayhem (You may play this card from your graveyard if you discarded it this turn. Timing rules still apply.)".into(),
             ..Default::default()
         },
         ..Default::default()

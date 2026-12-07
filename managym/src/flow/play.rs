@@ -552,16 +552,13 @@ impl Game {
         };
         permitted_face
             && (profile != SpellProfile::Cleaved || !terms.cost.is_alternative())
-            && if face.types.is_land() {
-                terms.play_lands
-            } else {
-                terms.predicate.is_default()
-                    || (CastChoices {
-                        profile,
-                        ..CastChoices::default()
-                    })
-                    .matches_spell(self, object, &terms.predicate, asker)
-            }
+            && (!face.types.is_land() || terms.play_lands)
+            && (terms.predicate.is_default()
+                || (CastChoices {
+                    profile,
+                    ..CastChoices::default()
+                })
+                .matches_spell(self, object, &terms.predicate, asker))
     }
 
     fn permission_permits_spell(

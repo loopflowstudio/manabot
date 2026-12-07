@@ -996,3 +996,36 @@ fn carnage_crimson_chaos_reanimates_a_creature_that_must_attack() {
         .count();
     assert_eq!(declines, 0, "must attack if able");
 }
+
+/// Oscorp Industries is playable from the graveyard only the turn it was
+/// discarded, uses the land play, enters tapped and costs 2 life from there.
+#[test]
+fn oscorp_industries_plays_from_graveyard_tapped_and_costs_life() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{has_action, now, permanent_of, tapped},
+        play::{choose, settle},
+    };
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Oscorp Industries"]);
+    let old = plant_in_graveyard(&mut s, 0, "Oscorp Industries");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !has_action(
+            &s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == old)
+        ),
+        "not discarded this turn"
+    );
+    let mut s = five_color_setup(&["Thrill of Possibility", "Oscorp Industries", "Mountain"]);
+    let card = discard_for_mayhem(&mut s, "Oscorp Industries");
+    let life = s.life(0);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == card),
+    );
+    settle(&mut s);
+    let land = permanent_of(&s, now(&s, card)).expect("land entered");
+    assert!(tapped(&s, land));
+    assert_eq!(s.life(0), life - 2);
+}
