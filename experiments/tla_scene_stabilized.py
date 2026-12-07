@@ -1,7 +1,7 @@
 """Test Scene stabilization on the TLA trophy recipe and on unseen FDN deals."""
 
 from dataclasses import replace
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from itertools import combinations
 import os
 from pathlib import Path
@@ -13,6 +13,7 @@ from etude.checkpoints import CheckpointRecord
 from etude.eval.records import Benchmark, Environment, Seating, checkpoint_player
 from etude.jobs import Checkpoints, EvalJob, ExperimentState, TrainingJob
 from etude.report import Curve, Matches, Report, Score, Series, markdown_file
+from etude.spec import Variable
 from etude.train.tracking import track
 from pydantic import BaseModel, Field
 
@@ -34,24 +35,20 @@ SEED = 40902
 CONTROL = "v11-w384l8-control"
 NATIVE = "native-v4"
 FINALISTS = "MANABOT_SCENE_FINALISTS"
-PROBE = replace(
-    MEDIUM,
-    updates=200,
-    checkpoint_every=25,
-    seeds=(SEED,),
-    max_hours=3,
-    max_usd=Decimal("1.25"),
-    max_attempts=1,
-)
-SCREEN = replace(
-    MEDIUM,
-    updates=500,
-    checkpoint_every=25,
-    seeds=(SEED,),
-    max_hours=10,
-    max_usd=Decimal("2.25"),
-    max_attempts=1,
-)
+BLACKWELL_USD_PER_HOUR = Decimal("2.69")
+L40S_USD_PER_HOUR = Decimal("1.09")
+STARTUP_HOURS = Decimal("0.25")
+PARITY_USD = Decimal("6.10")
+PROBE_USD = Decimal("3.40")
+SCREEN_USD = Decimal("7.98")
+SCORING_USD_PER_RENTAL = Decimal("2.50")
+
+
+def work_hours(dollars: Decimal, hourly_rate: Decimal) -> float:
+    """Size the active window from a packed rental's cap, reserving setup time."""
+    hours = dollars / hourly_rate - STARTUP_HOURS
+    return float(hours.quantize(Decimal("0.01"), rounding=ROUND_DOWN))
+
 
 PROBE_ANCHOR = SceneConfig(
     256,
@@ -76,6 +73,24 @@ SCREEN_ARMS = {
     "scene-w256l12-p4": replace(PROBE_ANCHOR, depth=12),
     "scene-w384l8-p4": replace(PROBE_ANCHOR, width=384, heads=6),
 }
+PROBE = replace(
+    MEDIUM,
+    updates=200,
+    checkpoint_every=25,
+    seeds=(SEED,),
+    max_hours=work_hours(PROBE_USD, L40S_USD_PER_HOUR),
+    max_usd=PROBE_USD / len(PROBE_ARMS),
+    max_attempts=1,
+)
+SCREEN = replace(
+    MEDIUM,
+    updates=500,
+    checkpoint_every=25,
+    seeds=(SEED,),
+    max_hours=work_hours(SCREEN_USD, BLACKWELL_USD_PER_HOUR),
+    max_usd=SCREEN_USD / (len(SCREEN_ARMS) + 1),
+    max_attempts=1,
+)
 
 
 class Config(tla_trophy.Config):
@@ -158,8 +173,8 @@ def training_jobs(
                 setup=machine_setup(" --extra dev"),
                 extras=("dev",),
                 resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,
-                max_hours=2,
-                max_usd=Decimal("0.75"),
+                max_hours=work_hours(PARITY_USD, BLACKWELL_USD_PER_HOUR),
+                max_usd=PARITY_USD,
                 max_attempts=1,
             )
         ]
@@ -208,24 +223,38 @@ def policy_checkpoints(state: ExperimentState, arm: str) -> Checkpoints:
     runs = [run for run in state.runs if run.launch == arm and run.seed == SEED]
     if len({run.line for run in runs}) > 1:
         raise ValueError(f"{arm} has multiple training lines for seed {SEED}")
+    if any(
+        run.state in ("queued", "running") or run.allocation_phase == "stopped"
+        for run in runs
+    ):
+        return Checkpoints()
     return Checkpoints(c for run in runs for c in run.checkpoints if c.role == "policy")
 
 
 def endpoints(
-    policies: dict[str, Checkpoints], update: int
+    policies: dict[str, Checkpoints], target_update: int
 ) -> dict[str, CheckpointRecord]:
-    return {
-        arm: saved
+    """Find the latest update every arm actually saved within the training target."""
+    saved = {
+        arm: {
+            c.at["updates"]: c
+            for c in checkpoints
+            if 0 < c.at.get("updates", 0) <= target_update
+        }
         for arm, checkpoints in policies.items()
-        if (saved := checkpoints.at("updates", update).last) is not None
     }
+    shared = set.intersection(*(set(by_update) for by_update in saved.values()))
+    if not shared:
+        return {}
+    update = max(shared)
+    return {arm: by_update[update] for arm, by_update in saved.items()}
 
 
 def timed_checkpoints(
     policies: dict[str, Checkpoints], end: dict[str, CheckpointRecord]
 ) -> dict[str, CheckpointRecord]:
     """Use the fastest endpoint's active-time budget for the entire screen."""
-    if end.keys() != policies.keys():
+    if not end:
         return {}
     budget = min(record.at.get("training_seconds", 0) for record in end.values())
     if budget <= 0:
@@ -237,7 +266,7 @@ def timed_checkpoints(
             eligible := [
                 c
                 for c in checkpoints
-                if c.at["updates"] <= SCREEN.updates
+                if 0 < c.at.get("updates", 0) <= end[arm].at["updates"]
                 and 0 < c.at.get("training_seconds", 0) <= budget
                 and comparable_time(c.at["training_seconds"], budget)
             ]
@@ -300,7 +329,8 @@ def evaluation(
     population: held_out.Population,
     seats: tuple[Seating[held_out.Deal], ...],
     files: str,
-    max_usd: str,
+    *,
+    concurrent_jobs: int,
 ) -> EvalJob:
     from experiments.fdn_vs_fdn_tla import play_batch
 
@@ -324,9 +354,11 @@ def evaluation(
         inputs=(pools,),
         setup=machine_setup(" --extra artifacts --extra evaluation"),
         extras=("artifacts", "evaluation"),
+        # Give each tournament a slot so Etude doesn't sum their hours in one process.
+        environment=(Variable(name="MANABOT_SCENE_SCORING_SLOT", value=name),),
         resources=DEFAULT_EVAL_RESOURCES,
-        max_hours=2,
-        max_usd=Decimal(max_usd),
+        max_hours=work_hours(SCORING_USD_PER_RENTAL, L40S_USD_PER_HOUR),
+        max_usd=SCORING_USD_PER_RENTAL / concurrent_jobs,
         max_attempts=1,
     )
 
@@ -353,7 +385,9 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         )
         if seats:
             jobs.append(
-                evaluation(f"{population}-probe", population, seats, files, "0.50")
+                evaluation(
+                    f"{population}-probe", population, seats, files, concurrent_jobs=2
+                )
             )
     seats = score_panels(
         "tla",
@@ -362,19 +396,19 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         deals=64,
     )
     if seats:
-        jobs.append(evaluation("tla-screen", "tla", seats, files, "2.50"))
+        jobs.append(evaluation("tla-screen", "tla", seats, files, concurrent_jobs=1))
 
     selected = os.environ.get(FINALISTS, "")
     if selected:
         top = tuple(arm.strip() for arm in selected.split(","))
         if len(top) != 3 or len(set(top)) != 3 or not set(top) <= SCREEN_ARMS.keys():
             raise ValueError(f"{FINALISTS} must name three distinct Scene screen arms")
-        if not set((*top, CONTROL)) <= end.keys():
+        if not end:
             raise ValueError(
-                f"{FINALISTS} requires u{SCREEN.updates} for each arm and the control"
+                f"{FINALISTS} requires a shared saved update for the entire screen"
             )
         seats = score_panels("tla", panels, list(combinations(top, 2)), deals=64)
-        jobs.append(evaluation("tla-finalists", "tla", seats, files, "0.75"))
+        jobs.append(evaluation("tla-finalists", "tla", seats, files, concurrent_jobs=2))
         seats = score_panels(
             "fdn",
             panels,
@@ -382,7 +416,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             + [(arm, CONTROL) for arm in top],
             deals=64,
         )
-        jobs.append(evaluation("fdn-screen", "fdn", seats, files, "1.50"))
+        jobs.append(evaluation("fdn-screen", "fdn", seats, files, concurrent_jobs=2))
     return jobs
 
 
