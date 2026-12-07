@@ -66,6 +66,7 @@ from experiments import (
     tla_learning_utilization,
     tla_nested_curriculum,
     tla_scene_parity,
+    tla_scene_stabilized as stabilized,
     tla_trial_template,
     tla_trophies,
     tla_trophies_colab,
@@ -324,6 +325,7 @@ def test_current_experiment_files_match_inventory() -> None:
         "tla_scene_object_stats",
         "tla_scene_parity",
         "tla_scene_scale",
+        "tla_scene_stabilized",
         "tla_scene_throughput",
         "tla_teacher_actor_rows",
         "tla_trophies",
@@ -505,6 +507,163 @@ def _finished_run(
         ),
         seed=seed,
     )
+
+
+def test_scene_stabilized_declares_matched_probe_and_screen() -> None:
+    file = EXPERIMENTS / "tla_scene_stabilized.py"
+    assert [
+        request.job.name for request in read_training_jobs(file, ("--stage", "parity"))
+    ] == ["cuda-collection-parity"]
+    probe = {
+        request.job.name: request.job.config
+        for request in read_training_jobs(file, ("--stage", "probe"))
+    }
+    assert len(probe) == 4
+    init = stabilized.Config.model_validate_json(probe["probe-w256l8-p4-init"])
+    clip = stabilized.Config.model_validate_json(probe["probe-w256l8-p4-clip"])
+    swiglu = stabilized.Config.model_validate_json(probe["probe-w256l8-p4-swiglu"])
+    wide = stabilized.Config.model_validate_json(probe["probe-w384l8-p4-swiglu"])
+    assert init.updates == 200 and init.scene.program_depth == init.scene.mlp_mult == 4
+    assert clip == init.model_copy(update={"separate_critic_clip": True})
+    assert swiglu == init.model_copy(
+        update={"scene": replace(init.scene, backbone="rmsnorm_swiglu")}
+    )
+    assert wide == swiglu.model_copy(
+        update={"scene": replace(swiglu.scene, width=384, heads=6)}
+    )
+
+    screen = read_training_jobs(
+        file,
+        (
+            "--stage",
+            "screen",
+            "--screen-backbone",
+            "rmsnorm_swiglu",
+            "--separate-critic-clip",
+            "--wide-learning-rate-max",
+            "0.0000667",
+        ),
+    )
+    assert {request.seed for request in screen} == {40902}
+    configs = {
+        request.job.name: stabilized.Config.model_validate_json(request.job.config)
+        for request in screen
+    }
+    assert len(configs) == 6
+    assert {config.updates for config in configs.values()} == {500}
+    control = configs.pop(stabilized.CONTROL)
+    assert control.scene is None and not control.separate_critic_clip
+    assert control.learning_rate_max is None
+    assert {name: config.scene for name, config in configs.items()} == {
+        "scene-w256l8-p4": swiglu.scene,
+        "scene-w256l8-p2": replace(swiglu.scene, program_depth=2),
+        "scene-w256l8-p6": replace(swiglu.scene, program_depth=6),
+        "scene-w256l12-p4": replace(swiglu.scene, depth=12),
+        "scene-w384l8-p4": wide.scene,
+    }
+    assert all(config.separate_critic_clip for config in configs.values())
+    assert {
+        name: config.learning_rate_max
+        for name, config in configs.items()
+        if config.learning_rate_max is not None
+    } == {"scene-w384l8-p4": 0.0000667}
+
+
+def test_scene_stabilized_seats_matched_updates_and_active_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    finalists = tuple(stabilized.SCREEN_ARMS)[:3]
+    monkeypatch.delenv(stabilized.FINALISTS, raising=False)
+    names = (*stabilized.SCREEN_ARMS, stabilized.CONTROL)
+    runs = []
+    for name in names:
+        run = _finished_run(
+            tmp_path, (475, 500), name=f"{name}@40902", job=name, seed=40902
+        )
+        runs.append(
+            replace(
+                run,
+                checkpoints=Checkpoints(
+                    record.model_copy(
+                        update={
+                            "at": record.at
+                            | {
+                                "training_seconds": 95
+                                if record.at["updates"] == 475
+                                else 100
+                                if name == stabilized.CONTROL
+                                else 110,
+                            }
+                        }
+                    )
+                    for record in run.checkpoints
+                ),
+            )
+        )
+    state = ExperimentState(experiment="tla_scene_stabilized", runs=tuple(runs))
+    (tla,) = asked(stabilized.eval_jobs, state)
+    assert tla.tournament.name == "scene-stabilized-tla-screen-agents-v1"
+    monkeypatch.setenv(stabilized.FINALISTS, ",".join(finalists))
+    _, duels, fdn = asked(stabilized.eval_jobs, state)
+
+    for job, population, pairs_per_panel, shared_pairs in (
+        (tla, "tla", 11, 1),
+        (duels, "tla", 3, 0),
+        (fdn, "fdn", 7, 1),
+    ):
+        seats = job.tournament.seatings
+        assert len(seats) == (2 * pairs_per_panel - shared_pairs) * 64
+        assert {seating.config.population for seating in seats} == {population}
+        assert {seating.config.precision for seating in seats} == {"bf16"}
+        assert {seating.config.seed for seating in seats} == {
+            (40900 if population == "tla" else 54000) + i for i in range(64)
+        }
+        assert {seating.games for seating in seats} == {1}
+        matches = [match for seating in seats for match in seating.matches()]
+        assert len({match.key for match in matches}) == len(matches)
+        assert all(
+            isinstance(record, CheckpointRecord)
+            for record in checkpoint_inputs(matches, state).values()
+        )
+        final = [
+            s for s in seats if f"{population}-updates-{stabilized.CONTROL}" in s.tags
+        ]
+        time = [s for s in seats if f"{population}-time-{stabilized.CONTROL}" in s.tags]
+        for group, update in ((final, 500), (time, 475)):
+            for seating in group:
+                candidate, control = seating.players
+                assert candidate.checkpoint.at["updates"] == update
+                assert control.checkpoint.at["updates"] == 500
+    assert (
+        len(
+            [
+                s
+                for s in fdn.tournament.seatings
+                if "fdn-updates-v11-w384l8-control" in s.tags
+            ]
+        )
+        == 3 * 64
+    )
+    assert duels.plain().max_hours == fdn.plain().max_hours == 2
+
+
+def test_scene_stabilized_probe_uses_only_endpoint_on_both_sets(tmp_path: Path) -> None:
+    arm = "probe-w256l8-p4-init"
+    run = _finished_run(tmp_path, (175, 200), name=f"{arm}@40902", job=arm, seed=40902)
+    state = ExperimentState(experiment="tla_scene_stabilized", runs=(run,))
+    jobs = asked(stabilized.eval_jobs, state)
+    assert len(jobs) == 2
+    for job in jobs:
+        seats = job.tournament.seatings
+        assert len(seats) == 32
+        for seat in seats:
+            candidate, opponent = seat.players
+            assert candidate.checkpoint.at["updates"] == 200
+            assert opponent.config["version"] == "native-v4"
+    assert {job.tournament.seatings[0].config.population for job in jobs} == {
+        "tla",
+        "fdn",
+    }
 
 
 def test_credit_forks_lower_waves_and_hold_parent_rates() -> None:

@@ -30,6 +30,7 @@ from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.precision import forward_precision
 from manabot.backends.torch.rl import policy_logs
 from manabot.backends.torch.rollout import AdmittedRollout
+from manabot.backends.torch.runtime import create_scene_policy
 from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
@@ -40,7 +41,7 @@ from manabot.recipes import tla_trophy
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.recipes.tla_trophy_pools import POOLS, corpus_input, corpus_path
 from manabot.scene import rows as scene_rows
-from manabot.scene.config import Encoder, SceneConfig
+from manabot.scene.config import Backbone, Encoder, SceneConfig
 from manabot.scene.input import (
     JaggedPrograms,
     PreparedScene,
@@ -305,6 +306,63 @@ def test_scene_collection_and_learner_agree_at_training_sizes(
         )
 
 
+@pytest.mark.parametrize("backbone", ["layernorm_relu", "rmsnorm_swiglu"])
+@pytest.mark.parametrize(
+    ("width", "heads", "depth", "device", "precision", "atol"),
+    [
+        (64, 4, 2, *PARITY_DEVICES[0]),
+        pytest.param(
+            256,
+            4,
+            8,
+            "cuda",
+            "bf16",
+            2e-3,
+            marks=PARITY_DEVICES[1].marks,
+        ),
+        pytest.param(
+            384,
+            6,
+            8,
+            "cuda",
+            "bf16",
+            2e-3,
+            marks=PARITY_DEVICES[1].marks,
+        ),
+    ],
+)
+def test_stabilized_scene_collection_learner_parity(
+    width: int,
+    heads: int,
+    depth: int,
+    device: str,
+    precision: Precision,
+    atol: float,
+    backbone: Backbone,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    scene = SceneConfig(
+        width, heads, depth, program_depth=4, mlp_mult=4, backbone=backbone
+    )
+    backend = TorchBackend()
+    with backend.runtime.scoped(1, precision, device):
+        torch.manual_seed(609)
+        model = create_scene_policy(SceneSpace(), scene)
+        _assert_collection_learner_parity(
+            backend,
+            model,
+            device,
+            precision,
+            atol,
+            monkeypatch,
+            tmp_path,
+            regroup=PARITY_REGROUP,
+            bf16_full_value_atol=atol,
+            require_compiled=device == "cuda",
+        )
+
+
 def assert_grouping_parity(
     sampled: SampledRows,
     logs: torch.Tensor,
@@ -317,6 +375,7 @@ def assert_grouping_parity(
     regroup: tuple[int, ...] = (),
     cache_split: bool = False,
     different_kernel: bool = False,
+    bf16_value_atol: float = BF16_KERNEL_VALUE_ATOL,
 ) -> None:
     """Compare corresponding legal offers and scalar values in learner row order."""
     collector_logs = torch.from_numpy(sampled.log_probabilities)
@@ -338,7 +397,7 @@ def assert_grouping_parity(
     # run a different GEMM batch shape than the learner's full minibatch.
     # Compiled collection also changes kernels even when the batch is identical.
     value_atol = (
-        BF16_KERNEL_VALUE_ATOL
+        bf16_value_atol
         if precision == "bf16" and (regroup or cache_split or different_kernel)
         else atol
     )
@@ -458,6 +517,8 @@ def _assert_collection_learner_parity(
     tmp_path: Path,
     *,
     regroup: tuple[int, ...] = (),
+    bf16_full_value_atol: float = BF16_KERNEL_VALUE_ATOL,
+    require_compiled: bool = False,
 ) -> None:
     encoder = model.config.encoder
     card_frames = model.config.card_frames
@@ -516,6 +577,8 @@ def _assert_collection_learner_parity(
             encode.assert_not_called()
             compiled = scorer.called
             assert compiled == inference.compile_board
+            if require_compiled:
+                assert compiled, "CUDA parity must exercise compiled collection"
             _assert_compiled_board(collection, rows, label=f"{label} warm", atol=atol)
         admitted = on_device(model.prepare_admitted(rows), device)
         assert isinstance(admitted, PreparedScene)
@@ -542,6 +605,7 @@ def _assert_collection_learner_parity(
                 precision=precision,
                 cache_split=cache != "cold",
                 different_kernel=compiled,
+                bf16_value_atol=bf16_full_value_atol,
             )
         if regrouped is not None:
             with learner.forward_precision():
