@@ -1,4 +1,4 @@
-"""Importable chooser and declarations exercised by a fresh Etude worker."""
+"""Importable chooser and Etude declarations for search integration fixtures."""
 
 from dataclasses import replace
 import os
