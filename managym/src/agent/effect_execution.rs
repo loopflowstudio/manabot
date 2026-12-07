@@ -169,6 +169,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "exile instants and sorceries",
     "cast from library",
     "cast predicate",
+    "cast owner",
     "cards to exile remaining",
     "choice",
     "copy entry counters",
@@ -2503,9 +2504,12 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 OfferedCards::LibraryTop(object_id) => {
                     out.object_id("cast from library", *object_id)
                 }
-                OfferedCards::ExiledWith(source) => {
+                OfferedCards::ExiledWith { source, owner } => {
                     out.object("exiled with", source.creator);
                     out.field("cast predicate", &offer.predicate);
+                    if !owner.is_any() {
+                        out.field("cast owner", owner);
+                    }
                 }
             }
             if offer.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard {

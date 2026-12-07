@@ -2062,11 +2062,11 @@ Effect::GrantPlay {
   `Effect::MayLookAtWhileExiled`: `ExileViewer::You` fixes permission to the
   resolving player (such as Jacob Hauken), while `ExileViewer::SourceController`
   (Hideaway, CR 702.75a, authored with `Effect::exile_face_down_hideaway`)
-  resolves to the exiling permanent's current controller on every read—so a
-  player who gains control of Clive's Hideaway sees the face-down card, the
-  former controller loses physical visibility (keeping only what they already
-  saw in memory), and neither player can look once the permanent leaves the
-  battlefield.
+  grants permission to the player who resolved Hideaway and to each player who
+  controls that exiling appearance while the card is in exile. Each player
+  keeps permission for that exiled appearance after losing control or after
+  the source leaves the battlefield (CR 406.3).
+  [Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
 - **Faces and costs.** `FrontOnly` excludes Adventures, Omens, back faces and
   cleaved casts. `TransformedBack` admits the back face of a transforming
   card. Only `PlayCost::Normal` allows another alternative cost, including

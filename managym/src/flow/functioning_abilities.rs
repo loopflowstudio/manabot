@@ -971,7 +971,9 @@ mod tests {
                 intervening_if: None,
                 program: vec![Effect::MayCast(CastWindow {
                     predicate: CardPredicate::creature(),
-                    ..CastWindow::new(CastFrom::ExiledWithSource)
+                    ..CastWindow::new(CastFrom::ExiledWithSource {
+                        owner: crate::state::ability::Actor::You,
+                    })
                 })]
                 .into(),
             })),

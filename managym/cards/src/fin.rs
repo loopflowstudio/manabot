@@ -10682,7 +10682,7 @@ fn triple_triad() -> CardDefinition {
 }
 
 fn clives_hideaway() -> CardDefinition {
-    let mut hideaway = Effect::exile_face_down_to_look_at(ObjectSelector::Selected);
+    let mut hideaway = Effect::exile_face_down_hideaway(ObjectSelector::Selected);
     hideaway.push(Effect::put_in_library(
         ObjectSelector::Unselected,
         LibraryEnd::BottomRandom,
@@ -10715,7 +10715,10 @@ fn clives_hideaway() -> CardDefinition {
                     then: vec![Effect::MayCast(CastWindow {
                         play_lands: true,
                         any_number: true,
-                        ..CastWindow::new(CastFrom::ExiledWithSource).free()
+                        ..CastWindow::new(CastFrom::ExiledWithSource {
+                            owner: Actor::AnyPlayer,
+                        })
+                        .free()
                     })],
                     otherwise: vec![],
                 }],

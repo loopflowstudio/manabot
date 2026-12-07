@@ -362,6 +362,150 @@ fn scene_binds_each_force_of_negation_payment_and_keeps_the_hand_private() {
 }
 
 #[test]
+fn scene_hideaway_shares_the_exiled_card_with_each_controller() {
+    use crate::{
+        agent::{
+            observation::Observation, observation_encoder::ObservationEncoderConfig,
+            observation_rows::InputRows,
+        },
+        flow::decision::EffectFrame,
+        state::{ability::PlayerSelector, effect::EffectDuration, player::DecklistDisclosure},
+    };
+
+    let [owner, thief] = [PlayerId(0), PlayerId(1)];
+    let legends = [
+        "Quistis Trepe",
+        "Seifer Almasy",
+        "Vaan, Street Thief",
+        "Reno and Rude",
+    ];
+    let mut game = priority_fixture(&[
+        "Clive's Hideaway",
+        "Gray Ogre",
+        legends[0],
+        legends[1],
+        legends[2],
+        legends[3],
+    ]);
+    for name in legends {
+        game.scenario_force_battlefield(thief, name, true).unwrap();
+    }
+    let ogre = hand_card(&mut game, owner, "Gray Ogre");
+    let ogre = game.move_object(ogre, ZoneType::Library);
+    let physical_ogre = game.state.card_of(ogre).unwrap();
+    let definition = game.state[ogre].definition_id.0;
+    let hideaway = hand_card(&mut game, owner, "Clive's Hideaway");
+    let physical_hideaway = game.state.card_of(hideaway).unwrap();
+    game.refresh_priority_actions(owner);
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == hideaway),
+    );
+    while !game.state.stack_objects.is_empty() && game.state.suspended_decision.is_none() {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre),
+    );
+    let exiled = game.state.object_of(physical_ogre);
+    let source = game.state.object_of(physical_hideaway);
+    let land = game.state.permanent_of(source).unwrap();
+    assert_eq!(game.state.zones.zone_of(exiled), Some(ZoneType::Exile));
+
+    let assert_visible = |game: &mut Game, viewer, visible| {
+        game.refresh_priority_actions(viewer);
+        let scene = project(game).unwrap().admit().unwrap();
+        assert_eq!(scene.viewer, viewer);
+        assert_eq!(
+            scene.nodes.iter().any(|node| {
+                node.definition == Some(definition)
+                    && matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Exile as i32 + 1)
+            }),
+            visible,
+            "exiled identity for {viewer:?}"
+        );
+        let observation = Observation::for_player(game, viewer);
+        InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
+        assert_eq!(
+            observation
+                .agent_cards
+                .iter()
+                .chain(&observation.opponent_cards)
+                .any(|card| card.zone == ZoneType::Exile && card.face_down),
+            visible,
+            "exiled observation for {viewer:?}"
+        );
+    };
+    assert_visible(&mut game, owner, true);
+    assert_visible(&mut game, thief, false);
+
+    let mut departed = game.clone();
+    departed.move_object(source, ZoneType::Graveyard);
+    assert_visible(&mut departed, owner, true);
+    assert_visible(&mut departed, thief, false);
+
+    let mut steal = EffectFrame::new(
+        thief,
+        vec![Effect::GainControl {
+            player: PlayerSelector::You,
+            what: ObjectSelector::Selected,
+            duration: EffectDuration::EndOfTurn,
+        }],
+    );
+    steal.selected.push(source);
+    game.run_frame(steal);
+    assert_eq!(
+        game.state.permanents[land].as_ref().unwrap().controller,
+        thief
+    );
+
+    let mut departed = game.clone();
+    departed.move_object(source, ZoneType::Graveyard);
+    for viewer in [owner, thief] {
+        assert_visible(&mut game, viewer, true);
+        assert_visible(&mut departed, viewer, true);
+        let mut sample = game.clone();
+        sample.state.disclosure = DecklistDisclosure::Open;
+        sample.determinize(viewer, 17).unwrap();
+        assert_eq!(sample.state.zones.zone_of(exiled), Some(ZoneType::Exile));
+        assert_visible(&mut sample, viewer, true);
+    }
+
+    *game.state.mana_pool_mut(thief) = Mana::parse("RR").into();
+    let holder = game.state.priority.holder;
+    game.refresh_priority_actions(holder);
+    if holder != thief {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == land),
+    );
+    while !game.state.stack_objects.is_empty() && game.state.suspended_decision.is_none() {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert_eq!(scene.viewer, thief);
+    let observation = Observation::for_player(&game, thief);
+    InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
+    let offer = offers(&scene)
+        .find(|offer| scene.nodes[offer.target].definition == Some(definition))
+        .unwrap();
+    game.step(offer.offered.unwrap()).unwrap();
+    while !game.state.stack_objects.is_empty() {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    let ogre = game.state.object_of(physical_ogre);
+    let creature = game.state.permanent_of(ogre).unwrap();
+    assert_eq!(game.state[ogre].owner, owner);
+    assert_eq!(
+        game.state.permanents[creature].as_ref().unwrap().controller,
+        thief
+    );
+}
+
+#[test]
 fn scene_boiling_rock_rioter_departed_graveyard_target_has_no_live_binding() {
     use crate::state::player::PlayerConfig;
     use std::collections::BTreeMap;

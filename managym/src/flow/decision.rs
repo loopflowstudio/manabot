@@ -37,7 +37,9 @@ use crate::{
         statics::Asker,
     },
     state::{
-        ability::{Condition, Effect, LibraryEnd, ObjectClause, ObjectSelector},
+        ability::{
+            Actor, Condition, Effect, LibraryEnd, LinkedAbilitySource, ObjectClause, ObjectSelector,
+        },
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         effect::CopyException,
         game_object::{AbilitySource, CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
@@ -792,9 +794,11 @@ pub enum OfferedCards {
     /// The top card of the deciding player's library, which they have looked
     /// at and which stays there if not cast.
     LibraryTop(ObjectId),
-    /// Cards the deciding player owns exiled with the exact linked `source`
-    /// (CR 607).
-    ExiledWith(crate::state::ability::LinkedAbilitySource),
+    /// Cards exiled with the exact linked source (CR 607), filtered by owner.
+    ExiledWith {
+        source: LinkedAbilitySource,
+        owner: Actor,
+    },
 }
 
 /// What happens to offered exiled cards that were not cast.
@@ -4960,10 +4964,10 @@ impl Game {
                     )
                 })
                 .collect(),
-            OfferedCards::ExiledWith(source) => self
+            OfferedCards::ExiledWith { source, owner } => self
                 .state
                 .exiled_with(*source)
-                .filter(|object| self.state.zones.contains(*object, ZoneType::Exile, player))
+                .filter(|object| owner.includes(player, self.state[*object].owner))
                 .collect(),
             OfferedCards::LibraryTop(object) => self
                 .library_top_card(player)

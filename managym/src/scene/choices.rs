@@ -283,9 +283,18 @@ impl<'game> Projection<'game> {
                 self.inspected_cards(node, std::slice::from_ref(object))?;
                 ZoneSet::single(ZoneType::Library)
             }
-            OfferedCards::ExiledWith(source) => {
+            OfferedCards::ExiledWith { source, owner } => {
                 if let Some(&creator) = self.cards.get(&source.creator) {
                     self.context.push((answer(AnswerLabel::From), creator));
+                }
+                if !owner.is_any() {
+                    let caster = suspended.decision.player();
+                    for player in self.game.players_starting_with_active() {
+                        if owner.includes(caster, player) {
+                            let target = self.target(Target::Player(player));
+                            self.context.push((answer(AnswerLabel::Owner), target));
+                        }
+                    }
                 }
                 ZoneSet::single(ZoneType::Exile)
             }

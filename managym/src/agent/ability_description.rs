@@ -12,8 +12,8 @@ use crate::state::{
         Ability, Actor, Aggregate, ArithmeticOp, AttachHost, AttackSize, BoundController, CastFrom,
         CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DamageKind,
         DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-        EffectValue, EntryCounters, Except, HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser,
-        LinkedExile, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per,
+        EffectValue, EntryCounters, Except, ExileViewer, HistoryTurn, KeywordAction, LibraryEnd,
+        LinkedChooser, LinkedExile, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per,
         PlayerQuantity, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier, StackAbilityKind,
         TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
         TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
@@ -2687,9 +2687,12 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
             format!("Copy {} in exile. ", selector_description(triggering, what)),
             "a copy".into(),
         ),
-        CastFrom::ExiledWithSource => (
+        CastFrom::ExiledWithSource { owner } => (
             String::new(),
-            format!("a {spell} from among cards you own exiled with this"),
+            format!(
+                "a {spell} from among cards{} exiled with this",
+                whose_description(Whose::owned_by(*owner), true)
+            ),
         ),
         CastFrom::LibraryTop => ("Look at the top card of your library. ".into(), "it".into()),
         CastFrom::EachLibraryTop => ("Exile the top card of each library. ".into(), "a spell from among those cards".into()),
@@ -2703,13 +2706,14 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
         ),
     };
     let cards = if window.any_number {
-        format!(
-            "any number of spells from among {}",
-            match &window.from {
-                CastFrom::CopiesOf(_) => "the copies",
-                _ => "those cards",
-            }
-        )
+        match &window.from {
+            CastFrom::ExiledWithSource { owner } => format!(
+                "any number of spells from among cards{} exiled with this",
+                whose_description(Whose::owned_by(*owner), true)
+            ),
+            CastFrom::CopiesOf(_) => "any number of spells from among the copies".into(),
+            _ => "any number of spells from among those cards".into(),
+        }
     } else {
         cards
     };
@@ -2943,8 +2947,12 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             "Record {} as the chosen creature",
             selector_description(triggering, what)
         ),
-        MayLookAtWhileExiled { what, condition } => format!(
-            "You may look at {} for as long as it remains exiled{}",
+        MayLookAtWhileExiled { what, viewer, condition } => format!(
+            "{} {} for as long as it remains exiled{}",
+            match viewer {
+                ExileViewer::You => "You may look at",
+                ExileViewer::SourceController => "Each player who controls this permanent may look at",
+            },
             selector_description(triggering, what),
             condition.as_ref().map(|condition| format!(" if {}", condition_text_in(triggering, condition))).unwrap_or_default()
         ),
