@@ -3377,7 +3377,7 @@ fn mind_meanderer() -> CardDefinition {
             abilities: vec![Ability::enters(vec![Effect::TargetClause {
                 requirement: TargetRequirement::up_to(1, TargetSpec::creature_opponent_controls()),
                 effects: vec![Effect::Fight {
-                    first: ObjectSelector::ExactSource,
+                    first: ObjectSelector::This,
                     second: ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
                 }],
             }])],
@@ -3547,7 +3547,7 @@ fn guiding_hydra() -> CardDefinition {
                 intervening_if: None,
                 program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::RemoveCounters {
-                        from: ObjectSelector::ExactSource,
+                        from: ObjectSelector::This,
                         kind: Some(counter),
                         count: 1,
                     },
@@ -3603,7 +3603,7 @@ fn gallia_tragic_host() -> CardDefinition {
                     },
                 }],
                 effects: vec![Effect::Move {
-                    what: ObjectSelector::ExactSource,
+                    what: ObjectSelector::This,
                     to: ZoneType::Battlefield,
                     tapped: true,
                     with_counter: Some(CounterKind::PlusOnePlusOne.into()),
@@ -5109,7 +5109,7 @@ fn sphinxs_approach() -> CardDefinition {
                     random: false,
                     effects: vec![
                         Effect::Remember {
-                            what: ObjectSelector::ExactSource,
+                            what: ObjectSelector::This,
                         },
                         Effect::Remember {
                             what: ObjectSelector::Selected,
@@ -5176,7 +5176,7 @@ fn tenured_tethermage() -> CardDefinition {
                     2,
                 )],
                 effects: vec![Effect::put_counters(
-                    ObjectSelector::ExactSource,
+                    ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     2,
                 )],
@@ -5403,17 +5403,13 @@ fn hungering_puppetbeast() -> CardDefinition {
                 })],
                 mana_cost: ManaCost::parse("{1}"),
                 effects: vec![
-                    Effect::put_counters(
-                        ObjectSelector::ExactSource,
-                        CounterKind::PlusOnePlusOne,
-                        1,
-                    ),
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
                     Effect::Modal(Modes {
                         modes: [Keyword::Trample, Keyword::Hexproof, Keyword::Haste]
                             .into_iter()
                             .map(|keyword| {
                                 vec![Effect::until_end_of_turn(
-                                    ObjectSelector::ExactSource,
+                                    ObjectSelector::This,
                                     Modification::AddKeywords(Keywords::of(&[keyword])),
                                 )]
                             })
@@ -5729,7 +5725,7 @@ fn hunters_axe() -> CardDefinition {
                 .into_iter()
                 .map(|keyword| {
                     vec![Effect::until_end_of_turn(
-                        ObjectSelector::ExactSource,
+                        ObjectSelector::This,
                         Modification::AddKeywords(Keywords::of(&[keyword])),
                     )]
                 })
@@ -5796,7 +5792,7 @@ fn puppet_crafting() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Graveyard,
                 mana_cost: ManaCost::parse("{4}{G}"),
-                effects: vec![Effect::return_to_hand(ObjectSelector::ExactSource)],
+                effects: vec![Effect::return_to_hand(ObjectSelector::This)],
                 ..Default::default()
             }],
             ..Default::default()
@@ -5895,7 +5891,7 @@ fn fblthp_impossibly_lost() -> CardDefinition {
                         then: vec![Effect::WinGame],
                         otherwise: vec![],
                     },
-                    Effect::move_to(ObjectSelector::ExactSource, ZoneType::Library),
+                    Effect::move_to(ObjectSelector::This, ZoneType::Library),
                 ]
                 .into(),
             }],

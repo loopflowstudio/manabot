@@ -91,15 +91,21 @@ fn cr_723_3c_croaking_counterpart_prepares_the_original_jump() {
 
 #[test]
 fn consider_surveils_one_then_draws() {
+    use crate::support::{
+        game::pin_top,
+        inspect::hand,
+        play::{resolve_top, select_card},
+    };
+
     let mut s = five_color_setup(&["Consider"]);
+    let [top, second] = pin_top(&mut s, &["Forest", "Mountain"]).try_into().unwrap();
     cast(&mut s, "Consider");
-    let hand = s.zone_size(0, ZoneType::Hand);
-    let library = s.zone_size(0, ZoneType::Library);
+    resolve_top(&mut s);
+    assert!(!hand(&s, 0).contains(&top) && !hand(&s, 0).contains(&second));
+    select_card(&mut s, top);
     settle(&mut s);
-    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
-    let milled = s.zone_size(0, ZoneType::Graveyard) - 1;
-    assert!(milled <= 1);
-    s.assert_zone_size(0, ZoneType::Library, library - 1 - milled);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Hand));
 }
 
 #[test]

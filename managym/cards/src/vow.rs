@@ -2758,9 +2758,7 @@ fn olivia_crimson_bride() -> CardDefinition {
                                     you_control_at_least(1, legendary_vampire),
                                 ))),
                                 intervening_if: None,
-                                // That battlefield appearance only: once it
-                                // has left, the trigger finds nothing to exile.
-                                program: vec![Effect::exile(ObjectSelector::ExactSource)].into(),
+                                program: vec![Effect::exile(ObjectSelector::This)].into(),
                             })),
                         ),
                     ],
@@ -3733,8 +3731,7 @@ fn sanguine_statuette() -> CardDefinition {
     let text_box = format!(
         "When this artifact enters, create a Blood token. {BLOOD_REMINDER}\nWhenever you sacrifice a Blood token, you may have this artifact become a 3/3 Vampire artifact creature with haste until end of turn."
     );
-    let becomes =
-        |modification| Effect::until_end_of_turn(ObjectSelector::ExactSource, modification);
+    let becomes = |modification| Effect::until_end_of_turn(ObjectSelector::This, modification);
     CardDefinition {
         key: "vow.sanguine_statuette",
         scryfall_id: "706fafd4-443f-4e16-972e-86c16f22670a",
@@ -5165,7 +5162,7 @@ fn sawblade_slinger() -> CardDefinition {
                             }),
                     ))],
                     vec![Effect::Fight {
-                        first: ObjectSelector::ExactSource,
+                        first: ObjectSelector::This,
                         second: ObjectSelector::Target(their_zombie),
                     }],
                 ],
@@ -6141,7 +6138,7 @@ fn fleeting_spirit() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     costs: vec![PaymentCost::Discard],
                     effects: vec![
-                        Effect::exile(ObjectSelector::ExactSource),
+                        Effect::exile(ObjectSelector::This),
                         Effect::at_next_end_step(
                             ObjectSelector::Moved,
                             vec![Effect::return_to_owner(
@@ -8791,7 +8788,7 @@ fn boarded_window() -> CardDefinition {
                     4,
                 )),
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
-                program: vec![Effect::exile(ObjectSelector::ExactSource)].into(),
+                program: vec![Effect::exile(ObjectSelector::This)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

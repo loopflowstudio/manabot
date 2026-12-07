@@ -503,6 +503,7 @@ mod tests {
         });
         let id = game.state.id_gen_mut().next_id();
         game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+            follows_departure: false,
             inherited_from: None,
             id,
             controller: player,
@@ -563,6 +564,7 @@ mod tests {
             });
             let id = game.state.id_gen_mut().next_id();
             game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+                follows_departure: false,
                 inherited_from: None,
                 id,
                 controller: player,

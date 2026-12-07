@@ -164,7 +164,7 @@ fn mazemind_tome() -> CardDefinition {
                     4,
                 )),
                 program: vec![
-                    Effect::exile(ObjectSelector::ExactSource),
+                    Effect::exile(ObjectSelector::This),
                     Effect::if_you_do(vec![Effect::gain_life(4)]),
                 ]
                 .into(),

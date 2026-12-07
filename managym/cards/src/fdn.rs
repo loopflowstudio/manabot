@@ -2713,7 +2713,7 @@ fn skyknight_squire() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::another_you_control(CardPredicate::creature()),
                 vec![Effect::put_counters(
-                    ObjectSelector::ExactSource,
+                    ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
                 )],

@@ -6682,6 +6682,43 @@ fn markov_purifier_may_pay_to_draw_after_gaining_life() {
 }
 
 #[test]
+fn markov_purifiers_optional_payment_waits_for_resolution_even_if_it_dies() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::cast_card;
+
+    let mut s = five_color_setup(&["Markov Purifier", "Lightning Bolt"]);
+    let purifier = s.force_permanent_on_battlefield(0, "Markov Purifier");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    attack_and_settle(&mut s, &[purifier]);
+    s.set_player_mana_pool(0, "0");
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(purifier)));
+    play::resolve_top(&mut s);
+    assert!(s.game().state.permanents[purifier].is_none());
+
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "CC");
+    play::resolve_top(&mut s);
+    let mut decline = s.clone();
+    choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut decline);
+    decline.assert_zone_size(0, ZoneType::Hand, hand);
+    choose(&mut s, |a| {
+        !matches!(a, Action::Decline { .. } | Action::PassPriority { .. })
+    });
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+}
+
+#[test]
 fn markov_waltzer_pumps_up_to_two_of_your_creatures() {
     let mut s = five_color_setup(&["Markov Waltzer", "Gray Ogre", "Llanowar Elves"]);
     s.force_permanent_on_battlefield(0, "Markov Waltzer");
@@ -11102,6 +11139,29 @@ fn cemetery_illuminator_tests_the_cast_face_against_the_exiled_card_type() {
         }
         only(&s, 0, "Cemetery Illuminator");
     }
+}
+
+#[test]
+fn cemetery_desecrator_can_exile_itself_on_entry_but_not_on_death() {
+    use crate::support::game::enter_battlefield;
+
+    let mut s = five_color_setup(&["Cemetery Desecrator"]);
+    let desecrator = enter_battlefield(&mut s, "Cemetery Desecrator");
+    let object = card_of(&s, desecrator);
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1, "entry trigger");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 2, "death above entry");
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        let arrival = now(&s, object);
+        select_card(&mut s, arrival);
+    }
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
 }
 
 /// Dying, Desecrator exiles another card, never the card it became. "When

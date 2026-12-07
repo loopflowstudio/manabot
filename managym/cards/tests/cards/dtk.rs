@@ -455,3 +455,19 @@ fn savage_ventmaw_mana_survives_until_cleanup() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
 }
+
+#[test]
+fn clone_legion_copies_enter_before_essence_can_replace_the_others() {
+    let mut s = five_color_setup(&["Clone Legion", "Gray Ogre", "Essence of the Wild"]);
+    s.force_permanent_on_battlefield(1, "Essence of the Wild");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Clone Legion");
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Essence of the Wild")
+            .len(),
+        1
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
