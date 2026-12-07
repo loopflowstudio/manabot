@@ -291,6 +291,10 @@ impl Game {
         snapshot.public_facts = self.public_facts.clone();
         snapshot.decision_memory_enabled = self.decision_memory_enabled;
         snapshot.card_capture = self.card_capture.clone();
+        #[cfg(any(test, feature = "python"))]
+        {
+            snapshot.external_trigger_batch = self.external_trigger_batch.clone();
+        }
         snapshot.committed_choices = self.committed_choices.clone();
         snapshot.statistics = self.statistics.clone();
         snapshot.ability_coverage = self.ability_coverage.clone();
