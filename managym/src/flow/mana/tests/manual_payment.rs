@@ -642,6 +642,68 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
 }
 
 #[test]
+fn mana_triggers_keep_battlefield_order_and_read_delayed_bonuses_at_production() {
+    use crate::{
+        flow::trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
+        state::{
+            ability::{DelayedExpiry, DelayedFrequency},
+            game_object::AbilitySource,
+        },
+    };
+
+    let player = PlayerId(0);
+    let mut game = payment_game(490, [("Forest", 38), ("Heartbeat of Spring", 2)]);
+    game.keep_opening_hands();
+    let land = game
+        .scenario_force_battlefield(player, "Forest", true)
+        .unwrap();
+    let [first, second] = std::array::from_fn(|_| {
+        let id = game
+            .scenario_force_battlefield(player, "Heartbeat of Spring", true)
+            .unwrap();
+        game.permanent_object(id).unwrap()
+    });
+    game.state
+        .zones
+        .reposition(ZoneType::Battlefield, player, second, 0);
+    let tapped = game.tapped_for_mana(land);
+    let bonuses = |game: &Game| {
+        game.production_bonuses(player, &tapped)
+            .into_iter()
+            .map(|bonus| (bonus.source, bonus.printed_index))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(bonuses(&game), [(second, Some(0)), (first, Some(0))]);
+    assert_eq!(game.producible_mana(player), Mana::parse("GGG"));
+
+    game.phase_out(
+        None,
+        player,
+        [crate::state::effect::Affected::Object(second)],
+    );
+    assert_eq!(bonuses(&game), [(first, Some(0))]);
+    let board = game.layer_board();
+    let land_object = game.permanent_object(land).unwrap();
+    game.add_delayed_trigger(DelayedTrigger {
+        source_identity: AbilitySource::exact(land_object),
+        controller: player,
+        event: DelayedTriggerEvent::TappedForMana(Box::new(CardPredicate::card_type(
+            CardType::Land,
+        ))),
+        effects: DelayedEffects::new(vec![Effect::add_mana(Mana::parse("R"))]),
+        remembered: vec![],
+        frequency: DelayedFrequency::Once,
+        expiry: DelayedExpiry::Never,
+        x: 0,
+    });
+    assert!(Arc::ptr_eq(&board, &game.layer_board()));
+    assert_eq!(bonuses(&game), [(first, Some(0)), (land_object, None)]);
+    assert_eq!(game.producible_mana(player), Mana::parse("GGR"));
+    game.state.delayed_triggers_mut().clear();
+    assert_eq!(game.producible_mana(player), Mana::parse("GG"));
+}
+
+#[test]
 fn mana_trigger_reads_keyword_changed_by_another_activation() {
     let player = PlayerId(0);
     let mut game = payment_game(

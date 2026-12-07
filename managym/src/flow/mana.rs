@@ -54,7 +54,7 @@ use crate::{
         ability::{Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector},
         card::{
             mana_output_choices, ActivatedAbilityDefinition, ActivationZone, ReplacementEffect,
-            SacrificeCost, TapCost, TriggeredManaAbility, TriggeredManaOutput,
+            SacrificeCost, TapCost, TriggeredManaOutput,
         },
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::{
@@ -64,6 +64,7 @@ use crate::{
         },
         payment::{How, ManaOrigin, PaymentReceipt, SpentMana, Toward},
         permanent::{CounterKind, EntryChoice},
+        predicate::CardPredicate,
         zone::ZoneType,
     },
 };
@@ -3983,8 +3984,8 @@ impl Game {
     /// reservation: a function of the game alone.
     fn payment_sources(&self, player: PlayerId) -> Vec<ManaSource> {
         let limits = std::cell::LazyCell::new(|| self.activation_limits(player));
-        let triggers = std::cell::LazyCell::new(|| self.mana_triggers());
         let board = self.layer_board();
+        let triggers = std::cell::LazyCell::new(|| self.mana_triggers(&board));
         let mut sources = Vec::with_capacity(self.state.zones.battlefield_objects(player).len());
         for permanent in self.iter_battlefield_permanents(player) {
             let Some(raw) = board.get(permanent) else {
@@ -4310,7 +4311,9 @@ impl Game {
                         )
                     });
                     if source.is_some() && activation.tap_source {
-                        let bonuses = self.tap_bonuses(&self.mana_triggers(), player, *permanent);
+                        let board = self.layer_board();
+                        let bonuses =
+                            self.tap_bonuses(&self.mana_triggers(&board), player, *permanent);
                         outputs = production_alternatives(outputs, &bonuses);
                     }
                     result.extend(
@@ -6428,33 +6431,25 @@ impl Game {
         )
     }
 
-    /// Every triggered mana ability on the battlefield, with its source and
-    /// controller, read from one board.
-    fn mana_triggers(&self) -> Vec<ManaTrigger> {
-        let mut triggers = self.with_layer_board(|board| {
-            if !board.arithmetic.triggers {
-                return Vec::new();
-            }
-            let mut triggers = Vec::new();
-            for controller in [PlayerId(0), PlayerId(1)] {
-                for source in self.iter_battlefield_permanents(controller) {
-                    for (index, ability) in board
-                        .view(source)
-                        .triggered_mana_abilities
-                        .iter()
-                        .enumerate()
-                    {
-                        triggers.push(ManaTrigger {
-                            source: self.live_permanent(source).object,
-                            controller,
-                            ability: ability.clone(),
-                            printed_index: Some(index),
-                        });
-                    }
+    /// Delayed mana triggers follow battlefield triggers and can change
+    /// independently of the evaluated board.
+    fn mana_triggers<'a>(&'a self, board: &'a LayerBoard) -> Vec<ManaTrigger<'a>> {
+        let mut triggers = Vec::new();
+        for (seat, ids) in board.mana_trigger_sources.iter().enumerate() {
+            for &id in ids {
+                let source = self.live_permanent(id).object;
+                for (index, ability) in board.view(id).triggered_mana_abilities.iter().enumerate() {
+                    triggers.push(ManaTrigger {
+                        source,
+                        controller: PlayerId(seat),
+                        printed_index: Some(index),
+                        who: ability.who,
+                        predicate: &ability.predicate,
+                        output: Cow::Borrowed(&ability.output),
+                    });
                 }
             }
-            triggers
-        });
+        }
         for trigger in &self.state.delayed_triggers {
             let super::trigger::DelayedTriggerEvent::TappedForMana(predicate) = &trigger.event
             else {
@@ -6477,11 +6472,9 @@ impl Game {
                 source: trigger.source_object(),
                 controller: trigger.controller,
                 printed_index: None,
-                ability: TriggeredManaAbility {
-                    who: crate::state::ability::Actor::You,
-                    predicate: (**predicate).clone(),
-                    output: TriggeredManaOutput::Fixed(mana.clone()),
-                },
+                who: crate::state::ability::Actor::You,
+                predicate,
+                output: Cow::Owned(TriggeredManaOutput::Fixed(mana.clone())),
             });
         }
         triggers
@@ -6501,15 +6494,15 @@ impl Game {
         triggers
             .iter()
             .filter(|trigger| {
-                trigger.ability.who.includes(trigger.controller, producer)
+                trigger.who.includes(trigger.controller, producer)
                     && self.with_layer_view(tapped, |view| {
-                        let predicate = &trigger.ability.predicate;
+                        let predicate = trigger.predicate;
                         let source =
                             self.object_predicate_source(Asker::SourceNotKept, predicate, |_| None);
                         super::layers::matches_view_after_tap(self, tapped, predicate, view, source)
                     })
             })
-            .map(|trigger| trigger.ability.output.clone())
+            .map(|trigger| trigger.output.as_ref().clone())
             .collect()
     }
 
@@ -6517,13 +6510,14 @@ impl Game {
     /// mana ability predicate on the board.
     fn tapped_for_mana(&self, permanent: PermanentId) -> TappedForMana {
         let mut matched = Vec::new();
-        for trigger in self.mana_triggers() {
-            let predicate = trigger.ability.predicate;
+        let board = self.layer_board();
+        for trigger in self.mana_triggers(&board) {
+            let predicate = trigger.predicate;
             // Production reuses one result per predicate across all trigger sources.
-            if !matched.contains(&predicate)
-                && self.permanent_matches_predicate(permanent, &predicate, Asker::SourceNotKept)
+            if !matched.contains(predicate)
+                && self.permanent_matches_predicate(permanent, predicate, Asker::SourceNotKept)
             {
-                matched.push(predicate);
+                matched.push(predicate.clone());
             }
         }
         TappedForMana { matched }
@@ -6542,16 +6536,16 @@ impl Game {
         if tapped.matched.is_empty() {
             return Vec::new();
         }
-        self.mana_triggers()
+        self.mana_triggers(&self.layer_board())
             .into_iter()
             .filter(|trigger| {
-                trigger.ability.who.includes(trigger.controller, producer)
-                    && tapped.matched.contains(&trigger.ability.predicate)
+                trigger.who.includes(trigger.controller, producer)
+                    && tapped.matched.contains(trigger.predicate)
             })
             .map(|trigger| PendingManaBonus {
                 source: trigger.source,
                 printed_index: trigger.printed_index,
-                output: trigger.ability.output,
+                output: trigger.output.into_owned(),
             })
             .collect()
     }
@@ -7260,7 +7254,8 @@ impl Game {
     /// permanent's mana abilities once, read from the layered board.
     pub fn producible_mana(&self, player: PlayerId) -> Mana {
         let mut total = Mana::default();
-        let triggers = self.mana_triggers();
+        let board = self.layer_board();
+        let triggers = self.mana_triggers(&board);
         for (permanent_id, view) in self.layer_views(self.iter_battlefield_permanents(player)) {
             if view.mana_abilities.is_empty()
                 || !self.permanent_can_pay_tap_cost(permanent_id)
@@ -7322,10 +7317,12 @@ impl Game {
 
 /// A triggered mana ability on the battlefield and its controller, the
 /// "you" its `who` is relative to.
-struct ManaTrigger {
+struct ManaTrigger<'a> {
     source: ObjectId,
     controller: PlayerId,
-    ability: TriggeredManaAbility,
+    who: crate::state::ability::Actor,
+    predicate: &'a CardPredicate,
+    output: Cow<'a, TriggeredManaOutput>,
     printed_index: Option<usize>,
 }
 
