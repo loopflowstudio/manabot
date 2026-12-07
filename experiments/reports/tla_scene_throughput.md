@@ -1215,3 +1215,44 @@ remain unverified. Keep the separately verified defaults, avoid
 `rp-pro6000-s8-da31f16992f9` while MTG-785 jobs run, and use an isolated or
 RAM-headroom-verified host with a two-block interleaved schedule for the
 next matched CUDA run.
+
+### Contiguous host preparation and bounded token binding
+
+The native writer appends each decision's graph together. Read a view over
+consecutive rows from the same owner, without NumPy promoting and copying the
+structured slices. Keep rebasing disjoint, reordered, or mixed-owner rows in
+requested order. Intern full programs, edge spans and labels at their first use
+with chunk-local lookups. Reuse only the integer word and number bindings of
+recent runtime programs (2,048 entries per catalog). The policy still encodes
+runtime programs with current weights on every call.
+
+Host-only replay on the same M4 Max compared the candidate with the vectorized
+preparer at `31762bdfe1`. Each fixed-shape sample averaged four consecutive
+calls, with five ABBA blocks. The eight-shape ladder (2, 4, 5, 16, 32, 64,
+128, 234 rows) used six interleaved blocks with alternating first arm and
+reset the binding cache before each candidate ladder. Times are medians with
+sample ranges, in milliseconds. The ladder is a sum across eight calls.
+
+| Workload | Baseline wall | Candidate wall | Baseline CPU | Candidate CPU |
+| --- | ---: | ---: | ---: | ---: |
+| 234 rows, warm binding | 52.70 (24.98–74.70) | 32.34 (10.40–63.53) | 36.57 (21.93–47.83) | 23.57 (10.37–48.69) |
+| 234 rows, binding cleared each call | 41.78 (32.31–108.18) | 34.14 (14.90–60.19) | 36.18 (25.13–59.18) | 27.85 (12.94–45.02) |
+| Eight-shape ladder | 150.62 (114.58–223.74) | 122.87 (72.30–268.72) | 102.27 (97.47–109.99) | 72.52 (62.99–83.53) |
+
+The ladder cut CPU time by 29.1% and won all six CPU blocks and five of six
+wall-clock blocks. It hit 662 of 1,185 runtime bindings per ladder, which
+does not establish a live collection hit rate. The 234-row fixed-shape wall
+samples were noisy. Warm binding won four of five blocks and cold binding
+won two. The data do not establish the 15 ms wall-time target. Keep the
+host preparer based on the ladder result rather than extrapolating either
+fixed-shape median to training.
+
+All 37 arrays matched exactly on each of the eight Blackwell captures. The
+reduced CPU update played two games and 185 decisions per arm, with 507
+identical raw, EMA, learner and sampling tensor digests and identical
+game-outcome and game-settings digests. Focused tests also compared a
+nonzero-offset contiguous slice with mixed owners in both card-frame
+layouts. No GPU was rented for this pass. The packed Blackwell Scene cells
+and the second solo v11 control are still missing. The combined-defaults
+CUDA throughput, CUDA program encoder compilation and generalization
+beyond w384l8 remain deferred.

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, fields
-from functools import cache, cached_property
+from functools import cache, cached_property, lru_cache
 from itertools import accumulate
 from typing import NamedTuple
 
@@ -117,6 +117,12 @@ class ProgramCatalog:
                 text for texts in self.card_bank for text in texts
             )
         }
+
+    @cached_property
+    def bind_runtime(self) -> Callable[[Program], BoundProgram]:
+        # Live programs can contain decision-specific numbers. Bound the cache
+        # to recent text, and never cache an embedding or a chunk-local row.
+        return lru_cache(maxsize=2048)(self.bind)
 
     def bind(self, text: Program) -> BoundProgram:
         words, numbers = [], []
@@ -262,21 +268,6 @@ class ProgramRanges:
         self.ranges: dict[tuple[int, int, int], int] = {}
         self.cards: dict[int, int] = {}
         self.expansions: dict[Program, tuple[Program, list[int]]] = {}
-        self.native_programs: dict[tuple[int, int], Program] = {}
-        self.native_ranges: dict[tuple[int, int, tuple[int, int] | None], int] = {}
-
-    def native_reference(
-        self, batch: PackedScenes, index: int, span: tuple[int, int] | None = None
-    ) -> int:
-        program = (id(batch), index)
-        key = (*program, span)
-        if key not in self.native_ranges:
-            if program not in self.native_programs:
-                self.native_programs[program] = batch.program(index)
-            self.native_ranges[key] = self.reference(
-                self.native_programs[program], span
-            )
-        return self.native_ranges[key]
 
     def printing(self, definition: int) -> int:
         if definition < 0:
@@ -319,11 +310,12 @@ class ProgramRanges:
         long_tokens: list[int] = []
         lengths: list[int] = []
         printed = self.catalog.bound_printed
+        bind = self.catalog.bind_runtime
         for text in self.programs:
             start = len(words)
             bound = printed.get(text)
             if bound is None:
-                bound = self.catalog.bind(text)
+                bound = bind(text)
             words.extend(bound.words)
             numbers.extend(bound.numbers)
             offsets.append(len(words))
@@ -440,6 +432,7 @@ def prepare_graph(
     scenes: Sequence[SceneRow], vocabulary: Vocabulary, ranges: ProgramRanges
 ) -> tuple[SceneBatch[np.ndarray], np.ndarray]:
     """Assemble selected scenes in order, including repeated rows and mixed owners."""
+    owner = scenes[0].batch
     if any(scene.card_frames != vocabulary.card_frames for scene in scenes):
         raise ValueError("Scene rows and vocabulary have different card frame layouts")
     node_rows = [scene.nodes for scene in scenes]
@@ -449,19 +442,28 @@ def prepare_graph(
     games = np.arange(len(scenes), dtype=np.int64)
     node_games = np.repeat(games, node_lengths)
     edge_games = np.repeat(games, list(map(len, edge_rows)))
-    nodes = np.concatenate(node_rows)
-    edges = np.concatenate(edge_rows)
-
-    # The native writer appends each scene's values consecutively. Copy only
-    # those slices, never the rest of an owner retained by a learner row.
-    starts = [int(row["value_start"][0]) for row in node_rows]
-    values = [
-        scene.batch.values[start : row["value_end"][-1]]
-        for scene, row, start in zip(scenes, node_rows, starts, strict=True)
-    ]
-    value_bases = np.fromiter(accumulate(map(len, values), initial=0), np.int64)[:-1]
-    value_starts = nodes["value_start"] + (value_bases - starts)[node_games]
-    raw_values = np.concatenate(values)
+    if all(
+        after.batch is owner and before.bounds["node_end"] == after.bounds["node_start"]
+        for before, after in zip(scenes, scenes[1:])
+    ):
+        first, last = scenes[0].bounds, scenes[-1].bounds
+        nodes = owner.nodes[first["node_start"] : last["node_end"]]
+        edges = owner.edges[first["edge_start"] : last["edge_end"]]
+        value_starts = nodes["value_start"]
+        raw_values = owner.values
+    else:
+        nodes = np.concatenate(node_rows)
+        edges = np.concatenate(edge_rows)
+        # Copy only selected slices, never the rest of an owner retained by
+        # a learner row that may appear out of order or more than once.
+        starts = [int(row["value_start"][0]) for row in node_rows]
+        values = [
+            scene.batch.values[start : row["value_end"][-1]]
+            for scene, row, start in zip(scenes, node_rows, starts, strict=True)
+        ]
+        bases = np.fromiter(accumulate(map(len, values), initial=0), np.int64)[:-1]
+        value_starts = nodes["value_start"] + (bases - starts)[node_games]
+        raw_values = np.concatenate(values)
 
     node_kind = np.empty(len(nodes), dtype=np.int64)
     value_nodes, node_values = [], []
@@ -483,8 +485,22 @@ def prepare_graph(
     # programs, then edges contribute spans, literals and labels in that order.
     node_text, printed_text = [], []
     edge_span, edge_literal, edge_label = [], [], []
+    full_by_owner: dict[int, dict[int, int]] = {}
+    spans_by_owner: dict[int, dict[tuple[int, int, int], int]] = {}
+    labels: dict[Word, int] = {}
+    cards = ranges.cards
+    reference = ranges.reference
     for scene, ns, es in zip(scenes, node_rows, edge_rows, strict=True):
         batch = scene.batch
+        full = full_by_owner.setdefault(id(batch), {})
+        spans = spans_by_owner.setdefault(id(batch), {})
+
+        def full_reference(index: int) -> int:
+            row = full.get(index)
+            if row is None:
+                row = full[index] = reference(batch.program(index))
+            return row
+
         first = ns["program_start"][0]
         refs = batch.node_programs[first : ns["program_end"][-1]].tolist()
         start = 0
@@ -492,29 +508,35 @@ def prepare_graph(
             (ns["program_end"] - first).tolist(), ns["definition"].tolist(), strict=True
         ):
             if start != end:
-                node_text.extend(
-                    ranges.native_reference(batch, p) for p in refs[start:end]
-                )
+                node_text.extend(map(full_reference, refs[start:end]))
                 start = end
-            printed_text.append(ranges.printing(definition) if definition >= 0 else 0)
-        edge_span.extend(
-            0 if p < 0 else ranges.native_reference(batch, p, (start, end))
-            for p, start, end in zip(
-                es["program"].tolist(),
-                es["start"].tolist(),
-                es["end"].tolist(),
-                strict=True,
+            row = cards.get(definition, 0)
+            printed_text.append(
+                row or (ranges.printing(definition) if definition >= 0 else 0)
             )
-        )
-        edge_literal.extend(
-            ranges.native_reference(batch, p) for p in es["literal"].tolist()
-        )
-        edge_label.extend(
-            ranges.reference(((k, v),)) if k else 0
-            for k, v in zip(
-                es["label_kind"].tolist(), es["label_value"].tolist(), strict=True
-            )
-        )
+        for key in zip(
+            es["program"].tolist(),
+            es["start"].tolist(),
+            es["end"].tolist(),
+            strict=True,
+        ):
+            index, start, end = key
+            row = 0
+            if index >= 0:
+                row = spans.get(key)
+                if row is None:
+                    row = spans[key] = reference(batch.program(index), (start, end))
+            edge_span.append(row)
+        edge_literal.extend(map(full_reference, es["literal"].tolist()))
+        for key in zip(
+            es["label_kind"].tolist(), es["label_value"].tolist(), strict=True
+        ):
+            row = 0
+            if key[0]:
+                row = labels.get(key)
+                if row is None:
+                    row = labels[key] = reference((key,))
+            edge_label.append(row)
 
     origins = node_offsets[edge_games]
     offered = edges["offered"] >= 0

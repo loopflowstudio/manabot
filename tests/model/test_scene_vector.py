@@ -22,7 +22,7 @@ from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 from manabot.training.scene_collection_check import reordered_opt_rows
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _scene
+from managym._managym import _Scene, _scene
 from managym.format import Constructed
 from managym.recording import GameRecord
 from tests.fixtures.scene_nodes import (
@@ -91,6 +91,33 @@ def test_scene_execution_chunk_batches_projections_and_heads(card_frames: bool) 
     torch.testing.assert_close(
         gradients(batch), gradients(separate), atol=2e-6, rtol=1e-5
     )
+
+
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_scene_contiguous_slice_matches_mixed_owners(card_frames: bool) -> None:
+    def native(hand: str, land: str) -> _Scene:
+        return _scene(priority_root((hand,), (land, land)), card_frames=card_frames)
+
+    unused = native("Gray Ogre", "Mountain")
+    first, second = native("Opt", "Island"), native("Unsummon", "Island")
+    packed = PackedScenes.from_scenes([unused, first, second, unused])
+    other = PackedScenes.from_scenes([second, unused])
+    left = SceneRows((packed.row(1), packed.row(2)), 64)
+    right = SceneRows((packed.row(1), other.row(0)), 64)
+    vocabulary = program_vocabulary(card_frames)
+    expected, actual = (
+        scene_input.prepare_rows(rows, vocabulary, encoder="transformer")
+        for rows in (right, left)
+    )
+    assert actual.graph.node_lengths == expected.graph.node_lengths
+    assert actual.programs.card_definitions == expected.programs.card_definitions
+    actual_arrays = array_fields(actual, np.ndarray)
+    expected_arrays = array_fields(expected, np.ndarray)
+    assert actual_arrays.keys() == expected_arrays.keys()
+    for name, array in expected_arrays.items():
+        np.testing.assert_array_equal(
+            actual_arrays[name], array, strict=True, err_msg=name
+        )
 
 
 @torch.no_grad()
