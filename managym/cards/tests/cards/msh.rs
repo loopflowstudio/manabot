@@ -11393,3 +11393,95 @@ fn black_widow_declining_the_counter_lets_any_mana_cast_the_exiled_spell() {
     assert!(can_cast(&mut s, pinned[2]), "any mana type pays for it");
     assert!(!can_cast(&mut s, pinned[0]), "lands are not offered");
 }
+
+/// Klaw enters with `graveyard_creatures` creature cards in the controller's
+/// graveyard and four cards in the opponent's hand; stops at the opponent's
+/// choice of which cards to reveal.
+fn klaw_enters(graveyard_creatures: usize) -> (Table, Vec<ObjectId>) {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{enter_until_target, target_opponent},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Klaw, Sonic Subjugator",
+        "Gray Ogre",
+        "Typhoid Rats",
+        "Giant Growth",
+        "Lightning Bolt",
+    ]);
+    for _ in 0..graveyard_creatures {
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    }
+    let hand: Vec<_> = ["Gray Ogre", "Typhoid Rats", "Giant Growth", "Lightning Bolt"]
+        .into_iter()
+        .map(|name| force_new_card_in_hand(&mut s, 1, name))
+        .collect();
+    enter_until_target(&mut s, "Klaw, Sonic Subjugator");
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    (s, hand)
+}
+
+/// With one creature card in the controller's graveyard the target player
+/// reveals two cards of their own choosing; the other two stay hidden, and the
+/// controller then picks one of the revealed pair to be discarded.
+#[test]
+fn klaw_target_player_reveals_one_plus_graveyard_creatures_and_hidden_cards_stay_hidden() {
+    use crate::support::{inspect::{hand, zone_of}, play::select_card};
+    use managym::state::zone::ZoneType;
+    let (mut s, cards) = klaw_enters(1);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, cards[2]);
+    select_card(&mut s, cards[3]);
+    // The controller now chooses between exactly the two revealed cards.
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered.len(), 2, "{offered:?}");
+    let known = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0)).opponent.known_hand;
+    assert_eq!(known.values().sum::<u32>(), 2, "only the revealed pair is known: {known:?}");
+    select_card(&mut s, cards[3]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cards[3]), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 1).len(), 3);
+    let known = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0)).opponent.known_hand;
+    assert_eq!(known.values().sum::<u32>(), 1, "the surviving revealed card stays known: {known:?}");
+}
+
+/// With no creature cards in the graveyard the count is one, so the target
+/// player reveals a single card and the controller has nothing to choose.
+#[test]
+fn klaw_with_an_empty_graveyard_reveals_one_card_and_discards_it() {
+    use crate::support::{inspect::{hand, zone_of}, play::select_card};
+    use managym::state::zone::ZoneType;
+    let (mut s, cards) = klaw_enters(0);
+    select_card(&mut s, cards[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cards[1]), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 1).len(), 3);
+}
+
+/// A reveal count of at least the hand size reveals the whole hand without
+/// anyone choosing which cards.
+#[test]
+fn klaw_reveals_the_whole_hand_when_the_count_covers_it() {
+    use crate::support::{inspect::hand, play::select_card};
+    let (mut s, cards) = klaw_enters(3);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let offered = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::SelectCard { .. }))
+        .count();
+    assert_eq!(offered, 4, "the controller picks among the full hand");
+    select_card(&mut s, cards[0]);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 3);
+}

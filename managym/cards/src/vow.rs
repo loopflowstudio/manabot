@@ -8346,6 +8346,7 @@ fn consuming_tide() -> CardDefinition {
                     from: ObjectSelector::each(ObjectClause::permanent(CardPredicate::nonland())),
                     own: true,
                     starting_with_you: false,
+                    chooser: None,
                     per_chooser: false,
                     min: 1.into(),
                     max: Some(1.into()),

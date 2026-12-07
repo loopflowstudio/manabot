@@ -3070,9 +3070,13 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             max.map(|max| format!(" and at most {max}")).unwrap_or_default(),
             effects_description_in(triggering, if_paid)
         ),
-        EachPlayerChooses { from, own, starting_with_you, per_chooser, min, max, max_total_power, effects } => format!(
-            "{}ach player chooses {}{} from among {}{}{}. Then: {}",
-            if *starting_with_you { "Starting with you, e" } else { "E" },
+        EachPlayerChooses { from, own, starting_with_you, chooser, per_chooser, min, max, max_total_power, effects } => format!(
+            "{} chooses {}{} from among {}{}{}. Then: {}",
+            match chooser {
+                Some(chooser) => player_description(triggering, chooser),
+                None if *starting_with_you => "Starting with you, each player".into(),
+                None => "Each player".into(),
+            },
             match (min, max) {
                 (_, None) => "any number".to_string(),
                 (min, Some(max)) if min == max => value_description(triggering, min),

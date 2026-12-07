@@ -3397,7 +3397,23 @@ impl Game {
                 if let Some((owner, ZoneType::Hand)) = self.selection_zone(what, frame) {
                     self.reveal_hand(owner);
                 } else {
-                    self.reveal_cards(&objects);
+                    // Cards a player chose from their hand stay known there
+                    // (CR 701.20a); the rest of the hand is not revealed.
+                    let (in_hand, elsewhere): (Vec<ObjectId>, Vec<ObjectId>) =
+                        objects.iter().copied().partition(|&object| {
+                            self.state.zones.zone_of(object) == Some(ZoneType::Hand)
+                        });
+                    for owner in [PlayerId(0), PlayerId(1)] {
+                        let held: Vec<_> = in_hand
+                            .iter()
+                            .copied()
+                            .filter(|&object| self.state[object].owner == owner)
+                            .collect();
+                        if !held.is_empty() {
+                            self.reveal_hand_cards(owner, &held);
+                        }
+                    }
+                    self.reveal_cards(&elsewhere);
                 }
                 // Revealing shows identity (CR 701.20a). Its library position
                 // becomes public only where the instruction names one: the top
@@ -4326,6 +4342,7 @@ impl Game {
                 from,
                 own,
                 starting_with_you,
+                chooser,
                 per_chooser,
                 min,
                 max,
@@ -4336,6 +4353,10 @@ impl Game {
                     frame.controller
                 } else {
                     self.active_player()
+                };
+                let waiting = match chooser {
+                    Some(chooser) => self.selected_players(chooser, frame).collect(),
+                    None => vec![first, PlayerId(1 - first.0)],
                 };
                 let bound = |value: &EffectValue| {
                     if *per_chooser {
@@ -4351,7 +4372,7 @@ impl Game {
                         min: bound(min),
                         max: max.as_ref().map(bound),
                         max_total_power: *max_total_power,
-                        waiting: vec![first, PlayerId(1 - first.0)],
+                        waiting,
                         chosen: Vec::new(),
                         unchosen: Vec::new(),
                     },

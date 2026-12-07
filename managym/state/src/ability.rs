@@ -3278,6 +3278,10 @@ pub enum Effect {
         own: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         starting_with_you: bool,
+        /// Only these players choose ("target player chooses cards from
+        /// their hand"); `None` is each player.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chooser: Option<PlayerSelector>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         per_chooser: bool,
         min: EffectValue,
@@ -5310,13 +5314,18 @@ impl Effect {
             Effect::ForPlayer { player, effects } => player
                 .target_spec()
                 .or_else(|| effects.iter().find_map(Effect::target_spec)),
+            Effect::EachPlayerChooses {
+                chooser, effects, ..
+            } => chooser
+                .as_ref()
+                .and_then(PlayerSelector::target_spec)
+                .or_else(|| effects.iter().find_map(Effect::target_spec)),
             Effect::Move {
                 attach_to: Some(host),
                 ..
             } => host.target_spec(),
             Effect::MayOnceEachTurn { effects }
             | Effect::EachPlayerMay { effects }
-            | Effect::EachPlayerChooses { effects, .. }
             | Effect::OpponentChoosesRevealed { effects, .. }
             | Effect::RevealUntil { effects, .. }
             | Effect::ExileUntil { effects, .. }
@@ -5489,6 +5498,7 @@ impl Effect {
             from: ObjectSelector::each(ObjectClause::permanent(predicate)),
             own: true,
             starting_with_you: false,
+            chooser: None,
             per_chooser: false,
             min: count.clone(),
             max: Some(count),

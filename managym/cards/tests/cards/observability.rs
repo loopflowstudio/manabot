@@ -1093,6 +1093,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::Discard { .. } => "Effect::Discard",
         Effect::Reveal { .. } => "Effect::Reveal",
         Effect::RevealUntil { .. } => "Effect::RevealUntil",
+        Effect::ExileUntil { .. } => "Effect::ExileUntil",
         Effect::If { .. } => "Effect::If",
         Effect::RepeatWhile { .. } => "Effect::RepeatWhile",
         Effect::DealDamage { .. } => "Effect::DealDamage",
@@ -1554,6 +1555,7 @@ fn effect_witnesses() -> Vec<Effect> {
             from: ObjectSelector::each(ObjectClause::creature()),
             own: true,
             starting_with_you: true,
+            chooser: None,
             per_chooser: false,
             min: 0.into(),
             max: Some(1.into()),
@@ -2067,6 +2069,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CountersPut => "Condition::CountersPut",
         Condition::TargetControlledByYou => "Condition::TargetControlledByYou",
         Condition::PutCounterOnSourceThisTurn { .. } => "Condition::PutCounterOnSourceThisTurn",
+        Condition::TriggeringSpellCastFrom(_) => "Condition::TriggeringSpellCastFrom",
     }
 }
 

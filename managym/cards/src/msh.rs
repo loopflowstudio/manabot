@@ -5243,6 +5243,7 @@ fn events_cards() -> Vec<CardDefinition> {
         justice_vance_astrovik(),
         kid_loki(),
         black_widow_super_spy(),
+        klaw_sonic_subjugator(),
         loki_god_of_mischief(),
         the_vision(),
         cosmic_cube(),
@@ -5749,6 +5750,54 @@ fn black_widow_super_spy() -> CardDefinition {
                 .into(),
             }],
             text_box: "Menace\nWhenever Black Widow deals combat damage to a player, that player exiles cards from the top of their library until they exile a nonland card. You may put a +1/+1 counter on Black Widow. If you don't, you may cast the exiled nonland card until end of turn and mana of any type can be spent to cast that spell.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn klaw_sonic_subjugator() -> CardDefinition {
+    // The target player picks the cards to reveal from their own hand, so the
+    // rest stay hidden; `min == max` makes the count exact (or the whole hand).
+    let reveal = EffectValue::from(1).plus(
+        ObjectSelector::Zone(ZoneType::Graveyard)
+            .matching(CardPredicate::creature())
+            .count(),
+    );
+    legendary_creature(
+        "msh.klaw_sonic_subjugator",
+        "c79a86f8-24e9-49a2-8b1c-72a72fed1985",
+        "Klaw, Sonic Subjugator",
+        "{2}{B}",
+        &["Human", "Rogue", "Villain"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::EachPlayerChooses {
+                from: ObjectSelector::Zone(ZoneType::Hand),
+                own: true,
+                starting_with_you: false,
+                chooser: Some(PlayerSelector::Target(Box::new(TargetSpec::player()))),
+                per_chooser: false,
+                min: reveal.clone(),
+                max: Some(reveal),
+                max_total_power: None,
+                effects: vec![
+                    Effect::Reveal {
+                        what: ObjectSelector::Selected,
+                    },
+                    Effect::select_cards(
+                        ObjectSelector::Selected,
+                        CardPredicate::default(),
+                        1,
+                        1.into(),
+                        vec![Effect::Discard {
+                            what: ObjectSelector::Selected,
+                            count: 1.into(),
+                        }],
+                        Vec::new(),
+                    ),
+                ],
+            }])],
+            text_box: "When Klaw enters, target player reveals a number of cards from their hand equal to one plus the number of creature cards in your graveyard. You choose one of them. That player discards that card.".into(),
             ..Default::default()
         },
     )
