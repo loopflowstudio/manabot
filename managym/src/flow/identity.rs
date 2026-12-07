@@ -307,6 +307,14 @@ impl Game {
         // LKI records whether activations exist. Their prices and mana outputs
         // are only needed when using the abilities.
         let characteristics = self.layer_view(permanent_id);
+        let mut modified = !permanent.counters.is_empty();
+        let mut attachments = Vec::new();
+        for id in self.attachments(permanent_id) {
+            modified = modified || self.attachment_modifies(id, permanent.controller);
+            if let Some(object) = self.permanent_object(id) {
+                attachments.push(object);
+            }
+        }
         Some(ObjectLki {
             copiable,
             transforms: permanent.transforms,
@@ -328,19 +336,13 @@ impl Game {
                 attacking: permanent.attacking,
                 in_combat: self.permanent_in_combat(permanent_id),
                 tapped: permanent.tapped,
-                modified: self.permanent_modified(permanent_id),
+                modified,
                 entry_turn: permanent.entry_turn,
                 manifested: permanent.manifested,
                 face_down: definition.is_face_down(),
             }),
             attached_to: permanent.attached_to,
-            attachments: {
-                let attachments: Vec<ObjectId> = self
-                    .attachments(permanent_id)
-                    .filter_map(|id| self.permanent_object(id))
-                    .collect();
-                (!attachments.is_empty()).then(|| Box::new(attachments))
-            },
+            attachments: (!attachments.is_empty()).then(|| Box::new(attachments)),
             meld_partner: None,
             abilities_lost: characteristics.abilities_lost,
             dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),

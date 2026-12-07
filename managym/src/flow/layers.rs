@@ -703,6 +703,7 @@ struct Eval<'b, 's, I> {
     objects: Vec<Option<LayerObject>>,
     owned_views: Vec<Option<Characteristics>>,
     live: &'b [PermanentId],
+    has_attachments: bool,
     reads: StateReads,
 }
 
@@ -1811,6 +1812,7 @@ pub(super) fn evaluate_board<T>(
     let mut command_static_sources: [Vec<ObjectId>; 2] = Default::default();
     let mut active_layers = 0u16;
     let mut has_pt_counters = false;
+    let mut has_attachments = false;
     let has_effects = !game.state.effects.is_empty();
     seeds.resize(slot_count, None);
     let permanents = game
@@ -1827,6 +1829,7 @@ pub(super) fn evaluate_board<T>(
             objects.push(None);
             continue;
         };
+        has_attachments |= p.attached_object().is_some();
         let id = PermanentId(slot);
         let (source, copy_timestamp) = match input.entry(id) {
             Some(entrant) => (Cow::Borrowed(&entrant.record), None),
@@ -2005,6 +2008,7 @@ pub(super) fn evaluate_board<T>(
         objects: std::mem::take(objects),
         owned_views: std::mem::take(owned_views),
         live: battlefield,
+        has_attachments,
         reads,
     };
     if active_layers != 0 || has_pt_counters {
@@ -2968,6 +2972,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 objects: std::mem::take(probe_objects),
                 owned_views: std::mem::take(probe_views),
                 live: self.live,
+                has_attachments: self.has_attachments,
                 targets: self.targets,
                 input: self.input,
                 reads: self.reads,
@@ -3538,22 +3543,26 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 let host = self.controller(id);
                 view.modified = Some(
                     !self.input.permanent(id).counters.is_empty()
-                        || game.attachments(id).any(|attachment| {
-                            let attached = self.view(attachment);
-                            attached.subtypes.iter().any(|s| s == "Equipment")
-                                || (attached.subtypes.iter().any(|s| s == "Aura")
-                                    && self.controller(attachment) == host)
-                        }),
+                        || self.has_attachments
+                            && game.attachments(id).any(|attachment| {
+                                let attached = self.view(attachment);
+                                attached.subtypes.iter().any(|s| s == "Equipment")
+                                    || (attached.subtypes.iter().any(|s| s == "Aura")
+                                        && self.controller(attachment) == host)
+                            }),
                 );
             }
             if predicate.reads_equipped() {
                 let game = self.input.game();
-                view.equipped = Some(game.attachments(id).any(|attachment| {
-                    self.view(attachment)
-                        .subtypes
-                        .iter()
-                        .any(|s| s == "Equipment")
-                }));
+                view.equipped = Some(
+                    self.has_attachments
+                        && game.attachments(id).any(|attachment| {
+                            self.view(attachment)
+                                .subtypes
+                                .iter()
+                                .any(|s| s == "Equipment")
+                        }),
+                );
             }
             view.matches(predicate, source)
         })
@@ -4697,6 +4706,7 @@ fn effect_value_respects_layer_bindings() {
         objects: Vec::new(),
         owned_views: Vec::new(),
         live: &[],
+        has_attachments: false,
         reads: StateReads::default(),
     };
     let env = LayerValueEnv {

@@ -1407,23 +1407,32 @@ fn skyward_spider_flies_only_while_modified() {
     assert!(flies(&s), "any counter modifies");
 }
 
-/// CR 603.10a: Costume Closet looks back at the creature as it last existed,
-/// so a wrath that also destroys its Equipment still counts it; an
-/// unmodified creature leaving adds nothing.
+/// CR 603.10a: Costume Closet sees that the creature was equipped before it
+/// left the battlefield. An unmodified creature leaving adds nothing.
 #[test]
 fn costume_closet_counts_modified_creatures_that_leave_together() {
     use crate::support::{
         game::{five_color_setup, set_counters},
-        inspect::permanent,
+        inspect::{card_of, permanent},
         play::{cast, resolve_top, settle, spend_colorless},
     };
-    use managym::state::permanent::CounterKind;
-    let mut s = five_color_setup(&["Costume Closet", "Gray Ogre", "Day of Judgment"]);
+    use managym::state::{game_object::AttachmentTarget, permanent::CounterKind};
+    let mut s = five_color_setup(&[
+        "Costume Closet",
+        "Gray Ogre",
+        "Day of Judgment",
+        "Fireshrieker",
+    ]);
     let closet = s.force_permanent_on_battlefield(0, "Costume Closet");
     set_counters(&mut s, closet, CounterKind::PlusOnePlusOne, 2);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.force_permanent_on_battlefield(1, "Gray Ogre");
-    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    let gear = s.force_permanent_on_battlefield(0, "Fireshrieker");
+    let host = card_of(&s, ogre);
+    s.game_mut().state.permanents[gear]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(host));
     cast(&mut s, "Day of Judgment");
     spend_colorless(&mut s);
     resolve_top(&mut s);

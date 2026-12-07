@@ -2190,13 +2190,19 @@ impl Game {
             return false;
         };
         !permanent.counters.is_empty()
-            || self.attachments(host).any(|id| {
-                self.with_layer_view(id, |view| view.has_subtype("Equipment"))
-                    || (self.with_layer_view(id, |view| view.has_subtype("Aura"))
-                        && self.state.permanents[id]
-                            .as_ref()
-                            .is_some_and(|aura| aura.controller == permanent.controller))
-            })
+            || self
+                .attachments(host)
+                .any(|id| self.attachment_modifies(id, permanent.controller))
+    }
+
+    pub(super) fn attachment_modifies(&self, id: PermanentId, host_controller: PlayerId) -> bool {
+        self.with_layer_view(id, |view| {
+            view.has_subtype("Equipment")
+                || (view.has_subtype("Aura")
+                    && self.state.permanents[id]
+                        .as_ref()
+                        .is_some_and(|aura| aura.controller == host_controller))
+        })
     }
 
     /// The attached permanent, if it is still a creature.
