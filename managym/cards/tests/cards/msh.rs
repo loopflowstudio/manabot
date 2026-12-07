@@ -10152,6 +10152,25 @@ fn world_war_hulk_free_cast_is_a_choice_and_paying_still_ends_the_grant() {
     assert!(!castable(&mut s, second), "the paid cast used the grant up");
 }
 
+/// Two World War Hulk grants are both used up by one matching spell (CR 601.2i).
+#[test]
+fn stacked_world_war_hulk_grants_are_both_consumed_by_one_cast() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{castable, enter_and_settle},
+    };
+    let mut s = five_color_setup(&["World War Hulk", "World War Hulk", "Gray Ogre", "Gray Ogre"]);
+    enter_and_settle(&mut s, "World War Hulk");
+    enter_and_settle(&mut s, "World War Hulk");
+    s.set_player_mana_pool(0, "");
+    let first = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    assert!(castable(&mut s, first));
+    cast_card(&mut s, first);
+    settle(&mut s);
+    let second = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    assert!(!castable(&mut s, second), "one cast ends both grants");
+}
+
 /// World War Hulk II puts three counters, then III doubles that creature's
 /// power and toughness and gives it trample until end of turn.
 #[test]
