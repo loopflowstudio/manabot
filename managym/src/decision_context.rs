@@ -688,6 +688,10 @@ impl Game {
         // The one yes-or-no cost choice of a cast, named for what the card
         // offers: `KickerChoice` asks bargain and alternative costs too.
         let cast_option = match &self.pending_choice {
+            Some(PendingChoice::KickerChoice { object, cast, .. }) if self.granted_web_slinging(*object, *cast).is_some() => {
+                let cost = self.granted_web_slinging(*object, *cast).unwrap_or_default();
+                format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(&cost))
+            }
             Some(PendingChoice::KickerChoice { object, cast, .. }) => match cast.spell(&self.state[*object]).cast_option() {
                 Some(CastOption::FlashSurcharge(cost)) => format!("Choose whether to pay {} more to cast as though it had flash.", cost_description(cost)),
                 Some(CastOption::ExileFromHand) => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),

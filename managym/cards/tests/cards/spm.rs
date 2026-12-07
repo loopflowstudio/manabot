@@ -201,6 +201,26 @@ fn amazing_spider_man_grants_web_slinging_to_colored_legendary_spells() {
         .transform_permanent(peter, TransformCause::Instruction);
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_cast(&s, teval), "transforming back loses the grant");
+    s.game_mut()
+        .transform_permanent(peter, TransformCause::Instruction);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    // The granted option is named in the prompt like a printed one; with the
+    // full mana cost payable the choice is real rather than forced.
+    for land in ["Swamp", "Swamp", "Mountain"] {
+        s.force_permanent_on_battlefield(0, land);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast_card(&mut s, teval);
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::PayOrNot
+    );
+    assert!(s
+        .game()
+        .decision_context(managym::state::game_object::PlayerId(0))
+        .unwrap()
+        .instruction
+        .starts_with("Choose whether to web-sling: pay"));
 }
 
 #[test]

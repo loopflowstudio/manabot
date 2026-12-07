@@ -1659,6 +1659,34 @@ impl Game {
         }
     }
 
+    /// Who casts `object` under `cast`: the holder of the play grant it is
+    /// cast through (possibly an opponent), else its owner casting from hand.
+    pub(crate) fn caster_of(&self, object: ObjectId, cast: CastChoices) -> PlayerId {
+        if let Some(PlayRoute::Grant(key)) = cast.route {
+            if let Some(caster) = self
+                .grant_by_key(object, key)
+                .and_then(|grant| self.grant_player(grant))
+            {
+                return caster;
+            }
+        }
+        self.state[object].owner
+    }
+
+    /// Prompt text for a granted web-slinging cost, which the card's own
+    /// `cast_option` cannot see.
+    pub(crate) fn granted_web_slinging(
+        &self,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Option<ManaCost> {
+        let spell = cast.spell(&self.state[object]);
+        if spell.cast_option().is_some() {
+            return None;
+        }
+        self.web_slinging_cost(object, cast)
+    }
+
     /// The web-slinging cost `object` is cast for (CR 702.188a): the spell's
     /// own, else one granted to it by `SpellsHave` ("each legendary spell you
     /// cast has web-slinging {G}{W}{U}", CR 702.188b). A grant never replaces
@@ -1675,7 +1703,7 @@ impl Game {
         if spell.cast_option().is_some() || spell.has_optional_cost() {
             return None;
         }
-        let caster = self.state[object].owner;
+        let caster = self.caster_of(object, cast);
         let mut granted = None;
         self.for_each_functioning_static(Some(caster), |source, ability| {
             if let StaticAbility::SpellsHave {

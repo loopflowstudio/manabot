@@ -359,6 +359,12 @@ impl Game {
             Action::ChooseMode { mode, .. } => self.mode_description(*mode),
             Action::PayCost { .. } => match &self.pending_choice {
                 Some(PendingChoice::KickerChoice { object, cast, .. }) => {
+                    if let Some(cost) = self.granted_web_slinging(*object, *cast) {
+                        return Some(format!(
+                            "Web-slinging: pay {} and return a tapped creature to hand",
+                            cost_description(&cost)
+                        ));
+                    }
                     match cast.spell(&self.state[*object]).cast_option()? {
                         CastOption::ExileFromHand => Some(
                             "Exile a card from your hand instead of paying the mana cost".into(),
