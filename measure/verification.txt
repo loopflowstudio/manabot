@@ -1,0 +1,8 @@
+states-timing 99 {'digest': '32e35e535f030fd6b2e7b5c201226902a70397ea64628de9f79600de291c1479'}
+states-allocations 99 {'digest': '32e35e535f030fd6b2e7b5c201226902a70397ea64628de9f79600de291c1479'}
+states-search 45 {'digest': '4c547ff5bcaed797f0d65129c83b8682dd747f428cf4b1762b7b744e1e11ef46'}
+states-profile 144 {'digest': '97278027499b0742eb4f4a9e3ed247f865302d374e63f1f70638f98385ad48bf'}
+steps {'total': 1923, 'build_seed': 11, 'creature_types': 0, 'effective_trigger': 1}
+search {'total': 44152, 'build_seed': 361, 'creature_types': 79, 'effective_trigger': 62}
+states {'total': 177, 'build_seed': 0, 'creature_types': 0, 'effective_trigger': 0}
+Verified step, search, instruction and state receipts.

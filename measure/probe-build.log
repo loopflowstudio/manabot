@@ -1,0 +1,19 @@
+debconf: delaying package configuration, since apt-utils is not installed
+PROFILE: interrupts/evictions/bytes = 177/0/31000
+Using local file /root/base-bin/bench_states.
+Using local file /root/measure/states.prof.
+patching file managym/src/flow/layers.rs
+   Compiling managym-engine v0.3.2 (/root/engine/managym/src)
+   Compiling managym-test-support v0.3.2 (/root/engine/managym/tests/support)
+   Compiling managym v0.3.2 (/root/engine/managym)
+    Finished `release` profile [optimized] target(s) in 2m 25s
+   Compiling managym-engine v0.3.2 (/root/engine/managym/src)
+   Compiling managym-test-support v0.3.2 (/root/engine/managym/tests/support)
+   Compiling managym v0.3.2 (/root/engine/managym)
+    Finished `release` profile [optimized] target(s) in 2m 33s
+PROFILE: interrupts/evictions/bytes = 172/0/32104
+Using local file managym/target/release/examples/bench_states.
+Using local file /root/probe/states.prof.
+PROFILE: interrupts/evictions/bytes = 1839/394/280832
+Using local file managym/target/release/examples/bench_steps.
+Using local file /root/probe/steps.prof.

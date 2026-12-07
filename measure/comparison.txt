@@ -1,0 +1,36 @@
+base steps [7.650549, 7.551523, 7.17614] median 7.551523 user CPU [7.64, 7.54, 7.16]
+base search.jsonl {'worst_overall_s': 3.556, 'total_overall_s': 166.744} [64.105, 60.838, 41.801]
+base search-2.jsonl {'worst_overall_s': 3.726, 'total_overall_s': 175.194} [67.104, 64.298, 43.793]
+base steps.time peak KiB 60964.0
+base search.time peak KiB 60944.0
+base search throttle usec 0
+base search-2 throttle usec 0
+base steps throttle usec 0
+probe steps [7.603372, 7.632821, 7.236655] median 7.603372 user CPU [7.59, 7.62, 7.22]
+probe search.jsonl {'worst_overall_s': 3.794, 'total_overall_s': 174.283} [66.801, 63.633, 43.85]
+probe search-2.jsonl {'worst_overall_s': 3.815, 'total_overall_s': 174.992} [67.038, 63.913, 44.041]
+probe steps.time peak KiB 61008.0
+probe search.time peak KiB 60976.0
+probe search throttle usec 0
+probe search-2 throttle usec 0
+probe steps throttle usec 0
+states-allocations alloc changed cells 0 of 99
+('duplicate-creatures', 4) 11750 11750 7793241 7793241 0 0 11
+('duplicate-creatures', 8) 790 790 271411 271411 0 0 11
+('duplicate-creatures', 16) 1166 1166 460355 460355 0 0 11
+('duplicate-tokens', 4) 594 594 187839 187839 0 0 11
+('duplicate-tokens', 8) 802 802 283043 283043 0 0 11
+('duplicate-tokens', 16) 1177 1177 473531 473531 0 0 11
+('diverse-statics', 4) 802 802 177801 177801 0 0 11
+('diverse-statics', 8) 1360 1360 294909 294909 0 0 11
+('diverse-statics', 16) 2296 2296 515685 515685 0 0 11
+states-search alloc changed cells 26 of 45
+('duplicate-creatures', 4) 22856 22688 10464676 10446724 25 25 5
+('duplicate-creatures', 8) 14582 14414 3751791 3733839 24 24 5
+('duplicate-creatures', 16) 20278 20152 5838034 5824570 18 18 5
+('duplicate-tokens', 4) 11756 11581 2902958 2884258 25 25 5
+('duplicate-tokens', 8) 14670 14502 3815332 3797380 24 24 5
+('duplicate-tokens', 16) 20979 20818 6097504 6080300 23 23 5
+('diverse-statics', 4) 24575 24519 4295049 4289065 8 8 5
+('diverse-statics', 8) 38591 38542 6162011 6156775 7 7 5
+('diverse-statics', 16) 73250 73194 12218317 12212333 8 8 5

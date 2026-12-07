@@ -1,0 +1,143 @@
+--- a/managym/src/flow/layers.rs
++++ b/managym/src/flow/layers.rs
+@@ -574,6 +574,7 @@
+                 &self.permanent,
+                 &self.record,
+                 EffectTimestamp::new(self.permanent.timestamp, self.permanent.id),
++                true,
+             )
+             .view
+         })
+@@ -1829,7 +1830,7 @@
+                 && seed.controller == p.entry_controller()
+         });
+         if !reusable {
+-            seeds[slot] = Some(Arc::new(build_seed(id, p, &source, timestamp)));
++            seeds[slot] = Some(Arc::new(build_seed(id, p, &source, timestamp, retain_sources)));
+         }
+         let seed = seeds[slot].as_ref().unwrap();
+         objects.push(Some(LayerObject {
+@@ -2184,6 +2185,7 @@
+     permanent: &Permanent,
+     source: &Object,
+     timestamp: EffectTimestamp,
++    retain_sources: bool,
+ ) -> SourceSeed {
+     #[cfg(feature = "benchmark")]
+     crate::benchmark_layers::record(|m| m.source_plans += 1);
+@@ -2200,47 +2202,66 @@
+         })
+         .collect();
+     let controller = permanent.entry_controller();
+-    let mut view = Cow::Owned(Characteristics {
+-        is_legendary: source.is_legendary(),
+-        keywords: source.keywords,
+-        power: source.power.unwrap_or(0),
+-        toughness: source.toughness.unwrap_or(0),
+-        details: Arc::new(CharacteristicDetails {
+-            name: source.name.clone(),
+-            subtypes: source.subtypes.clone(),
+-            creature_types: source.creature_types(),
+-            types: source.types.clone(),
+-            colors: source.colors(),
+-            mana_abilities: source.mana_abilities.clone(),
+-            triggered_mana_abilities: source.triggered_mana_abilities.clone(),
+-            ward: source.ward().cloned(),
+-            activated_abilities: source.activated_abilities.clone(),
+-            triggered_abilities: source
+-                .abilities
+-                .iter()
+-                .cloned()
+-                .enumerate()
+-                .map(|(ability_index, ability)| EffectiveTrigger {
+-                    inherited_from: None,
+-                    origin: AbilityOrigin::Own,
+-                    acquired: None,
+-                    ability_index,
+-                    ability,
+-                    program: false,
+-                })
+-                .collect(),
++    let make_view = || {
++        let mut view = Cow::Owned(Characteristics {
++            is_legendary: source.is_legendary(),
++            keywords: source.keywords,
++            power: source.power.unwrap_or(0),
++            toughness: source.toughness.unwrap_or(0),
++            details: Arc::new(CharacteristicDetails {
++                name: source.name.clone(),
++                subtypes: source.subtypes.clone(),
++                creature_types: source.creature_types(),
++                types: source.types.clone(),
++                colors: source.colors(),
++                mana_abilities: source.mana_abilities.clone(),
++                triggered_mana_abilities: source.triggered_mana_abilities.clone(),
++                ward: source.ward().cloned(),
++                activated_abilities: source.activated_abilities.clone(),
++                triggered_abilities: source
++                    .abilities
++                    .iter()
++                    .cloned()
++                    .enumerate()
++                    .map(|(ability_index, ability)| EffectiveTrigger {
++                        inherited_from: None,
++                        origin: AbilityOrigin::Own,
++                        acquired: None,
++                        ability_index,
++                        ability,
++                        program: false,
++                    })
++                    .collect(),
++                ..Default::default()
++            }),
+             ..Default::default()
+-        }),
+-        ..Default::default()
+-    });
+-    finish_object(
+-        &mut view,
+-        &statics,
+-        source,
+-        DIRTY_ACTIVATIONS | DIRTY_STATICS,
+-        permanent.chosen.as_deref(),
+-    );
+-    let view = view.into_owned();
++        });
++        finish_object(
++            &mut view,
++            &statics,
++            source,
++            DIRTY_ACTIVATIONS | DIRTY_STATICS,
++            permanent.chosen.as_deref(),
++        );
++        Arc::new(view.into_owned())
++    };
++    // Measurement probe: share only the unchosen, identical catalog face.
++    // The raw debug evaluation requests a fresh view.
++    let view = if retain_sources && permanent.chosen.is_none() {
++        let pack = crate::cards::content_pack::default_content_pack();
++        if pack.definition(source.definition_id)
++            .is_some_and(|row| Arc::ptr_eq(&row.printed, source.copiable_face()))
++        {
++            use std::sync::OnceLock;
++            static VIEWS: OnceLock<Vec<OnceLock<Arc<Characteristics>>>> = OnceLock::new();
++            let views = VIEWS.get_or_init(|| (0..pack.len()).map(|_| OnceLock::new()).collect());
++            Arc::clone(views[source.definition_id.0 as usize].get_or_init(make_view))
++        } else {
++            make_view()
++        }
++    } else {
++        make_view()
++    };
+     let node_source = NodeSource::permanent(permanent.object, id);
+     let nodes: Vec<SeedNode> = statics
+         .iter()
+@@ -2267,7 +2288,7 @@
+         timestamp,
+         chosen: permanent.chosen.clone(),
+         controller,
+-        view: Arc::new(view),
++        view,
+         statics,
+         nodes,
+         nodes_layers,

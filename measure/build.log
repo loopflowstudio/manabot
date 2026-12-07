@@ -1,0 +1,189 @@
+info: downloading installer
+info: profile set to minimal
+info: default host tuple is x86_64-unknown-linux-gnu
+info: syncing channel updates for stable-x86_64-unknown-linux-gnu
+info: latest update on 2026-11-27 for version 1.100.1 (20ddd0171 2026-11-25)
+info: downloading 3 components
+
+info: default toolchain set to stable-x86_64-unknown-linux-gnu
+  stable-x86_64-unknown-linux-gnu installed - rustc 1.100.1 (20ddd0171 2026-11-25)
+
+
+Rust is installed now. Great!
+
+To get started you may need to restart your current shell.
+This would reload your PATH environment variable to include
+Cargo's bin directory ($HOME/.cargo/bin).
+
+To configure your current shell, you need to source the
+corresponding env file under $HOME/.cargo.
+
+Consider running the right command for your shell (note the leading DOT):
+. "$HOME/.cargo/env" # For sh/ash/dash/pdksh/bash
+cargo:rerun-if-env-changed=CC_x86_64-unknown-linux-gnu
+CC_x86_64-unknown-linux-gnu = None
+cargo:rerun-if-env-changed=CC_x86_64_unknown_linux_gnu
+CC_x86_64_unknown_linux_gnu = None
+cargo:rerun-if-env-changed=HOST_CC
+HOST_CC = None
+cargo:rerun-if-env-changed=CC
+CC = None
+cargo:rerun-if-env-changed=CC_ENABLE_DEBUG_OUTPUT
+cargo:rerun-if-env-changed=CPATH
+cargo:rerun-if-env-changed=C_INCLUDE_PATH
+cargo:rerun-if-env-changed=CPLUS_INCLUDE_PATH
+cargo:rerun-if-env-changed=OBJC_INCLUDE_PATH
+cargo:rerun-if-env-changed=OBJCPLUS_INCLUDE_PATH
+cargo:rerun-if-env-changed=COMPILER_PATH
+cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH
+cargo:rerun-if-env-changed=GCC_EXEC_PREFIX
+cargo:rerun-if-env-changed=CRATE_CC_NO_DEFAULTS
+CRATE_CC_NO_DEFAULTS = None
+cargo:rerun-if-env-changed=CFLAGS
+CFLAGS = None
+cargo:rerun-if-env-changed=HOST_CFLAGS
+HOST_CFLAGS = None
+cargo:rerun-if-env-changed=CFLAGS_x86_64_unknown_linux_gnu
+CFLAGS_x86_64_unknown_linux_gnu = None
+cargo:rerun-if-env-changed=CFLAGS_x86_64-unknown-linux-gnu
+CFLAGS_x86_64-unknown-linux-gnu = None
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+debconf: delaying package configuration, since apt-utils is not installed
+Error:
+No permission to enable instructions event.
+
+
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded arrayref v0.3.9
+  Downloaded arrayvec v0.7.8
+  Downloaded block-buffer v0.10.4
+  Downloaded cc v1.2.67
+  Downloaded rand_chacha v0.3.1
+  Downloaded base64 v0.22.1
+  Downloaded mimalloc v0.1.52
+  Downloaded tinyvec_macros v0.1.1
+  Downloaded ppv-lite86 v0.2.21
+  Downloaded dyn-clone v1.0.20
+  Downloaded schemars_derive v1.2.1
+  Downloaded serde_derive_internals v0.29.1
+  Downloaded ref-cast v1.0.25
+  Downloaded generic-array v0.14.7
+  Downloaded cpufeatures v0.3.0
+  Downloaded version_check v0.9.5
+  Downloaded ref-cast-impl v1.0.25
+  Downloaded cfg-if v1.0.4
+  Downloaded cpufeatures v0.2.17
+  Downloaded itoa v1.0.18
+  Downloaded crypto-common v0.1.7
+  Downloaded rand_core v0.6.4
+  Downloaded shlex v2.0.1
+  Downloaded zmij v1.0.23
+  Downloaded digest v0.10.7
+  Downloaded memchr v2.8.3
+  Downloaded quote v1.0.46
+  Downloaded find-msvc-tools v0.1.9
+  Downloaded sha2 v0.10.9
+  Downloaded smallvec v1.16.4
+  Downloaded constant_time_eq v0.4.2
+  Downloaded getrandom v0.2.17
+  Downloaded tinyvec v1.12.0
+  Downloaded proc-macro2 v1.0.106
+  Downloaded serde_derive v1.0.228
+  Downloaded unicode-ident v1.0.24
+  Downloaded rand v0.8.7
+  Downloaded serde_core v1.0.228
+  Downloaded blake3 v1.8.5
+  Downloaded schemars v1.2.1
+  Downloaded serde v1.0.228
+  Downloaded typenum v1.20.1
+  Downloaded unicode-normalization v0.1.22
+  Downloaded serde_json v1.0.150
+  Downloaded zerocopy v0.8.54
+  Downloaded syn v2.0.119
+  Downloaded libmimalloc-sys v0.1.49
+  Downloaded libc v0.2.186
+   Compiling proc-macro2 v1.0.106
+   Compiling quote v1.0.46
+   Compiling unicode-ident v1.0.24
+   Compiling libc v0.2.186
+   Compiling cfg-if v1.0.4
+   Compiling serde_core v1.0.228
+   Compiling zerocopy v0.8.54
+   Compiling syn v2.0.119
+   Compiling getrandom v0.2.17
+   Compiling serde v1.0.228
+   Compiling serde_derive v1.0.228
+   Compiling ppv-lite86 v0.2.21
+   Compiling rand_core v0.6.4
+   Compiling rand_chacha v0.3.1
+   Compiling rand v0.8.7
+   Compiling smallvec v1.16.4
+   Compiling find-msvc-tools v0.1.9
+   Compiling shlex v2.0.1
+   Compiling managym-state v0.3.2 (/root/engine/managym/state)
+   Compiling cc v1.2.67
+   Compiling version_check v0.9.5
+   Compiling generic-array v0.14.7
+   Compiling typenum v1.20.1
+   Compiling zmij v1.0.23
+   Compiling serde_json v1.0.150
+   Compiling libmimalloc-sys v0.1.49
+   Compiling itoa v1.0.18
+   Compiling ref-cast v1.0.25
+   Compiling memchr v2.8.3
+   Compiling managym-cards-shared v0.3.2 (/root/engine/managym/cards/shared)
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling blake3 v1.8.5
+   Compiling ref-cast-impl v1.0.25
+   Compiling serde_derive_internals v0.29.1
+   Compiling tinyvec_macros v0.1.1
+   Compiling tinyvec v1.12.0
+   Compiling schemars_derive v1.2.1
+   Compiling digest v0.10.7
+   Compiling arrayref v0.3.9
+   Compiling constant_time_eq v0.4.2
+   Compiling arrayvec v0.7.8
+   Compiling dyn-clone v1.0.20
+   Compiling cpufeatures v0.2.17
+   Compiling cpufeatures v0.3.0
+   Compiling sha2 v0.10.9
+   Compiling schemars v1.2.1
+   Compiling mimalloc v0.1.52
+   Compiling unicode-normalization v0.1.22
+   Compiling base64 v0.22.1
+   Compiling managym-engine v0.3.2 (/root/engine/managym/src)
+   Compiling managym-cards-h-l v0.3.2 (/root/engine/managym/cards/sets/h_l)
+   Compiling managym-cards-d-g v0.3.2 (/root/engine/managym/cards/sets/d_g)
+   Compiling managym-cards-s-z v0.3.2 (/root/engine/managym/cards/sets/s_z)
+   Compiling managym-cards-a-c v0.3.2 (/root/engine/managym/cards/sets/a_c)
+   Compiling managym-cards-fra v0.3.2 (/root/engine/managym/cards/sets/fra)
+   Compiling managym-cards-n-r v0.3.2 (/root/engine/managym/cards/sets/n_r)
+   Compiling managym-cards-m v0.3.2 (/root/engine/managym/cards/sets/m)
+   Compiling managym-cards-vow v0.3.2 (/root/engine/managym/cards/sets/vow)
+   Compiling managym-cards-sos v0.3.2 (/root/engine/managym/cards/sets/sos)
+   Compiling managym-cards-tokens v0.3.2 (/root/engine/managym/cards/tokens)
+   Compiling managym-cards-fdn v0.3.2 (/root/engine/managym/cards/sets/fdn)
+   Compiling managym-cards-tle v0.3.2 (/root/engine/managym/cards/sets/tle)
+   Compiling managym-cards-tdm v0.3.2 (/root/engine/managym/cards/sets/tdm)
+   Compiling managym-cards-fin v0.3.2 (/root/engine/managym/cards/sets/fin)
+   Compiling managym-cards-hob v0.3.2 (/root/engine/managym/cards/sets/hob)
+   Compiling managym-cards-tla v0.3.2 (/root/engine/managym/cards/sets/tla)
+   Compiling managym-cards v0.3.2 (/root/engine/managym/cards)
+   Compiling managym v0.3.2 (/root/engine/managym)
+   Compiling managym-test-support v0.3.2 (/root/engine/managym/tests/support)
+    Finished `release` profile [optimized] target(s) in 4m 36s
+PROFILE: interrupts/evictions/bytes = 1923/399/294328
+Using local file managym/target/release/examples/bench_steps.
+Using local file /root/measure/steps.prof.
+PROFILE: interrupts/evictions/bytes = 44152/32021/7054440
+Using local file managym/target/release/examples/bench_search.
+Using local file /root/measure/search.prof.
+   Compiling managym-engine v0.3.2 (/root/engine/managym/src)
+   Compiling managym-test-support v0.3.2 (/root/engine/managym/tests/support)
+   Compiling managym v0.3.2 (/root/engine/managym)
+    Finished `release` profile [optimized] target(s) in 2m 36s
+     Running `managym/target/release/examples/bench_states diverse-statics duplicate-creatures duplicate-tokens --sizes 4,8,16 --layers characteristics,step`
+    Finished `release` profile [optimized] target(s) in 0.05s
+     Running `managym/target/release/examples/bench_states diverse-statics duplicate-creatures duplicate-tokens --sizes 4,8,16 --layers characteristics,step --allocations`

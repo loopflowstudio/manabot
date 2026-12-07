@@ -1,0 +1,3 @@
+Use a dedicated short-lived RunPod rental for the full CPU fixtures, with two Cargo build jobs and one workload at a time. HEAD and the Task base are identical. If the profile supports a slice, compare a disposable candidate on the same host and leave the implementation for the following Graph step.
+
+The rental denies hardware instruction events. Use Cachegrind with cache and branch simulation off to compare full-step guest instruction counts, label them separately from native timing, and check cgroup throttling. The first search timings differ across arms, so repeat in reverse order pinned to the same allowed CPU.

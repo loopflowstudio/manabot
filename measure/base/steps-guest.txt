@@ -1,0 +1,8 @@
+==3300== Cachegrind, a high-precision tracing profiler
+==3300== Copyright (C) 2002-2017, and GNU GPL'd, by Nicholas Nethercote et al.
+==3300== Using Valgrind-3.22.0 and LibVEX; rerun with -h for copyright info
+==3300== Command: /root/base-bin/bench_steps
+==3300== Parent PID: 3172
+==3300== 
+==3300== 
+==3300== I refs:        35,894,709,658
