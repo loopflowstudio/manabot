@@ -59,6 +59,9 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, hint::black_box, sync::Mutex, time::Instant};
 
 const STATES: &[(&str, &str)] = &[
+    ("web-slinging-payment", "Spider-Man, Web-Slinger beside a Plains and N ready Llanowar Elves; inspect the mana offers while a tapped return is owed"),
+    ("mayhem-graveyard", "N Spider-Islanders in the graveyard, every other copy discarded this turn, with mana for mayhem"),
+    ("skyward-modified", "N Skyward Spiders with no counters or attachments; every flying condition checks modified on a cold board"),
     ("hone-equipment", "Dwalin beside N creatures each carrying honed Equipment, including Sting; priority action scans grow faster than N even with ordinary Equipment"),
     ("inside-information", "Inside Information exiles N mixed opposing cards (N >= 4) at four life; land and life-payment offers widen the grant-window search"),
     ("burglars-plot", "Bilbo's Adventure chooses two permanents sharing a card type among N mixed nonlands (N >= 4)"),
@@ -344,6 +347,20 @@ fn recipe(name: &str, size: usize) -> Recipe {
         name if hob::is_state(name) => hob::seats(name, size, &mut seats),
         name if hob_history::contains(name) => hob_history::seats(name, size, &mut seats),
         name if sos::contains(name) => sos::seats(name, size, &mut seats),
+        "web-slinging-payment" => {
+            seats[0].add("Plains", 1);
+            seats[0].add("Llanowar Elves", size);
+            seats[0].hand.push("Spider-Man, Web-Slinger".into());
+        }
+        "mayhem-graveyard" => {
+            seats[0].graveyard = vec!["Spider-Islanders".into(); size];
+            seats[0].add("Mountain", 2);
+        }
+        "skyward-modified" => {
+            seats[0].add("Skyward Spider", size);
+            seats[0].add("Mountain", 1);
+            seats[0].hand.push("Lightning Bolt".into());
+        }
         "disturb-offers" => {
             seats[0].graveyard = [
                 "Lantern Bearer",
@@ -1301,7 +1318,10 @@ fn recipe(name: &str, size: usize) -> Recipe {
     // A real response keeps the opponent's final priority pass visible.
     if matches!(
         name,
-        "collector-food"
+        "web-slinging-payment"
+            | "mayhem-graveyard"
+            | "skyward-modified"
+            | "collector-food"
             | "mixed-life-gain"
             | "angel-life-gain"
             | "giada-entry"
@@ -1467,6 +1487,24 @@ fn build(recipe: &Recipe) -> Env {
             let manifested = game.manifest(top, PlayerId(i));
             let id = game.lookup_current_permanent(manifested).unwrap();
             game.state.permanents[id].as_mut().unwrap().summoning_sick = false;
+        }
+    }
+    if recipe.state == "web-slinging-payment" {
+        env.fixture_game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
+    }
+    if recipe.state == "mayhem-graveyard" {
+        let game = env.fixture_game_mut();
+        let discarded = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, PlayerId(0))
+            .iter()
+            .step_by(2)
+            .copied()
+            .collect::<Vec<_>>();
+        for object in discarded {
+            game.state.turn.record_graveyard_arrival(object, false);
+            game.state.turn.discarded_this_turn.push(object);
         }
     }
     if matches!(
@@ -2234,6 +2272,19 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     }
     let mut result = vec![("priority".into(), root.fork().unwrap())];
     match recipe.state.as_str() {
+        "web-slinging-payment" => {
+            let mut pay = follow(root, &[("cast", 0)]);
+            if matches!(
+                pay.fixture_game_mut().pending_choice,
+                Some(managym::flow::game::PendingChoice::KickerChoice { .. })
+            ) {
+                msh::choose(&mut pay, |action| matches!(action, Action::PayCost { .. }));
+            }
+            assert!(actions(&mut pay)
+                .iter()
+                .any(|action| matches!(action, Action::TapForMana { .. })));
+            result.push(("payment".into(), pay));
+        }
         "wolfrider-payment"
         | "wolfrider-shortfall"
         | "feed-delve"
