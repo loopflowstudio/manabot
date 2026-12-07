@@ -3,11 +3,12 @@ use std::sync::Arc;
 
 use managym_state::{
     ability::{
-        Ability, AbilityTarget, Actor, Aggregate, AttackSize, AttackedKind, CastFrom, CastManaValue, CastWindow,
-        CompareOp, Condition, CopyTargets, Effect, EffectValue, EntryCounters, Except, LibraryEnd,
-        Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector,
-        SpellTargetFilter, SpellTargetQuantifier, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerProgram, TriggerSubject, TurnCount, TurnStep, WhenKicked, Whose,
+        Ability, AbilityTarget, Actor, Aggregate, AttackSize, AttackedKind, CastFrom,
+        CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, Effect, EffectValue,
+        EntryCounters, Except, LibraryEnd, Modes, ObjectClause, ObjectProperty, ObjectSelector,
+        PaymentCost, Per, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerProgram, TriggerSubject, TurnCount,
+        TurnStep, WhenKicked, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,

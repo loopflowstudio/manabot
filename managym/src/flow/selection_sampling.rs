@@ -1662,10 +1662,16 @@ impl Game {
                 offer:
                     CastOffer {
                         cards: OfferedCards::Library(objects),
+                        leftover,
                         ..
                     },
                 ..
-            } => rebind(objects.iter_mut(), &rebinding.objects),
+            } => {
+                rebind(objects.iter_mut(), &rebinding.objects);
+                if let crate::flow::decision::Leftover::Bottom(bottom) = leftover {
+                    rebind(bottom.iter_mut(), &rebinding.objects);
+                }
+            }
             Decision::OrderLibrary { object_ids, .. } => {
                 rebind(object_ids.iter_mut(), &rebinding.objects)
             }

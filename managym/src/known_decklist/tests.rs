@@ -601,11 +601,11 @@ fn hypothesize_decklist_rebinds_an_opponents_private_library_top_cast() {
             suspended.decision,
             Decision::CastDuringResolution {
                 offer: CastOffer {
-                    cards: OfferedCards::LibraryTop(object),
+                    cards: OfferedCards::Library(ref objects),
                     ..
                 },
                 ..
-            } if object == top
+            } if objects.as_slice() == [top]
         ));
         assert_eq!(branch.state[top].name, "Hill Giant");
         choose(

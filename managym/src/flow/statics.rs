@@ -2436,21 +2436,25 @@ impl Game {
                 .iter()
                 .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate, asker)),
             Condition::LandEnteredThisTurn => self.state.turn.history[controller.0].land_entered,
-            Condition::PermanentEnteredThisTurn(predicate) => {
-                self.state
-                    .turn
-                    .entered_this_turn
-                    .iter()
-                    .any(|&(object, entered_under)| {
-                        entered_under == controller
-                            && self.recorded_object_matches_predicate(object, predicate, asker)
-                    })
-            }
+            Condition::PermanentEnteredThisTurn(predicate) => self
+                .state
+                .turn
+                .entered_this_turn
+                .iter()
+                .any(|&(object, entered_under)| {
+                    entered_under == controller
+                        && self.recorded_object_matches_predicate(object, predicate, asker)
+                }),
             Condition::AttackedWithThisTurn(predicate) => {
                 self.state.turn.active_player == controller
-                    && self.state.turn.attacks_this_turn.iter().any(|&(object, _)| {
-                        self.recorded_object_matches_predicate(object, predicate, asker)
-                    })
+                    && self
+                        .state
+                        .turn
+                        .attacks_this_turn
+                        .iter()
+                        .any(|&(object, _)| {
+                            self.recorded_object_matches_predicate(object, predicate, asker)
+                        })
             }
             Condition::PermanentLeftThisTurn { who, nonland } => {
                 self.state

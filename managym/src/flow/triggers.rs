@@ -733,13 +733,19 @@ impl Game {
             .and_then(|object| self.lookup_current_permanent(object).ok())
             .map(|id| self.chosen_modes(id))
             .unwrap_or_default();
-        self.mode_selection(trigger.controller, rule, &trigger.chosen_modes, trigger.x, |index| {
-            !chosen_before.contains(&index)
-                && self.trigger_mode_targets_available(
-                    trigger,
-                    &effect_target_requirements(&rule.modes[index]),
-                )
-        })
+        self.mode_selection(
+            trigger.controller,
+            rule,
+            &trigger.chosen_modes,
+            trigger.x,
+            |index| {
+                !chosen_before.contains(&index)
+                    && self.trigger_mode_targets_available(
+                        trigger,
+                        &effect_target_requirements(&rule.modes[index]),
+                    )
+            },
+        )
     }
 
     /// Choose the placing modal trigger's mode; its targets follow.
@@ -3418,12 +3424,14 @@ impl Game {
                     first_this_turn,
                     ..
                 },
-            ) if (wanted.is_none() || wanted == toward) && (*first_this_turn || !only_first) => self.subject_matches_permanent(
-                subject,
-                source_object,
-                source_controller,
-                *permanent,
-            ),
+            ) if (wanted.is_none() || wanted == toward) && (*first_this_turn || !only_first) => {
+                self.subject_matches_permanent(
+                    subject,
+                    source_object,
+                    source_controller,
+                    *permanent,
+                )
+            }
             (
                 TriggerCondition::BecomesUntapped { subject },
                 GameEvent::PermanentUntapped { permanent },
@@ -4117,11 +4125,9 @@ impl Game {
     ) -> bool {
         (!abilities_only || matches!(targeting, Target::StackAbility(_)))
             && spell.is_none_or(|predicate| match targeting {
-                Target::StackSpell(object) => self.object_matches_predicate(
-                    *object,
-                    predicate,
-                    Asker::Source(source_object),
-                ),
+                Target::StackSpell(object) => {
+                    self.object_matches_predicate(*object, predicate, Asker::Source(source_object))
+                }
                 _ => false,
             })
     }

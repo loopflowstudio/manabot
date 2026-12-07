@@ -3458,7 +3458,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 exiled_card_types: None,
                 legendary_name_you_control: None,
                 power: None,
-                controller: Some(self.input.permanent(id).controller),
+                controller: Some(self.controller(id)),
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));
@@ -4486,7 +4486,9 @@ impl DerivedStatus<'_> {
     /// never match.
     fn has_dealt_damage_this_turn(&self) -> bool {
         match self {
-            Self::Live { game, id, .. } => game.live_permanent(*id).damage_history.dealt_this_turn(),
+            Self::Live { game, id, .. } => {
+                game.live_permanent(*id).damage_history.dealt_this_turn()
+            }
             Self::Entering { .. } | Self::Departed { .. } => false,
         }
     }

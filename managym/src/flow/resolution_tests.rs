@@ -4516,7 +4516,7 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
             subject: crate::state::ability::TriggerSubject::This,
             toward: None,
             per: managym_state::ability::Per::Object,
-first_this_turn: false,
+            first_this_turn: false,
         },
         program: vec![Effect::gain_life(9)].into(),
         intervening_if: None,

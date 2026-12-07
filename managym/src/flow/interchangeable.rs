@@ -487,7 +487,7 @@ impl<'a> ReferenceCensus<'a> {
             casts,
             history: _,
             graveyard_arrivals: _, // per-object arrival flags compared in `same_object_pair_cheap`
-            entered_this_turn: _, // exact appearances; distinct objects never interchange
+            entered_this_turn: _,  // exact appearances; distinct objects never interchange
             damage_pairs,
             combat_hit_sources,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`

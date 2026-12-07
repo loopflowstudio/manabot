@@ -2273,7 +2273,7 @@ fn compassionate_healer() -> CardDefinition {
                     subject: TriggerSubject::This,
                     toward: None,
                     per: managym_state::ability::Per::Object,
-first_this_turn: false,
+                    first_this_turn: false,
                 },
                 program: vec![Effect::gain_life(1), Effect::Scry { count: 1 }].into(),
             }],
@@ -4445,7 +4445,7 @@ fn gran_gran() -> CardDefinition {
                     subject: TriggerSubject::This,
                     toward: None,
                     per: managym_state::ability::Per::Object,
-first_this_turn: false,
+                    first_this_turn: false,
                 },
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::discard()].into(),
             }],
@@ -6097,7 +6097,7 @@ fn master_pakku() -> CardDefinition {
                         subject: TriggerSubject::This,
                         toward: None,
                         per: managym_state::ability::Per::Object,
-first_this_turn: false,
+                        first_this_turn: false,
                     },
                     program: vec![Effect::MillCards {
                         count: lessons_in_your_graveyard(),
@@ -9322,8 +9322,8 @@ fn the_rise_of_sozin() -> CardDefinition {
                         per: Per::Object,
                     },
                     program: vec![Effect::OptionalManaPaymentX {
-                    min: 0,
-                    max: None,
+                        min: 0,
+                        max: None,
                         if_paid: vec![Effect::WhenYouDo {
                             x: None,
                             program: vec![Effect::TargetClause {

@@ -390,7 +390,10 @@ impl Game {
         let targeted: Vec<Target> = targets
             .iter()
             .copied()
-            .filter(|target| matches!(target, Target::Permanent(_) | Target::Player(_)) && !slots.contains(target))
+            .filter(|target| {
+                matches!(target, Target::Permanent(_) | Target::Player(_))
+                    && !slots.contains(target)
+            })
             .collect();
         slots.copy_from_slice(&targets);
         self.emit_targeted(&targeted, object, controller);

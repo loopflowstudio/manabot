@@ -813,7 +813,10 @@ pub enum Leftover {
 
 impl CastOffer {
     fn record_play(&mut self, object: ObjectId) {
-        if let OfferedCards::Exiled(objects) | OfferedCards::Objects(objects) = &mut self.cards {
+        if let OfferedCards::Exiled(objects)
+        | OfferedCards::Objects(objects)
+        | OfferedCards::Library(objects) = &mut self.cards
+        {
             objects.retain(|offered| *offered != object);
         }
         if let Some(remaining) = &mut self.remaining {
@@ -2756,7 +2759,9 @@ impl Game {
                     .collect(),
                 focus: entry_focus(*object_id),
             },
-            Decision::ChoosePaymentX { player, min, max, .. } => ActionSpace {
+            Decision::ChoosePaymentX {
+                player, min, max, ..
+            } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
                 actions: (*min..=max.unwrap_or(u8::MAX))
@@ -3670,10 +3675,20 @@ impl Game {
             (Decision::OrderReplacement { .. }, Action::ChooseMode { mode, .. }) => {
                 self.apply_replacement_order(suspended, *mode)
             }
-            (Decision::ChoosePaymentX { player, min, max, if_paid }, Action::ChooseMode { mode, .. }) => {
+            (
+                Decision::ChoosePaymentX {
+                    player,
+                    min,
+                    max,
+                    if_paid,
+                },
+                Action::ChooseMode { mode, .. },
+            ) => {
                 let x = u8::try_from(*mode).ok();
                 let Some(x) = x.filter(|x| {
-                    *x >= *min && max.is_none_or(|max| *x <= max) && self.can_pay_mana_cost(*player, &ManaCost::default().with_generic(*x))
+                    *x >= *min
+                        && max.is_none_or(|max| *x <= max)
+                        && self.can_pay_mana_cost(*player, &ManaCost::default().with_generic(*x))
                 }) else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("unpayable X".into()));
@@ -5010,7 +5025,11 @@ impl Game {
             OfferedCards::Library(objects) => objects
                 .iter()
                 .copied()
-                .filter(|object| self.state.zones.contains(*object, ZoneType::Library, player))
+                .filter(|object| {
+                    self.state
+                        .zones
+                        .contains(*object, ZoneType::Library, player)
+                })
                 .collect(),
         };
 

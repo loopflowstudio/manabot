@@ -1467,7 +1467,10 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         terms.push("that dealt damage this turn".into());
     }
     if let Some(kind) = counter_put_by_you_this_turn {
-        terms.push(format!("that you put a {} counter on this turn", counter_description(*kind)));
+        terms.push(format!(
+            "that you put a {} counter on this turn",
+            counter_description(*kind)
+        ));
     }
     if let Some(n) = min_toughness {
         terms.push(format!("with toughness {n} or greater"));
@@ -1857,10 +1860,9 @@ fn describe_selector(
         ObjectSelector::DamagedThisWay => "each permanent dealt damage this way".into(),
         ObjectSelector::Selected => "the selected cards".into(),
         ObjectSelector::Unselected => "the unselected cards".into(),
-        ObjectSelector::LibraryTop(count) => format!(
-            "the top {} cards of your library",
-            describe_value(count)
-        ),
+        ObjectSelector::LibraryTop(count) => {
+            format!("the top {} cards of your library", describe_value(count))
+        }
         ObjectSelector::Paid(how) => {
             format!("the permanent {} to pay", format!("{how:?}").to_lowercase())
         }
@@ -3234,10 +3236,7 @@ fn copy_description(
     let tokens = if *count == EffectValue::Fixed(1) {
         format!("a {entry}token that's a copy")
     } else {
-        format!(
-            "{} {entry}tokens that are copies",
-            describe_value(count)
-        )
+        format!("{} {entry}tokens that are copies", describe_value(count))
     };
     let mut text = match of {
         ObjectSelector::Each { clause, .. } if clause.accepts_zone(ZoneType::Battlefield) => {
