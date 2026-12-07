@@ -9,6 +9,7 @@ use std::{
 
 use crate::cards::tokens::TokenKind;
 
+use super::super::numeric::ReadingScales;
 use super::{Encoder, Reservation, Slabs};
 
 pub(super) type Token = [i32; 2];
@@ -21,7 +22,7 @@ pub struct SceneCatalog {
     definitions: Vec<Vec<usize>>,
     programs: Vec<StaticProgram>,
     definitions_in_text: HashMap<i32, Vec<Token>>,
-    pub(super) log_counts: Vec<f32>,
+    pub(super) scales: ReadingScales,
 }
 
 struct StaticProgram {
@@ -54,7 +55,10 @@ impl SceneCatalog {
             definitions: Vec::with_capacity(card_rules.len()),
             programs: Vec::new(),
             definitions_in_text,
-            log_counts,
+            scales: ReadingScales {
+                rank: 128.0,
+                log_counts,
+            },
         };
         let mut program_ids = HashMap::new();
         for rules in card_rules {
@@ -115,7 +119,7 @@ impl SceneCatalog {
         text.iter()
             .map(|&[kind, value]| {
                 if matches!(kind, INTEGER | BOOLEAN) {
-                    Ok((self.word([kind, 0])?, self.log(f64::from(value))))
+                    Ok((self.word([kind, 0])?, self.scales.log(f64::from(value))))
                 } else {
                     Ok((self.word([kind, value])?, 0.0))
                 }
@@ -144,16 +148,6 @@ impl SceneCatalog {
             _ => text.push(word),
         }
         Ok(())
-    }
-
-    pub(super) fn log(&self, value: f64) -> f32 {
-        let magnitude = value.abs();
-        let index = magnitude as usize;
-        let log = match self.log_counts.get(index) {
-            Some(&log) if index as f64 == magnitude => log,
-            _ => (magnitude.ln_1p() / 10.0) as f32,
-        };
-        log.copysign(value as f32)
     }
 }
 
@@ -221,9 +215,9 @@ pub(super) struct ProgramPool<'a> {
     encoder: Encoder,
     programs: HashMap<Cow<'a, [Token]>, usize>,
     bound: Vec<Cow<'a, [(i64, f32)]>>,
-    offsets: Vec<usize>,
+    token_count: usize,
     long: Vec<Range<usize>>,
-    ranges: HashMap<(usize, usize, usize), usize>,
+    ranges: HashMap<Range<usize>, i64>,
     rows: Vec<PoolRow>,
     cards: HashMap<i32, usize>,
     pub definitions: Vec<i32>,
@@ -238,7 +232,7 @@ impl<'a> ProgramPool<'a> {
             encoder,
             programs: HashMap::new(),
             bound: Vec::new(),
-            offsets: vec![0],
+            token_count: 0,
             long: Vec::new(),
             ranges: HashMap::new(),
             rows: vec![PoolRow {
@@ -252,36 +246,22 @@ impl<'a> ProgramPool<'a> {
         }
     }
 
-    fn insert(&mut self, text: Cow<'a, [Token]>, bound: Cow<'a, [(i64, f32)]>) -> usize {
-        let id = self.bound.len();
-        let start = self.offsets[id];
-        let end = start + text.len();
-        if text.len() > 2 {
-            self.long.push(start..end);
+    fn append_tokens(&mut self, bound: Cow<'a, [(i64, f32)]>) -> Range<usize> {
+        let tokens = self.token_count..self.token_count + bound.len();
+        if bound.len() > 2 {
+            self.long.push(tokens.clone());
         }
-        self.offsets.push(end);
+        self.token_count = tokens.end;
         self.bound.push(bound);
-        self.programs.insert(text, id);
-        id
+        tokens
     }
 
-    fn subrange(&mut self, program: usize, span: Range<usize>) -> i64 {
-        let key = (program, span.start, span.end);
-        *self.ranges.entry(key).or_insert_with(|| {
-            let row = self.rows.len();
-            let base = self.offsets[program];
-            let divisor = if self.offsets[program + 1] - base > 2 {
-                span.len()
-            } else {
-                1
-            };
-            self.rows.push(PoolRow {
-                tokens: base + span.start..base + span.end,
-                divisor,
-            });
-            self.pooled_tokens += span.len();
-            row
-        }) as i64
+    fn append_row(&mut self, tokens: Range<usize>, program_len: usize) -> i64 {
+        let row = self.rows.len() as i64;
+        let divisor = if program_len > 2 { tokens.len() } else { 1 };
+        self.pooled_tokens += tokens.len();
+        self.rows.push(PoolRow { tokens, divisor });
+        row
     }
 
     pub fn reference(
@@ -318,14 +298,24 @@ impl<'a> ProgramPool<'a> {
         if span.is_empty() {
             return Ok(0);
         }
-        let program = match self.programs.get(text) {
-            Some(&id) => id,
+        let start = match self.programs.get(text) {
+            Some(&start) => start,
             None => {
+                let start = self
+                    .append_tokens(Cow::Owned(self.catalog.bind(text)?))
+                    .start;
                 let key = borrowed.map_or_else(|| Cow::Owned(text.to_vec()), Cow::Borrowed);
-                self.insert(key, Cow::Owned(self.catalog.bind(text)?))
+                self.programs.insert(key, start);
+                start
             }
         };
-        Ok(self.subrange(program, span))
+        let tokens = start + span.start..start + span.end;
+        if let Some(&row) = self.ranges.get(&tokens) {
+            return Ok(row);
+        }
+        let row = self.append_row(tokens.clone(), text.len());
+        self.ranges.insert(tokens, row);
+        Ok(row)
     }
 
     pub fn label(&mut self, word: Token) -> Result<i64, String> {
@@ -337,16 +327,14 @@ impl<'a> ProgramPool<'a> {
         self.reference_text(text, None, 0..text.len())
     }
 
-    fn static_reference(&mut self, static_id: usize) -> i64 {
-        let program = &self.catalog.programs[static_id];
-        if program.text.is_empty() {
+    // The card catalog has already interned these programs by content.
+    fn append_card_program(&mut self, id: usize) -> i64 {
+        let bound = &self.catalog.programs[id].bound;
+        if bound.is_empty() {
             return 0;
         }
-        let id = match self.programs.get(program.text.as_slice()) {
-            Some(&id) => id,
-            None => self.insert(Cow::Borrowed(&program.text), Cow::Borrowed(&program.bound)),
-        };
-        self.subrange(id, 0..program.text.len())
+        let tokens = self.append_tokens(Cow::Borrowed(bound));
+        self.append_row(tokens, bound.len())
     }
 
     pub fn card_row(&mut self, definition: i32) -> i64 {
@@ -366,11 +354,14 @@ impl<'a> ProgramPool<'a> {
     }
 
     pub fn reserve(&self, reserved: &mut Reservation) {
-        let count = self.offsets[self.bound.len()];
         let long_tokens: usize = self.long.iter().map(Range::len).sum();
-        reserved.floats.extend([count, self.rows.len()]);
-        reserved.indexes +=
-            count + self.pooled_tokens + self.rows.len() + 1 + self.card_rows.len() + long_tokens;
+        reserved.floats.extend([self.token_count, self.rows.len()]);
+        reserved.indexes += self.token_count
+            + self.pooled_tokens
+            + self.rows.len()
+            + 1
+            + self.card_rows.len()
+            + long_tokens;
         if !self.long.is_empty() && self.encoder == Encoder::Transformer {
             reserved.indexes += self.long.len() + 1 + long_tokens;
         }
@@ -378,9 +369,8 @@ impl<'a> ProgramPool<'a> {
 
     pub fn write(&self, out: &mut Slabs, prefix: &str) -> Vec<usize> {
         let name = |field| format!("{prefix}/{field}");
-        let count = self.offsets[self.bound.len()];
-        let words = out.index(name("words"), &[count], 0);
-        let numbers = out.float(name("numbers"), &[count], 0.0);
+        let words = out.index(name("words"), &[self.token_count], 0);
+        let numbers = out.float(name("numbers"), &[self.token_count], 0.0);
         for (i, &(word, number)) in self
             .bound
             .iter()
@@ -465,7 +455,7 @@ impl<'a> CardPrograms<'a> {
             for &program in catalog.definition(id)? {
                 let row = *known
                     .entry(program)
-                    .or_insert_with(|| pool.static_reference(program));
+                    .or_insert_with(|| pool.append_card_program(program));
                 rows.push(row);
                 slots.push(slot as i64);
             }

@@ -12,6 +12,7 @@ use std::{
 };
 
 use super::{
+    numeric::ScalarReading,
     packed::PackedScenes,
     slabs::{FloatSlab, Slabs},
     Word,
@@ -27,70 +28,10 @@ pub enum Encoder {
     Transformer,
 }
 
-#[derive(Clone, Copy)]
-pub enum SceneReading {
-    AsIs,
-    Log,
-    Rank,
-    OneHot(usize),
-    Steps(usize),
-    Skip,
-}
-
-impl SceneReading {
-    pub fn parse(name: &str) -> Result<Self, String> {
-        let unknown = || format!("unknown Scene input reading {name}");
-        let size = |text: &str| {
-            text.parse::<usize>()
-                .ok()
-                .filter(|&size| (1..usize::MAX).contains(&size))
-                .ok_or_else(unknown)
-        };
-        Ok(match name {
-            "as_is" | "fact_value_raw" => Self::AsIs,
-            "log" => Self::Log,
-            "rank" => Self::Rank,
-            "lookup" | "mask" | "own" | "gather" => Self::Skip,
-            name if name.starts_with("one_hot:") => Self::OneHot(size(&name[8..])?),
-            name if name.starts_with("steps:") => Self::Steps(size(&name[6..])?),
-            _ => return Err(unknown()),
-        })
-    }
-
-    fn width(self) -> usize {
-        match self {
-            Self::OneHot(size) | Self::Steps(size) => size + 1,
-            Self::Skip => 0,
-            _ => 1,
-        }
-    }
-
-    fn write(self, raw: i32, out: &mut [f32], catalog: &SceneCatalog) {
-        let value = raw as f32;
-        match self {
-            Self::AsIs => out[0] = value,
-            Self::Log => out[0] = catalog.log(f64::from(value)),
-            Self::Rank => out[0] = value / 128.0,
-            Self::OneHot(size) => {
-                let code = (value as usize).min(size + 1);
-                if let Some(index) = code.checked_sub(1) {
-                    out[index] = 1.0;
-                }
-            }
-            Self::Steps(size) => {
-                out[0] = value;
-                let count = ((f64::from(value) * 10.0).round_ties_even() as usize).min(size);
-                out[1..1 + count].fill(1.0);
-            }
-            Self::Skip => {}
-        }
-    }
-}
-
 struct NodeLayout {
     word_row: i64,
     width: usize,
-    readings: Vec<SceneReading>,
+    readings: Vec<ScalarReading>,
 }
 
 pub struct ScenePreparer {
@@ -131,14 +72,21 @@ pub struct PreparedScene {
 impl ScenePreparer {
     pub fn new(
         catalog: Arc<SceneCatalog>,
-        columns: Vec<(Word, Vec<SceneReading>)>,
+        columns: Vec<(Word, Vec<String>)>,
         (player_kind, viewer_column): (Word, usize),
         card_frames: bool,
     ) -> Result<Self, String> {
         let mut layouts = Vec::with_capacity(columns.len());
         let mut kinds = HashMap::new();
         let token = |(kind, value): Word| [i32::from(kind), value];
-        for (kind, readings) in columns {
+        for (kind, names) in columns {
+            let readings = names
+                .iter()
+                .map(|name| {
+                    ScalarReading::parse(name)
+                        .ok_or_else(|| format!("unknown Scene input reading {name}"))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
             let key = token(kind);
             kinds.insert(key, layouts.len());
             let width = readings.iter().try_fold(0usize, |width, reading| {
@@ -278,12 +226,12 @@ impl<'a> Texts<'a> {
             }
             None => 0..len,
         };
-        if span == (0..len) {
+        let full = span == (0..len);
+        if full {
             if let Some(row) = program.full_row {
                 return Ok(row);
             }
         }
-        let full = span == (0..len);
         let row = pool.reference(program.tokens, program.expansion.as_ref(), span)?;
         if full {
             program.full_row = Some(row);
@@ -527,7 +475,11 @@ impl<'a> Graph<'a> {
                 columns[node.kind] = (value_node + 1, value + layout.width);
                 for (&reading, &[raw]) in layout.readings.iter().zip(node.values) {
                     let end = value + reading.width();
-                    reading.write(raw, &mut out.floats[value..end], &self.layout.catalog);
+                    reading.write(
+                        raw as f32,
+                        &mut out.floats[value..end],
+                        &self.layout.catalog.scales,
+                    );
                     value = end;
                 }
             }
@@ -536,7 +488,7 @@ impl<'a> Graph<'a> {
                 out.indexes[edge_source + i] = origin + i64::from(edge.source);
                 out.indexes[edge_target + i] = origin + i64::from(edge.target);
                 out.indexes[edge_kind + i] = edge.kind;
-                out.floats[edge_slot + i] = edge.slot as f32 / 128.0;
+                out.floats[edge_slot + i] = edge.slot as f32 / self.layout.catalog.scales.rank;
                 out.indexes[edge_span + i] = edge.span;
                 out.indexes[edge_literal + i] = edge.literal;
                 out.indexes[edge_label + i] = edge.label;

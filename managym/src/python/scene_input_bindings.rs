@@ -6,7 +6,7 @@ use std::{collections::HashMap, sync::Arc};
 use pyo3::{exceptions::PyValueError, prelude::*};
 
 use super::policy_input_bindings::{slab_buffers, ArrayDescriptions, SlabBuffers};
-use crate::{PackedScenesHandle, SceneCatalog, SceneEncoder, ScenePreparer, SceneReading};
+use crate::{PackedScenesHandle, SceneCatalog, SceneEncoder, ScenePreparer};
 
 type Word = (u16, i32);
 type CardRules = Vec<Vec<Vec<Word>>>;
@@ -79,17 +79,6 @@ impl Preparer {
         viewer_column: (Word, usize),
         card_frames: bool,
     ) -> PyResult<Self> {
-        let columns = columns
-            .into_iter()
-            .map(|(kind, readings)| {
-                let readings = readings
-                    .iter()
-                    .map(|name| SceneReading::parse(name))
-                    .collect::<Result<_, _>>()?;
-                Ok((kind, readings))
-            })
-            .collect::<Result<_, String>>()
-            .map_err(PyValueError::new_err)?;
         ScenePreparer::new(Arc::clone(&catalog.0), columns, viewer_column, card_frames)
             .map(Self)
             .map_err(PyValueError::new_err)

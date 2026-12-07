@@ -6,6 +6,7 @@ mod delayed;
 mod execution;
 mod instructions;
 mod nodes;
+pub(crate) mod numeric;
 mod objects;
 pub(crate) mod packed;
 pub(crate) mod prepare;

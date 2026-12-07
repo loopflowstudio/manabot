@@ -34,12 +34,13 @@ pub use agent::env::Env;
 pub use flow::game::Game;
 #[cfg(feature = "python")]
 #[doc(hidden)]
+pub use scene::numeric::{ReadingScales, ScalarReading};
+#[cfg(feature = "python")]
+#[doc(hidden)]
 pub use scene::packed::{PackedScenes, PackedScenesHandle};
 #[cfg(feature = "python")]
 #[doc(hidden)]
-pub use scene::prepare::{
-    Encoder as SceneEncoder, PreparedScene, SceneCatalog, ScenePreparer, SceneReading,
-};
+pub use scene::prepare::{Encoder as SceneEncoder, PreparedScene, SceneCatalog, ScenePreparer};
 #[cfg(feature = "python")]
 #[doc(hidden)]
 pub use scene::slabs::{FloatSlab, Slabs};

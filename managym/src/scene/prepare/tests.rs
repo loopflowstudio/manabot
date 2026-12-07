@@ -57,13 +57,9 @@ fn fixture() -> (ScenePreparer, PackedScenes) {
         catalog,
         vec![(
             KIND,
-            vec![
-                SceneReading::AsIs,
-                SceneReading::Log,
-                SceneReading::Rank,
-                SceneReading::OneHot(2),
-                SceneReading::Steps(2),
-            ],
+            ["as_is", "log", "rank", "one_hot:2", "steps:2"]
+                .map(str::to_owned)
+                .to_vec(),
         )],
         (KIND, 0),
         false,
@@ -206,8 +202,10 @@ fn definition_spans_keep_scene_order_and_card_cycles() {
         assert_eq!(indexes(slabs, "cards/programs/gather"), gather);
         let (standalone, steps) = preparer
             .catalog
-            .prepare_card_batch(&[0, 1], encoder)
+            .prepare_card_batch(&[0, 1, 0], encoder)
             .unwrap();
+        assert_eq!(indexes(&standalone, "cards/program_rows"), [1, 0, 2, 1, 0]);
+        assert_eq!(indexes(&standalone, "cards/card_slots"), [0, 0, 1, 2, 2]);
         assert_eq!(Some(steps), out.card_steps);
         assert_eq!(indexes(&standalone, "cards/programs/gather"), gather);
     }
@@ -325,25 +323,10 @@ fn prepares_projected_game_in_both_card_layouts() {
         let columns = nodes::columns(card_frames)
             .into_iter()
             .map(|(kind, fields)| {
-                let readings = fields
-                    .into_iter()
-                    .enumerate()
-                    .map(|(column, (name, role, scale, size))| {
-                        if name == "is_viewer" {
-                            viewer = Some((kind, column));
-                        }
-                        let reading = match (role, scale) {
-                            ("flag", _) => "as_is".into(),
-                            ("rank", _) => "rank".into(),
-                            ("category", _) => format!("one_hot:{}", size.unwrap()),
-                            ("count" | "number" | "mana", Some(10)) => "steps:8".into(),
-                            ("count" | "number" | "mana", Some(n)) if n > 1 => "as_is".into(),
-                            ("count" | "number" | "mana" | "position", _) => "log".into(),
-                            _ => panic!("unhandled fixture reading {role}"),
-                        };
-                        SceneReading::parse(&reading).unwrap()
-                    })
-                    .collect();
+                if let Some(column) = fields.iter().position(|(name, ..)| *name == "is_viewer") {
+                    viewer = Some((kind, column));
+                }
+                let readings = vec!["as_is".to_owned(); fields.len()];
                 (kind, readings)
             })
             .collect();

@@ -8,11 +8,11 @@ mod tests;
 
 use super::{
     admission::{Admission, RecordVocabulary},
-    readings::{Readings, Scales},
+    readings::Readings,
     Field, Table,
 };
 use crate::agent::observation_layout::ArrayLayout;
-use crate::{FloatSlab, Slabs};
+use crate::{FloatSlab, ReadingScales, Slabs};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -53,7 +53,7 @@ impl Schema {
 pub(crate) struct Projection {
     schema: BTreeMap<String, Schema>,
     config: ProjectionConfig,
-    scales: Scales,
+    scales: ReadingScales,
     history: bool,
 }
 
@@ -131,7 +131,7 @@ impl Projection {
                 },
             );
         }
-        let scales = Scales {
+        let scales = ReadingScales {
             rank: config.rank_scale,
             log_counts: std::mem::take(&mut config.log_counts),
         };
