@@ -577,10 +577,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Source(How::Tapped),
         // Announced payment renders its own projection and joins.
         ; omit ExileFromHand, TapPays, RemoveSourceCounters, Loyalty,
-            ExileGrantor, TapGrantor,
+            ExileGrantor, TapGrantor, LifeForMana,
     );
     witnesses!(out, PaymentCost;
-        Mana(ManaCost::parse("{1}")),
+        Mana(ManaCost::parse("{1}{B/P}")),
         Waterbend { generic: 1, x: 1 },
         Life(1),
         GetCounters { kind: counter, count: 1 },
@@ -604,6 +604,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Loyalty(LoyaltyCost::MinusX),
         ExileFromGraveyard { predicate: creature(), count: 1 },
         ExileFromGraveyardSymbols { predicate: creature(), color: Color::Black, min_symbols: 15 },
+    );
+    register_rules(
+        out,
+        &ManaCost::parse("{B/P}").spent_as(ManaSpending::AnyColor),
     );
     witnesses!(out, CopyException;
         AddSubtypes(vec!["Wizard".into()]),

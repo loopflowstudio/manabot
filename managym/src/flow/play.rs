@@ -1445,7 +1445,7 @@ impl Game {
                 &pool,
                 &cost,
                 CostPermissionContext::from_help(help),
-                life,
+                life.into(),
                 sacrifice,
                 graveyard
                     .clone()

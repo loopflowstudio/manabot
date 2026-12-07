@@ -312,18 +312,40 @@ impl Game {
             .cast_play_permission(object, cast)
             .and_then(|permission| permission.terms.spending)
             .or(cast.spending);
-        if board.static_kinds.spell_spending
+        let spending = if board.static_kinds.spell_spending
             && self.has_functioning_static(Some(player), |source, ability| {
                 matches!(ability, StaticAbility::SpendAnyManaToCast(predicate)
                 if cast.matches_spell(self, object, predicate, Asker::Source(source.object)))
-            })
-        {
-            cost.spent_as(ManaSpending::AnyType)
-        } else if let Some(spending) = route_spending {
-            cost.spent_as(spending)
+            }) {
+            Some(ManaSpending::AnyType)
         } else {
-            cost
+            route_spending
+        };
+        let Some(spending) = spending else {
+            return cost;
+        };
+        let colors = board.play_rules[player.0].pay_life_for_mana;
+        if colors == 0 {
+            return cost.spent_as(spending);
         }
+
+        let mut covered = 0u8;
+        for color in crate::state::mana::Color::COLORS {
+            if colors & color.bit() != 0 {
+                covered = covered.saturating_add(cost.cost[color as usize]);
+            }
+        }
+        for &[a, b] in &cost.hybrid {
+            if colors & (a.bit() | b.bit()) != 0 {
+                covered = covered.saturating_add(1);
+            }
+        }
+        let mut cost = cost.spent_as(spending);
+        // Keep a life option for a symbol the spending permission made generic.
+        covered = covered.min(cost.generic());
+        cost.cost[crate::state::mana::Color::Generic as usize] -= covered;
+        cost.phyrexian_any = cost.phyrexian_any.saturating_add(covered);
+        cost
     }
 
     fn own_activation_reductions<'a>(

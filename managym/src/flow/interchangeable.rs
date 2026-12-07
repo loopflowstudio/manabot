@@ -1265,6 +1265,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::ExileFromGraveyardSymbols { .. }
             | CostComponent::Reveal(_)
             | CostComponent::Life(_)
+            | CostComponent::LifeForMana(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
             | CostComponent::GetCounters(..)
