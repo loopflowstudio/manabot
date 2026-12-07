@@ -183,9 +183,9 @@ uv run python -m experiments.hand_belief demo --seed 7
 
 `experiments/search_ladder.py` runs the shared open-deck TLA search meta-benchmark
 ([`manabot.eval.search_benchmark`](../docs/evaluation.md#search-evaluation))
-across the `raw → ~0.1 s → ~0.5 s → ~2.0 s/decision` compute ladder for two
-pinned deployments (`w64` fp32 and `w384l8` bf16, both eager on RunPod L40S).
-Run the small CPU smoke locally or quote a CUDA stage on Etude.
+across the `raw → ~0.1 s → ~0.5 s → ~2.0 s/decision` compute ladder for three
+pinned deployments (`w64` fp32, `w384l8` bf16, and `w384l8-g4` bf16 on shared
+RunPod L40S). Run the small CPU smoke locally or quote a CUDA stage on Etude.
 
 ```sh
 uv run --extra artifacts python -m experiments.search_ladder smoke --deals 1
@@ -201,22 +201,28 @@ uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra evaluation python -m experimen
   (`raw`, `flat_mirror`, `mirror_tree`, and a registered chooser) and prints
   latency, skip, depth, and calibration diagnostics offline.
 - Calibration runs on screen deals `192..207` (16 deals) under the same worker
-  count, native search threads, device, precision, and placement class used for confirmation on deals
-  `208..271` (64 deals; reserve `380..435`). Budgets freeze before confirmation.
+  count, native search threads, device, precision, compilation mode (`compiled`),
+  and placement class used for confirmation on deals `208..271` (64 deals;
+  reserve `380..435`), packing shared-GPU screens by latency tier so co-tenant
+  load matches confirmation. Budgets freeze before confirmation.
   Each search candidate defaults to playing both raw and native-v4 on the same
   deals, while the raw baseline faces native-v4 without a redundant `raw vs raw`
   shard. Only raw-opponent timings calibrate budgets.
 - `MANABOT_SEARCH_STAGE` selects the stage JSON for Etude. Each matchup uses
-  its own slot. Set `max_hours_per_job` and `max_usd_per_job` for the quoted
-  placement (the defaults are two hours and USD 2.50 per shard), and keep the
-  stage's `search_execution.placement` equal to that Etude target. Use
+  its own slot. Set `compiled` (`false` eager vs. `true` compiled CUDA),
+  explicit search `params` (such as `{"beta": 0.02}`) matching `frozen_arm(...)`,
+  and `max_hours_per_job` / `max_usd_per_job` for the quoted placement (the
+  defaults are two hours and USD 2.50 per shard), keeping the stage's
+  `search_execution.placement` equal to that Etude target. Use
   `calibrate` to propose the next budget from an exact 16-deal screen. A probe
-  uses `"deals": 1` and a distinct pass ID.
+  uses a small `deals` count (`1` for eager smoke or `2` to read warm compiled
+  latency on the second deal) and a distinct pass ID.
 - `summarize` reads the stored schedule across the supplied `--run` IDs, reports missing or
   incomplete deals with their reasons, and shows both anchor win rates on deals
   that completed against both. It also renders the paired whole-deal
-  bootstrap leaderboard tables (95% CIs, target compliance, and in-duel latency
-  ratios) tracked in [`reports/search_program.md`](reports/search_program.md).
+  bootstrap leaderboard tables (95% CIs, mean-band target compliance with p95
+  reported as a diagnostic, and in-duel latency ratios) tracked in
+  [`reports/search_program.md`](reports/search_program.md).
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck

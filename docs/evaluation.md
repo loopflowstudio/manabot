@@ -847,24 +847,53 @@ mirror_tree      4        4  0.0051  0.0122   0.0%    1.0       2.0  8 (measure-
 fixture          4        4  0.0015  0.0035   0.0%    0.0       0.0  4 (measure-on-screen)
 ```
 
-Etude reads the initial w64 screen by default. Set `MANABOT_SEARCH_STAGE`
-to a JSON file selecting `deployment`, `panel`, `pass_id`, `workers`, and
-`comparisons`. Set `search_execution` to the Etude on-demand or pool and
-native thread count, for example `{"placement": "rp-l40s-s6", "threads": 1}`
-(the ladder default). CUDA search runs in eager mode with one OpenMP and MKL
-thread per evaluator worker. Each comparison has a `name`, a `candidate` search arm,
-and optional `target_seconds`. By default (`"opponent": "anchors"`), it
+Etude reads the initial `w64` screen by default. Set `MANABOT_SEARCH_STAGE`
+to a JSON file selecting `deployment` (`"w64"`, `"w384l8"`, or `"w384l8-g4"`),
+`panel`, `pass_id`, `workers`, `compiled`, `search_execution`, and
+`comparisons`:
+
+```json
+{
+  "deployment": "w384l8-g4",
+  "panel": "screen",
+  "pass_id": "mid-b002",
+  "compiled": false,
+  "search_execution": {"placement": "rp-l40s-s6", "threads": 1},
+  "max_hours_per_job": 2.0,
+  "max_usd_per_job": "2.50",
+  "comparisons": [
+    {
+      "name": "flat-05s",
+      "candidate": {"algorithm": "flat_mirror", "budget": 96, "params": {"beta": 0.02}},
+      "target_seconds": 0.5
+    }
+  ]
+}
+```
+
+Set `search_execution` to the Etude on-demand or pool target and native thread
+count, for example `{"placement": "rp-l40s-s6", "threads": 1}` (the ladder
+default). On CUDA, `compiled` selects eager mode (`false`, `MANABOT_TORCH_COMPILE=0`)
+or `torch.compile` (`true`, `MANABOT_TORCH_COMPILE=1`) with one OpenMP and MKL
+thread per evaluator worker; `summarize` and `calibrate` verify the worker's
+reported compilation mode against the held environment. Each comparison has a
+`name`, a `candidate` search arm, and optional `target_seconds`. Pass explicit
+`params` (such as `{"beta": 0.02}`) on every screened search arm so its Etude
+`Player.config` matches what `frozen_arm(...)` produces later (omitting `params`
+relies on the chooser default and serializes `params={}`, registering a
+different player). By default (`"opponent": "anchors"`), a comparison
 schedules raw and native-v4 opponents on the same deals (skipping the redundant
 `raw vs raw` shard when the candidate is `raw`). An explicit
 `opponent` search arm seats one opponent for a direct duel or timing-only
 probe. Use `"opponent": null` to seat only native-v4.
 Use `positions` for explicit deal indices, or `deals` to
-take a prefix of the panel. A one-deal probe uses its own `pass_id` and
-`"deals": 1`. Use `"panel": "confirm"` with explicit reserve indices to
-schedule a fresh promotion panel. The ladder puts each matchup in a separate
-Etude slot so a stage of three default comparisons (`raw`, `flat_mirror`,
-`mirror_tree`) packs five shards. Quote the
-whole stage before submitting it.
+take a prefix of the panel. A probe uses its own `pass_id` and a small
+`deals` count (`1` for an eager smoke, or `2` to measure warm throughput on
+the second deal under `compiled: true`). Use `"panel": "confirm"` with explicit
+reserve indices to schedule a fresh promotion panel. The ladder puts each
+matchup in a separate Etude slot; pack shards by latency tier on shared GPUs
+(`rp-l40s-s6`) so screen calibration runs under the same co-tenant load as
+confirmation. Quote the whole stage before submitting it.
 
 `summarize` reads stored tournaments and their deliveries. Repeat `--run` for
 the shards of a ladder stage to pair both anchors on shared complete deals.
@@ -961,10 +990,15 @@ and the execution actually reported by the worker.
 - **Clock and execution parity.** Per-decision latency starts before root
   preparation and ends when the chooser returns a legal action index; it
   includes skips, world generation, and synchronous leaf inference, while
-  Command replay runs outside the clock. Calibration and confirmation use the
+  Command replay runs outside the clock. Before decision 0, each leg warms a
+  `B=1` root forward outside the clock — plus a `B=2` batched forward when
+  `compiled=True` on CUDA — so initial compilation does not count against
+  decision 0 or `CHOICE_SECONDS`. Calibration and confirmation use the
   **same execution configuration** (worker count, placement class, native
-  search threads, device, precision, and backend) for a given checkpoint. It
-  can span leases in that class, with one resident evaluator
+  search threads, device, precision, backend, and compilation mode `compiled`)
+  for a given checkpoint, and pack shared-GPU shards by latency tier so
+  co-tenant load matches across screen and confirmation. It can span leases in
+  that class, with one resident evaluator
   per worker shared across both seats. Within one checkpoint, inputs,
   preparation, value semantics, sampling, precision, and backend are identical
   across arms. A timeout identifies the binding choice or leg deadline, native
@@ -978,17 +1012,21 @@ and the execution actually reported by the worker.
   integer, recording the closest measured budget. Budgets freeze before
   confirmation and are never recalibrated from confirmation outcomes. A rung
   that misses its target stays on the curve at its observed latency, labeled.
-  Summaries report absolute target compliance (`[0.90, 1.10]` mean, `≤ 1.25`
-  p95) alongside the in-duel candidate/incumbent latency ratio (`[0.90, 1.10]`
+  A rung target is met when mean decision latency lands within `[0.90, 1.10]`
+  of the target (`Timing.meets`); p95 latency stays reported as a diagnostic
+  column rather than a compliance gate, because skipped decisions make
+  flat-mirror latency bimodal (p95 routinely exceeds `1.25×` mean even when
+  mean latency is in band). Summaries report absolute mean compliance
+  alongside the in-duel candidate/incumbent latency ratio (`[0.90, 1.10]`
   matched).
 - **Deal panels and reuse.** All deals use `decklists="open"` explicitly with
   all four crossed legs, disjoint from the standing TLA control's scheduled
   indices `0..191`:
   - **Screen:** `192..207` (16 deals, budget calibration; MTG-739 used
     `200..203` for a 4-deal screen).
-  - **Confirm:** `208..271` (64 deals, frozen scoring panel; a 48-deal subset
-    is labeled preliminary; MTG-739 confirmed on `240..271`, leaving `208..239`
-    unexposed).
+  - **Confirm:** `208..271` (64 deals, frozen scoring panel; any subset smaller
+    than 64 deals is labeled preliminary; MTG-739 confirmed on `240..271`,
+    leaving `208..239` unexposed).
   - **Reserve:** `380..435` (56 contiguous unexposed deals for later promotion
     panels). MTG-794 exposed 84 deals across `280..291`, `300..331`, and
     `340..379` on the same checkpoints and `native-v4`, leaving three 8-deal
@@ -1008,13 +1046,19 @@ and the execution actually reported by the worker.
   same keys; deliberate remeasurements distinguish themselves with `pass_id` in
   the tournament/seating key (never in deal seeds).
 - **Deployment curves.** The standing ladder in
-  [`experiments/search_ladder.py`](../experiments/search_ladder.py) tracks two
-  separate deployment curves (`raw → ~0.1 s → ~0.5 s → ~2.0 s/decision`):
-  `w64` (`tla_trophies_floor/tau-x2@40902` u1000, fp32) and
-  `w384l8` (`tla_fdn_champion/w384l8@65501` u800, bf16), both eager on shared
-  RunPod L40S CUDA (`rp-l40s-s6`). Checkpoint, seed, update and precision differ,
-  so read them as deployment curves rather than a width ablation. The
-  living leaderboard and roadmap live in
+  [`experiments/search_ladder.py`](../experiments/search_ladder.py) tracks three
+  separate deployment curves (`raw → ~0.1 s → ~0.5 s → ~2.0 s/decision`) on
+  shared RunPod L40S CUDA (`rp-l40s-s6`):
+  - `w64` (`tla_trophies_floor/tau-x2@40902` u1000, fp32)
+  - `w384l8` (`tla_fdn_champion/w384l8@65501` u800, bf16)
+  - `w384l8-g4` (`g4_champion_credit/champion-u4000@65501` u1600, bf16)
+
+  Checkpoint, seed, update, and precision vary together, so read them as
+  deployment curves rather than a width ablation. `FROZEN` stores only measured
+  calibration screens keyed by `(deployment, target_seconds, algorithm)` with
+  `observed_seconds`, Etude screen launch ID, and explicit `params` (such as
+  `{"beta": 0.02}`), retrieved via `frozen_arm(deployment, target, algorithm)`.
+  The living leaderboard and roadmap live in
   [`experiments/reports/search_program.md`](../experiments/reports/search_program.md).
 
 ## Continuing an evaluation
