@@ -65,10 +65,11 @@ The reserved checkpoint was
 with SHA-256
 `c827da827a485f2965bbdbeddf2f554bd9b64f154842acef62daee502eaf05ef`.
 The scoring revision was `e4d0ade886`. Six CUDA bf16 workers shared
-`rp-pro6000-s8-a9bbaf565a89` with two other shards. Etude estimated
-USD 0.17 for the parity wave including about USD 0.08 for the deleted hosted
-Blackwell whose bootstrap failed before scoring. RunPod refused the initial
-L40S requests and Etude recorded USD 0.00 for those shards.
+`rp-pro6000-s8-a9bbaf565a89` with two other shards. After both Blackwells
+were deleted, Etude attributed an estimated USD 0.35 to the parity wave,
+including about USD 0.08 for the hosted Blackwell whose bootstrap failed
+before scoring. RunPod refused the initial L40S requests and Etude recorded
+USD 0.00 for those shards.
 
 | Matchup | TLA held run | FDN held run |
 | --- | --- | --- |
