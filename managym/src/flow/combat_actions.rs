@@ -488,7 +488,7 @@ impl Game {
         if !has_vigilance {
             // CR 508.1f — Attackers without vigilance become tapped, which
             // fires "becomes tapped" triggers.
-            self.tap_permanent(permanent_id, false);
+            self.tap_in_batch(permanent_id, false);
         }
         if let Some(combat) = self.state.combat.as_mut() {
             combat.attack_targets.push((permanent_id, Some(target)));

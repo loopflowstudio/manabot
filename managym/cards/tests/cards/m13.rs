@@ -227,6 +227,7 @@ fn omniscience_cast_survives_sacrificing_its_permission_source() {
             predicate: CardPredicate::default(),
             count: 1,
             another: false,
+            attached_to_source: false,
         })));
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     s.game_mut().scenario_refresh_priority().unwrap();

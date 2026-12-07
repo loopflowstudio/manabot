@@ -283,12 +283,12 @@ impl<'a> CoupledPayment<'a> {
     fn fixed_waterbend_sources(&self) -> bool {
         let game = self.game;
         // Payment never reaches the untap step.
-        if game
-            .state
-            .effects
-            .iter()
-            .any(|effect| effect.modification != Modification::DoesntUntap)
-            || game.functioning_command_objects(None).next().is_some()
+        if game.state.effects.iter().any(|effect| {
+            !matches!(
+                effect.modification,
+                Modification::DoesntUntap | Modification::CantBecomeUntapped
+            )
+        }) || game.functioning_command_objects(None).next().is_some()
         {
             return false;
         }
@@ -440,11 +440,11 @@ fn upfront_mutates(
     let facts = ActivationFacts {
         funded_tap_cost: activation.tap_cost.is_some() && activation.mana_cost.mana_value > 0,
         counters: activation.add_counters.is_some() || activation.remove_counters.is_some(),
-        life: activation.life_cost > 0 || !activation.suffix.is_empty(),
-        sacrifices: activation.sacrifice_source || activation.sacrifice.is_some(),
+        life: activation.life_cost > 0 || !super::is_payment_inert_mana_suffix(&activation.suffix),
+        sacrifices: activation.source_departure.is_some() || activation.sacrifice.is_some(),
         // A chosen sacrifice may take any candidate's rules with it.
         rule_source: activation.sacrifice.is_some()
-            || activation.sacrifice_source
+            || activation.source_departure.is_some()
                 && game.supplies_payment_rules(source.object, &game.layer_view(*permanent)),
         ..Default::default()
     };

@@ -222,6 +222,7 @@ fn cast_chandra_with_additive_counter_replacement(season: bool) -> (Scenario, Ob
             predicate: CardPredicate::default(),
             multiplier: 1,
             additional: 1,
+            who: managym::state::ability::Actor::AnyPlayer,
         });
     let spell = cast(&mut s, "Chandra, Torch of Defiance");
     (s, spell)
@@ -498,6 +499,97 @@ fn last_gasp_is_a_fra_reprint_and_reduces_both_power_and_toughness() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert!(s.game().state.permanents[ogre].is_none());
+}
+
+/// Dark Confidant reveals the top card at upkeep, puts it into hand without
+/// counting as a draw, loses life equal to its mana value (with X=0 for {X}
+/// spells), and does nothing on an empty library.
+#[test]
+fn dark_confidant_upkeep_reveal_hand_life_loss_x_zero_and_empty_library() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{hand, zone_of},
+        play::resolve_everything,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            ability::{Ability, Actor, Effect, TriggerCondition},
+            game_object::PlayerId,
+        },
+    };
+
+    // 1) Normal card (Hill Giant, MV 4): moves to hand without firing draw triggers, loses 4 life.
+    let mut s = five_color_setup(&["Dark Confidant", "Hill Giant", "Choco-Comet", "Forest"]);
+    let bob = s.force_permanent_on_battlefield(0, "Dark Confidant");
+    // Attach a "Whenever you draw a card, gain 10 life" trigger to confirm this is NOT a draw.
+    let bob_obj = card_of(&s, bob);
+    s.game_mut().state[bob_obj]
+        .abilities
+        .push(Ability::Triggered {
+            condition: TriggerCondition::Draws {
+                who: Actor::You,
+                nth: None,
+            },
+            intervening_if: None,
+            program: vec![Effect::gain_life(10)].into(),
+        });
+
+    s.advance_to_active_step(1, StepKind::Main);
+    let top_giant = pin_top(&mut s, &["Hill Giant"])[0];
+    let life_before = s.life(0);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, top_giant), Some(ZoneType::Hand));
+    assert_eq!(
+        s.life(0),
+        life_before - 4,
+        "lost 4 life for Hill Giant and draw trigger did NOT fire"
+    );
+
+    // 2) Rulings ee8b9edf995b / 15c4f089f0cb: {X} in mana cost counts as 0 (Choco-Comet {X}{R}{R} -> MV 2).
+    s.advance_to_active_step(1, StepKind::Main);
+    let top_comet = pin_top(&mut s, &["Choco-Comet"])[0];
+    let life_before = s.life(0);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, top_comet), Some(ZoneType::Hand));
+    assert_eq!(
+        s.life(0),
+        life_before - 2,
+        "Choco-Comet {{X}}{{R}}{{R}} has MV 2 (X=0)"
+    );
+
+    // 3) Land has MV 0 -> 0 life lost.
+    s.advance_to_active_step(1, StepKind::Main);
+    let top_land = pin_top(&mut s, &["Forest"])[0];
+    let life_before = s.life(0);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, top_land), Some(ZoneType::Hand));
+    assert_eq!(s.life(0), life_before, "land costs 0 life");
+
+    // 4) Empty library: trigger resolves safely, 0 life lost, game does not end.
+    s.advance_to_active_step(1, StepKind::Main);
+    let library = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(0))
+        .to_vec();
+    for object in library {
+        s.game_mut().move_object(object, ZoneType::Exile);
+    }
+    let life_before = s.life(0);
+    let hand_before = hand(&s, 0).len();
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    assert!(
+        !s.game().is_game_over(),
+        "empty library does not lose game at upkeep"
+    );
+    assert_eq!(s.life(0), life_before);
+    assert_eq!(hand(&s, 0).len(), hand_before);
 }
 
 #[test]

@@ -428,6 +428,10 @@ pub enum StaticScope {
     /// "Equipped creature" / "enchanted creature": the exact creature the
     /// source Equipment or Aura is attached to.
     Attached,
+    /// "[predicate] attached to this permanent" (Cloud, Midgar Mercenary's
+    /// "an Equipment attached to it"): any permanent matching `predicate`
+    /// currently attached to the source permanent, regardless of controller.
+    AttachedToThis(Box<CardPredicate>),
     /// "[predicate] spells you control" (Lo and Li's Lesson spells): stack
     /// spells only, read by `Game::spell_keywords`; no permanent matches.
     SpellsYouControl(CardPredicate),
@@ -569,10 +573,14 @@ pub enum Restriction {
     CantAttackOrBlock,
     /// CR 502.3.
     DoesntUntap,
+    /// CR 101.2, 122.1d: it can't become untapped by any means.
+    CantBecomeUntapped,
     /// No creature can be declared as its blocker (CR 509.1b).
     CantBeBlocked,
     /// "Can't be blocked by more than one creature" (CR 509.1b).
     CantBeBlockedByMoreThanOne,
+    /// "Can't be blocked except by N or more creatures" (CR 509.1b); menace is N = 2.
+    MinBlockers(u8),
     /// No more than one declared creature can attack this permanent each combat.
     CantBeAttackedByMoreThanOne,
     /// "Attacks each combat if able" (CR 508.1d): a requirement on the
@@ -617,6 +625,12 @@ pub enum DamageTransform {
     /// (CR 614.9) that survives "damage can't be prevented" and applies only
     /// while the source is still on the battlefield.
     RedirectToSource,
+    /// "If a source would deal damage to a permanent, heal it first": the
+    /// permanent's previously marked damage is removed as the batch commits,
+    /// before that batch's own damage is marked (heal is not prevention,
+    /// so it still applies when damage can't be prevented). Applies only to
+    /// damage that is actually dealt (more than zero).
+    HealPriorDamage,
 }
 
 impl DamageTransform {
@@ -629,7 +643,7 @@ impl DamageTransform {
     pub fn prevents(&self) -> bool {
         match self {
             Self::Prevent(_) | Self::PreventAll | Self::PreventAndRemoveCounters { .. } => true,
-            Self::Double | Self::Add(_) | Self::RedirectToSource => false,
+            Self::Double | Self::Add(_) | Self::RedirectToSource | Self::HealPriorDamage => false,
         }
     }
 }
@@ -800,6 +814,9 @@ pub struct DamageSource {
     pub predicate: Option<CardPredicate>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub this: bool,
+    /// Damage dealt by the permanent the replacement's source is attached to.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attached: bool,
 }
 
 impl DamageSource {
@@ -808,6 +825,7 @@ impl DamageSource {
             by,
             predicate: None,
             this: false,
+            attached: false,
         }
     }
 
@@ -816,6 +834,7 @@ impl DamageSource {
             by,
             predicate: Some(predicate),
             this: false,
+            attached: false,
         }
     }
 
@@ -824,6 +843,17 @@ impl DamageSource {
             by: super::ability::Actor::AnyPlayer,
             predicate: None,
             this: true,
+            attached: false,
+        }
+    }
+
+    /// "Damage dealt by equipped creature" (the host of the replacement's source).
+    pub fn attached() -> Self {
+        Self {
+            by: super::ability::Actor::AnyPlayer,
+            predicate: None,
+            this: false,
+            attached: true,
         }
     }
 }
@@ -1026,6 +1056,11 @@ pub enum ReplacementEffect {
         predicate: CardPredicate,
         multiplier: i32,
         additional: i32,
+        /// Who must be putting the counters, relative to this effect's
+        /// controller ("if you would put counters"). Entry counters are put by
+        /// the entering permanent's controller (CR 122.6).
+        #[serde(default, skip_serializing_if = "Actor::is_any")]
+        who: Actor,
     },
     /// Replace a logical creation under your control, before any token enters
     /// (CR 616.1g). Entry and copy terms belong to every resulting token.
@@ -1073,6 +1108,7 @@ fn is_mana_suffix_effect(effect: &Effect) -> bool {
             | Effect::DrainLife { .. }
             | Effect::LoseLife { .. }
             | Effect::DealDamageToPlayer { .. }
+            | Effect::CreateDelayedTrigger { .. }
             | Effect::PutCounters {
                 on: ObjectSelector::This,
                 ..
@@ -1307,6 +1343,21 @@ impl ActivatedAbilityDefinition {
         }
     }
 
+    /// Equip {cost}: the equip target must also match `predicate` (CR 702.6a).
+    pub fn equip_matching(mana_cost: ManaCost, predicate: CardPredicate) -> Self {
+        let target = TargetSpec::permanent_you_control(CardPredicate {
+            card_type: Some(CardType::Creature),
+            ..predicate
+        });
+        Self {
+            equip: true,
+            restrictions: ActivationRestrictions::sorcery(),
+            mana_cost,
+            effects: vec![Effect::attach(ObjectSelector::Target(target))],
+            ..Default::default()
+        }
+    }
+
     /// Output and later instructions of a mana activation supported by the
     /// payment engine. Each activation consumes a resource even if it adds
     /// no usable mana. A counter-only activation cannot replenish counters.
@@ -1321,7 +1372,6 @@ impl ActivatedAbilityDefinition {
             || self.loyalty_cost().is_some()
             || self.tap_cost().is_some() && self.sacrifice().is_some()
             || self.has_graveyard_exile_cost()
-            || self.pays_with(&ObjectSelector::This, How::Exiled)
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
             || self.discards_card()
@@ -1331,7 +1381,7 @@ impl ActivatedAbilityDefinition {
         {
             return None;
         }
-        let finite = self.sacrifices_source()
+        let finite = self.source_departure().is_some()
             || self.taps_source()
             || self.is_use_limited()
             || self.tap_cost().is_some_and(|cost| cost.count > 0)
@@ -1541,6 +1591,18 @@ impl ActivatedAbilityDefinition {
         self.pays_with(&ObjectSelector::This, How::Sacrificed)
     }
 
+    /// How paying the cost removes the source permanent from the battlefield
+    /// (sacrificed, exiled, or returned to hand).
+    pub fn source_departure(&self) -> Option<How> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::Object {
+                what: ObjectSelector::This,
+                how: how @ (How::Sacrificed | How::Exiled | How::Returned),
+            } => Some(*how),
+            _ => None,
+        })
+    }
+
     /// "Exile [the permanent granting this ability]".
     pub fn exiles_grantor(&self) -> bool {
         self.pays_with(&ObjectSelector::Grantor, How::Exiled)
@@ -1567,15 +1629,7 @@ impl ActivatedAbilityDefinition {
     /// Whether paying the cost removes the source permanent from the
     /// battlefield (sacrificed, exiled, or returned to hand).
     pub fn source_leaves(&self) -> bool {
-        self.costs.iter().any(|cost| {
-            matches!(
-                cost,
-                PaymentCost::Object {
-                    what: ObjectSelector::This,
-                    how: How::Sacrificed | How::Exiled | How::Returned,
-                }
-            )
-        })
+        self.source_departure().is_some()
     }
 
     /// For a known mana ability, does activation change anything besides
@@ -1646,6 +1700,9 @@ pub struct SacrificeCost {
     pub count: usize,
     pub predicate: CardPredicate,
     pub another: bool,
+    /// Only permanents attached to the cost's source (CR 301.5c).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attached_to_source: bool,
 }
 
 fn sacrifices_one(count: &usize) -> bool {
@@ -1968,10 +2025,14 @@ pub struct AdditionalTriggers {
 }
 
 /// The event whose causing of a trigger makes it trigger an additional time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum AdditionalTriggerEvent {
     /// "If a creature dying causes a triggered ability ... to trigger".
     CreatureDies,
+    /// "If a land or Bird you control entering causes a triggered ability ...
+    /// to trigger": the permanent entering is covered by this scope, read
+    /// relative to the static's source.
+    Enters(Box<StaticScope>),
 }
 
 impl AdditionalTriggers {
@@ -2034,6 +2095,10 @@ pub enum StaticAbility {
     ReuseExhaustOnceEachTurn,
     /// You may activate each power-up ability of your permanents one more time (CR 702.193).
     ExtraPowerUpActivation,
+    /// Matching permanents you control may pay {T} costs of activated abilities
+    /// as though they had haste (CR 302.6). They still can't attack, and gain
+    /// no haste keyword.
+    ActivateAbilitiesAsThoughHaste(CardPredicate),
     HasChosenCreatureType,
     BeginOnBattlefield,
     /// "A deck can have any number of cards named [this card]." Functions
@@ -2419,6 +2484,20 @@ pub enum BlockRestriction {
     CantBeBlockedBy(CardPredicate),
 }
 
+fn serialize_kicker<S: serde::Serializer>(cost: &PaymentCost, out: S) -> Result<S::Ok, S::Error> {
+    match cost {
+        PaymentCost::Mana(mana) => serde::Serialize::serialize(mana, out),
+        other => serde::Serialize::serialize(other, out),
+    }
+}
+
+impl AdditionalCost {
+    /// Kicker paid with mana.
+    pub fn kicker(cost: ManaCost) -> Self {
+        Self::Kicker(PaymentCost::Mana(cost))
+    }
+}
+
 /// An additional cost of casting a spell (CR 601.2b, 601.2f).
 // Definitions are built once per content pack, so the sacrifice predicate's
 // size costs nothing; boxing it would only add noise to card authoring.
@@ -2430,8 +2509,10 @@ pub enum AdditionalCost {
     /// pay {B}", "waterbend {X}"). An `AnyOf` is one alternative per way
     /// to pay, announced with the spell (CR 601.2b).
     Pay(PaymentCost),
-    /// Kicker (CR 702.33): an optional cost chosen while casting.
-    Kicker(ManaCost),
+    /// Kicker (CR 702.33): an optional cost chosen while casting. Mana
+    /// kickers serialize as the bare mana cost.
+    #[serde(serialize_with = "serialize_kicker")]
+    Kicker(PaymentCost),
     /// Optional additional cost to cast as though the spell had flash.
     FlashSurcharge(ManaCost),
     /// "As an additional cost, you may waterbend [cost]": an optional cost
@@ -3028,8 +3109,10 @@ impl PrintedCharacteristics {
     /// optional waterbend, which both mark the spell kicked.
     pub fn optional_cost(&self) -> Option<&ManaCost> {
         self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Kicker(kicker) | AdditionalCost::Waterbend(kicker) => Some(kicker),
-            AdditionalCost::FlashSurcharge(_)
+            AdditionalCost::Kicker(PaymentCost::Mana(kicker))
+            | AdditionalCost::Waterbend(kicker) => Some(kicker),
+            AdditionalCost::Kicker(_)
+            | AdditionalCost::FlashSurcharge(_)
             | AdditionalCost::Replicate(_)
             | AdditionalCost::Convoke
             | AdditionalCost::Improvise
@@ -3042,6 +3125,20 @@ impl PrintedCharacteristics {
             | AdditionalCost::ExileFromHandAlternative { .. }
             | AdditionalCost::Pay(_) => None,
         })
+    }
+
+    /// A kicker paid with something other than mana ("Kicker—Sacrifice an
+    /// artifact or creature").
+    pub fn kicker_payment(&self) -> Option<&PaymentCost> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::Kicker(cost) if !matches!(cost, PaymentCost::Mana(_)) => Some(cost),
+            _ => None,
+        })
+    }
+
+    /// Whether a cast may choose to pay kicker or waterbend.
+    pub fn has_optional_cost(&self) -> bool {
+        self.optional_cost().is_some() || self.kicker_payment().is_some()
     }
 
     /// What this card's one yes-or-no cost choice asks as it is cast (CR
@@ -3061,7 +3158,7 @@ impl PrintedCharacteristics {
         } else if let Some(gift) = self.gift() {
             Some(CastOption::Gift(gift))
         } else {
-            self.optional_cost().map(|_| CastOption::Kicker)
+            self.has_optional_cost().then_some(CastOption::Kicker)
         }
     }
 
@@ -3223,6 +3320,12 @@ impl PrintedCharacteristics {
             .as_ref()
             .map(|m| m.colors())
             .unwrap_or_default()
+    }
+
+    pub fn has_flashback(&self) -> bool {
+        self.statics
+            .iter()
+            .any(|ability| matches!(ability, StaticAbility::Flashback { .. }))
     }
 
     pub fn has_abilities(&self) -> bool {

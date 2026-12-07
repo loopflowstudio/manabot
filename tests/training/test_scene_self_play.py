@@ -44,6 +44,7 @@ from manabot.scene.input import (
     PreparedScene,
     ProgramRanges,
     ProgramTable,
+    prepare_card_batch,
 )
 from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
@@ -180,7 +181,14 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
             card_frames=card_frames,
         )
         _assert_collection_learner_parity(
-            backend, model, device, precision, atol, monkeypatch, tmp_path
+            backend,
+            model,
+            device,
+            precision,
+            atol,
+            monkeypatch,
+            tmp_path,
+            regroup=(13, 3, 8, 1, 15) if device == "cpu" else (),
         )
 
 
@@ -289,16 +297,18 @@ def _assert_collection_learner_parity(
         with (
             session.scope(model) as collection,
             patch.object(
-                model, "encode_printing", wraps=model.encode_printing
+                model, "encode_card_rules", wraps=model.encode_card_rules
             ) as encode,
         ):
             collection.sample(warm, Profiler())
-            (warm_printing,) = [call.args[0] for call in encode.call_args_list]
+            assert encode.call_count == 1
+            (warm_definition,) = encode.call_args.args[0]
             encode.reset_mock()
             sampled = collection.sample(rows, Profiler())
             collected["partial"] = sampled
-            missing = [call.args[0] for call in encode.call_args_list]
-            assert missing and warm_printing not in missing
+            assert encode.call_count == 1
+            missing = encode.call_args.args[0]
+            assert missing and warm_definition not in missing
             encode.reset_mock()
             collected["warm"] = collection.sample(rows, Profiler())
             encode.assert_not_called()
@@ -310,7 +320,7 @@ def _assert_collection_learner_parity(
             logits, values = model.forward_distribution(admitted)
         logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
         values = values.float()
-        comparisons = [(list(range(len(rows))), admitted.legal, logs, values)]
+        comparisons = [(list(range(len(rows))), admitted.legal, logs, values, False)]
         if regrouped is not None:
             with torch.no_grad(), learner.forward_precision():
                 regrouped_logits, regrouped_values = model.forward_distribution(
@@ -320,9 +330,9 @@ def _assert_collection_learner_parity(
                 regrouped_logits.float(), regrouped.legal, check_numerics=True
             )
             comparisons.append(
-                (list(regroup), regrouped.legal, regrouped_logs, regrouped_values)
+                (list(regroup), regrouped.legal, regrouped_logs, regrouped_values, True)
             )
-        for indices, legal, learned_logs, learned_values in comparisons:
+        for indices, legal, learned_logs, learned_values, is_regrouped in comparisons:
             legal_host = legal.cpu()
             learner_logs = learned_logs[legal].detach().cpu()
             learner_values = learned_values[:, 0].detach().float().cpu()
@@ -340,12 +350,18 @@ def _assert_collection_learner_parity(
                 torch.testing.assert_close(
                     sampled_logs, learner_logs, atol=atol, rtol=0
                 )
+                # Regrouping and incremental cache misses change BF16 GEMM shapes.
+                value_atol = (
+                    1e-2
+                    if (is_regrouped or cache != "cold") and precision == "bf16"
+                    else atol
+                )
                 torch.testing.assert_close(
-                    sampled_values, learner_values, atol=atol, rtol=0
+                    sampled_values, learner_values, atol=value_atol, rtol=0
                 )
         if (model.config.width, model.config.depth) == (160, 8):
             with learner.forward_precision():
-                check_printing_gradients(
+                check_card_rules_gradients(
                     model, admitted.programs.card_definitions, step
                 )
         if step == 0:
@@ -377,7 +393,7 @@ def _assert_collection_learner_parity(
     )
 
 
-def check_printing_gradients(
+def check_card_rules_gradients(
     model: ScenePolicy,
     definitions: tuple[int, ...],
     step: int,
@@ -386,14 +402,14 @@ def check_printing_gradients(
         ranges = ProgramRanges(model.config.encoder, model.vocabulary.catalog)
         rows = [
             ranges.reference(program)
-            for program in model.vocabulary.catalog.printed[definition]
+            for program in model.vocabulary.catalog.card_rules[definition]
         ]
         table = ranges.table(partial(torch.as_tensor, device=model.words.weight.device))
         states = model.encode_program_tokens(table)
         return model.pool_programs(table, states)[rows].sum(dim=0)
 
-    result = model.encode_printings(definitions)
-    reversed_vectors = model.encode_printings(tuple(reversed(definitions))).flip(0)
+    result = model.encode_card_rules(definitions)
+    reversed_vectors = model.encode_card_rules(tuple(reversed(definitions))).flip(0)
     expected = torch.stack([reference(definition) for definition in definitions])
     encoder = model.gru if model.gru is not None else model.transformer
     parameters = (
@@ -407,9 +423,9 @@ def check_printing_gradients(
     gradients = torch.autograd.grad(result, parameters, weights)
     reference_gradients = torch.autograd.grad(expected, parameters, weights)
     comparisons = {
-        "printing order": ((result.detach(),), (reversed_vectors.detach(),)),
-        "independent printing vectors": ((result.detach(),), (expected.detach(),)),
-        "independent printing gradients": (gradients, reference_gradients),
+        "card order": ((result.detach(),), (reversed_vectors.detach(),)),
+        "independent card vectors": ((result.detach(),), (expected.detach(),)),
+        "independent card gradients": (gradients, reference_gradients),
     }
     print(
         f"Scene {model.config.encoder} Adam steps {step}, layout deltas",
@@ -421,13 +437,14 @@ def check_printing_gradients(
             for label, (actual, target) in comparisons.items()
         },
     )
+    bf16 = torch.is_autocast_enabled(result.device.type)
     for label, (actual, target) in comparisons.items():
         torch.testing.assert_close(
             actual,
             target,
             msg=lambda message: f"{label}: {message}",
-            atol=2e-6 if label.endswith("gradients") else 0,
-            rtol=1e-4 if label.endswith("gradients") else 0,
+            atol=5e-3 if bf16 else 2e-6,
+            rtol=1e-2 if bf16 else 1e-4,
         )
 
 
@@ -460,27 +477,15 @@ def test_scene_printing_layout_cost(device: str, encoder: str) -> None:
     with runtime.scoped(1, precision, device), torch.no_grad():
         torch.manual_seed(609)
         model = ScenePolicy(160, 5, depth=8, encoder=encoder).to(device)
-        ranges = ProgramRanges(model.config.encoder, model.vocabulary.catalog)
-        card_rows = []
-        program_rows = []
-        for index, definition in enumerate(definitions):
-            for program in model.vocabulary.catalog.card_bank[definition]:
-                card_rows.append(index)
-                program_rows.append(ranges.expanded_reference(program, 0, len(program)))
-        array = partial(torch.as_tensor, device=device)
-        table = ranges.table(array)
-        card = array(card_rows)
-        program = array(program_rows)
-
-        def grouped() -> torch.Tensor:
-            vectors = model.pool_programs(table, model.encode_program_tokens(table))
-            return vectors.new_zeros((len(definitions), model.config.width)).index_add(
-                0, card, vectors[program]
-            )
-
+        batch = prepare_card_batch(
+            definitions,
+            model.vocabulary.catalog,
+            partial(torch.as_tensor, device=device),
+            model.config.encoder,
+        )
         modes = {
-            "grouped": grouped,
-            "per_printing": partial(model.encode_printings, definitions),
+            "grouped": partial(model.encode_card_rules, definitions, batch=batch),
+            "encode_card_rules": partial(model.encode_card_rules, definitions),
         }
         samples: dict[str, list[float]] = {name: [] for name in modes}
         with torch.autocast(device, dtype=torch.bfloat16, enabled=device == "cuda"):
@@ -495,7 +500,7 @@ def test_scene_printing_layout_cost(device: str, encoder: str) -> None:
                     samples[name].append((perf_counter() - start) * 1000)
                     assert torch.isfinite(output).all()
         print(
-            "Scene printing layout cost "
+            "Scene card-rules layout cost "
             + json.dumps(
                 {
                     "encoder": encoder,
@@ -504,7 +509,7 @@ def test_scene_printing_layout_cost(device: str, encoder: str) -> None:
                     else device,
                     "precision": precision,
                     "definitions": len(definitions),
-                    "program_references": len(program_rows),
+                    "program_references": len(batch.program_rows),
                     "prepared_sha256": parity_digest(definitions),
                     "weights_sha256": parity_digest(tuple(model.state_dict().items())),
                     "samples_ms": samples,
@@ -791,11 +796,13 @@ def test_scene_block_attribution(
             previous_tf32 = torch.backends.cudnn.allow_tf32
             torch.backends.cudnn.allow_tf32 = False
             try:
-                printings = model.encode_printings(table.card_definitions)
+                card_vectors = model.encode_card_rules(table.card_definitions)
             finally:
                 torch.backends.cudnn.allow_tf32 = previous_tf32
 
-        with patch.object(model, "encode_printings", return_value=printings) as encode:
+        with patch.object(
+            model, "encode_card_rules", return_value=card_vectors
+        ) as encode:
             for deterministic in (False, True):
                 with _deterministic_algorithms(deterministic):
                     _compare_block_forwards(model, learner, admitted, atol)

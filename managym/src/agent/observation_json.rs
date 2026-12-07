@@ -998,6 +998,10 @@ pub(super) struct WirePermanentData {
     /// snake case), only the kinds present.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub counters: BTreeMap<String, i32>,
+    /// Counter kinds (`CounterKind` names in snake case) this permanent's
+    /// controller put on this appearance this turn (CR 122.6, 400.7).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub counters_put_this_turn: Vec<String>,
     /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
     /// 303.4); a player is named by its player id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1194,6 +1198,7 @@ impl From<WirePermanentData> for PermanentData {
             granted_firebending: w.granted_firebending,
             temp_subtypes: w.temp_subtypes,
             counters: w.counters,
+            counters_put_this_turn: w.counters_put_this_turn,
             attached_to: w.attached_to,
             name: w.name,
             creature_types: w.creature_types,
@@ -1282,6 +1287,7 @@ impl Serialize for PermanentData {
             granted_firebending: self.granted_firebending,
             temp_subtypes: self.temp_subtypes.clone(),
             counters: self.counters.clone(),
+            counters_put_this_turn: self.counters_put_this_turn.clone(),
             attached_to: self.attached_to,
             name: self.name.clone(),
             creature_types: self.creature_types.clone(),

@@ -130,6 +130,8 @@ pub enum CostComponent {
     /// Sacrifice matching permanents; the second value is the part of the
     /// cost the sacrifice pays.
     Sacrifice(SacrificeCost, Toward),
+    /// "Return a [predicate] you control to its owner's hand" (CR 118.3).
+    ReturnToHand(SacrificeCost),
     /// Forage (CR 701.61a): sacrifice a Food, or exile
     /// three cards from the payer's graveyard, `exiled` of them chosen so
     /// far. The first card chosen commits to that branch; the chosen cards
@@ -205,6 +207,13 @@ impl CostComponent {
                 predicate_description(&cost.predicate, "a permanent")
             ),
             Self::Sacrifice(cost, _) => format!("Sacrifice {} permanents", cost.count),
+            Self::ReturnToHand(cost) if cost.count == 1 => format!(
+                "Return {} to its owner's hand",
+                predicate_description(&cost.predicate, "a permanent")
+            ),
+            Self::ReturnToHand(cost) => {
+                format!("Return {} permanents to their owner's hand", cost.count)
+            }
             Self::Forage { .. } => "Forage".into(),
             Self::RemoveCounters { .. } => "Remove counters".into(),
             Self::Exile { .. } => "Exile a card".into(),
@@ -271,6 +280,8 @@ impl CostComponent {
                     ..Help::default()
                 },
             }],
+            // Read into `Life` when the resolving ability starts paying.
+            PaymentCost::LifeValue(_) => Vec::new(),
             PaymentCost::Discard => vec![Self::Discard],
             PaymentCost::DiscardMatching(predicate) => {
                 vec![Self::DiscardMatching(predicate.clone())]
@@ -287,6 +298,9 @@ impl CostComponent {
                 vec![Self::AnyOf(parts.iter().map(Self::resolving).collect())]
             }
             PaymentCost::Sacrifice(cost) => vec![Self::Sacrifice(cost.clone(), Toward::Printed)],
+            PaymentCost::ReturnToHand(cost) => {
+                vec![Self::ReturnToHand(cost.clone())]
+            }
             PaymentCost::Exile { what } => vec![Self::Exile { what: what.clone() }],
             PaymentCost::RemoveCounters { from, kind, count } if *count > 0 => {
                 vec![Self::RemoveCounters {
@@ -854,6 +868,16 @@ impl Game {
 
     /// Candidates for a nonmana component, independent of whether the rest
     /// of the cost is payable. The receipt excludes reserved sacrifices.
+    /// "Attached to this" (CR 301.5c): the permanent is attached to `source`.
+    fn attached_to_source(&self, object: ObjectId, source: Option<ObjectId>) -> bool {
+        source.is_some()
+            && self
+                .state
+                .permanent_of(object)
+                .and_then(|id| self.state.permanents[id].as_ref())
+                .is_some_and(|permanent| permanent.attached_object() == source)
+    }
+
     pub(crate) fn cost_objects(
         &self,
         player: PlayerId,
@@ -863,14 +887,16 @@ impl Game {
         receipt: &PaymentReceipt,
     ) -> Vec<ObjectId> {
         match component {
-            CostComponent::Sacrifice(cost, _) => self
+            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => self
                 .sacrifice_candidates(player, &cost.predicate, Asker::Frame(frame))
                 .into_iter()
                 .filter_map(|id| self.permanent_object(id))
                 .filter(|&object| {
                     !(cost.another && Some(object) == source)
+                        && (!cost.attached_to_source || self.attached_to_source(object, source))
                         && !receipt
                             .paid_as(How::Sacrificed)
+                            .chain(receipt.paid_as(How::Returned))
                             .any(|other| other == object)
                 })
                 .collect(),
@@ -987,6 +1013,11 @@ impl Game {
                 cost.count -= 1;
                 cost.count == 0
             }
+            CostComponent::ReturnToHand(cost) => {
+                receipt.contribute(object, How::Returned, Toward::Printed);
+                cost.count -= 1;
+                cost.count == 0
+            }
             CostComponent::RemoveCounters {
                 kind,
                 remaining,
@@ -1074,7 +1105,7 @@ impl Game {
             CostComponent::Behold(predicate) => {
                 !self.behold_candidates(player, source, predicate).is_empty()
             }
-            CostComponent::Sacrifice(cost, _) => {
+            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => {
                 self.cost_objects(player, source, frame, component, receipt)
                     .len()
                     >= cost.count
@@ -1236,20 +1267,21 @@ impl Game {
         if payment.waterbend || payment.waterbends() {
             self.record_bending(payment.player, crate::flow::turn::Bending::Water);
         }
-        let sacrifices: Vec<_> = payment
+        let cost_events: Vec<_> = payment
             .receipt
             .paid_as(How::Sacrificed)
             .map(|target| ProposedEvent::Sacrifice { target })
+            .chain(self.returned_permanent_moves(&payment.receipt))
             .collect();
         frame.prepend_effects(payment.if_paid.into_iter());
-        if sacrifices.is_empty() {
+        if cost_events.is_empty() {
             if !matches!(frame.completion, FrameCompletion::TurnFaceUp(_)) {
                 self.record_public_resolution_payment(payment.player, &payment.receipt);
             }
             self.run_frame(frame);
         } else {
             self.run_frame(EffectFrame {
-                batch: Some(self.event_batch(EventBinding::None, sacrifices)),
+                batch: Some(self.event_batch(EventBinding::None, cost_events)),
                 spent: payment.receipt,
                 completion: FrameCompletion::ResolutionPayment(Box::new(frame)),
                 ..EffectFrame::new(payment.player, Vec::new())
@@ -1268,6 +1300,7 @@ impl Game {
         let chosen: Vec<PermanentId> = payment
             .receipt
             .paid_as(How::Sacrificed)
+            .chain(payment.receipt.paid_as(How::Returned))
             .filter_map(|object| self.state.permanent_of(object))
             .collect();
         let source = self.payment_source_object(&payment.operation);
@@ -2060,6 +2093,7 @@ impl Game {
                 payment.owed.remove(0);
             }
             component @ (CostComponent::Sacrifice(..)
+            | CostComponent::ReturnToHand(_)
             | CostComponent::RemoveCounters {
                 choosing_from: None,
                 ..
@@ -2268,6 +2302,7 @@ impl Game {
         for &permanent in &tapped {
             assert!(self.state.tap(permanent), "selected tap payer is untapped");
         }
+        self.break_simultaneous_batch();
         // Every tap has happened before any observer sees the event.
         for permanent in tapped {
             self.emit(GameEvent::PermanentTapped {
@@ -2359,7 +2394,17 @@ impl Game {
         self.advance_payment(player, payment)
     }
 
-    /// The chosen discards and graveyard exiles the payment has not yet
+    fn returned_permanent_moves<'a>(
+        &'a self,
+        receipt: &'a PaymentReceipt,
+    ) -> impl Iterator<Item = ProposedEvent> + 'a {
+        receipt
+            .paid_as(How::Returned)
+            .filter(|object| self.state.permanent_of(*object).is_some())
+            .map(|object| self.zone_move_proposal(object, ZoneType::Hand, Default::default()))
+    }
+
+    /// The chosen returns, discards and graveyard exiles the payment has not yet
     /// done (CR 601.2h); `announced_cost_batch` adds the chosen sacrifices.
     /// A chosen card that has left its zone since is no longer the object
     /// chosen (CR 400.7): the cost can't be paid.
@@ -2371,7 +2416,7 @@ impl Game {
         if payment.stage == CostStage::ChosenCostsMade {
             return Ok(Vec::new());
         }
-        let mut events = Vec::new();
+        let mut events: Vec<_> = self.returned_permanent_moves(&payment.receipt).collect();
         for object in payment.receipt.paid_as(How::Discarded) {
             if !self.state.zones.is_latest(object)
                 || self.state.zones.zone_of(object) != Some(ZoneType::Hand)
@@ -2422,7 +2467,7 @@ impl Game {
         mut payment: Payment,
     ) -> Result<(), AgentError> {
         // Read before the source's own costs join the receipt.
-        let exiles = self.chosen_card_events(player, &payment)?;
+        let chosen = self.chosen_card_events(player, &payment)?;
         self.commit_announced_taps(&payment)?;
         let life = payment.life();
         self.pay_life_cost(player, life, &mut payment.receipt);
@@ -2430,7 +2475,7 @@ impl Game {
         let mut frame = EffectFrame::new(player, Vec::new());
         frame.completion = match payment.operation {
             Operation::Spell { .. } => {
-                frame.batch = Some(self.announced_cost_batch(&payment.receipt, exiles));
+                frame.batch = Some(self.announced_cost_batch(&payment.receipt, chosen));
                 FrameCompletion::Paid { player, payment }
             }
             Operation::Activation {
@@ -2537,7 +2582,7 @@ impl Game {
                 }
                 frame.batch = Some(self.announced_cost_batch(
                     &payment.receipt,
-                    exiles.into_iter().chain(source_costs),
+                    chosen.into_iter().chain(source_costs),
                 ));
                 ability.paid = payment.receipt;
                 FrameCompletion::Activated {
@@ -2704,7 +2749,7 @@ impl Game {
         payment: &Payment,
         component: &CostComponent,
     ) -> Vec<ObjectId> {
-        if let CostComponent::Sacrifice(cost, _) = component {
+        if let CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) = component {
             return self
                 .sacrifice_payment_choices(player, payment, cost, None)
                 .filter_map(|permanent| self.permanent_object(permanent))
@@ -2966,6 +3011,7 @@ pub(super) fn forage_food_cost() -> SacrificeCost {
             ..Default::default()
         },
         another: false,
+        attached_to_source: false,
     }
 }
 
@@ -2987,5 +3033,6 @@ pub(super) fn bargain_cost() -> SacrificeCost {
             ..Default::default()
         },
         another: false,
+        attached_to_source: false,
     }
 }

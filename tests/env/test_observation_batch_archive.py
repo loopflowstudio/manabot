@@ -154,6 +154,11 @@ def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: st
     ("schema", "suffixes"),
     [
         pytest.param(
+            "7c65ddb043154e3c2dae530cabfb9c6e4cdd1e39578d4df46a6b0ce4fa249cd1",
+            {},
+            id="pre-counter-put-facts",
+        ),
+        pytest.param(
             "ecdc3b4b37ae8548c587aa52748c6b5e562503e97d8bdc8601fedc3a3348f18b",
             {"player_turn_state": ("flipped_coin",)},
             id="pre-flipped-coin",
