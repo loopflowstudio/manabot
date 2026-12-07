@@ -13,10 +13,12 @@ games/s is a modest starting point. The training trial would test whether
 learning with auto recovers any strength loss and improves held-out strength
 per hour.
 
-In the preliminary TLA rollout screen, **end-of-turn** had the highest score
-among the auto arms and used **9% fewer policy forward rows per searched root**
-than the held manual arm. It reached roughly the same turn boundary. The FDN
-screen and the matched confirmation duel are pending.
+**End of turn** led the preliminary rollout screen in both sets. It scored
+**64.1% [59.4%, 69.5%]** versus sampled `u1868`, a paired change of **−1.6 pp
+[−5.5, +2.3]** against the held manual arm. It used **11% fewer policy forward
+rows per searched root** and reached roughly the same turn boundary. The
+screen compares gated auto with ungated manual across revisions. The
+matched confirmation duel uses end of turn and the same gate in both arms.
 
 ## Live payment
 
@@ -78,8 +80,40 @@ half credit for draws and intervals resample whole four-game deals.
 Turn advances average over nonterminal leaves. The auto arms shared the GPU
 across three shards. The held manual arms shared across eight. The depth-12
 horizon gained only 0.07 to 0.11 turns across phases. Full-turn-cycle used 21%
-fewer forward rows per searched root and kept a p95 above one second. End of
-turn is the leading confirmation candidate from TLA.
+fewer forward rows per searched root and kept a p95 above one second.
+
+### FDN preliminary results
+
+| Horizon | Gated auto score [95% CI] | Held manual score [95% CI] | Paired difference, pp [95% CI] |
+| --- | ---: | ---: | ---: |
+| Depth 12 | 59.4% [51.6, 68.8] | 59.4% [51.6, 68.8] | 0.0 [−4.7, +4.7] |
+| End of turn | 65.6% [59.4, 71.9] | 67.2% [60.9, 73.4] | −1.6 [−4.7, 0.0] |
+| Full turn cycle | 60.9% [54.7, 68.8] | 67.2% [60.9, 73.4] | −6.2 [−12.5, −1.6] |
+
+| Horizon and payment | Mean / p95 decision latency, ms | Commands / forward rows per searched root | Early plies / turns | Mid plies / turns | Late plies / turns |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Depth 12, auto | 108.5 / 308.2 | 859.2 / 853.2 | 12.00 / 2.82 | 11.78 / 1.32 | 11.23 / 0.90 |
+| Depth 12, manual | 190.9 / 488.3 | 901.4 / 895.2 | 12.00 / 2.72 | 11.78 / 1.20 | 11.31 / 0.82 |
+| End of turn, auto | 93.8 / 412.6 | 519.6 / 512.7 | 3.09 / 1.00 | 6.97 / 1.00 | 8.85 / 1.00 |
+| End of turn, manual | 192.5 / 780.0 | 603.7 / 596.4 | 3.18 / 1.00 | 7.86 / 1.00 | 9.47 / 1.00 |
+| Full turn cycle, auto | 205.6 / 823.1 | 1190.7 / 1178.8 | 7.89 / 2.01 | 16.97 / 2.00 | 18.61 / 2.00 |
+| Full turn cycle, manual | 412.4 / 1540.6 | 1378.0 / 1366.5 | 8.10 / 2.01 | 18.50 / 2.00 | 20.74 / 2.00 |
+
+### Horizon selection
+
+The pooled screen has 32 paired deals per horizon. Both sets showed a
+small extension at depth 12, between 0.07 and 0.12 turns across phases.
+Full turn cycle saved 14% of forward rows per searched root on FDN and 21%
+on TLA. Its FDN score fell by 6.2 pp against held manual, and it had the
+highest auto mean and p95 latency in both sets. End of turn scored highest
+in both sets and reached the expected boundary in 7 to 11 plies at mid and
+late roots. Use it in the fresh matched duel.
+
+| Horizon | Gated auto score [95% CI] | Held manual score [95% CI] | Paired difference, pp [95% CI] |
+| --- | ---: | ---: | ---: |
+| Depth 12 | 56.2% [50.0, 62.5] | 61.7% [56.2, 67.2] | −5.5 [−11.7, +1.6] |
+| End of turn | 64.1% [59.4, 69.5] | 65.6% [60.9, 70.3] | −1.6 [−5.5, +2.3] |
+| Full turn cycle | 59.4% [53.9, 65.6] | 63.3% [57.0, 69.5] | −3.9 [−9.4, +1.6] |
 
 ## Methods and receipts
 
@@ -108,13 +142,18 @@ USD 0.00 for those shards.
 | Auto vs native-v4 | `evals-e42c689506df-mini-heart` | `evals-c6fece7a9f28-mini-heart` |
 | Manual vs native-v4 | `evals-38f054f63d81-mini-heart` | `evals-90ba698c698e-mini-heart` |
 
-The TLA rollout screen scored deals `380..395` on revision `ede2bc3be2`.
-All 192 new games replayed with zero truncations and engine failures. Etude
-recorded the shared Blackwell `rp-pro6000-s8-a72dc67ac0b8` as deleted and
-estimated the rental cost at USD 1.26.
+The rollout screen scored TLA deals `380..395` and FDN deals `200..215` on
+revision `ede2bc3be2`. All 384 new games replayed with zero truncations and
+engine failures. Etude recorded both shared Blackwells as deleted. Estimated
+rental costs were USD 1.26 for TLA (`rp-pro6000-s8-a72dc67ac0b8`) and USD
+0.94 for FDN (`rp-pro6000-s8-77dbc1b6b270`). RunPod refused the initial FDN
+Blackwell request before acquisition and the L40S template was full. The
+three FDN shards ran together on the next available Blackwell.
 
-| Horizon | TLA auto held run | TLA manual held run in `search_u1868_meta` |
-| --- | --- | --- |
-| Depth 12 | `evals-838aaeabecc1-mini-heart` | `evals-bf31a28af486` |
-| End of turn | `evals-a45d4249e295-mini-heart` | `evals-6c0685f32458` |
-| Full turn cycle | `evals-a10038b90413-mini-heart` | `evals-37ac7a317dbf` |
+| Horizon | TLA auto | FDN auto | TLA manual | FDN manual |
+| --- | --- | --- | --- | --- |
+| Depth 12 | `evals-838aaeabecc1-mini-heart` | `evals-310a2c12cd77-mini-heart` | `evals-bf31a28af486` | `evals-e6daa24d6257` |
+| End of turn | `evals-a45d4249e295-mini-heart` | `evals-6cd2e0fc21d6-mini-heart` | `evals-6c0685f32458` | `evals-8b7a63234b87` |
+| Full turn cycle | `evals-a10038b90413-mini-heart` | `evals-d77059443407-mini-heart` | `evals-37ac7a317dbf` | `evals-fa0549bb99e2` |
+
+The held manual runs are under `search_u1868_meta`.

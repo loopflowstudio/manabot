@@ -378,15 +378,15 @@ seat override semantics.
 
 We expect live auto payment to save surfaced decisions with little change in
 strength. In rollouts, it should let depth 12 reach later turns and cut the
-work needed to reach a fixed turn boundary. Both rollout arms share the same
-root gate so the comparison isolates simulated payment. Manual payment already
-folds forced payments, and GPU sharing can affect wall time. Use per-root work
-and latency measured within each duel to judge cost. The pinned checkpoint
-trained with manual payment, floats off, own decisions excluded from decision
-memory, and policy history disabled. The four waves reserve at most USD 13.80
-across their declared jobs under the USD 15 experiment cap. Each shard sets a
-dollar cap so Etude can size the rental window from the sum of the caps for
-the shards sharing the GPU.
+work needed to reach a fixed turn boundary. Both arms in the confirmation duel
+share the same root gate so the comparison isolates simulated payment. Manual
+payment already folds forced payments, and GPU sharing can affect wall time.
+Use per-root work and latency measured within each duel to judge cost. The
+pinned checkpoint trained with manual payment, floats off, own decisions
+excluded from decision memory, and policy history disabled. The four waves
+reserve at most USD 9.90 across their declared jobs under the USD 15 experiment
+cap. Etude sizes the rental window from the sum of the dollar caps for shards
+sharing the GPU.
 
 ### Search Expert Iteration (ExIt) experiment
 
