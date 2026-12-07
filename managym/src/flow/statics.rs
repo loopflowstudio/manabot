@@ -385,7 +385,7 @@ struct BattlefieldTotals {
 #[derive(Clone, Default)]
 pub(crate) struct DerivedCache {
     revisions: Revisions,
-    board: Option<Arc<CachedLayerBoard>>,
+    board: Option<Arc<LayerBoard>>,
     totals: Option<Arc<BattlefieldTotals>>,
     /// Copiable payloads survive unrelated board revisions and are shared by forks.
     sources: Vec<Option<Arc<SourceSeed>>>,
@@ -546,29 +546,6 @@ impl StaticKinds {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum BoardReader {
-    Rules,
-    EnduringStory,
-    DayNight,
-}
-
-/// One cache fill, shared by exact forks. Its lifetime can outlast eviction
-/// in a single fork. Debug validation compares the layer data itself.
-pub(super) struct CachedLayerBoard {
-    layers: LayerBoard,
-    #[cfg(feature = "benchmark")]
-    fill: Option<crate::benchmark_layers::SyncBoardFill>,
-}
-
-impl Deref for CachedLayerBoard {
-    type Target = LayerBoard;
-
-    fn deref(&self) -> &Self::Target {
-        &self.layers
-    }
-}
-
 #[derive(Debug, PartialEq)]
 pub(super) struct LayerBoard {
     pub(super) player_modifications: [Vec<PlayerRule>; 2],
@@ -711,18 +688,6 @@ impl DerivedCache {
         self
     }
 
-    #[inline]
-    fn read_board(&self, _reader: BoardReader) -> Option<&Arc<CachedLayerBoard>> {
-        let board = self.board.as_ref()?;
-        #[cfg(feature = "benchmark")]
-        if _reader == BoardReader::Rules {
-            if let Some(fill) = &board.fill {
-                fill.read();
-            }
-        }
-        Some(board)
-    }
-
     fn totals_mut(&mut self) -> &mut BattlefieldTotals {
         Arc::make_mut(self.totals.get_or_insert_default())
     }
@@ -763,10 +728,6 @@ impl DerivedCache {
             self.trigger_index = None;
         }
         if board_changed {
-            #[cfg(feature = "benchmark")]
-            if let Some(fill) = self.board.as_ref().and_then(|board| board.fill.as_ref()) {
-                fill.invalidate();
-            }
             self.board = None;
             self.totals = None;
         } else if let Some(totals) = self
@@ -1121,7 +1082,7 @@ impl Game {
     pub(super) fn may_have_visibility_statics(&self) -> bool {
         let derived = self.derived.borrow();
         if derived.revisions == self.state.revisions() {
-            if let Some(board) = derived.read_board(BoardReader::Rules) {
+            if let Some(board) = &derived.board {
                 return board.play_rules.iter().any(|p| {
                     p.library_top != LibraryTopAccess::Hidden || p.reveals_opponents_hands
                 });
@@ -1203,19 +1164,13 @@ impl Game {
         if self.derived.borrow().validated == Some(writes) {
             return;
         }
-        #[cfg(feature = "benchmark")]
-        let _validation = crate::benchmark_layers::validating_board();
         let (board, index) = {
             let mut derived = self.derived.borrow_mut();
             let derived = derived.at(self.state.revisions());
             (derived.board.clone(), derived.trigger_index.clone())
         };
         if let Some(board) = board {
-            assert_eq!(
-                board.layers,
-                self.compute_board(None),
-                "stale layer context"
-            );
+            assert_eq!(*board, self.compute_board(None), "stale layer context");
         }
         // Building the index reads the board validated just above.
         self.derived.borrow_mut().validated = Some(writes);
@@ -1233,27 +1188,18 @@ impl Game {
     /// (e.g., `characteristics()` or trigger indexing) inside `f`.
     #[inline]
     pub(super) fn with_layer_board<R>(&self, f: impl FnOnce(&LayerBoard) -> R) -> R {
-        self.with_layer_board_for(BoardReader::Rules, f)
-    }
-
-    #[inline]
-    pub(super) fn with_layer_board_for<R>(
-        &self,
-        reader: BoardReader,
-        f: impl FnOnce(&LayerBoard) -> R,
-    ) -> R {
         let revisions = self.state.revisions();
         #[cfg(debug_assertions)]
         self.validate_derived();
         {
             let derived = self.derived.borrow();
             if derived.revisions == revisions {
-                if let Some(board) = derived.read_board(reader) {
+                if let Some(board) = derived.board.as_deref() {
                     return f(board);
                 }
             }
         }
-        let board = self.layer_board_for(reader);
+        let board = self.layer_board();
         f(&board)
     }
 
@@ -1266,11 +1212,7 @@ impl Game {
         self.with_layer_board(|board| f(board.view(id)))
     }
 
-    pub(super) fn layer_board(&self) -> Arc<CachedLayerBoard> {
-        self.layer_board_for(BoardReader::Rules)
-    }
-
-    fn layer_board_for(&self, reader: BoardReader) -> Arc<CachedLayerBoard> {
+    pub(super) fn layer_board(&self) -> Arc<LayerBoard> {
         let revisions = self.state.revisions();
         #[cfg(debug_assertions)]
         self.validate_derived();
@@ -1278,29 +1220,18 @@ impl Game {
         {
             let derived = self.derived.borrow();
             if derived.revisions == revisions {
-                if let Some(board) = derived.read_board(reader) {
+                if let Some(board) = derived.board.as_ref() {
                     return Arc::clone(board);
                 }
             }
         }
-        if let Some(board) = self
-            .derived
-            .borrow_mut()
-            .at(revisions)
-            .read_board(reader)
-            .cloned()
-        {
+        if let Some(board) = self.derived.borrow_mut().at(revisions).board.clone() {
             return board;
         }
         let mut sources = std::mem::take(&mut self.derived.borrow_mut().sources);
-        let layers = self.compute_board(Some(&mut sources));
+        let board = Arc::new(self.compute_board(Some(&mut sources)));
         self.derived.borrow_mut().sources = sources;
-        debug_assert_eq!(layers, self.compute_board(None), "stale layer source plan");
-        let board = Arc::new(CachedLayerBoard {
-            layers,
-            #[cfg(feature = "benchmark")]
-            fill: crate::benchmark_layers::SyncBoardFill::new(reader),
-        });
+        debug_assert_eq!(*board, self.compute_board(None), "stale layer source plan");
         self.derived.borrow_mut().at(revisions).board = Some(board.clone());
         board
     }
@@ -1321,19 +1252,14 @@ impl Game {
             {
                 let derived = self.derived.borrow();
                 if derived.revisions == revisions {
-                    if let Some(board) = derived.read_board(BoardReader::Rules) {
+                    if let Some(board) = derived.board.as_deref() {
                         if board.control_changes.is_empty() {
                             return;
                         }
                     }
                 }
             }
-            let cached = self
-                .derived
-                .borrow_mut()
-                .at(revisions)
-                .read_board(BoardReader::Rules)
-                .cloned();
+            let cached = self.derived.borrow_mut().at(revisions).board.clone();
             // Most games have no layer-2 instruction. When another write
             // invalidated the board, scan permanents directly before rebuilding
             // every layer solely to check control. A phased-out control source
@@ -2938,12 +2864,7 @@ mod cache_tests {
     fn with_stale_board(game: &Game) {
         let mut board = game.compute_board(None);
         board.reads.mana = !board.reads.mana;
-        game.derived.borrow_mut().at(game.state.revisions()).board =
-            Some(Arc::new(CachedLayerBoard {
-                layers: board,
-                #[cfg(feature = "benchmark")]
-                fill: None,
-            }));
+        game.derived.borrow_mut().at(game.state.revisions()).board = Some(Arc::new(board));
     }
 
     fn scan_fixture() -> Game {
@@ -2958,55 +2879,6 @@ mod cache_tests {
         );
         game.play().unwrap();
         game
-    }
-
-    #[cfg(feature = "benchmark")]
-    #[test]
-    fn sync_board_fills_follow_forks_until_the_last_reader() {
-        use crate::benchmark_layers::{self, SyncBoardCounts};
-        let mut game = scan_fixture();
-        // Start a cold revision, then fill it through both syncs.
-        game.state.players[0].enduring_story = false;
-        benchmark_layers::reset();
-        game.sync_enduring_story();
-        game.sync_day_night();
-        let fork = game.clone();
-        // Evict the parent's board. The fork can still use the original.
-        game.state.players[0].enduring_story = true;
-        game.sync_day_night();
-        assert!(!fork.may_have_visibility_statics());
-        drop(fork);
-
-        // A control read after a pool revision reuses this day/night fill.
-        *game.state.mana_pool_mut(PlayerId(0)) = Mana::parse("R").into();
-        game.refresh_control();
-        game.state.players[0].enduring_story = false;
-        game.sync_day_night();
-        // Neither sync is an ordinary consumer of this new board.
-        game.sync_enduring_story();
-        game.state.players[0].enduring_story = true;
-        game.sync_enduring_story();
-        drop(game);
-
-        let counts = benchmark_layers::snapshot();
-        assert_eq!(
-            counts.enduring_story,
-            SyncBoardCounts {
-                fills: 2,
-                reused_by_rules: 1,
-                discarded_unused: 1,
-                invalidated_unused: 0,
-            }
-        );
-        assert_eq!(
-            counts.day_night,
-            SyncBoardCounts {
-                fills: 2,
-                reused_by_rules: 1,
-                discarded_unused: 0,
-                invalidated_unused: 1,
-            }
-        );
     }
 
     #[test]

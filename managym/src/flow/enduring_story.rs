@@ -9,7 +9,6 @@
 //! as the third such permanent therefore grants the designation before the
 //! legend rule can remove it and before its own entry triggers are matched.
 
-use super::statics::BoardReader;
 use crate::{
     flow::{game::Game, statics::Characteristics},
     state::game_object::PlayerId,
@@ -25,7 +24,7 @@ fn tells_story(view: &Characteristics) -> bool {
 impl Game {
     /// Grant the designation to each storied controller that now qualifies.
     pub(crate) fn sync_enduring_story(&mut self) {
-        let earned = self.with_layer_board_for(BoardReader::EnduringStory, |board| {
+        let earned = self.with_layer_board(|board| {
             if board.storied == [false; 2] {
                 return [false; 2];
             }
