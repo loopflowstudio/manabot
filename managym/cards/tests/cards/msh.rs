@@ -7775,6 +7775,38 @@ fn the_vision_offers_each_mode_once_per_turn() {
     assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
 }
 
+/// The used-mode record belongs to the permanent and the turn: a new turn
+/// offers every mode again, and a blinked Vision is a new object (CR 400.7).
+#[test]
+fn the_vision_modes_reset_next_turn_and_when_blinked() {
+    use crate::support::{game::five_color_setup, play::cast};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["The Vision", "Dramatic Reversal"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let vision = s.force_permanent_on_battlefield(0, "The Vision");
+    cast(&mut s, "Dramatic Reversal");
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    cast(&mut s, "Dramatic Reversal");
+    assert_eq!(modes_offered(&s), [0, 1], "Technopathy is spent this turn");
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    cast(&mut s, "Dramatic Reversal");
+    assert_eq!(modes_offered(&s), [0, 1, 2], "a new turn resets the modes");
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    // Blink: exile it and put the card back onto the battlefield.
+    let card = crate::support::inspect::card_of(&s, vision);
+    crate::support::game::move_card(&mut s, card, ZoneType::Exile);
+    settle(&mut s);
+    s.force_permanent_on_battlefield(0, "The Vision");
+    cast(&mut s, "Dramatic Reversal");
+    assert_eq!(modes_offered(&s), [0, 1, 2], "a blinked Vision is new");
+}
+
 #[test]
 fn the_ruinous_wrecking_crew_chooses_up_to_x_modes() {
     use crate::support::{game::five_color_setup, inspect::counters, play::cast};
@@ -9476,6 +9508,31 @@ fn shield_flying_car_flickers_a_creature_until_the_next_end_step() {
         1,
         "…and returns"
     );
+}
+
+/// The return is a delayed trigger of its own: the Car leaving first does not
+/// strand the exiled creature.
+#[test]
+fn shield_flying_car_leaving_early_still_returns_the_creature() {
+    use crate::support::{game::five_color_setup, inspect::zone_of, play::cast};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["S.H.I.E.L.D. Flying Car", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    cast(&mut s, "S.H.I.E.L.D. Flying Car");
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    let car = crate::support::inspect::permanent_named(&s, "S.H.I.E.L.D. Flying Car");
+    let car_card = crate::support::inspect::card_of(&s, car);
+    crate::support::game::move_card(&mut s, car_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
 }
 
 /// Pass priority until the resolving ability asks its controller to choose.
