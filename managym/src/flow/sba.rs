@@ -8,7 +8,7 @@ use crate::{
         event::GameEvent,
         game::{Game, GameOutcome, GameProcedure, LossCauses},
         proposed_event::{EventBinding, ProposedEvent},
-        statics::{Asker, Characteristics},
+        statics::{Asker, Characteristics, LayerBoard},
     },
     state::{
         ability::{Ability, TargetSpec, TriggerCondition},
@@ -19,6 +19,14 @@ use crate::{
         zone::ZoneType,
     },
 };
+
+/// A stable board always depends on losses, zones, combat, counters and
+/// damage. Some boards also inspect turn facts, tap state, mana or the stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SbaReads {
+    BoardOnly,
+    TurnOrStack,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SbaProgress {
@@ -161,7 +169,7 @@ impl Game {
     /// Perform one simultaneous batch, or suspend for required legend choices.
     /// Stabilization repeats changed batches before granting priority (CR 704.3).
     pub(crate) fn perform_state_based_actions(&mut self) -> SbaProgress {
-        if self.state.sba_stable && !self.is_game_over() {
+        if self.state.stable_sba.is_some() && !self.is_game_over() {
             #[cfg(debug_assertions)]
             {
                 let mut check = self.clone();
@@ -173,9 +181,7 @@ impl Game {
             }
             return SbaProgress::Stable;
         }
-        let progress = self.check_state_based_actions();
-        self.state.sba_stable = progress == SbaProgress::Stable;
-        progress
+        self.check_state_based_actions()
     }
 
     fn check_state_based_actions(&mut self) -> SbaProgress {
@@ -204,7 +210,17 @@ impl Game {
         }
         // No legend choice was needed, so this same simultaneous batch
         // has no legend losers. Do not discover the groups a second time.
-        self.perform_state_based_batch(&[])
+        let board = self.layer_board();
+        let progress = self.perform_state_based_batch(&board, &[]);
+        if progress == SbaProgress::Stable {
+            let reads = if board.sba_reads_turn_or_stack() || !self.state.transients_checked {
+                SbaReads::TurnOrStack
+            } else {
+                SbaReads::BoardOnly
+            };
+            self.state.stable_sba = Some(reads);
+        }
+        progress
     }
 
     pub(crate) fn perform_state_based_actions_with_legends(
@@ -217,10 +233,14 @@ impl Game {
             .flatten()
             .filter(|object| !keep.contains(object))
             .collect();
-        self.perform_state_based_batch(&legend_losers)
+        self.perform_state_based_batch(&self.layer_board(), &legend_losers)
     }
 
-    fn perform_state_based_batch(&mut self, legend_losers: &[ObjectId]) -> SbaProgress {
+    fn perform_state_based_batch(
+        &mut self,
+        board: &LayerBoard,
+        legend_losers: &[ObjectId],
+    ) -> SbaProgress {
         // Candidate discovery uses exact object identities. The mutable
         // storage slot is resolved only while inspecting the current object;
         // no later commit can accidentally follow a re-entered card.
@@ -228,14 +248,14 @@ impl Game {
         let mut has_opposing_counters = false;
         let mut has_deathtouch_damage = false;
         let (events, rules): (Vec<_>, Vec<_>) = {
-            let board = self.layer_board();
             let mut candidates = Vec::new();
             let mut rules = Vec::new();
             for (permanent_id, characteristics) in board.iter() {
                 let permanent = self.state.permanents[permanent_id].as_ref().unwrap();
-                has_non_aura_attachments |=
-                    permanent.attached_to.is_some() && !characteristics.has_subtype("Aura");
-                has_opposing_counters |= permanent.counter_count(CounterKind::PlusOnePlusOne) > 0
+                has_non_aura_attachments |= permanent.attached_to.is_some()
+                    && !(board.has_auras && characteristics.has_subtype("Aura"));
+                has_opposing_counters |= !permanent.counters.is_empty()
+                    && permanent.counter_count(CounterKind::PlusOnePlusOne) > 0
                     && permanent.counter_count(CounterKind::MinusOneMinusOne) > 0;
                 has_deathtouch_damage |= permanent.deathtouch_damage;
                 // CR 704.5f — A creature with toughness 0 or less is put into
@@ -257,7 +277,8 @@ impl Game {
                 let legend_loser = legend_losers.contains(&permanent.object);
                 // CR 704.5m — An Aura attached to an illegal object or to
                 // nothing is put into its owner's graveyard.
-                let illegal_aura = self.aura_attachment_illegal(permanent_id, characteristics);
+                let illegal_aura =
+                    board.has_auras && self.aura_attachment_illegal(permanent_id, characteristics);
                 let put_in_graveyard =
                     zero_toughness || zero_counters || legend_loser || illegal_aura;
                 // CR 704.5g/h — Lethal or fresh deathtouch damage destroys.
@@ -806,7 +827,7 @@ mod tests {
         let mut fork = game.clone();
 
         game.pass_priority(player);
-        assert!(game.state.sba_stable);
+        assert!(game.state.stable_sba.is_some());
         let before = game.state.deterministic_hash();
         assert!(game.stabilize_before_priority().is_none());
         assert_eq!(game.state.deterministic_hash(), before);
@@ -815,6 +836,81 @@ mod tests {
         assert!(fork.stabilize_before_priority().is_none());
         assert!(fork.state.loss(player.0).unwrap().life_total);
         assert!(!game.is_game_over());
+    }
+
+    fn quiet_board_with(name: &str) -> Game {
+        let deck = BTreeMap::from([(name.to_owned(), 4), ("Mountain".to_owned(), 36)]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck),
+            ],
+            704,
+            false,
+        );
+        game.keep_opening_hands();
+        game
+    }
+
+    #[test]
+    fn quiet_saga_is_sacrificed_when_its_last_chapter_leaves_the_stack() {
+        use crate::flow::proposed_event::{CounterProvenance, EventCause, ProposedEvent};
+
+        let name = "Leaves from the Vine";
+        let mut game = quiet_board_with(name);
+        let saga = game
+            .scenario_force_battlefield(PlayerId(0), name, true)
+            .unwrap();
+        // Start just before chapter III so the only trigger is the last one.
+        game.state.change_counters(saga, CounterKind::Lore, 2);
+        assert!(game.apply_immediate_event(ProposedEvent::CounterChange {
+            provenance: CounterProvenance::new(EventCause::TurnAction),
+            target: game.permanent_object(saga).unwrap(),
+            kind: CounterKind::Lore,
+            delta: 1,
+            by: Some(PlayerId(0)),
+        }));
+        game.collect_waiting_triggers();
+        assert_eq!(game.state.pending_triggers.len(), 1);
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        let mut pending = game.clone();
+        pending.state.pending_triggers_mut().clear();
+        assert_eq!(pending.perform_state_based_actions(), SbaProgress::Changed);
+        assert!(pending.permanent_object(saga).is_none());
+
+        assert!(game.flush_triggers().is_none());
+        assert_eq!(game.state.stack_objects.len(), 1);
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        // Isolate the stack write from any effects the ability could resolve.
+        game.state.stack_objects_mut().pop().unwrap();
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        assert!(game.permanent_object(saga).is_none());
+    }
+
+    #[test]
+    fn quiet_mana_payment_rechecks_lethal_damage_when_mana_grants_indestructible() {
+        use crate::state::mana::Mana;
+
+        let player = PlayerId(0);
+        let ozai = "Ozai, the Phoenix King";
+        let mut game = quiet_board_with(ozai);
+        let land = game
+            .scenario_force_battlefield(player, "Mountain", true)
+            .unwrap();
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        game.state.tap(land);
+        *game.state.mana_pool_mut(player) = Mana::parse("RRRRRR").into();
+        assert!(game.state.stable_sba.is_some());
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+
+        let king = game.scenario_force_battlefield(player, ozai, true).unwrap();
+        game.state.mark_damage(king, 7, false);
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        let mut paid = game.clone();
+        *paid.state.mana_pool_mut(player) = Mana::parse("RRRRR").into();
+        assert_eq!(paid.perform_state_based_actions(), SbaProgress::Changed);
+        assert!(paid.permanent_object(king).is_none());
+        assert!(game.permanent_object(king).is_some());
     }
 
     #[test]

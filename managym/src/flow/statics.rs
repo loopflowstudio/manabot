@@ -580,6 +580,8 @@ pub(super) struct LayerBoard {
     pub(super) storied: [bool; 2],
     /// The legend rule can only apply when at least two layered views are legendary.
     pub(super) multiple_legends: bool,
+    /// Any layered view with the Aura subtype (including an unattached Aura).
+    pub(super) has_auras: bool,
     /// Sagas with chapter abilities, in permanent slot order.
     pub(super) final_chapters: Vec<(PermanentId, u8)>,
 }
@@ -594,6 +596,19 @@ pub(crate) struct CastProhibition {
 }
 
 impl LayerBoard {
+    /// Auras can test their host directly, Sagas inspect chapter triggers,
+    /// and conditional player rules can inspect the turn outside the layers.
+    pub(super) fn sba_reads_turn_or_stack(&self) -> bool {
+        self.has_auras
+            || !self.final_chapters.is_empty()
+            || self.has_layer_effects
+            || self.reads.any()
+            || self
+                .player_modifications
+                .iter()
+                .any(|rules| !rules.is_empty())
+    }
+
     pub(super) fn has_blocking_requirements(&self) -> bool {
         self.restrictions
             .iter()
@@ -932,6 +947,7 @@ impl Game {
             let mut day_night_bound = Vec::new();
             let mut storied = [false; 2];
             let mut legends = 0usize;
+            let mut has_auras = false;
             let mut final_chapters = Vec::new();
             for slot in 0..evaluated.len() {
                 let Some(entry) = evaluated.take_slot(slot) else {
@@ -998,6 +1014,7 @@ impl Game {
                     storied[entry.controller.0] = true;
                 }
                 legends += usize::from(entry.view.is_legendary);
+                has_auras = has_auras || entry.view.has_subtype("Aura");
                 if !entry.view.triggered_abilities.is_empty() {
                     if let Some(chapter) = entry.view.final_chapter() {
                         final_chapters.push((id, chapter));
@@ -1068,6 +1085,7 @@ impl Game {
                 day_night_bound,
                 storied,
                 multiple_legends: legends >= 2,
+                has_auras,
                 final_chapters,
             }
         })
