@@ -222,7 +222,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                     source,
                     ability_set,
                     exiled_object,
-                    returns: false,
+                    return_to: None,
                 });
             }
             let id = game.lookup_current_permanent(source).unwrap();
@@ -274,7 +274,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                         source,
                         ability_set,
                         exiled_object,
-                        returns: false,
+                        return_to: None,
                     });
                 } else {
                     game.state

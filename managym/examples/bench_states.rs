@@ -24,6 +24,8 @@ mod msh;
 mod msh_batch;
 #[path = "bench_states/msh_connive.rs"]
 mod msh_connive;
+#[path = "bench_states/msh_final.rs"]
+mod msh_final;
 #[path = "bench_states/msh_history.rs"]
 mod msh_history;
 #[path = "bench_states/sos.rs"]
@@ -206,6 +208,7 @@ fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
         .chain(msh_connive::STATES)
         .chain(msh_batch::STATES)
         .chain(msh_history::STATES)
+        .chain(msh_final::STATES)
         .chain(fin::STATES)
         .chain(fin_casting::STATES)
         .chain(fin_faces::STATES)
@@ -337,6 +340,7 @@ struct Recipe {
 fn recipe(name: &str, size: usize) -> Recipe {
     let mut seats = [Seat::default(), Seat::default()];
     match name {
+        name if msh_final::contains(name) => msh_final::seats(name, size, &mut seats),
         name if msh_history::contains(name) => msh_history::seats(name, size, &mut seats),
         name if msh_batch::contains(name) => msh_batch::seats(name, size, &mut seats),
         name if msh_connive::contains(name) => msh_connive::seats(name, size, &mut seats),
@@ -1847,6 +1851,9 @@ fn build(recipe: &Recipe) -> Env {
     if msh_batch::contains(&recipe.state) {
         msh_batch::prepare(recipe, &mut env);
     }
+    if msh_final::contains(&recipe.state) {
+        msh_final::prepare(recipe, &mut env);
+    }
     if msh_history::contains(&recipe.state) {
         msh_history::prepare(recipe, &mut env);
     }
@@ -2213,6 +2220,9 @@ fn until(mut env: Env, label: &str, ready: impl Fn(&mut Env) -> bool) -> Env {
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     if msh_batch::contains(&recipe.state) {
         return msh_batch::checkpoints(root, recipe);
+    }
+    if msh_final::contains(&recipe.state) {
+        return msh_final::checkpoints(root, recipe);
     }
     if msh_history::contains(&recipe.state) {
         return msh_history::checkpoints(root, recipe);
@@ -3744,6 +3754,13 @@ mod tests {
     #[test]
     fn msh_batch_stress_shapes_reach_their_choices_at_every_size() {
         for &(name, _) in msh_batch::STATES {
+            assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn msh_final_stress_shapes_reach_their_mechanics() {
+        for &(name, _) in msh_final::STATES {
             assert_choices_at_every_size(name);
         }
     }
