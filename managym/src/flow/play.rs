@@ -36,8 +36,8 @@ use crate::{
     state::{
         ability::{Effect, Modes, TargetRequirement, TurnOccurrence},
         card::{
-            ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardType, Keyword,
-            PrintedCharacteristics, ProhibitedAction, SpellProfile, StaticAbility,
+            ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardType, CastOption,
+            Keyword, PrintedCharacteristics, ProhibitedAction, SpellProfile, StaticAbility,
         },
         effect::{CopyException, Modification},
         game_object::{AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target},
@@ -144,17 +144,23 @@ impl CastChoices {
         }
     }
 
-    pub(crate) fn with_optional_cost(self, object: &Object, pay: bool) -> Self {
-        if self.spell(object).flash_surcharge().is_some() {
-            Self {
+    /// In a pending cost choice, a spell without a printed option was offered
+    /// a free cast. Choosing it fixes X at zero (CR 107.3b).
+    pub(crate) fn with_optional_cost(self, option: Option<CastOption<'_>>, pay: bool) -> Self {
+        match option {
+            None => Self {
+                free: pay,
+                x: 0,
+                ..self
+            },
+            Some(CastOption::FlashSurcharge(_)) => Self {
                 flash_surcharge: pay,
                 ..self
-            }
-        } else {
-            Self {
+            },
+            Some(_) => Self {
                 kicked: pay,
                 ..self
-            }
+            },
         }
     }
 
@@ -1730,16 +1736,21 @@ impl Game {
     }
 
     /// The free-cast grants on `player` that cover this spell.
-    pub(crate) fn matching_free_cast_grants(
+    fn matching_free_cast_grants(
         &self,
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-    ) -> Vec<crate::state::predicate::CardPredicate> {
-        self.next_spell_free_grants(player)
-            .into_iter()
-            .filter(|predicate| cast.matches_spell(self, object, predicate, Asker::Rules))
-            .collect()
+    ) -> impl Iterator<Item = &CardPredicate> {
+        self.player_effects(player)
+            .filter_map(move |effect| match &effect.modification {
+                Modification::NextSpellFree(predicate)
+                    if cast.matches_spell(self, object, predicate, Asker::Rules) =>
+                {
+                    Some(predicate.as_ref())
+                }
+                _ => None,
+            })
     }
 
     /// Whether a grant lets `player` cast `object` without paying its mana
@@ -1756,9 +1767,10 @@ impl Game {
         }
         let permission = self.cast_play_permission(object, cast);
         !permission.is_some_and(|permission| permission.terms.cost.is_alternative())
-            && !self
+            && self
                 .matching_free_cast_grants(player, object, cast)
-                .is_empty()
+                .next()
+                .is_some()
     }
 
     /// Whether `object` has an alternative cost `player` may choose now: an
@@ -1837,24 +1849,16 @@ impl Game {
             return Err(AgentError("wrong player for kicker choice".to_string()));
         }
         self.pending_choice = None;
-        let cast = if self.free_cast_offered(player, object, cast) {
-            if !pay && self.cast_needs_x_announcement(object, cast) {
-                self.pending_choice = Some(PendingChoice::AnnounceX {
-                    player,
-                    object,
-                    cast,
-                });
-                return Ok(());
-            }
-            // CR 107.3b: a free cast fixes X at zero.
-            CastChoices {
-                free: pay,
-                x: 0,
-                ..cast
-            }
-        } else {
-            cast.with_optional_cost(&self.state[object], pay)
-        };
+        let option = cast.spell(&self.state[object]).cast_option();
+        if option.is_none() && !pay && self.cast_needs_x_announcement(object, cast) {
+            self.pending_choice = Some(PendingChoice::AnnounceX {
+                player,
+                object,
+                cast,
+            });
+            return Ok(());
+        }
+        let cast = cast.with_optional_cost(option, pay);
         self.begin_mode_selection(player, object, cast)
     }
 
@@ -2401,9 +2405,16 @@ impl Game {
         if cast.spell(&self.state[object]).types.is_creature() {
             self.end_next_creature_cast_flash(player);
         }
-        let spent = self.matching_free_cast_grants(player, object, cast);
+        // Casting ends all matching grants, even when the normal cost was paid.
+        let spent: Vec<_> = self
+            .matching_free_cast_grants(player, object, cast)
+            .cloned()
+            .collect();
         if !spent.is_empty() {
-            self.end_next_spell_free(player, &spent);
+            self.end_effects(|effect| {
+                effect.affects_player(player)
+                    && matches!(&effect.modification, Modification::NextSpellFree(p) if spent.contains(p))
+            });
         }
         let exiled = cast.origin.filter(|origin| origin.zone == ZoneType::Exile);
         if let Some(origin) = exiled {

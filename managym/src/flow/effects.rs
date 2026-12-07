@@ -23,7 +23,6 @@ use crate::{
         effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::Color,
-        predicate::CardPredicate,
     },
 };
 
@@ -434,25 +433,6 @@ impl Game {
         self.end_effects(|effect| {
             effect.affects_player(player)
                 && effect.modification == Modification::NextCreatureCastFlash
-        });
-    }
-
-    /// The predicates of `player`'s free-cast grants (World War Hulk).
-    pub(crate) fn next_spell_free_grants(&self, player: PlayerId) -> Vec<CardPredicate> {
-        self.player_effects(player)
-            .filter_map(|effect| match &effect.modification {
-                Modification::NextSpellFree(predicate) => Some((**predicate).clone()),
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// Casting a spell ends each free-cast grant it matches, whether or not
-    /// its cost was waived (CR 601.2i).
-    pub(crate) fn end_next_spell_free(&mut self, player: PlayerId, spent: &[CardPredicate]) {
-        self.end_effects(|effect| {
-            effect.affects_player(player)
-                && matches!(&effect.modification, Modification::NextSpellFree(p) if spent.contains(p))
         });
     }
 

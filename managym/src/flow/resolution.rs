@@ -5780,14 +5780,10 @@ impl Game {
         let (Target::Permanent(target), Some(source)) = (target, source) else {
             return false;
         };
-        let host = self
-            .state
-            .permanents
-            .iter()
-            .flatten()
-            .find(|permanent| permanent.object == source.object())
-            .and_then(|permanent| permanent.attached_object());
-        host.is_some() && host == self.permanent_object(target)
+        self.state
+            .permanent_of(source.object())
+            .and_then(|id| self.attached_permanent(id))
+            == Some(target)
     }
 
     fn target_is_source(

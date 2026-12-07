@@ -1089,20 +1089,21 @@ impl Game {
         receipt: &PaymentReceipt,
     ) -> Vec<ObjectId> {
         match component {
-            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => self
-                .sacrifice_candidates(player, &cost.predicate, Asker::Frame(frame))
-                .into_iter()
-                .filter_map(|id| self.permanent_object(id))
-                .filter(|&object| {
-                    self.sneak_return_allows(component, source, object)
-                        && !(cost.another && Some(object) == source)
-                        && (!cost.attached_to_source || self.attached_to_source(object, source))
-                        && !receipt
-                            .paid_as(How::Sacrificed)
-                            .chain(receipt.paid_as(How::Returned))
-                            .any(|other| other == object)
-                })
-                .collect(),
+            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => {
+                let sneak = self.is_sneak_return(Some(component), source);
+                self.sacrifice_candidates(player, &cost.predicate, Asker::Frame(frame))
+                    .filter(|&id| !sneak || self.is_unblocked_attacker(id))
+                    .filter_map(|id| self.permanent_object(id))
+                    .filter(|&object| {
+                        !(cost.another && Some(object) == source)
+                            && (!cost.attached_to_source || self.attached_to_source(object, source))
+                            && !receipt
+                                .paid_as(How::Sacrificed)
+                                .chain(receipt.paid_as(How::Returned))
+                                .any(|other| other == object)
+                    })
+                    .collect()
+            }
             CostComponent::RemoveCounters { from, kind, .. } => self
                 .select(from, frame)
                 .into_iter()
@@ -1543,7 +1544,7 @@ impl Game {
             .filter_map(|object| self.state.permanent_of(object))
             .collect();
         let source = self.payment_source_object(&payment.operation);
-        let is_return = matches!(payment.owed.first(), Some(CostComponent::ReturnToHand(_)));
+        let sneak = self.is_sneak_return(payment.owed.first(), source);
         let excluded = match payment.operation {
             Operation::Activation {
                 source: ActivationSource::Permanent(id),
@@ -1553,46 +1554,22 @@ impl Game {
         };
         self.sacrifice_candidates(player, &cost.predicate, Asker::if_present(source))
             .filter(move |id| Some(*id) != excluded && !chosen.contains(id))
-            .filter(move |&id| {
-                !is_return
-                    || self
-                        .permanent_object(id)
-                        .is_none_or(|object| self.sneak_return_allows_source(source, object))
-            })
+            .filter(move |&id| !sneak || self.is_unblocked_attacker(id))
     }
 
-    /// CR 702.190a: a sneak spell returns an unblocked attacker.
-    pub(crate) fn sneak_return_allows_source(
-        &self,
-        source: Option<ObjectId>,
-        returned: ObjectId,
-    ) -> bool {
-        let sneak = source.is_some_and(|spell| self.is_sneak_cast(spell));
-        !sneak
-            || self
-                .state
-                .permanent_of(returned)
-                .is_some_and(|id| self.is_unblocked_attacker(id))
+    fn is_sneak_return(&self, component: Option<&CostComponent>, source: Option<ObjectId>) -> bool {
+        matches!(component, Some(CostComponent::ReturnToHand(_)))
+            && source.is_some_and(|spell| self.is_sneak_cast(spell))
     }
 
     /// Whether the spell on the stack was cast with its sneak cost, not
     /// merely a spell that has sneak (CR 702.190a).
-    pub(crate) fn is_sneak_cast(&self, spell: ObjectId) -> bool {
+    fn is_sneak_cast(&self, spell: ObjectId) -> bool {
         self.spell_on_stack(spell).is_some_and(|on_stack| {
             on_stack.kicked
                 && crate::cards::content_pack::spell_face(&self.state[spell], on_stack.profile)
                     .is_some_and(|face| face.sneak_cost().is_some())
         })
-    }
-
-    fn sneak_return_allows(
-        &self,
-        component: &CostComponent,
-        source: Option<ObjectId>,
-        returned: ObjectId,
-    ) -> bool {
-        !matches!(component, CostComponent::ReturnToHand(_))
-            || self.sneak_return_allows_source(source, returned)
     }
 
     pub(super) fn exile_payment_objects(
@@ -1742,30 +1719,21 @@ impl Game {
         player: PlayerId,
         payment: &Payment,
     ) -> Vec<ObjectId> {
-        if let CostComponent::ExileFromGraveyardSymbols { predicate, .. } = &payment.owed[0] {
-            let cost = self.graveyard_exile_cost(&payment.operation, predicate, 0);
-            let reserved = reserved_graveyard_exiles(&payment.receipt).collect::<Vec<_>>();
-            let mut cards: Vec<ObjectId> = self
-                .graveyard_exile_matches(player, cost.source, cost.excluded, &cost.predicate)
-                .filter(|card| !reserved.contains(card))
-                .collect();
-            cards.sort_unstable_by_key(|&id| (self.state[id].definition_id, id));
-            return cards;
-        }
-        let CostComponent::ExileFromGraveyard {
-            predicate,
-            remaining,
-        } = &payment.owed[0]
-        else {
-            return Vec::new();
+        let (predicate, remaining) = match &payment.owed[0] {
+            CostComponent::ExileFromGraveyard {
+                predicate,
+                remaining,
+            } => (predicate, *remaining),
+            CostComponent::ExileFromGraveyardSymbols { predicate, .. } => (predicate, 0),
+            _ => return Vec::new(),
         };
-        let cost = self.graveyard_exile_cost(&payment.operation, predicate, *remaining);
+        let cost = self.graveyard_exile_cost(&payment.operation, predicate, remaining);
         let reserved = reserved_graveyard_exiles(&payment.receipt).collect::<Vec<_>>();
         let matches = self
             .graveyard_exile_matches(player, cost.source, cost.excluded, &cost.predicate)
             .filter(|card| !reserved.contains(card))
             .collect();
-        self.graveyard_choices(matches, *remaining)
+        self.graveyard_choices(matches, remaining)
     }
 
     /// Cards available for delve or forage, in graveyard order (CR 111.8).

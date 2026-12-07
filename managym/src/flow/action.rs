@@ -351,13 +351,10 @@ impl Game {
                 object: object_id, ..
             } => Some(format!("Foretell {}", self.state[*object_id].name)),
             Action::ChooseMode { mode, .. } => self.mode_description(*mode),
-            Action::PayCost { player } => match &self.pending_choice {
+            Action::PayCost { .. } => match &self.pending_choice {
                 Some(PendingChoice::KickerChoice { object, cast, .. }) => {
                     let Some(option) = cast.spell(&self.state[*object]).cast_option() else {
-                        return self
-                            .matching_free_cast_grants(*player, *object, *cast)
-                            .first()
-                            .map(|_| "Cast without paying its mana cost".to_string());
+                        return Some("Cast without paying its mana cost".into());
                     };
                     match option {
                         CastOption::ExileFromHand => Some(

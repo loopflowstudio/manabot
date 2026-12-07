@@ -1824,7 +1824,8 @@ impl<'game> Projection<'game> {
                 let card = &game.state[*object];
                 self.announce(*object)?;
                 self.ask_term = Some(AskTerm::AdditionalCosts);
-                self.ask_text = if game.free_cast_offered(*player, *object, *cast) {
+                let option = cast.spell(card).cast_option();
+                self.ask_text = if option.is_none() {
                     // The free-cast choice asks what the spell costs otherwise.
                     let full = game
                         .effective_spell_cost(*player, *object, *cast, None)
@@ -1839,15 +1840,7 @@ impl<'game> Projection<'game> {
                         Action::Decline { .. } => (false, Some(TextTerm::Decline.word())),
                         _ => return Err(unsupported(action)),
                     };
-                    let choice = if game.free_cast_offered(*player, *object, *cast) {
-                        crate::flow::game::CastChoices {
-                            free: pay,
-                            x: 0,
-                            ..*cast
-                        }
-                    } else {
-                        cast.with_optional_cost(card, pay)
-                    };
+                    let choice = cast.with_optional_cost(option, pay);
                     let mana = game
                         .effective_spell_cost(*player, *object, choice, None)
                         .ok_or_else(|| SceneReadError::projection("missing offered cast cost"))?;

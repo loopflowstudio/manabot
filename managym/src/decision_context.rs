@@ -706,8 +706,6 @@ impl Game {
         // The one yes-or-no cost choice of a cast, named for what the card
         // offers: `KickerChoice` asks bargain and alternative costs too.
         let cast_option = match &self.pending_choice {
-            Some(PendingChoice::KickerChoice { player, object, cast }) if self.free_cast_offered(*player, *object, *cast) =>
-                "Choose whether to cast this spell without paying its mana cost; declining pays its mana cost.".into(),
             Some(PendingChoice::KickerChoice { object, cast, .. }) => match cast.spell(&self.state[*object]).cast_option() {
                 Some(CastOption::FlashSurcharge(cost)) => format!("Choose whether to pay {} more to cast as though it had flash.", cost_description(cost)),
                 Some(CastOption::ExileFromHand) => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
@@ -716,7 +714,8 @@ impl Game {
                 Some(CastOption::Gift(gift)) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
                 Some(CastOption::Teamwork(power)) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
                 Some(CastOption::Sneak(cost)) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
-                Some(CastOption::Kicker) | None => "Choose whether to pay the kicker cost.".into(),
+                Some(CastOption::Kicker) => "Choose whether to pay the kicker cost.".into(),
+                None => "Choose whether to cast this spell without paying its mana cost; declining pays its mana cost.".into(),
             },
             _ => String::new(),
         };
