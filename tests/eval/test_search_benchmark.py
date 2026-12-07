@@ -8,11 +8,11 @@ import shutil
 import sys
 from time import perf_counter
 
-from etude.controller.declarations import asked, read_experiment
 from etude.errors import EtudeError
 from etude.eval.records import CheckpointPlayer, Code, Environment, TournamentRun
 from etude.eval.result import Result
 from etude.jobs import ExperimentState
+from etude.reconciler.declarations import asked, read_experiment
 from etude.records import RunRecord
 import numpy as np
 import pytest

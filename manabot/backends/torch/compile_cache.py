@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import atexit
 from dataclasses import dataclass
+from functools import cache
 import hashlib
 import json
 import logging
@@ -41,8 +42,11 @@ from typing import TYPE_CHECKING, Any
 
 import torch
 
+from manabot.infra.identity import canonical_sha256
+
 if TYPE_CHECKING:
     from manabot.backends.torch.policy import ActorCritic
+    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.policy.prepare import V11Prepared
 
 logger = logging.getLogger(__name__)
@@ -74,7 +78,6 @@ FORWARD_SOURCE_FILES: tuple[str, ...] = (
     "shared_effects.py",
 )
 
-_SOURCE_DIGEST_CACHE: str | None = None
 _LOADED_KEYS: set[str] = set()
 _ACTIVE_KEYS: dict[str, tuple[CacheKey, int]] = {}
 _ATEXIT_REGISTERED = False
@@ -125,25 +128,26 @@ def remote_cache_uri() -> str | None:
     return None
 
 
-def forward_source_sha256(directory: Path | None = None) -> str:
-    """SHA-256 over all Torch forward module source bytes on disk."""
-    global _SOURCE_DIGEST_CACHE
-    if directory is None and _SOURCE_DIGEST_CACHE is not None:
-        return _SOURCE_DIGEST_CACHE
-    base = Path(__file__).resolve().parent if directory is None else directory
+def forward_source_sha256(
+    directory: Path = Path(__file__).parent,
+    files: tuple[str, ...] = FORWARD_SOURCE_FILES,
+) -> str:
+    """Hash source names and contents so any forward edit invalidates the artifacts."""
     hasher = hashlib.sha256()
-    for name in sorted(FORWARD_SOURCE_FILES):
-        path = base / name
+    for name in sorted(files):
+        path = directory / name
         data = path.read_bytes()
         hasher.update(name.encode("utf-8"))
         hasher.update(b"\0")
         hasher.update(str(len(data)).encode("ascii"))
         hasher.update(b"\0")
         hasher.update(data)
-    digest = hasher.hexdigest()
-    if directory is None:
-        _SOURCE_DIGEST_CACHE = digest
-    return digest
+    return hasher.hexdigest()
+
+
+@cache
+def _installed_source_sha256(*extra: str) -> str:
+    return forward_source_sha256(files=FORWARD_SOURCE_FILES + extra)
 
 
 def _triton_version() -> str:
@@ -194,6 +198,38 @@ def _catalog_identity(agent: ActorCritic) -> dict[str, Any]:
     return {"kind": "none"}
 
 
+def _runtime_metadata(
+    device: torch.device, gpu_identity: tuple[list[int], str] | None = None
+) -> dict[str, Any]:
+    capability, gpu_name = (
+        _gpu_identity(device) if gpu_identity is None else gpu_identity
+    )
+    return {
+        "schema": CACHE_SCHEMA,
+        "python": f"{sys.version_info.major}.{sys.version_info.minor}",
+        "torch": torch.__version__,
+        "cuda": torch.version.cuda,
+        "triton": _triton_version(),
+        "gpu_capability": capability,
+        "gpu_name": gpu_name,
+        "precision": _active_precision(device),
+    }
+
+
+def board_cache_key(policy: ScenePolicy, device: torch.device) -> CacheKey:
+    from manabot.scene.checkpoint import training_input
+
+    meta = {
+        **_runtime_metadata(device),
+        "body": "scene._score_board",
+        "inference_mode": torch.is_inference_mode_enabled(),
+        "forward_source_sha256": _installed_source_sha256("scene_policy.py"),
+        "training_input": training_input(policy.config, policy.vocabulary),
+        "param_dtype": str(policy.words.weight.dtype),
+    }
+    return CacheKey(canonical_sha256(meta), meta)
+
+
 def cache_key(
     agent: ActorCritic,
     device: torch.device,
@@ -209,22 +245,12 @@ def cache_key(
         torch.is_inference_mode_enabled() if inference_mode is None else inference_mode
     )
     mode = "train" if grad_enabled else ("inference" if in_inference else "eval")
-    capability, gpu_name = (
-        _gpu_identity(device) if gpu_identity is None else gpu_identity
-    )
     first_param = next(agent.parameters(), None)
-    meta: dict[str, Any] = {
-        "schema": CACHE_SCHEMA,
-        "python": f"{sys.version_info.major}.{sys.version_info.minor}",
-        "torch": torch.__version__,
-        "cuda": torch.version.cuda,
-        "triton": _triton_version(),
-        "gpu_capability": capability,
-        "gpu_name": gpu_name,
-        "precision": _active_precision(device),
+    meta = {
+        **_runtime_metadata(device, gpu_identity),
         "mode": mode,
         "forward_source_sha256": (
-            forward_source_sha256() if source_digest is None else source_digest
+            _installed_source_sha256() if source_digest is None else source_digest
         ),
         "model": agent.config.model_dump(mode="json"),
         "observation": agent.observation_space.config.model_dump(mode="json"),
@@ -245,9 +271,7 @@ def cache_key(
         },
         "param_dtype": str(first_param.dtype) if first_param is not None else "none",
     }
-    canonical = json.dumps(meta, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    digest = hashlib.sha256(canonical).hexdigest()
-    return CacheKey(digest=digest, meta=meta)
+    return CacheKey(canonical_sha256(meta), meta)
 
 
 def pack_envelope(key: CacheKey, payload: bytes, *, artifact_count: int) -> bytes:
@@ -503,7 +527,6 @@ def flush_compile_caches() -> None:
 
 def reset_cache_state() -> None:
     """Clear in-process cache tracking state (for tests)."""
-    global _SOURCE_DIGEST_CACHE
-    _SOURCE_DIGEST_CACHE = None
+    _installed_source_sha256.cache_clear()
     _LOADED_KEYS.clear()
     _ACTIVE_KEYS.clear()
