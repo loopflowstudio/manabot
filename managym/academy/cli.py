@@ -41,7 +41,7 @@ from managym.policy import PolicySpec, is_python_policy_ref
 from managym.search import SearchConfig
 
 DEFAULT_URL = "http://127.0.0.1:8000"
-GUIDE_URL = "https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#running-academy"
+GUIDE_URL = "https://github.com/manabot-community/manabot/blob/main/docs/academy.md#running-academy"
 SHOWN_GAMES = 20
 
 _Prepare = Callable[[Academy], str]
