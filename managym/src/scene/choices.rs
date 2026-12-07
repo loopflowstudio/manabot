@@ -1889,6 +1889,7 @@ impl<'game> Projection<'game> {
                     CostComponent::Life(_)
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
+                    | CostComponent::GetCounters(..)
                     | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
                     | CostComponent::ExileGrantor(_)

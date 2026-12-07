@@ -2543,6 +2543,9 @@ fn payment_description(cost: &PaymentCost) -> String {
             format!("{count} added {} counters", counter_description(*kind))
         }
         PaymentCost::Loyalty(cost) => format!("loyalty {cost}"),
+        PaymentCost::GetCounters { kind, count } => {
+            format!("getting {count} {} counters", counter_description(*kind))
+        }
     }
 }
 
@@ -3168,6 +3171,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         SeparatePiles { look, public: true } => format!("Reveal the top {look} cards of your library. An opponent separates them into two piles. Put one pile into your hand and the other into your graveyard."),
         SeparatePiles { look, public: false } => format!("Separate the top {look} cards into face-up and face-down piles. An opponent chooses one for your hand. Put the other in your graveyard."),
         Proliferate => "Proliferate".into(),
+        AddCounterOfEachKind => "For each kind of counter on the target, give it another counter of that kind".into(),
         FlipCoin => "Flip a coin".into(),
         Surveil { count } => format!("Surveil {count}"),
         RevealLibraryTop => "Reveal the top card of your library".into(),

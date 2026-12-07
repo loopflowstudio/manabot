@@ -2102,6 +2102,13 @@ pub enum PaymentCost {
         x: u8,
     },
     Life(u32),
+    /// "Get N [kind] counters" (CR 122.1): the paying player gets the
+    /// counters, through counter replacements. Only a resolving payment
+    /// (ward's "Ward—Get five poison counters") owes it.
+    GetCounters {
+        kind: CounterKind,
+        count: u16,
+    },
     /// "Pay life equal to [value]", read when the ability resolves (ward's
     /// "Pay life equal to this creature's power"); a negative value owes
     /// nothing (CR 107.1b). Resolving costs only: fixed prices use `Life`.
@@ -2272,6 +2279,7 @@ impl PaymentCost {
                 ..ManaCost::default().with_generic(*generic)
             }),
             Self::Life(_)
+            | Self::GetCounters { .. }
             | Self::LifeValue(_)
             | Self::Discard
             | Self::DiscardMatching(_)
@@ -3606,6 +3614,11 @@ pub enum Effect {
     },
     /// Choose any subset of permanents and players with counters (CR 701.34).
     Proliferate,
+    /// "For each kind of counter on target permanent or player, give that
+    /// permanent or player another counter of that kind" (CR 122.1): the
+    /// clause's primary target. Not proliferate (CR 701.34), so it does not
+    /// announce `KeywordAction::Proliferate`.
+    AddCounterOfEachKind,
     /// The controller flips a coin (CR 705.1). Calling heads or tails is
     /// symmetric while nothing cares which face lands, so the flip is one
     /// fair draw from the game's random source; a following
@@ -4174,6 +4187,14 @@ impl TargetSpec {
                 card_types_any: vec![CardType::Creature, CardType::Planeswalker, CardType::Battle],
                 ..CardPredicate::default()
             })
+        }
+    }
+
+    /// "Target permanent or player."
+    pub fn permanent_or_player() -> Self {
+        Self {
+            players: Some(Actor::AnyPlayer),
+            ..Self::permanent(CardPredicate::default())
         }
     }
 
@@ -5229,6 +5250,7 @@ impl Effect {
             | Effect::SeparatePiles { .. }
             | Effect::Surveil { .. }
             | Effect::Proliferate
+            | Effect::AddCounterOfEachKind
             | Effect::FlipCoin
             | Effect::RevealLibraryTop
             | Effect::PutTopCardsInHand { .. }

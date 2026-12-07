@@ -1253,6 +1253,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Life(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
+            | CostComponent::GetCounters(..)
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::Exile { .. }

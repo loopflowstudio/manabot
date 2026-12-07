@@ -4976,6 +4976,9 @@ fn events_cards() -> Vec<CardDefinition> {
         loki_god_of_mischief(),
         the_vision(),
         cosmic_cube(),
+        mister_hyde_monster_within(),
+        powerful_broker(),
+        the_serpent_society(),
         doom_reigns_supreme(),
         hawkeye_master_marksman(),
         the_ruinous_wrecking_crew(),
@@ -6122,4 +6125,104 @@ fn whiplash_vengeful_engineer() -> CardDefinition {
     );
     card.printed.replacement_effects = vec![ReplacementEffect::enters_tapped()];
     card
+}
+
+fn mister_hyde_monster_within() -> CardDefinition {
+    let creature_with_counters = CardPredicate::creature().and_not(CardPredicate {
+        no_counters: true,
+        ..CardPredicate::default()
+    });
+    legendary_creature(
+        "msh.mister_hyde_monster_within",
+        "3cf30476-ed92-4dc2-86b7-2b5fd60a2de7",
+        "Mister Hyde, Monster Within",
+        "{2}{G}",
+        &["Human", "Villain"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![trigger(
+                TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                vec![Effect::choose_one(vec![
+                    vec![Effect::put_counters(
+                        ObjectSelector::This,
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                    vec![
+                        Effect::RemoveCounters {
+                            from: ObjectSelector::chosen(creature_with_counters),
+                            count: 1.into(),
+                            optional: false,
+                            chosen: None,
+                        },
+                        Effect::If {
+                            condition: Condition::compare(
+                                EffectValue::CountersRemovedThisWay,
+                                CompareOp::Ge,
+                                1,
+                            ),
+                            then: vec![Effect::draw_cards(1.into())],
+                            otherwise: vec![],
+                        },
+                    ],
+                ])],
+            )],
+            text_box: "At the beginning of your upkeep, choose one \u{2014}\n\u{2022} Put a +1/+1 counter on Mister Hyde.\n\u{2022} Remove a counter from a creature you control. If you do, draw a card.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn powerful_broker() -> CardDefinition {
+    creature_card(
+        "msh.powerful_broker",
+        "801f0417-b663-4e28-9a61-9570061654d7",
+        "Powerful Broker",
+        "{2}{G}",
+        &["Human", "Villain"],
+        (3, 3),
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![on_target(
+                    TargetSpec::permanent_or_player(),
+                    vec![Effect::AddCounterOfEachKind],
+                )],
+                ..Default::default()
+            }],
+            text_box: "{T}: For each kind of counter on target permanent or player, give that permanent or player another counter of that kind. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_serpent_society() -> CardDefinition {
+    legendary_creature(
+        "msh.the_serpent_society",
+        "209855ee-d531-4b58-926b-8da171d46619",
+        "The Serpent Society",
+        "{1}{B}{G}",
+        &["Human", "Snake", "Villain"],
+        (3, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            statics: vec![StaticAbility::Ward(PaymentCost::GetCounters {
+                kind: CounterKind::Poison,
+                count: 5,
+            })],
+            abilities: vec![trigger(
+                TriggerCondition::dies(TriggerSubject::another_you_control(CardPredicate {
+                    keyword: Some(Keyword::Deathtouch),
+                    ..CardPredicate::creature()
+                })),
+                vec![Effect::ForPlayer {
+                    player: PlayerSelector::EachOpponent,
+                    effects: vec![Effect::sacrifice(CardPredicate::creature().and_not(CardPredicate::token()))],
+                }],
+            )],
+            text_box: "Deathtouch\nWard\u{2014}Get five poison counters. (A player with ten or more poison counters loses the game.)\nWhenever another creature you control with deathtouch dies, each opponent sacrifices a nontoken creature of their choice.".into(),
+            ..Default::default()
+        },
+    )
 }

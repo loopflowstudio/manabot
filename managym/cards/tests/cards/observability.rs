@@ -1090,6 +1090,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::ManifestDread => "Effect::ManifestDread",
         Effect::SeparatePiles { .. } => "Effect::SeparatePiles",
         Effect::Proliferate => "Effect::Proliferate",
+        Effect::AddCounterOfEachKind => "Effect::AddCounterOfEachKind",
         Effect::FlipCoin => "Effect::FlipCoin",
         Effect::Surveil { .. } => "Effect::Surveil",
         Effect::RevealLibraryTop => "Effect::RevealLibraryTop",
@@ -1140,7 +1141,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 113;
+const EFFECT_VARIANTS: usize = 114;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1373,6 +1374,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Surveil { count: 1 },
         Effect::Proliferate,
+        Effect::AddCounterOfEachKind,
         Effect::FlipCoin,
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },

@@ -2879,6 +2879,21 @@ impl Game {
                     }
                     // Paying life is one action under manual and automatic
                     // payment alike.
+                    Some(CostComponent::GetCounters(..)) => {
+                        let mut actions = Vec::new();
+                        if tail_payable {
+                            actions.push(Action::PayCost { player });
+                        }
+                        if payment.can_decline() {
+                            actions.push(Action::Decline { player });
+                        }
+                        return Some(ActionSpace {
+                            player: Some(player),
+                            kind: ActionSpaceKind::PayOrNot,
+                            actions,
+                            focus: source_focus(),
+                        });
+                    }
                     Some(CostComponent::Life(life)) => {
                         let mut actions = Vec::new();
                         if tail_payable && self.can_pay_life(player, *life) {
@@ -3842,6 +3857,17 @@ impl Game {
                             return Err(AgentError("cannot pay life cost".into()));
                         }
                         self.pay_life_cost(player, life, &mut payment.receipt);
+                        let Decision::Payment(payment) = suspended.decision else {
+                            unreachable!()
+                        };
+                        self.advance_resolution_payment(payment, suspended.frame);
+                        return Ok(());
+                    }
+                    Some(&CostComponent::GetCounters(kind, count)) => {
+                        let player = payment.player;
+                        self.state.players[player.0]
+                            .counters
+                            .change(kind, i32::from(count));
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
@@ -5161,40 +5187,54 @@ impl Game {
         self.run_frame(frame);
     }
 
-    fn finish_proliferate(&mut self, mut suspended: SuspendedResolution) {
+    /// One more counter of each kind already on `target` (CR 122.1), put by
+    /// `by`: what proliferate gives each chosen object and what
+    /// `Effect::AddCounterOfEachKind` gives its target.
+    pub(super) fn one_more_of_each_counter_kind(
+        &self,
+        target: Target,
+        by: PlayerId,
+    ) -> Vec<super::proposed_event::ProposedEvent> {
         use super::proposed_event::{CounterProvenance, EventCause, ProposedEvent};
 
+        match target {
+            Target::Player(seat) => self.state.players[seat.0]
+                .counters
+                .iter()
+                .map(|(kind, _)| ProposedEvent::PlayerCounterChange {
+                    player: seat,
+                    kind,
+                    delta: 1,
+                })
+                .collect(),
+            Target::Permanent(id) => self.state.permanents[id]
+                .as_ref()
+                .map(|permanent| {
+                    permanent
+                        .counters
+                        .iter()
+                        .map(|(kind, _)| ProposedEvent::CounterChange {
+                            target: permanent.object,
+                            provenance: CounterProvenance::new(EventCause::Effect),
+                            kind,
+                            delta: 1,
+                            by: Some(by),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+            _ => unreachable!("only players and permanents hold counters"),
+        }
+    }
+
+    fn finish_proliferate(&mut self, mut suspended: SuspendedResolution) {
         let Decision::Proliferate { player, chosen, .. } = suspended.decision else {
             unreachable!("proliferate decision")
         };
-        let mut events = Vec::new();
-        for target in chosen {
-            match target {
-                Target::Player(seat) => {
-                    events.extend(self.state.players[seat.0].counters.iter().map(|(kind, _)| {
-                        ProposedEvent::PlayerCounterChange {
-                            player: seat,
-                            kind,
-                            delta: 1,
-                        }
-                    }));
-                }
-                Target::Permanent(id) => {
-                    if let Some(permanent) = &self.state.permanents[id] {
-                        events.extend(permanent.counters.iter().map(|(kind, _)| {
-                            ProposedEvent::CounterChange {
-                                target: permanent.object,
-                                provenance: CounterProvenance::new(EventCause::Effect),
-                                kind,
-                                delta: 1,
-                                by: Some(player),
-                            }
-                        }));
-                    }
-                }
-                _ => unreachable!("only players and permanents proliferate"),
-            }
-        }
+        let events = chosen
+            .into_iter()
+            .flat_map(|target| self.one_more_of_each_counter_kind(target, player))
+            .collect::<Vec<_>>();
         suspended.frame.batch = Some(self.event_batch(EventBinding::None, events));
         self.run_frame(suspended.frame);
     }

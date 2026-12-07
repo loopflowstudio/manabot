@@ -7821,3 +7821,144 @@ fn doom_reigns_supreme_casts_up_to_two_of_the_exiled_cards() {
     choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == pick));
     assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect, "no third cast");
 }
+
+/// Ward—Get five poison counters (CR 702.21a, 122.1): declining counters the
+/// spell and leaves no poison; paying puts five on the payer and the spell
+/// resolves; paying at five poison reaches ten and loses the game (CR 704.5c).
+#[test]
+fn the_serpent_society_ward_gets_poison_counters_or_counters_the_spell() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_lands},
+        inspect::permanent,
+        play::cast_only,
+    };
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        state::permanent::CounterKind,
+    };
+    for (start, pay) in [(0, false), (0, true), (5, true)] {
+        let mut s = five_color_unfunded_setup(&["The Serpent Society", "Lightning Strike"]);
+        let society = s.force_permanent_on_battlefield(0, "The Serpent Society");
+        force_lands(&mut s, 1, "Mountain", 2);
+        clear_hand(&mut s, 0);
+        clear_hand(&mut s, 1);
+        s.force_card_in_hand(1, "Lightning Strike");
+        s.game_mut().state.players[1].counters.change(CounterKind::Poison, start);
+        s.advance_to_active_step(1, StepKind::Main);
+        cast_only(&mut s);
+        s.choose_target_named("The Serpent Society");
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot, "{start} {pay}");
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert!(s.take_action_by_type(if pay { ActionType::PayCost } else { ActionType::DeclineChoice }));
+        settle(&mut s);
+        let poison = s.game().state.players[1].counters.get(CounterKind::Poison);
+        if pay {
+            assert_eq!(poison, start + 5);
+        } else {
+            assert_eq!(poison, start);
+        }
+        if start + 5 >= 10 {
+            assert!(s.game().is_game_over(), "ten poison counters lose");
+        } else {
+            assert_eq!(permanent(&s, society).damage, if pay { 3 } else { 0 });
+        }
+    }
+}
+
+/// Another creature with deathtouch dying makes each opponent sacrifice a
+/// nontoken creature of their choice.
+#[test]
+fn the_serpent_society_makes_opponents_sacrifice_when_a_deathtouch_ally_dies() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["The Serpent Society", "Gray Ogre", "Typhoid Rats", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "The Serpent Society");
+    let rats = s.force_permanent_on_battlefield(0, "Typhoid Rats");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::bolt(&mut s, rats);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none(), "the only nontoken creature is sacrificed");
+}
+
+/// "For each kind of counter on target permanent or player, give another":
+/// one more of each kind; it is not proliferate, so it announces no keyword action.
+#[test]
+fn powerful_broker_adds_one_counter_of_each_kind_without_proliferating() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::permanent,
+        play::activate,
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&["Powerful Broker", "Gray Ogre"]);
+    let broker = s.force_permanent_on_battlefield(0, "Powerful Broker");
+    clear_summoning_sickness(&mut s, broker);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, ogre, CounterKind::Shield, 1);
+    activate(&mut s, broker, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let p = permanent(&s, ogre);
+    assert_eq!(p.counter_count(CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(p.counter_count(CounterKind::Shield), 2);
+}
+
+#[test]
+fn powerful_broker_gives_a_player_another_poison_counter_and_may_target_a_bare_permanent() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::activate,
+    };
+    use managym::state::{game_object::{PlayerId, Target}, permanent::CounterKind};
+    for bare_permanent in [false, true] {
+        let mut s = five_color_setup(&["Powerful Broker", "Gray Ogre"]);
+        let broker = s.force_permanent_on_battlefield(0, "Powerful Broker");
+        clear_summoning_sickness(&mut s, broker);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().state.players[1].counters.change(CounterKind::Poison, 1);
+        activate(&mut s, broker, 0);
+        assert!(s.choose_target(if bare_permanent { Target::Permanent(ogre) } else { Target::Player(PlayerId(1)) }));
+        settle(&mut s);
+        let poison = s.game().state.players[1].counters.get(CounterKind::Poison);
+        assert_eq!(poison, if bare_permanent { 1 } else { 2 });
+    }
+}
+
+/// Mode 2 removes a counter of the player's choice from the creature they
+/// choose, and draws only if one was removed.
+#[test]
+fn mister_hyde_removes_the_chosen_kind_from_the_chosen_creature_and_draws() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{hand, permanent},
+    };
+    use managym::state::permanent::CounterKind;
+    for with_counters in [true, false] {
+        let mut s = five_color_setup(&["Mister Hyde, Monster Within", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Mister Hyde, Monster Within");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if with_counters {
+            set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+            set_counters(&mut s, ogre, CounterKind::Shield, 1);
+        }
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        let before = hand(&s, 0).len();
+        resolve_top(&mut s);
+        choose_mode(&mut s, 1);
+        if with_counters {
+            // Hyde has no counters, so the ogre is the only candidate; the
+            // choice of kind stays on that creature.
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + usize::from(with_counters));
+        if with_counters {
+            let p = permanent(&s, ogre);
+            assert_eq!(p.counter_count(CounterKind::PlusOnePlusOne) + p.counter_count(CounterKind::Shield), 1);
+        }
+    }
+}

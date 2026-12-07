@@ -4504,6 +4504,14 @@ impl Game {
                     chosen: Vec::new(),
                 })
             }
+            Effect::AddCounterOfEachKind => {
+                let events = self
+                    .present_primary_target(frame)
+                    .map(|target| self.one_more_of_each_counter_kind(target, frame.controller))
+                    .unwrap_or_default();
+                frame.batch = Some(self.event_batch(EventBinding::None, events));
+                None
+            }
             Effect::Surveil { count } => {
                 frame.this_way.clear();
                 if *count > 0 {
