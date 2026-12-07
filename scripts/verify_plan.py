@@ -342,6 +342,7 @@ PYTHON_CHECKS = {
         COVERAGE_AUDIT,
         COLLATION_REFRESH,
         RULINGS_CENSUS,
+        SCRYFALL_CHECK,
     ),
     "scripts/cards/refresh_printings.py": (COVERAGE_AUDIT,),
     "scripts/cards/refresh_collation.py": (COLLATION_REFRESH,),

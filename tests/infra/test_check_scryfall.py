@@ -517,6 +517,46 @@ def test_live_refresh_fails_and_names_unfetched_printing(
     assert capsys.readouterr().err == "set.missing: missing Scryfall printing missing\n"
 
 
+def test_refresh_appends_printings_and_updates_existing_rows_in_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    new, middle, last = "a", "b", "c"
+    ids = [new, middle, last]
+    cards = {
+        card_id: printing(**face(name=card_id), keywords=[]) | {"id": card_id}
+        for card_id in ids
+    }
+    rows = [
+        row(f"set.{card_id}", index=i, scryfall_id=card_id)
+        for i, card_id in enumerate(ids)
+    ]
+    monkeypatch.setattr(managym, "content_pool", lambda _: {"definitions": rows})
+    monkeypatch.setattr(refresh, "SNAPSHOT", tmp_path)
+    monkeypatch.setattr(refresh, "printings", lambda *_: cards)
+    fixture = tmp_path / "set.jsonl"
+    fixture.write_text(
+        "".join(
+            json.dumps(card) + "\n"
+            for card in (
+                cards[middle],
+                cards[last] | {"oracle_text": "Old text."},
+                cards[new] | {"id": "stale"},
+            )
+        ),
+        encoding="utf-8",
+    )
+
+    assert refresh.main([]) == 0
+    retained = fixture.read_text(encoding="utf-8")
+    assert list(map(json.loads, retained.splitlines())) == [
+        cards[middle],
+        cards[last],
+        cards[new],
+    ]
+    assert refresh.main([]) == 0
+    assert fixture.read_text(encoding="utf-8") == retained
+
+
 def test_snapshot_accepts_unordered_rows_and_rejects_duplicate_printings(
     tmp_path: Path,
 ) -> None:

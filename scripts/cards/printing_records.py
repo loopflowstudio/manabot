@@ -1,5 +1,6 @@
-"""Read the checked-in printing records by stable definition key."""
+"""Read runtime printing records and write mergeable printing rows."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -7,6 +8,28 @@ import re
 PRINTINGS_DIR = Path(__file__).resolve().parents[2] / "managym/cards/src/printings"
 SET_CODE = re.compile(r"[a-z0-9]+")
 ORACLE_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+
+def write_printing_rows(
+    path: Path,
+    rows: dict[str, str],
+    key: Callable[[str], str] = str,
+    *,
+    header: str = "",
+    footer: str = "",
+) -> None:
+    previous = path.read_text(encoding="utf-8") if path.exists() else ""
+    existing = previous.removeprefix(header).removesuffix(footer)
+    # Git's union driver can repeat unchanged rows when sorted inserts interleave.
+    order = dict.fromkeys(key(line) for line in existing.split("\n") if line)
+    order.update(dict.fromkeys(rows))
+    current = (
+        header
+        + "".join(f"{rows[row_key]}\n" for row_key in order if row_key in rows)
+        + footer
+    )
+    if previous != current:
+        path.write_text(current, encoding="utf-8")
 
 
 @dataclass(frozen=True)

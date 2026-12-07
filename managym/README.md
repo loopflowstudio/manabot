@@ -749,8 +749,8 @@ classification. Use one of the following dispositions.
 | `needs` | One or more missing card or mechanic slugs in `needs`. Reuse the lowercase kebab-case slugs from the other rules ledgers. |
 | `out-of-scope` | A specific `reason`, such as Commander, multiplayer, table procedure, or an informational note. |
 
-Each row has a unique `(card, ruling_hash)`; write new rows in
-`(card, published_at, ruling_hash)` order. The hash is the first 12 lowercase
+Each row has a unique `(card, ruling_hash)`. Append each batch's new rows to
+the shard. The hash is the first 12 lowercase
 hex digits of SHA-256 over the text after straightening curly quotation marks,
 collapsing whitespace to single spaces, and trimming. Keep the earliest
 publication date in `YYYY-MM-DD` form. Identical text across cards shares
@@ -759,7 +759,7 @@ Tested rows may name different witnesses. When a ruling restates a release-note
 ruling, give both ledgers the same disposition and reuse its witness when it
 covers the full ruling. Write Oracle rulings to `oracle_rulings/<set>.jsonl`,
 using the set in the card's definition key. For a card with zero rulings, add
-its key to that set's `<set>.none.txt` in the same directory. Local `lf sync`
+its key at the end of that set's `<set>.none.txt` in the same directory. Local `lf sync`
 union-merges additions to the same set file.
 
 To read all rulings for a card, select its definition key.
@@ -806,7 +806,7 @@ and partial sets stay unpinned until they close.
 Each covered set has one row per mechanic ruling or prose rules update in
 Wizards' release notes, including rulings for returning mechanics. When adding
 a set, record its code, release-note URL and ruling count in the guard's
-`SETS` table. Write new rows in `(set, mechanic, n)` order, numbering rulings
+`SETS` table. Append new rows, numbering rulings
 from 1 within each section in `mechanic_rulings/<set>.jsonl`. Local `lf sync`
 union-merges additions. The offline guard accepts any line order and rejects
 duplicate `(set, mechanic, n)` keys. Give each ruling its governing CR subrule

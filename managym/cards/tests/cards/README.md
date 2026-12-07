@@ -303,6 +303,8 @@ and fix the definition first; add an exception only when Scryfall is
 demonstrably wrong, citing that evidence in `reason`. Each entry pins both
 values, and the checker fails if either changes, they agree, `reason` is
 blank, or the printing leaves the catalog.
+The snapshot refresh updates rows in place and appends new printings to
+`scryfall_cards/<set>.jsonl`, keeping existing row order for local union merges.
 
 To check printing structure and fields against live or bulk data without
 refreshing the snapshot, run the drift check. Repeated `--key` and `--set`
