@@ -3982,125 +3982,118 @@ impl Game {
     /// Every permanent `player` controls as a mana source, before any
     /// reservation: a function of the game alone.
     fn payment_sources(&self, player: PlayerId) -> Vec<ManaSource> {
-        let limits = self.activation_limits(player);
-        let triggers = self.mana_triggers();
+        let limits = std::cell::LazyCell::new(|| self.activation_limits(player));
+        let triggers = std::cell::LazyCell::new(|| self.mana_triggers());
         let board = self.layer_board();
-        self.iter_battlefield_permanents(player)
-            .filter_map(|permanent| {
-                let raw = board.get(permanent)?;
-                let characteristics = self.finalized_view(&board, player, permanent, raw);
-                let source = self.state.permanents[permanent].as_ref().unwrap();
-                // A source that lost its abilities offers no zero-mana tap.
-                let can_tap = !source.tapped
-                    && (!source.summoning_sick
-                        || !self.summoning_sick_for_activation(
-                            &board,
-                            permanent,
-                            &characteristics,
-                        ));
-                // Only a source with abilities can have them prohibited.
-                let prohibited = (!characteristics.mana_abilities.is_empty()
-                    || !characteristics.activated_abilities.is_empty())
-                    && self.activations_prohibited(permanent);
-                let (fixed, fixed_choice) =
-                    if can_tap && !prohibited && !characteristics.mana_abilities.is_empty() {
-                        self.fixed_tap_payment(player, permanent, &characteristics, &triggers)
-                    } else {
-                        (None, None)
-                    };
-                let abilities = characteristics
-                    .activated_abilities
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, ability)| {
-                        if prohibited {
-                            return None;
-                        }
-                        let (output, suffix) = ability.mana_parts()?;
-                        let tap_source = ability.taps_source();
-                        if (tap_source && !can_tap)
-                            || self
-                                .check_activation_terms(player, source.object, ability)
-                                .is_err()
-                            || source.activation_used(index, ability, limits)
-                            || !source.can_pay_counters(ability, 0)
-                        {
-                            return None;
-                        }
-                        let mut outputs = mana_output_choices(output)?;
-                        let mut automatic = false;
-                        if tap_source {
-                            let bonuses = self.tap_bonuses(&triggers, player, permanent);
-                            automatic = bonuses.is_empty() && !ability.mana_tap_needs_decision();
-                            outputs = production_alternatives(outputs, &bonuses);
-                        }
-                        let chosen = self.mana_cost_choice(&board, player, permanent, ability);
-                        let remove_counters = ability.remove_counters();
-                        let sacrifice_source = ability.sacrifices_source();
-                        let life_cost = ability.life_cost();
-                        let life_delta = self.mana_suffix_life_delta(player, source.object, suffix);
-                        // A sacrifice takes the rules its permanent supplies.
-                        let rule_source = self.supplies_payment_rules(source.object, raw)
-                            || chosen.as_ref().is_some_and(|chosen| {
-                                chosen.how == How::Sacrificed
-                                    && chosen.candidates.iter().any(|&candidate| {
-                                        board
-                                            .get(candidate)
-                                            .zip(self.permanent_object(candidate))
-                                            .is_some_and(|(view, object)| {
-                                                self.supplies_payment_rules(object, view)
-                                            })
-                                    })
-                            });
-                        Some(ManaActivation {
-                            kind: ManaActivationKind::Activated(index),
-                            automatic,
-                            tap_source,
-                            limited: ability.is_use_limited() || remove_counters.is_some(),
-                            sacrifice_source,
-                            chosen,
-                            counter_cost: remove_counters.map(|(kind, amount)| ManaCounterCost {
-                                kind,
-                                amount,
-                                available: source.counter_count(kind),
-                            }),
-                            cost: ability.mana_cost.clone(),
-                            outputs: outputs.into(),
-                            life_cost,
-                            life_delta: life_delta.unwrap_or(0),
-                            facts: ActivationFacts {
-                                funded_tap_cost: ability.tap_cost().is_some()
-                                    && ability.mana_cost.mana_value > 0,
-                                exhaust_closes_reuse: ability.restrictions.exhaust
-                                    && limits.reuse_exhaust,
-                                counters: remove_counters.is_some()
-                                    || ability.add_counters().is_some(),
-                                life: life_cost > 0 || !suffix.is_empty(),
-                                sacrifices: sacrifice_source || ability.sacrifice().is_some(),
-                                rule_source,
-                                unverified_suffix: life_delta.is_none(),
-                                reads: board
-                                    .arithmetic
-                                    .mana_ability_reads_board(&raw.activated_abilities[index]),
-                            },
-                        })
+        let mut sources = Vec::with_capacity(self.state.zones.battlefield_objects(player).len());
+        for permanent in self.iter_battlefield_permanents(player) {
+            let Some(raw) = board.get(permanent) else {
+                continue;
+            };
+            let characteristics = self.finalized_view(&board, player, permanent, raw);
+            let source = self.state.permanents[permanent].as_ref().unwrap();
+            // A source that lost its abilities offers no zero-mana tap.
+            let can_tap = !source.tapped
+                && (!source.summoning_sick
+                    || !self.summoning_sick_for_activation(&board, permanent, &characteristics));
+            let prohibited =
+                std::cell::LazyCell::new(|| self.activations_prohibited_on(&board, permanent));
+            let (fixed, fixed_choice) =
+                if can_tap && !characteristics.mana_abilities.is_empty() && !*prohibited {
+                    self.fixed_tap_payment(player, permanent, &characteristics, &triggers)
+                } else {
+                    (None, None)
+                };
+            let abilities = characteristics
+                .activated_abilities
+                .iter()
+                .enumerate()
+                .filter_map(|(index, ability)| {
+                    let (output, suffix) = ability.mana_parts()?;
+                    let tap_source = ability.taps_source();
+                    if (tap_source && !can_tap)
+                        || *prohibited
+                        || self
+                            .check_activation_terms(player, source.object, ability)
+                            .is_err()
+                        || source.activation_used(index, ability, *limits)
+                        || !source.can_pay_counters(ability, 0)
+                    {
+                        return None;
+                    }
+                    let mut outputs = mana_output_choices(output)?;
+                    let mut automatic = false;
+                    if tap_source {
+                        let bonuses = self.tap_bonuses(&triggers, player, permanent);
+                        automatic = bonuses.is_empty() && !ability.mana_tap_needs_decision();
+                        outputs = production_alternatives(outputs, &bonuses);
+                    }
+                    let chosen = self.mana_cost_choice(&board, player, permanent, ability);
+                    let remove_counters = ability.remove_counters();
+                    let sacrifice_source = ability.sacrifices_source();
+                    let life_cost = ability.life_cost();
+                    let life_delta = self.mana_suffix_life_delta(player, source.object, suffix);
+                    // A sacrifice takes the rules its permanent supplies.
+                    let rule_source = self.supplies_payment_rules(source.object, raw)
+                        || chosen.as_ref().is_some_and(|chosen| {
+                            chosen.how == How::Sacrificed
+                                && chosen.candidates.iter().any(|&candidate| {
+                                    board
+                                        .get(candidate)
+                                        .zip(self.permanent_object(candidate))
+                                        .is_some_and(|(view, object)| {
+                                            self.supplies_payment_rules(object, view)
+                                        })
+                                })
+                        });
+                    Some(ManaActivation {
+                        kind: ManaActivationKind::Activated(index),
+                        automatic,
+                        tap_source,
+                        limited: ability.is_use_limited() || remove_counters.is_some(),
+                        sacrifice_source,
+                        chosen,
+                        counter_cost: remove_counters.map(|(kind, amount)| ManaCounterCost {
+                            kind,
+                            amount,
+                            available: source.counter_count(kind),
+                        }),
+                        cost: ability.mana_cost.clone(),
+                        outputs: outputs.into(),
+                        life_cost,
+                        life_delta: life_delta.unwrap_or(0),
+                        facts: ActivationFacts {
+                            funded_tap_cost: ability.tap_cost().is_some()
+                                && ability.mana_cost.mana_value > 0,
+                            exhaust_closes_reuse: ability.restrictions.exhaust
+                                && limits.reuse_exhaust,
+                            counters: remove_counters.is_some() || ability.add_counters().is_some(),
+                            life: life_cost > 0 || !suffix.is_empty(),
+                            sacrifices: sacrifice_source || ability.sacrifice().is_some(),
+                            rule_source,
+                            unverified_suffix: life_delta.is_none(),
+                            reads: board
+                                .arithmetic
+                                .mana_ability_reads_board(&raw.activated_abilities[index]),
+                        },
                     })
-                    .chain(fixed_choice)
-                    .collect();
-                Some(ManaSource {
-                    permanent,
-                    object: source.object,
-                    untapped: !source.tapped,
-                    fixed,
-                    abilities,
-                    keyword: false,
-                    convoke_colors: ManaTypeSet::EMPTY,
-                    owed: false,
-                    waterbend: !source.tapped
-                        && (characteristics.types.is_artifact() || characteristics.is_creature()),
                 })
-            })
-            .collect()
+                .chain(fixed_choice)
+                .collect();
+            sources.push(ManaSource {
+                permanent,
+                object: source.object,
+                untapped: !source.tapped,
+                fixed,
+                abilities,
+                keyword: false,
+                convoke_colors: ManaTypeSet::EMPTY,
+                owed: false,
+                waterbend: !source.tapped
+                    && (characteristics.types.is_artifact() || characteristics.is_creature()),
+            });
+        }
+        sources
     }
 
     /// What a mana ability's chosen tap or sacrifice cost may pick on this
@@ -5555,8 +5548,17 @@ impl Game {
                 )
             })
         {
-            let operation = Operation::activation(source, ability_index, ability, i32::from(x));
             let cost = card_cost.as_ref().unwrap_or(&ability.mana_cost);
+            // The offer already checked its tap, counters and crew. With no
+            // mana or life owed there is no competition for payment sources.
+            if cost.mana_value == 0
+                && ability.life_cost() == 0
+                && self.pending_choice.is_none()
+                && self.state.suspended_decision.is_none()
+            {
+                return true;
+            }
+            let operation = Operation::activation(source, ability_index, ability, i32::from(x));
             return self.can_pay_announced_activation(player, cost, &operation);
         }
         let mut ability = Cow::Borrowed(ability);

@@ -904,6 +904,56 @@ fn payment_query_automatic_prefix_can_activate_mana_after_the_first_spend() {
 }
 
 #[test]
+fn priority_activation_reserves_its_tap_only_when_pricing_mana() {
+    use crate::{
+        agent::action::Action,
+        flow::game::Game,
+        state::{card::ActivatedAbilityDefinition, game_object::PlayerId, player::PlayerConfig},
+    };
+
+    let deck = std::collections::BTreeMap::from([("Mountain".to_string(), 40)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("a", deck.clone()),
+            PlayerConfig::new("b", deck),
+        ],
+        490,
+        true,
+    );
+    game.keep_opening_hands();
+    let player = PlayerId(0);
+    let source = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        ..Default::default()
+    }];
+    let activate = Action::ActivateAbility {
+        player,
+        permanent: source,
+        ability_index: 0,
+    };
+    {
+        let _scan = game.payment_scan();
+        assert!(game.compute_player_actions(player).contains(&activate));
+        assert!(game.payment_sources.borrow().sources[player.0].is_none());
+    }
+    game.state.tap(source);
+    assert!(!game.compute_player_actions(player).contains(&activate));
+    game.state.untap(source);
+    game.state[object].activated_abilities[0].mana_cost = ManaCost::parse("R");
+    assert!(!game.compute_player_actions(player).contains(&activate));
+    let other = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    assert!(game.compute_player_actions(player).contains(&activate));
+    game.state.tap(other);
+    assert!(!game.compute_player_actions(player).contains(&activate));
+}
+
+#[test]
 fn a_payment_scan_keeps_sources_until_its_last_guard_ends() {
     use crate::{
         flow::game::Game,

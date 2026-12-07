@@ -979,13 +979,7 @@ impl Game {
             self.priority_actions_for_object(player, object, locked, rules, &mut offer);
         }
         let mut floats = Vec::new();
-        actions.extend(self.priority_activate_ability_actions(
-            player,
-            mode,
-            locked,
-            &mut floats,
-            &board,
-        ));
+        self.append_priority_activations(player, mode, locked, &board, &mut actions, &mut floats);
         actions.push(Action::PassPriority { player });
         match mode {
             ManaFloats::Off => {}
@@ -1049,15 +1043,15 @@ impl Game {
     }
 
     /// `locked` is `nonmana_priority_locked(player)` for this enumeration.
-    fn priority_activate_ability_actions(
+    fn append_priority_activations(
         &self,
         player: PlayerId,
         mode: ManaFloats,
         locked: bool,
-        floats: &mut Vec<Action>,
         board: &LayerBoard,
-    ) -> Vec<Action> {
-        let mut actions = Vec::new();
+        actions: &mut Vec<Action>,
+        floats: &mut Vec<Action>,
+    ) {
         for permanent_id in self.iter_battlefield_permanents(player) {
             let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
                 continue;
@@ -1072,7 +1066,9 @@ impl Game {
                 });
             }
             let raw = board.view(permanent_id);
-            if raw.activated_abilities.is_empty() || self.activations_prohibited(permanent_id) {
+            if raw.activated_abilities.is_empty()
+                || self.activations_prohibited_on(board, permanent_id)
+            {
                 continue;
             }
             let view = self.finalized_view(board, player, permanent_id, raw);
@@ -1157,7 +1153,7 @@ impl Game {
                 }
             }
         }
-        actions.extend(self.priority_card_ability_actions(player));
+        self.append_priority_card_abilities(player, actions);
         actions.extend(
             self.state
                 .zone_cards(ZoneType::Hand, player)
@@ -1167,13 +1163,11 @@ impl Game {
                     object: self.state.object_of(card),
                 }),
         );
-        actions
     }
 
     /// Abilities that function from `player`'s hand or graveyard. Their
     /// costs are mana, life, sacrifices and discarding the card itself.
-    fn priority_card_ability_actions(&self, player: PlayerId) -> Vec<Action> {
-        let mut actions = Vec::new();
+    fn append_priority_card_abilities(&self, player: PlayerId, actions: &mut Vec<Action>) {
         for zone in [ZoneType::Hand, ZoneType::Graveyard] {
             for card in self.state.zone_cards(zone, player) {
                 for ability_index in 0..self.state[self.state.object_of(card)]
@@ -1213,7 +1207,6 @@ impl Game {
                 }
             }
         }
-        actions
     }
 
     /// `locked` is `nonmana_priority_locked(player)` for this enumeration:
