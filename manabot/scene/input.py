@@ -458,9 +458,9 @@ def prepare_graph(
         edges = np.concatenate(edge_rows)
         # Copy only selected slices, never the rest of an owner retained by
         # a learner row that may appear out of order or more than once.
-        starts = [int(row["value_start"][0]) for row in node_rows]
+        starts = [int(row["value_start"].min()) for row in node_rows]
         values = [
-            scene.batch.values[start : row["value_end"][-1]]
+            scene.batch.values[start : int(row["value_end"].max())]
             for scene, row, start in zip(scenes, node_rows, starts, strict=True)
         ]
         bases = np.fromiter(accumulate(map(len, values), initial=0), np.int64)[:-1]
@@ -500,17 +500,18 @@ def prepare_graph(
 
     for scene, node_row, edge_row in zip(scenes, node_rows, edge_rows, strict=True):
         reference = partial(native, id(scene.batch))
-        first = node_row["program_start"][0]
-        refs = scene.batch.node_programs[first : node_row["program_end"][-1]].tolist()
-        start = 0
-        for end, definition in zip(
+        first = int(node_row["program_start"].min())
+        refs = scene.batch.node_programs[
+            first : int(node_row["program_end"].max())
+        ].tolist()
+        for start, end, definition in zip(
+            (node_row["program_start"] - first).tolist(),
             (node_row["program_end"] - first).tolist(),
             node_row["definition"].tolist(),
             strict=True,
         ):
             if start != end:
                 node_text.extend(map(reference, refs[start:end]))
-                start = end
             node_card.append(card_row(definition))
         edge_span.extend(
             reference(index, (start, end)) if index >= 0 else 0
