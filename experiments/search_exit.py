@@ -1,7 +1,7 @@
 """Calibrate search distillation, then compare it with hot-LR self-play."""
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import asdict
 from decimal import Decimal
 from hashlib import sha256
@@ -12,7 +12,7 @@ import resource
 from statistics import fmean
 import sys
 from time import perf_counter
-from typing import Literal, get_args
+from typing import TYPE_CHECKING, Literal, get_args
 
 from etude.checkpoints import CheckpointRef
 from etude.eval.records import (
@@ -73,6 +73,10 @@ from manabot.training.state.game_errors import GameErrorPolicy, GameErrorState
 from manabot.training.state.policy_sources import admit_policies
 from manabot.training.updates.search_target import SearchTargetLearning
 import managym
+
+if TYPE_CHECKING:
+    from duckdb import DuckDBPyConnection
+
 
 Arm = Literal["pure-rl", "exit-pure", "exit-hybrid"]
 ARMS: tuple[Arm, ...] = get_args(Arm)
@@ -682,71 +686,114 @@ def strength_cell(scores: Sequence[dict[int, float]], deals: range) -> str:
     return f"{ci.mean:.1%} [{ci.lower:.1%}, {ci.upper:.1%}]"
 
 
+def _held_sources(
+    source: str, folders: Sequence[str]
+) -> Iterator[tuple[RunListing, list[tuple[str, TournamentRun]]]]:
+    """Index sibling tournaments together and keep different launches isolated."""
+    storage = storage_from_uri(source)
+    members = defaultdict(list)
+    for folder in folders:
+        parent, _, member = folder.rstrip("/").rpartition("/")
+        members[parent].append(member)
+
+    names = set()
+    for parent, siblings in members.items():
+        scope = f"{parent}/" if parent else ""
+        scoped = storage_from_uri(storage.uri(scope)) if scope else storage
+        objects = {}
+        tournaments = {}
+        for member in siblings:
+            folder = f"{member}/"
+            versioned = scoped.versions(folder)
+            manifest = folder + "tournament.json"
+            if manifest not in versioned:
+                raise ValueError(f"no held tournament in {scope}{folder}")
+            tournament = TournamentRun.model_validate_json(scoped.get(manifest))
+            name = tournament.tournament.name
+            if name in names:
+                raise ValueError(
+                    f"choose only one physical delivery for {name} ({member})"
+                )
+            names.add(name)
+            objects.update(versioned)
+            tournaments[name] = (member, tournament)
+        yield (
+            RunListing(scoped, objects),
+            [tournaments[name] for name in sorted(tournaments)],
+        )
+
+
+def _lens_readout(db: "DuckDBPyConnection", member: str, match_key: str) -> list[str]:
+    columns = {
+        name
+        for (name,) in db.execute(
+            "select column_name from information_schema.columns "
+            "where table_schema = 'main' and table_name = 'value_lens'"
+        ).fetchall()
+    }
+    if not columns:
+        return []
+    # Etude omits a column if every value in it is null.
+    gap, se = (key if key in columns else "null" for key in ("gap_mse", "gap_mse_se"))
+    rows = db.execute(
+        f"""
+        select arm, seed, training_seconds, continuations, n, {gap}, {se},
+               critic_reads, roots, failed_pilot_rollouts, pilot_rollouts,
+               failed_scoring_rollouts, scoring_rollouts, pack_sha256
+        from value_lens lens
+        where run = ? and match = ? and slice = ? and exists (
+            select 1 from matches m
+            where m.run = lens.run and m.match = lens.match and m.state = 'done'
+        )
+        order by arm, seed, continuations
+        """,
+        [member, match_key, "contested midgame (T2-7)"],
+    ).fetchall()
+    lines = []
+    for (
+        arm,
+        seed,
+        active,
+        mode,
+        n,
+        gap,
+        se,
+        reads,
+        roots,
+        failed_pilot,
+        pilot,
+        failed_score,
+        scoring,
+        _,
+    ) in rows:
+        mean, error = ("—" if value is None else f"{value:.5f}" for value in (gap, se))
+        lines.append(
+            f"| {arm} | {seed} | {active:.1f} | {mode} | {n} | {mean} | {error} | "
+            f"{reads}/{roots} | {failed_pilot}/{pilot} | {failed_score}/{scoring} |"
+        )
+    if rows:
+        (pack_sha,) = {row[-1] for row in rows}
+        lines.extend(("", f"RootPack SHA-256 `{pack_sha}`."))
+    return lines
+
+
 def held_readout(*, source: str, folders: Sequence[str]) -> str:
     """Read only named physical deliveries, never a newer run of the same match."""
     from etude.eval.query import statsdb
-
-    storage = storage_from_uri(source)
-    objects = defaultdict(dict)
-    held = defaultdict(dict)
-    names = set()
-    for raw_folder in folders:
-        folder = raw_folder.rstrip("/") + "/"
-        parent, _, member = folder.rstrip("/").rpartition("/")
-        scope = f"{parent}/" if parent else ""
-        versioned = storage.versions(folder)
-        if folder + "tournament.json" not in versioned:
-            raise ValueError(f"no held tournament in {folder}")
-        tournament = TournamentRun.model_validate_json(
-            storage.get(folder + "tournament.json")
-        )
-        name = tournament.tournament.name
-        if name in names:
-            raise ValueError(f"choose only one physical delivery for {name} ({member})")
-        names.add(name)
-        held[scope][name] = (member, tournament)
-        objects[scope].update(
-            (key.removeprefix(scope), value) for key, value in versioned.items()
-        )
 
     raw = defaultdict(dict)
     search = {}
     checkpoints = {}
     lens = []
-    # A member name can repeat in two launches. Build each query index
-    # inside its physical parent so a cached delivery cannot cross launches.
-    for scope, tournaments in held.items():
-        scoped = storage_from_uri(storage.uri(scope)) if scope else storage
-        score_source = RunListing(scoped, objects[scope])
+    first_deal_seed = tla_trophy_deals.held_out_deal(0).seed
+    for score_source, tournaments in _held_sources(source, folders):
         with statsdb("search_exit", score_source) as db:
-            for name, (member, tournament) in sorted(tournaments.items()):
+            for member, tournament in tournaments:
+                name = tournament.tournament.name
                 schedule = assemble([tournament]).schedule()
                 if name == LENS:
-                    if ("value_lens",) not in db.execute("show tables").fetchall():
-                        continue
                     (call,) = schedule
-                    columns = {
-                        row[0] for row in db.execute("describe value_lens").fetchall()
-                    }
-                    # Etude omits a column if every value in it is null.
-                    gap, se = (
-                        key if key in columns else "null"
-                        for key in ("gap_mse", "gap_mse_se")
-                    )
-                    lens = db.execute(
-                        f"""
-                        select arm, seed, training_seconds, continuations, n, {gap}, {se},
-                               critic_reads, roots, failed_pilot_rollouts, pilot_rollouts,
-                               failed_scoring_rollouts, scoring_rollouts, pack_sha256
-                        from value_lens lens
-                        where run = ? and match = ? and slice = ? and exists (
-                            select 1 from matches m
-                            where m.run = lens.run and m.match = lens.match and m.state = 'done'
-                        )
-                        order by arm, seed, continuations
-                        """,
-                        [member, call.match.key, "contested midgame (T2-7)"],
-                    ).fetchall()
+                    lens = _lens_readout(db, member, call.match.key)
                     continue
                 if not (name.startswith("raw-") or "-screen-exit-" in name):
                     raise ValueError(f"not an ExIt comparison: {name}")
@@ -760,10 +807,7 @@ def held_readout(*, source: str, folders: Sequence[str]) -> str:
                     _, time, seed = name.split("-")
                 for deal in deliveries:
                     first, second = deal.match.players
-                    index = (
-                        deal.match.config["seed"]
-                        - tla_trophy_deals.held_out_deal(0).seed
-                    )
+                    index = deal.match.config["seed"] - first_deal_seed
                     for player in (first, second):
                         if isinstance(player, CheckpointPlayer):
                             ref = player.checkpoint
@@ -832,32 +876,7 @@ def held_readout(*, source: str, folders: Sequence[str]) -> str:
             "| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
         )
     )
-    for (
-        arm,
-        seed,
-        active,
-        mode,
-        n,
-        gap,
-        se,
-        reads,
-        roots,
-        failed_pilot,
-        pilot,
-        failed_score,
-        scoring,
-        _,
-    ) in lens:
-        mean, error = ("—" if value is None else f"{value:.5f}" for value in (gap, se))
-        lines.append(
-            f"| {arm} | {seed} | {active:.1f} | {mode} | {n} | {mean} | {error} | "
-            f"{reads}/{roots} | {failed_pilot}/{pilot} | {failed_score}/{scoring} |"
-        )
-    if lens:
-        (pack_sha,) = {row[-1] for row in lens}
-        lines.extend(("", f"RootPack SHA-256 `{pack_sha}`."))
-    else:
-        lines.append("\nNo Value Lens delivery selected.")
+    lines.extend(lens or ["\nNo Value Lens delivery selected."])
 
     lines.extend(
         (

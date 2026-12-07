@@ -317,7 +317,7 @@ def write_run_record(
     settings_digest: str,
     start_update: int,
     target_updates: int,
-    search_layout: InferenceLayout | None = None,
+    layout: InferenceLayout | None,
     address: str | None = None,
     kind: str | None = None,
     recipe: str | None = None,
@@ -367,7 +367,7 @@ def write_run_record(
                 "torch",
                 settings.device,
                 settings.precision,
-                collector.numerics.layout if collector else search_layout,
+                layout,
             )
         )
     if learning_fork is not None:

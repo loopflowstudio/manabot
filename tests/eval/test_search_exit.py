@@ -301,8 +301,12 @@ def test_readout_counts_only_complete_crossed_deals_and_pools_by_deal(
         if job.name not in ("raw-9000s-s79101", "raw-9000s-s79102"):
             continue
         other_seed = job.name.endswith("79102")
+        # Separate launches may reuse the same physical member name.
         with evaluating(
-            job.tournament, experiment="search_exit", directory=store, run=job.name
+            job.tournament,
+            experiment="search_exit",
+            directory=store / job.name,
+            run="raw",
         ) as run:
             for match in run.matches:
                 if match.players[1].name != "pure-rl":

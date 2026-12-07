@@ -20,10 +20,11 @@ from manabot.backends.torch import rl, runtime
 from manabot.backends.torch.arrays import to_numpy
 from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.learner import Learner, update_ema
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import ActorCritic, PolicyInference
 from manabot.env.match import Match
 from manabot.infra.config import MatchConfig
 from manabot.infra.profiler import Profiler
+from manabot.policy.spans import ObservationSelection
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.loops.self_play import (
@@ -120,13 +121,8 @@ def search_exit(
     max_training_seconds: float | None = None,
 ) -> Path:
     """Finish and save each generation before switching objectives or stopping."""
-    settings = SearchExit.model_validate(settings.model_dump())
     return run_training(
-        settings.self_play,
-        run,
-        updates=updates,
-        max_training_seconds=max_training_seconds,
-        search_exit=settings,
+        settings, run, updates=updates, max_training_seconds=max_training_seconds
     )
 
 
@@ -233,6 +229,130 @@ def _settle_game(
     return state
 
 
+@dataclass
+class SearchWave:
+    actions: list[int]
+    targets: dict[int, SearchTarget] = field(default_factory=dict)  # by vector slot
+    contested: int = 0
+    fallbacks: int = 0
+
+
+def _search_wave(
+    settings: SearchExit,
+    vector: managym.VectorEnv,
+    traces: list[GameTrace],
+    live: list[int],
+    learner: Learner[ActorCritic],
+    inference: PolicyInference,
+    rng: np.random.Generator,
+    profiler: Profiler,
+    check: Callable[[], None],
+) -> SearchWave:
+    """Draw a raw action for every live slot, then replace successful searches."""
+    base, search = settings.self_play, settings.search
+
+    def evaluate(
+        batch: managym.ObservationBatch,
+        *,
+        clip_value: bool = True,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        with (
+            profiler.track("forward"),
+            eager_forward() if batch.batch_size == 1 else nullcontext(),
+            learner.forward_precision(),
+        ):
+            prepared = inference.prepare(batch)
+            logits, scores = learner.agent(prepared)
+            rl.require(
+                (torch.isfinite(logits) | ~prepared.legal).all(-1)
+                & torch.isfinite(scores),
+                "nonfinite_search_forward",
+                logits=logits,
+                value=scores,
+            )
+            # The scalar head is unconstrained; continuation outcomes are signed.
+            scores = scores.float()
+            return to_numpy(logits), to_numpy(
+                scores.clamp(-1, 1) if clip_value else scores
+            )
+
+    all_rows = vector.observation_rows()
+    rows = tuple(all_rows[slot] for slot in live)
+    batch = ObservationSelection(learner.agent.observation_space, rows).batch
+    logits, raw_values = evaluate(batch, clip_value=False)
+    priors = policy_probabilities(logits, batch.action_counts)
+    wave = SearchWave([0] * len(traces))
+    mask = [False] * len(traces)
+    selected = {}
+    for row, (slot, prior) in enumerate(zip(live, priors, strict=True)):
+        wave.actions[slot] = int(rng.choice(len(prior), p=prior))
+        _, actions = restrict_prior(prior, search.prior_floor)
+        if len(actions) < 2 or prior.max() >= 0.98:
+            continue
+        wave.contested += 1
+        if rng.random() < search.full_probability:
+            mask[slot] = True
+            selected[row] = (actions, int(rng.integers(2**63)))
+    if not selected:
+        return wave
+
+    roots = {}
+    with profiler.track("determinization"):
+        snapshots = vector.snapshot_slots(mask)
+        for row, (actions, seed) in selected.items():
+            slot = live[row]
+            snapshot = snapshots[slot]
+            assert snapshot is not None
+            try:
+                roots[row] = search_root(
+                    snapshot, traces[slot].setup, actions, search, seed, check
+                )
+            except (
+                managym.InfeasibleHypothesis,
+                managym.SamplingExhausted,
+                managym.AgentError,
+                SearchError,
+            ):
+                wave.fallbacks += 1
+    if not roots:
+        return wave
+
+    with profiler.track("rollouts"):
+        scores = rollout_values(
+            list(roots.values()),
+            evaluate,
+            learner.agent.observation_space.layout,
+            depth=search.depth,
+            threads=base.workers,
+            forward_rows=512,
+            action_overflow=base.observation.action_overflow,
+            check=check,
+            profiler=profiler,
+        )
+    compact = batch.gather([rows[row] for row in roots])
+    for compact_row, ((row, root), result) in enumerate(
+        zip(roots.items(), scores, strict=True)
+    ):
+        slot = live[row]
+        actions, _ = selected[row]
+        policy = search_policy(
+            priors[row], actions, result.pooled, alpha=search.alpha, beta=search.beta
+        )
+        action = actions[int(rng.choice(len(actions), p=policy))]
+        wave.actions[slot] = action
+        wave.targets[slot] = SearchTarget(
+            (compact, compact_row),
+            root.viewer,
+            priors[row],
+            actions,
+            result.values,
+            action,
+            float(raw_values[row]),
+            decision_index=len(traces[slot].actions),
+        )
+    return wave
+
+
 @torch.no_grad()
 def collect_search_targets(
     settings: SearchExit,
@@ -245,7 +365,7 @@ def collect_search_targets(
     record_attempt: RecordAttempt | None = None,
 ) -> SearchCollection:
     """Stop admitting games at the root quota, but search live games to the end."""
-    base, search = settings.self_play, settings.search
+    base = settings.self_play
     agent = learner.agent
     layout = agent.observation_space.layout
     profiler = Profiler()
@@ -258,7 +378,7 @@ def collect_search_targets(
         "truncated": np.zeros(size, dtype=np.uint8),
     }
     targets: list[SearchTarget] = []
-    pending = games = decisions = contested = searched = fallbacks = 0
+    games = decisions = contested = searched = fallbacks = 0
     root_position_sum = 0.0
 
     with profiler.track("collection"):
@@ -286,151 +406,33 @@ def collect_search_targets(
             )
         ]
         with agent.inference_scope(layout=collection_layout(base)) as inference:
-
-            def evaluate(
-                batch: managym.ObservationBatch,
-                *,
-                clip_value: bool = True,
-            ) -> tuple[np.ndarray, np.ndarray]:
-                with (
-                    profiler.track("forward"),
-                    eager_forward() if batch.batch_size == 1 else nullcontext(),
-                    learner.forward_precision(),
-                ):
-                    prepared = inference.prepare(batch)
-                    logits, scores = agent(prepared)
-                    rl.require(
-                        (torch.isfinite(logits) | ~prepared.legal).all(-1)
-                        & torch.isfinite(scores),
-                        "nonfinite_search_forward",
-                        logits=logits,
-                        value=scores,
-                    )
-                    # The scalar head is unconstrained; continuation outcomes are signed.
-                    scores = scores.float()
-                    return to_numpy(logits), to_numpy(
-                        scores.clamp(-1, 1) if clip_value else scores
-                    )
-
             while any(active):
                 check()
-                all_rows = vector.observation_rows()
                 live = [i for i, enabled in enumerate(active) if enabled]
-                rows = [all_rows[i] for i in live]
-                first = rows[0][0]
-                batch = (
-                    first
-                    if first.batch_size == len(rows)
-                    and all(
-                        source is first and row == i
-                        for i, (source, row) in enumerate(rows)
-                    )
-                    else first.gather(rows)
+                wave = _search_wave(
+                    settings,
+                    vector,
+                    traces,
+                    live,
+                    learner,
+                    inference,
+                    rng,
+                    profiler,
+                    check,
                 )
-                logits, raw_values = evaluate(batch, clip_value=False)
-                priors = policy_probabilities(logits, batch.action_counts)
-                choices = [0] * size
-                selected = []
-                mask = [False] * size
-                for slot, prior, raw_value in zip(
-                    live, priors, raw_values, strict=True
-                ):
-                    choices[slot] = int(rng.choice(len(prior), p=prior))
-                    _, actions = restrict_prior(prior, search.prior_floor)
-                    if len(actions) >= 2 and prior.max() < 0.98:
-                        contested += 1
-                        if rng.random() < search.full_probability:
-                            mask[slot] = True
-                            selected.append(
-                                (
-                                    slot,
-                                    prior,
-                                    actions,
-                                    float(raw_value),
-                                    int(rng.integers(2**63)),
-                                )
-                            )
-                prepared_roots = []
-                requests = []
-                if selected:
-                    with profiler.track("determinization"):
-                        snapshots = vector.snapshot_slots(mask)
-                        for slot, prior, actions, raw_value, local_seed in selected:
-                            snapshot = snapshots[slot]
-                            assert snapshot is not None
-                            try:
-                                root = search_root(
-                                    snapshot,
-                                    traces[slot].setup,
-                                    actions,
-                                    search,
-                                    local_seed,
-                                    check,
-                                )
-                            except (
-                                managym.InfeasibleHypothesis,
-                                managym.SamplingExhausted,
-                                managym.AgentError,
-                                SearchError,
-                            ):
-                                fallbacks += 1
-                            else:
-                                prepared_roots.append(root)
-                                requests.append((slot, prior, actions, raw_value))
-                    if prepared_roots:
-                        with profiler.track("rollouts"):
-                            scores = rollout_values(
-                                prepared_roots,
-                                evaluate,
-                                layout,
-                                depth=search.depth,
-                                threads=base.workers,
-                                forward_rows=512,
-                                action_overflow=base.observation.action_overflow,
-                                check=check,
-                                profiler=profiler,
-                            )
-                        compact = first.gather(
-                            [all_rows[slot] for slot, _, _, _ in requests]
-                        )
-                        for row, (
-                            (slot, prior, actions, raw_value),
-                            root,
-                            result,
-                        ) in enumerate(
-                            zip(requests, prepared_roots, scores, strict=True)
-                        ):
-                            policy = search_policy(
-                                prior,
-                                actions,
-                                result.pooled,
-                                alpha=search.alpha,
-                                beta=search.beta,
-                            )
-                            action = actions[int(rng.choice(len(actions), p=policy))]
-                            choices[slot] = action
-                            traces[slot].pending.append(
-                                SearchTarget(
-                                    (compact, row),
-                                    root.viewer,
-                                    prior,
-                                    actions,
-                                    result.values,
-                                    action,
-                                    raw_value,
-                                    decision_index=len(traces[slot].actions),
-                                )
-                            )
-                        pending += len(requests)
-                        searched += len(requests)
+                contested += wave.contested
+                fallbacks += wave.fallbacks
+                searched += len(wave.targets)
+                for slot, target in wave.targets.items():
+                    traces[slot].pending.append(target)
 
                 with profiler.track("live_step"):
                     actors = vector.current_agent_indices()
                     if base.game_errors is None:
-                        vector.step_into_buffers(choices, active)
+                        vector.step_into_buffers(wave.actions, active)
                     else:
                         vector.step_isolated_into_buffers(
-                            choices, active, base.game_errors.recover_capacity
+                            wave.actions, active, base.game_errors.recover_capacity
                         )
                 decisions += len(live)
                 finished = []
@@ -442,7 +444,7 @@ def collect_search_targets(
                 winners = vector.winner_indices()
                 for slot in live:
                     game = traces[slot]
-                    game.actions.append(choices[slot])
+                    game.actions.append(wave.actions[slot])
                     info = infos[slot]
                     outcome: GameOutcome
                     if "game_error" in info:
@@ -472,7 +474,6 @@ def collect_search_targets(
                         outcome,
                         info,
                     )
-                    pending -= len(game.pending)
                     if outcome == "completed":
                         games += 1
                         root_position_sum += sum(
@@ -496,7 +497,8 @@ def collect_search_targets(
                 if (
                     finished
                     and settings.batch_roots is not None
-                    and len(targets) + pending < settings.batch_roots
+                    and len(targets) + sum(len(game.pending) for game in traces)
+                    < settings.batch_roots
                 ):
                     loads = [managym.SlotLoad.fresh(slot) for slot in finished]
                     vector.load_slots_into_buffers(loads)

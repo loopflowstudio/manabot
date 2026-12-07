@@ -1449,7 +1449,7 @@ def self_play(
 
 
 def run_training(
-    settings: SelfPlay,
+    config: SelfPlay | SearchExit,
     run: TrainingRun,
     *,
     updates: int,
@@ -1460,10 +1460,14 @@ def run_training(
     snapshot_bank: SnapshotBank | None = None,
     snapshot_scorer: SnapshotScorer | None = None,
     capture_predicate: CapturePredicate | None = None,
-    search_exit: SearchExit | None = None,
 ) -> Path:
     """Own Etude recovery, optimizer and publication for both update schedules."""
-    settings = SelfPlay.model_validate(settings.model_dump())
+    # Recipes use model_copy, which skips validation. Admit the whole objective once.
+    config = type(config).model_validate(config.model_dump())
+    if isinstance(config, SelfPlay):
+        settings, search_exit = config, None
+    else:
+        settings, search_exit = config.self_play, config
     runtime.admit_execution(settings.device)
     if updates < 1:
         raise ValueError("updates must be positive")
@@ -1628,7 +1632,7 @@ def run_training(
                 settings_digest=settings_digest,
                 start_update=counts.updates,
                 target_updates=int(target),
-                search_layout=numerics.layout,
+                layout=numerics.layout,
                 address=address,
                 kind=kind,
                 recipe=recipe,
@@ -1837,6 +1841,7 @@ def fresh_iteration(settings: SelfPlay, *, seed: int, out: Path) -> FreshIterati
                 settings_digest=settings_digest,
                 start_update=counts.updates,
                 target_updates=1,
+                layout=collector.numerics.layout,
                 learning_fork=learning_fork,
             )
             row = step(

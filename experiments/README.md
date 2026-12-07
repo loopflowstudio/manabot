@@ -221,60 +221,26 @@ uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra evaluation python -m experimen
 
 ### Search Expert Iteration (ExIt) experiment
 
-`experiments/search_exit.py` compares online Search Expert Iteration (`exit-pure`
-and `exit-hybrid`) against continued pure RL (`pure-rl`) at matched active
-GPU-seconds from our plateaued warm `w384l8` checkpoint
-(`g4_champion_credit/champion-u4000@65501` u1600) on closed-deck TLA trophy
-pools ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)):
+Run the offline CPU fixtures for the three training arms and the throughput probe:
 
 ```sh
 uv run --no-sync etude smoke experiments/search_exit.py --step train --fixture --keep
 uv run --no-sync etude smoke experiments/search_exit.py --step train --probe --fixture --keep
 ```
 
-- The CPU fixtures need neither the warm weights nor the trophy corpus. The
-  ExIt arms exercise closed-deck `hypothesize_decklist` and batched
-  `rollout_values` (`flat_mirror`, `beta=0.02`). All three arms log `updates`,
-  `learner_transitions` and `training_seconds` plus wall seconds, and write a
-  `load_policy`-admitted `.safetensors` checkpoint.
-- `--probe` selects just `throughput-probe`. It runs a warmup and then crosses
-  32, 64, 128, and 256 target rollouts with search probabilities 0.1, 0.25,
-  0.5, and 1.0. The default cells start 64, 32, 16, and 8 games respectively
-  and search through their final decisions at the cell's probability.
-  The GPU job is capped at USD 2 and starts each cell from the
-  same warm weights and fresh Adam. The CPU fixture runs two tiny cells. A
-  probe writes metrics, not policies. Read `probe/`, `labels/`, `throughput/`,
-  and `time/` together, excluding the `probe/warmup=1` row when ranking cells.
-  Read `throughput/roots_per_game` and `labels/mean_root_position` (decision
-  index divided by completed game length) alongside agreement and gap SE.
-  Check GPU timings and memory before choosing the training settings.
-- Full training starts all three arms (2 seeds each: `79101`, `79102`) from the
-  same warm raw weights with fresh Adam (`warmup_updates=5`, constant hot
-  `lr=5e-5`) and packs all 6 jobs onto one shared `rp-pro6000-s8` to a matched
-  active compute budget (`max_training_seconds=9000.0`). ExIt warms up in the
-  first five Adam steps, not the first five generations.
-- Raw-strength jobs on `rp-l40s-s6` hold one shard per seed and milestone
-  (4,500 and 9,000 active seconds). Each shard uses the same 64 held-out closed-deck
-  TLA deals for the arm pairs, warm start, and `native-v4`, with four crossed
-  legs per deal. Jobs appear once all six learner lines have ended and
-  reached the milestone. The seated checkpoint records keep the actual
-  `training_seconds` of the closest save, even when it falls just before
-  the target. Scope `--source` to the matched cohort.
-- The post-training `search_benchmark` `SCREEN` uses deals 192–207 with open
-  decklists. It seats `flat_mirror` (budget 32, depth 12, beta 0.02) against
-  each seed-79101 endpoint's own raw policy and against `native-v4`, with the
-  same two comparisons for warm start. This screen measures search lift
-  under open-deck information, separately from closed-deck raw strength.
-- The Real-Game Value Lens appears with the full-time endpoints. One job captures
-  a shared 128-root stratified held-out `RootPack` from warm and scores all six
-  endpoints against both warm and own-policy continuations. See the
-  [report and readout command](reports/search_exit.md#how-to-read-the-comparison).
-  To check active-time selection and exercise all three instruments offline,
-  run `uv run --no-sync python -m pytest -q tests/eval/test_search_exit.py`.
-- The search teacher determinizes with the opponent's true decklist while
-  keeping hands and libraries hidden (privileged over the closed-deck student),
-  and `exit-pure`'s critic estimates search-mixed policy values while
-  `exit-hybrid` zeros ExIt critic gradients so its shared critic stays on-policy.
+The training fixtures publish policy checkpoints. The probe rewinds the same
+weights and Adam state for each cell and records metrics. For the GPU probe,
+budgets of 32–256 rollouts cross search probabilities of 0.1, 0.25, 0.5 and
+1.0, with 64, 32, 16 and 8 starting games respectively. Exclude the warmup row
+when comparing reproducible overrides per active second. Read roots per game,
+mean root position and paired gap standard error alongside throughput.
+
+Full training uses the same warm `champion-u4000` u1600 weights and 9,000
+active seconds per slot across six runs on `rp-pro6000-s8`. Scope evaluation
+`--source` to that cohort. Each milestone seats the nearest checkpoint once all
+six lines have ended and covered it. The [loop guide](../docs/training-loop.md#search-expert-iteration-exit)
+explains the targets and clocks. The [study report](reports/search_exit.md#how-to-read-the-comparison)
+covers the raw and search panels, shared Value Lens pack, cost and readout command.
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck
