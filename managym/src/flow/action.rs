@@ -1227,7 +1227,7 @@ impl Game {
                 let spell = cast.spell(&self.state[object]);
                 let types = &spell.types;
                 if types.is_land() {
-                    if self.can_play_land(player) {
+                    if self.can_play_land(player, object, cast) {
                         offer(
                             Action::PlayLand {
                                 profile,
@@ -2162,6 +2162,103 @@ mod identity_tests {
         game.pending_choice = None;
         assert_eq!(witness(&game), before);
         assert!(game.execute_action(&play).is_ok());
+    }
+
+    fn end_step_with_two_lands() -> (Game, PlayerId, ObjectId, ObjectId) {
+        let deck = BTreeMap::from([("Island".into(), 38), ("Mountain".into(), 2)]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck),
+            ],
+            7028,
+            false,
+        );
+        game.keep_opening_hands();
+        let player = game.active_player();
+        game.state.turn.current_phase = crate::flow::turn::PhaseKind::Ending as usize;
+        game.state.turn.current_step = 0;
+        game.scenario_clear_hand(player);
+        for name in ["Mountain", "Island"] {
+            game.scenario_force_card_in_hand(player, name).unwrap();
+        }
+        let hand = game.state.zones.zone_objects(ZoneType::Hand, player);
+        let (land, plain) = (hand[0], hand[1]);
+        (game, player, land, plain)
+    }
+
+    fn assert_flash_land_timing(mut game: Game, play: Action, plain: Action) {
+        let Action::PlayLand { player, object, .. } = play else {
+            unreachable!()
+        };
+        let card = game.state.card_of(object).unwrap();
+        let mut opponents_turn = game.clone();
+        opponents_turn.state.turn.active_player = PlayerId(1 - player.0);
+        assert!(!opponents_turn
+            .compute_player_actions(player)
+            .contains(&play));
+        assert_eq!(
+            opponents_turn.execute_action(&play).unwrap_err().0,
+            "cannot play land now"
+        );
+
+        let actions = game.compute_player_actions(player);
+        assert!(actions.contains(&play));
+        assert!(!actions.contains(&plain));
+        assert_eq!(
+            game.execute_action(&plain).unwrap_err().0,
+            "cannot play land now"
+        );
+        game.execute_action(&play).unwrap();
+        assert_eq!(
+            game.state.zones.zone_of(game.state.object_of(card)),
+            Some(ZoneType::Battlefield)
+        );
+        assert!(game.stack_is_empty());
+        assert_eq!(game.state.turn.lands_played, 1);
+    }
+
+    #[test]
+    fn play_land_at_instant_timing_with_printed_flash() {
+        let (mut game, player, land, plain) = end_step_with_two_lands();
+        game.state[land]
+            .keywords
+            .insert(crate::state::card::Keyword::Flash);
+        let play = |object| Action::PlayLand {
+            player,
+            object,
+            profile: SpellProfile::Front,
+            route: None,
+        };
+        assert_flash_land_timing(game, play(land), play(plain));
+    }
+
+    #[test]
+    fn play_land_at_instant_timing_with_a_flash_route() {
+        use crate::{
+            flow::cast_permission::PlayGrant,
+            state::permission::{PlayDuration, PlayTerms},
+        };
+
+        let (mut game, player, land, plain) = end_step_with_two_lands();
+        let land = game.move_object(land, ZoneType::Exile);
+        game.state.cast_permissions.grant(PlayGrant::new(
+            land,
+            player,
+            PlayDuration::ThisTurn,
+            PlayTerms {
+                play_lands: true,
+                flash: true,
+                ..Default::default()
+            },
+        ));
+        let play = |object| Action::PlayLand {
+            player,
+            object,
+            profile: SpellProfile::Front,
+            route: None,
+        };
+        assert_flash_land_timing(game, play(land), play(plain));
     }
 
     /// Airbend's grant is "you may cast" (CR 701.65a), and a land can't be

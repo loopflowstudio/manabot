@@ -355,10 +355,12 @@ impl Game {
         true
     }
 
-    pub fn can_play_land(&self, player: PlayerId) -> bool {
-        // CR 305.1, 305.2 — Land plays use sorcery timing and are limited to
-        // one per turn, plus each additional land play granted.
-        self.can_cast_sorceries(player) && self.land_play_available(player)
+    pub fn can_play_land(&self, player: PlayerId, object: ObjectId, cast: CastChoices) -> bool {
+        // CR 305.1–3, 702.8a — Flash relaxes timing within the player's
+        // own turn. Each play still uses the turn's land-play allowance.
+        self.is_active_player(player)
+            && self.land_play_available(player)
+            && (self.can_cast_sorceries(player) || self.has_instant_timing(player, object, cast))
     }
 
     /// Whether the turn's land-play allowance is unspent (CR 305.2), apart
@@ -941,7 +943,7 @@ impl Game {
     ) -> Result<(), AgentError> {
         let object = self.state.object_of(card);
         let cast = self.priority_play(player, object, selected, profile, true)?;
-        if !self.can_play_land(player) {
+        if !self.can_play_land(player, object, cast) {
             return Err(AgentError("cannot play land now".to_string()));
         }
 
@@ -966,6 +968,13 @@ impl Game {
         let controller = (self.state[object].owner != player).then_some(player);
         self.start_public_land_play(player, object);
         self.state.turn.lands_played += 1;
+        let cast = CastChoices {
+            profile,
+            ..Default::default()
+        };
+        if cast.spell(&self.state[object]).types.is_creature() {
+            self.end_next_creature_cast_flash(player);
+        }
         if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
             self.emit_trigger_event(GameEvent::ExiledCardPlayed {
                 player,
