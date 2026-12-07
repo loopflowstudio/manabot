@@ -10016,7 +10016,11 @@ fn armor_wars_discounts_artifact_spells_for_the_turn_and_draws_only_if_you_do() 
     s.force_permanent_on_battlefield(0, "Sol Ring");
     enter_and_settle(&mut s, "Armor Wars");
     assert_eq!(hand(&s, 0).len(), before.0 + 1, "one artifact, one card");
-    assert_eq!(hand(&s, 1).len(), before.1 + 1, "opponents draw only if you did");
+    assert_eq!(
+        hand(&s, 1).len(),
+        before.1 + 1,
+        "opponents draw only if you did"
+    );
     s.advance_to_active_step(1, StepKind::Upkeep);
     s.advance_to_active_step(0, StepKind::Main);
     settle(&mut s);
@@ -10024,7 +10028,10 @@ fn armor_wars_discounts_artifact_spells_for_the_turn_and_draws_only_if_you_do() 
     let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
     let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     assert!(castable(&mut s, ring), "Sol Ring costs {{1}} less");
-    assert!(!castable(&mut s, ogre), "nonartifact spells stay full price");
+    assert!(
+        !castable(&mut s, ogre),
+        "nonartifact spells stay full price"
+    );
 }
 
 /// World War Hulk I: the next red or green creature spell is castable free,
@@ -10041,14 +10048,20 @@ fn world_war_hulk_makes_only_the_next_red_or_green_creature_spell_free() {
     enter_and_settle(&mut s, "World War Hulk");
     s.set_player_mana_pool(0, "");
     let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
-    assert!(!castable(&mut s, ring), "noncreature spells are not covered");
+    assert!(
+        !castable(&mut s, ring),
+        "noncreature spells are not covered"
+    );
     let first = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     assert!(castable(&mut s, first), "a red creature spell is free");
     cast_card(&mut s, first);
     settle(&mut s);
     assert_eq!(zone_of(&s, first), Some(ZoneType::Battlefield));
     let second = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-    assert!(!castable(&mut s, second), "the grant ended with the first spell");
+    assert!(
+        !castable(&mut s, second),
+        "the grant ended with the first spell"
+    );
 }
 
 /// With the mana to pay, the free cast is a choice; paying anyway still uses
@@ -10105,4 +10118,150 @@ fn wakandan_drone_flock_scries_two_on_entering() {
     s.game_mut().scenario_refresh_priority().unwrap();
     pass_until(&mut s, ActionSpaceKind::Scry);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
+}
+
+/// Vision of Love: sacrificing an artifact or discarding a card draws two;
+/// declining draws nothing.
+#[test]
+fn vision_of_love_draws_two_only_when_the_cost_is_paid() {
+    use crate::support::inspect::{hand, library_card};
+    use managym::state::zone::ZoneType;
+    // (decline, artifact on the battlefield, card in hand) -> (hand size, artifact left)
+    let run = |decline: bool, artifact: bool, spare: bool| {
+        let mut s = five_color_unfunded_setup(&["Vision of Love", "Glider Staff", "Gray Ogre"]);
+        let staff = artifact.then(|| s.force_permanent_on_battlefield(0, "Glider Staff"));
+        let spare = spare.then(|| force_new_card_in_hand(&mut s, 0, "Gray Ogre"));
+        let card = force_new_card_in_hand(&mut s, 0, "Vision of Love");
+        s.set_player_mana_pool(0, "1R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, card);
+        resolve_top(&mut s);
+        if decline {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        } else {
+            // The modes are the ways to pay, in card order: sacrifice, discard.
+            choose_mode(&mut s, if artifact { 0 } else { 1 });
+            // Sacrificing picks the artifact; discarding picks the card.
+            assert_eq!(
+                s.action_space().kind,
+                if artifact {
+                    ActionSpaceKind::LookAndSelect
+                } else {
+                    ActionSpaceKind::Discard
+                }
+            );
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        }
+        settle(&mut s);
+        let kept = staff.is_some_and(|p| s.game().state.permanents[p].is_some());
+        let discarded = spare
+            .is_some_and(|o| crate::support::inspect::zone_of(&s, o) == Some(ZoneType::Graveyard));
+        let _ = library_card;
+        (hand(&s, 0).len(), kept, discarded)
+    };
+    assert_eq!(run(true, true, false), (0, true, false));
+    assert_eq!(run(false, true, false), (2, false, false));
+    assert_eq!(run(false, false, true), (2, false, true));
+}
+
+/// Undercover Skrull is 3/3 with two creature cards in the graveyard.
+#[test]
+fn undercover_skrull_grows_with_two_creature_cards_in_the_graveyard() {
+    use crate::support::{game::move_card, inspect::library_card};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Undercover Skrull", "Gray Ogre"]);
+    let skrull = s.force_permanent_on_battlefield(0, "Undercover Skrull");
+    assert_eq!(observed(&s, skrull).power, 1);
+    for first in [true, false] {
+        let ogre = library_card(&s, 0, "Gray Ogre");
+        move_card(&mut s, ogre, ZoneType::Graveyard);
+        if first {
+            assert_eq!(observed(&s, skrull).power, 1);
+        }
+    }
+    assert_eq!(observed(&s, skrull).power, 3);
+    assert_eq!(observed(&s, skrull).toughness, 3);
+}
+
+/// White Widow's first mode puts a counter on up to two creatures; the second
+/// returns an artifact or enchantment card from the graveyard.
+#[test]
+fn white_widow_counters_two_creatures_or_returns_an_artifact_card() {
+    use crate::support::{
+        game::move_card,
+        inspect::{counters_of, hand, library_card, zone_of},
+        play::pass_until,
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+    let enter = |s: &mut Table| {
+        let widow = library_card(s, 0, "White Widow, Free Agent");
+        move_card(s, widow, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(s, ActionSpaceKind::Modal);
+    };
+    let names = ["White Widow, Free Agent", "Gray Ogre", "Glider Staff"];
+    let mut s = five_color_unfunded_setup(&names);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter(&mut s);
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(foe)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, foe, CounterKind::PlusOnePlusOne), 1);
+
+    let mut s = five_color_unfunded_setup(&names);
+    let staff = library_card(&s, 0, "Glider Staff");
+    let staff = move_card(&mut s, staff, ZoneType::Graveyard);
+    enter(&mut s);
+    choose_mode(&mut s, 1);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::GraveyardCard(o), .. } if *o == staff),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, staff), Some(ZoneType::Hand));
+    assert_eq!(hand(&s, 0).len(), 1);
+}
+
+/// Vision Quest finds an artifact creature with mana value X or less in the
+/// library, else the graveyard, and it enters with X counters (and haste at
+/// X >= 4); too small an X finds nothing.
+#[test]
+fn vision_quest_puts_an_artifact_creature_onto_the_battlefield_with_x_counters() {
+    use crate::support::{
+        game::move_card,
+        inspect::{counters_of, keywords, library_card},
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind, zone::ZoneType};
+    let drone = "Wakandan Drone Flock";
+    // (x, copies moved to the graveyard first) -> the Flock that entered, if any.
+    let run = |x: usize, buried: usize| {
+        let mut s = five_color_unfunded_setup(&["Vision Quest", drone]);
+        for _ in 0..buried {
+            let copy = library_card(&s, 0, drone);
+            move_card(&mut s, copy, ZoneType::Graveyard);
+        }
+        let card = force_new_card_in_hand(&mut s, 0, "Vision Quest");
+        s.set_player_mana_pool(0, &format!("{x}UR"));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, card);
+        choose_mode(&mut s, x);
+        resolve_top(&mut s);
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        }
+        settle(&mut s);
+        let entered = s.battlefield_permanents_named(0, drone);
+        entered.first().map(|&p| {
+            (
+                counters_of(&s, p, CounterKind::PlusOnePlusOne),
+                keywords(&s, p).has(Keyword::Haste),
+            )
+        })
+    };
+    assert_eq!(run(4, 0), Some((4, true)), "library, X = 4");
+    assert_eq!(run(4, 4), Some((4, true)), "graveyard only");
+    assert_eq!(run(3, 0), None, "mana value 4 is above X = 3");
 }

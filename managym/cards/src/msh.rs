@@ -69,6 +69,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         world_war_hulk(),
         wakandan_drone_flock(),
         training_regimen(),
+        vision_of_love(),
+        undercover_skrull(),
+        white_widow_free_agent(),
+        vision_quest(),
         invisible_woman_sue_storm(),
         rewrite_history(),
         robot_domination(),
@@ -7753,6 +7757,184 @@ fn training_regimen() -> CardDefinition {
                 .into(),
             }],
             text_box: "Creatures you control with +1/+1 counters on them have trample.\nAt the beginning of combat on your turn, put a +1/+1 counter on target creature you control.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn vision_of_love() -> CardDefinition {
+    instant_spell(
+        "msh.vision_of_love",
+        "5604cee1-a2ea-48ed-88f4-6878bd053fc8",
+        "Vision of Love",
+        "{1}{R}",
+        "You may sacrifice an artifact or discard a card. If you do, draw two cards.",
+        vec![Effect::OptionalPayment {
+            cost: PaymentCost::AnyOf(vec![
+                PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate {
+                        card_type: Some(CardType::Artifact),
+                        ..Default::default()
+                    },
+                    another: false,
+                    attached_to_source: false,
+                }),
+                PaymentCost::Discard,
+            ]),
+            if_paid: vec![Effect::draw_cards(2.into())],
+            if_declined: Vec::new(),
+        }],
+    )
+}
+
+fn undercover_skrull() -> CardDefinition {
+    creature_card(
+        "msh.undercover_skrull",
+        "90b9a3c0-3fd6-403e-9d6c-201342fea0ad",
+        "Undercover Skrull",
+        "{1}{G}",
+        &["Skrull", "Shapeshifter", "Villain"],
+        (1, 1),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::at_least(
+                    ObjectSelector::Zone(ZoneType::Graveyard)
+                        .matching(CardPredicate::creature())
+                        .count(),
+                    2,
+                )),
+                vec![
+                    Modification::ModifyPt {
+                        power: EffectValue::Fixed(2),
+                        toughness: EffectValue::Fixed(2),
+                    },
+                    Modification::AllCreatureTypes,
+                ],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::one_mana_of_any_color(None)],
+                ..Default::default()
+            }],
+            text_box: "As long as there are two or more creature cards in your graveyard, this creature gets +2/+2 and is all creature types.\n{T}: Add one mana of any color.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn white_widow_free_agent() -> CardDefinition {
+    let creatures = TargetSpec::creature();
+    let card = TargetSpec::graveyard_card_you_own(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+        ..Default::default()
+    });
+    legendary_creature(
+        "msh.white_widow_free_agent",
+        "57da765f-7d87-42ac-9eb0-a49c296fbbf8",
+        "White Widow, Free Agent",
+        "{3}{W}",
+        &["Human", "Hero", "Villain"],
+        (2, 3),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(TriggerProgram::Modes(Modes {
+                modes: vec![
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::up_to(2, creatures.clone()),
+                        effects: vec![Effect::put_counters(
+                            ObjectSelector::Targets(creatures),
+                            CounterKind::PlusOnePlusOne,
+                            1,
+                        )],
+                    }],
+                    vec![on_target(
+                        card.clone(),
+                        vec![Effect::return_to_hand(ObjectSelector::Target(card))],
+                    )],
+                ],
+                ..Default::default()
+            }))],
+            text_box: "When White Widow enters, choose one —\n• Put a +1/+1 counter on each of up to two target creatures.\n• Return target artifact or enchantment card from your graveyard to your hand.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn vision_quest() -> CardDefinition {
+    let artifact_creature = CardPredicate {
+        card_type: Some(CardType::Creature),
+        card_types_any: vec![CardType::Artifact],
+        ..Default::default()
+    };
+    let put = || {
+        vec![
+            Effect::Move {
+                unrevealed: false,
+                face_down: false,
+                what: ObjectSelector::Selected,
+                to: ZoneType::Battlefield,
+                tapped: false,
+                transformed: false,
+                attacking: false,
+                under: None,
+                with_counter: Some(EntryCounters {
+                    kind: CounterKind::PlusOnePlusOne,
+                    count: EffectValue::X,
+                }),
+                entry_modifications: Vec::new(),
+                linked: None,
+                attach_to: None,
+                library_end: None,
+            },
+            Effect::If {
+                condition: Condition::at_least(EffectValue::X, 4),
+                then: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Moved,
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                )],
+                otherwise: Vec::new(),
+            },
+        ]
+    };
+    let search = |from, min, effects, if_declined| Effect::SelectCards {
+        from,
+        predicate: artifact_creature.clone(),
+        max_mana_value: Some(Box::new(EffectValue::X)),
+        min,
+        max: 1.into(),
+        may: false,
+        distinct_names: false,
+        random: false,
+        effects,
+        if_declined,
+    };
+    let graveyard = |min| {
+        search(
+            ObjectSelector::Zone(ZoneType::Graveyard),
+            min,
+            put(),
+            Vec::new(),
+        )
+    };
+    // CR 701.23b: a library search may find nothing and then the graveyard is
+    // searched; only a library search shuffles.
+    let library_then_graveyard = search(
+        ObjectSelector::Zone(ZoneType::Library),
+        0,
+        [put(), vec![Effect::ShuffleLibrary]].concat(),
+        vec![graveyard(0), Effect::ShuffleLibrary],
+    );
+    CardDefinition {
+        key: "msh.vision_quest",
+        scryfall_id: "271ee6c8-164b-4d6a-a7c0-3aa8dea10b7d",
+        printed: PrintedCharacteristics {
+            name: "Vision Quest".into(),
+            mana_cost: Some(ManaCost::parse("{X}{U}{R}")),
+            types: sorcery(),
+            spell_effects: vec![library_then_graveyard],
+            text_box: "Search your library and/or graveyard for an artifact creature card with mana value X or less and put it onto the battlefield with X additional +1/+1 counters on it. If X is 4 or greater, it gains haste until end of turn. If you search your library this way, shuffle.".into(),
             ..Default::default()
         },
         ..Default::default()
