@@ -3632,8 +3632,7 @@ mod tests {
     fn graveyard_lessons_count_each_card_once_during_a_pending_entry() {
         use crate::{
             agent::env::{Env, RestoreOptions},
-            flow::{decision::EffectFrame, proposed_event::EventBinding, statics::Asker},
-            state::predicate::CardPredicate,
+            flow::{decision::EffectFrame, proposed_event::EventBinding},
         };
 
         let (first, second) = (PlayerId(0), PlayerId(1));
@@ -3682,25 +3681,15 @@ mod tests {
         for mut branch in [env, snapshot.restore(RestoreOptions::default()).unwrap()] {
             let game = branch.fixture_game_mut();
             assert!(game.state.zones.contains(copy, ZoneType::Graveyard, second));
-            let counts = [first, second].map(|owner| {
-                game.count_graveyard_matching(
-                    owner,
-                    &CardPredicate::subtype("Lesson"),
-                    Asker::Rules,
-                ) as i32
-            });
-            assert_eq!(counts, [1, 2]);
-            for obs in [
-                Observation::public(game),
-                branch.observation_for_player(0).unwrap(),
-                branch.observation_for_player(1).unwrap(),
+            for (obs, expected) in [
+                (Observation::public(game), [1, 2]),
+                (branch.observation_for_player(0).unwrap(), [1, 2]),
+                (branch.observation_for_player(1).unwrap(), [2, 1]),
             ] {
-                for player in [&obs.agent, &obs.opponent] {
-                    assert_eq!(
-                        player.graveyard_lessons,
-                        counts[player.player_index as usize]
-                    );
-                }
+                assert_eq!(
+                    [obs.agent.graveyard_lessons, obs.opponent.graveyard_lessons],
+                    expected
+                );
             }
 
             let obs = branch.step(0).unwrap().0;
