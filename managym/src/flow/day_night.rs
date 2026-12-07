@@ -16,6 +16,7 @@
 //! the face that enters.
 //! Each change is announced as `GameEvent::DayNightChanged`.
 
+use super::statics::BoardReader;
 use crate::{
     flow::{event::GameEvent, game::Game, zones::TransformCause},
     state::{
@@ -70,7 +71,7 @@ impl Game {
     pub(crate) fn sync_day_night(&mut self) -> bool {
         let mut changed = false;
         if self.state.turn.day_night.is_none() {
-            let initial = self.with_layer_board(|board| {
+            let initial = self.with_layer_board_for(BoardReader::DayNight, |board| {
                 // Every indexed permanent has at least one bound keyword.
                 if board.day_night_bound.is_empty() {
                     None
@@ -89,7 +90,7 @@ impl Game {
             changed = true;
         }
         loop {
-            let turning: Vec<_> = self.with_layer_board(|board| {
+            let turning: Vec<_> = self.with_layer_board_for(BoardReader::DayNight, |board| {
                 board
                     .day_night_bound
                     .iter()

@@ -2,11 +2,32 @@
 //! Timers are inclusive and overlap (board includes dependency and clone time).
 //! Allocation traffic is measured separately by `allocator`.
 
-use std::{cell::RefCell, time::Instant};
+use crate::flow::statics::BoardReader;
+use std::{
+    cell::RefCell,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    time::Instant,
+};
+
+/// One physical fill across all forks. Outcomes settle on the last drop.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct SyncBoardCounts {
+    pub fills: u64,
+    pub reused_by_rules: u64,
+    /// At least one fork evicted the board. Neither sync counts as reuse.
+    pub invalidated_unused: u64,
+    /// All references disappeared without a revision eviction.
+    pub discarded_unused: u64,
+}
 
 #[derive(Clone, Default, serde::Serialize)]
 pub struct Metrics {
     pub boards: u64,
+    pub enduring_story: SyncBoardCounts,
+    pub day_night: SyncBoardCounts,
     /// Indexed battlefield sources examined per committed event (inclusive).
     pub trigger_sources: u64,
     /// Matched ordinary/granted battlefield occurrences before placement.
@@ -26,15 +47,85 @@ pub struct Metrics {
 }
 
 thread_local! {
+    // A board retains its recording interval even if the benchmark resets
+    // the counters or moves a fork to another thread before dropping it.
+    static STORY: RefCell<Arc<Mutex<SyncBoardCounts>>> = Default::default();
+    static DAY_NIGHT: RefCell<Arc<Mutex<SyncBoardCounts>>> = Default::default();
+    #[cfg(debug_assertions)]
+    static VALIDATING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static METRICS: RefCell<Metrics> = RefCell::new(Metrics::default());
 }
 
 pub fn reset() {
+    STORY.replace(Default::default());
+    DAY_NIGHT.replace(Default::default());
     METRICS.with(|m| *m.borrow_mut() = Metrics::default());
 }
 
 pub fn snapshot() -> Metrics {
-    METRICS.with(|m| m.borrow().clone())
+    let mut metrics = METRICS.with(|m| m.borrow().clone());
+    metrics.enduring_story = STORY.with_borrow(|counts| counts.lock().unwrap().clone());
+    metrics.day_night = DAY_NIGHT.with_borrow(|counts| counts.lock().unwrap().clone());
+    metrics
+}
+
+#[cfg(debug_assertions)]
+pub(crate) fn validating_board() -> impl Drop {
+    struct Validation(bool);
+    impl Drop for Validation {
+        fn drop(&mut self) {
+            VALIDATING.set(self.0);
+        }
+    }
+    Validation(VALIDATING.replace(true))
+}
+
+pub(crate) struct SyncBoardFill {
+    counts: Arc<Mutex<SyncBoardCounts>>,
+    read: AtomicBool,
+    invalidated: AtomicBool,
+}
+
+impl SyncBoardFill {
+    pub(crate) fn new(reader: BoardReader) -> Option<Self> {
+        let counts = match reader {
+            BoardReader::Rules => return None,
+            BoardReader::EnduringStory => &STORY,
+            BoardReader::DayNight => &DAY_NIGHT,
+        }
+        .with_borrow(Arc::clone);
+        counts.lock().unwrap().fills += 1;
+        Some(Self {
+            counts,
+            read: false.into(),
+            invalidated: false.into(),
+        })
+    }
+
+    pub(crate) fn read(&self) {
+        #[cfg(debug_assertions)]
+        if VALIDATING.get() {
+            return;
+        }
+        self.read.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn invalidate(&self) {
+        self.invalidated.store(true, Ordering::Relaxed);
+    }
+}
+
+impl Drop for SyncBoardFill {
+    fn drop(&mut self) {
+        let mut counts = self.counts.lock().unwrap();
+        if *self.read.get_mut() {
+            counts.reused_by_rules += 1;
+        } else if *self.invalidated.get_mut() {
+            counts.invalidated_unused += 1;
+        } else {
+            counts.discarded_unused += 1;
+        }
+    }
 }
 
 /// Eight isolated pool writes and taps on cloned, warmed fixture boards.

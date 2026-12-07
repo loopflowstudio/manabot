@@ -85,10 +85,13 @@ fn main() {
             })
         );
         #[cfg(feature = "benchmark")]
-        println!(
-            "{}",
-            serde_json::json!({"attribution_seed":seed, "layer_metrics":managym::benchmark_layers::snapshot(), "payment_metrics":managym::benchmark_payments::snapshot()})
-        );
+        {
+            drop(env); // Settle the last cached board before reporting this seed.
+            println!(
+                "{}",
+                serde_json::json!({"attribution_seed":seed, "layer_metrics":managym::benchmark_layers::snapshot(), "payment_metrics":managym::benchmark_payments::snapshot()})
+            );
+        }
     }
     println!("{{\"worst_overall_s\":{worst_overall:.3},\"total_overall_s\":{total_overall:.3}}}");
 }
@@ -125,6 +128,29 @@ mod tests {
         assert_eq!(observation.agent_permanents.len(), 5);
         assert_eq!(observation.opponent_permanents.len(), 3);
         assert!(env.action_count().unwrap() > 1);
+    }
+
+    #[test]
+    #[cfg(feature = "benchmark")]
+    fn sync_board_fills_in_a_curated_playout() {
+        use managym::benchmark_layers;
+        let mut env = Env::new(1, true, false);
+        env.reset(curated::setup(false)).unwrap();
+        benchmark_layers::reset();
+        let result = env.flat_mc_scores(1, 1, 1_000_003, 32).unwrap();
+        assert_eq!(result.simulations as usize, result.scores.len());
+        drop(env);
+        let metrics = benchmark_layers::snapshot();
+        for (sync, counts) in [
+            ("enduring_story", metrics.enduring_story),
+            ("day_night", metrics.day_night),
+        ] {
+            eprintln!("{sync} {counts:?}");
+            assert_eq!(
+                counts.fills,
+                counts.reused_by_rules + counts.invalidated_unused + counts.discarded_unused
+            );
+        }
     }
 
     #[test]
