@@ -9,10 +9,7 @@ use crate::support::{
     inspect::{can_activate, can_activate_card, permanent_of, tapped},
     play::{activate_card, cast, settle},
 };
-use managym::{
-    flow::turn::StepKind,
-    state::{game_object::Target, zone::ZoneType},
-};
+use managym::{flow::turn::StepKind, state::zone::ZoneType};
 
 #[test]
 fn diminish_changes_base_stats_without_erasing_pump() {
