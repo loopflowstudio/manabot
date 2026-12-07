@@ -1,4 +1,4 @@
-"""Generate closed-deck Expert Iteration targets and learn from completed games.
+"""Train on closed-deck Expert Iteration targets, optionally interleaved with RL.
 
 Only the teacher receives the opponent's submitted deck. The student and the
 rollout policy both see ordinary acting-viewer observations.
@@ -8,8 +8,10 @@ from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from itertools import islice
+from pathlib import Path
 from time import perf_counter
 
+from etude.train.tracking import TrainingRun
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 import torch
@@ -30,6 +32,7 @@ from manabot.training.loops.self_play import (
     collection_layout,
     resource_metrics,
     root_match,
+    run_training,
 )
 from manabot.training.state.game_errors import (
     GameAttempt,
@@ -94,7 +97,35 @@ class SearchExit(BaseModel):
             raise ValueError(
                 "ExIt uses the same fixed deck source for search and self-play"
             )
+        if (
+            base.snapshot is not None
+            or base.learning.kickstart is not None
+            or base.deck_belief is not None
+            or base.hand_belief is not None
+            or base.learner_transitions is not None
+        ):
+            raise ValueError(
+                "ExIt uses only the shared damped-policy optimizer and schedule"
+            )
         return self
+
+
+def search_exit(
+    settings: SearchExit,
+    run: TrainingRun,
+    *,
+    updates: int,
+    max_training_seconds: float | None = None,
+) -> Path:
+    """Finish and save each generation before switching objectives or stopping."""
+    settings = SearchExit.model_validate(settings.model_dump())
+    return run_training(
+        settings.self_play,
+        run,
+        updates=updates,
+        max_training_seconds=max_training_seconds,
+        search_exit=settings,
+    )
 
 
 @dataclass(frozen=True)

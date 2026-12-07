@@ -929,7 +929,7 @@ class Collector:
     # Shared immutable prefix chunks of the opponent decision log; None when
     # the observation space has no decision-record capacity.
     _memory_store: MemoryStore | None
-    _record_attempt: RecordAttempt | None
+    record_attempt: RecordAttempt | None
     # The deck source's identity is fixed; every game attempt records it.
     decks_digest: str | None
     uniform_roster: list[PlayerConfig]
@@ -1471,7 +1471,7 @@ def open_weighted_collector(
             _observations=observations,
             _behavior_steps=[],
             _memory_store=MemoryStore(capacities) if capacities is not None else None,
-            _record_attempt=record_attempt,
+            record_attempt=record_attempt,
             decks_digest=deck_source.digest if deck_source is not None else None,
             uniform_roster=uniform_roster,
             _win_reward=float(reward.config.win_reward),
@@ -2896,7 +2896,7 @@ def _settle_attempt(
     earlier games stay valid, and so do a paused game's rows that an earlier
     update learned from. The ledger owns allowance across attempts.
     """
-    assert collector._record_attempt is not None
+    assert collector.record_attempt is not None
     completed = outcome == "completed"
     branch = collector._episodes[row].branch if collector._episodes else None
     earlier = collector.stats.learned_game_rows.pop(row, 0)
@@ -2974,7 +2974,7 @@ def _settle_attempt(
         valid_samples=valid,
         seconds=time.perf_counter() - collector._game_started[row],
     )
-    collector.game_error_state = collector._record_attempt(
+    collector.game_error_state = collector.record_attempt(
         collector.game_error_state, attempt
     )
     collector._game_actions[row].clear()

@@ -228,16 +228,14 @@ GPU-seconds from our plateaued warm `w384l8` checkpoint
 pools ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)):
 
 ```sh
-ETUDE_TRACK_DIR="$(mktemp -d)" uv run --no-sync etude train experiments/search_exit.py --job exit-pure --smoke
-ETUDE_TRACK_DIR="$(mktemp -d)" uv run --no-sync etude train experiments/search_exit.py --job exit-hybrid --smoke
-ETUDE_TRACK_DIR="$(mktemp -d)" uv run --no-sync etude train experiments/search_exit.py --job pure-rl --smoke
+uv run --no-sync etude smoke experiments/search_exit.py --step train --fixture --keep
 ```
 
-- Each `--smoke` job runs at least one full iteration on CPU with closed-deck
-  `hypothesize_decklist` + batched `rollout_values` (`flat_mirror`, `beta=0.02`),
-  logs all three `CLOCKS` (`updates`, `learner_transitions`, `training_seconds`)
-  plus wall seconds, and writes a `load_policy`-admitted `.safetensors`
-  checkpoint.
+- The CPU fixtures need neither the warm weights nor the trophy corpus. The
+  ExIt arms exercise closed-deck `hypothesize_decklist` and batched
+  `rollout_values` (`flat_mirror`, `beta=0.02`). All three arms log `updates`,
+  `learner_transitions` and `training_seconds` plus wall seconds, and write a
+  `load_policy`-admitted `.safetensors` checkpoint.
 - Full training starts all three arms (2 seeds each: `79101`, `79102`) from the
   same warm raw weights with fresh Adam (`warmup_updates=5`, constant hot
   `lr=5e-5`) and packs all 6 jobs onto one shared `rp-pro6000-s8` to a matched

@@ -577,19 +577,19 @@ interleaved with canonical on-policy `self_play` steps (`hybrid_rl_steps > 0`).
 Both `manabot.training.updates.search_target` and
 `manabot.training.loops.search_exit` are internal modules off `PUBLIC_MODULES`.
 
-Run the three matched-compute arms locally on CPU with `--smoke` to verify
+Run the three matched-compute arms locally on CPU to verify
 closed-deck target generation, learning, clocks and checkpoint admission:
 
 ```bash
-ETUDE_TRACK_DIR="$(mktemp -d)" uv run --no-sync etude train experiments/search_exit.py --job exit-pure --smoke
-ETUDE_TRACK_DIR="$(mktemp -d)" uv run --no-sync etude train experiments/search_exit.py --job exit-hybrid --smoke
-ETUDE_TRACK_DIR="$(mktemp -d)" uv run --no-sync etude train experiments/search_exit.py --job pure-rl --smoke
+uv run --no-sync etude smoke experiments/search_exit.py --step train --fixture --keep
 ```
 
-Each smoke finishes at least one full iteration on closed-deck games, logs
-`updates`, `learner_transitions` and `training_seconds` alongside cumulative
-wall seconds, and publishes a `load_policy`-admitted `.safetensors` checkpoint
-under `out/policies/`.
+Etude runs the three fixtures serially in a temporary store and prints its
+path with `--keep`. Each arm finishes at least one full iteration on closed-deck
+games, logs `updates`, `learner_transitions` and `training_seconds` alongside
+cumulative wall seconds, and publishes a `load_policy`-admitted `.safetensors`
+checkpoint under `out/policies/`. The hybrid smoke finishes one search
+generation and one canonical RL update on the same optimizer.
 
 A recipe configures `SearchExit` by wrapping a `SelfPlay` base configuration
 (decks, model, observation, optimizer/precision, checkpointing), a
@@ -715,8 +715,9 @@ when `updates` is reached first) and publishes the final checkpoint.
   follow `SelfPlay.game_errors` (`GameErrorPolicy`), and non-finite losses,
   logits, or gradients raise `NumericalError` without masking.
 - **Checkpoints and resume:** Etude saves preserve weights, Adam state, EMA,
-  and cumulative `training_seconds` across preemptions. Checkpoints publish on
-  each loop's normal cadence; equal-time evaluations select the nearest
+  and cumulative `training_seconds` across preemptions. ExIt and active-time
+  runs save each completed update, but publish policy checkpoints on the
+  configured cadence and at the end. Equal-time evaluations select the nearest
   checkpoint by `training_seconds` and report its realized seconds.
 
 ## Write your own loop

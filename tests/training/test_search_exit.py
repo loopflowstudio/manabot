@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from etude.stopping import Stopped
+from etude.train.state import read_state
 import numpy as np
 import pytest
 import torch
@@ -11,6 +13,7 @@ from manabot.backends.torch.checkpoint import load_policy
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import NumericalError
 from manabot.env.match import Match
+from manabot.policy.checkpoint import read_safetensors
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
 from manabot.training.learning import DampedPolicyLearning
@@ -277,4 +280,102 @@ def test_canonical_rl_stops_and_publishes_on_active_time(
         assert run.at("training_seconds") > 1e-9
         assert run.at("learner_transitions") > 0
     assert path.name == "00000001-raw.safetensors"
+    load_policy(path)
+    saved = read_state(path.parents[1] / "state")
+    assert saved is not None and saved.record.at["updates"] == 1
+
+
+def test_hybrid_resume_replays_rl_and_search_with_one_adam(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ex = settings().model_copy(update={"hybrid_rl_steps": 1})
+
+    def attempt(name: str, updates: int, *, resume: bool = False, settings=ex):
+        monkeypatch.setenv("ETUDE_OUT", str(tmp_path / name))
+        with recording(
+            experiment="search_exit",
+            run=name,
+            seed=17,
+            clocks=CLOCKS,
+            directory=tmp_path / "track",
+            resume=resume,
+            strict=True,
+        ) as run:
+            path = exit_loop.search_exit(settings, run, updates=updates)
+        save = read_state(path.parents[1] / "state")
+        assert save is not None
+        return save
+
+    uninterrupted = attempt("uninterrupted", 3)
+    first = attempt("resumed", 1)
+    assert first.record.at["learner_transitions"] == ex.batch_roots
+    with pytest.raises(ValueError, match="resumed ExIt settings differ"):
+        attempt(
+            "resumed",
+            3,
+            resume=True,
+            settings=ex.model_copy(update={"hybrid_rl_steps": 2}),
+        )
+    resumed = attempt("resumed", 3, resume=True)
+    assert resumed.record.at["updates"] == 3
+    assert resumed.record.at["learner_transitions"] > 2 * ex.batch_roots
+    assert (
+        resumed.record.at["training_seconds"] > first.record.at["training_seconds"] > 0
+    )
+    expected, _ = read_safetensors(uninterrupted.path / "learner.safetensors")
+    actual, _ = read_safetensors(resumed.path / "learner.safetensors")
+    assert actual.keys() == expected.keys()
+    for name in actual:
+        np.testing.assert_array_equal(actual[name], expected[name], err_msg=name)
+    assert len(list((tmp_path / "resumed" / "game-attempts").glob("*.jsonl"))) == 2
+
+
+def test_stop_during_search_keeps_previous_completed_save(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
+    stop = tmp_path / "stop"
+    monkeypatch.setenv("ETUDE_STOP_FILE", str(stop))
+    collect = exit_loop.collect_search_targets
+    calls = 0
+
+    def interrupt(*args, check, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            stop.touch()
+        return collect(*args, check=check, **kwargs)
+
+    monkeypatch.setattr(exit_loop, "collect_search_targets", interrupt)
+    with (
+        pytest.raises(Stopped),
+        recording(
+            experiment="search_exit",
+            run="pure-exit",
+            seed=17,
+            clocks=CLOCKS,
+            directory=tmp_path / "track",
+            strict=True,
+        ) as run,
+    ):
+        exit_loop.search_exit(settings(), run, updates=3)
+    assert calls == 2
+    assert not (tmp_path / "out/policies/00000002-raw.safetensors").exists()
+    saved = read_state(tmp_path / "out/state")
+    assert saved is not None and saved.record.at["updates"] == 1
+    assert saved.record.at["learner_transitions"] == settings().batch_roots
+    stop.unlink()
+    with recording(
+        experiment="search_exit",
+        run="pure-exit",
+        seed=17,
+        clocks=CLOCKS,
+        directory=tmp_path / "track",
+        resume=True,
+        strict=True,
+    ) as run:
+        path = exit_loop.search_exit(settings(), run, updates=2)
+        assert run.at("updates") == 2
+        assert run.at("learner_transitions") == 2 * settings().batch_roots
+        assert run.at("training_seconds") > saved.record.at["training_seconds"]
     load_policy(path)
