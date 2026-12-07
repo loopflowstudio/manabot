@@ -24,7 +24,9 @@ use crate::{
         turn::{StepKind, TurnState, PHASE_STEPS},
     },
     state::{
-        ability::{Effect, InlineTrigger, ObjectSelector, PlayerSelector, TriggerEvent},
+        ability::{
+            Effect, EffectValue, InlineTrigger, ObjectSelector, PlayerSelector, TriggerEvent,
+        },
         card::{CardDefId, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
         effect::{Affected, ContinuousEffect, EffectDuration, Modification},
         game_object::{
@@ -926,6 +928,7 @@ impl Game {
                         x,
                         chosen_modes: Vec::new(),
                         spent: Default::default(),
+                        extra_entry_counters: None,
                     })
                 }
                 // There is no Forge effect program on the wire. Keep the
@@ -1126,7 +1129,7 @@ impl Game {
                                 ZoneType::Hand,
                                 Effect::Discard {
                                     what: ObjectSelector::Selected,
-                                    count: 1,
+                                    count: EffectValue::Fixed(1),
                                 },
                             )
                         } else {
