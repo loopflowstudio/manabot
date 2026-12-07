@@ -6116,3 +6116,20 @@ fn hydra_assault_robot_triggers_once_per_entering_object() {
     assert_eq!(s.battlefield_permanents_named(0, "Doombot").len(), 2);
     assert_eq!(s.life(1), 17);
 }
+
+/// Thor Odinson's two prowess abilities each trigger on one noncreature spell: +2/+2.
+#[test]
+fn thor_odinson_double_prowess_gives_plus_two_for_one_noncreature_spell() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Thor Odinson", "Dark Deed", "Gray Ogre"]);
+    let thor = s.force_permanent_on_battlefield(0, "Thor Odinson");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Dark Deed");
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(pt(&s, thor), (6, 6));
+}
