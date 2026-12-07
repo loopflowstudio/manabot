@@ -1,0 +1,67 @@
+Traceback (most recent call last):
+  File "/Users/jack/.lf/workspaces/manabot-c912e343/mtg-664-index-continuous-effect/scripts/check_loopflow_workflows.py", line 210, in <module>
+    main()
+    ~~~~^^
+  File "/Users/jack/.lf/workspaces/manabot-c912e343/mtg-664-index-continuous-effect/scripts/check_loopflow_workflows.py", line 187, in main
+    graphs = _compile_graphs(root)
+  File "/Users/jack/.lf/workspaces/manabot-c912e343/mtg-664-index-continuous-effect/scripts/check_loopflow_workflows.py", line 95, in _compile_graphs
+    graph = Graph.model_validate_json(_lf("graph", "show", path.stem))
+  File "/Users/jack/.cache/uv/archive-v0/KuEzXOXKxZhKUrpFdvExQ/lib/python3.13/site-packages/pydantic/main.py", line 766, in model_validate_json
+    return cls.__pydantic_validator__.validate_json(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        json_data, strict=strict, extra=extra, context=context, by_alias=by_alias, by_name=by_name
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+pydantic_core._pydantic_core.ValidationError: 17 validation errors for Graph
+compiled.steps.0.interactive
+  Field required [type=missing, input_value={'key': 0, 'id': None, 'l...'academy'], 'paths': []}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.12/v/missing
+compiled.steps.1.kind
+  Input should be 'skill', 'op' or 'xor' [type=literal_error, input_value='breakpoint', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.12/v/literal_error
+compiled.steps.1.interactive
+  Field required [type=missing, input_value={'key': 1, 'id': 'after-e...'academy'], 'paths': []}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.12/v/missing
+compiled.steps.2.interactive
+  Field required [type=missing, input_value={'key': 2, 'id': None, 'l...', 'plan'], 'paths': []}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.12/v/missing
+compiled.steps.3.interactive
+  Field required [type=missing, input_value={'key': 3, 'id': None, 'l...', 'plan'], 'paths': []}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.12/v/missing
+compiled.steps.4.interactive
+  Field required [type=missing, input_value={'key': 4, 'id': None, 'l...', 'plan'], 'paths': []}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.12/v/missing
+compiled.steps.5.interactive
+  Field required [type=missing, input_value={'key': 5, 'id': None, 'l...'academy'], 'paths': []}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.12/v/missing
+compiled.steps.6.interactive
+  Field required [type=missing, input_value={'key': 6, 'id': None, 'l...'academy'], 'paths': []}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.12/v/missing
+compiled.steps.7.interactive
+  Field required [type=missing, input_value={'key': 7, 'id': None, 'l...'academy'], 'paths': []}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.12/v/missing
+compiled.steps.8.interactive
+  Field required [type=missing, input_value={'key': 8, 'id': None, 'l...'academy'], 'paths': []}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.12/v/missing
+compiled.steps.9.interactive
+  Field required [type=missing, input_value={'key': 9, 'id': None, 'l...'academy'], 'paths': []}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.12/v/missing
+compiled.steps.10.interactive
+  Field required [type=missing, input_value={'key': 10, 'id': None, '...'academy'], 'paths': []}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.12/v/missing
+compiled.steps.11.interactive
+  Field required [type=missing, input_value={'key': 11, 'id': None, '...'academy'], 'paths': []}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.12/v/missing
+compiled.steps.12.kind
+  Input should be 'skill', 'op' or 'xor' [type=literal_error, input_value='breakpoint', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.12/v/literal_error
+compiled.steps.12.interactive
+  Field required [type=missing, input_value={'key': 12, 'id': 'after-...'academy'], 'paths': []}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.12/v/missing
+compiled.steps.13.interactive
+  Field required [type=missing, input_value={'key': 13, 'id': None, '...'deliver'], 'paths': []}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.12/v/missing
+compiled.steps.14.interactive
+  Field required [type=missing, input_value={'key': 14, 'id': None, '...'deliver'], 'paths': []}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.12/v/missing

@@ -1,0 +1,1 @@
+Use one short-lived dedicated GPU rental for the CPU benchmarks and release it after collecting the data. Compare the unchanged checkout with a disposable source-discovery probe on that host. Keep measurement edits in scratch while the graph is in engine-measure.

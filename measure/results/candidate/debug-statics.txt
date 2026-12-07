@@ -1,0 +1,27 @@
+
+running 22 tests
+test flow::statics::cache_tests::a_declaration_is_not_a_write ... ok
+test flow::statics::cache_tests::a_fork_validates_its_own_writes ... ok
+test flow::statics::cache_tests::activation_discount_reads_the_grantors_chosen_subtype ... ok
+test flow::statics::cache_tests::affected_mana_value_is_available_to_an_off_battlefield_cda ... ok
+test flow::statics::cache_tests::announcing_a_spell_refreshes_direct_and_indirect_hand_thresholds ... ok
+test flow::statics::cache_tests::announcing_a_spell_reuses_boards_with_counters_and_resolved_animation ... ok
+test flow::statics::cache_tests::announcing_a_spell_reuses_subtype_bonuses_with_and_without_a_lesson ... ok
+test flow::statics::cache_tests::announcing_a_spell_reuses_type_counts_until_the_counted_zones_change ... ok
+test flow::statics::cache_tests::announcing_a_spell_updates_power_read_through_a_graveyard_card ... ok
+test flow::statics::cache_tests::a_stale_board_is_trusted_until_the_next_write ... ok
+test flow::statics::cache_tests::drawing_adds_only_a_history_revision_to_the_zone_move ... ok
+test flow::statics::cache_tests::counter_revision_reuses_unrelated_board_and_evicts_counter_readers ... ok
+test flow::statics::cache_tests::fixed_entry_choice_mana_resolves_in_layers_without_finalization_clone ... ok
+test flow::statics::cache_tests::mana_revision_reuses_independent_board_but_reprices_dynamic_outputs ... ok
+test flow::statics::cache_tests::empty_attack_declaration_leaves_the_layer_board_cold ... ok
+test flow::statics::cache_tests::permanent_colors_follow_control_and_phasing_in_each_fork ... ok
+test flow::statics::cache_tests::play_routes_evaluates_conditional_grant_outside_layer_borrow ... ok
+test flow::statics::cache_tests::power_comparison_uses_layer_creatures_and_invalidates_on_tap ... ok
+test flow::statics::cache_tests::static_matching_scope_preserves_ownership_and_another_when_grants_batch ... ok
+test flow::statics::cache_tests::recording_creature_damage_reuses_the_layer_board ... ok
+test flow::statics::cache_tests::static_source_index_scales_and_checks_command_zone_predicates ... ok
+test flow::statics::cache_tests::tap_revision_tracks_nested_granted_predicates_and_stun_counters ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 909 filtered out; finished in 1.15s
+

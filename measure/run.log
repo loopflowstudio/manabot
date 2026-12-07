@@ -1,0 +1,256 @@
+info: downloading installer
+info: profile set to minimal
+info: default host tuple is x86_64-unknown-linux-gnu
+info: syncing channel updates for stable-x86_64-unknown-linux-gnu
+info: latest update on 2026-11-27 for version 1.100.1 (20ddd0171 2026-11-25)
+info: downloading 3 components
+
+info: default toolchain set to stable-x86_64-unknown-linux-gnu
+  stable-x86_64-unknown-linux-gnu installed - rustc 1.100.1 (20ddd0171 2026-11-25)
+
+
+Rust is installed now. Great!
+
+To get started you may need to restart your current shell.
+This would reload your PATH environment variable to include
+Cargo's bin directory ($HOME/.cargo/bin).
+
+To configure your current shell, you need to source the
+corresponding env file under $HOME/.cargo.
+
+Consider running the right command for your shell (note the leading DOT):
+. "$HOME/.cargo/env" # For sh/ash/dash/pdksh/bash
+cargo:rerun-if-env-changed=CC_x86_64-unknown-linux-gnu
+CC_x86_64-unknown-linux-gnu = None
+cargo:rerun-if-env-changed=CC_x86_64_unknown_linux_gnu
+CC_x86_64_unknown_linux_gnu = None
+cargo:rerun-if-env-changed=HOST_CC
+HOST_CC = None
+cargo:rerun-if-env-changed=CC
+CC = None
+cargo:rerun-if-env-changed=CC_ENABLE_DEBUG_OUTPUT
+cargo:rerun-if-env-changed=CPATH
+cargo:rerun-if-env-changed=C_INCLUDE_PATH
+cargo:rerun-if-env-changed=CPLUS_INCLUDE_PATH
+cargo:rerun-if-env-changed=OBJC_INCLUDE_PATH
+cargo:rerun-if-env-changed=OBJCPLUS_INCLUDE_PATH
+cargo:rerun-if-env-changed=COMPILER_PATH
+cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH
+cargo:rerun-if-env-changed=GCC_EXEC_PREFIX
+cargo:rerun-if-env-changed=CRATE_CC_NO_DEFAULTS
+CRATE_CC_NO_DEFAULTS = None
+cargo:rerun-if-env-changed=CFLAGS
+CFLAGS = None
+cargo:rerun-if-env-changed=HOST_CFLAGS
+HOST_CFLAGS = None
+cargo:rerun-if-env-changed=CFLAGS_x86_64_unknown_linux_gnu
+CFLAGS_x86_64_unknown_linux_gnu = None
+cargo:rerun-if-env-changed=CFLAGS_x86_64-unknown-linux-gnu
+CFLAGS_x86_64-unknown-linux-gnu = None
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+Architecture:                            x86_64
+CPU op-mode(s):                          32-bit, 64-bit
+Address sizes:                           46 bits physical, 48 bits virtual
+Byte Order:                              Little Endian
+CPU(s):                                  80
+On-line CPU(s) list:                     0-79
+Vendor ID:                               GenuineIntel
+Model name:                              Intel(R) Xeon(R) Gold 6133 CPU @ 2.50GHz
+CPU family:                              6
+Model:                                   85
+Thread(s) per core:                      2
+Core(s) per socket:                      20
+Socket(s):                               2
+Stepping:                                4
+CPU(s) scaling MHz:                      71%
+CPU max MHz:                             3000.0000
+CPU min MHz:                             1000.0000
+BogoMIPS:                                5000.00
+Flags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc art arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf pni pclmulqdq dtes64 monitor ds_cpl vmx smx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid dca sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb cat_l3 cdp_l3 pti intel_ppin ssbd mba ibrs ibpb stibp tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 hle avx2 smep bmi2 erms invpcid rtm cqm mpx rdt_a avx512f avx512dq rdseed adx smap clflushopt clwb intel_pt avx512cd avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves cqm_llc cqm_occup_llc cqm_mbm_total cqm_mbm_local dtherm ida arat pln pts vnmi pku ospke md_clear flush_l1d arch_capabilities ibpb_exit_to_user
+Virtualization:                          VT-x
+L1d cache:                               1.3 MiB (40 instances)
+L1i cache:                               1.3 MiB (40 instances)
+L2 cache:                                40 MiB (40 instances)
+L3 cache:                                55 MiB (2 instances)
+               total        used        free      shared  buff/cache   available
+Mem:           376Gi        62Gi        75Gi       395Mi       240Gi       314Gi
+Swap:             0B          0B          0B
+/sys/fs/cgroup/memory.max 36999999488
+/sys/fs/cgroup/memory.current 680693760
+/sys/fs/cgroup/cpu.max 680000 100000
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+debconf: delaying package configuration, since apt-utils is not installed
+Error:
+No permission to enable instructions event.
+
+
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded arrayref v0.3.9
+  Downloaded arrayvec v0.7.8
+  Downloaded base64 v0.22.1
+  Downloaded block-buffer v0.10.4
+  Downloaded itoa v1.0.18
+  Downloaded cpufeatures v0.2.17
+  Downloaded crypto-common v0.1.7
+  Downloaded cpufeatures v0.3.0
+  Downloaded ref-cast v1.0.25
+  Downloaded rand_chacha v0.3.1
+  Downloaded tinyvec_macros v0.1.1
+  Downloaded mimalloc v0.1.52
+  Downloaded version_check v0.9.5
+  Downloaded ref-cast-impl v1.0.25
+  Downloaded dyn-clone v1.0.20
+  Downloaded generic-array v0.14.7
+  Downloaded cfg-if v1.0.4
+  Downloaded constant_time_eq v0.4.2
+  Downloaded digest v0.10.7
+  Downloaded rand_core v0.6.4
+  Downloaded sha2 v0.10.9
+  Downloaded serde_derive_internals v0.29.1
+  Downloaded schemars_derive v1.2.1
+  Downloaded find-msvc-tools v0.1.9
+  Downloaded ppv-lite86 v0.2.21
+  Downloaded zmij v1.0.23
+  Downloaded getrandom v0.2.17
+  Downloaded smallvec v1.16.4
+  Downloaded shlex v2.0.1
+  Downloaded quote v1.0.46
+  Downloaded serde_derive v1.0.228
+  Downloaded unicode-ident v1.0.24
+  Downloaded tinyvec v1.12.0
+  Downloaded serde_core v1.0.228
+  Downloaded proc-macro2 v1.0.106
+  Downloaded serde v1.0.228
+  Downloaded rand v0.8.7
+  Downloaded cc v1.2.67
+  Downloaded memchr v2.8.3
+  Downloaded schemars v1.2.1
+  Downloaded typenum v1.20.1
+  Downloaded unicode-normalization v0.1.22
+  Downloaded serde_json v1.0.150
+  Downloaded blake3 v1.8.5
+  Downloaded zerocopy v0.8.54
+  Downloaded syn v2.0.119
+  Downloaded libmimalloc-sys v0.1.49
+  Downloaded libc v0.2.186
+   Compiling proc-macro2 v1.0.106
+   Compiling quote v1.0.46
+   Compiling unicode-ident v1.0.24
+   Compiling cfg-if v1.0.4
+   Compiling libc v0.2.186
+   Compiling zerocopy v0.8.54
+   Compiling serde_core v1.0.228
+   Compiling syn v2.0.119
+   Compiling getrandom v0.2.17
+   Compiling serde v1.0.228
+   Compiling serde_derive v1.0.228
+   Compiling ppv-lite86 v0.2.21
+   Compiling rand_core v0.6.4
+   Compiling rand_chacha v0.3.1
+   Compiling rand v0.8.7
+   Compiling smallvec v1.16.4
+   Compiling find-msvc-tools v0.1.9
+   Compiling shlex v2.0.1
+   Compiling cc v1.2.67
+   Compiling managym-state v0.3.2 (/workspace/mtg664/managym/state)
+   Compiling version_check v0.9.5
+   Compiling generic-array v0.14.7
+   Compiling typenum v1.20.1
+   Compiling zmij v1.0.23
+   Compiling serde_json v1.0.150
+   Compiling libmimalloc-sys v0.1.49
+   Compiling itoa v1.0.18
+   Compiling memchr v2.8.3
+   Compiling ref-cast v1.0.25
+   Compiling managym-cards-shared v0.3.2 (/workspace/mtg664/managym/cards/shared)
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling blake3 v1.8.5
+   Compiling ref-cast-impl v1.0.25
+   Compiling serde_derive_internals v0.29.1
+   Compiling tinyvec_macros v0.1.1
+   Compiling tinyvec v1.12.0
+   Compiling schemars_derive v1.2.1
+   Compiling digest v0.10.7
+   Compiling dyn-clone v1.0.20
+   Compiling cpufeatures v0.2.17
+   Compiling cpufeatures v0.3.0
+   Compiling arrayvec v0.7.8
+   Compiling arrayref v0.3.9
+   Compiling constant_time_eq v0.4.2
+   Compiling sha2 v0.10.9
+   Compiling schemars v1.2.1
+   Compiling mimalloc v0.1.52
+   Compiling unicode-normalization v0.1.22
+   Compiling base64 v0.22.1
+   Compiling managym-engine v0.3.2 (/workspace/mtg664/managym/src)
+   Compiling managym-cards-s-z v0.3.2 (/workspace/mtg664/managym/cards/sets/s_z)
+   Compiling managym-cards-d-g v0.3.2 (/workspace/mtg664/managym/cards/sets/d_g)
+   Compiling managym-cards-h-l v0.3.2 (/workspace/mtg664/managym/cards/sets/h_l)
+   Compiling managym-cards-fra v0.3.2 (/workspace/mtg664/managym/cards/sets/fra)
+   Compiling managym-cards-n-r v0.3.2 (/workspace/mtg664/managym/cards/sets/n_r)
+   Compiling managym-cards-a-c v0.3.2 (/workspace/mtg664/managym/cards/sets/a_c)
+   Compiling managym-cards-m v0.3.2 (/workspace/mtg664/managym/cards/sets/m)
+   Compiling managym-cards-vow v0.3.2 (/workspace/mtg664/managym/cards/sets/vow)
+   Compiling managym-cards-sos v0.3.2 (/workspace/mtg664/managym/cards/sets/sos)
+   Compiling managym-cards-tokens v0.3.2 (/workspace/mtg664/managym/cards/tokens)
+   Compiling managym-cards-fdn v0.3.2 (/workspace/mtg664/managym/cards/sets/fdn)
+   Compiling managym-cards-tle v0.3.2 (/workspace/mtg664/managym/cards/sets/tle)
+   Compiling managym-cards-tdm v0.3.2 (/workspace/mtg664/managym/cards/sets/tdm)
+   Compiling managym-cards-fin v0.3.2 (/workspace/mtg664/managym/cards/sets/fin)
+   Compiling managym-cards-hob v0.3.2 (/workspace/mtg664/managym/cards/sets/hob)
+   Compiling managym-cards-tla v0.3.2 (/workspace/mtg664/managym/cards/sets/tla)
+   Compiling managym-cards v0.3.2 (/workspace/mtg664/managym/cards)
+   Compiling managym-test-support v0.3.2 (/workspace/mtg664/managym/tests/support)
+   Compiling managym v0.3.2 (/workspace/mtg664/managym)
+    Finished `release` profile [optimized] target(s) in 8m 29s
+   Compiling managym-engine v0.3.2 (/workspace/mtg664/managym/src)
+   Compiling managym-test-support v0.3.2 (/workspace/mtg664/managym/tests/support)
+   Compiling managym v0.3.2 (/workspace/mtg664/managym)
+    Finished `release` profile [optimized] target(s) in 4m 15s
+patching file managym/src/flow/layers.rs
+patching file managym/src/flow/statics.rs
+   Compiling managym-engine v0.3.2 (/workspace/mtg664/managym/src)
+   Compiling managym-test-support v0.3.2 (/workspace/mtg664/managym/tests/support)
+   Compiling managym v0.3.2 (/workspace/mtg664/managym)
+    Finished `release` profile [optimized] target(s) in 4m 06s
+   Compiling managym-engine v0.3.2 (/workspace/mtg664/managym/src)
+   Compiling managym-test-support v0.3.2 (/workspace/mtg664/managym/tests/support)
+   Compiling managym v0.3.2 (/workspace/mtg664/managym)
+    Finished `release` profile [optimized] target(s) in 4m 13s
+     Running `managym/target/release/examples/bench_states diverse-statics duplicate-creatures duplicate-tokens --sizes 4,8,16 --layers characteristics,step`
+Mon Dec  7 02:50:33 UTC 2026 base bench_steps 1
+Mon Dec  7 02:50:44 UTC 2026 candidate bench_steps 1
+Mon Dec  7 02:50:55 UTC 2026 candidate bench_steps 2
+Mon Dec  7 02:51:07 UTC 2026 base bench_steps 2
+Mon Dec  7 02:51:18 UTC 2026 base bench_search 1
+Mon Dec  7 02:55:14 UTC 2026 candidate bench_search 1
+Mon Dec  7 02:59:20 UTC 2026 candidate bench_search 2
+Mon Dec  7 03:03:19 UTC 2026 base bench_search 2
+Mon Dec  7 03:07:23 UTC 2026 base states 1
+Mon Dec  7 03:07:23 UTC 2026 candidate states 1
+Mon Dec  7 03:07:24 UTC 2026 candidate states 2
+Mon Dec  7 03:07:25 UTC 2026 base states 2
+Mon Dec  7 03:07:25 UTC 2026 profile base bench_steps
+PROFILE: interrupts/evictions/bytes = 3075/842/471280
+Using local file base/bench_steps.
+Using local file results/base/bench_steps.prof.
+Mon Dec  7 03:07:45 UTC 2026 profile base bench_search
+PROFILE: interrupts/evictions/bytes = 852/71/159904
+Using local file base/bench_search.
+Using local file results/base/bench_search.prof.
+Mon Dec  7 03:07:53 UTC 2026 profile candidate bench_steps
+PROFILE: interrupts/evictions/bytes = 2984/880/454936
+Using local file candidate/bench_steps.
+Using local file results/candidate/bench_steps.prof.
+Mon Dec  7 03:08:12 UTC 2026 profile candidate bench_search
+PROFILE: interrupts/evictions/bytes = 807/64/152104
+Using local file candidate/bench_search.
+Using local file results/candidate/bench_search.prof.
