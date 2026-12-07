@@ -11839,6 +11839,39 @@ fn black_widow_declining_the_counter_lets_any_mana_cast_the_exiled_spell() {
     assert!(!can_cast(&mut s, pinned[0]), "lands are not offered");
 }
 
+/// If Black Widow leaves before her trigger resolves, the counter is
+/// impossible (CR 608.2d) so the exiled spell is still castable.
+#[test]
+fn black_widow_departed_before_resolution_still_grants_the_cast() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card, pin_library_top},
+        inspect::can_cast,
+        play::{attack_with, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Black Widow, Super Spy", "Gray Ogre"]);
+    let widow = s.force_permanent_on_battlefield(0, "Black Widow, Super Spy");
+    let pinned = pin_library_top(&mut s, 1, &["Forest", "Gray Ogre"]);
+    clear_summoning_sickness(&mut s, widow);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, widow);
+    for _ in 0..10 {
+        if !s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert!(!s.game().state.stack_objects.is_empty(), "trigger on stack");
+    let card = card_of(&s, widow);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&mut s, pinned[1]), "the cast is still granted");
+}
+
 /// With nothing but lands in the defender's library, Black Widow's trigger
 /// exiles all of it (the "until" exile ends at the empty library) and still
 /// offers the +1/+1 counter, since only the cast needs a nonland card.
