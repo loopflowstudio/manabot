@@ -5,7 +5,7 @@ edges exchange messages conditioned on their binding. The actor scores the
 offered edges and the critic reads the board, viewer, and turn.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from contextlib import nullcontext
 from typing import NamedTuple, overload
 
@@ -15,13 +15,12 @@ from torch import Tensor, nn
 from torch.nn import functional as F
 
 from manabot.backends.torch.arrays import from_numpy, on_device
-from manabot.backends.torch.compile import compilation_allowed, compiled_forward_body
-from manabot.backends.torch.compile_cache import persist_cache
+from manabot.backends.torch.compile import compilation_allowed, run_compiled_forward
+from manabot.backends.torch.compile_cache import board_cache_key
 from manabot.backends.torch.live_tokens import attend_jagged
 from manabot.backends.torch.object_attention import qk_rms_norm
 from manabot.backends.torch.packed_gru import packed_gru
 from manabot.backends.torch.policy import ProjectionLayer, layer_init
-from manabot.backends.torch.scene_compile import warm_board_cache
 from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import input_width
@@ -525,18 +524,16 @@ class ScenePolicy(nn.Module):
             and compilation_allowed()
         ):
             return inference.score_board(scene, programs, max_nodes)
-        mps_lengths = scene.node_lengths if programs.device.type == "mps" else ()
-        return self._score_board(scene, programs, max_nodes, mps_lengths)
+        return self._score_board(scene, programs, max_nodes)
 
     def _score_board(
         self,
         scene: SceneBatch[Tensor],
         programs: Tensor,
         max_nodes: int,
-        mps_lengths: tuple[int, ...] = (),
     ) -> tuple[Tensor, Tensor]:
         # CUDA traces tensor shapes and packed offsets, never Python row lengths.
-        encoded = self.encode_batch(scene, programs, max_nodes, mps_lengths)
+        encoded = self.encode_batch(scene, programs, max_nodes)
         return self.readout(scene, encoded)
 
     def pack_inputs(self, scenes: Sequence[SceneInput[Tensor]]) -> SceneBatch[Tensor]:
@@ -548,10 +545,7 @@ class ScenePolicy(nn.Module):
     ) -> tuple[EncodedScene, ...]:
         """Return per-game states for probes that inspect or blank exact spans."""
         batch = self.pack_inputs(scenes)
-        mps_lengths = batch.node_lengths if programs.device.type == "mps" else ()
-        nodes, bindings = self.encode_batch(
-            batch, programs, max(batch.node_lengths), mps_lengths
-        )
+        nodes, bindings = self.encode_batch(batch, programs, max(batch.node_lengths))
         return tuple(
             EncodedScene(*states)
             for states in zip(
@@ -566,7 +560,6 @@ class ScenePolicy(nn.Module):
         scene: SceneBatch[Tensor],
         programs: Tensor,
         max_nodes: int,
-        mps_lengths: tuple[int, ...],
     ) -> EncodedScene:
         nodes = self.encode_nodes(scene, programs)
         offered = scene.edge_offered.long()
@@ -588,6 +581,7 @@ class ScenePolicy(nn.Module):
             message_weights(source, target, offered, counts),
         )
         log_count = counts.log()
+        mps_lengths = scene.node_lengths if nodes.device.type == "mps" else ()
         for block in self.blocks:
             nodes = block(
                 nodes, edges, scene.node_offsets, max_nodes, mps_lengths, log_count
@@ -637,7 +631,6 @@ class SceneInference:
     def __init__(self, policy: ScenePolicy, *, compile_board: bool = False) -> None:
         self.policy = policy
         self.compile_board = compile_board
-        self._compiled_board: Callable[..., tuple[Tensor, Tensor]] | None = None
         self.printings: dict[int, Tensor] = {}
 
     def close(self) -> None:
@@ -656,18 +649,16 @@ class SceneInference:
             rows = f"scene_column_rows_{kind}"
             mark_unbacked(values, 0, shape_id=rows)
             mark_unbacked(nodes, 0, shape_id=rows)
-        policy = self.policy
-        if self._compiled_board is not None:
-            return self._compiled_board(policy, scene, programs, max_nodes)
-        key = warm_board_cache(policy, programs.device)
-        compiled = compiled_forward_body(
-            policy, ScenePolicy._score_board, grad_enabled=False, device=programs.device
+        return run_compiled_forward(
+            self.policy,
+            ScenePolicy._score_board,
+            scene,
+            programs,
+            max_nodes,
+            device=programs.device,
+            grad_enabled=False,
+            make_key=lambda: board_cache_key(self.policy, programs.device),
         )
-        result = compiled(policy, scene, programs, max_nodes)
-        self._compiled_board = compiled
-        if key is not None:
-            persist_cache(key)
-        return result
 
     @torch.no_grad()
     def encode_printings(self, definitions: tuple[int, ...]) -> Tensor:

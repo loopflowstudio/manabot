@@ -12,8 +12,9 @@ from torch.nn.attention import SDPBackend, sdpa_kernel
 from manabot.backends.torch import learner as torch_learner
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import TorchBackend
-from manabot.backends.torch.collection import CollectionSession
+from manabot.backends.torch.collection import CollectionScope, CollectionSession
 from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.precision import forward_precision
 from manabot.backends.torch.rl import policy_logs
 from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.infra.identity import file_sha256
@@ -143,21 +144,24 @@ def report_critic_roundoff[T](
 
 @torch.no_grad()
 def _assert_compiled_board(
-    inference: SceneInference,
-    obs: PreparedScene[torch.Tensor],
-    *,
-    label: str,
-    atol: float,
-    precision: Precision,
+    collection: CollectionScope, rows: SceneRows, *, label: str, atol: float
 ) -> None:
-    """Change only the board scorer, feeding the very same cache and graph tensors."""
+    """Compare both board scorers on identical collection programs and graph tensors."""
+    inference = collection.inference
+    assert isinstance(inference, SceneInference)
+    if not inference.compile_board:
+        return
+    obs = collection._prepare(rows)
+    assert isinstance(obs, PreparedScene)
     model = inference.policy
-    programs = model.encode_programs(obs.programs, inference)
-    max_nodes = max(obs.graph.node_lengths)
-    eager_logits, eager_values = model._score_board(obs.graph, programs, max_nodes)
-    compiled_logits, compiled_values = inference.score_board(
-        obs.graph, programs, max_nodes
-    )
+    precision = collection.session.precision
+    with forward_precision(precision, collection.session.device):
+        programs = model.encode_programs(obs.programs, inference)
+        max_nodes = max(obs.graph.node_lengths)
+        eager_logits, eager_values = model._score_board(obs.graph, programs, max_nodes)
+        compiled_logits, compiled_values = inference.score_board(
+            obs.graph, programs, max_nodes
+        )
 
     def legal_logs(logits: torch.Tensor) -> torch.Tensor:
         dense = (
@@ -225,37 +229,25 @@ def assert_scene_parity(
     assert learner.optimizer.param_groups[0]["fused"]
     session = CollectionSession(device=device, seed=609, precision=precision)
     original = model.words.weight.detach().clone()
+    subset = rows.select(np.asarray(regroup)) if regroup else None
     regrouped = (
-        on_device(model.prepare_admitted(rows.select(np.asarray(regroup))), device)
-        if regroup
+        on_device(model.prepare_admitted(subset), device)
+        if subset is not None
         else None
     )
+
     for step in range(2):
+        label = f"{shape} Adam={step}"
         collected = {}
-        compiled = False
-        if regrouped is not None:
+        if subset is not None:
             with session.scope(model) as collection:
                 collected["cold"] = collection.sample(rows, Profiler())
-                inference = collection.inference
-                assert isinstance(inference, SceneInference)
-                compiled = inference._compiled_board is not None
-                if compiled:
-                    with learner.forward_precision():
-                        # Reuse the prepared collection route, not learner-only
-                        # card program schedules or tensors with attached gradients.
-                        for subset, grouping in (
-                            (rows, "cold"),
-                            (rows.select(np.asarray(regroup)), "regrouped"),
-                        ):
-                            prepared = collection._prepare(subset)
-                            assert isinstance(prepared, PreparedScene)
-                            _assert_compiled_board(
-                                inference,
-                                prepared,
-                                label=f"{shape} Adam={step} {grouping}",
-                                atol=atol,
-                                precision=precision,
-                            )
+                _assert_compiled_board(
+                    collection, rows, label=f"{label} cold", atol=atol
+                )
+                _assert_compiled_board(
+                    collection, subset, label=f"{label} regrouped", atol=atol
+                )
         with (
             session.scope(model) as collection,
             patch.object(
@@ -272,22 +264,16 @@ def assert_scene_parity(
             missing = encode.call_args_list[0].args[0]
             assert missing and warm_printing not in missing
             encode.reset_mock()
-            collected["warm"] = collection.sample(rows, Profiler())
-            encode.assert_not_called()
             inference = collection.inference
             assert isinstance(inference, SceneInference)
-            compiled = inference._compiled_board is not None
-            if compiled:
-                with learner.forward_precision():
-                    prepared = collection._prepare(rows)
-                    assert isinstance(prepared, PreparedScene)
-                    _assert_compiled_board(
-                        inference,
-                        prepared,
-                        label=f"{shape} Adam={step} warm",
-                        atol=atol,
-                        precision=precision,
-                    )
+            with patch.object(
+                inference, "score_board", wraps=inference.score_board
+            ) as scorer:
+                collected["warm"] = collection.sample(rows, Profiler())
+            encode.assert_not_called()
+            compiled = scorer.called
+            assert compiled == inference.compile_board
+            _assert_compiled_board(collection, rows, label=f"{label} warm", atol=atol)
         admitted = on_device(model.prepare_admitted(rows), device)
         assert isinstance(admitted, PreparedScene)
         if encoder == "transformer":

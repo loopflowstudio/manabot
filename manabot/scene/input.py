@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, fields
-from functools import cache, cached_property, lru_cache
+from functools import cache, cached_property, lru_cache, partial
 from itertools import accumulate
 from typing import NamedTuple
 
@@ -485,58 +485,46 @@ def prepare_graph(
     # programs, then edges contribute spans, literals and labels in that order.
     node_text, printed_text = [], []
     edge_span, edge_literal, edge_label = [], [], []
-    full_by_owner: dict[int, dict[int, int]] = {}
-    spans_by_owner: dict[int, dict[tuple[int, int, int], int]] = {}
-    labels: dict[Word, int] = {}
-    cards = ranges.cards
-    reference = ranges.reference
-    for scene, ns, es in zip(scenes, node_rows, edge_rows, strict=True):
-        batch = scene.batch
-        full = full_by_owner.setdefault(id(batch), {})
-        spans = spans_by_owner.setdefault(id(batch), {})
+    owners = {id(scene.batch): scene.batch for scene in scenes}
+    printing = cache(ranges.printing)
 
-        def full_reference(index: int) -> int:
-            row = full.get(index)
-            if row is None:
-                row = full[index] = reference(batch.program(index))
-            return row
+    @cache
+    def native(owner: int, index: int, span: tuple[int, int] | None = None) -> int:
+        return ranges.reference(owners[owner].program(index), span)
 
-        first = ns["program_start"][0]
-        refs = batch.node_programs[first : ns["program_end"][-1]].tolist()
+    @cache
+    def label(kind: int, value: int) -> int:
+        return ranges.reference(((kind, value),)) if kind else 0
+
+    for scene, node_row, edge_row in zip(scenes, node_rows, edge_rows, strict=True):
+        reference = partial(native, id(scene.batch))
+        first = node_row["program_start"][0]
+        refs = scene.batch.node_programs[first : node_row["program_end"][-1]].tolist()
         start = 0
         for end, definition in zip(
-            (ns["program_end"] - first).tolist(), ns["definition"].tolist(), strict=True
-        ):
-            if start != end:
-                node_text.extend(map(full_reference, refs[start:end]))
-                start = end
-            row = cards.get(definition, 0)
-            printed_text.append(
-                row or (ranges.printing(definition) if definition >= 0 else 0)
-            )
-        for key in zip(
-            es["program"].tolist(),
-            es["start"].tolist(),
-            es["end"].tolist(),
+            (node_row["program_end"] - first).tolist(),
+            node_row["definition"].tolist(),
             strict=True,
         ):
-            index, start, end = key
-            row = 0
-            if index >= 0:
-                row = spans.get(key)
-                if row is None:
-                    row = spans[key] = reference(batch.program(index), (start, end))
-            edge_span.append(row)
-        edge_literal.extend(map(full_reference, es["literal"].tolist()))
-        for key in zip(
-            es["label_kind"].tolist(), es["label_value"].tolist(), strict=True
-        ):
-            row = 0
-            if key[0]:
-                row = labels.get(key)
-                if row is None:
-                    row = labels[key] = reference((key,))
-            edge_label.append(row)
+            if start != end:
+                node_text.extend(map(reference, refs[start:end]))
+                start = end
+            printed_text.append(printing(definition))
+        edge_span.extend(
+            reference(index, (start, end)) if index >= 0 else 0
+            for index, start, end in zip(
+                edge_row["program"].tolist(),
+                edge_row["start"].tolist(),
+                edge_row["end"].tolist(),
+                strict=True,
+            )
+        )
+        edge_literal.extend(map(reference, edge_row["literal"].tolist()))
+        edge_label.extend(
+            map(
+                label, edge_row["label_kind"].tolist(), edge_row["label_value"].tolist()
+            )
+        )
 
     origins = node_offsets[edge_games]
     offered = edges["offered"] >= 0

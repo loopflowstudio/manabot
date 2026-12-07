@@ -881,24 +881,12 @@ while legal log-probability error was `0.00002289` and Dynamo captured one
 compiled graph with zero graph breaks (`fxgraph_cache_hit=1`,
 `autograd_cache_hit=1`, `fail_on_recompile_limit_hit=True`).
 
-Receipt audit classifies this probe as **inconclusive** rather than a
-verified rejection of compilation. In the Blackwell allocation attempt logs
-at `692e7b645c4b`, eager p6 BF16 already differs from float32 by
-`0.00215654` (Adam=0) and `0.00235367` (Adam=1) and eager regrouped p6
-differs by `0.00340764`; production Inductor-compiled `v11` differs from
-eager BF16 on critic outputs by `0.00391` (`tla_compile.md`) and from
-float32 by `0.00446`. The `0.002` cold-full critic limit was written for
-identical eager kernels (`value error = 0`), whereas `assert_grouping_parity`
-already uses `1e-2` when BF16 kernels or batch shapes differ. Because the
-gate aborted before measuring compiled-vs-float32 roundoff, before any of
-the ten matched timing cells, and before the preparation profile, warm
-compile speedup, learning-trajectory digests, and preparation hotspots all
-remain unmeasured. Scene remains eager on `main` until the follow-up pass
-verifies compiled-vs-float32 critic roundoff alongside eager-vs-float32
-(under the `1e-2` BF16 kernel-difference critic bound and `2e-3` log-prob
-bound), runs the matched interleaved Blackwell timing cells, and profiles
-and trims `CollectionScope._prepare` (`prepare_rows`, `prepare_nodes`,
-`ProgramRanges`, packing, transfer).
+The first gate was inconclusive. Eager p6 BF16 already differed from float32
+by `0.00215654` before Adam and `0.00235367` after it in the allocation logs
+at `692e7b645c4b`. Regrouping eager p6 changed its critic by `0.00340764`.
+Compiled v11 also showed kernel-dependent critic differences of `0.00391`
+against eager BF16 and `0.00446` against float32 (`tla_compile.md`).
+The stop preceded the float32 comparison, preparation profile and timing cells.
 
 Both gate logs and host details are in the run's `receipts.tar.gz`
 (SHA-256 `c253bc1e9fc291d269df43449630de7f23afa76fe5ba50444b44b9adcd116b20`).
@@ -1287,24 +1275,17 @@ slices against mixed owners in both card-frame layouts.
 
 #### Scene collection status and deferred checks
 
-Four behavior-preserving optimizations are wired into defaults: Inductor
-compilation of the CUDA BF16 board scorer (`manabot/backends/torch/collection.py`),
-dynamic per-kind node-value row counts (`manabot/backends/torch/scene_policy.py`),
-and the bulk-integer, chunk-vectorized, contiguous-slice host preparer with
-bounded integer token-binding reuse (`manabot/scene/input.py`). Previous-chunk
-runtime span embedding caching was ruled out (`+8.4–12.3%` slower on mixed L40S
-chunks), and co-locating an 8th process on the 64 GB shared Blackwell template
-was ruled out after cgroup OOM kills.
+CUDA BF16 collection compiles the board scorer with dynamic node-kind counts.
+Host preparation uses contiguous native slices and reuses integer token bindings.
+Runtime program embeddings stay eager and uncached.
 
-No GPU was rented in this pass (~USD 2.48–2.60 of the USD 3.00 Task cap already
-spent across earlier probes). The following remain **deferred** and are not
-claimed verified: (1) matched two-block interleaved CUDA verification of all
-combined defaults against a settled v11 control on a RAM-headroom-verified solo
-or packed host (the 1.15× target vs settled v11 is unverified), (2) 256-stream
-post-Adam parity and single-game MegaCache replay for `mark_unbacked` column
-shapes, (3) compiling `encode_programs` on CUDA (residual `+9.8 ms/step`
-p6-vs-p2 gap on Blackwell) or moving residual `prepare_graph` Python loops to
-Rust if combined CUDA timing still shows host prep as dominant, and (4)
-generalization beyond `w384l8` (`p2`/`p6`) across the model ladder, to L4/L40S,
-and to paired playing-strength runs (same-mode CUDA training digests drift from
-`index_add` non-determinism).
+The combined defaults still need a two-block interleaved comparison against
+settled v11 on a host with measured RAM headroom. The 1.15× target remains
+open. Other outstanding checks are 256-stream post-Adam parity and single-game
+MegaCache replay with dynamic node-kind counts. The solo Blackwell timings covered w384l8 p2/p6
+with the original host preparer. Other widths, L4/L40S training,
+packed throughput and paired playing strength remain unmeasured.
+
+The next profile can distinguish the cost of eager program encoding (p6 took
+9.8 ms/step more than p2 on Blackwell) from the remaining Python graph assembly
+before choosing between CUDA program compilation and a Rust preparer.

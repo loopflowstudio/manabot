@@ -10,7 +10,7 @@ import torch
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.compile import eager_forward
-from manabot.backends.torch.scene_compile import board_cache_key
+from manabot.backends.torch.compile_cache import board_cache_key
 from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.scene.input import PreparedScene
 from manabot.training.scene_collection_check import reordered_opt_rows
@@ -83,7 +83,7 @@ def test_scene_board_compile_default_respects_precision_and_overrides(
 def test_compiled_board_traces_without_owning_weights(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("MANABOT_COMPILE_CACHE", "0")
+    monkeypatch.setenv("MANABOT_COMPILE_CACHE", "1")
     model = ScenePolicy(16, 2, depth=1)
     rows = reordered_opt_rows()
     original = deepcopy(model.state_dict())
@@ -103,6 +103,8 @@ def test_compiled_board_traces_without_owning_weights(
     with (
         torch.no_grad(),
         patch("torch.compile", side_effect=trace) as compiled,
+        patch("manabot.backends.torch.compile.load_cache", return_value=0) as load,
+        patch("manabot.backends.torch.compile.persist_cache") as persist,
         patch(
             "manabot.backends.torch.scene_policy.attend_jagged", _cpu_packed_attention
         ),
@@ -138,6 +140,8 @@ def test_compiled_board_traces_without_owning_weights(
                     model._score_board(graph, programs, max_nodes),
                 )
         compiled.assert_called_once()
+        load.assert_called_once()
+        persist.assert_called_once_with(*load.call_args.args)
         assert len(graphs) == 2
         assert all("scaled_dot_product_attention" in graph.code for graph in graphs)
     assert all(
