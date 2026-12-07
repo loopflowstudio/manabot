@@ -253,7 +253,7 @@ impl GameSnapshot {
             mana_payment: self.mana_payment,
             derived: Default::default(),
             payment_cache: Default::default(),
-            payment_sources: Default::default(),
+            staged_announced: Default::default(),
             statistics: None,
             ability_coverage: None,
             presentation: None,

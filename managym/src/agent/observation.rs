@@ -16,7 +16,10 @@ use crate::{
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     state::{
-        ability::{AbilityKey, AbilitySet, ContextRead, DayNight, Effect, PaymentCost},
+        ability::{
+            AbilityKey, AbilitySet, ContextRead, DayNight, Effect, HistoryTurn, PaymentCost,
+            TurnCount,
+        },
         card::{CardDefId, CardType, CardTypes},
         effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
@@ -1447,8 +1450,6 @@ impl Observation {
         let turn = Self::turn_data(game, agent_player);
 
         let visible = game.visible_objects(agent_player);
-        // Action descriptions ask payment questions of one board.
-        let _payments = game.payment_scan();
         let action_space = game
             .action_space()
             .map(|space| ActionSpaceData {
@@ -1767,12 +1768,16 @@ impl Observation {
                 .state
                 .turn
                 .noncombat_damage_taken_last_turn(player),
-            spells_cast: game.state.turn.casts.this_turn[player.0].len() as u32,
-            spells_cast_last_turn: game
-                .state
-                .turn
-                .casts_for(player, crate::state::ability::HistoryTurn::LastTurn)
-                .len() as u32,
+            spells_cast: game.state.turn.count(
+                player,
+                HistoryTurn::ThisTurn,
+                TurnCount::SpellsCast,
+            ),
+            spells_cast_last_turn: game.state.turn.count(
+                player,
+                HistoryTurn::LastTurn,
+                TurnCount::SpellsCast,
+            ),
             extra_turns: game
                 .state
                 .turn

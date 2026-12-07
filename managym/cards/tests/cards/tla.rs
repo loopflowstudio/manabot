@@ -20966,14 +20966,14 @@ fn replacement_order_separates_prevented_combat_damage_from_prohibited_lifelink(
         let object = card_of(&s, shield);
         s.game_mut().state[object].replacement_effects = vec![
             ReplacementEffect::ModifyDamage {
-                source: DamageSource::any(Actor::AnyPlayer),
-                recipient: DamageRecipient::any(Actor::You),
+                source: DamageSource::any(),
+                recipient: DamageRecipient::player_or_their_permanents(Actor::You),
                 combat: None,
                 transform: DamageTransform::Prevent(2),
             },
             ReplacementEffect::ModifyDamage {
-                source: DamageSource::any(Actor::AnyPlayer),
-                recipient: DamageRecipient::any(Actor::You),
+                source: DamageSource::any(),
+                recipient: DamageRecipient::player_or_their_permanents(Actor::You),
                 combat: None,
                 transform: DamageTransform::Double,
             },

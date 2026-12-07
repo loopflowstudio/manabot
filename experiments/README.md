@@ -79,6 +79,7 @@ has not been run, so typing the command again launches what is new.
 | [cross_set_deck_belief](cross_set_deck_belief.py) | zero-shot cross-set format × archetype deck belief across FDN, VOW, FRA, and TLA | `e0-tla-s0`–`s3` (primary fold) and `e0-{fdn,vow,fra}-s0`–`s1` (rotation), one target and optimizer seed per job | [report](reports/cross_set_deck_belief.md) | held-out IWAE, paired score tables, and archetype readout diagnostics |
 | [search_ladder](search_ladder.py) | matched-wall-time search evaluation and compute-scaling curves ([guide](../docs/evaluation.md#search-evaluation)) | — | calibrated open-deck TLA trophy deals against raw and native-v4 across pinned deployments | [leaderboard](reports/search_program.md) |
 | [search_u1868_meta](search_u1868_meta.py) | strong-policy (`u1868`) search meta-parameter sweep and per-bucket attribution across TLA and FDN ([guide](../docs/evaluation.md#decision-bucket-attribution-and-selective-search)) | — | open-deck TLA (`380..435`) and FDN (`200..255`) screen, confirm, and selective-gate ablation deals | [report](reports/search_u1868_meta.md) |
+| [search_exit](search_exit.py) | Search Expert Iteration (ExIt) vs continued pure RL at equal compute ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)) | `pure-rl`, `exit-pure`, and `exit-hybrid` from warm `champion-u4000` u1600, two seeds each | 64-deal closed-deck TLA H2H, vs warm start and `native-v4`, Value Lens, and `search_benchmark` `SCREEN` | equal-compute learning curves, paired H2H and behavioral breakdown |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
@@ -318,6 +319,29 @@ launch to the reader with a separate `--run` to pool TLA and FDN and pair
 matched controls from earlier launches. The tree starts at 1,536 Commands.
 Set `MANABOT_SEARCH_TREE_COMMANDS` from screen latency measurements and report
 the observed latency ratio.
+
+### Search Expert Iteration (ExIt) experiment
+
+Run the offline CPU fixtures for the three training arms and the throughput probe:
+
+```sh
+uv run --no-sync etude smoke experiments/search_exit.py --step train --fixture --keep
+uv run --no-sync etude smoke experiments/search_exit.py --step train --probe --fixture --keep
+```
+
+The training fixtures publish policy checkpoints. The probe rewinds the same
+weights and Adam state for each cell and records metrics. For the GPU probe,
+budgets of 32–256 rollouts cross search probabilities of 0.1, 0.25, 0.5 and
+1.0, with 64, 32, 16 and 8 starting games respectively. Exclude the warmup row
+when comparing reproducible overrides per active second. Read roots per game,
+mean root position and paired gap standard error alongside throughput.
+
+Full training uses the same warm `champion-u4000` u1600 weights and 9,000
+active seconds per slot across six runs on `rp-pro6000-s8`. Scope evaluation
+`--source` to that cohort. Each milestone seats the nearest checkpoint once all
+six lines have ended and covered it. The [loop guide](../docs/training-loop.md#search-expert-iteration-exit)
+explains the targets and clocks. The [study report](reports/search_exit.md#how-to-read-the-comparison)
+covers the raw and search panels, shared Value Lens pack, cost and readout command.
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck

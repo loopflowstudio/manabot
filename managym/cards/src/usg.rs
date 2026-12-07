@@ -1,6 +1,6 @@
 //! Urza's Saga.
 use managym_state::{
-    ability::{Actor, Effect, EffectValue, ObjectSelector, TargetRequirement, TargetSpec},
+    ability::{Effect, EffectValue, ObjectSelector, TargetRequirement, TargetSpec},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, DamageRecipient,
         DamageSource, DamageTransform, Keyword, Keywords, PrintedCharacteristics,
@@ -60,14 +60,14 @@ fn fog_bank() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Defender, Keyword::Flying]),
             replacement_effects: vec![
                 ReplacementEffect::ModifyDamage {
-                    source: DamageSource::any(Actor::AnyPlayer),
-                    recipient: DamageRecipient::this(),
+                    source: DamageSource::any(),
+                    recipient: DamageRecipient::This,
                     combat: Some(true),
                     transform: DamageTransform::PreventAll,
                 },
                 ReplacementEffect::ModifyDamage {
-                    source: DamageSource::this(),
-                    recipient: DamageRecipient::any(Actor::AnyPlayer),
+                    source: DamageSource::This,
+                    recipient: DamageRecipient::any(),
                     combat: Some(true),
                     transform: DamageTransform::PreventAll,
                 },

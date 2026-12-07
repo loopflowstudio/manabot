@@ -763,7 +763,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 14] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 57] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 59] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -797,12 +797,14 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 57] {
     } = turn;
     let managym::flow::turn::TurnCasts {
         this_turn: _,
+        unidentified: _,
         previous,
     } = casts.as_ref();
     if let Some(previous) = previous.as_deref() {
         let managym::flow::turn::CompletedTurn {
             active_player: _,
             casts: _,
+            unidentified: _,
             history: _,
         } = previous;
     }
@@ -857,6 +859,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 57] {
             "casts.this_turn",
             Seen::Via("player_turn_state column 1 (PlayerData.spells_cast)"),
         ),
+        ("casts.unidentified", Seen::Via("PlayerData.spells_cast")),
         ("history.exhaust_abilities_activated", Seen::Via("player turn state")),
         ("history.equip_abilities_activated", Seen::Via("player turn state")),
         ("history.max_attack_batch_power", Seen::Via("player turn state")),
@@ -864,6 +867,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 57] {
         ("history.end_steps", Seen::Via("player turn state")),
         ("history.flipped_coin", Seen::Via("player turn state")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
+        ("casts.previous.unidentified", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
         (
             "history",
@@ -3734,6 +3738,25 @@ fn adventure_learning_tokens_encode_damage_without_printed_identity() {
 
 #[test]
 fn object_replacements_project_whose_in_printed_programs() {
+    use managym::state::card::{DamageRecipient, DamageSource};
+
+    let assert_control_scope = |card: &ObjectDefinition, variant: &str, actor: &str| {
+        let expected = [
+            (TokenKind::Variant, name_value(variant)),
+            (TokenKind::Field, name_value("whose")),
+            (TokenKind::Structure, name_value("Whose")),
+            (TokenKind::Field, name_value("controlled_by")),
+            (TokenKind::Variant, name_value(actor)),
+            (TokenKind::Structure, name_value("/Whose")),
+        ];
+        assert!(
+            tokens_of(card)
+                .windows(expected.len())
+                .any(|w| w == expected),
+            "{variant} on {}",
+            card.registry_name()
+        );
+    };
     for (name, variant, actor) in [
         ("Head of the Hunt", "ExileIfWouldDie", "Actor::Opponent"),
         (
@@ -3745,24 +3768,7 @@ fn object_replacements_project_whose_in_printed_programs() {
         ("Leader, Super-Genius", "ConniveInstead", "Actor::You"),
     ] {
         let card = card_definition(name);
-        let expected = [
-            (
-                TokenKind::Variant,
-                name_value(&format!("ReplacementEffect::{variant}")),
-            ),
-            (TokenKind::Field, name_value("whose")),
-            (TokenKind::Structure, name_value("Whose")),
-            (TokenKind::Field, name_value("controlled_by")),
-            (TokenKind::Variant, name_value(actor)),
-            (TokenKind::Structure, name_value("/Whose")),
-        ];
-        assert!(
-            tokens_of(&card)
-                .windows(expected.len())
-                .any(|w| w == expected),
-            "{name}"
-        );
-
+        assert_control_scope(&card, &format!("ReplacementEffect::{variant}"), actor);
         let [effect] = card.printed.replacement_effects.as_slice() else {
             panic!("{name} should have one printed replacement");
         };
@@ -3775,6 +3781,22 @@ fn object_replacements_project_whose_in_printed_programs() {
         let program = serde_json::to_value(effect).unwrap();
         assert!(program[variant].get("whose").is_none(), "{name}");
     }
+
+    for (name, variant) in [
+        ("Twinflame Tyrant", "DamageSource::Matching"),
+        ("Crystal Barricade", "DamageRecipient::Matching"),
+    ] {
+        assert_control_scope(&card_definition(name), variant, "Actor::You");
+    }
+
+    assert_eq!(
+        DamageSource::matching(Whose::controlled_by(Actor::You), CardPredicate::default()),
+        DamageSource::controlled_by(Actor::You),
+    );
+    assert_eq!(
+        serde_json::to_value(DamageRecipient::player(Actor::You)).unwrap(),
+        serde_json::json!({ "Matching": { "players": "You" } }),
+    );
 }
 
 #[test]

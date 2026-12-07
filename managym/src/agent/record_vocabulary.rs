@@ -421,6 +421,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         This(ObjectClause::creature()),
         Matching { whose, predicate: predicate() },
     );
+    witnesses!(out, DamageSource;
+        Matching { whose, predicate: Some(predicate()) },
+        This, Attached,
+    );
+    witnesses!(out, DamageRecipient;
+        This,
+        Matching { players: Some(Actor::You), whose, permanents: Some(predicate()), another: true },
+    );
     witnesses!(out, BoundController; TargetPlayer, ChosenPlayer, DamagedBySourceInCombat);
     witnesses!(out, StackAbilityKind; Activated, Triggered);
     register_rules(
@@ -648,8 +656,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ModifyLifeGain { who: Actor::You, multiplier: 1, additional: 1 },
         ModifyMill { who: Actor::Opponent, multiplier: 1, additional: 4 },
         ModifyDamage {
-            source: DamageSource::any(Actor::You),
-            recipient: DamageRecipient::any(Actor::You),
+            source: DamageSource::This,
+            recipient: DamageRecipient::This,
             combat: Some(true),
             transform: DamageTransform::Prevent(1),
         },
