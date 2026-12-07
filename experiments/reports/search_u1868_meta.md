@@ -30,6 +30,22 @@ Roots with five or more retained offers accounted for 3.9% to 5.7% of pooled
 search time across the five betas. Carry the fixed allocation comparisons
 forward and leave successive halving out of this sweep.
 
+## Allocation and horizons on TLA
+
+On 16 TLA deals, 32 worlds at depth 12 and end-of-turn each scored 64.1%
+against sampled u1868. End-of-turn used 0.174 s mean and 0.725 s p95 per
+decision, versus 0.169 s and 0.456 s for depth 12. The cutoff spent 2.75 plies
+per searched early root and 11.69 per late root. Full-turn-cycle used 7.24
+and 23.54 plies, respectively, and scored 59.4% with 0.370 s mean and
+1.341 s p95. The mean plies in midgame were 8.70 for end-of-turn and 21.11
+for full-turn-cycle.
+
+At depth 24, the score rose to 67.2% with 1.80× the depth-12 mean latency.
+Against sampled u1868 on matched deals, end-of-turn was 3.1 percentage
+points behind depth 24 [−15.6, +9.4] and full-turn-cycle was 7.8 points
+behind [−20.3, +3.2]. Direct games between the horizon arms and the fixed
+depths are pending, as is the FDN screen.
+
 ## Study design
 
 We expect fixed worlds per offer to improve search on wide combat and sequencing
@@ -87,8 +103,14 @@ fixed.
   carries the same evaluation code and worker lock as `dcc5e4d57d`. All
   eight shards started on `rp-pro6000-s8-8b858b74537c`, and the 0.7.0 reader
   resolved all eight run and attempt pairs to `rp-pro6000-s8`. The controller
-  refused the FDN re-quote while TLA held the template's single rental. TLA
-  scoring and settled cost are pending.
+  refused the FDN re-quote while TLA held the template's single rental.
+- TLA delivered 512/512 replay-verified legs with zero failures or truncations.
+  Etude confirmed rental release and reported an estimated USD 1.91 for the
+  finished pack. The controller showed approximately USD 3.60 committed for
+  the study before quoting FDN again at USD 6.05. FDN started on
+  `rp-pro6000-s8-d4bb18e1cd0e` from `bd91470caa`, with an identical scoring
+  tree and worker lock. The 0.7.0 reader resolved placement for all eight FDN
+  run and attempt pairs.
 
 | Candidate | TLA held run | FDN held run |
 | --- | --- | --- |
@@ -99,13 +121,13 @@ fixed.
 | β = 0.50 | `evals-3048a93d08d1` | `evals-5d0a1b7c970f` |
 | Greedy u1868 | `evals-a0b877df51a8` | `evals-d2f312a0068b` |
 
-| Allocation screen arm | TLA held run |
-| --- | --- |
-| 32 worlds, depth 12 | `evals-bf31a28af486` |
-| 96 total rollouts | `evals-c4271a5343f6` |
-| 128 worlds | `evals-90a024e26428` |
-| Depth 6 | `evals-f50ca1517c71` |
-| Depth 24 | `evals-a16ebcc5f883` |
-| End of turn | `evals-6c0685f32458` |
-| Full turn cycle | `evals-37ac7a317dbf` |
-| Mirror tree | `evals-805997e473a0` |
+| Allocation screen arm | TLA held run | FDN held run |
+| --- | --- | --- |
+| 32 worlds, depth 12 | `evals-bf31a28af486` | `evals-e6daa24d6257` |
+| 96 total rollouts | `evals-c4271a5343f6` | `evals-ed7842d7718d` |
+| 128 worlds | `evals-90a024e26428` | `evals-159dc502872b` |
+| Depth 6 | `evals-f50ca1517c71` | `evals-c6b52462d5a8` |
+| Depth 24 | `evals-a16ebcc5f883` | `evals-58400d506a99` |
+| End of turn | `evals-6c0685f32458` | `evals-8b7a63234b87` |
+| Full turn cycle | `evals-37ac7a317dbf` | `evals-fa0549bb99e2` |
+| Mirror tree | `evals-805997e473a0` | `evals-f1c8b065cdf9` |
