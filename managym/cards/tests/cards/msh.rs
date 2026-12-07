@@ -6790,7 +6790,11 @@ fn frozen_in_ice_refuses_untap_effects_and_strips_abilities() {
     spend_colorless(&mut s);
     settle(&mut s);
     assert!(tapped(&s, elves));
-    assert!(s.game().characteristics(elves).activated_abilities.is_empty());
+    assert!(s
+        .game()
+        .characteristics(elves)
+        .activated_abilities
+        .is_empty());
     cast(&mut s, "Evil's Thrall");
     assert!(s.choose_target(Target::Permanent(elves)));
     spend_colorless(&mut s);
@@ -6816,7 +6820,10 @@ fn spider_woman_lock_ends_when_she_changes_control() {
     assert!(tapped(&s, ogre));
     let spider = s.battlefield_permanents_named(0, "Spider-Woman, Secret Agent")[0];
     s.advance_to_active_step(1, StepKind::Main);
-    assert!(tapped(&s, ogre), "locked through its controller's untap step");
+    assert!(
+        tapped(&s, ogre),
+        "locked through its controller's untap step"
+    );
     let thrall = force_new_card_in_hand(&mut s, 1, "Evil's Thrall");
     s.set_player_mana_pool(1, "2R");
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -6860,7 +6867,10 @@ fn shang_chi_mana_pays_creature_abilities_only_and_unlocks_sick_mana_dorks() {
     assert!(!taps_for_mana(&mut s, elves), "summoning sick");
     let shang = s.force_permanent_on_battlefield(0, "Shang-Chi, Master of Kung Fu");
     clear_summoning_sickness(&mut s, shang);
-    assert!(taps_for_mana(&mut s, elves), "Shang-Chi grants haste to its tap");
+    assert!(
+        taps_for_mana(&mut s, elves),
+        "Shang-Chi grants haste to its tap"
+    );
 
     let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
     let staff = s.force_permanent_on_battlefield(0, "Glider Staff");
@@ -7061,7 +7071,9 @@ fn avengers_tower_hero_mana_and_look_resolve() {
 }
 
 fn card_name(s: &Table, id: ObjectId) -> String {
-    s.game().state[crate::support::inspect::now(s, id)].name.clone()
+    s.game().state[crate::support::inspect::now(s, id)]
+        .name
+        .clone()
 }
 
 /// Depower resolves -4/-0 on its target and draws a card.
@@ -7103,7 +7115,10 @@ fn hydraulic_helper_mana_pays_an_artifact_spell() {
     if s.action_space().kind == ActionSpaceKind::Modal {
         choose_mode(&mut s, 0);
     }
-    assert!(castable(&mut s, staff), "the Helper's {{U}} pays an artifact spell");
+    assert!(
+        castable(&mut s, staff),
+        "the Helper's {{U}} pays an artifact spell"
+    );
 }
 
 /// Surveillance Room's entry surveil can put the top card into the graveyard
@@ -7211,4 +7226,57 @@ fn bullseye_entry_discards_then_deals_two_damage() {
     settle(&mut s);
     assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
     s.assert_life(1, 18);
+}
+
+/// Jessica Jones adds a stun counter to herself and exiles the top X cards
+/// (X = her power, 2); the exiled land may be played this turn.
+#[test]
+fn jessica_jones_exiles_top_cards_and_lets_you_play_them() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_top},
+        inspect::{can_play_land, counters_of, zone_of},
+        play::activate,
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Jessica Jones, Private Eye", "Forest", "Gray Ogre"]);
+    let jessica = s.force_permanent_on_battlefield(0, "Jessica Jones, Private Eye");
+    clear_summoning_sickness(&mut s, jessica);
+    let top = pin_top(&mut s, &["Forest", "Gray Ogre"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, jessica, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, jessica, CounterKind::Stun), 1);
+    for card in &top {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_play_land(&s, top[0]), "the exiled Forest is playable");
+}
+
+/// Titania's ward: an opposing Lightning Bolt is countered unless its
+/// controller discards a card or pays {2}.
+#[test]
+fn titania_ward_counters_a_bolt_unless_the_opponent_pays_or_discards() {
+    use crate::support::inspect::permanent;
+    let mut s =
+        five_color_unfunded_setup(&["Titania, Rugged Rumbler", "Lightning Bolt", "Hill Giant"]);
+    let titania = s.force_permanent_on_battlefield(0, "Titania, Rugged Rumbler");
+    s.advance_to_active_step(1, StepKind::Main);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    s.set_player_mana_pool(1, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(titania)));
+    crate::support::play::spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+    let mut declined = s.clone();
+    declined.take_action_by_type(managym::agent::action::ActionType::DeclineChoice);
+    settle(&mut declined);
+    assert_eq!(permanent(&declined, titania).damage, 0, "countered");
+    choose_mode(&mut s, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    s.step_action(0);
+    settle(&mut s);
+    assert_eq!(permanent(&s, titania).damage, 3, "ward paid");
 }
