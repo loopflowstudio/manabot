@@ -39,6 +39,17 @@ other choices can also change when the payer picks different sources. The
 throughput clocks cover complete vector batches on a shared GPU, including
 replay verification. They describe the observed evaluator throughput.
 
+## Rollout screen design
+
+The TLA and FDN screens play the three auto-rollout horizons against sampled
+`u1868`, on the same open-deck deals as the held [manual allocation
+screen](search_u1868_meta.md#allocation-and-horizons). Auto should let depth
+12 reach further in turns and let the turn cutoffs reach the same turn with
+fewer policy forwards. Every auto arm skips search on committed payment
+decisions. The historical manual arms search those roots, and they ran at a
+different revision and shared load. A fresh duel at the selected horizon
+holds the gate and search settings fixed to isolate the rollout payer.
+
 ## Methods and receipts
 
 Closed-deck sampled `u1868` played both seat and deck assignments on 64 TLA

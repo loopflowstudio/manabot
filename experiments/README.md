@@ -331,8 +331,10 @@ checkpoint across held-out TLA and FDN deals: (1) closed-deck live `auto` vs
 `games/s` head-to-head and against `native-v4`), and (2) rollout-only
 `ManaPayment::Auto` vs `ManaPayment::Manual` inside `flat_mirror` on live
 `manual` open-deck games across `depth12`, `end-of-turn` (`turns=1`, cap 48),
-and `full-turn-cycle` (`turns=2`, cap 64) at `beta=0.05`, `worlds=32`, and
-`gate="no_mana_payment"` on both arms.
+and `full-turn-cycle` (`turns=2`, cap 64) at `beta=0.05` and `worlds=32`.
+The screen runs the auto arms with `gate="no_mana_payment"` and reads the
+held manual arms from the earlier ungated allocation screen on the same deals.
+Confirmation uses the same gate on both arms.
 
 Fetch the TLA and FDN corpora once with the [experiment data workflow](#data),
 then run a local CPU smoke check or read completed Etude launches offline:
@@ -342,7 +344,7 @@ uv run --no-sync python -m etude check experiments/search_auto_mana.py
 uv run --extra evaluation python -m experiments.search_auto_mana smoke --population tla --deals 1
 uv run --extra evaluation python -m experiments.search_auto_mana smoke --population fdn --deals 1
 uv run --extra artifacts --extra evaluation python -m experiments.search_auto_mana summarize \
-  --input r2://manabot/jobs/search_auto_mana --run <held-run>
+  --input r2://manabot/jobs --run <held-run>
 ```
 
 - `smoke --population {tla,fdn} --deals 1` runs a local `workers=1` CPU fixture
@@ -355,16 +357,20 @@ uv run --extra artifacts --extra evaluation python -m experiments.search_auto_ma
   completed vector batches and their elapsed wall time. Search cost includes
   Commands and forward rows per searched root, mean/p95 decision latency and
   in-duel ratios, realized leaf plies by turn phase, and turn advances at
-  nonterminal leaves. Search screens (16 deals/set) and single-set confirmation
-  slices (32 deals/set) are preliminary beside the pooled 64-deal confirmation.
+  nonterminal leaves. Use the bucket root to include the held manual baselines
+  from `search_u1868_meta` in screen readouts. The screen compares both the
+  rollout payer and the root gate across revisions. Search screens (16
+  deals/set) and single-set confirmation slices (32 deals/set) are preliminary
+  beside the pooled 64-deal confirmation.
 
 Etude declares `MANABOT_AUTO_MANA_WAVE=live-parity` by default (64 closed-deck
 deals/set, `0..63`, on TLA and FDN). Set `MANABOT_AUTO_MANA_WAVE` to
 `search-tla` (TLA `380..395`), `search-fdn` (FDN `200..215`), or `confirm`
 (32 TLA `404..435` + 32 FDN `224..255`). For `confirm`, set
 `MANABOT_AUTO_MANA_HORIZON` (`depth12`, `end-of-turn`, or `full-turn-cycle`)
-to pair the selected horizon's `auto` and `manual` rollout arms head-to-head
-and against `native-v4`. Set `MANABOT_AUTO_MANA_PLACEMENT` to `rp-pro6000-s8`
+to pair the selected horizon's `auto` and `manual` rollout arms head-to-head.
+The confirmation also plays auto and raw `u1868` against `native-v4`. Set
+`MANABOT_AUTO_MANA_PLACEMENT` to `rp-pro6000-s8`
 (default) or `rp-l40s-s6` when submitting via RunPod. See
 [`docs/evaluation.md`](../docs/evaluation.md#rollout-only-automatic-mana-payment)
 for `flat_mirror`'s `rollout_mana_payment` parameter and `CheckpointPlayer`

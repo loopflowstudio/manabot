@@ -1070,12 +1070,14 @@ or summarize completed Etude runs across TLA and FDN:
 ```bash
 uv run --extra evaluation python -m experiments.search_auto_mana smoke --population tla --deals 1
 uv run --extra artifacts --extra evaluation python -m experiments.search_auto_mana summarize \
-  --input r2://manabot/jobs/search_auto_mana --run <held-run>
+  --input r2://manabot/jobs --run <held-run>
 ```
 
-`summarize` prints 95% whole-deal bootstrap intervals for win scores and
-paired differences. It reports Commands and forward rows per searched root,
-mean and p95 decision latency, and in-duel auto/manual latency ratios. For
+`summarize` pairs screen results with the held ungated manual-rollout
+baselines from `search_u1868_meta`. It prints 95% whole-deal bootstrap
+intervals for win scores and paired differences. It reports Commands and
+forward rows per searched root, mean and p95 decision latency, and in-duel
+auto/manual latency ratios. For
 each turn phase it gives mean realized leaf plies and mean turn advances at
 nonterminal leaves. Live decisions/game counts the surfaced Commands retained
 in the game record, and games/s uses the vector batch's wall clock.

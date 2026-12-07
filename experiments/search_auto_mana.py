@@ -34,7 +34,12 @@ from etude.storage import Storage, storage_from_uri
 import numpy as np
 
 from experiments import eval_throughput, search_u1868_meta as sweep
-from experiments.search_ladder import HeldMember, held_members, smoke_checkpoint
+from experiments.search_ladder import (
+    HeldMember,
+    held_members,
+    retained_allocations,
+    smoke_checkpoint,
+)
 from manabot.eval.agents import PolicyCache, resident_policies
 from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PARTICIPANTS, PairingSpec
@@ -65,6 +70,14 @@ if TYPE_CHECKING:
 
 EXPERIMENT = "search_auto_mana"
 HORIZONS = ("depth12", *sweep.TURN_HORIZONS)
+SCREEN_BASELINES: dict[tuple[sweep.Population, str], str] = {
+    ("tla", "depth12"): "evals-bf31a28af486",
+    ("tla", "end-of-turn"): "evals-6c0685f32458",
+    ("tla", "full-turn-cycle"): "evals-37ac7a317dbf",
+    ("fdn", "depth12"): "evals-e6daa24d6257",
+    ("fdn", "end-of-turn"): "evals-8b7a63234b87",
+    ("fdn", "full-turn-cycle"): "evals-fa0549bb99e2",
+}
 MODES: tuple[ManaPayment, ...] = ("auto", "manual")
 PLACEMENTS = ("rp-pro6000-s8", "rp-l40s-s6")
 WAVES = ("live-parity", "search-tla", "search-fdn", "confirm")
@@ -211,13 +224,14 @@ def live_job(
     )
 
 
+def horizon_arm(horizon: str) -> SearchArm:
+    return (
+        sweep.flat(0.05) if horizon == "depth12" else sweep.turn_boundary(0.05, horizon)
+    )
+
+
 def rollout_arm(horizon: str, mode: ManaPayment, *, smoke: bool = False) -> SearchArm:
-    if smoke:
-        arm = sweep.flat(0.05, worlds=2, depth=2)
-    elif horizon == "depth12":
-        arm = sweep.flat(0.05)
-    else:
-        arm = sweep.turn_boundary(0.05, horizon)
+    arm = sweep.flat(0.05, worlds=2, depth=2) if smoke else horizon_arm(horizon)
     return arm.model_copy(
         update={
             "params": {
@@ -256,7 +270,7 @@ def search_job(
         deal=partial(sweep.population_deal, population),
         corpus=corpus,
         max_hours=None,
-        max_usd=Decimal("0.45" if panel == "screen" else "0.60"),
+        max_usd=Decimal("0.75" if panel == "screen" else "0.60"),
     )
     return job.model_copy(update={"resources": RESOURCES})
 
@@ -295,24 +309,14 @@ def jobs_for(wave: str, *, placement: str, horizon: str | None) -> list[EvalJob]
             comparisons = [
                 (f"{horizon}-auto-vs-manual", auto, manual),
                 (f"{horizon}-auto-vs-native-v4", auto, None),
-                (f"{horizon}-manual-vs-native-v4", manual, None),
                 (f"{horizon}-raw-vs-native-v4", RAW, None),
             ]
         else:
             panel, positions = "screen", sweep.SCREEN[population][:16]
             comparisons = [
-                (f"{name}-{mode}-vs-raw", rollout_arm(name, mode), RAW)
+                (f"{name}-auto-vs-raw", rollout_arm(name, "auto"), RAW)
                 for name in HORIZONS
-                for mode in MODES
             ]
-            comparisons.extend(
-                (
-                    f"{name}-auto-vs-manual",
-                    rollout_arm(name, "auto"),
-                    rollout_arm(name, "manual"),
-                )
-                for name in ("depth12", "end-of-turn")
-            )
         jobs.extend(
             search_job(population, panel, label, arm, rival, deployment, positions)
             for label, arm, rival in comparisons
@@ -361,6 +365,7 @@ class HeldComparison:
     live: LiveWork | None = None
     phases: tuple[PhaseWork, ...] = ()
     timing_issues: tuple[str, ...] = ()
+    historical: bool = False
 
 
 def live_results(
@@ -537,9 +542,12 @@ def read_member(
     member: HeldMember,
     held: TournamentRun,
     population: sweep.Population,
+    allocations: dict[tuple[str, str], str],
+    *,
+    historical: bool,
 ) -> HeldComparison:
     environment = held.tournament.environment
-    panel = environment.config["panel"]
+    panel = "screen" if historical else environment.config["panel"]
     matches = {call.match.key: call.match for call in assemble([held]).schedule()}
     if panel == "live":
         candidate, rival = next(iter(matches.values())).players
@@ -555,14 +563,32 @@ def read_member(
             live,
         )
     run = search_results(
-        held, [SearchDeliverySource(member.folder, db, member.name, member.launch)]
+        held,
+        [SearchDeliverySource(member.folder, db, member.name, member.launch)],
+        allocations=allocations,
     )
+    label = run.pass_id
+    if historical:
+        horizon = run.pass_id.removeprefix("allocation-")
+        if horizon == "worlds32":
+            horizon = "depth12"
+        if (
+            horizon not in HORIZONS
+            or run.candidate != horizon_arm(horizon)
+            or run.opponent != RAW
+            or run.checkpoint.artifact != sweep.U1868_CHECKPOINT.artifact
+            or environment.config.get("decklists") != "open"
+        ):
+            raise ValueError(
+                f"{member.folder}: expected a held manual horizon baseline"
+            )
+        label = f"{horizon}-manual-vs-raw"
     done = {deal.seed for deal in run.deals if deal.score is not None}
     keys = [key for key, match in matches.items() if match.config["seed"] in done]
     return HeldComparison(
         population,
         panel,
-        run.pass_id,
+        label,
         member.folder,
         environment.identity,
         run.deals,
@@ -570,15 +596,23 @@ def read_member(
         timing_issues=tuple(
             sorted({deal.timing_issue for deal in run.deals if deal.timing_issue})
         ),
+        historical=historical,
     )
 
 
-def read_runs(source: str | Path, runs: Sequence[str]) -> list[HeldComparison]:
+def read_runs(
+    source: str | Path, runs: Sequence[str], *, experiment: str = EXPERIMENT
+) -> list[HeldComparison]:
     from etude.eval.query import statsdb
 
-    listing = RunListing.read(storage_from_uri(source))
+    storage = storage_from_uri(source)
+    scoped = Path(urlparse(str(source)).path).name == experiment
+    listing = RunListing.read(storage, experiments=None if scoped else (experiment,))
     members = dict.fromkeys(
-        member for run in runs for member in held_members(listing, EXPERIMENT, run)
+        member for run in runs for member in held_members(listing, experiment, run)
+    )
+    allocations = retained_allocations(
+        experiment, {member.launch for member in members if member.launch}
     )
     corpora = {sweep.population_input(p).sha256: p for p in sweep.POPULATIONS}
     scopes = defaultdict(list)
@@ -587,20 +621,30 @@ def read_runs(source: str | Path, runs: Sequence[str]) -> list[HeldComparison]:
     results = []
     for scope, group in scopes.items():
         store = storage_from_uri(listing.storage.uri(scope))
-        scoped = RunListing(
+        member_listing = RunListing(
             store,
             {
                 key.removeprefix(scope): listing.objects[key]
                 for key in listing.keys_in([member.folder for member in group])
             },
         )
-        with closing(statsdb(EXPERIMENT, scoped)) as db:
+        with closing(statsdb(experiment, member_listing)) as db:
             for member in group:
                 held = TournamentRun.model_validate_json(
                     listing.storage.get(member.folder + "tournament.json")
                 )
                 population = corpora[held.tournament.environment.config["pools"]]
-                results.append(read_member(db, store, member, held, population))
+                results.append(
+                    read_member(
+                        db,
+                        store,
+                        member,
+                        held,
+                        population,
+                        allocations,
+                        historical=experiment == sweep.EXPERIMENT,
+                    )
+                )
     return results
 
 
@@ -674,6 +718,12 @@ def summarize(records: Sequence[HeldComparison]) -> str:
     lines = [
         "Scores and intervals resample whole four-leg deals. Search timing across shards reflects shared GPU load."
     ]
+    if any(record.historical for record in records):
+        lines.append(
+            "Screen baselines use the earlier ungated manual revision. "
+            "Matched deals hold the opponent and starting deal fixed. "
+            "The comparison includes changes in root gating, scoring revision and shared GPU load."
+        )
     for (panel, label), group in sorted(by_arm.items()):
         lines.extend(("", f"{panel} · {label}"))
         for population, record in sorted(group.items()):
@@ -708,21 +758,23 @@ def summarize(records: Sequence[HeldComparison]) -> str:
         stem, separator, opponent = label.rpartition("auto-vs-")
         if not separator or opponent == "manual":
             continue
-        control = by_arm.get((panel, f"{stem}manual-vs-{opponent}"), {})
+        control_mode = "raw" if panel == "confirm" else "manual"
+        control = by_arm.get((panel, f"{stem}{control_mode}-vs-{opponent}"), {})
         trial_deals = []
         control_deals = []
         decisions_delta = []
         populations = sorted(group.keys() & control.keys())
         for population in populations:
             a, b = group[population], control[population]
-            if a.environment != b.environment or {d.key for d in a.deals} != {
-                d.key for d in b.deals
-            }:
+            if (a.environment != b.environment and not b.historical) or {
+                d.key for d in a.deals
+            } != {d.key for d in b.deals}:
                 raise ValueError(
                     f"{population} {label}: paired arms disagree on environment or held deals"
                 )
             lines.append(
-                f"  {population.upper()} paired auto − manual · {sweep.score_text(a.deals, b.deals)}"
+                f"  {population.upper()} paired auto − {control_mode} · "
+                f"{sweep.score_text(a.deals, b.deals)}"
             )
             trial_deals.extend(a.deals)
             control_deals.extend(b.deals)
@@ -739,7 +791,8 @@ def summarize(records: Sequence[HeldComparison]) -> str:
                 )
         if len(populations) == len(sweep.POPULATIONS):
             lines.append(
-                f"  Pooled paired auto − manual · {sweep.score_text(trial_deals, control_deals)}"
+                f"  Pooled paired auto − {control_mode} · "
+                f"{sweep.score_text(trial_deals, control_deals)}"
             )
             if decisions_delta:
                 lines.append(
@@ -848,7 +901,19 @@ def main() -> None:
     if args.command == "smoke":
         print(smoke(args.population, args.deals))
     else:
-        print(summarize(read_runs(args.input, args.run)))
+        records = read_runs(args.input, args.run)
+        baseline_runs = [
+            SCREEN_BASELINES[
+                (record.population, record.label.removesuffix("-auto-vs-raw"))
+            ]
+            for record in records
+            if record.panel == "screen" and record.label.endswith("-auto-vs-raw")
+        ]
+        if baseline_runs:
+            records.extend(
+                read_runs(args.input, baseline_runs, experiment=sweep.EXPERIMENT)
+            )
+        print(summarize(records))
 
 
 if __name__ == "__main__":

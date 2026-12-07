@@ -339,14 +339,14 @@ def test_current_experiment_files_match_inventory() -> None:
 
 
 def test_search_auto_mana_lowers_paired_waves(monkeypatch: pytest.MonkeyPatch) -> None:
-    from experiments.search_auto_mana import HORIZONS, WAVES
+    from experiments.search_auto_mana import WAVES
 
     file = EXPERIMENTS / "search_auto_mana.py"
     declared = read_experiment(file)
     state = ExperimentState(experiment=file.stem)
     caps = Decimal("0")
     monkeypatch.setenv("MANABOT_AUTO_MANA_HORIZON", "full-turn-cycle")
-    for wave, shards, deals in zip(WAVES, (6, 8, 8, 8), (64, 16, 16, 32), strict=True):
+    for wave, shards, deals in zip(WAVES, (6, 3, 3, 6), (64, 16, 16, 32), strict=True):
         monkeypatch.setenv("MANABOT_AUTO_MANA_WAVE", wave)
         jobs = asked(declared.eval, state)
         assert len(jobs) == shards
@@ -355,6 +355,7 @@ def test_search_auto_mana_lowers_paired_waves(monkeypatch: pytest.MonkeyPatch) -
         assert all(len(job.tournament.seatings) == deals for job in jobs)
         caps += sum(job.max_usd for job in jobs)
         head_to_head = []
+        screen_horizons = set()
         for job in jobs:
             tournament = job.tournament
             first, second = tournament.seatings[0].players
@@ -364,6 +365,8 @@ def test_search_auto_mana_lowers_paired_waves(monkeypatch: pytest.MonkeyPatch) -
             )
             if not isinstance(second, CheckpointPlayer):
                 assert second.config["version"] == HEURISTIC_VERSION
+                if wave == "confirm" and first.config["algorithm"] == "flat_mirror":
+                    assert first.config["params"]["rollout_mana_payment"] == "auto"
                 continue
             assert first.checkpoint == second.checkpoint
             if closed:
@@ -371,6 +374,13 @@ def test_search_auto_mana_lowers_paired_waves(monkeypatch: pytest.MonkeyPatch) -
                 assert second.config == {"mana_payment": "manual"}
                 continue
             if second.config["algorithm"] == "raw":
+                assert wave.startswith("search-")
+                params = first.config["params"]
+                assert params["rollout_mana_payment"] == "auto"
+                assert params["gate"] == "no_mana_payment"
+                assert params["worlds"] == 32
+                assert params["beta"] == 0.05
+                screen_horizons.add((params["depth"], params.get("turns")))
                 continue
             a, b = dict(first.config["params"]), dict(second.config["params"])
             assert a.pop("rollout_mana_payment") == "auto"
@@ -381,14 +391,15 @@ def test_search_auto_mana_lowers_paired_waves(monkeypatch: pytest.MonkeyPatch) -
             assert a["beta"] == 0.05
             head_to_head.append(a)
         if wave.startswith("search-"):
-            assert len(head_to_head) == len(HORIZONS) - 1
+            assert not head_to_head
+            assert screen_horizons == {(12, None), (48, 1), (64, 2)}
         elif wave == "confirm":
             assert len(head_to_head) == 2
             assert all(
                 params["turns"] == 2 and params["depth"] == 64
                 for params in head_to_head
             )
-    assert caps == Decimal("13.80")
+    assert caps == Decimal("9.90")
 
 
 def test_search_auto_mana_readout_pairs_only_complete_shared_deals() -> None:
@@ -419,6 +430,43 @@ def test_search_auto_mana_readout_pairs_only_complete_shared_deals() -> None:
     assert "4.00 games/s (8 timed games)" in text
     with pytest.raises(ValueError, match="paired arms disagree"):
         summarize((trial, replace(control, environment="other revision")))
+
+
+def test_search_auto_mana_screen_pairs_held_manual_baseline_by_deal() -> None:
+    from experiments.search_auto_mana import HeldComparison, summarize
+    from manabot.eval.search_benchmark import DealResult
+
+    trial = HeldComparison(
+        "tla",
+        "screen",
+        "depth12-auto-vs-raw",
+        "trial/",
+        "gated-auto",
+        (DealResult(1, score=1.0, pools=(0, 1)),),
+    )
+    baseline = replace(
+        trial,
+        label="depth12-manual-vs-raw",
+        path="baseline/",
+        environment="historical-manual",
+        deals=(DealResult(1, score=0.5, pools=(0, 1)),),
+        historical=True,
+    )
+    text = summarize((trial, baseline))
+    assert "earlier ungated manual revision" in text
+    assert "TLA paired auto − manual · +50.0%" in text
+    with pytest.raises(ValueError, match="paired arms disagree"):
+        summarize((trial, replace(baseline, deals=(DealResult(1, pools=(2, 3)),))))
+
+    confirmation = replace(trial, panel="confirm", label="depth12-auto-vs-native-v4")
+    raw = replace(
+        baseline,
+        panel="confirm",
+        label="depth12-raw-vs-native-v4",
+        environment=confirmation.environment,
+        historical=False,
+    )
+    assert "TLA paired auto − raw · +50.0%" in summarize((confirmation, raw))
 
 
 @pytest.mark.parametrize(
