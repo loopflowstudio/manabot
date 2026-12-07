@@ -240,3 +240,59 @@ fn nyxbloom_ancient_scales_an_automatic_payment_once() {
     assert!(s.game().state.permanents[birds].as_ref().unwrap().tapped);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
 }
+
+/// CR 106.6 + 614.1: tripled mana keeps the tapped source's origin and its
+/// spending restriction on every unit. A Powerstone under Nyxbloom Ancient
+/// makes three restricted {C}, all credited to the Powerstone.
+#[test]
+fn nyxbloom_ancient_triples_restricted_mana_keeping_origin() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::state::mana::Color;
+    let mut s = five_color_unfunded_setup(&["Nyxbloom Ancient"]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    let nyx = s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    let stone = s
+        .game_mut()
+        .create_token("token.powerstone", managym::state::game_object::PlayerId(0))
+        .unwrap();
+    s.game_mut().state.permanents[stone]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.allow_priority_floats();
+    crate::support::play::activate(&mut s, stone, 0);
+    // A mana ability surfaces its single printed mode as a Modal choice.
+    s.step_action(0);
+    let pool = &s.game().state.players[0].mana_pool;
+    assert_eq!(pool.total(), 3);
+    assert_eq!(pool.unrestricted_colors()[Color::Colorless as usize], 0);
+    let class = pool.classes()[0].0.clone();
+    let origins: Vec<_> = pool.origins(Some(&class), Color::Colorless).collect();
+    assert_eq!(origins.len(), 3);
+    let stone_object = s.game().state.permanents[stone].as_ref().unwrap().object;
+    let nyx_object = s.game().state.permanents[nyx].as_ref().unwrap().object;
+    for origin in origins {
+        let origin = origin.expect("every unit has an origin");
+        assert_eq!(origin.object, stone_object);
+        assert_ne!(origin.object, nyx_object);
+    }
+}
+
+/// CR 106.12a: Nyxbloom Ancient affects only a permanent tapped for mana via
+/// {T}. Ramos's counter-removal mana ability makes its printed ten mana.
+#[test]
+fn nyxbloom_ancient_does_not_multiply_a_non_tap_mana_ability() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Nyxbloom Ancient", "Ramos, Dragon Engine"]);
+    s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    let ramos = s.force_permanent_on_battlefield(0, "Ramos, Dragon Engine");
+    crate::support::game::set_counters(&mut s, ramos, CounterKind::PlusOnePlusOne, 5);
+    s.allow_priority_floats();
+    crate::support::play::activate(&mut s, ramos, 0);
+    s.step_action(0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 10);
+}
