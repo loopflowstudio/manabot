@@ -248,11 +248,21 @@ uv run --no-sync etude smoke experiments/search_exit.py --step train --probe --f
   same warm raw weights with fresh Adam (`warmup_updates=5`, constant hot
   `lr=5e-5`) and packs all 6 jobs onto one shared `rp-pro6000-s8` to a matched
   active compute budget (`max_training_seconds=9000.0`).
-- Evaluations run on `rp-l40s-s6` (never `mini-r2`): 64-deal closed-deck TLA
-  paired H2H across arms and against warm start and `native-v4` (selecting
-  checkpoints by nearest `training_seconds`), Real-Game Value Lens on a
-  128-root stratified held-out `RootPack`, and `search_benchmark` `SCREEN`
-  (16 open-deck deals) for post-ExIt search strength.
+- Raw-strength jobs on `rp-l40s-s6` hold one shard per seed and milestone
+  (4,500 and 9,000 active seconds). Each shard uses the same 64 held-out closed-deck
+  TLA deals for the arm pairs, warm start, and `native-v4`, with four crossed
+  legs per deal. Jobs appear once all six learner lines have ended and
+  reached the milestone. The seated checkpoint records keep the actual
+  `training_seconds` of the closest save, even when it falls just before
+  the target. Scope `--source` to the matched cohort.
+- The post-training `search_benchmark` `SCREEN` uses deals 192–207 with open
+  decklists. It seats `flat_mirror` (budget 32, depth 12, beta 0.02) against
+  each seed-79101 endpoint's own raw policy and against `native-v4`, with the
+  same two comparisons for warm start. This screen measures search lift
+  under open-deck information, separately from closed-deck raw strength.
+- The planned Real-Game Value Lens uses a shared 128-root stratified held-out
+  `RootPack`. To check active-time selection and replay one raw and one search
+  fixture deal offline, run `uv run --no-sync python -m pytest -q tests/eval/test_search_exit.py`.
 - The search teacher determinizes with the opponent's true decklist while
   keeping hands and libraries hidden (privileged over the closed-deck student),
   and `exit-pure`'s critic estimates search-mixed policy values while

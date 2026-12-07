@@ -1,13 +1,23 @@
 """Calibrate search distillation, then compare it with hot-LR self-play."""
 
+from decimal import Decimal
 from itertools import product
 import resource
 import sys
 from time import perf_counter
 from typing import Literal, get_args
 
-from etude.jobs import TrainingJob
-from etude.records import RUNNING_HOURS
+from etude.checkpoints import CheckpointRef
+from etude.eval.records import (
+    Benchmark,
+    CheckpointPlayer,
+    Code,
+    Environment,
+    Line,
+    Seating,
+)
+from etude.jobs import EvalJob, ExperimentState, TrainingJob
+from etude.records import RUNNING_HOURS, ArtifactRef
 from etude.report import Report
 from etude.spec import Input, Variable
 from etude.stopping import Stopped
@@ -17,9 +27,12 @@ from pydantic import Field
 
 from manabot.backends.torch import runtime
 from manabot.backends.torch.policy import ActorCritic
+from manabot.eval import search_benchmark, tla_trophy_deals
+from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.experiment.setup import machine_setup
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import gray_ogre_self_play
+from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.loops.search_exit import SearchExit, search_exit, search_exit_step
@@ -39,8 +52,12 @@ from manabot.training.state.policy_sources import admit_policies
 from manabot.training.updates.search_target import SearchTargetLearning
 
 Arm = Literal["pure-rl", "exit-pure", "exit-hybrid"]
+ARMS: tuple[Arm, ...] = get_args(Arm)
 SEEDS = (79101, 79102)
 ACTIVE_SECONDS = 9000.0
+RAW_DEALS = range(64)
+RAW_SHARD_USD = Decimal("0.45")
+SEARCH_SHARD_USD = Decimal("0.40")
 PROBE_ENTROPY_BETAS = (0.02, 0.1, 0.3, 1.0)
 WARM_SHA256 = "71c317f6796c133c38cc3b9107aa528200661f24fd9af5060ba53478ae9cdbba"
 WARM = Input(
@@ -52,6 +69,14 @@ WARM = Input(
         "r2://manabot/jobs/g4_champion_credit/champion-u4000@65501/"
         "out/policies/00001600-raw.safetensors"
     ),
+)
+WARM_CHECKPOINT = CheckpointRef(
+    experiment="g4_champion_credit",
+    job="champion-u4000",
+    seed=65501,
+    name="out/policies/00001600-raw.safetensors",
+    at={"updates": 1600},
+    artifact=ArtifactRef(uri=WARM.uri, sha256=WARM.sha256, size_bytes=WARM.size_bytes),
 )
 
 
@@ -255,7 +280,7 @@ def training_jobs(
         else ()
     )
     jobs = []
-    for arm in ("exit-pure",) if probe else get_args(Arm):
+    for arm in ("exit-pure",) if probe else ARMS:
         smoke = tla_trophy.smoke_config(
             Config,
             arm=arm,
@@ -290,6 +315,167 @@ def training_jobs(
                 max_attempts=1 if fixture or probe else 2,
             )
         )
+    return jobs
+
+
+def checkpoint_at(line: Line, seconds: float) -> CheckpointRef | None:
+    """Seat a trained save only after the line has ended and covered the target."""
+    if not line.ended:
+        return None
+    timed = [
+        (ref.at["training_seconds"], ref)
+        for ref in line.checkpoints
+        if ref.at.get("updates", 0) > 0 and "training_seconds" in ref.at
+    ]
+    if not any(elapsed >= seconds for elapsed, _ in timed):
+        return None
+    return min(timed, key=lambda item: (abs(item[0] - seconds), item[0]))[1]
+
+
+def study_lines(state: ExperimentState) -> dict[tuple[str, int], Line]:
+    """Keep continuation saves together and never mix distinct learner lines."""
+    grid = {}
+    for line in state.lines:
+        if line.role != "policy" or line.launch not in ARMS or line.seed not in SEEDS:
+            continue
+        key = (line.launch, line.seed)
+        if key in grid:
+            raise ValueError(
+                f"multiple ExIt lines for {line.launch}@{line.seed}; "
+                "point --source at the matched training cohort"
+            )
+        grid[key] = line
+    return grid
+
+
+def raw_strength_job(
+    refs: dict[Arm, CheckpointRef],
+    *,
+    pools: Input,
+    environment: Environment,
+    seed: int,
+    seconds: float,
+    warm_anchor: bool,
+) -> EvalJob:
+    """One shard holds all pairings for a seed at a shared time milestone."""
+    name = f"raw-{seconds:g}s-s{seed}"
+    warm = CheckpointPlayer(name="warm", checkpoint=WARM_CHECKPOINT)
+    native = tla_trophy_deals.trophy_heuristic(HEURISTIC_VERSION)
+    control, pure, hybrid = (
+        CheckpointPlayer(name=arm, checkpoint=refs[arm]) for arm in ARMS
+    )
+    comparisons: list[tuple[CheckpointPlayer, CheckpointPlayer | Code]] = [
+        (pure, control),
+        (hybrid, control),
+        (hybrid, pure),
+        *(
+            (player, opponent)
+            for player in (control, pure, hybrid)
+            for opponent in (warm, native)
+        ),
+    ]
+    if warm_anchor:
+        comparisons.append((warm, native))
+    seatings = []
+    for player, opponent in comparisons:
+        label = f"{player.name}-vs-{opponent.name}"
+        seatings.extend(
+            Seating(
+                name=f"{label}-deal-{index}",
+                players=(player, opponent),
+                config=tla_trophy_deals.held_out_deal(index, "bf16"),
+                games=1,
+                tags=(label,),
+            )
+            for index in RAW_DEALS
+        )
+    return EvalJob(
+        play_batch=tla_trophy_deals.play_batch,
+        workers=1,
+        tournament=Benchmark(
+            name=name,
+            environment=environment,
+            seatings=tuple(seatings),
+            rollups=CARD_ROLLUPS,
+        ),
+        inputs=(pools,),
+        environment=(
+            Variable(name="MANABOT_EVAL_DEVICE", value="cuda"),
+            Variable(name="MANABOT_TORCH_COMPILE", value="0"),
+            Variable(name="OMP_NUM_THREADS", value="1"),
+            Variable(name="MKL_NUM_THREADS", value="1"),
+            Variable(name="MANABOT_EXIT_RAW_SHARD", value=name),
+        ),
+        setup=machine_setup(" --extra artifacts --extra evaluation"),
+        extras=("artifacts", "evaluation"),
+        max_hours=2.0,
+        max_usd=RAW_SHARD_USD,
+        max_attempts=1,
+    )
+
+
+def eval_jobs(state: ExperimentState) -> list[EvalJob]:
+    """Freeze same-seed raw comparisons and each endpoint's own search lift."""
+    grid = study_lines(state)
+    if len(grid) != len(ARMS) * len(SEEDS) or any(
+        not line.ended for line in grid.values()
+    ):
+        return []
+    pools = tla_trophy.corpus_input()
+    raw_environment = tla_trophy_deals.trophy_environment(pools.sha256)
+    jobs: list[EvalJob] = []
+    for seconds in (ACTIVE_SECONDS / 2, ACTIVE_SECONDS):
+        selected = {
+            key: ref
+            for key, line in grid.items()
+            if (ref := checkpoint_at(line, seconds)) is not None
+        }
+        if len(selected) != len(ARMS) * len(SEEDS):
+            continue
+        jobs.extend(
+            raw_strength_job(
+                {arm: selected[arm, seed] for arm in ARMS},
+                pools=pools,
+                environment=raw_environment,
+                seed=seed,
+                seconds=seconds,
+                warm_anchor=seconds == ACTIVE_SECONDS and seed == SEEDS[0],
+            )
+            for seed in SEEDS
+        )
+        if seconds != ACTIVE_SECONDS:
+            continue
+        environment = search_benchmark.search_environment()
+        for arm, ref in (
+            *((arm, selected[arm, SEEDS[0]]) for arm in ARMS),
+            ("warm", WARM_CHECKPOINT),
+        ):
+            jobs.extend(
+                search_benchmark.search_eval_jobs(
+                    deployment=search_benchmark.SearchDeployment(
+                        name=arm,
+                        checkpoint=ref,
+                        device="cuda",
+                        precision="bf16",
+                        search_execution=search_benchmark.SearchExecution(
+                            placement="rp-l40s-s6", threads=1
+                        ),
+                    ),
+                    environment=environment,
+                    play=search_benchmark.play_search_match,
+                    arms=(
+                        search_benchmark.SearchArm(
+                            algorithm="flat_mirror",
+                            budget=32,
+                            params={"beta": 0.02, "depth": 12},
+                        ),
+                    ),
+                    panel="screen",
+                    pass_id="exit",
+                    max_hours=2.0,
+                    max_usd=SEARCH_SHARD_USD,
+                )
+            )
     return jobs
 
 
