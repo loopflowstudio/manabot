@@ -562,8 +562,8 @@ def test_mixed_precision_accumulates_projected_features_at_live_nodes() -> None:
 
 
 def test_vocabulary_survives_copy_and_pickle_after_binding():
-    import pickle
     from copy import deepcopy
+    import pickle
 
     from manabot.scene.input import program_vocabulary
 
