@@ -634,3 +634,22 @@ fn syncopate_cannot_exile_an_uncounterable_spell() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Howlpack Piper").len(), 1);
 }
+
+#[test]
+fn standstill_sacrifices_only_for_the_first_trigger_to_resolve() {
+    use crate::support::play::{resolve_top, target_opponent};
+    let mut s = five_color_setup(&["Standstill", "Lightning Bolt"]);
+    let standstill = s.force_permanent_on_battlefield(0, "Standstill");
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    for _ in 0..2 {
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 4);
+    let hand = s.zone_size(1, ZoneType::Hand);
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[standstill].is_none());
+    s.assert_zone_size(1, ZoneType::Hand, hand + 3);
+    settle(&mut s);
+    s.assert_zone_size(1, ZoneType::Hand, hand + 3);
+}
