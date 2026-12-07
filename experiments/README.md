@@ -109,9 +109,9 @@ across FDN, VOW, FRA, and TLA (`joint-4set`, `uniform-expanding`, and
 format. Its two expansion arms add a format every 100 updates, with a
 ten-update blend, and both return to the joint 25% mix after update 400. The
 separate `--updates 400` recipe scales the four edges to 66, 133, 200 and 266
-so it still includes consolidation. Train on packed `colab-g4-s8` with one
-worker and one thread per run and evaluate on `mini-r2`. Size `--hours` to the
-remaining allocated lease.
+so it still includes consolidation. In the u600 rerun, uniform expansion
+gained 4.19 percentage points over joint training against native-v4
+after joint had led at u400.
 
 Read the stored scores from R2 without running any games:
 

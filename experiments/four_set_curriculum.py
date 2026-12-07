@@ -16,7 +16,7 @@ from decimal import Decimal
 from typing import Literal
 
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
-from etude.report import Report
+from etude.report import Curve, Matches, Report, markdown_file
 
 from experiments.deck_schedule_eval import (
     BASE_DEALS,
@@ -143,7 +143,41 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 
 def report() -> Report:
-    return screen_report(POPULATIONS)
+    screen = screen_report(POPULATIONS)
+    lead = Curve(
+        title="TLA held-out score against native-v4",
+        matches=Matches(tag="tla-native-v4"),
+        caption="TLA entered at u300. The u600 game-row point includes the extra deals.",
+    )
+    return screen.model_copy(
+        update={
+            "title": "Uniform set expansion pulls ahead after consolidation",
+            "summary": (
+                "Uniform expansion gained 4.19 points over joint training against "
+                "native-v4 at u600 (95% paired interval 2.92 to 5.50). "
+                "Direct head-to-heads remained within the uncertainty of an even match."
+            ),
+            "tier": "experiment",
+            "verdict": "deferred",
+            "tags": ("training", "curriculum", "multi-set"),
+            "revisit": (
+                "E3 set expansion: repeat the paired gain through consolidation.",
+                "Calibrate the gain with more training seeds and direct opponents.",
+            ),
+            "baseline": "joint-4set",
+            "clock": "updates",
+            "lead": lead,
+            "body": markdown_file(
+                "reports/four_set_curriculum.md",
+                exclude=("Held-out trajectory",),
+                slots={
+                    "other-format-curves": tuple(
+                        curve for curve in screen.evals if curve.matches != lead.matches
+                    )
+                },
+            ),
+        }
+    )
 
 
 def _locate_deal(config: Mapping[str, object], _update: int) -> tuple[str, int]:
