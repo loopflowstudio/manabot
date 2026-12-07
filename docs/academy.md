@@ -2316,10 +2316,14 @@ plain Forest beside an enchanted or targeted one) remain separate offers and
 separate rows. Human usability acceptance (ETU-77)
 remains open.
 
-[managym/academy/fixtures/choice-navigation-w17-token-cards.json](../managym/academy/fixtures/choice-navigation-w17-token-cards.json)
+[managym/academy/fixtures/choice-navigation-v1.json](../managym/academy/fixtures/choice-navigation-v1.json)
 pins actual GameSession positions (UR Lessons versus GW Allies) for five
 families: `CHOOSE_TARGET`, `DISCARD`, `LEARN`, `DECLARE_BLOCKER` and
-`PAY_OR_NOT`. `tests/academy/test_choice_navigation.py` reconstructs each
+`PAY_OR_NOT`. Retained frames store frame-local definition IDs (`0..k` in name
+order of each frame's own `definition_names`) and the four
+`*-demo-opening-v1.json` fixtures bind only match-scoped state digests, so
+adding unrelated cards to the catalog leaves Academy fixtures unchanged.
+`tests/academy/test_choice_navigation.py` reconstructs each
 prefix and checks offers and stale rejection;
 `academy/ui/e2e/choice-navigation.spec.ts` exercises them in the browser. To
 play a retained position by hand, stop any `./scripts/play` instance and run

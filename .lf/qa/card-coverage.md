@@ -26,11 +26,12 @@ ln -s $PWD/managym/cards $T/managym/cards
 diff -r .lf/wave/coverage $T/.lf/wave/coverage   # refresh must be a no-op
 ```
 
-There, hand-edit `review.jsonl` the way a card author does (leftover row for
-an admitted card, a `defects` entry, a duplicate, a broken line) and pass
-`--tasks-json` from `lf task list --json` (open Tasks only) to see
-`stale_defect`. `--cube <list>=<txt>` with a one-name-per-line export
-rewrites only that list; an unknown name fails before anything is written.
+There, hand-edit `review.jsonl` (a leftover planning row for an admitted card
+stays inert with no `admitted_review` problem, while a `defects` entry, a
+duplicate, or a broken line is checked) and pass `--tasks-json` from
+`lf task list --json` (open Tasks only) to see `stale_defect`.
+`--cube <list>=<txt>` with a one-name-per-line export rewrites only that list;
+an unknown name fails before anything is written.
 
 ## What to expect
 

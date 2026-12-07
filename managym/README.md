@@ -486,15 +486,21 @@ engine or rules tests when `state/` or `src/` changes. CI runs the full suite.
 `--release` and still fail CI.
 
 After registering cards, meld results, or printed tokens, run
-`uv run python scripts/refresh_card_fixture.py` to update the printing-ID
-snapshot used by the offline catalog and Oracle text checks.
+`uv run python scripts/refresh_card_fixture.py` to update the line-per-printing
+snapshot (`managym/tests/fixtures/scryfall_cards.jsonl`) used by the offline
+catalog and Oracle text checks.
 [Scryfall printing check](cards/tests/cards/README.md#scryfall-printing-check)
 
-For an accepted rules or catalog change, inspect any drifted cases first, then
-re-record the canonical conformance receipts in place with
-`./scripts/record-conformance` (git history retains prior receipts; never add
-suffixed copies or new `-vN` directories). See the
-[conformance fixture index](../conformance/README.md).
+Canonical match state hashes (`MATCH_STATE_HASH_VERSION = 51`) serialize stable
+card keys and bind only the definitions referenced by the state, so adding
+unrelated cards leaves unaffected state digests, Academy fixtures, conformance
+receipts, and tactics admissions unchanged (`world_identity()["card_digest"]`
+continues to bind the full world for recordings and checkpoints). When rules
+behavior, the hash format, or a card referenced by a conformance matchup
+changes, inspect any drifted cases first, then re-record the canonical
+conformance receipts in place with `./scripts/record-conformance` (git history
+retains prior receipts; never add suffixed copies or new `-vN` directories). See
+the [conformance fixture index](../conformance/README.md).
 
 For an edit limited to `src/python/bindings.rs`, type-check the top crate from
 `managym/` before rebuilding the extension (set `PYO3_PYTHON=../.venv/bin/python`
@@ -742,16 +748,18 @@ classification. Use one of the following dispositions.
 | `needs` | One or more missing card or mechanic slugs in `needs`. Reuse the lowercase kebab-case slugs from the other rules ledgers. |
 | `out-of-scope` | A specific `reason`, such as Commander, multiplayer, table procedure, or an informational note. |
 
-Each row has a unique `(card, ruling_hash)` and sorts by
-`(card, published_at, ruling_hash)`. The hash is the first 12 lowercase hex
-digits of SHA-256 over the text after straightening curly quotation marks,
+Each row has a unique `(card, ruling_hash)`; write new rows in
+`(card, published_at, ruling_hash)` order. The hash is the first 12 lowercase
+hex digits of SHA-256 over the text after straightening curly quotation marks,
 collapsing whitespace to single spaces, and trimming. Keep the earliest
 publication date in `YYYY-MM-DD` form. Identical text across cards shares
 its summary and disposition, including the reason or missing slugs.
 Tested rows may name different witnesses. When a ruling restates an entry in
 `mechanic_rulings.jsonl`, give both ledgers the same disposition and reuse its
 witness when it covers the full ruling. For a card with zero rulings,
-add its definition key to `oracle_rulings_none.txt` in sorted order.
+add its definition key to `oracle_rulings_none.txt` (both files use
+`merge=union` in `.gitattributes`, so parallel card PRs inserting into the same
+key range merge cleanly).
 
 To read all rulings for a card, select its definition key.
 
@@ -778,9 +786,11 @@ missing zero-ruling cards: 0
 stale rows: 0
 ```
 
-The offline guard checks row schema, identities, ordering, shared classifications,
-test references, and the Oracle ID map. It requires every catalog card to appear
-in exactly one ruling fixture and verifies the pinned counts for closed sets.
+The offline guard checks row schema, unique identities (accepting any line order
+after a `merge=union` merge while rejecting duplicate keys), shared
+classifications, test references, and the Oracle ID map. It requires every
+catalog card to appear in exactly one ruling fixture and verifies the pinned
+counts for closed sets.
 [Ledger guard](tests/rules/oracle_rulings_ledger.rs) ·
 [Oracle ID map](cards/src/oracle_ids.tsv)
 
@@ -794,9 +804,11 @@ and partial sets stay unpinned until they close.
 Each covered set has one row per mechanic ruling or prose rules update in
 Wizards' release notes, including rulings for returning mechanics. When adding
 a set, record its code, release-note URL and ruling count in the guard's
-`SETS` table. Sort the JSON lines by `(set, mechanic, n)`, numbering rulings
-from 1 within each section. Give each ruling its governing CR subrule and a
-one-line paraphrase.
+`SETS` table. Write new rows in `(set, mechanic, n)` order, numbering rulings
+from 1 within each section (`mechanic_rulings.jsonl` uses `merge=union` in
+`.gitattributes`, and the offline guard accepts any line order while rejecting
+duplicate `(set, mechanic, n)` keys). Give each ruling its governing CR subrule
+and a one-line paraphrase.
 [Mechanic rulings ledger](tests/fixtures/mechanic_rulings.jsonl) ·
 [Guard and release-note sources](tests/rules/mechanic_rulings_ledger.rs)
 

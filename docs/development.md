@@ -483,8 +483,8 @@ Rebuild and atomically install the native extension for the current catalog
 ([extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)).
 When cards, meld results, or printed tokens were added, refresh printing
 metadata (`reprints.tsv`, `boosters.tsv` for uncollated sets, and
-`oracle_ids.tsv`) and the printing-ID-keyed Scryfall snapshot
-(`managym/tests/fixtures/scryfall_cards.json`) before running the catalog,
+`oracle_ids.tsv`) and the line-per-printing Scryfall snapshot
+(`managym/tests/fixtures/scryfall_cards.jsonl`) before running the catalog,
 Scryfall, and rulings checks:
 
 ```bash
@@ -493,7 +493,12 @@ uv run python scripts/refresh_card_fixture.py --bulk <default-cards.jsonl.gz>
 ```
 
 (Omit `--bulk` on `refresh_card_fixture.py` to fetch live via batched Scryfall
-`/cards/collection`.)
+`/cards/collection`.) Line-per-card record files (`oracle_ids.tsv`,
+`reprints.tsv`, `boosters.tsv`, `scryfall_cards.jsonl`, `oracle_rulings.jsonl`,
+`mechanic_rulings.jsonl`, and `oracle_rulings_none.txt`) use `merge=union` in
+`.gitattributes`; offline readers accept any line order and reject duplicate
+keys. Adding unrelated cards leaves Academy fixtures, conformance receipts,
+tactics admissions, and `.lf/wave/coverage/review.jsonl` untouched.
 
 Run the Rust commands in `managym/` so Cargo picks up the workspace configuration.
 
@@ -653,7 +658,7 @@ neither skipped nor succeeded.
 | Change | Selected jobs |
 |---|---|
 | Native engine, `content/`, `conformance/`, shared Python/Cargo dependencies, CI selector or `ci.yml` | All |
-| `managym/tests/fixtures/scryfall_cards.json` | Rust, Python unit, semantic conformance |
+| `managym/tests/fixtures/scryfall_cards.jsonl` | Rust, Python unit, semantic conformance |
 | `managym/tests/fixtures/scryfall_exceptions.json` | Python unit |
 | `managym/cards/tests/fixtures/rust_literals.*` | Rust, Python unit |
 | `managym/tests/`, `managym/cards/tests/` | Rust, semantic conformance |
@@ -1039,11 +1044,12 @@ and `benchmark_payments.rs`. They exist only in `benchmark` builds, never in
 wheels. *ms* is the median of repeated runs and is comparable only between two
 builds on one machine. The closing digest folds every state's legal actions and
 first payment witnesses, so an optimization that changes behavior shows as a
-changed digest beside its faster numbers. It also folds engine state digests,
-which hash the serialized game, card definition ids included, so adding cards or
-changing a rules type moves every state's digest without changing behavior;
-across such a change, compare the rows' `work` (witness digests included)
-instead.
+changed digest beside its faster numbers. It also folds engine state digests
+(`MATCH_STATE_HASH_VERSION = 51`), which serialize stable card keys and bind
+only the definitions referenced by the state, so adding unrelated cards leaves
+unaffected state digests unchanged; changing a referenced card, a rules type,
+or the hash format still moves digests, in which case compare the rows' `work`
+(witness digests included) instead.
 
 Use `--allocations` with the same state, size and layer arguments for a separate
 allocation diagnostic. It runs each operation once and reports `allocations`
@@ -1075,8 +1081,8 @@ Preserve legal actions, first payment witnesses and the `bench_steps` and
 `bench_search` digests, and validate in debug: debug builds recompute cached
 views and assert they match.
 
-A mechanic that no state reaches gets a state: add a recipe to
-`managym/examples/bench_states.rs` from defined cards, with the shape that
+A mechanic that no state reaches gets a state: add a cohort recipe under
+`managym/examples/bench_states/` from defined cards, with the shape that
 makes it expensive. A large constructed board is a workload, not induced load
 ([TESTING.md](../TESTING.md)); keep sizes small enough that the whole harness
 finishes in about a minute, and stop a state at the size where its cost is

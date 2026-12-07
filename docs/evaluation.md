@@ -1672,13 +1672,14 @@ and its refuting action line.
   `ambiguous_choice`, `win_failed`, `ladder_failed`, or any failure at
   `attempt >= max_attempts`). Trap, cook, and distinguishability reasons
   include the deal seed and native action line (and the relevant villain hand
-  on `playing_around`). The suite's identity hashes every canonical position
-  file with `managym.world_identity()["card_digest"]`; `villain_hidden_cards` is
-  omitted when unset, so single-world admissions and the `tla-launch`
-  identity keep their digests unchanged. The proof quantifies over all legal
-  villain replies, but the recorded ladder and the scoring villain's fallback
-  use the native heuristic, so a heuristic change calls for re-running
-  `validate --admit`.
+  on `playing_around`). Each position's digest hashes its canonical position
+  file with the per-definition digests of only the definitions referenced by
+  that position (so adding unrelated cards leaves `admitted.json` and the suite
+  identity unchanged, while editing a referenced card invalidates only the
+  affected positions); `villain_hidden_cards` is omitted when unset. The proof
+  quantifies over all legal villain replies, but the recorded ladder and the
+  scoring villain's fallback use the native heuristic, so a heuristic change
+  calls for re-running `validate --admit`.
 
 ### Calibrate against held-out tournaments
 

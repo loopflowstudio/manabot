@@ -234,10 +234,11 @@ tests.
   `MTG-<n>`). A blank cohort in `--missing` means the identity has no recorded
   cohort. Read its Oracle text and review the affected rules before assigning
   it to a batch. Use the reported Oracle ID to record the cohort and the
-  behavior the tests must exercise. Remove the row in the PR that admits the
-  card and tests its obligation, or keep only `oracle_id` and `defects` while
-  a known bug Task stays open. Planning rows for admitted cards appear under
-  `Problems`.
+  behavior the tests must exercise. Card PRs leave `review.jsonl` untouched when
+  admitting cards: planning fields on an already-admitted card are inert
+  (`report` skips them without flagging a problem) and are pruned later by the
+  coverage Wave. Record or keep `defects` only when an admitted card has an open
+  bug Task.
 
 For a new release, add its row to `targets.tsv` in delivery order. Until the
 set has a checked-in collation, add any Special Guests or bonus sheets to
@@ -259,10 +260,19 @@ uv run python scripts/cards/coverage.py refresh \
 
 ## Scryfall printing check
 
-`managym/tests/fixtures/scryfall_cards.json` stores each non-fixture card,
-meld result, and printed token under its Scryfall printing ID. Each printing
-keeps its own faces, including transform and modal backs, Adventure, Omen,
-and Prepare insets, and double-faced tokens.
+`managym/tests/fixtures/scryfall_cards.jsonl` stores one printing JSON object
+per line (identified by its Scryfall printing `id`) for each non-fixture card,
+meld result, and printed token. Each printing keeps its own faces, including
+transform and modal backs, Adventure, Omen, and Prepare insets, and double-faced
+tokens.
+
+Line-per-card record files (`scryfall_cards.jsonl`, `oracle_ids.tsv`,
+`reprints.tsv`, `boosters.tsv`, `oracle_rulings.jsonl`, `mechanic_rulings.jsonl`,
+and `oracle_rulings_none.txt`) use `merge=union` in `.gitattributes` so parallel
+card PRs inserting into the same key range merge without conflicts. Offline
+readers and guards accept any line order and reject duplicate keys; if two
+branches edit the same row, the guard names the duplicated key and rerunning
+the refresh script rewrites the file in canonical sorted order.
 
 After changing the catalog, rebuild the native extension and refresh the
 snapshot. The default fetches printings from Scryfall in batches. Pass
