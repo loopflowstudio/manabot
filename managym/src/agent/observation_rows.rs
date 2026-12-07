@@ -293,13 +293,8 @@ impl ProjectedRows {
         expose_actions: bool,
     ) -> Result<Self, super::action::AgentError> {
         let visible = game.visible_objects(viewer);
-        let mut board = Observation::project_board(
-            &visible,
-            events,
-            expose_actions,
-            |_, _| None,
-            |_, _| Vec::new(),
-        )?;
+        let mut board =
+            Observation::project_board::<PackedDetail>(&visible, events, expose_actions)?;
         let permanents = Observation::project_permanents(game, viewer, Some(viewer));
         let cards = board.project_cards(&visible, ProjectedCard::project);
         let sideboard = visible_sideboard(game, viewer)

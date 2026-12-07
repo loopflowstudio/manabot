@@ -6,6 +6,8 @@ use crate::state::game_object::PermanentId;
 use std::{collections::BTreeMap, fmt::Debug, sync::Arc};
 
 pub trait Detail {
+    const SCALAR: bool;
+
     type Name: Clone + Debug + Default + Eq;
     type Text: Clone + Debug + Default + Eq;
     type Cost: Clone + Debug + Default + Eq;
@@ -22,6 +24,8 @@ pub trait Detail {
 pub struct ScalarDetail;
 
 impl Detail for ScalarDetail {
+    const SCALAR: bool = true;
+
     type Name = String;
     type Text = Arc<str>;
     type Cost = ManaCost;
@@ -47,6 +51,8 @@ impl Detail for ScalarDetail {
 pub(in crate::agent) struct PackedDetail;
 
 impl Detail for PackedDetail {
+    const SCALAR: bool = false;
+
     type Name = ();
     type Text = ();
     type Cost = u8;

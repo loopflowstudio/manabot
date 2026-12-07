@@ -38,30 +38,28 @@ pub(crate) enum SbaProgress {
 impl Game {
     /// Duplicate legendary names (layered `is_legendary` and `name`),
     /// grouped by controller in APNAP order.
-    fn legend_groups(&self) -> Vec<Vec<ObjectId>> {
-        self.with_layer_board(|board| {
-            if !board.multiple_legends {
-                return Vec::new();
-            }
-            let mut groups = Vec::new();
-            for player in [self.active_player(), self.non_active_player()] {
-                let mut names = std::collections::BTreeMap::<&str, Vec<ObjectId>>::new();
-                for id in self.iter_battlefield_permanents(player) {
-                    let characteristics = board.view(id);
-                    if characteristics.is_legendary
-                        && !self.sba_exempt(characteristics, player, StateBasedAction::LegendRule)
-                    {
-                        let permanent = self.state.permanents[id].as_ref().expect("battlefield");
-                        names
-                            .entry(&characteristics.name)
-                            .or_default()
-                            .push(permanent.object);
-                    }
+    fn legend_groups(&self, board: &LayerBoard) -> Vec<Vec<ObjectId>> {
+        if !board.multiple_legends {
+            return Vec::new();
+        }
+        let mut groups = Vec::new();
+        for player in [self.active_player(), self.non_active_player()] {
+            let mut names = std::collections::BTreeMap::<&str, Vec<ObjectId>>::new();
+            for id in self.iter_battlefield_permanents(player) {
+                let characteristics = board.view(id);
+                if characteristics.is_legendary
+                    && !self.sba_exempt(characteristics, player, StateBasedAction::LegendRule)
+                {
+                    let permanent = self.state.permanents[id].as_ref().expect("battlefield");
+                    names
+                        .entry(&characteristics.name)
+                        .or_default()
+                        .push(permanent.object);
                 }
-                groups.extend(names.into_values().filter(|objects| objects.len() > 1));
             }
-            groups
-        })
+            groups.extend(names.into_values().filter(|objects| objects.len() > 1));
+        }
+        groups
     }
 
     fn sba_exempt(
@@ -194,7 +192,8 @@ impl Game {
         if self.commit_state_based_losses() {
             return SbaProgress::Changed;
         }
-        let groups = self.legend_groups();
+        let board = self.layer_board();
+        let groups = self.legend_groups(&board);
         if let Some(first) = groups.first() {
             let id = self.state.permanent_of(first[0]).expect("legend");
             let player = self.state.permanents[id]
@@ -208,9 +207,6 @@ impl Game {
             });
             return SbaProgress::Pending;
         }
-        // No legend choice was needed, so this same simultaneous batch
-        // has no legend losers. Do not discover the groups a second time.
-        let board = self.layer_board();
         let progress = self.perform_state_based_batch(&board, &[]);
         if progress == SbaProgress::Stable {
             let reads = if board.sba_reads_turn_or_stack() || !self.state.transients_checked {
@@ -227,13 +223,14 @@ impl Game {
         &mut self,
         keep: &[ObjectId],
     ) -> SbaProgress {
+        let board = self.layer_board();
         let legend_losers: Vec<ObjectId> = self
-            .legend_groups()
+            .legend_groups(&board)
             .into_iter()
             .flatten()
             .filter(|object| !keep.contains(object))
             .collect();
-        self.perform_state_based_batch(&self.layer_board(), &legend_losers)
+        self.perform_state_based_batch(&board, &legend_losers)
     }
 
     fn perform_state_based_batch(
@@ -258,14 +255,9 @@ impl Game {
                     && permanent.counter_count(CounterKind::PlusOnePlusOne) > 0
                     && permanent.counter_count(CounterKind::MinusOneMinusOne) > 0;
                 has_deathtouch_damage |= permanent.deathtouch_damage;
-                // CR 704.5f — A creature with toughness 0 or less is put into
-                // its owner's graveyard (an earthbent land losing its counters
-                // is a 0/0 and dies).
                 let creature = characteristics.is_creature();
-                let zero_toughness = creature && characteristics.toughness <= 0;
-                // CR 704.5i/v. No supported battle has a defeat trigger; if one
-                // is introduced, its pending trigger must delay this battle SBA.
-                let zero_counters = (characteristics.types.is_planeswalker()
+                let planeswalker = characteristics.types.is_planeswalker();
+                let zero_counters = (planeswalker
                     && permanent.counter_count(CounterKind::Loyalty) == 0
                     && !self.sba_exempt(
                         characteristics,
@@ -274,39 +266,32 @@ impl Game {
                     ))
                     || (characteristics.types.is_battle()
                         && permanent.counter_count(CounterKind::Defense) == 0);
-                let legend_loser = legend_losers.contains(&permanent.object);
-                // CR 704.5m — An Aura attached to an illegal object or to
-                // nothing is put into its owner's graveyard.
-                let illegal_aura =
-                    board.has_auras && self.aura_attachment_illegal(permanent_id, characteristics);
-                let put_in_graveyard =
-                    zero_toughness || zero_counters || legend_loser || illegal_aura;
-                // CR 704.5g/h — Lethal or fresh deathtouch damage destroys.
-                // The graveyard SBAs above do not destroy.
-                let destroy = !put_in_graveyard
-                    && creature
-                    && permanent.damage > 0
-                    && (permanent.damage >= characteristics.toughness
-                        || permanent.deathtouch_damage)
-                    && !characteristics.keywords.has(Keyword::Indestructible);
-                if !put_in_graveyard && !destroy {
-                    continue;
-                }
-                let Some(object_ref) = self.permanent_object(permanent_id) else {
-                    continue;
-                };
-                let rule = if zero_toughness {
+                // CR 704.5f/i/v. No supported battle has a pending defeat trigger.
+                let rule = if creature && characteristics.toughness <= 0 {
                     PresentationRule::ZeroToughness
-                } else if zero_counters && characteristics.types.is_planeswalker() {
+                } else if zero_counters && planeswalker {
                     PresentationRule::ZeroLoyalty
                 } else if zero_counters {
                     PresentationRule::ZeroDefense
-                } else if legend_loser {
+                } else if legend_losers.contains(&permanent.object) {
                     PresentationRule::LegendRule
-                } else if illegal_aura {
+                } else if board.has_auras
+                    && self.aura_attachment_illegal(permanent_id, characteristics)
+                {
                     PresentationRule::UnattachedAura
-                } else {
+                } else if creature
+                    && permanent.damage > 0
+                    && (permanent.damage >= characteristics.toughness
+                        || permanent.deathtouch_damage)
+                    && !characteristics.keywords.has(Keyword::Indestructible)
+                {
+                    // CR 704.5g/h: only lethal and deathtouch damage destroy.
                     PresentationRule::LethalDamage
+                } else {
+                    continue;
+                };
+                let Some(object_ref) = self.permanent_object(permanent_id) else {
+                    continue;
                 };
                 rules.push((object_ref, rule));
                 candidates.push(object_ref);
@@ -1202,7 +1187,7 @@ mod tests {
             .exempt_sbas
             .contains(StateBasedAction::LegendRule));
         // Only the opponent has a legend group; controller's Rhys pair is exempt.
-        assert_eq!(game.legend_groups().len(), 1);
+        assert_eq!(game.legend_groups(&game.layer_board()).len(), 1);
 
         // Removing Sakashima's abilities in layer 6 restores the legend rule for P0 too.
         let affected = game.affected_permanent(sakashima).unwrap();
@@ -1217,6 +1202,6 @@ mod tests {
             .characteristics(own_a)
             .exempt_sbas
             .contains(StateBasedAction::LegendRule));
-        assert_eq!(game.legend_groups().len(), 2);
+        assert_eq!(game.legend_groups(&game.layer_board()).len(), 2);
     }
 }

@@ -1,5 +1,7 @@
 pub(super) mod permanent;
 
+use permanent::{Detail, ScalarDetail};
+
 use crate::cards::names::NameOption;
 use crate::flow::decision::SelectionDomain;
 use crate::state::card::SpellProfile;
@@ -369,7 +371,7 @@ impl CardTypeData {
 }
 
 /// Viewer-safe characteristics, including the displayed name and printed rules text.
-pub type CharacteristicsData = permanent::CharacteristicsData<permanent::ScalarDetail>;
+pub type CharacteristicsData = permanent::CharacteristicsData<ScalarDetail>;
 
 /// A visible card outside the battlefield and stack. Historical card-list
 /// records are normalized at the JSON boundary; legacy encoders synthesize
@@ -955,10 +957,6 @@ impl ContinuousEffectData {
         data
     }
 
-    fn for_player(game: &Game, player: PlayerId) -> Vec<Self> {
-        Self::list(game, Some(Affected::Player(player)))
-    }
-
     /// The records affecting `affected`, in timestamp order.
     fn list(game: &Game, affected: Option<Affected>) -> Vec<Self> {
         game.state
@@ -975,7 +973,7 @@ impl ContinuousEffectData {
 }
 
 /// A permanent in a scalar observation, including its applied continuous effects.
-pub type PermanentData = permanent::PermanentData<permanent::ScalarDetail>;
+pub type PermanentData = permanent::PermanentData<ScalarDetail>;
 
 impl<'de> serde::Deserialize<'de> for PermanentData {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -1247,32 +1245,11 @@ pub(super) fn visit_decklist(
     true
 }
 
-/// Copies of each definition id among `objects`.
+/// Visit each definition and its copy count in ascending definition order.
 fn count_definitions(definitions: impl IntoIterator<Item = u32>, mut visit: impl FnMut(u32, u32)) {
-    let mut stack = [0u32; 64];
-    let mut len = 0usize;
-    let mut spill: Vec<u32> = Vec::new();
-    for def in definitions {
-        if spill.is_empty() {
-            if len < stack.len() {
-                stack[len] = def;
-                len += 1;
-            } else {
-                spill.reserve(128);
-                spill.extend_from_slice(&stack);
-                spill.push(def);
-            }
-        } else {
-            spill.push(def);
-        }
-    }
-    let slice: &mut [u32] = if spill.is_empty() {
-        &mut stack[..len]
-    } else {
-        &mut spill
-    };
-    slice.sort_unstable();
-    for run in slice.chunk_by(|a, b| a == b) {
+    let mut ids: SmallVec<[u32; 64]> = definitions.into_iter().collect();
+    ids.sort_unstable();
+    for run in ids.chunk_by(|a, b| a == b) {
         visit(run[0], run.len() as u32);
     }
 }
@@ -1328,15 +1305,7 @@ impl Observation {
     /// the outcome separately from the board rows.
     pub(crate) fn public(game: &Game) -> Self {
         let [first, second] = [PlayerId(0), PlayerId(1)];
-        let player_data = |player| {
-            Self::player_data(
-                game,
-                player,
-                first,
-                None,
-                ContinuousEffectData::for_player(game, player),
-            )
-        };
+        let player_data = |player| Self::player_data::<ScalarDetail>(game, player, first, None);
         let mut observation = Self {
             decklists_closed: !game.state.disclosure.is_open(),
             shared_effects: Some(super::shared_effects::project(game)),
@@ -1433,13 +1402,7 @@ impl Observation {
         I: IntoIterator<Item = &'a GameEvent>,
     {
         let visible = game.visible_objects(agent_player);
-        let mut obs = Self::project_board(
-            &visible,
-            recent_events,
-            expose_actions,
-            Game::action_description,
-            ContinuousEffectData::for_player,
-        )?;
+        let mut obs = Self::project_board::<ScalarDetail>(&visible, recent_events, expose_actions)?;
         [obs.agent_permanents, obs.opponent_permanents] =
             Self::project_permanents(game, agent_player, Some(agent_player));
         [obs.agent_cards, obs.opponent_cards] = obs.project_cards(&visible, Self::card_data);
@@ -1480,15 +1443,12 @@ impl Observation {
         game.action_space().and_then(|space| space.player) == Some(viewer)
     }
 
-    /// Project players, stack, effects, decisions and events. Each destination
-    /// supplies the action descriptions and per-player effect lists it consumes,
-    /// then adds cards, permanents and decklists in its own row shape.
-    pub(super) fn project_board<'a>(
+    /// Both views share players, stack, decisions and events. Scalar observations
+    /// also carry display labels and the effects on each player.
+    pub(super) fn project_board<'a, D: Detail>(
         visible: &VisibleObjects<'_>,
         recent_events: impl IntoIterator<Item = &'a GameEvent>,
         expose_actions: bool,
-        describe_action: impl Fn(&Game, &Action) -> Option<String>,
-        player_effects: impl Fn(&Game, PlayerId) -> Vec<ContinuousEffectData>,
     ) -> Result<Self, AgentError> {
         let game = visible.game;
         let agent_player = visible.viewer;
@@ -1509,9 +1469,7 @@ impl Observation {
                     space
                         .actions
                         .iter()
-                        .map(|action| {
-                            Self::action_option(visible, action, describe_action(game, action))
-                        })
+                        .map(|action| Self::action_option::<D>(visible, action))
                         .collect()
                 } else {
                     Vec::new()
@@ -1528,15 +1486,8 @@ impl Observation {
                 focus: Vec::new(),
             });
 
-        let player_data = |player| {
-            Self::player_data(
-                game,
-                player,
-                agent_player,
-                Some(visible),
-                player_effects(game, player),
-            )
-        };
+        let player_data =
+            |player| Self::player_data::<D>(game, player, agent_player, Some(visible));
 
         let mut obs = Self {
             shared_effects: Some(super::shared_effects::project(game)),
@@ -1566,12 +1517,11 @@ impl Observation {
         Ok(obs)
     }
 
-    fn player_data(
+    fn player_data<D: Detail>(
         game: &Game,
         player: PlayerId,
         agent: PlayerId,
         visible: Option<&VisibleObjects<'_>>,
-        effects: Vec<ContinuousEffectData>,
     ) -> PlayerData {
         let viewer = visible.map(|objects| objects.viewer);
         let p = &game.state.players[player.0];
@@ -1756,7 +1706,11 @@ impl Observation {
             } else {
                 0
             },
-            effects,
+            effects: if D::SCALAR {
+                ContinuousEffectData::list(game, Some(Affected::Player(player)))
+            } else {
+                Vec::new()
+            },
         }
     }
 
@@ -1819,7 +1773,7 @@ impl Observation {
         }
     }
 
-    pub(super) fn project_permanents<D: permanent::Detail>(
+    pub(super) fn project_permanents<D: Detail>(
         game: &Game,
         agent_player: PlayerId,
         viewer: Option<PlayerId>,
@@ -1863,7 +1817,7 @@ impl Observation {
         cards.push(Self::card_data(game, id, zone, card));
     }
 
-    fn permanent_data<D: permanent::Detail>(
+    fn permanent_data<D: Detail>(
         game: &Game,
         perm_id: crate::state::game_object::PermanentId,
         permanent: &Permanent,
@@ -2113,27 +2067,25 @@ impl Observation {
                 .id
                 .0 as i32,
             is_token: !game.state[permanent.object].is_card(),
-            characteristics: {
-                permanent::CharacteristicsData {
-                    name: D::name(&characteristics.name),
-                    text_box: D::text(&object.text_box),
-                    power: characteristics.power,
-                    toughness: characteristics.toughness,
-                    printed_loyalty: object.loyalty,
-                    is_legendary: characteristics.is_legendary,
-                    is_ally: characteristics.has_subtype("Ally"),
-                    is_lesson: characteristics.has_subtype("Lesson"),
-                    ward_cost: ward_value(characteristics.ward.as_ref()),
-                    ward_life: ward_life(characteristics.ward.as_ref()),
-                    ward_program: ward_program(characteristics.ward.as_ref()),
-                    kicker_cost: object
-                        .optional_cost()
-                        .map(|cost| i32::from(cost.mana_value))
-                        .unwrap_or(0),
-                    card_types: CardTypeData::from_types(&characteristics.types),
-                    keywords: KeywordData::from_keywords(&characteristics.keywords),
-                    mana_cost: D::cost(object.mana_cost.as_ref()),
-                }
+            characteristics: permanent::CharacteristicsData {
+                name: D::name(&characteristics.name),
+                text_box: D::text(&object.text_box),
+                power: characteristics.power,
+                toughness: characteristics.toughness,
+                printed_loyalty: object.loyalty,
+                is_legendary: characteristics.is_legendary,
+                is_ally: characteristics.has_subtype("Ally"),
+                is_lesson: characteristics.has_subtype("Lesson"),
+                ward_cost: ward_value(characteristics.ward.as_ref()),
+                ward_life: ward_life(characteristics.ward.as_ref()),
+                ward_program: ward_program(characteristics.ward.as_ref()),
+                kicker_cost: object
+                    .optional_cost()
+                    .map(|cost| i32::from(cost.mana_value))
+                    .unwrap_or(0),
+                card_types: CardTypeData::from_types(&characteristics.types),
+                keywords: KeywordData::from_keywords(&characteristics.keywords),
+                mana_cost: D::cost(object.mana_cost.as_ref()),
             },
         }
     }
@@ -2672,11 +2624,7 @@ impl Observation {
         }
     }
 
-    fn action_option(
-        visible: &VisibleObjects<'_>,
-        action: &Action,
-        description: Option<String>,
-    ) -> ActionOption {
+    fn action_option<D: Detail>(visible: &VisibleObjects<'_>, action: &Action) -> ActionOption {
         let game = visible.game;
         let (name_index, name_definition, name_group, name_group_artifact_only) = match (
             action,
@@ -2728,7 +2676,11 @@ impl Observation {
             route_mana_value,
             quota_type,
             play_route,
-            description,
+            description: if D::SCALAR {
+                game.action_description(action)
+            } else {
+                None
+            },
             continuation_index: game.trigger_action_frame(action, visible.viewer),
             action_type: action.action_type(),
             pays_directly: matches!(action, Action::WaterbendTap { .. }),
