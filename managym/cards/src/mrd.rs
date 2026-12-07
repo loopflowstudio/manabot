@@ -24,7 +24,39 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         gilded_lotus(),
         seething_song(),
         viridian_joiner(),
+        thirst_for_knowledge(),
     ]
+}
+
+fn thirst_for_knowledge() -> CardDefinition {
+    CardDefinition {
+        key: "mrd.thirst_for_knowledge",
+        scryfall_id: "939e6f71-185e-41f2-9d54-72cce06f1dce",
+        printed: PrintedCharacteristics {
+            name: "Thirst for Knowledge".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::draw_cards(3.into()),
+                Effect::OptionalPayment {
+                    cost: PaymentCost::DiscardMatching(Box::new(CardPredicate {
+                        card_type: Some(CardType::Artifact),
+                        ..Default::default()
+                    })),
+                    if_paid: vec![],
+                    if_declined: vec![Effect::Discard {
+                        what: ObjectSelector::You,
+                        count: 2.into(),
+                    }],
+                },
+            ],
+            text_box:
+                "Draw three cards. Then discard two cards unless you discard an artifact card."
+                    .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn seething_song() -> CardDefinition {
