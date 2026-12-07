@@ -468,6 +468,7 @@ fn koma_remains_on_stack_when_a_counterspell_draws_its_card() {
     s.set_player_mana_pool(1, "4UU");
     s.pass_priority();
     cast_card(&mut s, epiphany);
+    // The boast offers a two-way choice before it reaches the stack.
     crate::support::play::choose_mode(&mut s, 0);
     crate::support::play::choose_mode(&mut s, 4);
     assert!(s.choose_target(Target::StackSpell(koma)));
@@ -572,4 +573,44 @@ fn rune_of_flight_waits_for_its_vehicle_to_crew_and_cannot_enter_on_an_illegal_t
     settle(&mut s);
     assert!(s.game().characteristics(caravan).is_creature());
     assert!(keywords(&s, caravan).has(Keyword::Flying));
+}
+
+/// Varragoth's boast needs an attack by Varragoth itself, once per turn; the
+/// targeted player searches their own library and the chosen card ends on top.
+#[test]
+fn varragoth_boasts_only_after_attacking_and_tutors_for_the_target() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{can_activate, library_card, library_top},
+        play::{attack_with, select_card},
+    };
+
+    let mut s = five_color_setup(&["Varragoth, Bloodsky Sire", "Gray Ogre", "Craw Wurm"]);
+    let varragoth = s.force_permanent_on_battlefield(0, "Varragoth, Bloodsky Sire");
+    let _bystander = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, varragoth);
+    s.set_player_mana_pool(0, "20BB");
+    assert!(!can_activate(&s, varragoth), "boast before attacking");
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, varragoth);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "20BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, varragoth));
+    activate(&mut s, varragoth, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    // The boast offers a two-way choice before it reaches the stack.
+    crate::support::play::choose_mode(&mut s, 0);
+    crate::support::play::resolve_top(&mut s);
+    let wurm = library_card(&s, 1, "Craw Wurm");
+    select_card(&mut s, wurm);
+    settle(&mut s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(
+        s.game().state[library_top(&s, 1)].name,
+        "Craw Wurm",
+        "the opponent's chosen card is on top of their library"
+    );
+    assert!(!can_activate(&s, varragoth), "once each turn");
 }

@@ -1008,7 +1008,10 @@ fn kenrith_has_five_activations_with_their_own_targets() {
     settle(&mut s);
     let back = s.battlefield_permanents_named(1, "Gray Ogre")[0];
     assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
-    assert_eq!(s.game().state.permanents[back].as_ref().unwrap().controller, PlayerId(1));
+    assert_eq!(
+        s.game().state.permanents[back].as_ref().unwrap().controller,
+        PlayerId(1)
+    );
 }
 
 #[test]
@@ -1018,7 +1021,12 @@ fn syr_konrad_counts_deaths_graveyard_entries_and_departures_separately() {
         inspect::card_of,
     };
 
-    let mut s = five_color_setup(&["Syr Konrad, the Grim", "Lightning Bolt", "Gray Ogre", "Giant Killer"]);
+    let mut s = five_color_setup(&[
+        "Syr Konrad, the Grim",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Giant Killer",
+    ]);
     s.set_player_mana_pool(0, "20BBBBR");
     let konrad = s.force_permanent_on_battlefield(0, "Syr Konrad, the Grim");
     clear_summoning_sickness(&mut s, konrad);

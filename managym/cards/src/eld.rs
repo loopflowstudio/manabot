@@ -4,8 +4,8 @@ use managym_state::ability::TriggerProgram;
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
-        PaymentCost, Per, PlayerSelector, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject,
+        PaymentCost, Per, PlayerSelector, TargetRelation, TargetRequirement, TargetSpec,
+        TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,

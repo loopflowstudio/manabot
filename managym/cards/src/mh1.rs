@@ -6,8 +6,7 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-        Keywords, PrintedCharacteristics, SacrificeCost, SourceQuality, StaticAbility,
-        StaticScope,
+        Keywords, PrintedCharacteristics, SacrificeCost, SourceQuality, StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::{Color, Mana, ManaCost},
