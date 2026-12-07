@@ -34,8 +34,8 @@ Read when the change touches experiment launches or reports (`experiments/`).
   `launch.params` as `--kebab-name value` arguments and compare the request's
   `job.config` with `record.launch.spec.config` byte for byte (a JSON string).
   `params` alone differ by launch arguments and prove nothing.
-  For SSH launches, inject Doppler credentials into the server request through
-  stdin. Before multi-run admission, call `etude.launch.source.freeze` once and
+  For SSH launches to `mini-heart`, run through `scripts/etude_runpod.py`.
+  Before multi-run admission, call `etude.launch.source.freeze` once and
   reuse its source position so publication cannot exhaust the reservation.
 - Live experiment report from the mini's evaluation: rsync
   `mini-heart.local:etude-eval/<study>/track/` into `.runs/`, then
