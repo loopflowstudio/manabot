@@ -349,6 +349,7 @@ fn aang_at_the_crossroads() -> CardDefinition {
                     intervening_if: None,
                     condition: TriggerCondition::LeavesTheBattlefield {
                         subject: TriggerSubject::another_you_control(CardPredicate::creature()),
+                        to: None,
                     },
                     program: vec![Effect::CreateDelayedTrigger {
                         intervening_if: None,
@@ -953,6 +954,7 @@ fn appa_loyal_sky_bison() -> CardDefinition {
             min: 0,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
             when_kicked: None,
             costs: Vec::new(),
             modes: vec![
@@ -1298,6 +1300,7 @@ fn azula_always_lies() -> CardDefinition {
                 min: 1,
                 up_to: Some(2.into()),
                 unchosen: false,
+                unchosen_this_turn: false,
                 when_kicked: None,
                 costs: Vec::new(),
                 modes: vec![
@@ -1934,6 +1937,7 @@ fn bumi_king_of_three_trials() -> CardDefinition {
                 min: 0,
                 up_to: Some(lessons_in_your_graveyard()),
                 unchosen: false,
+                unchosen_this_turn: false,
                 when_kicked: None,
                 costs: Vec::new(),
                 modes: vec![
@@ -2269,6 +2273,7 @@ fn compassionate_healer() -> CardDefinition {
                     subject: TriggerSubject::This,
                     toward: None,
                     per: managym_state::ability::Per::Object,
+                    first_this_turn: false,
                 },
                 program: vec![Effect::gain_life(1), Effect::Scry { count: 1 }].into(),
             }],
@@ -4440,6 +4445,7 @@ fn gran_gran() -> CardDefinition {
                     subject: TriggerSubject::This,
                     toward: None,
                     per: managym_state::ability::Per::Object,
+                    first_this_turn: false,
                 },
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::discard()].into(),
             }],
@@ -4742,6 +4748,7 @@ fn hei_bai_spirit_of_balance() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::LeavesTheBattlefield {
                         subject: TriggerSubject::This,
+                        to: None,
                     },
                     intervening_if: None,
                     program: vec![Effect::PutCountersFrom {
@@ -6090,6 +6097,7 @@ fn master_pakku() -> CardDefinition {
                         subject: TriggerSubject::This,
                         toward: None,
                         per: managym_state::ability::Per::Object,
+                        first_this_turn: false,
                     },
                     program: vec![Effect::MillCards {
                         count: lessons_in_your_graveyard(),
@@ -6362,12 +6370,14 @@ fn momo_playful_pet() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::LeavesTheBattlefield {
                     subject: TriggerSubject::This,
+                    to: None,
                 },
                 intervening_if: None,
                 program: TriggerProgram::Modes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: false,
+                    unchosen_this_turn: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![
@@ -8424,6 +8434,7 @@ fn suki_courageous_rescuer() -> CardDefinition {
                         active_if: Condition::YourTurn,
                         condition: Box::new(TriggerCondition::LeavesTheBattlefield {
                             subject: TriggerSubject::another_you_control(CardPredicate::default()),
+                            to: None,
                         }),
                     }),
                 },
@@ -9311,6 +9322,8 @@ fn the_rise_of_sozin() -> CardDefinition {
                         per: Per::Object,
                     },
                     program: vec![Effect::OptionalManaPaymentX {
+                        min: 0,
+                        max: None,
                         if_paid: vec![Effect::WhenYouDo {
                             x: None,
                             program: vec![Effect::TargetClause {
@@ -10912,6 +10925,7 @@ fn zuko_conflicted() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: true,
+                    unchosen_this_turn: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![

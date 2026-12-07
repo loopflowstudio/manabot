@@ -100,3 +100,9 @@ fn supportive_parents_cannot_double_count_creatures_across_sources() {
         .iter()
         .any(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell)));
 }
+
+/// Web Up exiles its target until it leaves (CR 610.3c) and returns it then.
+#[test]
+fn web_up_exiles_its_target_until_it_leaves_and_binds_both_appearances() {
+    crate::support::cards::assert_linked_exile_departure("Web Up", false, 0);
+}
