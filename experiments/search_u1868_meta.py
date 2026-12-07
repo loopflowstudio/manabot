@@ -14,8 +14,8 @@ from tempfile import TemporaryDirectory
 from typing import Literal
 
 from etude.checkpoints import CheckpointRef
-from etude.eval.records import Code, Match, TournamentRun, assemble
-from etude.eval.result import Result, Row
+from etude.eval.records import Code, TournamentRun, assemble
+from etude.eval.result import Row
 from etude.jobs import EvalJob, ExperimentState
 from etude.records import ArtifactRef
 from etude.report import Report, Score, markdown_file
@@ -29,17 +29,20 @@ from experiments.search_ladder import (
     retained_allocations,
     smoke_checkpoint,
 )
-from manabot.data import load_manifest
 from manabot.eval.agents import resident_policies
-from manabot.eval.pairing import PairingSpec
-from manabot.eval.probe_decks import FDN_POOLS
 from manabot.eval.root_attribution import RootAttribution, attribute_root
+from manabot.eval.search_attribution_play import (
+    fdn_input,
+    fdn_pairing,
+    play_fdn,
+    play_tla,
+    require_full_offers,
+)
 from manabot.eval.search_benchmark import (
     END_OF_TURN_SEARCH,
     RAW,
     DealResult,
     SearchArm,
-    SearchDeal,
     SearchDeliverySource,
     SearchDeployment,
     SearchExecution,
@@ -53,7 +56,7 @@ from manabot.eval.search_benchmark import (
     search_results,
 )
 from manabot.eval.tla_trophy_deals import Deal, held_out_deal
-from manabot.recipes.tla_trophy_pools import ROOT, corpus_input
+from manabot.recipes.tla_trophy_pools import corpus_input
 from manabot.sim.registration import EvalPrecision
 from manabot.sim.search.decision_bucket import SEARCH_GATES
 from manabot.sim.search.flat_mirror import RootEvidence
@@ -84,14 +87,7 @@ TURN_HORIZONS = {"end-of-turn": (1, 48), "full-turn-cycle": (2, 64)}
 def population_input(population: Population) -> Input:
     if population == "tla":
         return corpus_input()
-    entry = load_manifest().files[FDN_POOLS]
-    return Input(
-        name="fdn_pools.json",
-        key=f"sha256/{entry.sha256}",
-        sha256=entry.sha256,
-        size_bytes=entry.bytes,
-        uri=(ROOT / FDN_POOLS).as_uri(),
-    )
+    return fdn_input()
 
 
 def population_deal(
@@ -102,32 +98,6 @@ def population_deal(
     return Deal(
         first=2 * index, second=2 * index + 1, seed=54000 + index, precision=precision
     )
-
-
-def fdn_pairing(deal: SearchDeal) -> PairingSpec:
-    source = population_input("fdn")
-    directory = os.environ.get("ETUDE_INPUTS_DIR")
-    path = Path(directory) / source.name if directory else ROOT / FDN_POOLS
-    return search_pairing(deal, corpus=source, path=path)
-
-
-def require_full_offers(result: Result) -> Result:
-    if any(
-        row["root_truncated"] or row["truncated_decisions"]
-        for row in result.tables["search_decisions"]
-    ):
-        raise ValueError(
-            "search attribution requires every native offer at roots and rollout steps"
-        )
-    return result
-
-
-def play_tla(match: Match[SearchDeal]) -> Result:
-    return require_full_offers(play_search_match(match))
-
-
-def play_fdn(match: Match[SearchDeal]) -> Result:
-    return require_full_offers(play_search_match(match, pairing=fdn_pairing))
 
 
 def flat(beta: float, *, worlds: int = 32, depth: int = 12) -> SearchArm:
