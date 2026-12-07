@@ -907,10 +907,9 @@ struct ManaActivation {
 
 /// The permanents a mana ability's tap cost may choose, when it has enough.
 fn tapped_by_cost(ability: &ManaActivation) -> Option<&ChosenObjects> {
-    ability
-        .chosen
-        .as_ref()
-        .filter(|chosen| chosen.how == How::Tapped && chosen.candidates.len() >= chosen.remaining as usize)
+    ability.chosen.as_ref().filter(|chosen| {
+        chosen.how == How::Tapped && chosen.candidates.len() >= chosen.remaining as usize
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

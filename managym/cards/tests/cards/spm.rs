@@ -2196,3 +2196,54 @@ fn brooklyn_visionary_fetches_a_tapped_basic_land() {
         .count();
     assert_eq!(tapped_basics, 1);
 }
+
+/// Harnessed is not copiable (CR 701.64b): a copy of a harnessed Soul Stone
+/// lacks the infinity ability until it is harnessed itself.
+#[test]
+fn a_copy_of_a_harnessed_soul_stone_must_be_harnessed_separately() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_named,
+        play::{activate_named, cast, choose, resolve_top, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+    let mut s = five_color_setup(&["The Soul Stone", "Gray Ogre", "Copy Artifact"]);
+    let stone = s.force_permanent_on_battlefield(0, "The Soul Stone");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "6B");
+    activate_named(&mut s, "The Soul Stone", 0);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(stone).triggered_abilities.len(), 1);
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Copy Artifact");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(stone)));
+    // Both are legendary: keep the copy and the original dies.
+    for _ in 0..20 {
+        if s.action_space().kind != ActionSpaceKind::LegendRule {
+            break;
+        }
+        let copy = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .find(|&o| o != crate::support::inspect::card_of(&s, stone))
+            .expect("copy offered");
+        crate::support::play::select_card(&mut s, copy);
+    }
+    settle(&mut s);
+    let copy = permanent_named(&s, "The Soul Stone");
+    assert!(
+        s.game()
+            .characteristics(copy)
+            .triggered_abilities
+            .is_empty(),
+        "the copy is not harnessed"
+    );
+}
