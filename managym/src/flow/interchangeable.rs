@@ -1650,6 +1650,7 @@ impl<'a> ReferenceCensus<'a> {
                 kicked: _,
                 x: _,
                 payment,
+                cast_from: _,
             } = spell;
             if let Some(receipt) = payment {
                 receipt.visit_referenced_objects(|obj| self.mark_object(obj));
@@ -2067,7 +2068,12 @@ impl<'a> ReferenceCensus<'a> {
 fn settled_spell_entry_key(entry: Option<&SpellEntry>) -> (bool, bool, u8) {
     match entry {
         None => (false, false, 0),
-        Some(SpellEntry { kicked, x, payment }) => (payment.is_some(), *kicked, *x),
+        Some(SpellEntry {
+            kicked,
+            x,
+            payment,
+            cast_from: _,
+        }) => (payment.is_some(), *kicked, *x),
     }
 }
 

@@ -1328,7 +1328,7 @@ fn rocket_powered_goblin_glider() -> CardDefinition {
                     subject: TriggerSubject::This,
                     per: Per::Object,
                 },
-                intervening_if: Some(Condition::CastWithKeyword(PlayKeyword::Mayhem)),
+                intervening_if: Some(Condition::CastFrom { zone: Some(ZoneType::Graveyard), owner: Some(Actor::You) }),
                 program: vec![Effect::attach(ObjectSelector::Target(TargetSpec::creature_you_control()))].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],

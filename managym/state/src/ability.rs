@@ -920,8 +920,9 @@ pub enum Condition {
     /// The spell or the spell that became this permanent was cast paying the
     /// cost of a play permission's keyword (mayhem). A copy was never cast.
     CastWithKeyword(crate::permission::PlayKeyword),
-    /// The entering or resolving spell was cast (not a copy), optionally from
-    /// a particular zone and/or a zone owned by `owner`.
+    /// The entering, resolving or settled spell was cast (not a copy),
+    /// optionally from a particular zone and/or a zone owned by `owner`
+    /// (CR 400.7d keeps the zone on the permanent it became).
     CastFrom {
         zone: Option<ZoneType>,
         owner: Option<Actor>,
@@ -1276,7 +1277,7 @@ impl Condition {
             | Self::PutCounterOnSourceThisTurn { .. }
             | Self::SourceMatches(_) => Needs::SOURCE,
             Self::AttachedMatches(predicate) => Needs::SOURCE.union(Needs::predicate(predicate)),
-            Self::CastFrom { .. } => Needs::FRAME.union(Needs::SOURCE),
+            Self::CastFrom { .. } => Needs::SOURCE,
             Self::TriggeringHadCounters => Needs::TRIGGERING,
             Self::TriggeringMatches(predicate) => {
                 Needs::TRIGGERING.union(Needs::predicate(predicate))

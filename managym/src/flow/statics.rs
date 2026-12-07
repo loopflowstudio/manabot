@@ -2562,19 +2562,28 @@ impl Game {
             Condition::Not(condition) => {
                 !self.condition_holds(condition, controller, frame, source, triggering)
             }
-            Condition::CastFrom { zone, owner } => source
-                .and_then(|object| self.spell_on_stack(object))
-                .is_some_and(|spell| {
-                    self.state[spell.object].is_card()
-                        && spell.controller == controller
-                        && self.cast_from_matches(
-                            spell.object,
-                            controller,
-                            spell.cast_from,
-                            *zone,
-                            *owner,
-                        )
-                }),
+            Condition::CastFrom { zone, owner } => source.is_some_and(|object| {
+                match self.spell_on_stack(object) {
+                    Some(spell) => {
+                        self.state[spell.object].is_card()
+                            && spell.controller == controller
+                            && self.cast_from_matches(
+                                spell.object,
+                                controller,
+                                spell.cast_from,
+                                *zone,
+                                *owner,
+                            )
+                    }
+                    None => self
+                        .state
+                        .spell_entry(object)
+                        .and_then(|entry| entry.cast_from)
+                        .is_some_and(|from| {
+                            self.cast_from_matches(object, controller, from, *zone, *owner)
+                        }),
+                }
+            }),
             Condition::Kicked => frame.map_or_else(
                 || {
                     source

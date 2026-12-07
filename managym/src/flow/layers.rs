@@ -3361,8 +3361,23 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Condition::SourceHarnessed => {
                     return self.input.game().is_harnessed(source.object);
                 }
-                Condition::CastFrom { .. }
-                | Condition::SourceSaddled
+                Condition::CastFrom { zone, owner } => {
+                    return entry
+                        .permanent
+                        .spell_entry
+                        .as_ref()
+                        .and_then(|spell| spell.cast_from)
+                        .is_some_and(|from| {
+                            self.input.game().cast_from_matches(
+                                source.object,
+                                entry.permanent.controller,
+                                from,
+                                *zone,
+                                *owner,
+                            )
+                        })
+                }
+                Condition::SourceSaddled
                 | Condition::SourceDealtCombatDamage => return false,
                 Condition::PaidToward(toward) => {
                     return entry

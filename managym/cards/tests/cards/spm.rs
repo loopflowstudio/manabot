@@ -1041,6 +1041,41 @@ fn rocket_powered_goblin_glider_attaches_only_when_cast_from_the_graveyard() {
     }
 }
 
+/// "Cast from your graveyard" is not mayhem: Muldrotha's graveyard cast attaches too.
+#[test]
+fn rocket_powered_goblin_glider_attaches_when_cast_from_graveyard_without_mayhem() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{card_of, permanent, permanent_named},
+        play::{cast_card, resolve_top, settle},
+    };
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_setup(&[
+        "Rocket-Powered Goblin Glider",
+        "Gray Ogre",
+        "Muldrotha, the Gravetide",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Muldrotha, the Gravetide");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let glider = plant_in_graveyard(&mut s, 0, "Rocket-Powered Goblin Glider");
+    cast_card(&mut s, glider);
+    settle(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let glider = permanent_named(&s, "Rocket-Powered Goblin Glider");
+    // Muldrotha and the Ogre are both legal; either way it attached.
+    let muldrotha = permanent_named(&s, "Muldrotha, the Gravetide");
+    let attached = permanent(&s, glider).attached_to;
+    assert!(
+        [ogre, muldrotha].into_iter().any(|creature| attached
+            == Some(managym::state::game_object::AttachmentTarget::Permanent(
+                card_of(&s, creature)
+            ))),
+        "{attached:?}"
+    );
+}
+
 /// Prison Break returns a creature card with one extra +1/+1 counter.
 #[test]
 fn prison_break_reanimates_with_an_extra_counter() {

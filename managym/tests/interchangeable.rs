@@ -359,6 +359,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         kicked: false,
         x: 0,
         payment: Some(Default::default()),
+        cast_from: None,
     });
     let mut receipt_b = managym::state::payment::PaymentReceipt::default();
     receipt_b.pay_life(2);
@@ -366,6 +367,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         kicked: false,
         x: 0,
         payment: Some(receipt_b),
+        cast_from: None,
     });
     entry_game.state.permanents[p0]
         .as_mut()
@@ -385,6 +387,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         kicked: true,
         x: 0,
         payment: Some(Default::default()),
+        cast_from: None,
     }));
     assert!(!entry_game.interchangeable(o0, o1));
 }

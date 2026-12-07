@@ -1449,6 +1449,9 @@ impl Game {
                     payment: self.state[spell.object]
                         .is_card()
                         .then(|| lki.spent.clone()),
+                    cast_from: self.state[spell.object]
+                        .is_card()
+                        .then_some(spell.cast_from),
                 });
                 let object = spell.object;
                 self.retain_departed_spell(spell);
