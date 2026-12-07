@@ -296,3 +296,31 @@ fn nyxbloom_ancient_does_not_multiply_a_non_tap_mana_ability() {
     s.step_action(0);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 10);
 }
+
+/// CR 106.12a + 614.1: tapping an any-color source by hand under one
+/// Nyxbloom Ancient asks for the color once and floats three of it.
+#[test]
+fn nyxbloom_ancient_manual_any_color_tap_floats_three_of_the_chosen_color() {
+    use crate::support::game::five_color_unfunded_setup;
+    use crate::support::play::choose;
+    use managym::agent::action::Action;
+    let mut s = five_color_unfunded_setup(&["Nyxbloom Ancient", "Chromatic Lantern"]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    let lantern = s.force_permanent_on_battlefield(0, "Chromatic Lantern");
+    s.game_mut().state.permanents[lantern]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.allow_priority_floats();
+    crate::support::play::activate(&mut s, lantern, 0);
+    // WUBRG order: mode 4 is green.
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("GGG")
+    );
+}
