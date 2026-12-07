@@ -2323,14 +2323,14 @@ impl Game {
                 exiled: origin.object,
             });
         }
-        self.emit_permanents_targeted(&targets, Target::StackSpell(object), player);
+        self.emit_targeted(&targets, Target::StackSpell(object), player);
         self.complete_announcement(Announcement::Spell);
         Ok(())
     }
 
-    /// Ward (CR 702.21) — each targeted permanent sees, once, the spell or
+    /// Ward (CR 702.21) — each targeted permanent or player sees, once, the spell or
     /// ability that targeted it as that object is put on the stack.
-    pub(crate) fn emit_permanents_targeted(
+    pub(crate) fn emit_targeted(
         &mut self,
         targets: &[Target],
         by: Target,

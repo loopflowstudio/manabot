@@ -7814,6 +7814,53 @@ fn hawkeye_without_mana_makes_no_prompt_and_no_trigger() {
         .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. })));
 }
 
+/// Hawkeye's Explosive mode targets a player with an ability; run it with
+/// `loki_seat` owning Loki and return (Loki owner's hand before, after).
+fn hawkeye_explosive_with_loki(loki_seat: usize) -> (usize, usize) {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::hand,
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&[
+        "Hawkeye, Master Marksman",
+        "Loki, God of Mischief",
+        "Mountain",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.force_permanent_on_battlefield(loki_seat, "Loki, God of Mischief");
+    let hawkeye = s.force_permanent_on_battlefield(0, "Hawkeye, Master Marksman");
+    clear_summoning_sickness(&mut s, hawkeye);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, hawkeye);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+    let before = hand(&s, loki_seat).len();
+    choose_mode(&mut s, 1);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose_mode(&mut s, 1);
+    settle_with_targets(
+        &mut s,
+        &[managym::state::game_object::Target::Player(PlayerId(1))],
+    );
+    (before, hand(&s, loki_seat).len())
+}
+
+/// Loki watches players too: your ability targeting a player draws a card.
+#[test]
+fn loki_draws_when_an_ability_you_control_targets_a_player() {
+    let (before, after) = hawkeye_explosive_with_loki(0);
+    assert_eq!(after, before + 1);
+}
+
+/// An opponent's ability targeting a player is not "an ability you control".
+#[test]
+fn loki_ignores_an_opponents_ability_that_targets_a_player() {
+    let (before, after) = hawkeye_explosive_with_loki(1);
+    assert_eq!(after, before);
+}
+
 /// Declining the payment makes no reflexive trigger.
 #[test]
 fn hawkeye_declining_the_payment_makes_no_trigger() {

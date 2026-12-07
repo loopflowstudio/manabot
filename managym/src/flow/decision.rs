@@ -2249,7 +2249,7 @@ impl Game {
                         }
                         let target = Target::StackAbility(ability.id);
                         let controller = ability.controller;
-                        self.emit_permanents_targeted(&ability.targets, target, controller);
+                        self.emit_targeted(&ability.targets, target, controller);
                         let loyalty = ability.loyalty_change.map(|change| {
                             GameEvent::LoyaltyAbilityActivated {
                                 player: controller,

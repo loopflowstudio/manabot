@@ -834,7 +834,7 @@ impl Game {
         .then(|| source_face.clone());
         let id = self.state.id_gen_mut().next_id();
         let targets = trigger.targets.chosen;
-        self.emit_permanents_targeted(&targets, Target::StackAbility(id), trigger.controller);
+        self.emit_targeted(&targets, Target::StackAbility(id), trigger.controller);
         self.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
             source_face,
             triggering_amount: trigger.triggering_amount,
@@ -3444,9 +3444,9 @@ impl Game {
             (
                 TriggerCondition::BecomesTargeted {
                     by,
+                    spell,
                     players: true,
                     abilities_only,
-                    spell: None,
                     ..
                 },
                 GameEvent::PlayerTargeted {
@@ -3456,7 +3456,12 @@ impl Game {
                 },
             ) => {
                 by.includes(source_controller, *by_controller)
-                    && (!*abilities_only || matches!(targeting, Target::StackAbility(_)))
+                    && self.targeting_object_matches(
+                        targeting,
+                        *abilities_only,
+                        spell.as_ref(),
+                        source_object,
+                    )
             }
             (
                 TriggerCondition::BecomesTargeted {
@@ -3473,15 +3478,12 @@ impl Game {
                 },
             ) => {
                 by.includes(source_controller, *by_controller)
-                    && (!*abilities_only || matches!(targeting, Target::StackAbility(_)))
-                    && spell.as_ref().is_none_or(|predicate| match targeting {
-                        Target::StackSpell(object) => self.object_matches_predicate(
-                            *object,
-                            predicate,
-                            Asker::Source(source_object),
-                        ),
-                        _ => false,
-                    })
+                    && self.targeting_object_matches(
+                        targeting,
+                        *abilities_only,
+                        spell.as_ref(),
+                        source_object,
+                    )
                     && self.subject_matches_permanent(
                         subject,
                         source_object,
@@ -4127,6 +4129,27 @@ impl Game {
             }
             _ => false,
         }
+    }
+
+    /// The spell or ability that targeted: `abilities_only` admits only an
+    /// ability on the stack, `spell` only a spell matching it (CR 113.8), so
+    /// asking for both never matches.
+    fn targeting_object_matches(
+        &self,
+        targeting: &Target,
+        abilities_only: bool,
+        spell: Option<&crate::state::predicate::CardPredicate>,
+        source_object: ObjectId,
+    ) -> bool {
+        (!abilities_only || matches!(targeting, Target::StackAbility(_)))
+            && spell.is_none_or(|predicate| match targeting {
+                Target::StackSpell(object) => self.object_matches_predicate(
+                    *object,
+                    predicate,
+                    Asker::Source(source_object),
+                ),
+                _ => false,
+            })
     }
 
     fn subject_matches_permanent(
