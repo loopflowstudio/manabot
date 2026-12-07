@@ -164,6 +164,45 @@ Boards from SOS 1 that can grow copies, triggers, or payment/selection choices:
 5. **Twobrid + Converge payment combinations (`Magmablood Archaic`, `Wildgrowth Archaic`):** 6+ multi-color lands / mana rocks; cast `{2/R}{2/R}{2/R}` or `{2/G}{2/G}`. Growth axis: each `{2/color}` symbol branches between colored and generic payment, interacting with multi-color spend choices (monitor mana-solver latency under `MTG-783` baseline).
 6. **Repeated life-gain history invalidations (`Tenured Concocter`, `Thornfist Striker`, `Ulna Alley Shopkeep`):** 6+ Infusion static permanents on board alongside repeated life-gain triggers (`Moseo` Pests / `Bogwater Lumaret`). Growth axis: each life gain bumps `revisions.history` and rebuilds static layer views that read `TurnHistory { LifeGained }`.
 
+### `card-perf` Measurement Record (`0265ef934` vs base `9ed8bab7e`, 2026-12-06, `mini-heart` Apple M1)
+
+**Routing: `optimize`** — All 6 new SOS 1 stress boards scale linearly across `4, 8, 16`, **but** uninstrumented release `bench_search` regresses by **+2.49% retired instructions** and **both `bench_steps` and all 3 `bench_search` behavior digests shifted** due to an unintended interchangeability regression in `managym/src/flow/interchangeable.rs`.
+
+#### 1. SOS 1 Stress Shapes (`bench_states --release --features benchmark --sizes 4,8,16`, recipes added in `managym/examples/bench_states/sos.rs`)
+
+| State | Key Checkpoint / Layer | `N = 4` | `N = 8` | `N = 16` | Scaling Verdict |
+|---|---|---:|---:|---:|---|
+| `colorstorm-stallion` | `order-triggers` observe (actions=4/8/16) | 0.029 ms | 0.034 ms | 0.053 ms | Linear (1.9x) |
+| `colorstorm-stallion` | `doubled` search (2N=8/16/32 Stallions, sims=8) | 0.310 ms | 0.367 ms | 0.559 ms | Linear (1.8x) |
+| `emeritus-graveyard-exile` | `exile-first` search (N+8=12/16/24 picks, sims=52/68/100) | 1.037 ms | 1.627 ms | 4.304 ms | Linear in offers |
+| `emeritus-graveyard-exile` | `exile-last` step:choice (commits 8-exile + Prepare) | 0.027 ms | 0.038 ms | 0.097 ms | Linear (3.5x) |
+| `tester-tangential-x` | `choose-x` search (actions=6/10/18, sims=24/40/72) | 0.452 ms | 1.166 ms | 2.912 ms | Linear per rollout × board |
+| `tester-tangential-x` | `reflexive-target` search (actions=4/8/16, sims=16/32/64) | 0.319 ms | 0.765 ms | 1.979 ms | Linear per rollout × board |
+| `spiritcall-token-batch` | `resolution` step:resolve (`triggers_found`=4/4/4; `trigger_sources`=24/76/276 vs `hare-apparent` baseline 20/72/272 = exact +4 constant) | 0.041 ms | 0.049 ms | 0.108 ms | `EnterBatch` strictly `O(enthusiasts)` = `O(1)` in `K` (`Hare Apparent` `N*(N+1)` `Enters(This)` scan is pre-existing) |
+| `archaic-twobrid-converge` | `priority` actions (2 twobrid Converge spells, `N+2` multicolor sources) | 0.021 ms | 0.017 ms | 0.007 ms | Sublinear / flat |
+| `archaic-twobrid-converge` | `post-hybrid` step:activate (`calls`=20/30/46, `states`=16/26/40) | 0.149 ms | 0.220 ms | 0.326 ms | Linear (2.2x) |
+| `infusion-life-history` | `later-gain` characteristics (`allocs`=23/44/81, `bytes`=2280/4392/8872) | 0.0025 ms | 0.0062 ms | 0.0156 ms | Linear allocs (3.5x); time follows rules-inherent `O(Strikers × creatures)` anthems |
+| `infusion-life-history` | `resolution` / `later-gain` step:resolve (`allocs`=127/231/429 & 91/156/284) | 0.026 / 0.029 ms | 0.032 / 0.028 ms | 0.056 / 0.048 ms | Linear (2.1x / 1.6x) |
+
+#### 2. Uninstrumented Release Comparison (`HEAD 0265ef934` vs branch base `9ed8bab7e`, `/usr/bin/time -l`)
+
+- **`bench_steps` (ABBA interleaved, 512 games):**
+  - **Base `9ed8bab7e`**: `113,735` steps, digest `4384023519714133525` (matches `managym/perf/baseline.json`), retired instructions `36,449,476,619` / `36,312,309,174` (mean `36,380,892,897`, `319,874` instr/step), wall `5.18s` / `4.26s`, RSS `44.4 MB`.
+  - **HEAD `0265ef934`**: `113,205` steps, digest `16464943322605057948` (**SHIFTED**), retired instructions `36,591,687,226` / `36,467,664,980` (mean `36,529,676,103`, `322,686` instr/step), wall `5.25s` / `4.23s`, RSS `45.9 MB`.
+  - **Delta**: `+0.41%` total retired instructions (`+0.88%` per step), **behavior digest mismatch**.
+- **`bench_search` (Search-64, seeds 1–3 × 40 decisions):**
+  - **Base `9ed8bab7e`**: `22,016` sims (seed 1: `8,512`, digest `5846306511490100383`; seed 2: `6,912`, digest `6849724801651806960`; seed 3: `6,592`, digest `874563612510166907` — all 3 match `baseline.json`), total `104.945s`, worst `2.745s`, **retired instructions `816,016,325,285`**, RSS `44.0 MB`.
+  - **HEAD `0265ef934`**: `22,656` sims (**+2.91%**; seed 1: `9,088`, digest `8541653641456673864` — diverges at decision 16; seed 2: `6,976`, digest `8782608787484321694` — diverges at decision 16; seed 3: `6,592`, digest `16663431236021095107` — identical top-level action counts, rollout trajectories shifted, `28.045s -> 30.814s`), total `107.070s` (+2.02%), worst `2.938s` (+7.03%), **retired instructions `836,336,125,369` (+2.49%)**, RSS `45.4 MB`.
+
+#### 3. Root Cause & Targets for `optimize`
+
+1. **Primary regression & digest shift (`managym/src/flow/interchangeable.rs:520`):**
+   - `ReferenceCensus::walk_turn_state` previously walked `lore_counters_put_this_turn` (Sagas only, empty in non-Saga games) and called `self.mark_object(saga)`. Generalizing it to `counters_put_this_turn` (every `+1/+1` counter put on any permanent this turn, e.g., `Earth King's Lieutenant`, `Badgermole Cub`, `Suki`) now calls `self.mark_object(object)` on **every** permanent that received a counter this turn, unconditionally marking them **non-interchangeable**!
+   - This breaks grouping of identical creatures/tokens/lands that receive counters (widening action spaces in rollouts and top-level decisions: `22,016 -> 22,656` sims, **+2.49% retired instructions** on `bench_search`) and shifts all 4 Engine Budget digests (`bench_steps` + all 3 `bench_search` seeds).
+   - **Fix:** Stop calling `self.mark_object(object)` for `counters_put_this_turn` in `ReferenceCensus::walk_turn_state` (just like `attacks_this_turn` on line 490). Instead, compare per-object `counters_put_this_turn` state in `same_permanent_state_cheap` **only when relevant** (i.e., when the permanent or game actually observes `PutCounterOnSourceThisTurn` / `PutLoreCounterOnSourceThisTurn`, or only track/compare for permanents that can query it) — keeping identical counter-bearing permanents grouped and restoring all 4 Engine Budget digests to match `9ed8bab7e` / `baseline.json`!
+2. **Secondary per-ETB allocation (`managym/src/flow/proposed_event.rs:1975,2174`):**
+   - `entered.push(...)` and the `entries: Vec<BattlefieldEntry>` allocation run on every battlefield entry even when `!self.trigger_index().has(EventKind::EnterBatch)`. Gate `entered` collection behind `self.trigger_index().has(EventKind::EnterBatch)` so ordinary ETBs pay zero allocation overhead.
+
 ---
 
 ## Authoritative Rulings Plan
@@ -203,7 +242,11 @@ Baseline census (`uv run --no-project python scripts/rulings_census.py --set sos
 - review.jsonl: 60 admitted SOS rows removed. Coverage report: 100 admitted, 0 admitted_untested.
 - Caveat: ledger mapping of shared Prepared hash to `glasswright_casts_only_its_creature_from_hand_and_its_sorcery_from_exile` (pass 9) and Skycoach Waypoint ruling to `glasswright_can_prepare_again_after_losing_abilities` were chosen by name, not bodies; reviewers should confirm.
 - Deferred to CI: pytest/Python suites, full `cargo test`, `card-perf`.
-- Target 5 (tested at 2c092e9c6, rebuilt release .so installed): `judge_qa_census` check clean (50 mined, 0 missing/stale); `public_api.py check`; `rulings_census --set sos` 726 tested / 0 missing; pytest env/academy/semantic/model handoff files 275 pass after refreshing Academy fixtures and renaming `PutLoreCounterOnSourceThisTurn` -> `PutCounterOnSourceThisTurn` in test_effect_vocabulary; cargo: sos 79, conformance 5, rules_tests 430, semantic_conformance 24, catalog scryfall:: 15, mechanic_rulings 2 (sos converge 5/5, increment 5/5, opus 1/1, prepare 15/15, repartee 2/2, flashback 6/6, paradigm 0/3 with 2 needs + 1 out-of-scope), state_edit 25, `cargo check --features python` ok. rustfmt not installed: format unchecked. Named targets observability/record_vocabulary/effect_execution do not exist as cargo test targets here.
+- **Final verified commit (`0265ef934`, rebuilt `.so` installed at `dfee64452`):**
+  - Rust debug (`CARGO_BUILD_JOBS=2 --test-threads 2`): `sos` **82/82**, `rules_tests oracle_rulings` **1/1** (`sos` pinned at 729), `rules_tests mechanic_rulings` **2/2** (`sos`: `converge` 5/5, `flashback` 6/6, `increment` 5/5, `opus` 1/1, `paradigm` 3 total / 0 tested / 0 ignored / 2 needs / 1 out-of-scope, `prepare` 15/15, `repartee` 2/2), `conformance_tests` **5/5**, `catalog scryfall::` **15/15**, `observability` **111/111** (incl. `every_effect_variant_reaches_the_learning_tokens`), `managym-engine --lib record_vocabulary` ok, `effect_execution` **19/19**, `state_edit` **25/25**, `semantic_conformance_tests` **24/24**, `cargo check -p managym --features python` ok.
+  - Python & census: `scripts/rulings_census.py --set sos --rulings .cache/scryfall/rulings.jsonl.gz` (**105 cards, 729 rulings: 726 tested / 0 ignored / 0 needs / 3 out-of-scope / 0 missing / 0 stale**); `scripts/judge_qa_census.py check` (**50 in-scope mined: 45 tested / 3 blocked / 2 out-of-scope, 0 missing, 0 stale**); `scripts/public_api.py check` clean; `scripts/cards/coverage.py report --set sos` (**100/266 admitted, 100 indexed, 100 verified, 0 admitted_untested**); pytest across `tests/env/test_observation_batch_archive.py`, `tests/env/test_named_observation_layout.py`, `tests/infra/test_check_scryfall.py`, `tests/infra/test_card_coverage_audit.py`, `tests/semantic/test_text_observation.py`, `tests/model/{test_input_scales,test_effect_vocabulary,test_admission,test_pinned_pilot,test_record_coverage}.py`, `tests/academy/test_academy_drift_gates.py`, `tests/test_public_api_contract.py` **310 passed**.
+  - `academy/ui/src/lib/types.ts` (`PermanentState`) matches `protocol/experience-v1.schema.json` (`LegacyPermanentView`) exactly (programmatic field/required diff empty).
+  - Deferred to CI (tooling absent locally): `cargo-nextest` (`scripts/card_tests.py`), `rustfmt`, `academy/ui` Vitest/Playwright (`node_modules` absent in worktree), full workspace `cargo test`, `card-perf`.
 5b pass 2 (no commit): re-ran Administrator test with an explicit ChooseTarget loop; ogre still 0 counters and the 'Gray Ogre offered' assertion never fired, so the death trigger never presents a target prompt (trigger not firing on LKI counters, or up_to target auto-skipped). Debug next: dump stack_objects + action_space after Downfall resolves; check intervening_if TriggeringHadCounters with change_counters-injected counters.
 5b pass 3 (committed): Administrator test passes. Prompt was always offered (ChooseTarget + Decline after Downfall resolves; needs two pass_priority then choose_target) — pass 2 failure was test sequencing, not the card. Remaining: directed tests for Duelist, Necroscribe, Snooping Page, Mascot; Slice 5b ledgers + handoff checks.
 5b pass 4 (committed): Inkling Mascot test passes (build now ~2s incremental). Remaining: Duelist, Necroscribe, Snooping Page tests; ledgers; handoff checks; final full sos run.
@@ -226,20 +269,11 @@ Classified remaining 177 rulings (64 hashes; 3 out-of-scope: Ozolith x2, player 
 
 ## Review targets
 
-*(Updated by `card-review` pass 3 at `2c092e9c6`; see `.lf/scratch/concept-review.html`. Pass 2 target 2 (`a5cb15889`) and target 5 checks at `2c092e9c6` are met; the 3 concrete blockers below remain before advancing.)*
+*(Updated by `card-review` pass 4 / decision pass 2 at `0265ef934` — all Pass 3 targets met, 0 blockers remaining, ready to advance.)*
 
-1. **Fix Protocol v1 TypeScript contract drift in `academy/ui/src/lib/types.ts`:**
-   - Add `counters_put_this_turn?: string[];` to `interface PermanentState` (matching `LegacyPermanentView` in `protocol/experience-v1.schema.json:1561-1567` added in `bb9fce772`), so `academy/ui/src/lib/protocol-conformance.test.ts:257` passes in CI (`Protocol v1 Conformance` and `Academy UI`).
-2. **Fix `origin/main` v11 archive decoding in `managym/src/python/observation_batch/archive.rs` and pin its schema hash:**
-   - In `earlier_archive_layout` (`archive.rs:122-144`), set `facts.columns[fact::KIND].value.kind = ValueKind::Category { size: FactKind::CombatDamageSource as u16 }` and check `if writer_schema == schema(&layout) { return Ok(layout); }` right after stripping `FactKind::CounterPutThisTurn` / `"counter_put_this_turn"` (before `before_coin` truncates `flipped_coin` or `mana_remaining`).
-   - Add the pre-`counter_put_this_turn` `origin/main` schema hash (`suffixes={}`, `id="pre-counter-put"`) to `tests/env/test_observation_batch_archive.py::test_archive_reads_historical_v11_rows`.
-   - Rebuild and atomically install the native `.so`, then re-run `tests/env/test_observation_batch_archive.py` and `tests/env/test_named_observation_layout.py` and update `## Handoff Verification Record` with the final tested commit hash.
-3. **Close the remaining 4 Oracle & mechanic ruling witness misalignments (carried from Pass 2 Targets 3 & 4):**
-   - `managym/tests/fixtures/mechanic_rulings.jsonl`: point `sos` `prepare` n=1 (line 202) to `cards::sos::glasswright_casts_only_its_creature_from_hand_and_its_sorcery_from_exile` and n=13 (line 214) to `cards::fra::prepared_spells_accept_independent_alternative_costs` (matching `oracle_rulings.jsonl`).
-   - `sos.emeritus_of_conflict` (`44d9869c9882`, `84452f753f31`): add/extend a witness casting `Emeritus of Conflict` itself as spell #1, a second spell as #2, and its prepared `Lightning Bolt` copy as spell #3 (asserting it stops being prepared on cast and immediately re-prepares when its trigger resolves), and remap both rows in `oracle_rulings.jsonl`.
-   - `sos.scolding_administrator` (`3133174d36e3`, `924f2432cd88`): remap `3133174d36e3` (`-1/-1` counters) to `scolding_administrator_killed_by_minus_counters_copies_both_kinds_from_lki` and add a non-`+1/+1`/`-1/-1` counter (e.g. a keyword or stun counter) to a Scolding Administrator death test for `924f2432cd88` ("all counters, not just +1/+1").
-   - `sos.repartee` (`29f1e6ed96ca`, `4d30988a8221`, `mechanic_rulings` `repartee` n=1/n=2): extend `repartee_resolves_above_its_spell_and_ignores_later_target_changes` (`sos.rs:4217-4245`) so the triggering spell is countered and its creature target leaves the battlefield *before* the Repartee trigger resolves (currently both triggers resolve on lines 4231/4240 while the target is still alive and uncountered).
-   - Re-run `cargo test -p managym-cards --test sos`, `cargo test --test rules_tests oracle_rulings`, `cargo test --test rules_tests mechanic_rulings -- --nocapture`, and `scripts/rulings_census.py --set sos`.
+- [x] **1. Protocol v1 TypeScript contract (`academy/ui/src/lib/types.ts`):** Met (`dfee64452`) — `PermanentState` now includes `counters_put_this_turn?: string[];`, matching `LegacyPermanentView` in `protocol/experience-v1.schema.json` with zero field/required drift.
+- [x] **2. `origin/main` v11 archive decoding (`archive.rs` + schema pin):** Met (`dfee64452`) — `earlier_archive_layout` resets `fact::KIND` category size to `FactKind::CombatDamageSource as u16` and returns `Ok(layout)` on `origin/main` schema match before truncating `flipped_coin`/`mana_remaining`; `test_observation_batch_archive.py` pins `pre-counter-put-facts` (`7c65ddb043154e3c2dae530cabfb9c6e4cdd1e39578d4df46a6b0ce4fa249cd1`); rebuilt `.so` installed and 310 Python handoff tests pass.
+- [x] **3. Remaining 4 Oracle & mechanic ruling witness misalignments:** Met (`0265ef934`) — `mechanic_rulings.jsonl` (`prepare` n=1/n=13, `repartee` n=1/n=2), `sos.emeritus_of_conflict` (`44d9869c9882`, `84452f753f31`), `sos.scolding_administrator` (`3133174d36e3`, `924f2432cd88` with `CounterKind::Fire`), and `sos.repartee` (`4d30988a8221`, countered spell + target dies before trigger resolves) all have direct passing witnesses in `managym/cards/tests/cards/sos.rs` (82/82) and pass both ledger guards and `rulings_census.py --set sos`.
 
 ## Deferred findings
 
