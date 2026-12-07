@@ -197,11 +197,11 @@ precision `"bf16"`.
   raises `ValueError` with `precision tf32 requires CUDA`.
 - Floating weights and activations run in the selected dtype. For v11, attention
   runs eagerly (with `attention_qk_norm` and `attention_exclusive` promoted to
-  float32). For Scene, rotary frequencies, count-weighted node pooling, and the
-  critic `value` MLP run in `float32` (matching Torch `ScenePolicy`), while
-  board attention runs batched `mx.fast.scaled_dot_product_attention` with
-  additive `log_count` / `-inf` masks inside the bucketed compiled scorer. Final
-  logits and values are promoted to `float32` before returning to the host.
+  float32). Scene uses `float32` for rotary frequencies, pooling program tokens,
+  accumulating edge messages, count-weighted node pooling, and the critic
+  `value` MLP. Board attention runs batched `mx.fast.scaled_dot_product_attention`
+  with additive `log_count` / `-inf` masks inside the bucketed compiled scorer.
+  Final logits and values are promoted to `float32` before returning to the host.
 
 Compare MLX logits and values with PyTorch on Apple Silicon in `float32` and
 `bfloat16`. The suite covers v11 (hashed records, catalog programs, recent

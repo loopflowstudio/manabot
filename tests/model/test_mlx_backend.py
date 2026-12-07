@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 from etude.checkpoints import CheckpointRef
 from etude.records import ArtifactRef
@@ -9,8 +10,10 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.checkpoint import save_checkpoint
+from manabot.backends.torch.arrays import on_device
+from manabot.backends.torch.checkpoint import save_checkpoint, save_scene_policy
 from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.belief import CompatibleDealBeliefModel, encode_belief
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
@@ -18,17 +21,208 @@ from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.eval.agent_loader import load_with_precision, mlx_available
 from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import file_sha256
-from manabot.policy.checkpoint import read_container
+from manabot.infra.profiler import Profiler
+from manabot.policy.checkpoint import read_container, read_metadata
 from manabot.policy.inference import InferenceLayout, PolicyEvaluator
 from manabot.policy.prepare import V11Prepared
+from manabot.scene.checkpoint import read_scene_checkpoint
+from manabot.scene.config import Encoder
+from manabot.scene.input import ProgramRanges
+from manabot.scene.rows import SceneRows
+from manabot.verify.text_observation import priority_root
 import managym
+from managym._managym import _scene
 from tests.belief.support import fixture_history, fixture_schema, fixture_space
+from tests.fixtures.scene_nodes import enable_messages, reordered_opt_rows
 
 
 @pytest.fixture(autouse=True)
 def metal() -> None:
     if not mlx_available():
         pytest.skip("requires Apple Silicon and the MLX extra")
+
+
+@torch.inference_mode()
+@pytest.mark.parametrize(
+    ("encoder", "card_frames", "width", "heads", "depth"),
+    [
+        (encoder, frames, 30, 5, 2)
+        for encoder in ("transformer", "gru", "separate-gru")
+        for frames in (False, True)
+    ]
+    + [("transformer", True, 160, 5, 8)],
+)
+def test_metal_scene_matches_torch_on_native_rows(
+    tmp_path: Path,
+    encoder: Encoder,
+    card_frames: bool,
+    width: int,
+    heads: int,
+    depth: int,
+) -> None:
+    from manabot.backends.mlx.checkpoint import MLXBackend
+    from manabot.backends.mlx.scene_policy import MLXScenePolicy
+
+    torch.manual_seed(609)
+    reference = ScenePolicy(
+        width, heads, depth=depth, encoder=encoder, card_frames=card_frames
+    ).eval()
+    enable_messages(reference)
+    rows = reordered_opt_rows(card_frames=card_frames).select(slice(0, 3))
+    prepared = reference.prepare(rows, inference=True)
+    assert len(set(prepared.graph.node_lengths)) == 2
+    assert len(set(rows.action_counts)) == 2
+    assert (prepared.graph.node_count > 1).any()
+    assert prepared.programs.schedule is not None
+    expected_logits, expected_values = reference.scene_inference().forward_distribution(
+        on_device(prepared, "cpu")
+    )
+    path = tmp_path / "scene.safetensors"
+    save_scene_policy(
+        reference, reference.observation_space, path, player_configs=None, extra=None
+    )
+
+    for precision, atol, rtol in (("float32", 1e-4, 1e-4), ("bfloat16", 3e-3, 3e-2)):
+        policy, space = MLXBackend(precision).load_policy(path)
+        assert isinstance(policy, MLXScenePolicy)
+        assert space == reference.observation_space
+        assert policy.world_binding == read_metadata(path)["world_binding"]
+        run = policy.host_forward(Profiler(enabled=False))
+        batch = policy.prepare(rows)
+        logits, values = run(batch, True)
+        assert values is not None and values.dtype == np.float32
+        assert logits.dtype == np.float32 and logits.shape == batch.legal.shape
+        np.testing.assert_allclose(
+            logits, expected_logits.numpy(), atol=atol, rtol=rtol
+        )
+        np.testing.assert_allclose(
+            values, expected_values[:, 0].numpy(), atol=atol, rtol=rtol
+        )
+
+        for i in range(len(rows)):
+            single_logits, single_values = run(
+                policy.prepare(rows.select(slice(i, i + 1))), True
+            )
+            np.testing.assert_allclose(
+                single_logits, logits[i : i + 1], atol=atol, rtol=rtol
+            )
+            np.testing.assert_allclose(
+                single_values, values[i : i + 1], atol=atol, rtol=rtol
+            )
+
+
+def test_metal_scene_caches_card_rules_across_games_and_skips_critic(
+    tmp_path: Path,
+) -> None:
+    from manabot.backends.mlx import scene_policy
+    from manabot.backends.mlx.checkpoint import MLXBackend
+
+    reference = ScenePolicy(16, 2, depth=1)
+    path = tmp_path / "scene.safetensors"
+    save_scene_policy(
+        reference, reference.observation_space, path, player_configs=None, extra=None
+    )
+    policy, _ = MLXBackend().load_policy(path)
+    assert isinstance(policy, scene_policy.MLXScenePolicy)
+    run = policy.host_forward(Profiler(enabled=False))
+    batches = [
+        policy.prepare(
+            SceneRows.from_scene(_scene(priority_root((name,), ("Island",))), 64)
+        )
+        for name in ("Opt", "Unsummon")
+    ]
+    definitions = [batch.programs.card_definitions for batch in batches]
+    assert set(definitions[0]) & set(definitions[1])
+    second_misses = tuple(d for d in definitions[1] if d not in definitions[0])
+    assert second_misses
+
+    with (
+        patch.object(
+            scene_policy, "prepare_card_batch", wraps=scene_policy.prepare_card_batch
+        ) as prepare_cards,
+        patch.object(
+            scene_policy.MLXScenePolicy,
+            "_values",
+            side_effect=AssertionError("actor invoked critic"),
+        ),
+    ):
+        first_logits, critic = run(batches[0], False)
+        assert critic is None
+        run(batches[1], False)
+        warm_logits, _ = run(batches[0], False)
+        np.testing.assert_allclose(warm_logits, first_logits, atol=1e-6, rtol=1e-5)
+        policy.clear_cache()
+        run(batches[0], False)
+    assert [call.args[0] for call in prepare_cards.call_args_list] == [
+        definitions[0],
+        second_misses,
+        definitions[0],
+    ]
+
+
+def test_metal_scene_rebinds_words_and_rejects_invalid_weights(tmp_path: Path) -> None:
+    from manabot.backends.mlx.arrays import to_numpy
+    from manabot.backends.mlx.checkpoint import assemble_scene
+
+    reference = ScenePolicy(16, 2, depth=1, encoder="gru")
+    path = tmp_path / "scene.safetensors"
+    save_scene_policy(
+        reference, reference.observation_space, path, player_configs=None, extra=None
+    )
+    saved = read_scene_checkpoint(path, read_metadata(path))
+    name = "words.weight"
+    weights = saved.parameters[name]
+    # Reverse the saved word table and omit one row to model a new runtime key.
+    vocabulary = saved.vocabulary.model_copy(
+        update={"words": saved.vocabulary.words[:0:-1]}
+    )
+    rebound = assemble_scene(
+        replace(
+            saved,
+            vocabulary=vocabulary,
+            parameters={**saved.parameters, name: weights[:0:-1].copy()},
+        )
+    )
+    expected = weights.copy()
+    expected[0] = 0
+    np.testing.assert_array_equal(to_numpy(rebound.words.weight), expected)
+
+    parameters = dict(saved.parameters)
+    weight = parameters.pop("score.0.weight")
+    with pytest.raises(KeyError, match=r"score\.layers\.0\.weight"):
+        assemble_scene(replace(saved, parameters=parameters))
+    parameters["score.0.weight"] = weight[:-1]
+    with pytest.raises(ValueError, match=r"score\.layers\.0\.weight: canonical .* MLX"):
+        assemble_scene(replace(saved, parameters=parameters))
+
+
+def test_metal_scene_scores_without_runtime_text_or_printed_rules() -> None:
+    from manabot.backends.mlx.scene_policy import MLXScenePolicy
+
+    reference = ScenePolicy(16, 2, depth=1)
+    policy = MLXScenePolicy(reference.config, reference.observation_space)
+    policy.prepare_inference()
+    rows = SceneRows.from_scene(_scene(priority_root(("Opt",), ("Island",))), 64)
+    batch = policy.prepare(rows)
+    graph = batch.graph
+    empty = replace(
+        batch,
+        programs=ProgramRanges("transformer", policy.vocabulary.catalog).table(
+            np.asarray
+        ),
+        graph=replace(
+            graph,
+            node_text=graph.node_text[:0],
+            text_node=graph.text_node[:0],
+            node_card=np.zeros_like(graph.node_card),
+            edge_span=np.zeros_like(graph.edge_span),
+            edge_label=np.zeros_like(graph.edge_label),
+            edge_literal=np.zeros_like(graph.edge_literal),
+        ),
+    )
+    logits, critic = policy.host_forward(Profiler(enabled=False))(empty, True)
+    assert np.isfinite(logits[empty.legal]).all()
+    assert critic is not None and np.isfinite(critic).all()
 
 
 @pytest.mark.parametrize(
