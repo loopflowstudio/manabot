@@ -1226,12 +1226,15 @@ with chunk-local lookups. Reuse only the integer word and number bindings of
 recent runtime programs (2,048 entries per catalog). The policy still encodes
 runtime programs with current weights on every call.
 
-Host-only replay on the same M4 Max compared the candidate with the vectorized
-preparer at `31762bdfe1`. Each fixed-shape sample averaged four consecutive
-calls, with five ABBA blocks. The eight-shape ladder (2, 4, 5, 16, 32, 64,
-128, 234 rows) used six interleaved blocks with alternating first arm and
-reset the binding cache before each candidate ladder. Times are medians with
-sample ranges, in milliseconds. The ladder is a sum across eight calls.
+Host-only replay on the same M4 Max compared the candidate (`5cb7dbee31`) with
+the vectorized preparer at `31762bdfe1`. Each fixed-shape sample averaged four
+consecutive calls across five ABBA blocks (10 samples/arm); the warm fixed-shape
+pass kept `bind_runtime` populated from the preceding parity check (100% cache
+hit), while the cold pass cleared `bind_runtime` before every call. The
+eight-shape ladder (2, 4, 5, 16, 32, 64, 128, 234 rows) used six interleaved
+ABBA/BAAB blocks (12 samples/arm) and cleared `bind_runtime` before every
+candidate ladder. Times are medians with min–max ranges in milliseconds; the
+ladder sums all eight captures.
 
 | Workload | Baseline wall | Candidate wall | Baseline CPU | Candidate CPU |
 | --- | ---: | ---: | ---: | ---: |
@@ -1239,20 +1242,69 @@ sample ranges, in milliseconds. The ladder is a sum across eight calls.
 | 234 rows, binding cleared each call | 41.78 (32.31–108.18) | 34.14 (14.90–60.19) | 36.18 (25.13–59.18) | 27.85 (12.94–45.02) |
 | Eight-shape ladder | 150.62 (114.58–223.74) | 122.87 (72.30–268.72) | 102.27 (97.47–109.99) | 72.52 (62.99–83.53) |
 
-The ladder cut CPU time by 29.1% and won all six CPU blocks and five of six
-wall-clock blocks. It hit 662 of 1,185 runtime bindings per ladder, which
-does not establish a live collection hit rate. The 234-row fixed-shape wall
-samples were noisy. Warm binding won four of five blocks and cold binding
-won two. The data do not establish the 15 ms wall-time target. Keep the
-host preparer based on the ladder result rather than extrapolating either
-fixed-shape median to training.
+Receipt audit separates the clean ladder CPU gain from heavy local contention
+(`host_load_1m` 44.49 / 43.41 in the paired smoke; 13,495 involuntary context
+switches in the fixed-shape sweep, causing 3–6× wall and up to 4.7× `process_time`
+swings from Apple Silicon P/E-core scheduling):
 
-All 37 arrays matched exactly on each of the eight Blackwell captures. The
-reduced CPU update played two games and 185 decisions per arm, with 507
-identical raw, EMA, learner and sampling tensor digests and identical
-game-outcome and game-settings digests. Focused tests also compared a
-nonzero-offset contiguous slice with mixed owners in both card-frame
-layouts. No GPU was rented for this pass. The packed Blackwell Scene cells
-and the second solo v11 control are still missing. The combined-defaults
-CUDA throughput, CUDA program encoder compilation and generalization
-beyond w384l8 remain deferred.
+- **Eight-shape ladder (primary signal).** Process CPU time fell **29.1%**
+  (`102.27 → 72.52 ms`) with **zero sample overlap** across all 12 pairs
+  (`62.99–83.53` vs `97.47–109.99 ms`) and **6/6 block wins** (block CPU ratios
+  `0.668×–0.754×`). Wall time fell **18.4%** (`150.62 → 122.87 ms`, 5/6 block
+  wins, block ratios `0.630×–1.120×`); the lone wall loss in block 2 came from a
+  `268.72 ms` wall spike whose CPU time was `69.98` vs `103.10 ms`. Each ladder
+  recorded `662` hits and `523` misses (`55.9%` within-ladder reuse across 1,185
+  runtime bindings), which does not establish live collection hit rates.
+- **Fixed-shape captures (2–234 rows).** Warm-binding CPU medians fell in every
+  bucket (`−7.7%` to `−43.3%`, winning `3/5–5/5` CPU blocks), including 2 rows
+  (`1.91 → 1.35 ms`, 5/5), 64 rows (`11.74 → 8.28 ms`, 4/5), 128 rows
+  (`17.53 → 16.18 ms`, 3/5), and 234 rows (`36.57 → 23.57 ms`, 4/5). Cold-binding
+  234-row CPU median fell `23.0%` (`36.18 → 27.85 ms`, 3/5 CPU blocks, 2/5 wall
+  blocks). Wide fixed-shape wall spreads do not establish a ≤15 ms target; keep
+  the default based on the zero-overlap ladder CPU result rather than
+  extrapolating fixed-shape wall medians to Linux/EPYC training.
+- **Residual host-prep profile.** Post-change `cProfile` on the 234-row Blackwell
+  capture (`prep-rows-8.npz`, 20 calls on M4 Max at `host_load_1m ~ 40.4`) shows
+  total Python calls fell from ~159k to ~77.1k/chunk warm (~99.9k cold). With
+  warm bindings, `prepare_graph` accounts for **88.4%** of `prepare_rows`
+  (dominated by per-scene loops, `dict.get` 20k/chunk, `list.append`/`extend`
+  23.2k/chunk, `full_reference` 6.9k/chunk, `.tolist()` 2.5k/chunk,
+  `ProgramRanges.reference` 15.5%, and `PackedScenes.program` 7.5%) and
+  `ProgramRanges.table` accounts for **10.4%** (**24.7%** cold, with `bind` at
+  16.2%). Further material host-prep reductions would likely require moving graph
+  and program-table assembly to Rust (`managym`) rather than additional Python
+  micro-optimizations.
+
+All 37 arrays, dtypes, and schedule metadata matched exactly on each of the
+eight Blackwell captures. The reduced two-stream CPU update played two games and
+185 decisions per arm (41 optimizer steps, 47 exposures), with 507 identical
+tensor digests (84 raw, 84 EMA, 337 learner, 2 sampling) and identical
+`game_outcomes` and `game_settings` hashes; its timings are smoke provenance
+only because the baseline ran first in the same process and paid cold encoding
+cost (`0.247` vs `0.030 s`). Focused tests (`tests/model/test_scene_vector.py`,
+`tests/model/test_scene_compile.py`, 14 passed) verify nonzero-offset contiguous
+slices against mixed owners in both card-frame layouts.
+
+#### Scene collection status and deferred checks
+
+Four behavior-preserving optimizations are wired into defaults: Inductor
+compilation of the CUDA BF16 board scorer (`manabot/backends/torch/collection.py`),
+dynamic per-kind node-value row counts (`manabot/backends/torch/scene_policy.py`),
+and the bulk-integer, chunk-vectorized, contiguous-slice host preparer with
+bounded integer token-binding reuse (`manabot/scene/input.py`). Previous-chunk
+runtime span embedding caching was ruled out (`+8.4–12.3%` slower on mixed L40S
+chunks), and co-locating an 8th process on the 64 GB shared Blackwell template
+was ruled out after cgroup OOM kills.
+
+No GPU was rented in this pass (~USD 2.48–2.60 of the USD 3.00 Task cap already
+spent across earlier probes). The following remain **deferred** and are not
+claimed verified: (1) matched two-block interleaved CUDA verification of all
+combined defaults against a settled v11 control on a RAM-headroom-verified solo
+or packed host (the 1.15× target vs settled v11 is unverified), (2) 256-stream
+post-Adam parity and single-game MegaCache replay for `mark_unbacked` column
+shapes, (3) compiling `encode_programs` on CUDA (residual `+9.8 ms/step`
+p6-vs-p2 gap on Blackwell) or moving residual `prepare_graph` Python loops to
+Rust if combined CUDA timing still shows host prep as dominant, and (4)
+generalization beyond `w384l8` (`p2`/`p6`) across the model ladder, to L4/L40S,
+and to paired playing-strength runs (same-mode CUDA training digests drift from
+`index_add` non-determinism).
