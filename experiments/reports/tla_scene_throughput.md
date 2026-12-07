@@ -924,13 +924,20 @@ completed-game ledger before renting again.
 
 The corrected `scene_collection_probe_cells/matched@40902` ran snapshot
 `9b68ecdcd97a` on one RTX PRO 6000 Blackwell (`21cbb40a6a91`,
-`GPU-7dfe769e-24ab-5ad2-dc14-14e4d4f3eb5a`, Torch `2.15.0+cu132`, launch
-`d5b9467429db`, attempt `3129beb3073d`). It kept the frozen TLA corpus and
-256 streams. Nine three-update cells sealed timing and terminal digests. The
+`GPU-7dfe769e-24ab-5ad2-dc14-14e4d4f3eb5a`, AMD EPYC 9554 with
+`cpu.max=2720000 100000` and `memory.max=188 GB`, driver `595.112.07`, CUDA
+`13.2`, Torch `2.15.0+cu132`, Etude `0.5.1`, engine SHA-256 `33debdd8...`,
+lock SHA-256 `a973f2c4...`, launch `d5b9467429db`, attempt `3129beb3073d`).
+It kept the frozen TLA corpus (`fcf307a5...`) and 256 streams with zero eval
+share and exact `coordinates/training_seconds == sum(collection + learning)` in
+every cell. Nine three-update cells sealed timing and terminal digests. The
 37.5-minute harness timeout interrupted the tenth cell, the second v11
-control, before it sealed. The first v11 control still recompiled during
-collection and learning. Use its two post-u1 readings as a short observed
-range, not a settled baseline. The full receipt SHA-256 is
+control, before it sealed. The first v11 control hit `recompile_limit=8` during
+u3 learning (`lrn` jumped 13.45 → 31.39 s). Use its two post-u1 readings as a
+short observed range, not a settled baseline. Physical-host `host_load_1m`
+ranged 6.8–97.6 across cells (peaking in cells 3, 6, 8, and 9), though CPU
+phases varied by ≤6% and p2 block ratios were nearly identical (`0.809×` and
+`0.813×`). The full receipt SHA-256 is
 `000520e58ba4275ab4bbc5d3efde8cae263724e8d18d2a755341e5744539eb9e`.
 
 Both Scene widths passed before and after fused Adam and reopened their
@@ -943,50 +950,98 @@ On that same cold input, the p6 critic was **closer** to float32 when
 compiled (`0.001021` vs eager `0.002156`). Across all fixture cache and
 regrouping cases, the compiled critic's maximum float32 distance was
 `0.002348` for p2 and `0.002300` for p6. Each full-workload compiled Scene cell
-captured six graphs with no graph breaks or recompile-limit hits.
+captured six graphs with no graph breaks or recompile-limit hits; all five
+recompiles occurred in u1 (zero in u2–u3). However, those six graphs come from
+a `2 × 3` Cartesian product (`node_offsets.shape[0] == 2` × Dynamo 0/1/2+
+specialization on `scene.node_values[2].size()[0]`), consuming 6 of 8 default
+`recompile_limit` slots across four node-kind value tensors, and
+`SceneInference.score_board` persists MegaCache after only the first graph.
 
 Rates below are ratios of sums over updates 2–3 in each sealed process, in
-milliseconds per environment decision. The timed cells used the original host
-preparer. Update 1 is excluded to show the later rate, not to assert steady
-state. Both Scene timings have two processes per mode.
+milliseconds per environment decision (with collection model also reported in
+milliseconds per vector step / inference call, since idle-tail length shifts
+decisions per step). The timed cells used the original host preparer. Update 1
+is excluded to show the post-warmup rate, not to assert steady state. Both
+Scene timings have two interleaved processes per mode (four post-u1 updates).
 
-| Scorer | Active | Collection | Collection model | Collection preparation | Learning |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| v11 w384l8 compiled (one cell) | 0.746 | 0.359 | 0.156 | 0.047 | 0.387 |
-| Scene w384l8 p2 eager | 0.797 | 0.634 | 0.272 | 0.180 | 0.163 |
-| Scene w384l8 p2 compiled | **0.646** | 0.476 | 0.097 | 0.182 | 0.170 |
-| Scene w384l8 p6 eager | 1.195 | 0.979 | 0.570 | 0.194 | 0.215 |
-| Scene w384l8 p6 compiled | **0.814** | 0.589 | 0.204 | 0.190 | 0.226 |
+| Scorer | Decisions/step | Active ms/dec (block spread) | Collection | Step / encode | Collection model (ms/step) | Collection prep | Learning (prep & transfer) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| v11 w384l8 compiled (one cell) | 98.0 | 0.746 (0.600–0.897) | 0.359 | 0.090 / 0.030 | 0.156 (15.32) | 0.047 | 0.387 (0.015) |
+| Scene w384l8 p2 eager | 96.1 | 0.797 (0.816 / 0.777) | 0.634 | 0.085 / 0.061 | 0.272 (26.15) | 0.180 | 0.163 (0.058) |
+| Scene w384l8 p2 compiled | 99.5 | **0.646** (0.660 / 0.632) | 0.476 | 0.084 / 0.061 | 0.097 (9.64) | 0.182 | 0.170 (0.067) |
+| Scene w384l8 p6 eager | 59.8 | 1.195 (1.148 / 1.243) | 0.979 | 0.096 / 0.069 | 0.570 (34.06) | 0.194 | 0.215 (0.066) |
+| Scene w384l8 p6 compiled | 95.1 | **0.814** (0.790 / 0.841) | 0.589 | 0.092 / 0.066 | 0.204 (19.43) | 0.190 | 0.226 (0.075) |
 
-Board compilation cut the collection model rate by 64% at both program depths
-and active time per decision by **19% at p2 and 32% at p6**. The first compiled
-u1 cost 2.368 ms/decision at p2 and 1.572 at p6, versus 0.872 and 1.087 in the
-first eager cells. The repeated compiled u1s cost 1.204 and 1.404. This favors
-long-running collection, even though startup still matters. The two v11
-post-u1 rates were 0.600 and 0.897. Against the faster of those two, compiled
-p2 is 1.08× and p6 is 1.36×. These are solo timings. They do not establish
-that the 1.15× target holds against settled or packed v11, especially at p6.
+Receipt audit separates real board-scorer speedups from trajectory-tail noise
+at p6:
+
+- **p2 (matched rows/call: 96.1 vs 99.5 decisions/step).** Board compilation
+  cut collection model time by **63.1% per call** (`26.15 → 9.64 ms/step`,
+  2.71×; 64.4% per decision) and active time by **19.0%** (`0.797 → 0.646
+  ms/decision`, block ratios `0.809×` and `0.813×`, per-update spread eager
+  `0.768–0.824` vs compiled `0.627–0.697`).
+- **p6 (unmatched rows/call: eager 59.8 vs compiled 95.1 decisions/step).**
+  Both eager p6 cells drew long tail games in u3 (967 and 1,199 steps; 78.0%
+  and 83.7% idle slots vs compiled's 467–608 steps and 56.9–67.7% idle). The
+  real per-call collection model reduction is **43.0%** (`34.06 → 19.43
+  ms/step`, 1.75×; B1 `36.36 → 19.03`, B2 `32.19 → 19.87`), not 64%. At
+  compiled p6's 95.1 decisions/step, eager's 34.06 ms/step projects to 0.358
+  ms/decision for model (saving ~0.154 ms/decision), or **~16% active-time
+  reduction** (`~0.97 → 0.814 ms/decision`), not 32%.
+- **Cold vs warm-disk-cache u1 cost.** All ten cells shared
+  `TORCHINDUCTOR_CACHE_DIR` / `TRITON_CACHE_DIR`. Only Cell 3 (`p2:1`) ran cold
+  (`fxgraph_cache_miss=6`, `u1=2.368 ms/decision`, +84.7 s vs eager, payback
+  ~10–11 updates at ~8–8.6 s/update saved). Cell 4 (`p6:1`) hit Cell 3's
+  identical-board FX cache (`fxgraph_cache_hit=6`, `u1=1.572`, +28.4 s), and
+  repeated cells 7–8 hit both Inductor and autograd caches (`u1=1.404` /
+  `1.204`, +18–19 s, payback ~2–3 updates).
+- **Remaining bottlenecks and v11 gap.** Against v11's faster post-u1 update
+  (`0.600`), compiled solo p2 is 1.08× and p6 is 1.36×; neither settled nor
+  packed v11 equivalence is established, and solo w384l8 results do not
+  extrapolate across the model ladder or to L4/L40S/packed hosts. Two large
+  Scene bottlenecks remain:
+  1. **Host preparation** (`collect/prep` + `learn/prep_and_transfer`):
+     **0.249 ms/decision at p2 (39% of active time)** and **0.265 ms/decision
+     at p6 (33%)**, 4.0×–4.3× v11's 0.062. The bulk-int patch trims ~11% of
+     host prep (~0.02–0.03 ms/decision), leaving ~0.22–0.24 ms/decision in
+     per-row Python `prepare_nodes` / `ProgramRanges` / `pack_nodes` loops
+     (17.2 s of 23.8 s in `preparation.log`, with 11.9M `list.append` and
+     876k `np.array` calls).
+  2. **Eager, uncached `encode_programs` during collection:** compiled p6 is
+     still **+9.8 ms/step** slower than compiled p2 (`19.43` vs `9.64 ms/step`,
+     ~0.10 ms/decision, half of compiled p6's `collect/model`) despite sharing
+     the exact same compiled 8-layer `_score_board`. On captured 234-row
+     `prep-rows-8.npz`, `encode_program_tokens` re-runs **320 non-printing /
+     sub-span sequences (10,998 tokens, max length 369)** eagerly through the
+     6-layer program Transformer (44% exact sequence overlap even between two
+     captures `prep-rows-7` and `prep-rows-8`).
 
 Raw, EMA, and Adam tensor hashes and terminal game-ledger hashes differed
-between eager and compiled cells. They also differed between the two eager
-repeats of each shape and between compiled repeats. Both modes produced
-772–775 recorded games per cell, with no resource-limit game. The matched
-runs establish speed and bounded fixed-input numerical error, not bitwise
-training equivalence or equal playing strength. Default CUDA BF16 Scene
-collection to the compiled board scorer. Learners, CPU/MPS, and CUDA float32
-remain eager. `MANABOT_TORCH_COMPILE=0` and `eager_forward()` still select
-an eager comparison.
+between eager and compiled cells, and also between same-mode eager repeats
+(consistent with CUDA `index_add` non-determinism). Across all nine sealed
+cells there were zero nonfinite counts, zero rejected or skipped steps, zero
+legal underflows, and 772–775 complete games per cell with zero resource-limit
+games; max behavior log-ratio error was `0.00175–0.00228` (p2 compiled) vs
+`0.00195–0.00196` (p2 eager) and `0.00088–0.00149` (p6 compiled) vs
+`0.00101–0.00136` (p6 eager), all below v11's `0.00391`. The matched runs
+establish speed and bounded fixed-input numerical error, not bitwise training
+equivalence or equal playing strength. Default CUDA BF16 Scene collection to
+the compiled board scorer (`manabot/backends/torch/collection.py`). Learners,
+CPU/MPS, and CUDA float32 remain eager. `MANABOT_TORCH_COMPILE=0` and
+`eager_forward()` still select an eager comparison.
 
 The untimed p6 preparation trace recorded 58,413 decisions over 828 forwards.
 Within the instrumented 23.8 seconds, `prepare_nodes` accounted for 17.2
-seconds including callees, with 2.81 seconds in `ProgramRanges.native_reference`
-and 0.95 seconds in `pack_nodes` outside that call. Converting native columns
-to Python integers in bulk before program and word lookups produced 37
-identical arrays per captured batch at eight sizes from 2 to 234 rows. The
-interleaved host replay was **10–19% cheaper** in every bucket, including
-33.41 vs 37.50 ms at 234 rows. Promote that preparation change independently.
-The comparison excludes transfer and does not measure the combined training
-rate after enabling both defaults.
+seconds including callees (8.00 s self time), with 2.81 seconds in
+`ProgramRanges.native_reference`, 2.47 seconds in `ProgramRanges.table`, 1.99
+seconds in `ProgramRanges.printing`, and 0.95 seconds in `pack_nodes` outside
+that call. Converting native columns to Python integers in bulk before program
+and word lookups produced 37 identical arrays per captured batch at eight sizes
+from 2 to 234 rows (committed `manabot/scene/input.py` matches the benchmarked
+script). The interleaved host replay was **10.3–18.8% cheaper** in every bucket
+(`0.812×–0.897×`), including 33.41 vs 37.50 ms at 234 rows. Promote that
+preparation change independently. The comparison excludes transfer and does not
+measure the combined training rate after enabling both defaults.
 
 Etude confirmed the last machine was deleted at 01:44 UTC and estimated
 USD 1.79 for it, about USD 2.13 across the three probes.
