@@ -469,6 +469,8 @@ def _mana(cost: ManaCost | managym.ManaCost, *, include_x: bool = True) -> str:
             - sum(cost.cost)
             - len(cost.hybrid)
             - 2 * len(cost.monocolored_hybrid)
+            - sum(cost.phyrexian)
+            - cost.phyrexian_any
         )
     )
     if generic < 0:
@@ -506,6 +508,13 @@ def _mana(cost: ManaCost | managym.ManaCost, *, include_x: bool = True) -> str:
             )
             + "}"
         )
+    symbols += (
+        "".join(
+            f"{{{symbol}/P}}" * count
+            for symbol, count in zip("WUBRG", cost.phyrexian, strict=True)
+        )
+        + "{P}" * cost.phyrexian_any
+    )
     return (symbols or "{0}") + (
         " (restricted spending)" if getattr(cost, "spend_on_lesson", False) else ""
     )
@@ -924,8 +933,15 @@ class _Renderer:
                 + _mana(
                     ManaCost(
                         cost=list(relation.cost),
-                        mana_value=sum(relation.cost) + len(relation.hybrid),
+                        mana_value=(
+                            sum(relation.cost)
+                            + len(relation.hybrid)
+                            + sum(relation.phyrexian)
+                            + relation.phyrexian_any
+                        ),
                         hybrid=[list(pair) for pair in relation.hybrid],
+                        phyrexian=list(relation.phyrexian),
+                        phyrexian_any=relation.phyrexian_any,
                         spend_on_lesson=relation.lesson,
                     )
                 )

@@ -1524,6 +1524,10 @@ pub struct PyManaCost {
     pub hybrid: Vec<(u8, u8)>,
     #[pyo3(get)]
     pub monocolored_hybrid: Vec<u8>,
+    #[pyo3(get)]
+    pub phyrexian: [u8; 5],
+    #[pyo3(get)]
+    pub phyrexian_any: u8,
     #[pyo3(get, set)]
     pub cost: Vec<i32>,
     #[pyo3(get, set)]
@@ -1548,6 +1552,8 @@ impl From<ManaCost> for PyManaCost {
                 .collect(),
             cost: value.cost[..6].iter().map(|v| i32::from(*v)).collect(),
             mana_value: i32::from(value.mana_value),
+            phyrexian: value.phyrexian,
+            phyrexian_any: value.phyrexian_any,
             x: value.x,
         }
     }
