@@ -1371,6 +1371,9 @@ fn build(recipe: &Recipe) -> Env {
             | "paradise-druid-taps"
             | "paradise-druid-control"
             | "ether-mana-search"
+            | "fca-mana"
+            | "fca-mana-control"
+            | "fca-mana-copies"
     ) {
         setup.mana_floats[0] = ManaFloats::All;
     }
@@ -3189,6 +3192,8 @@ fn run(
                         | "before-expiry"
                         | "later-gain"
                         | "horror-resolution"
+                        | "resolve-look-five"
+                        | "resolve-scry-one"
                         | "resolution-entry"
                         | "resolution-wipe"
                 ))
@@ -3424,6 +3429,18 @@ fn run(
         println!("{row}");
     }
 }
+fn default_sizes(name: &str) -> &'static [usize] {
+    match name {
+        "heroes-entry" | "shield-blockers" => &[2, 4, 8],
+        "staff-prowess" | "fca-mana-copies" => &[1, 2, 4],
+        "getaway-barrel" => &[4, 8, 13],
+        "lathril-elves" => &[10, 11, 12],
+        "kuruk-waterbend-ozai" => &[4, 6, 8],
+        "restricted-filter" | "distinct-restrictions" | "mixed-pools" => &[2, 3, 4],
+        _ => &[4, 8, 16],
+    }
+}
+
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let mut names = Vec::new();
@@ -3482,17 +3499,7 @@ fn main() {
         if !names.is_empty() && !names.iter().any(|n| n == name) {
             continue;
         }
-        let sizes = match (name, &sizes) {
-            (_, Some(given)) => given.clone(),
-            ("heroes-entry" | "shield-blockers", None) => vec![2, 4, 8],
-            ("staff-prowess", None) => vec![1, 2, 4],
-            ("getaway-barrel", None) => vec![4, 8, 13],
-            ("lathril-elves", None) => vec![10, 11, 12],
-            ("kuruk-waterbend-ozai", None) => vec![4, 6, 8],
-            ("restricted-filter" | "distinct-restrictions" | "mixed-pools", None) => vec![2, 3, 4],
-            (_, None) => vec![4, 8, 16],
-        };
-        for size in sizes {
+        for &size in sizes.as_deref().unwrap_or_else(|| default_sizes(name)) {
             let recipe = recipe(name, size);
             let root = build(&recipe);
             for (checkpoint, mut env) in checkpoints(&root, &recipe) {
@@ -3636,7 +3643,7 @@ mod tests {
         }
     }
     fn assert_choices_at_every_size(name: &str) {
-        for size in [4, 8, 16] {
+        for &size in default_sizes(name) {
             let recipe = recipe(name, size);
             let points = checkpoints(&build(&recipe), &recipe);
             assert!(points.len() > 1, "{name} at {size}");
