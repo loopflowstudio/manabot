@@ -5599,7 +5599,7 @@ fn jill_shivas_dominant() -> CardDefinition {
         requirement: TargetRequirement::one(creature.clone()),
         effects: vec![Effect::until_end_of_turn(
             ObjectSelector::Target(creature),
-            Modification::CantBeBlocked,
+            Modification::Restriction(Restriction::CantBeBlocked),
         )],
     }];
     let mut cold_snap = vec![Effect::tap(ObjectSelector::each(
@@ -7413,7 +7413,10 @@ fn sahagin() -> CardDefinition {
                 4,
                 vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
-                    Effect::until_end_of_turn(ObjectSelector::This, Modification::CantBeBlocked),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::Restriction(Restriction::CantBeBlocked),
+                    ),
                 ],
             )],
             text_box: text_box.into(),
@@ -10176,7 +10179,10 @@ fn magitek_scythe() -> CardDefinition {
                         bearer.clone(),
                         Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
                     ),
-                    Effect::until_end_of_turn(bearer, Modification::MustBeBlocked),
+                    Effect::until_end_of_turn(
+                        bearer,
+                        Modification::Restriction(Restriction::MustBeBlocked),
+                    ),
                 ]),
             ],
             if_declined: vec![],

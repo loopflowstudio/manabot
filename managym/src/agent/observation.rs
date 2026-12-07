@@ -24,7 +24,7 @@ use crate::{
             AbilityKey, AbilitySet, ContextRead, DayNight, Effect, HistoryTurn, PaymentCost,
             TurnCount,
         },
-        card::{CardDefId, CardType, CardTypes},
+        card::{CardDefId, CardType, CardTypes, Restriction},
         effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicates},
@@ -690,7 +690,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 60] = [
+pub const MODIFICATION_NAMES: [&str; 69] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -751,6 +751,15 @@ pub const MODIFICATION_NAMES: [&str; 60] = [
     "LoseLandTypes",
     "Harnessed",
     "CantBecomeUntapped",
+    Restriction::CantActivateNonmanaAbilities.name(),
+    Restriction::CantAttackOrBlock.name(),
+    Restriction::CantBeBlockedByMoreThanOne.name(),
+    Restriction::MinBlockers(0).name(),
+    Restriction::CantBeAttackedByMoreThanOne.name(),
+    Restriction::AttacksEachCombat.name(),
+    Restriction::BlocksEachCombat.name(),
+    Restriction::CantAttackAlone.name(),
+    Restriction::CantAttack.name(),
 ];
 
 impl ContinuousEffectData {
@@ -874,16 +883,15 @@ impl ContinuousEffectData {
                 (data.power, data.toughness) = (Some(*power), Some(*toughness));
                 "ModifyPt"
             }
-            Modification::CantBeBlocked => "CantBeBlocked",
-            Modification::CantBlock => "CantBlock",
-            Modification::DoesntUntap => "DoesntUntap",
-            Modification::CantBecomeUntapped => "CantBecomeUntapped",
+            Modification::Restriction(kind) => {
+                if let Restriction::MinBlockers(count) = kind {
+                    data.amount = Some(i32::from(*count));
+                }
+                kind.name()
+            }
             Modification::Saddled => "Saddled",
             Modification::Prepared => "Prepared",
             Modification::Harnessed => "Harnessed",
-            Modification::CantActivateAbilities => "CantActivateAbilities",
-            Modification::MustBeBlocked => "MustBeBlocked",
-            Modification::MustBeBlockedByAllAble => "MustBeBlockedByAllAble",
             Modification::LoseKeywords(keywords) => {
                 data.keywords = keywords.names().into_iter().map(str::to_owned).collect();
                 "LoseKeywords"

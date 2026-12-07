@@ -2056,7 +2056,7 @@ fn kiora_of_salt_and_sand() -> CardDefinition {
                     Effect::untap(ObjectSelector::Target(attacking.clone())),
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(attacking),
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     ),
                 ]
                 .into(),
@@ -7899,7 +7899,7 @@ fn eardrum_rattler() -> CardDefinition {
                     requirement: TargetRequirement::another(target.clone()),
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::Target(target),
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     )],
                 }],
                 ..Default::default()

@@ -195,6 +195,12 @@ impl BoardArithmeticProfile {
                 self.damage_replacements = true;
             }
             ExileIfWouldDie | ExileIfWouldLeave => self.counter_or_zone_replacements = true,
+            Restriction(kind) => {
+                use crate::state::card::Restriction::*;
+
+                self.writes_non_pt |=
+                    matches!(kind, CantActivateAbilities | CantActivateNonmanaAbilities);
+            }
             Copy(_)
             | CantCast(_)
             | StateBasedActionDoesntApply(_)
@@ -212,7 +218,6 @@ impl BoardArithmeticProfile {
             | Nonlegendary
             | LoseAllAbilities
             | LoseNonManaAbilities
-            | CantActivateAbilities
             | PhasedOut
             | Control
             | HasAbilitiesOfSource
@@ -222,15 +227,9 @@ impl BoardArithmeticProfile {
             | Firebending(_)
             | SetBasePt { .. }
             | ModifyPt { .. }
-            | CantBeBlocked
-            | CantBlock
-            | DoesntUntap
-            | CantBecomeUntapped
             | Saddled
             | Prepared
             | Harnessed
-            | MustBeBlockedByAllAble
-            | MustBeBlocked
             | KeepUnspentMana(_)
             | MaxHandSize(_)
             | AdditionalLandPlay

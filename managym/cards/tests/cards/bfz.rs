@@ -368,12 +368,16 @@ fn void_winnower_beside_a_creature_that_cant_block_reports_each_source_once() {
         cards::cant_block_sources,
         game::{five_color_setup, until_end_of_turn},
     };
-    use managym::state::effect::Modification;
+    use managym::state::{card::Restriction, effect::Modification};
     let mut s = five_color_setup(&["Void Winnower", "Vampire Interloper"]);
     s.force_permanent_on_battlefield(0, "Void Winnower");
     // Mana value 2: Void Winnower keeps it from blocking too.
     let interloper = s.force_permanent_on_battlefield(1, "Vampire Interloper");
-    until_end_of_turn(&mut s, interloper, Modification::CantBlock);
+    until_end_of_turn(
+        &mut s,
+        interloper,
+        Modification::Restriction(Restriction::CantBlock),
+    );
     let mut sources = cant_block_sources(&s, interloper);
     sources.sort();
     assert_eq!(sources, [None, Some("Void Winnower".to_owned())]);

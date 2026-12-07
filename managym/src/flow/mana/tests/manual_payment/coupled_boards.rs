@@ -19,7 +19,7 @@ use crate::{
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardType,
             DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, ManaAbility,
-            ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
+            ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticScope,
         },
         effect::{EffectDuration, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
@@ -1561,7 +1561,7 @@ fn coupled_waterbend_shortfall_counts_a_dual_use_source_once() {
         Some(object),
         PAYER,
         [affected],
-        Modification::DoesntUntap,
+        Modification::Restriction(Restriction::DoesntUntap),
         EffectDuration::WhileYouControlSource,
     );
     let states = game.payment_cache.borrow().coupled.states;

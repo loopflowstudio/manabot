@@ -23,7 +23,7 @@ use super::{
     ability::{Ability, EffectValue},
     card::{
         ActivatedAbilityDefinition, CardDefId, CardType, Keywords, PrintedCharacteristics,
-        StaticAbility,
+        Restriction, StaticAbility,
     },
     game_object::{CopiableValues, ObjectId, PlayerId, PublicId},
     mana::{Color, Colors},
@@ -103,26 +103,11 @@ pub enum Modification<N = i32> {
         power: N,
         toughness: N,
     },
-    /// Rules effect: can't be blocked.
-    CantBeBlocked,
-    /// Rules effect: can't block (CR 509.1b).
-    CantBlock,
-    /// Rules effect: doesn't untap during its controller's untap step
-    /// (CR 502.3).
-    DoesntUntap,
-    /// Rules effect: it can't become untapped, by the untap step or any
-    /// effect (CR 101.2); a stun counter on it stays (CR 122.1d).
-    CantBecomeUntapped,
+    /// A rules restriction on the affected permanent.
+    Restriction(Restriction),
     /// The Mount is saddled (CR 702.171b): a designation with no rules
     /// meaning of its own, read by "while saddled" abilities.
     Saddled,
-    /// Rules effect: its activated abilities, mana abilities included, can't
-    /// be activated (CR 602.5).
-    CantActivateAbilities,
-    /// Rules effect: every creature able to block it does so (CR 509.1c).
-    MustBeBlockedByAllAble,
-    /// At least one creature must block this attacker if able (CR 509.1c).
-    MustBeBlocked,
     /// Layer 6: loses these keywords, whatever grants them.
     LoseKeywords(Keywords),
     /// Replacement: if it would die, exile it instead.
@@ -295,16 +280,10 @@ impl<N> Modification<N> {
                 power: amount(power),
                 toughness: amount(toughness),
             },
-            Self::CantBeBlocked => Modification::CantBeBlocked,
-            Self::CantBlock => Modification::CantBlock,
-            Self::DoesntUntap => Modification::DoesntUntap,
-            Self::CantBecomeUntapped => Modification::CantBecomeUntapped,
+            Self::Restriction(kind) => Modification::Restriction(*kind),
             Self::Saddled => Modification::Saddled,
             Self::Prepared => Modification::Prepared,
             Self::Harnessed => Modification::Harnessed,
-            Self::CantActivateAbilities => Modification::CantActivateAbilities,
-            Self::MustBeBlocked => Modification::MustBeBlocked,
-            Self::MustBeBlockedByAllAble => Modification::MustBeBlockedByAllAble,
             Self::LoseKeywords(keywords) => Modification::LoseKeywords(*keywords),
             Self::ExileIfWouldDie => Modification::ExileIfWouldDie,
             Self::PreventCombatDamage => Modification::PreventCombatDamage,
@@ -723,6 +702,7 @@ pub struct EffectRecords {
     by_player: [Vec<usize>; 2],
     next_spell: [Vec<usize>; 2],
     /// Common battlefield reads skip the object index when these records are absent.
+    restriction_bits: u32,
     phased_out: bool,
     has_copy: bool,
 }
@@ -738,6 +718,7 @@ impl EffectRecords {
         match record.modification {
             Modification::PhasedOut => self.phased_out = true,
             Modification::Copy(_) => self.has_copy = true,
+            Modification::Restriction(kind) => self.restriction_bits |= kind.bit(),
             _ => {}
         }
         self.records.push(record);
@@ -826,6 +807,12 @@ impl EffectRecords {
         self.phased_out
     }
 
+    /// Whether any record carries this kind of restriction.
+    #[inline]
+    pub fn has_restriction(&self, kind: Restriction) -> bool {
+        self.restriction_bits & kind.bit() != 0
+    }
+
     /// Keep the records `keep` accepts, in order, and rebuild the index.
     pub fn retain(&mut self, mut keep: impl FnMut(&ContinuousEffect) -> bool) {
         let records = std::mem::take(&mut self.records);
@@ -834,6 +821,7 @@ impl EffectRecords {
         self.next_spell = Default::default();
         self.phased_out = false;
         self.has_copy = false;
+        self.restriction_bits = 0;
         self.extend(records.into_iter().filter(|record| keep(record)));
     }
 }

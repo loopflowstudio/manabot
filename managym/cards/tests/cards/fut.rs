@@ -404,7 +404,7 @@ fn akroma_s_memorial_prevents_damage_and_blocks_from_black_and_red_sources() {
 fn cr_113_12_petroglyphs_counts_abilities_and_not_continuous_effects() {
     use crate::support::{game::until_end_of_turn, inspect::card_of};
     use managym::state::{
-        card::{Keyword, Keywords},
+        card::{Keyword, Keywords, Restriction, StaticAbility, StaticScope},
         effect::Modification,
         mana::Color,
     };
@@ -421,18 +421,18 @@ fn cr_113_12_petroglyphs_counts_abilities_and_not_continuous_effects() {
             (2, 2),
         ),
         (Modification::SetColors([Color::Red].into()), (4, 4)),
-        (Modification::CantBeBlocked, (4, 4)),
+        (
+            Modification::Restriction(Restriction::CantBeBlocked),
+            (4, 4),
+        ),
     ] {
         let mut branch = s.clone();
         let aura = move_to_hand(&mut branch, "Pacifism");
         let definition = &mut branch.game_mut().state[aura];
-        use managym::state::card::{Restriction, StaticAbility, StaticRestriction, StaticScope};
         definition.statics = vec![match modification {
-            Modification::CantBeBlocked => StaticAbility::Restriction(StaticRestriction {
-                scope: StaticScope::Attached,
-                kind: Restriction::CantBeBlocked,
-                unless: None,
-            }),
+            Modification::Restriction(rule) => {
+                StaticAbility::restriction(StaticScope::Attached, rule)
+            }
             modification => {
                 StaticAbility::continuous(StaticScope::Attached, None, vec![modification])
             }

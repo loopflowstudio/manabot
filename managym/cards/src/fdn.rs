@@ -3265,7 +3265,7 @@ fn sower_of_chaos() -> CardDefinition {
                 mana_cost: ManaCost::parse("{2}{R}"),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature()),
-                    Modification::CantBlock,
+                    Modification::Restriction(Restriction::CantBlock),
                 )],
                 ..Default::default()
             }],
@@ -4206,7 +4206,7 @@ fn kaito_cunning_infiltrator() -> CardDefinition {
                             ),
                             effects: vec![Effect::until_end_of_turn(
                                 ObjectSelector::Target(TargetSpec::creature_you_control()),
-                                Modification::CantBeBlocked,
+                                Modification::Restriction(Restriction::CantBeBlocked),
                             )],
                         },
                         Effect::draw_cards(1.into()),
@@ -4850,7 +4850,7 @@ fn vampire_gourmand() -> CardDefinition {
                         Effect::draw_cards(1.into()),
                         Effect::until_end_of_turn(
                             ObjectSelector::This,
-                            Modification::CantBeBlocked,
+                            Modification::Restriction(Restriction::CantBeBlocked),
                         ),
                     ]),
                 ]

@@ -2350,7 +2350,7 @@ fn elvenkings_harper() -> CardDefinition {
                 mana_cost: ManaCost::parse("{4}{U}"),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature()),
-                    Modification::CantBeBlocked,
+                    Modification::Restriction(Restriction::CantBeBlocked),
                 )],
                 ..Default::default()
             }],
@@ -5191,7 +5191,7 @@ fn key_to_the_side_door() -> CardDefinition {
                     costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::creature()),
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     )],
                     ..Default::default()
                 },

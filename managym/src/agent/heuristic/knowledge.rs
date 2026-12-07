@@ -520,14 +520,19 @@ impl Effects {
                         Modification::LoseAllAbilities
                         | Modification::LoseNonManaAbilities
                         | Modification::SetBasePt { .. }
-                        | Modification::CantActivateAbilities => {
-                            self.remove(affected, Removal::Disable)
+                        | Modification::Restriction(
+                            Restriction::CantActivateAbilities
+                            | Restriction::CantActivateNonmanaAbilities,
+                        ) => self.remove(affected, Removal::Disable),
+                        Modification::Restriction(Restriction::CantBlock) => {
+                            self.remove(affected, Removal::CantBlock)
                         }
-                        Modification::CantBlock => self.remove(affected, Removal::CantBlock),
-                        Modification::DoesntUntap | Modification::CantBecomeUntapped => {
-                            self.remove(affected, Removal::Freeze)
+                        Modification::Restriction(
+                            Restriction::DoesntUntap | Restriction::CantBecomeUntapped,
+                        ) => self.remove(affected, Removal::Freeze),
+                        Modification::Restriction(Restriction::CantBeBlocked) => {
+                            self.mark(affected, Polarity::Beneficial)
                         }
-                        Modification::CantBeBlocked => self.mark(affected, Polarity::Beneficial),
                         Modification::BecomeCreature => {
                             self.animates_source |= matches!(affected, ObjectSelector::This);
                         }
@@ -763,22 +768,9 @@ impl Profile {
                             profile.attachment.keywords =
                                 profile.attachment.keywords.union(*keywords);
                         }
-                        Modification::SetBasePt { .. }
-                        | Modification::LoseAllAbilities
-                        | Modification::CantActivateAbilities => {
+                        Modification::SetBasePt { .. } | Modification::LoseAllAbilities => {
                             attached_removal = Some(Removal::Disable);
                         }
-                        Modification::DoesntUntap => {
-                            attached_removal = Some(Removal::Freeze);
-                            profile.attached_restrictions.push(Restriction::DoesntUntap);
-                        }
-                        Modification::CantBecomeUntapped => {
-                            attached_removal = Some(Removal::Freeze);
-                            profile
-                                .attached_restrictions
-                                .push(Restriction::CantBecomeUntapped);
-                        }
-                        Modification::CantBlock => attached_removal = Some(Removal::CantBlock),
                         _ => (),
                     }
                 }

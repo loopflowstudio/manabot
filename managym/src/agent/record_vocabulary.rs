@@ -24,7 +24,7 @@ use crate::{
         tokens::{catalog_tokens, name_value, quality_token, TokenKind},
     },
     state::{
-        card::{Keyword, SourceQuality},
+        card::{Keyword, Restriction, SourceQuality},
         mana::Color,
         permanent::CounterKind,
         subtype::subtypes,
@@ -154,7 +154,19 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
         out.variant(&format!("Color::{color:?}"));
     }
     for name in MODIFICATION_NAMES {
-        out.variant(&format!("Modification::{name}"));
+        let record = format!("Modification::{name}");
+        match Restriction::ALL.iter().find(|kind| kind.name() == name) {
+            // The old program and record shared this vector, and the program
+            // has a single successor. Other restrictions had separate
+            // printed and temporary tokens, which can have different weights.
+            Some(Restriction::MustBeBlockedByAllAble) => out.record(
+                Token,
+                &record,
+                Some((TokenKind::Variant, &format!("Restriction::{name}"))),
+            ),
+            Some(_) => out.record(Token, &record, None),
+            None => out.variant(&record),
+        }
     }
     for subtype in subtypes() {
         out.record(Token, subtype, Some((TokenKind::Text, subtype)));
@@ -381,11 +393,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Search, Scry, Surveil, Connive, Waterbend, Earthbend, Firebend, Airbend, Discard,
         Proliferate,
     );
-    witnesses!(out, Restriction;
-        CantActivateNonmanaAbilities, CantAttackOrBlock, DoesntUntap, CantBecomeUntapped, CantBeBlocked,
-        CantBeBlockedByMoreThanOne, MinBlockers(3), CantBeAttackedByMoreThanOne, AttacksEachCombat,
-        CantBlock, BlocksEachCombat, CantAttackAlone, CantAttack, CantActivateAbilities, MustBeBlocked,
-    );
+    for kind in Restriction::ALL {
+        register_rules(out, &kind);
+    }
 
     witnesses!(out, LibraryEnd;
         Top,
@@ -626,14 +636,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         GrantStatic(static_ability()),
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
+        Restriction(Restriction::CantBeBlocked),
         PreventDamageTo(predicate()),
         DoubleDamageReceived,
         EntersWithCounters { kind: counter, count: Box::new(EffectValue::Fixed(1)) },
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
-            Firebending, SetBasePt, ModifyPt, CantBeBlocked, CantBlock, DoesntUntap, CantBecomeUntapped,
-            Saddled, Harnessed, CantActivateAbilities, MustBeBlockedByAllAble, MustBeBlocked, LoseKeywords,
+            Firebending, SetBasePt, ModifyPt, Saddled, Harnessed, LoseKeywords,
             ExileIfWouldDie, PreventCombatDamage, ExileIfWouldLeave, KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, PreventDamageDealtBy, AdditionalLandPlay,
             NextCreatureCastFlash, CantBeCountered, SkipsCombatPhasesNextTurn, LifeTotalCantChange,

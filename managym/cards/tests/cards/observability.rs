@@ -359,35 +359,76 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
         Modification::ModifyPt { .. } => {
             ("Modification::ModifyPt", Seen::Permanent(permanent::POWER))
         }
-        Modification::CantBeBlocked => (
-            "Modification::CantBeBlocked",
-            Seen::Permanent(permanent::CANT_BE_BLOCKED_THIS_TURN),
-        ),
-        Modification::CantBlock => (
-            "Modification::CantBlock",
-            Seen::Via("the action tensor omits its blocks"),
-        ),
+        Modification::Restriction(rule) => match rule {
+            Restriction::CantActivateNonmanaAbilities => (
+                "Modification::CantActivateNonmanaAbilities",
+                Seen::Via("legal nonmana activations"),
+            ),
+            Restriction::CantAttackOrBlock => (
+                "Modification::CantAttackOrBlock",
+                Seen::Via("legal attack and block offers"),
+            ),
+            Restriction::DoesntUntap => (
+                "Modification::DoesntUntap",
+                Seen::Via("its effect fact row and the tapped column after the untap step"),
+            ),
+            Restriction::CantBecomeUntapped => (
+                "Modification::CantBecomeUntapped",
+                Seen::Via("its effect fact row and the tapped column after the untap step"),
+            ),
+            Restriction::CantBeBlocked => (
+                "Modification::CantBeBlocked",
+                Seen::Permanent(permanent::CANT_BE_BLOCKED_THIS_TURN),
+            ),
+            Restriction::CantBeBlockedByMoreThanOne => (
+                "Modification::CantBeBlockedByMoreThanOne",
+                Seen::Via("legal block offers and its effect fact row"),
+            ),
+            Restriction::MinBlockers(_) => (
+                "Modification::MinBlockers",
+                Seen::Via("legal block offers and its effect fact amount"),
+            ),
+            Restriction::CantBeAttackedByMoreThanOne => (
+                "Modification::CantBeAttackedByMoreThanOne",
+                Seen::Via("legal attack offers and its effect fact row"),
+            ),
+            Restriction::AttacksEachCombat => (
+                "Modification::AttacksEachCombat",
+                Seen::Via("legal attack offers and its effect fact row"),
+            ),
+            Restriction::CantBlock => (
+                "Modification::CantBlock",
+                Seen::Via("the action tensor omits its blocks"),
+            ),
+            Restriction::BlocksEachCombat => (
+                "Modification::BlocksEachCombat",
+                Seen::Via("legal block offers and its effect fact row"),
+            ),
+            Restriction::CantAttackAlone => (
+                "Modification::CantAttackAlone",
+                Seen::Via("legal attack offers and its effect fact row"),
+            ),
+            Restriction::CantAttack => (
+                "Modification::CantAttack",
+                Seen::Via("legal attack offers and its effect fact row"),
+            ),
+            Restriction::CantActivateAbilities => (
+                "Modification::CantActivateAbilities",
+                Seen::Via("its effect fact row; the action tensor omits its activations"),
+            ),
+            Restriction::MustBeBlocked => (
+                "Modification::MustBeBlocked",
+                Seen::Via("its effect fact row and legal block offers"),
+            ),
+            Restriction::MustBeBlockedByAllAble => (
+                "Modification::MustBeBlockedByAllAble",
+                Seen::Via("its effect fact row; the action tensor offers only its blocks"),
+            ),
+        },
         Modification::Saddled => ("Modification::Saddled", Seen::Via("its effect fact row")),
         Modification::Prepared => ("Modification::Prepared", Seen::Via("its effect fact row")),
         Modification::Harnessed => ("Modification::Harnessed", Seen::Via("its effect fact row")),
-        Modification::DoesntUntap => (
-            "Modification::DoesntUntap",
-            Seen::Via("its effect fact row and the tapped column after the untap step"),
-        ),
-        Modification::CantBecomeUntapped => (
-            "Modification::CantBecomeUntapped",
-            Seen::Via("its effect fact row and the tapped column after the untap step"),
-        ),
-        Modification::CantActivateAbilities => (
-            "Modification::CantActivateAbilities",
-            Seen::Via("its effect fact row; the action tensor omits its activations"),
-        ),
         Modification::Hexproof => ("Modification::Hexproof", Seen::Via("the player hexproof column and target offers")),
-        Modification::MustBeBlocked => ("Modification::MustBeBlocked", Seen::Via("its effect fact row and legal block offers")),
-        Modification::MustBeBlockedByAllAble => (
-            "Modification::MustBeBlockedByAllAble",
-            Seen::Via("its effect fact row; the action tensor offers only its blocks"),
-        ),
         Modification::LoseKeywords(_) => (
             "Modification::LoseKeywords",
             Seen::Via("keyword_columns: effective keywords"),
@@ -518,7 +559,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         copy: None,
     });
     let permanent = |modification| (false, modification);
-    vec![
+    let mut witnesses = vec![
         permanent(Modification::Copy(copy)),
         (
             true,
@@ -554,17 +595,10 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::Firebending(2)),
         permanent(Modification::base_pt(Some(4), None)),
         permanent(Modification::pump(2, 1)),
-        permanent(Modification::CantBeBlocked),
-        permanent(Modification::CantBlock),
-        permanent(Modification::DoesntUntap),
-        permanent(Modification::CantBecomeUntapped),
         permanent(Modification::Saddled),
         permanent(Modification::Prepared),
         permanent(Modification::Harnessed),
-        permanent(Modification::CantActivateAbilities),
         (true, Modification::Hexproof),
-        permanent(Modification::MustBeBlocked),
-        permanent(Modification::MustBeBlockedByAllAble),
         permanent(Modification::LoseKeywords(Keywords::of(&[
             Keyword::Hexproof,
         ]))),
@@ -598,7 +632,13 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             kind: CounterKind::PlusOnePlusOne,
             count: Box::new(1.into()),
         }),
-    ]
+    ];
+    witnesses.extend(
+        Restriction::ALL
+            .into_iter()
+            .map(|kind| permanent(Modification::Restriction(kind))),
+    );
+    witnesses
 }
 
 /// The fact-row duration code of each `EffectDuration`; no wildcard.
@@ -3304,9 +3344,13 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
             duration: EffectDuration::EndOfTurn,
         };
         let tokens = tokens_of(&spell(vec![effect]));
+        let expected = match modification {
+            Modification::Restriction(kind) => format!("Restriction::{}", kind.name()),
+            _ => name.to_owned(),
+        };
         assert!(
-            tokens.contains(&(TokenKind::Variant, name_value(name))),
-            "{name}"
+            tokens.contains(&(TokenKind::Variant, name_value(&expected))),
+            "{expected}"
         );
     }
     for duration in [
@@ -3319,7 +3363,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
     ] {
         let effect = Effect::ApplyContinuous {
             affected: ObjectSelector::This,
-            modification: Modification::CantBeBlocked,
+            modification: Modification::Restriction(Restriction::CantBeBlocked),
             duration,
         };
         let name = format!("EffectDuration::{duration:?}");
@@ -3329,7 +3373,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
     let tokens_for = |affected| {
         tokens_of(&spell(vec![Effect::ApplyContinuous {
             affected,
-            modification: Modification::CantBeBlocked,
+            modification: Modification::Restriction(Restriction::CantBeBlocked),
             duration: EffectDuration::EndOfTurn,
         }]))
     };

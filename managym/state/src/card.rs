@@ -602,6 +602,59 @@ pub enum Restriction {
     CantActivateAbilities,
     /// "Must be blocked if able" (CR 509.1c).
     MustBeBlocked,
+    /// Every creature able to block it does so (CR 509.1c).
+    MustBeBlockedByAllAble,
+}
+
+impl Restriction {
+    pub const ALL: [Self; 16] = [
+        Self::CantActivateNonmanaAbilities,
+        Self::CantAttackOrBlock,
+        Self::DoesntUntap,
+        Self::CantBecomeUntapped,
+        Self::CantBeBlocked,
+        Self::CantBeBlockedByMoreThanOne,
+        Self::MinBlockers(3),
+        Self::CantBeAttackedByMoreThanOne,
+        Self::AttacksEachCombat,
+        Self::CantBlock,
+        Self::BlocksEachCombat,
+        Self::CantAttackAlone,
+        Self::CantAttack,
+        Self::CantActivateAbilities,
+        Self::MustBeBlocked,
+        Self::MustBeBlockedByAllAble,
+    ];
+
+    const fn variant(self) -> (&'static str, u32) {
+        match self {
+            Self::CantActivateNonmanaAbilities => ("CantActivateNonmanaAbilities", 0),
+            Self::CantAttackOrBlock => ("CantAttackOrBlock", 1),
+            Self::DoesntUntap => ("DoesntUntap", 2),
+            Self::CantBecomeUntapped => ("CantBecomeUntapped", 3),
+            Self::CantBeBlocked => ("CantBeBlocked", 4),
+            Self::CantBeBlockedByMoreThanOne => ("CantBeBlockedByMoreThanOne", 5),
+            Self::MinBlockers(_) => ("MinBlockers", 6),
+            Self::CantBeAttackedByMoreThanOne => ("CantBeAttackedByMoreThanOne", 7),
+            Self::AttacksEachCombat => ("AttacksEachCombat", 8),
+            Self::CantBlock => ("CantBlock", 9),
+            Self::BlocksEachCombat => ("BlocksEachCombat", 10),
+            Self::CantAttackAlone => ("CantAttackAlone", 11),
+            Self::CantAttack => ("CantAttack", 12),
+            Self::CantActivateAbilities => ("CantActivateAbilities", 13),
+            Self::MustBeBlocked => ("MustBeBlocked", 14),
+            Self::MustBeBlockedByAllAble => ("MustBeBlockedByAllAble", 15),
+        }
+    }
+
+    pub const fn name(self) -> &'static str {
+        self.variant().0
+    }
+
+    /// Bit for the kind of restriction, independent of its payload.
+    pub const fn bit(self) -> u32 {
+        1 << self.variant().1
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]

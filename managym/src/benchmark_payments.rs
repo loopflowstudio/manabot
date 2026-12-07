@@ -108,6 +108,7 @@ pub(crate) fn cache(hit: bool) {
 /// entry trigger has resolved on the opponent's only creature.
 pub fn prepare_kuruk(game: &mut crate::Game) {
     use crate::state::{
+        card::Restriction,
         effect::{Affected, EffectDuration, Modification},
         game_object::PlayerId,
     };
@@ -137,7 +138,7 @@ pub fn prepare_kuruk(game: &mut crate::Game) {
             Some(source),
             payer,
             [Affected::Object(target)],
-            Modification::DoesntUntap,
+            Modification::Restriction(Restriction::DoesntUntap),
             EffectDuration::WhileYouControlSource,
         );
     }

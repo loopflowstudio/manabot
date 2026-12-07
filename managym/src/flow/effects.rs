@@ -19,7 +19,7 @@ use crate::{
     experience::PresentationRule,
     flow::game::Game,
     state::{
-        card::{CardDefId, Keyword, Keywords, StaticAbility},
+        card::{CardDefId, Keyword, Keywords, Restriction, StaticAbility},
         effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::Color,
@@ -267,34 +267,23 @@ impl Game {
 
     /// "Can't be blocked this turn."
     pub fn cant_be_blocked(&self, permanent_id: PermanentId) -> bool {
-        self.permanent_has_modification(permanent_id, &Modification::CantBeBlocked)
-            || self.has_restriction(permanent_id, crate::state::card::Restriction::CantBeBlocked)
-    }
-
-    /// "Can't block this turn."
-    pub fn cant_block(&self, permanent_id: PermanentId) -> bool {
-        self.permanent_has_modification(permanent_id, &Modification::CantBlock)
+        self.has_restriction(permanent_id, Restriction::CantBeBlocked)
     }
 
     /// "It doesn't untap during its controller's untap step."
     pub fn doesnt_untap(&self, permanent_id: PermanentId) -> bool {
-        self.permanent_has_modification(permanent_id, &Modification::DoesntUntap)
-            || self.has_restriction(permanent_id, crate::state::card::Restriction::DoesntUntap)
+        self.has_restriction(permanent_id, Restriction::DoesntUntap)
     }
 
     /// "It can't become untapped."
     pub fn cant_become_untapped(&self, permanent_id: PermanentId) -> bool {
-        self.permanent_has_modification(permanent_id, &Modification::CantBecomeUntapped)
-            || self.has_restriction(
-                permanent_id,
-                crate::state::card::Restriction::CantBecomeUntapped,
-            )
+        self.has_restriction(permanent_id, Restriction::CantBecomeUntapped)
     }
 
     /// "Its activated abilities can't be activated this turn", mana
     /// abilities and fixed mana taps included.
     pub fn activations_prohibited(&self, permanent_id: PermanentId) -> bool {
-        self.activations_prohibited_on(&self.layer_board(), permanent_id)
+        self.has_restriction(permanent_id, Restriction::CantActivateAbilities)
     }
 
     pub(super) fn activations_prohibited_on(
@@ -302,16 +291,7 @@ impl Game {
         board: &super::statics::LayerBoard,
         permanent_id: PermanentId,
     ) -> bool {
-        (!self.state.effects.is_empty()
-            && self.permanent_has_modification(permanent_id, &Modification::CantActivateAbilities))
-            || self
-                .restriction_sources(
-                    board,
-                    permanent_id,
-                    crate::state::card::Restriction::CantActivateAbilities,
-                )
-                .next()
-                .is_some()
+        self.has_restriction_on(board, permanent_id, Restriction::CantActivateAbilities)
     }
 
     /// "If it would die this turn, exile it instead."

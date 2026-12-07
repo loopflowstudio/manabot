@@ -18,7 +18,7 @@ use crate::state::{
         TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
         TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
     },
-    card::{CardType, Keyword, Keywords},
+    card::{CardType, Keyword, Keywords, Restriction},
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Mana, ManaCost, ManaSpending, SpendEffect},
     payment::How,
@@ -3470,28 +3470,47 @@ fn continuous_description_in(
                 amount(toughness)
             )
         }
-        Modification::CantBeBlocked => format!("{subject} can't be blocked{until}"),
-        Modification::CantBlock => format!("{subject} can't block{until}"),
+        Modification::Restriction(kind) => match kind {
+            Restriction::CantActivateNonmanaAbilities => {
+                format!("{subject}'s nonmana abilities can't be activated{until}")
+            }
+            Restriction::CantAttackOrBlock => format!("{subject} can't attack or block{until}"),
+            Restriction::DoesntUntap if duration == EffectDuration::ControllersNextUntapStep => {
+                format!("{subject} doesn't untap during its controller's next untap step")
+            }
+            Restriction::DoesntUntap => {
+                format!("{subject} doesn't untap during its controller's untap step{until}")
+            }
+            Restriction::CantBecomeUntapped => format!("{subject} can't become untapped{until}"),
+            Restriction::CantBeBlocked => format!("{subject} can't be blocked{until}"),
+            Restriction::CantBeBlockedByMoreThanOne => {
+                format!("{subject} can't be blocked by more than one creature{until}")
+            }
+            Restriction::MinBlockers(count) => {
+                format!("{subject} can't be blocked except by {count} or more creatures{until}")
+            }
+            Restriction::CantBeAttackedByMoreThanOne => {
+                format!("{subject} can't be attacked by more than one creature each combat{until}")
+            }
+            Restriction::AttacksEachCombat => {
+                format!("{subject} attacks each combat if able{until}")
+            }
+            Restriction::CantBlock => format!("{subject} can't block{until}"),
+            Restriction::BlocksEachCombat => format!("{subject} blocks each combat if able{until}"),
+            Restriction::CantAttackAlone => format!("{subject} can't attack alone{until}"),
+            Restriction::CantAttack => format!("{subject} can't attack{until}"),
+            Restriction::CantActivateAbilities => {
+                format!("{subject}'s activated abilities can't be activated{until}")
+            }
+            Restriction::MustBeBlocked => format!("{subject} must be blocked if able{until}"),
+            Restriction::MustBeBlockedByAllAble => format!(
+                "All creatures able to block {}{until} do so",
+                subject.to_lowercase()
+            ),
+        },
         Modification::Saddled => format!("{subject} becomes saddled{until}"),
         Modification::Prepared => format!("{subject} becomes prepared{until}"),
         Modification::Harnessed => format!("{subject} becomes harnessed{until}"),
-        Modification::DoesntUntap if duration == EffectDuration::ControllersNextUntapStep => {
-            format!("{subject} doesn't untap during its controller's next untap step")
-        }
-        Modification::DoesntUntap => {
-            format!("{subject} doesn't untap during its controller's untap step{until}")
-        }
-        Modification::CantBecomeUntapped => format!("{subject} can't become untapped{until}"),
-        Modification::CantActivateAbilities => {
-            format!("{subject}'s activated abilities can't be activated{until}")
-        }
-        Modification::MustBeBlocked => format!("{subject} must be blocked if able{until}"),
-        Modification::MustBeBlockedByAllAble => {
-            format!(
-                "All creatures able to block {}{until} do so",
-                subject.to_lowercase()
-            )
-        }
         Modification::LoseKeywords(keywords) => {
             format!("{subject} loses {}{until}", keywords_description(keywords))
         }

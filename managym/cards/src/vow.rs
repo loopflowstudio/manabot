@@ -1216,7 +1216,7 @@ fn ballista_watcher() -> CardDefinition {
                             of: Box::new(ObjectSelector::DamagedThisWay),
                             predicate: CardPredicate::creature(),
                         },
-                        Modification::CantBlock,
+                        Modification::Restriction(Restriction::CantBlock),
                     ),
                 ],
                 ..Default::default()
@@ -2430,7 +2430,7 @@ fn chill_of_the_grave() -> CardDefinition {
                 Effect::tap(target.clone()),
                 Effect::ApplyContinuous {
                     affected: target,
-                    modification: Modification::DoesntUntap,
+                    modification: Modification::Restriction(Restriction::DoesntUntap),
                     duration: EffectDuration::ControllersNextUntapStep,
                 },
                 Effect::draw_cards(1.into()),
@@ -3588,7 +3588,7 @@ fn blood_hypnotist() -> CardDefinition {
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature()),
-                    Modification::CantBlock,
+                    Modification::Restriction(Restriction::CantBlock),
                 )]
                 .into(),
             }],
@@ -4468,7 +4468,10 @@ fn wedding_invitation() -> CardDefinition {
                     PaymentCost::source(How::Sacrificed),
                 ],
                 effects: vec![
-                    Effect::until_end_of_turn(target(), Modification::CantBeBlocked),
+                    Effect::until_end_of_turn(
+                        target(),
+                        Modification::Restriction(Restriction::CantBeBlocked),
+                    ),
                     Effect::If {
                         condition: Condition::TargetMatches(vampire()),
                         then: vec![Effect::until_end_of_turn(
@@ -6123,7 +6126,7 @@ fn dreamshackle_geist() -> CardDefinition {
                         vec![Effect::tap(ObjectSelector::Target(TargetSpec::creature()))],
                         vec![Effect::ApplyContinuous {
                             affected: ObjectSelector::Target(TargetSpec::creature()),
-                            modification: Modification::DoesntUntap,
+                            modification: Modification::Restriction(Restriction::DoesntUntap),
                             duration: EffectDuration::ControllersNextUntapStep,
                         }],
                     ],
@@ -8315,7 +8318,7 @@ fn biolume_egg() -> CardDefinition {
                 })],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
-                    Modification::CantBeBlocked,
+                    Modification::Restriction(Restriction::CantBeBlocked),
                 )],
                 ..Default::default()
             }],
@@ -8981,7 +8984,7 @@ fn dreadlight_monstrosity() -> CardDefinition {
                 },
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
-                    Modification::CantBeBlocked,
+                    Modification::Restriction(Restriction::CantBeBlocked),
                 )],
                 ..Default::default()
             }],

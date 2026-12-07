@@ -3451,7 +3451,7 @@ fn pym_particles() -> CardDefinition {
                     ),
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(creature),
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     ),
                     Effect::draw_cards(1.into()),
                 ],
@@ -4189,7 +4189,7 @@ fn spider_woman_secret_agent() -> CardDefinition {
                         Effect::tap(ObjectSelector::Target(TargetSpec::creature_opponent_controls())),
                         Effect::ApplyContinuous {
                             affected: ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
-                            modification: Modification::CantBecomeUntapped,
+                            modification: Modification::Restriction(Restriction::CantBecomeUntapped),
                             duration: EffectDuration::WhileYouControlSource,
                         },
                     ],
@@ -5728,7 +5728,7 @@ fn hawkeye_master_marksman() -> CardDefinition {
                                     creature.clone(),
                                     vec![Effect::until_end_of_turn(
                                         ObjectSelector::Target(creature),
-                                        Modification::CantBlock,
+                                        Modification::Restriction(Restriction::CantBlock),
                                     )],
                                 )],
                                 vec![on_target(
