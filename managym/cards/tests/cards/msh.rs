@@ -11311,7 +11311,6 @@ fn zemo_boast_exiles_extra_cards_and_casts_up_to_three_copies_free() {
         select_card(&mut s, card);
     }
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    eprintln!("FINISHED {:?}", s.action_space());
     s.pass_priority();
     s.pass_priority();
     // Six cards exiled, six copies made; the window offers three casts.
