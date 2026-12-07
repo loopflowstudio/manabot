@@ -30,6 +30,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
+        spider_man_brooklyn_visionary(),
+        spiders_man_heroic_horde(),
+        silk_web_weaver(),
+        spider_man_india(),
+        scorpions_sting(),
         peter_parker(),
         sudden_strike(),
         aunt_may(),
@@ -174,6 +179,178 @@ fn scarlet_spider_ben_reilly() -> CardDefinition {
                 condition: Some(Condition::PaidToward(Toward::WebSlinging)),
             }],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+const WEB_SLINGING_REMINDER: &str = "(You may cast this spell for its web-slinging cost if you also return a tapped creature you control to its owner's hand.)";
+
+fn web_slinging_creature(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    web_cost: &str,
+    subtypes: &[&str],
+    (power, toughness): (i32, i32),
+    printed: PrintedCharacteristics,
+) -> CardDefinition {
+    let rest = printed.text_box.to_string();
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            mana_cost: Some(ManaCost::parse(cost)),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes.iter().map(|subtype| (*subtype).into()).collect(),
+            power: Some(power),
+            toughness: Some(toughness),
+            additional_costs: vec![AdditionalCost::WebSlinging(ManaCost::parse(web_cost))],
+            text_box: format!("Web-slinging {web_cost} {WEB_SLINGING_REMINDER}\n{rest}").into(),
+            ..printed
+        },
+        ..Default::default()
+    }
+}
+
+fn spider_man_brooklyn_visionary() -> CardDefinition {
+    web_slinging_creature(
+        "spm.spider_man_brooklyn_visionary",
+        "e19929bc-cbe1-4970-952d-8e9d0193ddce",
+        "Spider-Man, Brooklyn Visionary",
+        "{4}{G}",
+        "{2}{G}",
+        &["Spider", "Human", "Hero"],
+        (4, 3),
+        PrintedCharacteristics {
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::This,
+                vec![Effect::search_library(
+                    CardPredicate::basic_land(),
+                    1.into(),
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                )],
+            )],
+            text_box: "When Spider-Man enters, search your library for a basic land card, put it onto the battlefield tapped, then shuffle.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn spiders_man_heroic_horde() -> CardDefinition {
+    web_slinging_creature(
+        "spm.spiders_man_heroic_horde",
+        "1183262e-1f02-46b3-8cfa-fe30e0016c11",
+        "Spiders-Man, Heroic Horde",
+        "{1}{G}",
+        "{4}{G}{G}",
+        &["Spider", "Hero"],
+        (2, 3),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: Some(Condition::PaidToward(Toward::WebSlinging)),
+                program: vec![
+                    Effect::gain_life(3),
+                    Effect::create_tokens("token.spider_2_1_g_reach", 2),
+                ]
+                .into(),
+            }],
+            text_box: "When Spiders-Man enters, if they were cast using web-slinging, you gain 3 life and create two 2/1 green Spider creature tokens with reach.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn silk_web_weaver() -> CardDefinition {
+    web_slinging_creature(
+        "spm.silk_web_weaver",
+        "588dc8d9-6ce0-4bd7-afbd-84bb251fdcb1",
+        "Silk, Web Weaver",
+        "{2}{G}{W}",
+        "{1}{G}{W}",
+        &["Spider", "Human", "Hero"],
+        (3, 5),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
+                intervening_if: None,
+                program: vec![Effect::create_tokens("token.human_citizen_1_1_gw", 1)].into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}{G}{W}"),
+                effects: Effect::pump_and_grant_until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    2,
+                    2,
+                    Keyword::Vigilance,
+                ),
+                ..Default::default()
+            }],
+            text_box: "Whenever you cast a creature spell, create a 1/1 green and white Human Citizen creature token.\n{3}{G}{W}: Creatures you control get +2/+2 and gain vigilance until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn spider_man_india() -> CardDefinition {
+    let own_creature = TargetSpec::creature_you_control();
+    web_slinging_creature(
+        "spm.spider_man_india",
+        "65b8af30-559b-43a9-8526-62c28c378339",
+        "Spider-Man India",
+        "{3}{G}{W}",
+        "{1}{G}{W}",
+        &["Spider", "Human", "Hero"],
+        (4, 4),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(own_creature.clone()),
+                    effects: vec![
+                        Effect::put_counters(
+                            ObjectSelector::Target(own_creature.clone()),
+                            CounterKind::PlusOnePlusOne,
+                            1,
+                        ),
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Target(own_creature),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                        ),
+                    ],
+                }]
+                .into(),
+            }],
+            text_box: "Pavitr's Sevā — Whenever you cast a creature spell, put a +1/+1 counter on target creature you control. It gains flying until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn scorpions_sting() -> CardDefinition {
+    let target = TargetSpec::creature();
+    CardDefinition {
+        key: "spm.scorpions_sting",
+        scryfall_id: "0fb03437-32cf-4c97-bf91-ea8b2ad3f964",
+        printed: PrintedCharacteristics {
+            name: "Scorpion's Sting".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Instant]),
+            targeting: vec![TargetRequirement::one(target.clone())],
+            spell_effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(target),
+                Modification::pump(-3, -3),
+            )],
+            text_box: "Target creature gets -3/-3 until end of turn.".into(),
             ..Default::default()
         },
         ..Default::default()

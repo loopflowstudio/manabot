@@ -1326,3 +1326,94 @@ fn arana_counter_makes_the_attacker_modified_and_it_exiles_on_connect() {
     s.assert_life(1, 20 - 4);
     assert_eq!(s.zone_size(0, ZoneType::Exile), exiled + 1);
 }
+
+/// Spiders-Man's entry trigger needs web-slinging (CR 702.188a): a normal
+/// cast gains no life and makes no Spiders.
+#[test]
+fn spiders_man_rewards_only_a_web_slung_cast() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, pay_rest, resolve_top, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let cast = |web_slung: bool| {
+        let mut s = five_color_unfunded_setup(&["Spiders-Man, Heroic Horde", "Gray Ogre"]);
+        let lands = if web_slung { 6 } else { 2 };
+        for _ in 0..lands {
+            s.force_permanent_on_battlefield(0, "Forest");
+        }
+        if web_slung {
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        }
+        let spider = force_new_card_in_hand(&mut s, 0, "Spiders-Man, Heroic Horde");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, spider);
+        for _ in 0..8 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                break;
+            }
+            pay_rest(&mut s);
+        }
+        resolve_top(&mut s);
+        settle(&mut s);
+        s
+    };
+    let web_slung = cast(true);
+    web_slung.assert_life(0, 23);
+    assert_eq!(web_slung.battlefield_permanents_named(0, "Spider Token").len(), 2);
+    let normal = cast(false);
+    normal.assert_life(0, 20);
+    assert!(normal.battlefield_permanents_named(0, "Spider Token").is_empty());
+}
+
+/// Silk makes a Human Citizen whenever you cast a creature spell, not for
+/// noncreature spells.
+#[test]
+fn silk_makes_a_citizen_for_each_creature_spell_cast() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, pay_rest, resolve_top, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_unfunded_setup(&["Silk, Web Weaver", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Silk, Web Weaver");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, ogre);
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        pay_rest(&mut s);
+    }
+    settle(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Human Citizen Token").len(), 1);
+}
+
+/// Scorpion's Sting gives -3/-3 until end of turn: it kills a 3/3 Gray Ogre.
+#[test]
+fn scorpions_sting_kills_a_gray_ogre() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Scorpion's Sting", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "BBBB");
+    for target in [ogre] {
+        let sting = force_new_card_in_hand(&mut s, 0, "Scorpion's Sting");
+        cast_card(&mut s, sting);
+        assert!(s.choose_target(Target::Permanent(target)));
+        s.pass_priority();
+        s.pass_priority();
+        settle(&mut s);
+    }
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
