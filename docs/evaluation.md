@@ -1794,10 +1794,13 @@ drivers, is in [llm.md at 055dddab1](https://github.com/loopflowstudio/manabot/b
 Use headless Forge 2.0.16 as an external opponent for `native-v4` or a local
 checkpoint. Forge referees the game. At each supported prompt it sends the
 choosing seat's visible position and legal options over authenticated loopback
-TCP. Managym rebuilds the position, steps through targeting and payment, and
-returns a play or a complete combat declaration. Each new prompt starts from
-Forge's current position. The [Foundations pilot](../experiments/reports/forge_external_eval_pilot.md)
-reports scores, fallback rates and reconstruction losses on held-out decks.
+TCP. Managym rebuilds the position, steps through priority casts (including
+multi-group targeting, kicker, X, modes and payment), simultaneous trigger
+placement, combat declarations or resolution-time selections, and returns the
+completed choice. Each new prompt starts from Forge's current position. The
+[Foundations pilot](../experiments/reports/forge_external_eval_pilot.md)
+reports the initial pilot scores, fallback rates and reconstruction losses on
+held-out decks.
 
 ### Run a match
 
@@ -1809,11 +1812,31 @@ uv run python -m manabot.eval.forge.setup
 uv run python -m manabot.eval.forge.run --pairs 2 --seed 42 --out /tmp/forge-smoke.json
 ```
 
+```json
+{
+  "pairs": 2,
+  "pairs_verified_mirrored": true,
+  "games": {"wins": 1, "losses": 3, "draws": 0, "timeout_draws": 0},
+  "win_rate": 0.25,
+  "bridged_decisions": 201,
+  "legal_set_agreement": {"forge_in_managym": 1.0, "managym_in_forge": 1.0},
+  "fallback_count": 0,
+  "fallback_rate": 0.0,
+  "delegated_payments": 0,
+  "rebuilt_stack_non_spell_total": 12,
+  "rebuilt_stack_executable": 12,
+  "rebuilt_stack_executable_rate": 1.0,
+  "opaque_stack_prompt_rate": 0.0,
+  "translation_errors": 0
+}
+```
+
 Setup verifies the release SHA-256, compiles the controller and indexes Forge's
 card catalog under `~/.cache/manabot/forge/2.0.16/`. Each pair plays both seats
-with identical main decks. The runner prints the JSON receipt, writes it to
-`--out`, and sends JVM diagnostics to a sibling `.forge.log` file. The worker
-uses a 1536 MiB heap cap and a 30-second decision timeout.
+with identical main decks. The runner prints the JSON receipt (trimmed above to
+its headline fidelity fields), writes it to `--out`, and sends JVM diagnostics
+to a sibling `.forge.log` file. The worker uses a 1536 MiB heap cap and a
+30-second decision timeout.
 
 - **Checkpoint.** Pass `--seat checkpoint --checkpoint PATH` for a local
   safetensors policy. The runner admits the decks, uses the saved mana settings
@@ -1846,6 +1869,13 @@ An unmatched choice counts as a disagreement. A failed projection is outside
 that denominator. Both use the live policy to continue and appear in
 `decisions.live_only`.
 
+For every rebuilt non-spell stack item resolved to a native ability, the
+control arm checks its resolved `ability_index` against the live stack object
+and reports `rebuilt_stack_ability_agreement` alongside the raw counts
+(`stack_abilities_resolved`, `stack_abilities_matched`,
+`stack_abilities_mismatched` and `stack_abilities_opaque`) under `decisions`.
+Any mismatch indicates a wrong ability match rather than an opaque stub.
+
 ### Fidelity metrics and limits
 
 - **Score.** A win scores one point and a terminal draw scores half a point.
@@ -1854,22 +1884,49 @@ that denominator. Both use the live policy to continue and appear in
   shuffles and AI choices. It checks opening hands, library order and starting
   player locally across swapped seats. A paired bootstrap interval requires
   verified mirrored deals and terminal outcomes for every leg.
-- **Fallbacks.** Forge's AI acts for Manabot on unsupported prompts, including
-  ambiguous targets, modes and combat-damage splits. Each fallback records
-  the method, card, phase and reason. `fallback_rate` divides fallbacks by
-  accepted decisions plus fallbacks. Read `fallbacks_per_game` and
-  `zero_fallback_win_rate` alongside the score. Empty priority windows
-  (`auto_pass_no_options`) and Forge paying a manual checkpoint's mana costs
-  (`delegated_payments`) are counted separately.
+- **Fallbacks.** Priority plays bridge multi-target-group spells, kicker, X
+  values, modal casts, multi-ability permanents and alternate cast zones such
+  as Flashback. Simultaneous triggers bridge trigger ordering, modes and
+  targeting through native trigger placement, and surveil bridges both card
+  selection and top-of-library ordering. Forge's AI acts for Manabot on prompts
+  that cannot be represented viewer-safely or matched unambiguously, including
+  opponent-library searches, unmatched pending triggers or targets,
+  `allowRepeat` multi-mode choices, copy retargeting and exotic pile or type
+  prompts. Each fallback records the method, card, phase and reason.
+  `fallback_rate` divides fallbacks by accepted decisions plus fallbacks. Read
+  `fallbacks_per_game` and `zero_fallback_win_rate` alongside the score. Empty
+  priority windows (`auto_pass_no_options`) are counted separately.
+  `delegated_payments` counts costs Forge finishes for a bridged play —
+  including mana payment for a manual checkpoint, color choices on dual lands
+  and multi-color mana abilities during cost payment, and additional-cost card
+  or permanent selections — without counting them as prompts or fallbacks.
 - **Legal options.** `legal_set_agreement` reports the fraction of Forge offers
   matched in Managym and the reverse, summed across comparable menus. Folded
   copies count as covered when the native engine identifies them as equivalent.
-- **Position loss.** Reconstruction restores visible permanents, residual power,
-  toughness and keyword effects, and cards under inspection. It loses prior
+- **Stack resolution.** Rebuilt stack spells carry their announced target
+  groups, kicker, X value and chosen modes. Rebuilt non-spell stack items
+  (activated and triggered abilities) resolve to an executable native printed
+  ability on the source card only when the match is unique and
+  provenance-complete. Granted, keyword-derived, effect-card, ambiguous or
+  provenance-incomplete abilities remain opaque no-op stubs rather than risking
+  a wrong match. `rebuilt_stack_executable_rate` reports the fraction of
+  distinct non-spell Forge stack items per game resolved to executable native
+  abilities (`rebuilt_stack_executable / rebuilt_stack_non_spell_total`).
+  `opaque_stack_prompt_rate` reports the fraction of rebuilt prompts with at
+  least one opaque stack item.
+- **Position loss.** Reconstruction restores visible permanents (excluding
+  Forge's synthetic immutable effect objects), residual power, toughness and
+  keyword effects, pending simultaneous triggers and cards under inspection.
+  An object mid-resolution (such as a spell prompting for a discard or
+  sacrifice) is accounted for outside the live stack so its card is not
+  re-queued or resolved a second time; its remaining post-decision continuation
+  is marked truncated rather than simulated. Reconstruction still loses prior
   knowledge, hidden library order, recent events, decision history and the
-  identities behind cast counts. Existing stack abilities retain their visible
-  source, controller and targets without an executable effect. The harness
-  supports single games with raw policies. Search remains a follow-up.
+  identities behind cast counts. `_build_external_position` returns the rebuild
+  loss (opaque stack item IDs and whether the root continuation is truncated)
+  alongside the rebuilt environment so future search can skip only roots with
+  loss. The harness supports single games with raw policies. Search remains a
+  follow-up.
 
 ## Open direction
 
@@ -1921,7 +1978,8 @@ replays, and deliver results through Etude.
   decomposition, root-pack caching, and multi-checkpoint critic re-scoring.
 - **External Forge bridge (`manabot.eval.forge`, internal)** owns the referee
   connection, action translation and native reconstruction control. Managym
-  owns position reconstruction through its private `_build_external_position` binding.
+  owns position reconstruction and rebuild-loss reporting through its private
+  `_build_external_position` binding.
 - **Evidence and replay (`manabot.sim.card_evidence`, `manabot.sim.replay`):**
   `LegContext` (wire format for `record.context["evaluation"]`), `GameEvidence`,
   in-memory `capture_record_evidence` and `encode_evidence`, `ReplayReceipt`,
