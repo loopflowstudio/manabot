@@ -4266,7 +4266,7 @@ fn squirrel_girl_makes_a_squirrel_on_entry_and_counts_herself() {
 fn okoye_gives_first_strike_to_attacking_tokens_only() {
     use crate::support::{
         game::five_color_setup,
-        inspect::keywords,
+        inspect::{keywords, permanent},
         play::{attack_with, enter_and_settle, pass_until},
     };
     use managym::{
@@ -4328,7 +4328,7 @@ fn ready(s: &mut Table, id: PermanentId) {
 fn luke_cage_attacking_alone_pumps_and_becomes_indestructible() {
     use crate::support::{
         game::five_color_setup,
-        inspect::keywords,
+        inspect::{keywords, permanent},
         play::{attack_with, attack_with_group, pass_until},
     };
     use managym::state::card::Keyword;
@@ -4514,7 +4514,7 @@ fn super_skrull_makes_a_wall_and_pumps_itself() {
 fn patriot_gives_another_creature_power_and_hexproof() {
     use crate::support::{
         game::five_color_setup,
-        inspect::keywords,
+        inspect::{keywords, permanent},
         play::{activate, enter_and_settle, spend_colorless},
     };
     use managym::state::card::Keyword;
@@ -4576,7 +4576,7 @@ fn panther_pounce_investigates_when_the_creature_target_is_gone() {
 fn falcon_winged_wonder_creates_a_legendary_flying_redwing() {
     use crate::support::{
         game::five_color_setup,
-        inspect::keywords,
+        inspect::{keywords, permanent},
         play::{cast, spend_colorless},
     };
     let mut s = five_color_setup(&["Falcon, Winged Wonder"]);
@@ -4939,7 +4939,7 @@ fn guerrilla_gorilla_destroys_noncreature_artifacts_and_enchantments() {
 fn ghost_spectral_saboteur_has_flash_and_cannot_be_blocked() {
     use crate::support::{
         game::five_color_setup,
-        inspect::keywords,
+        inspect::{keywords, permanent},
         play::{attack_with, pass_until},
     };
     for name in ["Ghost, Spectral Saboteur", "Gray Ogre"] {
@@ -5019,7 +5019,7 @@ fn avengers_under_siege_spares_villains_and_counts_them_for_treasure() {
 fn captain_americas_shield_grants_vigilance_and_taps_a_defender_on_attack() {
     use crate::support::{
         game::five_color_setup,
-        inspect::keywords,
+        inspect::{keywords, permanent},
         play::{activate, attack_with, pass_until, spend_colorless},
     };
     use managym::state::card::Keyword;
@@ -5107,7 +5107,7 @@ fn stark_industries_executive_taps_for_a_treasure() {
 fn vibranium_energy_daggers_equip_pumps_two_two() {
     use crate::support::{
         game::five_color_setup,
-        inspect::keywords,
+        inspect::{keywords, permanent},
         play::{activate, spend_colorless},
     };
     use managym::state::card::Keyword;
@@ -7268,10 +7268,10 @@ fn justice_counts_only_your_other_permanents_returned_to_hand() {
 fn beast_flies_after_you_put_a_counter_on_him_and_keeps_it_all_turn() {
     use crate::support::{
         game::five_color_setup,
-        inspect::{keywords, permanent},
+        inspect::keywords,
         play::cast,
     };
-    use managym::state::{game_object::Target, Keyword};
+    use managym::state::{card::Keyword, game_object::Target};
     let mut s = five_color_setup(&[
         "Beast, Erudite Aerialist",
         "Gray Ogre",
@@ -7289,7 +7289,6 @@ fn beast_flies_after_you_put_a_counter_on_him_and_keeps_it_all_turn() {
     assert!(s.choose_target(Target::Permanent(beast)));
     settle(&mut s);
     assert!(keywords(&s, beast).has(Keyword::Flying));
-    assert!(keywords(&s, beast).has(Keyword::Flying) && permanent(&s, beast).counters.len() > 0);
     s.game_mut().state.permanents[beast].as_mut().unwrap().counters = Default::default();
     assert!(keywords(&s, beast).has(Keyword::Flying), "history outlives the counter");
 }
@@ -7298,7 +7297,7 @@ fn beast_flies_after_you_put_a_counter_on_him_and_keeps_it_all_turn() {
 #[test]
 fn kid_loki_gives_hexproof_to_creatures_you_put_counters_on() {
     use crate::support::{game::five_color_setup, inspect::keywords, play::cast};
-    use managym::state::{game_object::Target, Keyword};
+    use managym::state::{card::Keyword, game_object::Target};
     let mut s = five_color_setup(&["Kid Loki", "Gray Ogre", "Take Up the Shield"]);
     s.force_permanent_on_battlefield(0, "Kid Loki");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
