@@ -1102,11 +1102,6 @@ setup. Refresh it only through the
 [explicit dependency update workflow](development.md#environment-and-commands)
 before freezing a new run; never upgrade dependencies inside a training attempt.
 
-The launcher keeps its records in `~/.etude/launcher.sqlite`, which only
-`uv run etude database upgrade` creates or migrates; run it once after the
-locked Etude revision moves
-([launcher database](experiments.md#what-an-experiment-is)).
-
 Pick the machine at launch (`--pool`, `--rent`); read progress with
 `etude status`, `etude logs` and `etude usage`. A provider can report stock
 and still decline to make the machine. `etude launch` then fails with the

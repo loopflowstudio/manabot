@@ -190,10 +190,9 @@ Run the small CPU smoke locally or quote a CUDA stage on Etude.
 ```sh
 uv run --extra artifacts python -m experiments.search_ladder smoke --deals 1
 MANABOT_SEARCH_STAGE=screen.json \
-  uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra artifacts --extra evaluation \
-    etude launch experiments/search_ladder.py --rent rp-l40s-s6 \
-    --source r2://manabot/jobs/search_ladder --quote
-uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra evaluation python -m experiments.search_ladder summarize \
+  uv run --extra artifacts etude launch experiments/search_ladder.py \
+    --rent rp-l40s-s6 --source r2://manabot/jobs/search_ladder --quote
+uv run python -m experiments.search_ladder summarize \
   --run <first-shard> --run <second-shard> --stage screen.json --input r2://manabot/jobs/search_ladder
 ```
 

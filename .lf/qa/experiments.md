@@ -21,9 +21,7 @@ Read when the change touches experiment launches or reports (`experiments/`).
   under `doppler run -p etude -c prd -- doppler run -p manabot -c prd
   --preserve-env=RUNPOD_API_KEY --`. Check the selected runs and cost ceiling,
   then use `etude runs --experiment <name>` to confirm nothing launched.
-  `etude report` exits 1 until the experiment has a run. If the locked SDK
-  reports `launcher.sqlite needs etude >= 0.5.3`, quote with
-  `uv run --with 'etude-sdk[s3,eval]==0.5.3' --extra artifacts etude`.
+  `etude report` exits 1 until the experiment has a run.
   Set the budget with `etude limit set` (`launch` has no `--max-usd`) and
   pass `--source` for a server launch.
   Check presets with `etude check` and confirm a mismatched `Config(updates=…)`
@@ -69,8 +67,7 @@ Read when the change touches experiment launches or reports (`experiments/`).
   store under `$TMPDIR/etude-smoke-*`; move it into `.runs/` and set
   `ETUDE_HOME` to it for `etude eval|report --source <it>/track` (a rerun must
   print `nothing to play`) and for the `docs/experiments.md` endpoint-readout
-  snippet. If the locked SDK reports `launcher.sqlite needs etude >= 0.5.3`
-  against the shared `~/.etude`, use the isolated smoke store. When comparing
+  snippet. When comparing
   scheduling and readout with a base revision, use the same smoke records and
   trial declaration on both revisions. The heuristic `Code` records the
   checkout commit, so compare that provenance field separately.

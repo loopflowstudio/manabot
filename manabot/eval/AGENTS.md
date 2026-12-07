@@ -1,6 +1,6 @@
 # Evaluation agent guide
 
-- If the diff verifier selects Etude evaluation tests, include `--extra evaluation` in the locked development sync for DuckDB.
+- `duckdb` ships in base `etude-sdk>=0.7.0,<0.8`; `--extra evaluation` is kept for compatibility with existing sync commands and extras.
 - Etude page builds reload repo neighbours; tests building pages while holding module refs must restore saved `sys.modules` entries and drop newly imported neighbours without removing new dependency imports (like Torch).
 - For local eval writing replays, set and pre-create `ETUDE_OUTPUT_DIR` beforehand; set a study-specific `ETUDE_TRACK_DIR` for both local eval and report whenever smoke and full tournaments share a name.
 - Run evals, benchmarks, and multi-panel scoring on rented GPUs — never `mini-r2`/`mini-heart` or local `etude.eval.worker`. Keep local runs to `workers=1` fixtures with bounded replay/Torch threads.

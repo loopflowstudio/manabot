@@ -174,8 +174,9 @@ A win rate can rise while a specific skill is missing. Beside paired win rate:
 
 Train the two-update local recipe, then score its final EMA policy against the
 native heuristic on the selected Allies/Lessons setup using
-`manabot.eval.head_to_head` (requires `--extra evaluation` for Etude
-`evaluating` and DuckDB `statsdb`):
+`manabot.eval.head_to_head` (DuckDB `statsdb` ships in base
+`etude-sdk>=0.7.0,<0.8`; `--extra evaluation` remains supported for
+compatibility):
 
 ```sh
 uv run etude train manabot/recipes/local.py
@@ -889,14 +890,13 @@ needed for historical stages that lack in-match raw-seat timings). If you use
 the same file.
 
 ```bash
-uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
-  etude launch experiments/top2_flat.py --rent rp-l40s-s6 --quote
-uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' python -m experiments.search_ladder summarize \
+uv run etude launch experiments/top2_flat.py --rent rp-l40s-s6 --quote
+uv run python -m experiments.search_ladder summarize \
   --experiment top2_flat --input r2://manabot/jobs/top2_flat --run <held-run>
-uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' python -m experiments.search_ladder calibrate \
+uv run python -m experiments.search_ladder calibrate \
   --experiment top2_flat --input r2://manabot/jobs/top2_flat --run <held-run> \
   --comparison top2_flat --target 0.5
-uv run --extra evaluation python -m experiments.search_ladder calibrate \
+uv run python -m experiments.search_ladder calibrate \
   --input .runs/search-ladder --run <held-screen> --stage screen.json \
   --comparison flat --target 0.5
 ```
@@ -909,10 +909,9 @@ files, give one per run or use `--stage initial` for the built-in stage.
 Without stage files, use the recorded pass ID or algorithm as the comparison.
 A null `next_budget` freezes the closest measured budget for confirmation.
 
-For launched Etude timings, run `summarize` and `calibrate` with a client
-compatible with the selected Etude launcher. Use
-`uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' ...` with the 0.5.3 launcher.
-The reader joins each delivery's worker attempt to its held allocation. Without
+For launched Etude timings, run `summarize` and `calibrate` with the repository's
+locked Etude client. The reader joins each delivery's worker attempt to its held
+allocation. Without
 the allocation, the summary shows the original replay scores but cannot verify
 placement or match timing. Historical screens without placement in their
 schedule show their observed latencies, labeled unverified, and cannot set a new

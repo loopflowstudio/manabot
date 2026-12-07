@@ -88,26 +88,20 @@ EXP-70 lands. A seat names a checkpoint from any experiment, by its policy
 (`PolicyKey(experiment=..., job=..., seed=..., role=...)`, or `experiment=` on
 a relative seat such as `Final`) or by an outside address.
 
-Use the repository's locked Etude revision for these commands
-([development dependency](development.md#environment-and-commands)). Launch,
-status and eval commands keep their state in one launcher database,
-`~/.etude/launcher.sqlite`. Nothing creates or migrates it implicitly: after
-the locked revision moves, and before the first launch from a new home, say so:
+Use the repository's locked Etude revision (`etude-sdk>=0.7.0,<0.8`, locked to
+`0.7.0`) for these commands
+([development dependency](development.md#environment-and-commands)). Launches
+and queue state run against the hosted Etude Server (`https://server.etude.gg`,
+configured via `ETUDE_SERVER_URL`/`ETUDE_SERVER_KEY`):
 
 ```sh
-uv run etude database status     # which migrations are applied and pending; changes nothing
-uv run etude database upgrade    # backs the file up, then applies them
+uv run etude check experiments/tla_trial_template.py
 uv run etude status
 ```
 
-Until then a command that needs the database refuses and names the upgrade.
-Machines already running keep running through an upgrade. This machine's
-historical launcher files have already been consolidated. Keep older clients
-confined to isolated homes; their different files would split the live ledger.
-Recovery snapshots remain evidence, not operational databases.
 `etude report` and `etude launch --quote` rent nothing; a report reads the job
-store and needs no launcher database. To leave `~/.etude` untouched, give a
-fixture command its own home: `ETUDE_HOME=$(mktemp -d) uv run etude ...`.
+store directly. To isolate local fixture runs from `~/.etude`, give them their
+own home: `ETUDE_HOME=$(mktemp -d) uv run etude ...`.
 
 When a provider declines to make a machine, a launch fails with the provider's
 words and records no run. A queued run keeps the reason in `etude status` and
@@ -393,9 +387,36 @@ unplayed per-deal seating (about 320 for a fresh trial); the curves follow
 below them.
 
 `tla_trophy.training_job` fills the preset's seeds, caps, thread environment
-variables, corpus input, machine setup, and extras, and raises `ValueError` if
-`config.updates` or `config.checkpoint_every` disagree with the preset. Pass
-`seeds=(...)` only when running multi-seed release-candidate verification.
+variables, corpus input, machine setup, extras, and default `etude.Resources`
+reservation (`DEFAULT_TRAINING_RESOURCES = Resources(vram_gb=10, ram_gb=9, vcpus=2)`),
+and raises `ValueError` if `config.updates` or `config.checkpoint_every`
+disagree with the preset. Etude packs jobs onto shared GPUs from those
+reservations — about 6–8 training runs on a 16-vCPU RTX PRO 6000 Blackwell
+(6 on 64 GB host RAM, 8 on 128 GB) or 4 on an L40S — and keeps `Resources`
+outside run config and resume identity. A job with `resources=None` reserves
+the whole machine exclusively and cannot join an occupied host; pass
+`resources=None` only for isolated timing probes, or pass a custom `Resources`
+override:
+
+```python
+from etude import Resources
+from manabot.recipes import tla_trophy
+
+job = tla_trophy.training_job(
+    NAME,
+    preset=PRESET,
+    train=train,
+    config=tla_trophy.preset_config(PRESET, Config),
+    smoke=tla_trophy.smoke_config(Config),
+    resources=Resources(vram_gb=16, ram_gb=12, vcpus=4),  # optional override
+)
+```
+
+`control_evaluations` sets `DEFAULT_EVAL_RESOURCES = Resources(vram_gb=6, ram_gb=6, vcpus=6)`
+on each lowered `EvalJob` (overridable via `resources=`), which runs 2 CUDA
+evaluation workers while leaving room on a shared host for concurrent training
+runs. Pass `seeds=(...)` on `training_job` only when running multi-seed
+release-candidate verification.
 
 ### Presets
 
