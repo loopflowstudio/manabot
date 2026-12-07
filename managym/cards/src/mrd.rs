@@ -31,7 +31,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 fn thirst_for_knowledge() -> CardDefinition {
     CardDefinition {
         key: "mrd.thirst_for_knowledge",
-        scryfall_id: "939e6f71-185e-41f2-9d54-72cce06f1dce",
+        scryfall_id: "0ff1f608-203e-4413-8753-37fc49731c87",
         printed: PrintedCharacteristics {
             name: "Thirst for Knowledge".into(),
             mana_cost: Some(ManaCost::parse("{2}{U}")),

@@ -3978,7 +3978,7 @@ fn world_war_hulk() -> CardDefinition {
         scryfall_id: "51524f8a-030c-4522-bfc0-d55c2c7c9326",
         printed: PrintedCharacteristics {
             name: "World War Hulk".into(),
-            mana_cost: Some(ManaCost::parse("{3}{R}{G}")),
+            mana_cost: Some(ManaCost::parse("{3}{G}{G}")),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Saga".into()],
             abilities: vec![
@@ -8074,10 +8074,7 @@ fn spell_targets_your_creature() -> TriggerCondition {
 
 fn wiccan_rising_magician() -> CardDefinition {
     let spec = || {
-        TargetSpec::permanent(CardPredicate {
-            token: false,
-            ..CardPredicate::nonland()
-        })
+        TargetSpec::permanent(CardPredicate::nonland().and_not(CardPredicate::token()))
     };
     legendary_creature(
         "msh.wiccan_rising_magician",
@@ -8271,7 +8268,7 @@ fn thunderbolts_conspiracy() -> CardDefinition {
                     tapped: false,
                     transformed: false,
                     attacking: false,
-                    under: None,
+                    under: Some(PlayerSelector::Owner),
                     with_counter: Some(CounterKind::Finality.into()),
                     entry_modifications: vec![Modification::AddSubtypes(vec!["Hero".into()])],
                     linked: None,
@@ -8382,13 +8379,14 @@ fn thor_god_of_thunder() -> CardDefinition {
                 )]),
                 trigger(
                     TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
-                    vec![Effect::another_target(TargetSpec::any_target(), |spec| {
+                    vec![on_target(
+                        TargetSpec::any_target(),
                         vec![Effect::deal_damage(
                             ObjectSelector::Triggering
                                 .property(ObjectProperty::ManaValue, Aggregate::Sum),
-                            ObjectSelector::Target(spec),
-                        )]
-                    })],
+                            ObjectSelector::Target(TargetSpec::any_target()),
+                        )],
+                    )],
                 ),
             ],
             text_box: "Flying\nWhen Thor enters, exile target Equipment, instant, or sorcery card from your graveyard. Until the end of your next turn, you may play that card.\nWhenever you cast a noncreature spell, Thor deals damage equal to that spell's mana value to any target.".into(),
@@ -8460,9 +8458,8 @@ fn the_super_hero_civil_war() -> CardDefinition {
 
 fn the_mighty_thor_jane_foster() -> CardDefinition {
     let spec = TargetSpec::permanent(CardPredicate {
-        token: false,
         card_types_any: vec![CardType::Artifact, CardType::Creature],
-        ..Default::default()
+        ..CardPredicate::nontoken()
     });
     legendary_creature(
         "msh.the_mighty_thor_jane_foster",
@@ -8550,10 +8547,7 @@ fn ultron_artificial_malevolence() -> CardDefinition {
         tapped: false,
         tapped_and_attacking: false,
     };
-    let artifact = CardPredicate {
-        token: false,
-        ..CardPredicate::card_type(CardType::Artifact)
-    };
+    let artifact = CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::token());
     let mut card = legendary_creature(
         "msh.ultron_artificial_malevolence",
         "32ddd5ac-57ed-4e78-8932-a65980191f6e",
