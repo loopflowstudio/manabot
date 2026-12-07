@@ -538,14 +538,16 @@ impl TurnState {
     /// turn, in seat order. A later appearance of the same card is a new
     /// object with no hits (CR 400.7).
     pub fn combat_players(&self, source: ObjectId) -> Vec<PlayerId> {
-        let mut players: Vec<PlayerId> = self
+        let mut players = Vec::new();
+        for hit in self
             .combat_hit_sources
             .iter()
             .filter(|hit| hit.source.object == source)
-            .map(|hit| hit.player)
-            .collect();
-        players.sort_unstable();
-        players.dedup();
+        {
+            if let Err(index) = players.binary_search(&hit.player) {
+                players.insert(index, hit.player);
+            }
+        }
         players
     }
 
