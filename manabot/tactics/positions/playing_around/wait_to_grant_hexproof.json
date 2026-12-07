@@ -1,0 +1,71 @@
+{
+  "name": "wait_to_grant_hexproof",
+  "category": "playing_around",
+  "note": "Attack with Glider Kids and cast Enter the Avatar State in response to Lightning Strike. Casting the protection first lets the Strike kill the flier in response.",
+  "decks": {
+    "hero": {
+      "Enter the Avatar State": 1,
+      "Glider Kids": 1,
+      "Plains": 38
+    },
+    "villain": {
+      "Lightning Strike": 1,
+      "Mountain": 39
+    }
+  },
+  "setup": {
+    "hero": {
+      "hand": [
+        "Enter the Avatar State"
+      ],
+      "battlefield": [
+        {
+          "name": "Plains"
+        },
+        {
+          "name": "Glider Kids"
+        }
+      ]
+    },
+    "villain": {
+      "life": 2,
+      "battlefield": [
+        {
+          "name": "Mountain"
+        },
+        {
+          "name": "Mountain"
+        }
+      ]
+    }
+  },
+  "villain_hidden_cards": 1,
+  "tactic_steps": 1,
+  "win": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "Glider Kids"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "cast",
+        "card": "Enter the Avatar State"
+      }
+    ]
+  ],
+  "win_by": 1
+}

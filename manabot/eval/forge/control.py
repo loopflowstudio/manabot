@@ -9,8 +9,8 @@ from time import perf_counter
 from manabot.eval.forge.decks import ScheduledPair
 from manabot.eval.forge.protocol import SeatId
 from manabot.eval.forge.seats import EvaluationSeat, NativeChoice, heuristic_seat
-from manabot.eval.forge.translate import MAX_SUBDECISIONS, PublicIds
-from manabot.eval.results import wilson_interval
+from manabot.eval.forge.translate import MAX_SUBDECISIONS, PublicIds, match_offers
+from manabot.infra.confidence import wilson_interval
 from managym import Action, ActionSpaceEnum, AgentError, Env, GameSetup, Observation
 from managym._managym import _build_external_position
 
@@ -62,26 +62,23 @@ def _key(action: Action, focus: tuple[int, ...]) -> tuple:
     )
 
 
-def _projected_keys(obs: Observation, refs: dict[int, int]) -> list[tuple | None]:
-    return [
-        _key(action, tuple(refs[i] for i in action.focus))
-        if all(i in refs for i in action.focus)
-        else None
-        for action in obs.action_space.actions
-    ]
-
-
-def _unique_action_join(
-    real: list[tuple], projected: list[tuple | None]
-) -> dict[int, int]:
-    counts = Counter(real)
-    incoming = Counter(projected)
-    unique = {k: i for i, k in enumerate(real) if counts[k] == 1}
-    return {
-        i: unique[k]
-        for i, k in enumerate(projected)
-        if k in unique and incoming[k] == 1
-    }
+def _offer_keys(
+    actions: Sequence[Action],
+    refs: dict[int, int] | None = None,
+    aliases: dict[int, int] | None = None,
+) -> list[tuple | None]:
+    keys = []
+    for action in actions:
+        focus = tuple(action.focus)
+        if refs is not None:
+            if any(i not in refs for i in focus):
+                keys.append(None)
+                continue
+            focus = tuple(refs[i] for i in focus)
+        if aliases and focus:
+            focus = (aliases.get(focus[0], focus[0]), *focus[1:])
+        keys.append(_key(action, focus))
+    return keys
 
 
 def _join(
@@ -92,37 +89,27 @@ def _join(
     right = rebuilt.action_space
     if left.action_space_type != right.action_space_type:
         return {}
+    live_actions = left.actions
+    rebuilt_actions = right.actions
     refs = _focus_map(live, rebuilt, ids)
-    live_focus = [tuple(a.focus) for a in left.actions]
-    rebuilt_focus = [
-        tuple(refs[i] for i in a.focus) if all(i in refs for i in a.focus) else None
-        for a in right.actions
-    ]
 
-    def join(aliases: dict[int, int]) -> dict[int, int]:
-        def source_key(action: Action, focus: tuple[int, ...]) -> tuple:
-            if focus:
-                focus = (aliases.get(focus[0], focus[0]), *focus[1:])
-            return _key(action, focus)
+    def join(aliases: dict[int, int] | None = None) -> dict[int, int]:
+        return match_offers(
+            enumerate(_offer_keys(rebuilt_actions, refs, aliases)),
+            enumerate(_offer_keys(live_actions, aliases=aliases)),
+        )
 
-        real = [source_key(a, f) for a, f in zip(left.actions, live_focus, strict=True)]
-        projected = [
-            source_key(a, f) if f is not None else None
-            for a, f in zip(right.actions, rebuilt_focus, strict=True)
-        ]
-        return _unique_action_join(real, projected)
-
-    joined = join({})
-    if len(joined) == max(len(left.actions), len(right.actions)):
+    joined = join()
+    if len(joined) == max(len(live_actions), len(rebuilt_actions)):
         return joined
     # The engine may choose a different physical representative of a folded
     # offer after rebuilding. Use only aliases the live engine proved equivalent.
     decision = env.decision()
     aliases = (
         {
-            alias.id.entity: live_focus[offer.id][0]
+            alias.id.entity: focus[0]
             for offer in decision.offers
-            if live_focus[offer.id]
+            if (focus := live_actions[offer.id].focus)
             for alias in offer.aliases
             if alias.kind == "object"
         }
@@ -143,6 +130,27 @@ class Decisions:
     choices_agree: int = 0
     live_only: Counter[str] = field(default_factory=Counter)
     changed_inputs: Counter[str] = field(default_factory=Counter)
+
+    def compare(
+        self,
+        live: Observation,
+        live_slot: int,
+        rebuilt_slot: int,
+        rebuilt_offers: int,
+        joined: dict[int, int],
+    ) -> int:
+        """Count a projected decision and return the slot to play in the live game."""
+        self.projected += 1
+        self.live_offers += len(live.action_space.actions)
+        self.rebuilt_offers += rebuilt_offers
+        self.matched_offers += len(joined)
+        equivalent = joined.get(rebuilt_slot)
+        if equivalent is None:
+            kind = str(live.action_space.action_space_type).rsplit(".", 1)[-1]
+            self.live_only[f"{kind}: no unambiguous live offer"] += 1
+            return live_slot
+        self.choices_agree += int(equivalent == live_slot)
+        return equivalent
 
     def add(self, other: "Decisions") -> None:
         self.candidate += other.candidate
@@ -180,19 +188,12 @@ def _reconstructed_choice(
     except AgentError as error:
         counts.live_only[f"{kind}: {error}"] += 1
         return live_slot
-    counts.projected += 1
-    counts.live_offers += len(obs.action_space.actions)
-    counts.rebuilt_offers += len(rebuilt.action_space.actions)
     _measure_input_loss(obs, rebuilt, counts)
     joined = _join(env, obs, rebuilt, ids)
-    counts.matched_offers += len(joined)
     rebuilt_slot = choose(branch, rebuilt, sample_seed)
-    live_equivalent = joined.get(rebuilt_slot)
-    if live_equivalent is None:
-        counts.live_only[f"{kind}: no unambiguous live offer"] += 1
-        return live_slot
-    counts.choices_agree += int(live_equivalent == live_slot)
-    return live_equivalent
+    return counts.compare(
+        obs, live_slot, rebuilt_slot, len(rebuilt.action_space.actions), joined
+    )
 
 
 def _measure_input_loss(
@@ -253,7 +254,7 @@ def _declare(
             if len(actions) > 1
             else 0
         )
-        offers = _projected_keys(row, refs)
+        offers = _offer_keys(actions, refs)
         declarations[declarer] = Declaration(offers, slot)
         try:
             row, *_ = branch.step(slot)
@@ -270,18 +271,9 @@ def _combat_choice(
     if plan is None:
         counts.live_only[f"{kind}: declarer missing from reconstructed batch"] += 1
         return live_slot
-    keys = [_key(action, tuple(action.focus)) for action in row.action_space.actions]
-    joined = _unique_action_join(keys, plan.offers)
-    counts.projected += 1
-    counts.live_offers += len(keys)
-    counts.rebuilt_offers += len(plan.offers)
-    counts.matched_offers += len(joined)
-    equivalent = joined.get(plan.slot)
-    if equivalent is None:
-        counts.live_only[f"{kind}: no unambiguous live offer"] += 1
-        return live_slot
-    counts.choices_agree += int(equivalent == live_slot)
-    return equivalent
+    keys = _offer_keys(row.action_space.actions)
+    joined = match_offers(enumerate(plan.offers), enumerate(keys))
+    return counts.compare(row, live_slot, plan.slot, len(plan.offers), joined)
 
 
 @dataclass
@@ -380,9 +372,9 @@ def play_control(pairs: Sequence[ScheduledPair], policy: EvaluationSeat) -> dict
     started = perf_counter()
     games: list[ControlGame] = []
     for pair in pairs:
-        seed = pair.request.seed
-        for seat in (0, 1):
-            setup = policy.setup(pair.request, seat, control=True)
+        for request in pair.games():
+            seed, seat = request.seed, request.seat
+            setup = policy.setup(request, control=True)
             live = _game(policy, setup, seed, seat, pair.deck_id, reconstruct=False)
             rebuilt = _game(policy, setup, seed, seat, pair.deck_id, reconstruct=True)
             if live.opening != rebuilt.opening:

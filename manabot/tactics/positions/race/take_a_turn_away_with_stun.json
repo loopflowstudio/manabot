@@ -1,0 +1,40 @@
+{
+  "name": "take_a_turn_away_with_stun",
+  "category": "race",
+  "note": "Stun the larger flyer so it misses both the return attack and the last block. Tapping the ground defender leaves a lethal air attack.",
+  "decks": {
+    "hero": {"Glider Kids": 1, "Island": 1, "Plains": 37, "Rowdy Snowballers": 1},
+    "villain": {"Cat-Owl": 1, "Plains": 38, "Turtle-Duck": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 2,
+      "hand": ["Rowdy Snowballers"],
+      "battlefield": [{"name": "Glider Kids"}, {"name": "Island"}, {"name": "Plains"}, {"name": "Plains"}]
+    },
+    "villain": {
+      "life": 4,
+      "battlefield": [{"name": "Cat-Owl", "counters": {"plus_one_plus_one": 2}, "tapped": true}, {"name": "Turtle-Duck", "tapped": true}]
+    }
+  },
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Rowdy Snowballers"},
+    {"kind": "target", "side": "villain", "card": "Cat-Owl"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "pass"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "Rowdy Snowballers"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "decline"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "pass"}]
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Rowdy Snowballers"}, {"kind": "target", "side": "villain", "card": "Turtle-Duck"}]
+  ],
+  "win_by": 3
+}

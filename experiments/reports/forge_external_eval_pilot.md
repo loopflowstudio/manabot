@@ -2,11 +2,12 @@
 
 The joint FDN+TLA champion scored **56.5% against Forge's stock AI** on 100
 held-out Foundations games. The `native-v4` heuristic scored **38.0%** on the
-same deck schedule. The champion's fallback rate was nearly twice the
-heuristic's, and the native reconstruction control did not finish.
-Keep Forge as an opt-in external check and a way to find bridge gaps. Don't use
-this pilot by itself to rank policies or estimate how much strength the bridge
-loses.
+same deck schedule. Rebuilding visible positions inside Managym cost one
+point for the heuristic and two for the champion on this sample, with
+uncertainty spanning no loss. Forge took over nearly twice as often for the
+champion as for the heuristic. Keep Forge as an opt-in external check and a
+way to find bridge gaps. This preliminary pilot cannot rank the policies by
+itself.
 
 ## What played out
 
@@ -30,15 +31,30 @@ The bridge logged 246 and 925 translation errors, respectively. Forge also
 chose mana payments for u1868 1,356 times. Payments are outside the fallback
 denominator, including in the five otherwise clean champion games.
 
-The native heuristic reconstruction control stopped when the Rust projection
-indexed a stale object appearance. It delivered no score, and the champion's
-native control did not start. The expected small live-versus-rebuilt gap
-remains untested on this schedule. The next useful comparison is to make the
-projector handle departed references without panicking, then finish both
-native controls on these same deck and seat assignments. On the Forge side,
-split the broad position rejection count by cause before prioritizing wire
-changes. A fixture already reproduces one cause in Forge's synthetic command
-zone effects, but the pilot did not attribute every rejection to it.
+### What reconstruction changed inside Managym
+
+The native control used the same deck and seat schedule as the Forge pilot.
+Within each seating, live and rebuilt started from the same deal against
+`native-v4`.
+
+| Policy | Matched terminal deals | Live score | Rebuilt score | Rebuilt minus live (paired 95% CI) | Projected choice agreement | Live-only decisions |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `native-v4` | 100 | 50.0% | 49.0% | −1.0 pp (−4.0 to +2.0) | 8,990 / 9,105 (98.7%) | 856 / 9,924 (8.6%) |
+| Champion u1868, raw | 100 | 69.0% | 67.0% | −2.0 pp (−8.0 to +3.0) | 7,413 / 7,882 (94.0%) | 1,560 / 9,345 (16.7%) |
+
+Every native game finished. The score difference interval resamples the 50
+decks, keeping both seatings together. Choice agreement excludes positions
+that could not be projected. Rebuilt menus matched 93.8% of the heuristic's
+live offers and 93.2% of the champion's. The largest live-only category for
+u1868 was payment, with 613 choices that had no independent Forge prompt.
+The rebuilt arm uses live policy for unrepresentable or unmatched choices.
+That measures reconstruction with a live policy available, not the cost
+of letting Forge's AI take those decisions.
+
+On the Forge side, split the broad position rejection count by cause before
+prioritizing wire changes. A fixture already reproduces one cause in Forge's
+synthetic command-zone effects, but the pilot did not attribute every
+rejection to it.
 
 ## Frozen method
 
@@ -57,9 +73,8 @@ zone effects, but the pilot did not attribute every rejection to it.
   beside each Forge score. Report timeouts separately from terminal draws.
   Treat Forge legs as seat-swapped, not mirrored, unless the referee verifies
   mirrored opening deals.
-- One off-host Etude run, capped at $3.00 and two hours including recovery.
-  Record launcher cost and rental disposition. The frozen input digests
-  and job declaration live in
+- Forge and the native controls share a $3.00 and two-hour cap, including
+  recovery. The frozen input digests and job declaration live in
   [`forge_external_eval_pilot.py`](../forge_external_eval_pilot.py).
 
 ## What the fixtures show
@@ -103,10 +118,24 @@ table uses only the resumed attempt's verified `heuristic-forge.json` and
 `checkpoint-forge.json` from `forge_external_eval_pilot/pilot@60401`; the
 first attempt's heuristic scores were not pooled in.
 
-Etude reported about $0.36 in cumulative run spend at terminal status. It
-automatically deleted the first L4. The second (`rp-l4-s2-318f6742e90a`) was
-still available at the last check and was left alone for possible reuse, so
-its rental was not yet settled.
+Etude reported about $0.36 in cumulative run spend for those two attempts.
+It automatically deleted both L4s. The Forge receipts are unchanged.
+
+On December 7 UTC, launch `7e2bc93d4207` at `3d6fce898c` ran only the missing
+native controls. The heuristic receipt was `heuristic-control.json` from
+`forge_external_eval_pilot/native-controls@60401`. Rust now rejects a stale
+required reference without following a physical card into a later zone.
+One stale attachment host was counted as live-only. The champion hit a
+different boundary: an opaque trigger from a token without a catalog face
+could not be rendered. The trigger now retains the visible source face
+without gaining an executable program. Launch `14c9a0a08cca` at `a48366354c`
+reused that L4 and delivered `checkpoint-control.json` from
+`forge_external_eval_pilot/checkpoint-control@60401`. Both native controls
+used the synced Managym engine. Each receipt matched the original Forge deck
+IDs, seeds, seat indices, corpus digest and the checkpoint digest where
+applicable. No scored Forge games were rerun. Etude attributed about $0.15
+to each control attempt and confirmed automatic deletion of the shared L4
+at 03:02 UTC.
 
 The search arm is separate. Physical rollouts from a rebuilt Forge position
 cannot resolve opaque triggers and activated abilities already on the stack.

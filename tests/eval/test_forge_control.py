@@ -65,9 +65,10 @@ def test_checkpoint_seat_uses_saved_native_settings_and_choices(tmp_path, monkey
     save_checkpoint(model, space, path, player_configs=GameSetup(players))
     seat = checkpoint_seat(path, deterministic=True, decklists="closed")
     request = GameRequest(seed=42, seat=0, decks=(deck, deck))
-    assert seat.setup(request, 1, control=False).mana_payment == ("auto", "manual")
-    assert seat.setup(request, 1, control=False).mana_floats == ("off", "usable")
-    setup = seat.setup(request, 0, control=False)
+    swapped = request.model_copy(update={"seat": 1})
+    assert seat.setup(swapped, control=False).mana_payment == ("auto", "manual")
+    assert seat.setup(swapped, control=False).mana_floats == ("off", "usable")
+    setup = seat.setup(request, control=False)
 
     fixture = (
         Path(__file__).resolve().parents[2]
@@ -90,4 +91,4 @@ def test_checkpoint_seat_uses_saved_native_settings_and_choices(tmp_path, monkey
 
     different = request.model_copy(update={"decks": (deck[1:], deck)})
     with pytest.raises(ValueError, match="outside checkpoint's exact setup roster"):
-        seat.setup(different, 0, control=False)
+        seat.setup(different, control=False)

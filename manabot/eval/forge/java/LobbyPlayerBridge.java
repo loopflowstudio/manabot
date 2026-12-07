@@ -1,7 +1,6 @@
 import forge.ai.LobbyPlayerAi;
 import forge.game.Game;
 import forge.game.player.Player;
-import forge.game.player.PlayerController;
 
 final class LobbyPlayerBridge extends LobbyPlayerAi {
     private final BridgeRunner.Decisions decisions;
@@ -17,11 +16,5 @@ final class LobbyPlayerBridge extends LobbyPlayerAi {
         var player = new Player(getName(), game, id);
         player.setFirstController(new PlayerControllerBridge(game, player, this, decisions));
         return player;
-    }
-
-    @Override
-    public PlayerController createMindSlaveController(Player master, Player slave) {
-        // This controller has authorization for its registered seat only.
-        return super.createMindSlaveController(master, slave);
     }
 }

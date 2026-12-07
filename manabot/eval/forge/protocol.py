@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt, TypeAdapter
 
 MAX_LINE = 4 * 1024 * 1024
 SeatId = Literal[0, 1]
+ForgeMC = Literal["off", "on", "max"]
 
 
 class Wire(BaseModel):
@@ -30,7 +31,7 @@ class GameRequest(Wire):
     seed: Annotated[int, Field(ge=-(2**63), lt=2**63)]
     seat: SeatId
     decks: tuple[list[DeckCard], list[DeckCard]]
-    forge_mc: Literal["off", "on", "max"] = "off"
+    forge_mc: ForgeMC = "off"
 
 
 class Ref(Wire):

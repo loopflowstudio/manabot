@@ -79,20 +79,24 @@ class DecisionMetrics:
 Offer = tuple[str, tuple[int, ...]]
 
 
-def _unique_join(
-    native: dict[int, Offer | None], forge: dict[int, Offer | None]
+def match_offers(
+    source: Iterable[tuple[int, tuple | None]],
+    target: Iterable[tuple[int, tuple | None]],
 ) -> dict[int, int]:
-    left = Counter(native.values())
-    right = Counter(forge.values())
-    common = {
-        key: index
-        for index, key in forge.items()
-        if key is not None and right[key] == 1
-    }
+    """Map slots only when their semantic key occurs exactly once on each side."""
+
+    def unique(rows: Iterable[tuple[int, tuple | None]]) -> dict[tuple, int | None]:
+        slots: dict[tuple, int | None] = {}
+        for index, key in rows:
+            if key is not None:
+                slots[key] = None if key in slots else index
+        return slots
+
+    targets = unique(target)
     return {
-        index: common[key]
-        for index, key in native.items()
-        if key in common and left[key] == 1
+        index: other
+        for key, index in unique(source).items()
+        if index is not None and (other := targets.get(key)) is not None
     }
 
 
@@ -161,7 +165,7 @@ def _priority_key(action: Action) -> Offer | None:
 def _priority_join(
     env: Env, native: dict[int, Offer | None], forge: dict[int, Offer | None]
 ) -> tuple[dict[int, int], int]:
-    direct = _unique_join(native, forge)
+    direct = match_offers(native.items(), forge.items())
     if len(direct) == len(forge):
         return direct, len(direct)
     # Managym folds interchangeable physical copies into a single policy slot.
@@ -361,7 +365,7 @@ def _combat(
                 for i, action in enumerate(observation.action_space.actions)
                 if action.action_type == declaration and action.declared
             }
-            joined = _unique_join(native, forge)
+            joined = match_offers(native.items(), forge.items())
             offered += len(native)
             matched += len(joined)
             seen.update(joined.values())
@@ -427,9 +431,9 @@ def _selection(
         native = {
             i: ("card", tuple(action.focus))
             for i, action in enumerate(observation.action_space.actions)
-            if action.action_type in ((A.SCRY_KEEP,) if scry else (A.SELECT_CARD,))
+            if action.action_type == (A.SCRY_KEEP if scry else A.SELECT_CARD)
         }
-        joined = _unique_join(native, forge)
+        joined = match_offers(native.items(), forge.items())
         if not seen:
             metrics.agreement.add(
                 Agreement(len(joined), len(forge), len(joined), len(native))

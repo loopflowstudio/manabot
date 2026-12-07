@@ -1,0 +1,50 @@
+{
+  "name": "stifle_the_manland",
+  "category": "stack",
+  "note": "Counter the land's animation while both Forests are tapped. Passing lets the Village attack for lethal before the flyer can finish.",
+  "decks": {
+    "hero": {"Glider Kids": 1, "Island": 36, "Mountain": 1, "Stifle": 1, "Wind Drake": 1},
+    "villain": {"Forest": 2, "Plains": 37, "Treetop Village": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 3,
+      "hand": ["Stifle", "Mountain"],
+      "battlefield": [
+        {"name": "Glider Kids", "counters": {"plus_one_plus_one": 2}},
+        {"name": "Wind Drake", "counters": {"plus_one_plus_one": 2}},
+        {"name": "Island"}
+      ]
+    },
+    "villain": {
+      "life": 16,
+      "battlefield": [
+        {"name": "Treetop Village", "tapped": true},
+        {"name": "Forest"},
+        {"name": "Forest"}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "attack", "card": "Wind Drake"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "activate", "card": "Treetop Village"},
+    {"kind": "pay", "card": "Forest"},
+    {"kind": "pay", "card": "Forest"}
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "cast", "card": "Stifle"},
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "play_land", "card": "Mountain"},
+    {"kind": "attack", "card": "Wind Drake"},
+    {"kind": "attack", "card": "Glider Kids"}
+  ],
+  "traps": [
+    [{"kind": "pass"}]
+  ],
+  "win_by": 3
+}

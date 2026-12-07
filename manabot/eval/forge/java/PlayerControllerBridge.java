@@ -46,16 +46,15 @@ final class PlayerControllerBridge extends PlayerControllerAi {
         return card == null ? null : PositionSerializer.visibleName(card, player);
     }
 
-    private <T> T delegate(String method, Card card, String reason, Supplier<T> choose) {
+    private void fallback(String method, Card card, String reason) {
         if ("rejected_reply".equals(reason) || "illegal_declaration".equals(reason)) {
             decisions.rejected();
         }
         decisions.fallback(player, method, name(card), reason);
-        return choose.get();
     }
 
-    private <T> T unsupported(String method, SpellAbility ability, Supplier<T> choose) {
-        return delegate(method, ability == null ? null : ability.getHostCard(), "unsupported_prompt", choose);
+    private void unsupported(String method, SpellAbility ability) {
+        decisions.fallback(player, method, ability == null ? null : name(ability.getHostCard()), "unsupported_prompt");
     }
 
     private static String declineReason(BridgeRunner.Reply reply) {
@@ -65,8 +64,8 @@ final class PlayerControllerBridge extends PlayerControllerAi {
         return reply.reason() == null ? "policy_declined" : reply.reason();
     }
 
-    private PositionSerializer.Option cardOption(String kind, Card card) {
-        return new PositionSerializer.Option(kind, PositionSerializer.ref(card), null, name(card), List.of());
+    private PositionSerializer.Option cardOption(Card card) {
+        return new PositionSerializer.Option("card", PositionSerializer.ref(card), null, name(card), List.of());
     }
 
     private static SpellAbility targetingPart(SpellAbility ability) {
@@ -129,13 +128,15 @@ final class PlayerControllerBridge extends PlayerControllerAi {
                 && options.get(index).targets().containsAll(reply.targets())) {
             var part = targetingPart(abilities.get(index));
             if (part != null && targetingPart(part.getSubAbility()) != null) {
-                return delegate(method, part.getHostCard(), "multiple_target_groups", super::chooseSpellAbilityToPlay);
+                fallback(method, part.getHostCard(), "multiple_target_groups");
+                return super.chooseSpellAbilityToPlay();
             }
             selectedPlay = abilities.get(index);
             selectedTargets = reply.targets();
             return List.of(selectedPlay);
         }
-        return delegate(method, null, declineReason(reply), super::chooseSpellAbilityToPlay);
+        fallback(method, null, declineReason(reply));
+        return super.chooseSpellAbilityToPlay();
     }
 
     @Override
@@ -193,10 +194,11 @@ final class PlayerControllerBridge extends PlayerControllerAi {
         if (cards.isEmpty()) {
             return new CardCollection();
         }
-        var options = cards.stream().map(c -> cardOption("card", c)).toList();
+        var options = cards.stream().map(this::cardOption).toList();
         var reply = decisions.ask(player, method, options, min, max);
         if (!validSelection(reply, cards.size(), min, max)) {
-            return delegate(method, source, declineReason(reply), stock);
+            fallback(method, source, declineReason(reply));
+            return stock.get();
         }
         var selected = new CardCollection();
         reply.choices().forEach(i -> selected.add(cards.get(i)));
@@ -214,7 +216,8 @@ final class PlayerControllerBridge extends PlayerControllerAi {
             decisions.accepted();
             return "keep".equals(reply.action());
         }
-        return delegate(method, null, declineReason(reply), () -> super.mulliganKeepHand(firstPlayer, cardsToReturn));
+        fallback(method, null, declineReason(reply));
+        return super.mulliganKeepHand(firstPlayer, cardsToReturn);
     }
 
     @Override
@@ -231,7 +234,8 @@ final class PlayerControllerBridge extends PlayerControllerAi {
         ).toList();
         var reply = decisions.ask(player, method, options, 0, top.size());
         if (!validSelection(reply, top.size(), 0, top.size())) {
-            return delegate(method, null, declineReason(reply), stock);
+            fallback(method, null, declineReason(reply));
+            return stock.get();
         }
         var leave = new CardCollection();
         reply.choices().forEach(i -> leave.add(top.get(i)));
@@ -262,8 +266,8 @@ final class PlayerControllerBridge extends PlayerControllerAi {
     public CardCollection chooseCardsToDiscardFrom(Player who, SpellAbility sa, CardCollection cards,
             int min, int max, CardCollectionView visibleToChooser) {
         if (who != player) {
-            return unsupported("chooseCardsToDiscardFrom", sa,
-                () -> super.chooseCardsToDiscardFrom(who, sa, cards, min, max, visibleToChooser));
+            unsupported("chooseCardsToDiscardFrom", sa);
+            return super.chooseCardsToDiscardFrom(who, sa, cards, min, max, visibleToChooser);
         }
         return selectCards("chooseCardsToDiscardFrom", sa.getHostCard(), List.copyOf(cards), min, max,
             () -> super.chooseCardsToDiscardFrom(who, sa, cards, min, max, visibleToChooser));
@@ -308,10 +312,8 @@ final class PlayerControllerBridge extends PlayerControllerAi {
                 reason = "illegal_declaration";
             }
         }
-        delegate(method, null, reason, () -> {
-            super.declareAttackers(attacker, combat);
-            return null;
-        });
+        fallback(method, null, reason);
+        super.declareAttackers(attacker, combat);
     }
 
     @Override
@@ -347,10 +349,8 @@ final class PlayerControllerBridge extends PlayerControllerAi {
             selected.forEach(a -> combat.undoBlockingAssignment(a.creature()));
             reason = "illegal_declaration";
         }
-        delegate(method, null, reason, () -> {
-            super.declareBlockers(defender, combat);
-            return null;
-        });
+        fallback(method, null, reason);
+        super.declareBlockers(defender, combat);
     }
 
     @Override
@@ -376,8 +376,7 @@ final class PlayerControllerBridge extends PlayerControllerAi {
     public CardCollectionView chooseCardsForEffect(CardCollectionView cards, SpellAbility sa, String title,
             int min, int max, boolean optional, Map<String, Object> params) {
         if (max > 0 && !cards.isEmpty() && (optional || min < cards.size())) {
-            return unsupported("chooseCardsForEffect", sa,
-                () -> super.chooseCardsForEffect(cards, sa, title, min, max, optional, params));
+            unsupported("chooseCardsForEffect", sa);
         }
         return super.chooseCardsForEffect(cards, sa, title, min, max, optional, params);
     }
@@ -386,8 +385,7 @@ final class PlayerControllerBridge extends PlayerControllerAi {
     public <T extends GameEntity> T chooseSingleEntityForEffect(FCollectionView<T> options, DelayedReveal reveal,
             SpellAbility sa, String title, boolean optional, Player related, Map<String, Object> params) {
         if (options.size() > (optional ? 0 : 1)) {
-            return unsupported("chooseSingleEntityForEffect", sa,
-                () -> super.chooseSingleEntityForEffect(options, reveal, sa, title, optional, related, params));
+            unsupported("chooseSingleEntityForEffect", sa);
         }
         return super.chooseSingleEntityForEffect(options, reveal, sa, title, optional, related, params);
     }
@@ -396,8 +394,7 @@ final class PlayerControllerBridge extends PlayerControllerAi {
     public Card chooseSingleCardForZoneChange(ZoneType destination, List<ZoneType> origin, SpellAbility sa,
             CardCollection cards, DelayedReveal reveal, String title, boolean optional, Player related) {
         if (!cards.isEmpty() && (cards.size() > 1 || optional || origin.contains(ZoneType.Library))) {
-            return unsupported("chooseSingleCardForZoneChange", sa,
-                () -> super.chooseSingleCardForZoneChange(destination, origin, sa, cards, reveal, title, optional, related));
+            unsupported("chooseSingleCardForZoneChange", sa);
         }
         return super.chooseSingleCardForZoneChange(destination, origin, sa, cards, reveal, title, optional, related);
     }
@@ -405,31 +402,34 @@ final class PlayerControllerBridge extends PlayerControllerAi {
     @Override
     public CardCollectionView orderMoveToZoneList(CardCollectionView cards, ZoneType zone, SpellAbility sa) {
         if (zone == ZoneType.Library && cards.size() > 1) {
-            return unsupported("orderMoveToZoneList", sa, () -> super.orderMoveToZoneList(cards, zone, sa));
+            unsupported("orderMoveToZoneList", sa);
         }
         return super.orderMoveToZoneList(cards, zone, sa);
     }
 
     @Override
     public String chooseSomeType(String kind, SpellAbility sa, Collection<String> options, boolean optional) {
-        return unsupported("chooseSomeType", sa, () -> super.chooseSomeType(kind, sa, options, optional));
+        unsupported("chooseSomeType", sa);
+        return super.chooseSomeType(kind, sa, options, optional);
     }
 
     @Override
     public byte chooseColor(String title, SpellAbility sa, ColorSet colors) {
-        return unsupported("chooseColor", sa, () -> super.chooseColor(title, sa, colors));
+        unsupported("chooseColor", sa);
+        return super.chooseColor(title, sa, colors);
     }
 
     @Override
     public boolean chooseCardsPile(SpellAbility sa, CardCollectionView first, CardCollectionView second,
             String title) {
-        return unsupported("chooseCardsPile", sa, () -> super.chooseCardsPile(sa, first, second, title));
+        unsupported("chooseCardsPile", sa);
+        return super.chooseCardsPile(sa, first, second, title);
     }
 
     @Override
     public boolean playSaFromPlayEffect(SpellAbility ability) {
         if (ability instanceof Spell && (!ability.getPayCosts().isMandatory() || targetingPart(ability) != null)) {
-            return unsupported("playSaFromPlayEffect", ability, () -> super.playSaFromPlayEffect(ability));
+            unsupported("playSaFromPlayEffect", ability);
         }
         return super.playSaFromPlayEffect(ability);
     }
@@ -437,7 +437,8 @@ final class PlayerControllerBridge extends PlayerControllerAi {
     @Override
     public boolean payCostToPreventEffect(Cost cost, SpellAbility sa, boolean alreadyPaid,
             FCollectionView<Player> payers) {
-        return unsupported("payCostToPreventEffect", sa, () -> super.payCostToPreventEffect(cost, sa, alreadyPaid, payers));
+        unsupported("payCostToPreventEffect", sa);
+        return super.payCostToPreventEffect(cost, sa, alreadyPaid, payers);
     }
 
     @Override
@@ -451,8 +452,8 @@ final class PlayerControllerBridge extends PlayerControllerAi {
     @Override
     public boolean confirmReplacementEffect(ReplacementEffect replacement, SpellAbility sa, GameEntity affected,
             String question) {
-        return unsupported("confirmReplacementEffect", sa,
-            () -> super.confirmReplacementEffect(replacement, sa, affected, question));
+        unsupported("confirmReplacementEffect", sa);
+        return super.confirmReplacementEffect(replacement, sa, affected, question);
     }
 
     @Override
@@ -491,22 +492,26 @@ final class PlayerControllerBridge extends PlayerControllerAi {
     @Override
     public List<AbilitySub> chooseModeForAbility(SpellAbility sa, List<AbilitySub> possible, int min, int max,
             boolean allowRepeat) {
-        return unsupported("chooseModeForAbility", sa, () -> super.chooseModeForAbility(sa, possible, min, max, allowRepeat));
+        unsupported("chooseModeForAbility", sa);
+        return super.chooseModeForAbility(sa, possible, min, max, allowRepeat);
     }
 
     @Override
     public boolean chooseTargetsFor(SpellAbility sa) {
-        return unsupported("chooseTargetsFor", sa, () -> super.chooseTargetsFor(sa));
+        unsupported("chooseTargetsFor", sa);
+        return super.chooseTargetsFor(sa);
     }
 
     @Override
     public boolean confirmAction(SpellAbility sa, PlayerActionConfirmMode mode, String message, List<String> options,
             Card card, Map<String, Object> params) {
-        return unsupported("confirmAction", sa, () -> super.confirmAction(sa, mode, message, options, card, params));
+        unsupported("confirmAction", sa);
+        return super.confirmAction(sa, mode, message, options, card, params);
     }
 
     @Override
     public boolean confirmTrigger(WrappedAbility wrapper) {
-        return unsupported("confirmTrigger", wrapper, () -> super.confirmTrigger(wrapper));
+        unsupported("confirmTrigger", wrapper);
+        return super.confirmTrigger(wrapper);
     }
 }
