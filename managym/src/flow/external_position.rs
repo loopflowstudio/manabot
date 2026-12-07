@@ -2185,6 +2185,96 @@ mod tests {
     }
 
     #[test]
+    fn batch_attack_and_guarded_leave_triggers_round_trip_and_resolve() {
+        for (name, mode) in [
+            ("Teo, Spirited Glider", "AttackersDeclared"),
+            ("Suki, Courageous Rescuer", "leaves"),
+        ] {
+            let mut setup = setup();
+            let mut decision = fixture().remove("stack").unwrap();
+            decision.position.stack.clear();
+            let source = decision
+                .position
+                .cards
+                .iter_mut()
+                .find(|card| card.id == 6)
+                .unwrap();
+            let deck = &mut setup.players[0].deck.main;
+            *deck.get_mut(source.name.as_ref().unwrap()).unwrap() -= 1;
+            deck.insert(name.into(), 1);
+            source.name = Some(name.into());
+            source.zone = ZoneType::Battlefield;
+            let teo = mode == "AttackersDeclared";
+            if teo {
+                source.keywords.push("Flying".into());
+            }
+
+            let controller = PlayerId(0);
+            let (mut live, ids, _) = Game::from_external_position(decision, &setup, 42).unwrap();
+            if teo {
+                live.emit_trigger_event(crate::flow::event::GameEvent::AttackersDeclared {
+                    player: controller,
+                    attackers: vec![ids.cards[&6].1.unwrap()],
+                    permanent_defenders: None,
+                    total_power: 1,
+                    earlier_max_power: 0,
+                });
+            } else {
+                let _ = live.move_object(ids.cards[&2].0, ZoneType::Graveyard);
+            }
+            live.collect_waiting_triggers();
+            assert!(live.flush_triggers().is_none());
+            let [StackObject::TriggeredAbility(original)] = live.state.stack_objects.as_slice()
+            else {
+                panic!("{name} must put its printed trigger on the live stack");
+            };
+            let projected = ExternalDecision::from_game(&live).unwrap();
+            let item = &projected.position.stack[0];
+            assert_eq!(
+                item.ability.as_ref().unwrap().trigger_mode.as_deref(),
+                Some(mode),
+                "{name}"
+            );
+            let (mut rebuilt, _, loss) =
+                Game::from_external_position(projected, &setup, 42).unwrap();
+            assert!(loss.opaque_stack_ids.is_empty(), "{name}");
+            let [StackObject::TriggeredAbility(rebuilt_trigger)] =
+                rebuilt.state.stack_objects.as_slice()
+            else {
+                panic!("{name} must have a rebuilt trigger");
+            };
+            assert_eq!(rebuilt_trigger.ability_index, original.ability_index);
+
+            let library = rebuilt.state.zones.size(ZoneType::Library, controller);
+            let battlefield = rebuilt.state.zones.size(ZoneType::Battlefield, controller);
+            for _ in 0..2 {
+                let pass = rebuilt
+                    .action_space()
+                    .unwrap()
+                    .actions
+                    .iter()
+                    .position(|action| matches!(action, Action::PassPriority { .. }))
+                    .unwrap();
+                rebuilt.step(pass).unwrap();
+            }
+            if teo {
+                let discard = rebuilt.action_space().unwrap();
+                assert_eq!(discard.kind, ActionSpaceKind::Discard);
+                assert_eq!(discard.player, Some(controller));
+                assert_eq!(
+                    rebuilt.state.zones.size(ZoneType::Library, controller),
+                    library - 1
+                );
+            } else {
+                assert_eq!(
+                    rebuilt.state.zones.size(ZoneType::Battlefield, controller),
+                    battlefield + 1
+                );
+            }
+        }
+    }
+
+    #[test]
     fn opaque_trigger_from_an_uncatalogued_token_has_observable_source() {
         let mut decision = fixture().remove("stack").unwrap();
         let source = decision

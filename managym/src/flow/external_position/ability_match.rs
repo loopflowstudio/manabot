@@ -5,8 +5,8 @@ use crate::{
     agent::ability_description::cost_description,
     state::{
         ability::{
-            Ability, ContextRead, TargetRequirement, TriggerCondition, TriggerEvent, TriggerRule,
-            TurnStep,
+            Ability, ContextRead, Per, TargetRequirement, TriggerCondition, TriggerEvent,
+            TriggerRule, TurnStep,
         },
         card::{ActivatedAbilityDefinition, PrintedCharacteristics},
         mana::ManaCost,
@@ -85,11 +85,15 @@ fn trigger_mode(condition: &TriggerCondition) -> Option<&'static str> {
         | C::WasCreated { condition }
         | C::WhileSourceAttacking { condition }
         | C::Prepared { condition }
+        | C::ActiveIf { condition, .. }
         | C::FromZone { condition, .. } => return trigger_mode(condition),
         C::EntersTheBattlefield { .. } => "enters",
         C::Dies { .. } => "dies",
         C::LeavesTheBattlefield { .. } => "leaves",
-        C::Attacks { .. } => "Attacks",
+        C::Attacks { per, .. } => match per {
+            Per::Object => "Attacks",
+            Per::Batch => "AttackersDeclared",
+        },
         C::Blocks { .. } => "Blocks",
         C::Casts { .. } | C::YouCastThis | C::SpellTargetsOnlyThis { .. } => "SpellCast",
         C::Draws { .. } => "Drawn",
