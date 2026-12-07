@@ -828,35 +828,78 @@ are available at `78f3c3cdcc75`.
 
 ### Inductor on the prepared Scene board scorer
 
-Exploratory. On seven concurrent jobs on one Blackwell, Scene w384l8 p2 m4
-and p6 m4 used 0.930 and 1.143 active ms per environment decision, against
-0.618 for the production-configured v11 control. Collection accounted for
-0.745, 0.902 and 0.333 ms per decision respectively. These are overlapping
-intervals from the seed 40902 allocation at `692e7b645c4b`. The models and
-game trajectories differ, so the gap does not estimate a compile speedup.
+Exploratory. On seven concurrent jobs sharing one Blackwell (`06493130e705`,
+commit `692e7b645c4b`, single writer per job, zero eval share, exact
+`active_s == collection + learning`), the warm wall-clock overlap window
+(`2026-12-06T23:27:19Z`–`23:53:16Z`) gives:
+
+- `v11-w384l8-control` (u4–58, 55 updates): **0.618 ms/decision** ratio of
+  sums (median 0.567, range 0.505–1.689; collection 0.333, `collect/model`
+  0.070, `collect/prep` 0.058, learning 0.285). Updates u4 (36.3 s learn),
+  u9 (83.2 s learn), and u10 (37.2 s collect) still include late Inductor
+  recompilation spikes (`shared_effects.py` hit `recompile_limit=8` at
+  `23:26:48Z`). Post-u10 (`u11–58`, 48 updates), settled v11 runs at
+  **0.575 ms/decision** (median 0.563; collection 0.327, `collect/model`
+  0.070, `collect/prep` 0.057, learning 0.248).
+- `scene-w384l8-p2-m4` (u14–48, 35 updates): **0.930 ms/decision** (median
+  0.916, range 0.811–1.084; 1.50× vs v11 u4–58, 1.62× vs settled v11 u11–58).
+  Collection 0.745 (`collect/model` 0.337, `collect/prep` 0.198, encoding
+  0.065, stepping 0.086); learning 0.185 (`learn/prep_and_transfer` 0.065).
+- `scene-w384l8-p6-m4` (u12–46, 35 updates): **1.143 ms/decision** (median
+  1.129, range 0.961–1.481; 1.85× vs v11 u4–58, 1.99× vs settled v11 u11–58).
+  Collection 0.902 (`collect/model` 0.469, `collect/prep` 0.200, encoding
+  0.064, stepping 0.103); learning 0.242 (`learn/prep_and_transfer` 0.066).
+
+Models, execution row limits (`v11` 512 / unsplit collection vs Scene 256),
+and self-play trajectories differ, and the packed host has no solo control,
+so this gap does not estimate a compile speedup. It does show two dominant
+unoptimized Scene costs totaling 64% of active time: `collect/model` (36–41%,
+4.8×–6.7× v11) and preparation (`collect/prep` + `learn/prep_and_transfer`,
+23–28%, 3.4× v11).
 
 The trial at `719fbe6ae6` compiled only the prepared board scorer during CUDA
-collection. Printing encodes, learner execution and default Scene execution
-stayed eager. The one-attempt comparison had a USD 3 cap including setup.
-It first compared compiled and eager BF16 scores on identical prepared inputs,
-using the existing absolute critic bound of 0.002 for the full 16-row batch.
+collection (`MANABOT_TORCH_COMPILE=1`). Printing encodes, learner execution,
+and default Scene execution stayed eager. The one-attempt probe had a USD 3
+cap including setup. Its pre-timing gate compared compiled and eager BF16
+scores on identical prepared inputs, applying the `0.002` absolute critic
+bound on the cold 16-row batch (and `1e-2` on regrouped and warm checks).
 
 On December 7 UTC, Etude ran `scene_collection_probe/matched@40902` from
-source snapshot `a2467b216780` on RTX PRO 6000 Blackwell Server Edition with
-Torch 2.15.0+cu132 (launch `dbb5c8c486cc`, attempt `42ad43d39d66`).
-The p2 fixture passed before and after one fused Adam step, including
-checkpoint reopen. Full-batch same-input critic error peaked at 0.00196362.
-Dynamo recorded two graphs, one for the single-row attention branch, and
-no graph breaks. The p6 cold full batch failed before Adam. All 16 values
-exceeded the 0.002 bound, with a maximum error of 0.00235331. Legal
-log-probability error was 0.00002289. The p6 failure occurred on a compiled
-graph, without a recompile-limit fallback.
+source snapshot `a2467b216780` on RTX PRO 6000 Blackwell Server Edition
+(`114c5730b39b`, `GPU-ecdb0cf0-00d7-cb3a-3bc9-1f8bbce329e2`, AMD EPYC 9555,
+`cpu.max=2720000 100000`, Torch `2.15.0+cu132`, Etude `0.5.1`; launch
+`dbb5c8c486cc`, attempt `42ad43d39d66`). The p2 fixture passed before and
+after one fused Adam step, including checkpoint reopen (`sha256`
+`4aecb9d8...`): same-input critic error was `0.00192294` (Adam=0) and
+`0.00196362` (Adam=1) on the full 16-row batch, `0.00236326` (Adam=0) and
+`0.00088978` (Adam=1) regrouped, legal log-probability error stayed `0`–`9.07e-5`,
+and Dynamo captured two unique graphs (separating the single-row attention
+branch) with zero graph breaks. The p6 cold full batch stopped before Adam
+and before calling `report_critic_roundoff`: all 16 tiled rows (8 copies of
+2 observations) exceeded `0.002` with maximum critic difference `0.00235331`,
+while legal log-probability error was `0.00002289` and Dynamo captured one
+compiled graph with zero graph breaks (`fxgraph_cache_hit=1`,
+`autograd_cache_hit=1`, `fail_on_recompile_limit_hit=True`).
 
-The gate stopped before the first timing cell. There are no matched warm
-rates, learning-trajectory digests or preparation traces. Keep Scene eager
-at both depths. The next place to look is preparation, which cost about
-0.20 ms per Scene decision in the packed baseline. A separate eager profile
-should identify the responsible operations before any preparation change.
+Receipt audit classifies this probe as **inconclusive** rather than a
+verified rejection of compilation. In the Blackwell allocation attempt logs
+at `692e7b645c4b`, eager p6 BF16 already differs from float32 by
+`0.00215654` (Adam=0) and `0.00235367` (Adam=1) and eager regrouped p6
+differs by `0.00340764`; production Inductor-compiled `v11` differs from
+eager BF16 on critic outputs by `0.00391` (`tla_compile.md`) and from
+float32 by `0.00446`. The `0.002` cold-full critic limit was written for
+identical eager kernels (`value error = 0`), whereas `assert_grouping_parity`
+already uses `1e-2` when BF16 kernels or batch shapes differ. Because the
+gate aborted before measuring compiled-vs-float32 roundoff, before any of
+the ten matched timing cells, and before the preparation profile, warm
+compile speedup, learning-trajectory digests, and preparation hotspots all
+remain unmeasured. Scene remains eager on `main` until the follow-up pass
+verifies compiled-vs-float32 critic roundoff alongside eager-vs-float32
+(under the `1e-2` BF16 kernel-difference critic bound and `2e-3` log-prob
+bound), runs the matched interleaved Blackwell timing cells, and profiles
+and trims `CollectionScope._prepare` (`prepare_rows`, `prepare_nodes`,
+`ProgramRanges`, packing, transfer).
+
 Both gate logs and host details are in the run's `receipts.tar.gz`
 (SHA-256 `c253bc1e9fc291d269df43449630de7f23afa76fe5ba50444b44b9adcd116b20`).
 Etude reported about USD 0.15 for the rental and confirmed deletion of
