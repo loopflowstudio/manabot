@@ -810,6 +810,9 @@ impl ReplacementCandidate {
                 format!("Enter with {count} {} counters", kind.name())
             }
             ReplacementEffect::UnspentManaBecomesRed => "Unspent mana becomes red".into(),
+            ReplacementEffect::MultiplyTappedMana { multiplier, .. } => {
+                format!("Mana from tapped permanents is multiplied by {multiplier}")
+            }
             ReplacementEffect::ReplaceTokenCreation { token, .. } => {
                 let pack = default_content_pack();
                 let name = pack

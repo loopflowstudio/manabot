@@ -723,7 +723,7 @@ fn mana_triggers_keep_battlefield_order_and_read_delayed_bonuses_at_production()
     game.state
         .zones
         .reposition(ZoneType::Battlefield, player, second, 0);
-    let tapped = game.tapped_for_mana(land);
+    let tapped = game.tapped_for_mana(player, land);
     let bonuses = |game: &Game| {
         game.production_bonuses(player, &tapped)
             .into_iter()

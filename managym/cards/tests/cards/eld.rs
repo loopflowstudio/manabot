@@ -954,3 +954,161 @@ fn the_great_henge_counts_maros_power_after_moving_to_the_stack() {
     let henge = s.battlefield_permanents_named(0, "The Great Henge")[0];
     assert_eq!(permanent(&s, henge).controller.0, 0);
 }
+
+#[test]
+fn kenrith_has_five_activations_with_their_own_targets() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_from_library},
+        inspect::{hand, keywords, now},
+        play::activate,
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+
+    let mut s = five_color_setup(&["Kenrith, the Returned King", "Craw Wurm", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "20RGWUB");
+    let kenrith = s.force_permanent_on_battlefield(0, "Kenrith, the Returned King");
+    clear_summoning_sickness(&mut s, kenrith);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+
+    // {R}: every creature, ours and theirs, gains trample and haste.
+    activate(&mut s, kenrith, 0);
+    settle(&mut s);
+    for id in [kenrith, wurm] {
+        assert!(keywords(&s, id).has(Keyword::Trample) && keywords(&s, id).has(Keyword::Haste));
+    }
+
+    // {1}{G}: +1/+1 counter on an opponent's creature.
+    s.set_player_mana_pool(0, "20RGWUB");
+    activate(&mut s, kenrith, 1);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, wurm, CounterKind::PlusOnePlusOne), 1);
+
+    // {2}{W}: an opponent may gain 5.
+    let opp_life = s.life(1);
+    s.set_player_mana_pool(0, "20RGWUB");
+    activate(&mut s, kenrith, 2);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, opp_life + 5);
+
+    // {3}{U}: an opponent draws.
+    let opp_hand = hand(&s, 1).len();
+    s.set_player_mana_pool(0, "20RGWUB");
+    activate(&mut s, kenrith, 3);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), opp_hand + 1);
+
+    // {4}{B}: reanimate the opponent's creature card under its owner's control.
+    let ogre = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "20RGWUB");
+    activate(&mut s, kenrith, 4);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(1, "Gray Ogre")[0];
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
+    assert_eq!(
+        s.game().state.permanents[back].as_ref().unwrap().controller,
+        PlayerId(1)
+    );
+}
+
+#[test]
+fn syr_konrad_counts_deaths_graveyard_entries_and_departures_separately() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card, pin_library_top},
+        inspect::card_of,
+    };
+
+    let mut s = five_color_setup(&[
+        "Syr Konrad, the Grim",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Giant Killer",
+    ]);
+    s.set_player_mana_pool(0, "20BBBBR");
+    let konrad = s.force_permanent_on_battlefield(0, "Syr Konrad, the Grim");
+    clear_summoning_sickness(&mut s, konrad);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mut expect = s.life(1);
+    let mut check = |s: &mut Scenario, drop: i32, why: &str| {
+        settle(s);
+        expect -= drop;
+        assert_eq!(s.life(1), expect, "{why}");
+    };
+
+    // Another creature dying counts once; the creature card entering the
+    // graveyard from the battlefield is not a second trigger.
+    crate::support::play::bolt(&mut s, victim);
+    check(&mut s, 1, "another creature dies");
+
+    // Each player milling a creature card is two entries; lands add nothing.
+    let mill = |s: &mut Scenario| {
+        s.set_player_mana_pool(0, "20B");
+        crate::support::play::activate(s, konrad, 0);
+        settle(s);
+    };
+    let ogre = pin_library_top(&mut s, 0, &["Gray Ogre", "Island"])[0];
+    let killer = pin_library_top(&mut s, 1, &["Giant Killer", "Island"])[0];
+    mill(&mut s);
+    check(&mut s, 2, "creature cards milled from both libraries");
+    mill(&mut s);
+    check(&mut s, 0, "land cards milled");
+
+    // A creature card leaving your graveyard counts; leaving theirs doesn't.
+    crate::support::play::move_and_settle(&mut s, ogre, ZoneType::Exile);
+    check(&mut s, 1, "creature card leaves your graveyard");
+    crate::support::play::move_and_settle(&mut s, killer, ZoneType::Exile);
+    check(&mut s, 0, "creature card leaves their graveyard");
+
+    // Konrad dying himself triggers nothing.
+    let konrad_obj = card_of(&s, konrad);
+    move_card(&mut s, konrad_obj, ZoneType::Graveyard);
+    check(&mut s, 0, "Konrad's own death");
+}
+
+/// Kenrith's first ability affects only creatures on the battlefield when it
+/// resolves.
+#[test]
+fn kenrith_haste_and_trample_skip_creatures_that_enter_later() {
+    use crate::support::{game::clear_summoning_sickness, inspect::keywords};
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Kenrith, the Returned King", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "20RGWUB");
+    let kenrith = s.force_permanent_on_battlefield(0, "Kenrith, the Returned King");
+    clear_summoning_sickness(&mut s, kenrith);
+    activate(&mut s, kenrith, 0);
+    settle(&mut s);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!keywords(&s, ogre).has(Keyword::Trample));
+    assert!(!keywords(&s, ogre).has(Keyword::Haste));
+    assert!(keywords(&s, kenrith).has(Keyword::Trample));
+}
+
+/// A creature that dies at the same time as Konrad still triggers it, once for
+/// each such creature.
+#[test]
+fn syr_konrad_triggers_for_creatures_dying_with_it() {
+    use crate::support::{game::clear_summoning_sickness, play::spend_colorless};
+
+    let mut s = five_color_setup(&[
+        "Syr Konrad, the Grim",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Day of Judgment",
+    ]);
+    let konrad = s.force_permanent_on_battlefield(0, "Syr Konrad, the Grim");
+    clear_summoning_sickness(&mut s, konrad);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let life = s.life(1);
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Syr Konrad, the Grim")
+        .is_empty());
+    s.assert_life(1, life - 2);
+}
