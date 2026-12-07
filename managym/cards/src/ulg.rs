@@ -1,12 +1,12 @@
 //! Urza's Legacy.
 use managym_state::{
     ability::{
-        Ability, Actor, DamageKind, DamageRecipientFilter, Effect, ObjectSelector, Per,
+        Ability, Actor, DamageKind, DamageRecipientFilter, Effect, ObjectSelector, Per, TargetSpec,
         TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        ManaAbility, PrintedCharacteristics, ReplacementEffect,
+        ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::{Color, Mana, ManaCost},
@@ -14,7 +14,7 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![no_mercy(), treetop_village()]
+    vec![no_mercy(), rancor(), treetop_village()]
 }
 
 fn no_mercy() -> CardDefinition {
@@ -36,6 +36,37 @@ fn no_mercy() -> CardDefinition {
                 program: vec![Effect::destroy(ObjectSelector::Triggering)].into(),
             }],
             text_box: "Whenever a creature deals damage to you, destroy it.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn rancor() -> CardDefinition {
+    let text_box = "Enchant creature\nEnchanted creature gets +2/+0 and has trample.\nWhen this Aura is put into a graveyard from the battlefield, return it to its owner's hand.";
+    CardDefinition {
+        key: "ulg.rancor",
+        scryfall_id: "59e256c2-38df-4012-9308-ce17dd889e5f",
+        printed: PrintedCharacteristics {
+            name: "Rancor".into(),
+            mana_cost: Some(ManaCost::parse("{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+                    Modification::pump(2, 0),
+                ],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::This),
+                intervening_if: None,
+                program: vec![Effect::return_to_hand(ObjectSelector::This)].into(),
+            }],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

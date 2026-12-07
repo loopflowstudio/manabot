@@ -1,0 +1,44 @@
+{
+  "name": "untap_the_mana_rock_with_cat_owl",
+  "category": "mana",
+  "note": "Untap the spent Waterskin with the Owl. Spend it on Yip Yip! to add the grounded Ally to the attack in the air.",
+  "decks": {
+    "hero": {"Bender's Waterskin": 1, "Cat-Owl": 1, "Lightning Bolt": 1, "Plains": 35, "Water Tribe Rallier": 1, "Yip Yip!": 1},
+    "villain": {"Plains": 38, "Rough Rhino Cavalry": 1, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Lightning Bolt", "Yip Yip!"],
+      "battlefield": [
+        {"name": "Cat-Owl"},
+        {"name": "Water Tribe Rallier", "counters": {"plus_one_plus_one": 1}},
+        {"name": "Bender's Waterskin"}
+      ]
+    },
+    "villain": {
+      "life": 5,
+      "battlefield": [
+        {"name": "Walltop Sentries", "damage": 1},
+        {"name": "Rough Rhino Cavalry"}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "cast", "card": "Lightning Bolt"},
+    {"kind": "target", "side": "villain", "card": "Walltop Sentries"},
+    {"kind": "attack", "card": "Water Tribe Rallier"},
+    {"kind": "attack", "card": "Cat-Owl"}
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "target", "side": "hero", "card": "Bender's Waterskin"},
+    {"kind": "cast", "card": "Yip Yip!"},
+    {"kind": "target", "side": "hero", "card": "Cat-Owl"},
+    {"kind": "decline"}
+  ],
+  "traps": [
+    [{"kind": "target", "card": "Water Tribe Rallier", "side": "hero"}]
+  ],
+  "win_by": 1
+}

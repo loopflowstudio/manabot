@@ -1,0 +1,52 @@
+{
+  "name": "clear_the_reach_before_lifelink",
+  "category": "race",
+  "note": "Attack with the Flyer and use Enter the Avatar State to beat reach in first strike. Lifelink buys the turn through menace, and the Lesson in the graveyard makes the Flyer a four-power threat.",
+  "decks": {
+    "hero": {"Enter the Avatar State": 1, "First-Time Flyer": 1, "Glider Kids": 1, "Plains": 36, "Turtle-Duck": 1},
+    "villain": {"Callous Inspector": 1, "Earth Rumble Wrestlers": 1, "Plains": 38}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Enter the Avatar State"],
+      "battlefield": [
+        {"name": "Turtle-Duck"},
+        {"name": "Glider Kids", "tapped": true},
+        {"name": "First-Time Flyer", "counters": {"plus_one_plus_one": 2}},
+        {"name": "Plains"}
+      ]
+    },
+    "villain": {
+      "life": 5,
+      "battlefield": [
+        {"name": "Earth Rumble Wrestlers", "damage": 1},
+        {"name": "Callous Inspector", "tapped": true, "counters": {"plus_one_plus_one": 1}}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "pass"}, {"kind": "pass"}
+  ],
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "block", "card": "Earth Rumble Wrestlers", "attacker": "First-Time Flyer"},
+    {"kind": "cast", "card": "Enter the Avatar State"},
+    {"kind": "target", "side": "hero", "card": "First-Time Flyer"},
+    {"kind": "pass"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "attack", "card": "Turtle-Duck"},
+    {"kind": "decline"}
+  ],
+  "traps": [
+    [{"kind": "decline"}]
+  ],
+  "win_by": 3
+}

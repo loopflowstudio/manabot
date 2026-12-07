@@ -1,0 +1,45 @@
+{
+  "name": "use_the_five_toughness",
+  "category": "blocking",
+  "note": "Chump Wind Drake with the smaller flyer. Use the Waterbender's five toughness to survive the Raider and attack for lethal next turn.",
+  "decks": {
+    "hero": {"First-Time Flyer": 1, "Flexible Waterbender": 1, "Island": 38},
+    "villain": {"Fire Nation Raider": 1, "Plains": 38, "Wind Drake": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "battlefield": [
+        {"name": "Flexible Waterbender"},
+        {"name": "First-Time Flyer"}
+      ]
+    },
+    "villain": {
+      "life": 2,
+      "battlefield": [
+        {"name": "Fire Nation Raider"},
+        {"name": "Wind Drake"}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "decline"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "attack", "card": "Wind Drake"},
+    {"kind": "attack", "card": "Fire Nation Raider"}
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "block", "card": "First-Time Flyer", "attacker": "Wind Drake"},
+    {"kind": "block", "card": "Flexible Waterbender", "attacker": "Fire Nation Raider"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Island"},
+    {"kind": "attack", "card": "Flexible Waterbender"}
+  ],
+  "traps": [
+    [{"kind": "block", "card": "First-Time Flyer", "attacker": "Fire Nation Raider"}],
+    [{"kind": "decline"}]
+  ],
+  "win_by": 3
+}

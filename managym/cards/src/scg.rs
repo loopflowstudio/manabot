@@ -2,7 +2,7 @@
 
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, ObjectSelector, Per, PlayerSelector, TriggerCondition,
+        Ability, Actor, Effect, ObjectSelector, Per, PlayerSelector, TargetSpec, TriggerCondition,
         TriggerSubject,
     },
     card::{CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
@@ -12,7 +12,28 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![dragon_mage(), fierce_empath()]
+    vec![dragon_mage(), fierce_empath(), stifle()]
+}
+
+fn stifle() -> CardDefinition {
+    CardDefinition {
+        key: "scg.stifle",
+        scryfall_id: "2d7643c0-b2db-478f-944e-b27b77bad3eb",
+        printed: PrintedCharacteristics {
+            name: "Stifle".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::ability()),
+                exile_if: None,
+            }],
+            text_box:
+                "Counter target activated or triggered ability. (Mana abilities can't be targeted.)"
+                    .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn dragon_mage() -> CardDefinition {
