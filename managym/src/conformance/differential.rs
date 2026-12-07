@@ -358,7 +358,11 @@ impl HistoryFold {
         )?;
         self.compare_combat_hits(game, &turn.combat_hit_sources)?;
         self.compare_graveyard(&turn.graveyard_arrivals)?;
-        equal("turn.entered_this_turn", &self.entered, &turn.entered_this_turn)?;
+        equal(
+            "turn.entered_this_turn",
+            &self.entered,
+            &turn.entered_this_turn,
+        )?;
         let after_cleanup =
             self.step == Some(StepKind::Cleanup) && turn.turn_based_actions_complete;
         for (slot, permanent) in game.state.permanents.iter().enumerate() {

@@ -200,7 +200,8 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
             (min, Some(value), _) if *min > 0 =>
                 format!("{min} to {}", value_description(triggering, value)),
             (_, Some(value), _) => format!("up to {}", value_description(triggering, value)),
-            (_, None, true) if *unchosen_this_turn => "one that hasn't been chosen this turn".into(),
+            (_, None, true) if *unchosen_this_turn =>
+                "one that hasn't been chosen this turn".into(),
             (_, None, true) => "one that hasn't been chosen".into(),
             (_, None, false) => "one".into(),
         },
@@ -3661,7 +3662,7 @@ mod tests {
             subject: TriggerSubject::This,
             toward: Some(Toward::Teamwork),
             per: managym_state::ability::Per::Object,
-first_this_turn: false,
+            first_this_turn: false,
         };
         assert!(condition_description(&tapped, "it").ends_with("to pay a teamwork cost"));
         let both = Modes {

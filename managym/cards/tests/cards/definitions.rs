@@ -90,8 +90,9 @@ fn walk_values(
                     {
                         Needs::SOURCE
                     }
-                    (_, "FlashIf")
-                    | ("AlternativeMana" | "Prohibit", "condition") => Needs::default(),
+                    (_, "FlashIf") | ("AlternativeMana" | "Prohibit", "condition") => {
+                        Needs::default()
+                    }
                     // "Choose up to X": a trigger placed with its X reads the frame.
                     ("Modes", "up_to") => Needs::RESOLUTION,
                     // An exact-object grant, or a static permission, keeps its

@@ -7385,7 +7385,10 @@ fn per_turn_tap_and_damage_flags_clear_at_cleanup() {
     attack_with(&mut s, ogre);
     settle(&mut s);
     let flags = |s: &crate::support::game::Scenario| {
-        s.game().state.permanents[ogre].as_ref().unwrap().damage_history
+        s.game().state.permanents[ogre]
+            .as_ref()
+            .unwrap()
+            .damage_history
     };
     assert!(flags(&s).tapped_this_turn());
     s.advance_to_step(StepKind::Upkeep);
@@ -9029,7 +9032,10 @@ fn grim_reaper_returns_a_creature_tapped_and_attacking_with_a_finality_counter()
     assert_eq!(back.len(), 1, "returned to the battlefield");
     assert!(tapped(&s, back[0]));
     assert!(
-        s.game().state.permanents[back[0]].as_ref().unwrap().attacking,
+        s.game().state.permanents[back[0]]
+            .as_ref()
+            .unwrap()
+            .attacking,
         "returned attacking (CR 508.4)"
     );
     assert_eq!(counters_of(&s, back[0], CounterKind::Finality), 1);
