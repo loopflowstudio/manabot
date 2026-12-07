@@ -67,10 +67,14 @@ impl Game {
         for player in [PlayerId(0), PlayerId(1)] {
             // Use the original, eventless opening draw (CR 103.3, 103.5).
             let state = &mut *game.state;
-            state.zones.shuffle(ZoneType::Library, player, &mut state.rng);
+            state
+                .zones
+                .shuffle(ZoneType::Library, player, &mut state.rng);
             for _ in 0..7 {
                 if let Some(object) = state.zones.top(ZoneType::Library, player) {
-                    state.zones.place(&state.objects, object, player, ZoneType::Hand);
+                    state
+                        .zones
+                        .place(&state.objects, object, player, ZoneType::Hand);
                 }
             }
         }
