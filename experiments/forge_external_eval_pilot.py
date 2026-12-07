@@ -16,10 +16,10 @@ from manabot.eval.probe_decks import FDN_POOLS
 from manabot.experiment.setup import machine_setup
 
 SEED = 60401
-CHECKPOINT = "champion-u800.safetensors"
-CHECKPOINT_SHA = "07581df36235ce7ce25735521ae7c09be7d709f84ec38f9413eb55bbaf1b929b"
+CHECKPOINT = "champion-u1868.safetensors"
+CHECKPOINT_SHA = "c827da827a485f2965bbdbeddf2f554bd9b64f154842acef62daee502eaf05ef"
 CHECKPOINT_KEY = (
-    "jobs/tla_fdn_champion/w384l8@65501/out/policies/00000800-raw.safetensors"
+    "jobs/g4_champion_credit/champion-u4000@65501/out/policies/00000200-raw.safetensors"
 )
 CORPUS = "fdn-trophy-pools.json"
 CORPUS_SHA = "e82e522fcfb7f11a05d121905b6a578a069e97badf091056ce189d2855748cb2"
@@ -92,7 +92,7 @@ def training_jobs() -> list[TrainingJob[Pilot]]:
                     key=CHECKPOINT_KEY,
                     uri=f"r2://manabot/{CHECKPOINT_KEY}",
                     sha256=CHECKPOINT_SHA,
-                    size_bytes=106746778,
+                    size_bytes=121280170,
                 ),
                 Input(
                     name=CORPUS,
