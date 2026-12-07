@@ -11334,6 +11334,29 @@ fn namor_makes_a_merfolk_per_blue_symbol_in_a_noncreature_spell() {
     assert_eq!(observed(&s, namor).characteristics.power, 2);
 }
 
+/// Namor's trigger filters on blue noncreature spells: a red spell puts nothing
+/// on the stack, so no trigger is left to resolve.
+#[test]
+fn namor_ignores_a_spell_without_a_blue_symbol() {
+    let mut s = five_color_unfunded_setup(&["Namor the Sub-Mariner", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Namor the Sub-Mariner");
+    hand_card(&mut s, "Lightning Bolt", "R");
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::ChooseTarget {
+                target: Target::Player(PlayerId(1)),
+                ..
+            }
+        )
+    });
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "only the Bolt is on the stack"
+    );
+}
+
 /// Storm gives flying to the creatures a spell she cast targets, and
 /// flying creatures can't attack her controller (but can attack a
 /// planeswalker they control) or block that player's creatures.
