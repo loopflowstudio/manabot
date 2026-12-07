@@ -1957,6 +1957,23 @@ fn web_slinging_taps_a_mana_creature_then_returns_it() {
     assert_eq!(zone_of(&s, elves_object), Some(ZoneType::Hand));
 }
 
+/// An off-color mana creature is still a legal web-slinging return (its mana
+/// just goes unused), but it cannot make an otherwise unpayable cost payable:
+/// with no source of {W} neither cast is possible.
+#[test]
+fn web_slinging_off_color_mana_creature_pays_nothing() {
+    use crate::support::{game::force_new_card_in_hand, inspect::can_cast};
+    let mut s = five_color_unfunded_setup(&["Spider-Man, Web-Slinger", "Llanowar Elves"]);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    crate::support::game::clear_summoning_sickness(&mut s, elves);
+    let spider = force_new_card_in_hand(&mut s, 0, "Spider-Man, Web-Slinger");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, spider), "{{G}} cannot pay {{W}}");
+    s.force_permanent_on_battlefield(0, "Plains");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, spider), "Plains pays {{W}}, Elves is returned");
+}
+
 /// Release notes: a leaves-the-battlefield trigger from the returned creature
 /// goes on the stack after casting finishes, above the spell it paid for.
 #[test]
