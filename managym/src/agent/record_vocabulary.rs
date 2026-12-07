@@ -588,6 +588,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Sacrifice(sacrifice()),
         ReturnToHand(sacrifice()),
         RemoveCounters { from: this.clone(), kind: Some(counter), count: 1 },
+        RemoveCountersX { kind: counter },
         Exile { what: this.clone() },
         Behold(creature()),
         Object { what: this, how: How::Tapped },

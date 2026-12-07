@@ -320,7 +320,7 @@ impl CostComponent {
                     choosing_from: None,
                 }]
             }
-            PaymentCost::RemoveCounters { .. } => Vec::new(),
+            PaymentCost::RemoveCounters { .. } | PaymentCost::RemoveCountersX { .. } => Vec::new(),
             PaymentCost::Reveal(predicate) => vec![Self::Reveal(Box::new(predicate.clone()))],
             PaymentCost::Behold(predicate) => vec![Self::Behold(predicate.clone())],
             PaymentCost::Life(life) => vec![Self::Life(*life)],
@@ -1813,6 +1813,9 @@ impl Game {
                 };
                 if let Some((kind, count)) = ability.remove_counters().filter(separate) {
                     owed.push(CostComponent::RemoveSourceCounters(kind, i32::from(count)));
+                }
+                if let Some(kind) = ability.remove_counters_x().filter(|_| *x > 0) {
+                    owed.push(CostComponent::RemoveSourceCounters(kind, *x));
                 }
                 if let Some((kind, count)) = ability.add_counters().filter(separate) {
                     owed.push(CostComponent::AddCounters(kind, count));

@@ -2622,6 +2622,8 @@ impl Game {
                     ActivationSource::Permanent(permanent),
                     ability,
                 )
+        } else if let Some(kind) = ability.remove_counters_x() {
+            source.counter_count(kind)
         } else {
             i32::from(u8::MAX)
         };

@@ -11177,3 +11177,24 @@ fn speedball_grows_and_lets_the_spell_be_retargeted() {
     assert!(s.game().state.permanents[ogre].is_none(), "the Bolt hit the Ogre");
     assert_eq!(observed(&s, speedball).characteristics.toughness, 4);
 }
+
+/// Ant-Man's counters come from draws; the activation removes X of them
+/// (zero is legal) and makes X Insects, still counted if he dies in response.
+#[test]
+fn ant_man_removes_any_number_of_counters_for_that_many_insects() {
+    use crate::support::{game::{clear_summoning_sickness, set_counters}, inspect::counters_of, play::activate};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["The Astonishing Ant-Man", "Gray Ogre", "Gray Ogre"]);
+    let ant = s.force_permanent_on_battlefield(0, "The Astonishing Ant-Man");
+    clear_summoning_sickness(&mut s, ant);
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    crate::support::play::resolve_until_priority(&mut s);
+    assert_eq!(counters_of(&s, ant, CounterKind::PlusOnePlusOne), 1);
+    set_counters(&mut s, ant, CounterKind::PlusOnePlusOne, 3);
+    s.set_player_mana_pool(0, "2G");
+    activate(&mut s, ant, 0);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ant, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 2);
+}

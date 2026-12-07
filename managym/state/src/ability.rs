@@ -2156,6 +2156,11 @@ pub enum PaymentCost {
     Exile {
         what: ObjectSelector,
     },
+    /// "Remove any number of [kind] counters from this" (CR 107.1c, 602.2b):
+    /// the number is the announced X, which may be zero.
+    RemoveCountersX {
+        kind: CounterKind,
+    },
     /// Behold one matching card: choose a permanent you control or reveal
     /// a card from your hand (CR 701.4a).
     Behold(CardPredicate),
@@ -2308,6 +2313,7 @@ impl PaymentCost {
             | Self::Sacrifice(_)
             | Self::ReturnToHand(_)
             | Self::RemoveCounters { .. }
+            | Self::RemoveCountersX { .. }
             | Self::Exile { .. }
             | Self::Behold(_)
             | Self::Object { .. }

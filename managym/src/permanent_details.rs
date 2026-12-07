@@ -57,6 +57,10 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
             kind.map(crate::agent::ability_description::counter_description)
                 .unwrap_or("any kind of")
         ),
+        PaymentCost::RemoveCountersX { kind } => format!(
+            "Remove any number of {} counters",
+            crate::agent::ability_description::counter_description(*kind)
+        ),
         PaymentCost::Exile { .. } => "Exile a card".into(),
         PaymentCost::Object { what, how } => format!(
             "{} {}",

@@ -2538,6 +2538,9 @@ fn payment_description(cost: &PaymentCost) -> String {
                 kind.map(counter_description).unwrap_or("any kind of")
             )
         }
+        PaymentCost::RemoveCountersX { kind } => {
+            format!("X removed {} counters", counter_description(*kind))
+        }
         PaymentCost::Exile { .. } => "an exiled card".into(),
         PaymentCost::Object { what, how } => {
             format!("{} {}", paid_object_verb(*how), paid_object_name(what))

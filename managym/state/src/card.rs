@@ -1360,7 +1360,17 @@ impl ActivatedAbilityDefinition {
     }
 
     pub fn announces_x(&self) -> bool {
-        self.mana_cost.x > 0 || self.loyalty_cost() == Some(LoyaltyCost::MinusX)
+        self.mana_cost.x > 0
+            || self.loyalty_cost() == Some(LoyaltyCost::MinusX)
+            || self.remove_counters_x().is_some()
+    }
+
+    /// The kind of counter the source removes in the announced number X.
+    pub fn remove_counters_x(&self) -> Option<CounterKind> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::RemoveCountersX { kind } => Some(*kind),
+            _ => None,
+        })
     }
 
     /// Whether activating the ability spends one of its uses on the object.
@@ -1571,6 +1581,7 @@ impl ActivatedAbilityDefinition {
                 | PaymentCost::Sacrifice(_)
                 | PaymentCost::Life(_)
                 | PaymentCost::Loyalty(_)
+                | PaymentCost::RemoveCountersX { .. }
                 | PaymentCost::RemoveCounters {
                     from: ObjectSelector::This,
                     ..

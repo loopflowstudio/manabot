@@ -89,6 +89,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         storm_windrider(),
         speedball_new_warrior(),
         namor_the_sub_mariner(),
+        the_astonishing_ant_man(),
         training_regimen(),
         vision_of_love(),
         undercover_skrull(),
@@ -9004,6 +9005,36 @@ fn namor_the_sub_mariner() -> CardDefinition {
                 )],
             )],
             text_box: "Flying\nNamor's power is equal to the number of Merfolk you control.\nWhenever you cast a noncreature spell with one or more blue mana symbols in its mana cost, create that many 1/1 blue Merfolk creature tokens.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+/// Ant-Man grows when his controller draws; his ability removes any number
+/// of those counters (zero included, CR 107.1c) for that many Insects.
+fn the_astonishing_ant_man() -> CardDefinition {
+    legendary_creature(
+        "msh.the_astonishing_ant_man",
+        "5d98073e-2828-4365-a8d6-f631aac0cca9",
+        "The Astonishing Ant-Man",
+        "{G}{U}",
+        &["Human", "Scientist", "Hero"],
+        (1, 1),
+        PrintedCharacteristics {
+            abilities: vec![trigger(
+                TriggerCondition::Draws { who: Actor::You, nth: None },
+                vec![Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1)],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{G}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::RemoveCountersX { kind: CounterKind::PlusOnePlusOne },
+                ],
+                effects: vec![Effect::create_tokens("token.insect_1_1_g", EffectValue::X)],
+                ..Default::default()
+            }],
+            text_box: "Whenever you draw a card, put a +1/+1 counter on The Astonishing Ant-Man.\n{2}{G}, {T}, Remove any number of +1/+1 counters from The Astonishing Ant-Man: Create that many 1/1 green Insect creature tokens.".into(),
             ..Default::default()
         },
     )
