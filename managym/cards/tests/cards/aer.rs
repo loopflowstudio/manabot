@@ -139,3 +139,50 @@ fn sram_draws_for_aura_equipment_and_vehicle_spells_only() {
         assert_eq!(hand(&s, 0).len(), before + draws, "{spell}");
     }
 }
+
+/// Revolt counts a token leaving the battlefield, whatever moved it: a
+/// sacrificed Treasure turns Fatal Push up to mana value 4.
+#[test]
+fn fatal_push_revolt_counts_a_sacrificed_token() {
+    use crate::support::{
+        inspect::{card_of, permanent_named, zone_of},
+        play::{activate_first, choose},
+    };
+    use managym::{agent::action::Action, state::game_object::PlayerId};
+    let mut s = five_color_setup(&["Fatal Push", "Gray Ogre"]);
+    s.allow_priority_floats();
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, victim);
+    s.game_mut().create_token("token.treasure", PlayerId(0));
+    let treasure = permanent_named(&s, "Treasure Token");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_first(&mut s, treasure);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    cast_owned(&mut s, "Fatal Push");
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Sram's draw trigger resolves while the Equipment spell that caused it is
+/// still on the stack.
+#[test]
+fn sram_trigger_resolves_before_the_spell_that_caused_it() {
+    use crate::support::{
+        inspect::{hand, zone_of},
+        play::{cast, resolve_top, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Sram, Senior Edificer", "Swiftfoot Boots"]);
+    s.force_permanent_on_battlefield(0, "Sram, Senior Edificer");
+    let before = hand(&s, 0).len();
+    let boots = cast(&mut s, "Swiftfoot Boots");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    // `cast` conjures the card into the stack, so the draw is the only gain.
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert_eq!(zone_of(&s, boots), Some(ZoneType::Stack));
+}
