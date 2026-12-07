@@ -1839,6 +1839,7 @@ fn describe_selector(
             target_description(target)
         ),
         ObjectSelector::Triggering => format!("that {}", triggering.noun),
+        ObjectSelector::TriggeringSpellTargets => "the creatures it targeted".into(),
         ObjectSelector::TriggeringPlayer => "that player".into(),
         ObjectSelector::Attached => "the permanent this is attached to".into(),
         ObjectSelector::AttachedTo(of) => format!(
@@ -3084,11 +3085,12 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 CopyTargets::Set(set) => format!("{text}. The copy targets {}", selector_description(triggering, set)),
             }
         }
-        ChangeTarget { target, may_keep } => {
+        ChangeTarget { what, may_keep } => {
+            let what = selector_description(triggering, what);
             if *may_keep {
-                format!("You may choose new targets for {}", target_description(target))
+                format!("You may choose new targets for {what}")
             } else {
-                format!("Change the target of {}", target_description(target))
+                format!("Change the target of {what}")
             }
         },
         WhenYouDo { program, .. } => format!("When you do: {}", trigger_program_description_in(triggering, program)),

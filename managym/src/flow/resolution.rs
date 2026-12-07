@@ -2942,8 +2942,13 @@ impl Game {
                 let departed = self.frame_departed_spell(frame).cloned();
                 self.choose_copy_targets(frame.context?, frame.controller, &[], departed.as_deref())
             }
-            Effect::ChangeTarget { may_keep, .. } => {
-                let object = self.present_primary_target(frame)?;
+            Effect::ChangeTarget { what, may_keep } => {
+                let object = match what {
+                    ObjectSelector::Triggering => frame
+                        .context
+                        .filter(|spell| self.stack_index_of(*spell).is_some())?,
+                    _ => self.present_primary_target(frame)?,
+                };
                 self.next_retarget(
                     frame.controller,
                     super::retarget::Retargeted::Stack(object),
@@ -4993,6 +4998,18 @@ impl Game {
                     .collect()
             }
             ObjectSelector::Triggering => self.select_triggering(frame.context),
+            ObjectSelector::TriggeringSpellTargets => match frame.context {
+                Some(Target::StackSpell(spell)) => self
+                    .spell_info(spell)
+                    .into_iter()
+                    .flat_map(|lki| lki.targets)
+                    .filter_map(|target| match target {
+                        Target::Permanent(id) => self.permanent_object(id),
+                        _ => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            },
             ObjectSelector::TriggeringPlayer => Vec::new(),
             ObjectSelector::OutsideGame => self.outside_game_candidates(
                 frame.controller,

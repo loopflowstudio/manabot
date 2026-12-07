@@ -658,6 +658,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Targets(_) => "ObjectSelector::Targets",
         ObjectSelector::TargetAndSameName(_) => "ObjectSelector::TargetAndSameName",
         ObjectSelector::Triggering => "ObjectSelector::Triggering",
+        ObjectSelector::TriggeringSpellTargets => "ObjectSelector::TriggeringSpellTargets",
         ObjectSelector::TriggeringPlayer => "ObjectSelector::TriggeringPlayer",
         ObjectSelector::Attached => "ObjectSelector::Attached",
         ObjectSelector::AttachedTo(_) => "ObjectSelector::AttachedTo",
@@ -686,7 +687,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
     }
 }
 
-fn selector_witnesses() -> [ObjectSelector; 33] {
+fn selector_witnesses() -> [ObjectSelector; 34] {
     [
         ObjectSelector::Affected,
         ObjectSelector::This,
@@ -696,6 +697,7 @@ fn selector_witnesses() -> [ObjectSelector; 33] {
         ObjectSelector::AllTargets,
         ObjectSelector::TargetAndSameName(TargetSpec::creature()),
         ObjectSelector::Triggering,
+        ObjectSelector::TriggeringSpellTargets,
         ObjectSelector::Attached,
         ObjectSelector::AttachedTo(Box::new(ObjectSelector::Target(TargetSpec::creature()))),
         ObjectSelector::CanEquip {
@@ -1631,7 +1633,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::ChangeTarget {
             may_keep: false,
-            target: TargetSpec::spell_or_ability_with_single_target(),
+            what: ObjectSelector::Target(TargetSpec::spell_or_ability_with_single_target()),
         },
         Effect::AddOneColorManaValue {
             chosen_color: false,

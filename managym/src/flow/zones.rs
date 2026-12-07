@@ -2032,6 +2032,7 @@ impl Game {
             mana_value: object.mana_value_with_x(spell.x),
             spent: spell.spent.clone(),
             colors: object.colors(),
+            targets: spell.targets.clone(),
         }
     }
 

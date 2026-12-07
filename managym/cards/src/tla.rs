@@ -7490,7 +7490,7 @@ fn redirect_lightning() -> CardDefinition {
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![Effect::ChangeTarget {
                 may_keep: false,
-                target: TargetSpec::spell_or_ability_with_single_target(),
+                what: ObjectSelector::Target(TargetSpec::spell_or_ability_with_single_target()),
             }],
             additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
                 PaymentCost::Life(5),

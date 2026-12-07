@@ -97,6 +97,9 @@ pub struct SpellLki {
     pub spent: PaymentReceipt,
     #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub colors: crate::mana::Colors,
+    /// The targets it had, for "those creatures" after it has left (CR 608.2h).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub targets: Vec<Target>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
