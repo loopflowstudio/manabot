@@ -1087,10 +1087,14 @@ views and assert they match.
 
 A mechanic that no state reaches gets a state: add a cohort recipe under
 `managym/examples/bench_states/` from defined cards, with the shape that
-makes it expensive. A large constructed board is a workload, not induced load
-([TESTING.md](../TESTING.md)); keep sizes small enough that the whole harness
-finishes in about a minute, and stop a state at the size where its cost is
-already clear.
+makes it expensive. Keep the descriptions, default sizes, setup, checkpoints,
+and directed tests in the cohort file. Add one entry to `cohorts!` in
+`managym/examples/bench_states.rs` for a new cohort. Keep existing entries in
+order so combined workload digests stay comparable.
+
+A large constructed board is a workload. Follow [TESTING.md](../TESTING.md)
+and keep sizes small enough that the whole harness finishes in about a
+minute. Stop a state at the size where its cost is already clear.
 
 The harness is not a CI job and asserts no ceiling. Nothing fails when a
 number grows; the table is read by whoever changes the code under it.

@@ -1,7 +1,7 @@
 //! Final Fantasy casting permissions, additional costs and combat restrictions.
 use super::{
     actions, advance_to, before_resolution, combat, follow, hob, settle, Action, ActionSpaceKind,
-    Env, PlayerId, Recipe, Seat, Target, ZoneType,
+    Env, PlayerId, Recipe, Seat, State, Target, ZoneType,
 };
 use managym::{
     flow::cast_permission::PlayGrant,
@@ -15,23 +15,52 @@ use managym::{
 const KINNAN: &str = "Kinnan, Bonder Prodigy";
 const THRASIOS: &str = "Thrasios, Triton Hero";
 
-pub(super) const STATES: &[(&str, &str)] = &[
-    ("fca-mana", "Nyxbloom, Kinnan and Chromatic Lantern beside N mixed sources including tap-sac Treasures and restricted Powerstones"),
-    ("fca-mana-control", "The same Kinnan/Lantern board with Gray Ogre in Nyxbloom's slot"),
-    ("fca-mana-copies", "One to four Nyxbloom Ancients beside Kinnan, Lantern and four mixed sources"),
-    ("fca-library", "Kinnan's top five and Thrasios's scry with N more cards below the window"),
-    ("fin_tiered_hand", "N tiered spells in hand and N distinct creature targets; choose one of three tiers"),
-    ("fin_kicker_land_sacrifice", "Chocobo Kick and Vayne's Treachery with N lands and N mana creatures; choose targets and a kicker payment. Four priority actions allocate 0.37 / 0.90 / 2.61 MB at N=4/8/16"),
-    ("fin_chocobo_etb_doubler", "Splendid Reclamation returns N Clive's Hideaways beside ceil(N/4) Traveling Chocobos; order N * (1 + ceil(N/4)) hideaway triggers. At N=4/8/16 search runs 32/96/320 simulations"),
-    ("fin_noctis_graveyard_artifacts", "Noctis prices N graveyard artifacts, including Valkyrie Aerial Unit with affinity; three-life casting and Relentless activation"),
-    ("fin_relentless_min_blockers", "Joraga Invocation requires ceil(N/4) Relentless robots and ceil(N/4) menace attackers to be blocked by N creatures. At N=4/8/16 the first blocker offers 2/4/8 choices"),
-    ("fin_exile_play_grants", "N exiled spells and Adventure lands, with Lightning, Triple Triad and Haste Magic durations; use Clive's cast window and give Lightning away with Harmless Offering"),
-    ("fin_town_affinity_pricing", "N Adventure Towns price Travel the Overworld and Qiqirn Merchant; Fate of the Sun-Cryst checks N tapped creatures"),
+pub(super) const STATES: &[State] = &[
+    State::new(
+        "fca-mana",
+        "Nyxbloom, Kinnan and Chromatic Lantern beside N mixed sources including tap-sac Treasures and restricted Powerstones",
+    ),
+    State::new(
+        "fca-mana-control",
+        "The same Kinnan/Lantern board with Gray Ogre in Nyxbloom's slot",
+    ),
+    State::new(
+        "fca-mana-copies",
+        "One to four Nyxbloom Ancients beside Kinnan, Lantern and four mixed sources",
+    ),
+    State::new(
+        "fca-library",
+        "Kinnan's top five and Thrasios's scry with N more cards below the window",
+    ),
+    State::new(
+        "fin_tiered_hand",
+        "N tiered spells in hand and N distinct creature targets; choose one of three tiers",
+    ),
+    State::new(
+        "fin_kicker_land_sacrifice",
+        "Chocobo Kick and Vayne's Treachery with N lands and N mana creatures; choose targets and a kicker payment. Four priority actions allocate 0.37 / 0.90 / 2.61 MB at N=4/8/16",
+    ),
+    State::new(
+        "fin_chocobo_etb_doubler",
+        "Splendid Reclamation returns N Clive's Hideaways beside ceil(N/4) Traveling Chocobos; order N * (1 + ceil(N/4)) hideaway triggers. At N=4/8/16 search runs 32/96/320 simulations",
+    ),
+    State::new(
+        "fin_noctis_graveyard_artifacts",
+        "Noctis prices N graveyard artifacts, including Valkyrie Aerial Unit with affinity; three-life casting and Relentless activation",
+    ),
+    State::new(
+        "fin_relentless_min_blockers",
+        "Joraga Invocation requires ceil(N/4) Relentless robots and ceil(N/4) menace attackers to be blocked by N creatures. At N=4/8/16 the first blocker offers 2/4/8 choices",
+    ),
+    State::new(
+        "fin_exile_play_grants",
+        "N exiled spells and Adventure lands, with Lightning, Triple Triad and Haste Magic durations; use Clive's cast window and give Lightning away with Harmless Offering",
+    ),
+    State::new(
+        "fin_town_affinity_pricing",
+        "N Adventure Towns price Travel the Overworld and Qiqirn Merchant; Fate of the Sun-Cryst checks N tapped creatures",
+    ),
 ];
-
-pub(super) fn contains(name: &str) -> bool {
-    STATES.iter().any(|&(state, _)| state == name)
-}
 
 const TOWNS: [&str; 5] = [
     "Ishgard, the Holy See",
@@ -282,9 +311,10 @@ fn cast(root: &Env, name: &str) -> Env {
     env
 }
 
-pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
+pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let n = recipe.size;
-    match recipe.state.as_str() {
+    let mut points = vec![("priority".into(), root.fork().unwrap())];
+    let following: Vec<(String, Env)> = match recipe.state.as_str() {
         "fca-mana" | "fca-mana-control" | "fca-mana-copies" => {
             let mut points = Vec::new();
             let copies = match recipe.state.as_str() {
@@ -514,5 +544,7 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
             vec![("fate-target".into(), env)]
         }
         _ => unreachable!(),
-    }
+    };
+    points.extend(following);
+    points
 }
