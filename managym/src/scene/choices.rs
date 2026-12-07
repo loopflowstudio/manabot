@@ -26,7 +26,9 @@ use crate::{
             ActivatedTargeting, ActivationSource, DivisionParent, PendingChoice, SpellTargeting,
         },
         opening::{OpeningChoice, Stage as OpeningStage},
-        payment::{CostComponent, Operation, Payment, PaymentProgress, TapPayment, TapPip},
+        payment::{
+            CostComponent, CostPip, LifePayment, Operation, Payment, PaymentProgress, TapPayment,
+        },
         retarget::Retargeted,
         trigger::{PendingTrigger, TriggerPlacement},
     },
@@ -54,12 +56,18 @@ fn pips(cost: &ManaCost) -> Result<Program, SceneReadError> {
         hybrid: &'a [[Color; 2]],
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         x: u8,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        phyrexian: [u8; 5],
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        phyrexian_any: u8,
     }
     program(&Pips {
         cost: &cost.cost,
         mana_value: cost.mana_value,
         hybrid: &cost.hybrid,
         x: cost.x,
+        phyrexian: cost.phyrexian,
+        phyrexian_any: cost.phyrexian_any,
     })
 }
 
@@ -81,10 +89,25 @@ fn activation_program(
     Ok(body)
 }
 
-fn tap_payment(paid: TapPayment) -> Result<Program, SceneReadError> {
+fn life_payment(cost: &ManaCost, action: &Action) -> Result<Program, SceneReadError> {
+    let Action::ChooseMode { mode, .. } = action else {
+        return Err(unsupported(action));
+    };
+    let paid = LifePayment::for_mode(cost, *mode).ok_or_else(|| unsupported(action))?;
+    let mut text = program(&PaymentCost::Life(LifePayment::LIFE))?;
+    append_term(&mut text, pips(&cost.less(&paid.pip.remaining(cost)))?);
+    Ok(text)
+}
+
+fn tap_payment(paid: TapPayment, cost: &ManaCost) -> Result<Program, SceneReadError> {
     match paid.pip {
-        TapPip::Fixed { color } => program(&(paid.toward, color)),
-        TapPip::Hybrid { hybrid } => program(&(paid.toward, hybrid)),
+        CostPip::Fixed { color } => program(&(paid.toward, color)),
+        CostPip::Hybrid { hybrid } => program(&(paid.toward, hybrid)),
+        CostPip::Phyrexian { .. } | CostPip::PhyrexianAny { .. } => {
+            let mut text = program(&paid.toward)?;
+            append_term(&mut text, pips(&cost.less(&paid.remaining(cost)))?);
+            Ok(text)
+        }
     }
 }
 
@@ -103,6 +126,7 @@ fn resolution_costs(payment: &PaymentProgress) -> Result<Program, SceneReadError
                 Ok(PaymentCost::DiscardMatching(predicate.clone()))
             }
             CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
+            CostComponent::LifeForMana(_) => Ok(PaymentCost::Life(LifePayment::LIFE)),
             _ => Err(SceneReadError::projection("unknown resolving cost")),
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -464,7 +488,7 @@ impl<'game> Projection<'game> {
                     .iter()
                     .find(|paid| paid.mode() == *mode)
                     .ok_or_else(|| unsupported(action))?;
-                Ok((tap_payment(*paid)?, Some(focus)))
+                Ok((tap_payment(*paid, cost)?, Some(focus)))
             });
         }
 
@@ -485,11 +509,12 @@ impl<'game> Projection<'game> {
             Action::PayCost { .. } => {
                 Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
             }
+            Action::ChooseMode { .. } => Ok((life_payment(cost, action)?, None)),
             Action::WaterbendTap { permanent, .. } => {
                 let options = payments.get(permanent).ok_or_else(|| unsupported(action))?;
                 let mut text = Program::new();
                 for &paid in options {
-                    append_term(&mut text, tap_payment(paid)?);
+                    append_term(&mut text, tap_payment(paid, cost)?);
                 }
                 Ok((text, Some(view.target(Target::Permanent(*permanent)))))
             }
@@ -591,6 +616,17 @@ impl<'game> Projection<'game> {
                     return Ok((operands, None));
                 }
                 Action::PayCost { .. } => (Some(TextTerm::PayCost.word()), None),
+                Action::ChooseMode { .. } => {
+                    let Some(CostComponent::Mana { cost, .. }) = payment.current() else {
+                        return Err(unsupported(action));
+                    };
+                    let mut text = life_payment(cost, action)?;
+                    append_term(&mut text, paid.clone());
+                    if payment.spends.is_some() {
+                        append_term(&mut text, vec![TextTerm::OnceEachTurn.word()]);
+                    }
+                    return Ok((text, None));
+                }
                 Action::SelectCard { object, .. } => (None, Some(view.card(*object)?)),
                 Action::WaterbendTap { permanent, .. } => (
                     Some(TextTerm::Waterbend.word()),
@@ -644,8 +680,8 @@ impl<'game> Projection<'game> {
         if let Some((kind, count)) = activation.add_counters {
             costs.push(PaymentCost::AddCounters { kind, count });
         }
-        if activation.life_cost > 0 {
-            costs.push(PaymentCost::Life(activation.life_cost));
+        if activation.life.amount > 0 {
+            costs.push(PaymentCost::Life(activation.life.amount));
         }
         if let Some(how) = activation.source_departure {
             costs.push(PaymentCost::source(how));
@@ -719,6 +755,7 @@ impl<'game> Projection<'game> {
             Action::PayCost { .. } => {
                 Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
             }
+            Action::ChooseMode { .. } => Ok((life_payment(&activation.mana_cost, action)?, None)),
             _ => view.permanent_ability_offer(action),
         })
     }
@@ -1891,6 +1928,7 @@ impl<'game> Projection<'game> {
                         return self.component_offers(component, actions);
                     }
                     CostComponent::Life(_)
+                    | CostComponent::LifeForMana(_)
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
                     | CostComponent::GetCounters(..)

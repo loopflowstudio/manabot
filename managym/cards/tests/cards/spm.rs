@@ -2351,6 +2351,46 @@ fn web_slinging_keeps_other_mana_sources_offered_while_awaiting_the_return() {
     assert_eq!(zone_of(&s, elves_object), Some(ZoneType::Hand));
 }
 
+#[test]
+fn web_slinging_keeps_the_creature_tap_after_paying_life_for_mana() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        play::cast_card,
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{card::AdditionalCost, mana::ManaCost, player::ManaPayment},
+    };
+    let spider = "Spider-Man, Web-Slinger";
+    let krrik = "K'rrik, Son of Yawgmoth";
+    let mut s = five_color_unfunded_setup(&[spider, krrik, "Llanowar Elves"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, krrik);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, elves);
+    let elves_object = s.game().state.permanents[elves].as_ref().unwrap().object;
+    let spell = force_new_card_in_hand(&mut s, 0, spider);
+    s.game_mut().state[spell].additional_costs =
+        vec![AdditionalCost::WebSlinging(ManaCost::parse("{B}"))];
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    cast_card(&mut s, spell);
+    command(&mut s, |action| matches!(action, Action::ChooseMode { .. }));
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::PayCost { .. })));
+    command(
+        &mut s,
+        |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == elves),
+    );
+
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(top_spell(&s).spent.life(), 2);
+    assert_eq!(zone_of(&s, elves_object), Some(ZoneType::Hand));
+}
+
 /// A mana creature offered by the creature-tap list and the useful-tap list
 /// appears once, never as a self-alias, even when it cannot be folded.
 #[test]

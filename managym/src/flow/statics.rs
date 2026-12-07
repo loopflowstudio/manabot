@@ -412,6 +412,7 @@ pub(crate) enum LibraryTopAccess {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct PlayerPlayRules {
     pub library_top: LibraryTopAccess,
+    pub pay_life_for_mana: u8,
     reveals_opponents_hands: bool,
     pub cast_prohibitions: Vec<CastProhibition>,
     pub cast_only_from_hand: bool,
@@ -875,6 +876,9 @@ impl Game {
                                 });
                             }
                         }
+                    }
+                    StaticAbility::PayLifeForMana { color } => {
+                        permissions.pay_life_for_mana |= color.bit();
                     }
                     StaticAbility::CostModification(modifier) => {
                         for (seat, rules) in play_rules.iter_mut().enumerate() {

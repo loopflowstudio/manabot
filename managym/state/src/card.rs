@@ -2311,6 +2311,10 @@ pub enum StaticAbility {
     /// transformed from its owner's graveyard by paying this cost rather
     /// than its mana cost. Printed on the front face.
     Disturb(ManaCost),
+    /// Each pip of this color in a cost its controller pays may cost two life.
+    PayLifeForMana {
+        color: crate::mana::Color,
+    },
     /// Mayhem (CR 702.187a): a card its owner discarded this turn may be cast
     /// from the graveyard for this cost, or (`None`, on a land) played from it.
     Mayhem(Option<ManaCost>),
