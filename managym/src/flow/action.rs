@@ -1290,17 +1290,32 @@ impl Game {
             return None;
         }
         let cast = self.cast_with_available_targets(player, object, cast)?;
-        if matches!(
-            self.spell_mode_selection(player, object, cast, &[]),
-            super::modes::ModeSelection::Impossible
-        ) {
-            return None;
-        }
         if !prohibitions.is_empty() {
             self.check_cast_prohibitions(player, object, cast, prohibitions)
                 .ok()?;
         }
 
+        if let Some(rule) = cast.spell(&self.state[object]).spell_modes() {
+            // For a choose-one tier, the first targetable, payable bullet
+            // proves both mode legality and price. If pricing moves the spell,
+            // preserve the separate mode check on its original board.
+            if !rule.costs.is_empty()
+                && rule.up_to.is_none()
+                && rule.when_kicked.is_none()
+                && cast.tiered_mode.is_none()
+                && self.spell_cost_reads_cast_move(player, object) != Some(true)
+            {
+                return self
+                    .payable_spell_cost(player, object, cast, None)
+                    .map(|cost| cost.mana_value);
+            }
+            if matches!(
+                self.spell_mode_selection(player, object, cast, &[]),
+                super::modes::ModeSelection::Impossible
+            ) {
+                return None;
+            }
+        }
         if let Some(cost) = self.payable_spell_cost(player, object, cast, None) {
             return Some(cost.mana_value);
         }

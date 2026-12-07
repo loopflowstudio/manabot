@@ -14905,6 +14905,24 @@ fn tiered_spell_is_castable_with_only_its_printed_cost() {
 }
 
 #[test]
+fn restoration_magic_needs_a_targetable_payable_tier_at_priority() {
+    let mut s = five_color_unfunded_setup(&["Restoration Magic"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Restoration Magic");
+    // With no permanents, only Curaga can be announced.
+    s.set_player_mana_pool(0, "3W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, spell));
+    s.set_player_mana_pool(0, "3WW");
+    cast_card(&mut s, spell);
+    assert_eq!(offered_modes(&s), [2]);
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    let life = s.life(0);
+    resolve_everything(&mut s);
+    assert_eq!(s.life(0), life + 6);
+}
+
+#[test]
 fn fire_magic_deals_the_chosen_tier_to_each_creature() {
     let mut s = five_color_setup(&["Fire Magic", "Gray Ogre", "Craw Wurm"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -16717,14 +16735,16 @@ fn qiqirn_merchant_sacrifices_to_draw_three_with_towns_reducing_the_cost() {
 
 #[test]
 fn ice_magic_blizzara_and_blizzaga_modes_move_the_creature() {
-    for mode in [1, 2] {
+    for (mode, total_cost) in [(1, 4), (2, 8)] {
         let mut s = five_color_setup(&["Ice Magic", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         s.set_player_mana_pool(0, "1U5U");
         cast(&mut s, "Ice Magic");
+        assert_eq!(offered_modes(&s), [0, 1, 2]);
         choose_mode(&mut s, mode);
         assert!(s.choose_target(Target::Permanent(ogre)));
         spend_colorless(&mut s);
+        assert_eq!(top_spell(&s).spent.total(), total_cost);
         resolve_everything(&mut s);
         settle(&mut s);
         assert!(s.game().state.permanents[ogre].is_none(), "mode {mode}");

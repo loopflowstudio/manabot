@@ -1170,13 +1170,7 @@ impl Game {
                     // CR 702.183: the cast is possible when some bullet has
                     // targets and a payable total.
                     return (0..rule.modes.len()).find_map(|mode| {
-                        let tiered = CastChoices {
-                            tiered_mode: Some(mode as u8),
-                            ..cast
-                        };
-                        (targets.is_some() || self.mode_has_targets(player, object, cast, mode))
-                            .then(|| self.payable_spell_cost(player, object, tiered, targets))
-                            .flatten()
+                        self.payable_tier_cost(player, object, cast, mode, targets)
                     });
                 }
             }
@@ -1187,6 +1181,24 @@ impl Game {
             "a cost modifier read the spell's move to the stack"
         );
         cost
+    }
+
+    fn payable_tier_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        mode: usize,
+        targets: Option<&[Target]>,
+    ) -> Option<ManaCost> {
+        if targets.is_none() && !self.mode_has_targets(player, object, cast, mode) {
+            return None;
+        }
+        let tier = CastChoices {
+            tiered_mode: Some(mode as u8),
+            ..cast
+        };
+        self.payable_spell_cost(player, object, tier, targets)
     }
 
     fn payable_spell_cost_where_it_is(
@@ -1225,7 +1237,11 @@ impl Game {
     /// to the stack changes (CR 601.2a, f); `None` when no modifier applies
     /// or the spell is already there. A count of graveyard cards or of
     /// permanents does not change when the spell leaves a hand.
-    fn spell_cost_reads_cast_move(&self, player: PlayerId, object: ObjectId) -> Option<bool> {
+    pub(super) fn spell_cost_reads_cast_move(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+    ) -> Option<bool> {
         let from = self
             .state
             .zones
@@ -1813,16 +1829,12 @@ impl Game {
             return ModeSelection::Complete;
         };
         let mode_legal = |mode| {
-            self.mode_has_targets(player, object, cast, mode)
-                && (rule.costs.is_empty()
-                    || self.can_pay_cast(
-                        player,
-                        object,
-                        CastChoices {
-                            tiered_mode: Some(mode as u8),
-                            ..cast
-                        },
-                    ))
+            if rule.costs.is_empty() {
+                self.mode_has_targets(player, object, cast, mode)
+            } else {
+                self.payable_tier_cost(player, object, cast, mode, None)
+                    .is_some()
+            }
         };
         match rule.fixed_for(cast.kicked) {
             Some(fixed) if chosen.is_empty() => {
