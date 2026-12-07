@@ -1684,7 +1684,10 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
         },
         Ability::Triggered {
             intervening_if: None,
-            condition: TriggerCondition::enters(TriggerSubject::This),
+            condition: TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::This,
+                per: managym_state::ability::Per::Object,
+            },
             program: vec![Effect::gain_life(3)].into(),
         },
     ];
@@ -2270,6 +2273,52 @@ fn graveyard_target_rechecks_live_source_power_for_retarget_and_resolution() {
 }
 
 #[test]
+fn another_graveyard_target_excludes_the_arrival_only_when_the_trigger_follows_departure() {
+    use crate::flow::{event::GameEvent, turn::StepKind};
+    use crate::state::ability::{Ability, TriggerCondition, TurnStep};
+
+    for follows_departure in [false, true] {
+        let (mut game, _, other_spell, Target::Permanent(source), _) = fixture() else {
+            unreachable!()
+        };
+        let source = game.permanent_object(source).unwrap();
+        let other = game.move_object(other_spell, ZoneType::Graveyard);
+        let spec = TargetSpec::graveyard_card(CardPredicate::creature());
+        game.state[source].abilities = vec![Ability::Triggered {
+            condition: if follows_departure {
+                TriggerCondition::dies(TriggerSubject::This)
+            } else {
+                TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer)
+            },
+            intervening_if: None,
+            program: vec![Effect::TargetClause {
+                requirement: TargetRequirement::another(spec.clone()),
+                effects: vec![Effect::exile(ObjectSelector::Target(spec))],
+            }]
+            .into(),
+        }];
+        if !follows_departure {
+            game.emit(GameEvent::StepStarted {
+                step: StepKind::End,
+            });
+            game.process_game_events();
+        }
+        let graveyard = game.move_object(source, ZoneType::Graveyard);
+        let choices = game.flush_triggers().unwrap();
+        assert_eq!(choices.actions.len(), if follows_departure { 1 } else { 2 });
+        let target = if follows_departure { other } else { graveyard };
+        game.trigger_target_action(PlayerId(0), Some(Target::GraveyardCard(target)))
+            .unwrap();
+        assert!(game.flush_triggers().is_none());
+        game.resolve_top_of_stack();
+        assert_eq!(
+            game.state.zones.zone_of(game.state.now(target)),
+            Some(ZoneType::Exile)
+        );
+    }
+}
+
+#[test]
 fn graveyard_target_power_uses_departed_and_pending_sources() {
     use crate::flow::resolution::TargetingSource;
     use crate::state::{card::PrintedCharacteristics, permanent::CounterKind};
@@ -2295,6 +2344,7 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
         source,
         0,
         crate::state::payment::PaymentReceipt::none(),
+        false,
     ));
     game.state.permanents[ogre]
         .as_mut()
@@ -2308,6 +2358,7 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
         source,
         0,
         crate::state::payment::PaymentReceipt::none(),
+        false,
     ));
 
     let mut face = PrintedCharacteristics {

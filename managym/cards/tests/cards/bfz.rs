@@ -182,6 +182,85 @@ fn cr_601_3a_void_winnower_allows_odd_x_rolling_thunder() {
 }
 
 #[test]
+fn void_winnower_checks_mana_value_not_the_taxed_or_discounted_price() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{can_cast, top_spell},
+        play::{cast_card, pay_rest},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Void Winnower",
+        "Altar's Reap",
+        "Thunderscape Familiar",
+        "Thalia, Guardian of Thraben",
+        "Unsummon",
+    ]);
+    let familiar = s.force_permanent_on_battlefield(0, "Thunderscape Familiar");
+    let reap = move_to_hand(&mut s, "Altar's Reap");
+    s.set_player_mana_pool(0, "B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_cast(&s, reap),
+        "Familiar reduces the total cost to one black mana"
+    );
+    s.force_permanent_on_battlefield(1, "Void Winnower");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, reap), "Reap still has mana value two");
+
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let unsummon = move_to_hand(&mut s, "Unsummon");
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, unsummon);
+    assert!(s.choose_target(Target::Permanent(familiar)));
+    pay_rest(&mut s);
+    assert_eq!(
+        top_spell(&s).spent.total(),
+        2,
+        "Unsummon still has mana value one"
+    );
+}
+
+#[test]
+fn void_winnower_counts_x_as_zero_on_the_battlefield() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, set_counters},
+        inspect::library_card,
+        play::attack_with,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, permanent::CounterKind},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Void Winnower",
+        "Wildwood Scourge",
+        "Fblthp, Knows the Way",
+        "Gray Ogre",
+    ]);
+    let winnower = s.force_permanent_on_battlefield(0, "Void Winnower");
+    let scourge = s.force_permanent_on_battlefield(1, "Wildwood Scourge");
+    set_counters(&mut s, scourge, CounterKind::PlusOnePlusOne, 3);
+    let fblthp = s.force_permanent_on_battlefield(1, "Fblthp, Knows the Way");
+    set_counters(&mut s, fblthp, CounterKind::PlusOnePlusOne, 3);
+    let ogre = library_card(&s, 1, "Gray Ogre");
+    let manifest = s.game_mut().manifest(ogre, PlayerId(1));
+    let manifest = s.game().lookup_current_permanent(manifest).unwrap();
+    clear_summoning_sickness(&mut s, winnower);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, winnower);
+    let blocks = crate::walk_block_declaration(&mut s);
+    assert!(blocks
+        .iter()
+        .any(|(id, targets)| *id == scourge && targets.contains(&winnower)));
+    assert!(blocks
+        .iter()
+        .all(|(id, _)| *id != fblthp && *id != manifest));
+}
+
+#[test]
 fn source_relative_cast_prohibition_filters_announced_x() {
     use crate::support::{
         game::{five_color_unfunded_setup, move_to_hand},

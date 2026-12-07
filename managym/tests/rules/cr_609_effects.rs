@@ -92,6 +92,7 @@ fn cr_122_5_and_609_3_move_counters() {
                 who: Actor::AnyPlayer,
                 kind: Some(CounterKind::PlusOnePlusOne),
                 subject: TriggerSubject::This,
+                per: managym::state::ability::Per::Object,
             },
             intervening_if: None,
             program: vec![Effect::GainLife { amount: 3.into() }].into(),
@@ -134,6 +135,7 @@ fn cr_122_5_and_609_3_move_counters() {
             multiplier: 2,
             additional: 0,
             effects_only: true,
+            who: Actor::AnyPlayer,
         },
     );
     let spell = move_to_hand(&mut clamped, "Day of Judgment");

@@ -1,6 +1,8 @@
 //! Secrets of Strixhaven.
 use super::enters_prepared;
-use managym_cards_shared::lightning_bolt_printed;
+use managym_cards_shared::{
+    lightning_bolt_printed, seething_song_printed, swords_to_plowshares_printed,
+};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, LibraryEnd, Modes,
@@ -172,7 +174,7 @@ fn blazing_firesinger() -> CardDefinition {
             subtypes: vec!["Dwarf".into(), "Bard".into()],
             power: Some(2),
             toughness: Some(3),
-            ..enters_prepared(seething_song())
+            ..enters_prepared(seething_song_printed())
         },
         ..Default::default()
     }
@@ -418,18 +420,6 @@ fn have_a_bite() -> PrintedCharacteristics {
             ),
             Effect::gain_life(1),
         ],
-        ..Default::default()
-    }
-}
-
-fn seething_song() -> PrintedCharacteristics {
-    let text = "Add {R}{R}{R}{R}{R}.";
-    PrintedCharacteristics {
-        name: "Seething Song".into(),
-        mana_cost: Some(ManaCost::parse("{2}{R}")),
-        types: CardTypes::new([CardType::Instant]),
-        text_box: text.into(),
-        spell_effects: vec![Effect::add_mana(Mana::parse("RRRRR"))],
         ..Default::default()
     }
 }
@@ -685,18 +675,13 @@ fn jadzi_steward_of_fate() -> CardDefinition {
             subtypes: vec!["Human".into(), "Wizard".into()],
             power: Some(2),
             toughness: Some(4),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::enters(TriggerSubject::This),
-                intervening_if: None,
-                program: vec![
-                    Effect::draw_cards(2.into()),
-                    Effect::Discard {
-                        what: ObjectSelector::You,
-                        count: 2.into(),
-                    },
-                ]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![
+                Effect::draw_cards(2.into()),
+                Effect::Discard {
+                    what: ObjectSelector::You,
+                    count: 2.into(),
+                },
+            ])],
             text_box: text.into(),
             ..enters_prepared(PrintedCharacteristics {
                 name: "Oracle's Gift".into(),
@@ -1032,17 +1017,15 @@ fn tam_observant_sequencer() -> CardDefinition {
             toughness: Some(3),
             text_box: text.into(),
             supertypes: vec!["Legendary".into()],
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate {
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate {
                     card_type: Some(CardType::Land),
                     ..Default::default()
-                })),
-                intervening_if: None,
-                program: vec![Effect::Prepare {
+                }),
+                vec![Effect::Prepare {
                     what: ObjectSelector::This,
-                }]
-                .into(),
-            }],
+                }],
+            )],
             inset: Some(InsetSpell::Prepared(
                 (PrintedCharacteristics {
                     name: "Deep Sight".into(),
@@ -1073,24 +1056,20 @@ fn biblioplex_tomekeeper() -> CardDefinition {
             power: Some(3),
             toughness: Some(4),
             text_box: text.into(),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::enters(TriggerSubject::This),
-                intervening_if: None,
-                program: TriggerProgram::Modes(Modes {
-                    min: 0,
-                    up_to: Some(1.into()),
-                    unchosen: false,
-                    when_kicked: None,
-                    modes: vec![
-                        vec![Effect::Prepare {
-                            what: ObjectSelector::Target(TargetSpec::creature()),
-                        }],
-                        vec![Effect::Unprepare {
-                            what: ObjectSelector::Target(TargetSpec::creature()),
-                        }],
-                    ],
-                }),
-            }],
+            abilities: vec![Ability::enters(TriggerProgram::Modes(Modes {
+                min: 0,
+                up_to: Some(1.into()),
+                unchosen: false,
+                when_kicked: None,
+                modes: vec![
+                    vec![Effect::Prepare {
+                        what: ObjectSelector::Target(TargetSpec::creature()),
+                    }],
+                    vec![Effect::Unprepare {
+                        what: ObjectSelector::Target(TargetSpec::creature()),
+                    }],
+                ],
+            }))],
             ..Default::default()
         },
         ..Default::default()
@@ -1110,7 +1089,10 @@ fn emeritus_of_truce() -> CardDefinition {
             toughness: Some(3),
             text_box: "When this creature enters, target player creates a 1/1 white and black Inkling creature token with flying. Then if an opponent controls more creatures than you, this creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)".into(),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::enters(TriggerSubject::This),
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
                 intervening_if: None,
                 program: vec![
                     Effect::ForPlayer {
@@ -1129,20 +1111,9 @@ fn emeritus_of_truce() -> CardDefinition {
                     },
                 ].into(),
             }],
-            inset: Some(InsetSpell::Prepared(PrintedCharacteristics {
-                name: "Swords to Plowshares".into(),
-                mana_cost: Some(ManaCost::parse("{W}")),
-                types: CardTypes::new([CardType::Instant]),
-                text_box: "Exile target creature. Its controller gains life equal to its power.".into(),
-                spell_effects: vec![
-                    Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
-                    Effect::ForPlayer {
-                        player: PlayerSelector::TargetController,
-                        effects: vec![Effect::gain_life(ObjectSelector::Target(TargetSpec::creature()).property(ObjectProperty::Power, Aggregate::Sum))],
-                    },
-                ],
-                ..Default::default()
-            }.into())),
+            inset: Some(InsetSpell::Prepared(
+                swords_to_plowshares_printed().into(),
+            )),
             ..Default::default()
         },
         ..Default::default()
@@ -2051,6 +2022,7 @@ fn berta_wise_extrapolator() -> CardDefinition {
                         who: Actor::AnyPlayer,
                         kind: Some(CounterKind::PlusOnePlusOne),
                         subject: TriggerSubject::This,
+                        per: Per::Object,
                     },
                     intervening_if: None,
                     program: vec![Effect::any_color_mana()].into(),
@@ -2179,6 +2151,7 @@ fn pensive_professor() -> CardDefinition {
                         who: Actor::AnyPlayer,
                         kind: Some(CounterKind::PlusOnePlusOne),
                         subject: TriggerSubject::This,
+                        per: Per::Object,
                     },
                     intervening_if: None,
                     program: vec![Effect::draw_cards(1.into())].into(),

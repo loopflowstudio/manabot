@@ -163,7 +163,7 @@ fn mazemind_tome() -> CardDefinition {
                     4,
                 )),
                 program: vec![
-                    Effect::exile(ObjectSelector::ExactSource),
+                    Effect::exile(ObjectSelector::This),
                     Effect::if_you_do(vec![Effect::gain_life(4)]),
                 ]
                 .into(),
@@ -292,7 +292,10 @@ fn garruks_uprising() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![
                 Ability::Triggered {
-                    condition: TriggerCondition::enters(TriggerSubject::This),
+                    condition: TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::This,
+                        per: managym_state::ability::Per::Object,
+                    },
                     intervening_if: Some(Condition::at_least(
                         ObjectSelector::each_you_control(powerful.clone()).count(),
                         1,
@@ -338,6 +341,7 @@ fn wildwood_scourge() -> CardDefinition {
                     subject: TriggerSubject::another_you_control(
                         CardPredicate::creature().and_not(CardPredicate::subtype("Hydra")),
                     ),
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::put_counters(

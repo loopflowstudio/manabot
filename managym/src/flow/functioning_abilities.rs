@@ -158,6 +158,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::TypeGrant(_)
         | StaticAbility::ReuseExhaustOnceEachTurn
         | StaticAbility::ExtraPowerUpActivation
+        | StaticAbility::ActivateAbilitiesAsThoughHaste(_)
         | StaticAbility::FirstCoinFlipWins
         | StaticAbility::CombatRule { .. }
         | StaticAbility::AttackTax { .. }
@@ -963,7 +964,10 @@ mod tests {
             PlayerId(0),
             [affected_koh],
             Modification::GrantTriggered(Box::new(Ability::Triggered {
-                condition: TriggerCondition::enters(TriggerSubject::This),
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
+                },
                 intervening_if: None,
                 program: vec![Effect::MayCast(CastWindow {
                     predicate: CardPredicate::creature(),

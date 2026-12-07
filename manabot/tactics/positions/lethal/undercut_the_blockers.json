@@ -1,0 +1,27 @@
+{
+  "name": "undercut_the_blockers",
+  "category": "lethal",
+  "note": "Take the sweep that removes both blockers and leaves the large flyer in play.",
+  "decks": {
+    "hero": {"Cat-Owl": 1, "Otter-Penguin": 1, "Ruinous Waterbending": 1, "Swamp": 37},
+    "villain": {"First-Time Flyer": 1, "Glider Kids": 1, "Plains": 38}
+  },
+  "setup": {
+    "hero": {
+      "hand": ["Ruinous Waterbending"],
+      "battlefield": [{"name": "Swamp"}, {"name": "Swamp"}, {"name": "Swamp"}, {"name": "Cat-Owl", "counters": {"plus_one_plus_one": 1}}, {"name": "Otter-Penguin"}]
+    },
+    "villain": {
+      "battlefield": [{"name": "Glider Kids", "damage": 1}, {"name": "First-Time Flyer"}],
+      "life": 2
+    }
+  },
+  "win": [
+    {"kind": "cast", "card": "Ruinous Waterbending"},
+    {"kind": "attack", "card": "Cat-Owl"}
+  ],
+  "traps": [
+    [{"kind": "pass"}]
+  ],
+  "win_by": 1
+}

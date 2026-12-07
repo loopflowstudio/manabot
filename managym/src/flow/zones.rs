@@ -592,6 +592,13 @@ impl Game {
     /// nothing here: triggered mana abilities wait for the mana ability to
     /// produce mana (CR 106.12a; `flow/mana.rs`).
     pub(crate) fn tap_permanent(&mut self, permanent_id: PermanentId, for_mana: bool) -> bool {
+        self.break_simultaneous_batch();
+        self.tap_in_batch(permanent_id, for_mana)
+    }
+
+    /// Tap a permanent as part of the open simultaneous batch: a declaration or
+    /// one multi-permanent instruction taps everything at once (CR 603.2c).
+    pub(crate) fn tap_in_batch(&mut self, permanent_id: PermanentId, for_mana: bool) -> bool {
         if !self.state.tap(permanent_id) {
             return false;
         }
@@ -609,6 +616,12 @@ impl Game {
     /// untap, the untap step's included, comes through here. Returns whether
     /// the permanent transitioned.
     pub(crate) fn untap_permanent(&mut self, permanent_id: PermanentId) -> bool {
+        // CR 101.2: a permanent that can't become untapped never "would
+        // become untapped", so a stun counter on it stays (CR 122.1d). The
+        // untap step and "untap during each other untap step" both land here.
+        if self.cant_become_untapped(permanent_id) {
+            return false;
+        }
         let untapped = self.state.untap(permanent_id);
         if untapped {
             self.emit(GameEvent::PermanentUntapped {
@@ -1870,7 +1883,8 @@ impl Game {
                     continue;
                 };
                 if to_zone == ZoneType::Graveyard || (or_exiled && to_zone == ZoneType::Exile) {
-                    self.fire_delayed_trigger(&trigger, departed, player);
+                    let pending = self.fire_delayed_trigger(&trigger, departed, player);
+                    pending.follows_departure = trigger.source_ref() == Some(departing_object);
                 }
             }
         }

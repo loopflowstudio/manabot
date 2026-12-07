@@ -31,7 +31,10 @@ impl Ability {
 
     pub fn when_enters(subject: TriggerSubject, effects: impl Into<TriggerProgram>) -> Self {
         Self::Triggered {
-            condition: TriggerCondition::enters(subject),
+            condition: TriggerCondition::EntersTheBattlefield {
+                subject,
+                per: Per::Object,
+            },
             intervening_if: None,
             program: effects.into(),
         }
@@ -566,6 +569,8 @@ pub enum TriggerCondition {
         /// teamwork cost"); `None` matches any tap.
         #[serde(skip_serializing_if = "Option::is_none")]
         toward: Option<Toward>,
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "Whenever [subject] becomes untapped": a tapped permanent untaps,
     /// in its untap step or otherwise; a stun counter removed instead
@@ -620,6 +625,8 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "Option::is_none")]
         kind: Option<CounterKind>,
         subject: TriggerSubject,
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "Whenever [who] casts a [predicate] spell" (CR 601.2i); with `nth`,
     /// only the Nth matching spell its caster cast this turn ("whenever
@@ -699,6 +706,8 @@ pub enum TriggerCondition {
         predicate: CardPredicate,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         except_from: Option<ZoneType>,
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "Whenever a [predicate] card leaves [whose] graveyard" (`Per::Object`)
     /// or "whenever one or more [predicate] cards leave [whose] graveyard"
@@ -738,6 +747,8 @@ pub enum TriggerCondition {
         kind: DamageKind,
         source: TriggerSubject,
         to: DamageRecipientFilter,
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "Whenever [subject] is dealt [kind] damage" (CR 120.3): once for each
     /// matching permanent dealt damage in one simultaneous damage event,
@@ -956,6 +967,9 @@ pub enum Condition {
     /// Resolution only: the scope's latest coin flip was won by the player
     /// who flipped it ("If you win the flip", CR 705.2).
     WonFlip,
+    /// Resolution only: the scope's latest `PutCounters` placed at least one
+    /// counter ("When you do" after putting counters, CR 603.12).
+    CountersPut,
     /// Resolution only: the frame's primary target is a permanent the
     /// resolving player controls, or last controlled once it has left ("If
     /// you controlled it").
@@ -971,14 +985,6 @@ pub enum Condition {
 }
 
 impl TriggerCondition {
-    /// "When [subject] enters the battlefield", once for each matching permanent.
-    pub fn enters(subject: TriggerSubject) -> Self {
-        Self::EntersTheBattlefield {
-            subject,
-            per: Per::Object,
-        }
-    }
-
     /// "When [subject] dies", once for each matching permanent.
     pub fn dies(subject: TriggerSubject) -> Self {
         Self::Dies {
@@ -1246,9 +1252,11 @@ impl Condition {
             Self::TargetMatches(predicate)
             | Self::TargetCardExiled(predicate)
             | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
-            Self::AllTargetsLegal | Self::Moved | Self::WonFlip | Self::TargetControlledByYou => {
-                Needs::FRAME
-            }
+            Self::AllTargetsLegal
+            | Self::Moved
+            | Self::WonFlip
+            | Self::CountersPut
+            | Self::TargetControlledByYou => Needs::FRAME,
             Self::TargetIsSource => Needs::FRAME.union(Needs::SOURCE),
             Self::AttachedToYours { attachment, host } => {
                 Needs::predicate(attachment).union(Needs::predicate(host))
@@ -2312,13 +2320,11 @@ pub enum LibraryEnd {
 /// continuous effect a permanent or the player `You` names.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ObjectSelector {
-    /// The source: the exact permanent, graveyard card or spell the ability
-    /// or spell belongs to. Once the source has left the battlefield, the
-    /// card it became in the graveyard or exile it went to (CR 400.7,
-    /// 603.10a: "return this card", "exile it"); never a later object.
+    /// The exact source while live and not phased out. A qualifying
+    /// departure trigger can also find its immediate graveyard or exile
+    /// arrival (CR 400.7e, f). Use `Paid`, `Moved` or `Remembered` to name
+    /// an object moved by this ability's cost or effect (CR 400.7j).
     This,
-    /// The bound source object only while that incarnation is live.
-    ExactSource,
     /// The clause's chosen target. The spec declares the implicit targeting
     /// clause of an effect list without an explicit `TargetClause`.
     Target(TargetSpec),
@@ -2612,7 +2618,6 @@ impl ObjectSelector {
             } => Some(&TARGET_PLAYER),
             Self::This
             | Self::Affected
-            | Self::ExactSource
             | Self::ClauseTarget(_)
             | Self::AllTargets
             | Self::Triggering
@@ -3962,13 +3967,16 @@ impl ObjectClause {
 }
 
 /// A stack ability has a controller but no owner (CR 112.2).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct AbilityTarget {
     #[serde(skip_serializing_if = "Actor::is_any")]
     pub controller: Actor,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<StackAbilityKind>,
+    /// The ability's source as it is now, or as it last existed (CR 113.7a).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<Box<CardPredicate>>,
 }
 
 /// The admissible players, objects and stack abilities of one targeting clause.
@@ -4229,7 +4237,7 @@ impl TargetSpec {
         targets: usize,
     ) -> bool {
         self.matches_stack_target_count(targets)
-            && self.abilities.is_some_and(|ability| {
+            && self.abilities.as_ref().is_some_and(|ability| {
                 ability.kind.is_none_or(|required| required == kind)
                     && ability.controller.includes(you, controller)
             })
@@ -4256,7 +4264,7 @@ impl TargetSpec {
             .player_selector()
             .into_iter()
             .chain(object_actors)
-            .chain(self.abilities.map(|ability| ability.controller));
+            .chain(self.abilities.as_ref().map(|ability| ability.controller));
         let actor = actors.next()?;
         (!actor.is_any() && actors.all(|other| other == actor)).then_some(actor)
     }
@@ -4391,7 +4399,7 @@ impl ObjectSelector {
             }
         };
         match self {
-            Self::This | Self::ExactSource | Self::Attached => Needs::SOURCE,
+            Self::This | Self::Attached => Needs::SOURCE,
             Self::Affected => Needs::AFFECTED,
             Self::Triggering | Self::TriggeringPlayer => Needs::TRIGGERING,
             Self::Zone(_) => Needs::default(),
@@ -6199,7 +6207,18 @@ impl TriggerCondition {
     /// Leaves-the-battlefield triggers look back to the pre-move battlefield
     /// (CR 603.6c, 603.10a). Called on a leaf after matching wrappers.
     pub fn is_battlefield_departure(&self) -> bool {
-        matches!(self, Self::Dies { .. } | Self::LeavesTheBattlefield { .. })
+        self.departure_subject().is_some() && !matches!(self, Self::Sacrificed { .. })
+    }
+
+    /// Subject of a leaf that can follow a battlefield departure (CR 400.7e, f).
+    /// A sacrifice is matched before its move, so it needs no look-back.
+    pub fn departure_subject(&self) -> Option<&TriggerSubject> {
+        match self {
+            Self::Dies { subject, .. }
+            | Self::LeavesTheBattlefield { subject }
+            | Self::Sacrificed { subject } => Some(subject),
+            _ => None,
+        }
     }
 
     /// Whether this condition is checked against the game state (CR 603.8).

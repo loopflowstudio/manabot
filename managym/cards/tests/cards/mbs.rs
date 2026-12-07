@@ -177,3 +177,24 @@ fn slagstorm_mode_damages_each_creature_or_each_player_in_one_batch() {
     assert_eq!(permanent(&s, ogre).damage, 0);
     assert_eq!((s.life(0), s.life(1)), (17, 17));
 }
+
+#[test]
+fn countered_black_sun_s_zenith_goes_to_the_graveyard_without_shrinking_creatures() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{counters_of, zone_of},
+        play::{cast_card, settle},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Black Sun's Zenith", "Counterspell", "Gray Ogre"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let zenith = force_new_card_in_hand(&mut s, 0, "Black Sun's Zenith");
+    cast_card(&mut s, zenith);
+    choose_mode(&mut s, 1);
+    crate::counter_pending_spell(&mut s, zenith, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, zenith), Some(ZoneType::Graveyard));
+    assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 0);
+}

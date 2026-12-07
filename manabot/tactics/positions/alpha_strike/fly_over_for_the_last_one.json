@@ -1,0 +1,47 @@
+{
+  "name": "fly_over_for_the_last_one",
+  "category": "alpha_strike",
+  "note": "Send the Raider with Appa and the Owl, and give the Raider flying. With three flyers against two aerial blocks, the smallest unblocked attacker is still lethal.",
+  "decks": {
+    "hero": {"Appa, Loyal Sky Bison": 1, "Cat-Owl": 1, "Fire Nation Raider": 1, "Plains": 37},
+    "villain": {"Callous Inspector": 1, "Glider Kids": 1, "Plains": 37, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "battlefield": [
+        {"name": "Fire Nation Raider"},
+        {"name": "Cat-Owl"},
+        {"name": "Appa, Loyal Sky Bison"}
+      ]
+    },
+    "villain": {
+      "life": 3,
+      "battlefield": [
+        {"name": "Walltop Sentries"},
+        {"name": "Glider Kids"},
+        {"name": "Callous Inspector", "tapped": true}
+      ]
+    }
+  },
+  "tactic_steps": 3,
+  "win": [
+    {"kind": "attack", "card": "Appa, Loyal Sky Bison"},
+    {"kind": "attack", "card": "Cat-Owl"},
+    {"kind": "attack", "card": "Fire Nation Raider"},
+    {"kind": "trigger", "card": "Appa, Loyal Sky Bison"},
+    {"kind": "mode", "mode": 0},
+    {"kind": "target", "side": "hero", "card": "Fire Nation Raider"},
+    {"kind": "target", "side": "hero", "card": "Fire Nation Raider"},
+    {"kind": "decline"},
+    {"kind": "decline"}
+  ],
+  "traps": [
+    [
+      {"kind": "attack", "card": "Appa, Loyal Sky Bison"},
+      {"kind": "attack", "card": "Cat-Owl"},
+      {"kind": "decline"}
+    ]
+  ],
+  "win_by": 3
+}

@@ -753,6 +753,7 @@ impl<'a> ReferenceCensus<'a> {
         let TriggeredAbilityOnStack {
             source_face: _,
             program: _,
+            follows_departure: _,
             triggering_amount: _,
             remembered,
             source_transforms: _,
@@ -834,6 +835,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_pending_trigger(&mut self, trigger: &PendingTrigger) {
         let PendingTrigger {
             program: _,
+            follows_departure: _,
             triggering_amount: _,
             remembered,
             source_identity,
@@ -1031,11 +1033,12 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(death.departed);
                 }
             }
-            GameEvent::EnterBatch { entries } => {
-                for entry in entries {
-                    self.mark_object(entry.object);
+            GameEvent::Simultaneous { events } => {
+                for event in events {
+                    self.walk_game_event(event);
                 }
             }
+            GameEvent::BatchBreak => {}
             GameEvent::PermanentTapped { permanent, .. }
             | GameEvent::PermanentUntapped { permanent }
             | GameEvent::CountersPut { permanent, .. }
@@ -1310,6 +1313,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_effect_frame(&mut self, frame: &EffectFrame) {
         let EffectFrame {
             program: _,
+            follows_departure: _,
             copiable_ability: _,
             batch,
             iteration,
@@ -1341,6 +1345,7 @@ impl<'a> ReferenceCensus<'a> {
             selected_revealed: _,
             selected_library_top: _,
             won_flip: _,
+            counters_put: _,
             chosen,
             created,
             amassed,
@@ -1545,6 +1550,7 @@ impl<'a> ReferenceCensus<'a> {
         }
         match binding {
             EventBinding::None
+            | EventBinding::CountersPut
             | EventBinding::Surveil
             | EventBinding::ThisWay
             | EventBinding::Milled

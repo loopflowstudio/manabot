@@ -392,18 +392,7 @@ impl<'a> GameValueEnv<'a> {
             }
             ObjectSelector::This if frame.is_none() => {
                 self.source
-                    .and_then(|object| game.state.live(object))
-                    .into_iter()
-                    .for_each(|object| visit(object, None));
-            }
-            ObjectSelector::ExactSource if frame.is_none() => {
-                self.source
-                    .and_then(|object| game.state.live(object))
-                    .filter(|object| {
-                        game.state
-                            .permanent_of(*object)
-                            .is_none_or(|id| !game.is_phased_out(id))
-                    })
+                    .and_then(|object| game.live_source_object(object))
                     .into_iter()
                     .for_each(|object| visit(object, None));
             }
@@ -1473,6 +1462,7 @@ impl Game {
             copiable_ability,
             remembered: triggered.remembered,
             source_identity: Some(triggered.source_identity),
+            follows_departure: triggered.follows_departure,
             inherited_from: triggered.inherited_from,
             source_transforms: triggered.source_transforms,
             kicked: triggered.kicked,
@@ -1559,6 +1549,7 @@ impl Game {
                             source,
                             stacked.x(),
                             stacked.spent(),
+                            stacked.follows_departure(),
                         )
                     }),
                     division: divisions.get(index).copied().unwrap_or(0),
@@ -2003,28 +1994,11 @@ impl Game {
         if modification == Modification::PhasedOut {
             return self.phase_out(frame.source(), frame.controller, affected);
         }
-        let source_object = match duration {
-            EffectDuration::UntilSourceCastFromExile => frame
-                .source_ref()
-                .filter(|source| self.state.zones.zone_of(*source) == Some(ZoneType::Exile)),
-            // An effect that follows control has no duration if its source has
-            // already left or is already controlled by another player (CR 611.2b).
-            EffectDuration::WhileYouControlSource => {
-                let Some(source) = frame.source_ref().filter(|source| {
-                    self.lookup_current_permanent(*source)
-                        .ok()
-                        .and_then(|id| self.state.permanents[id].as_ref())
-                        .is_some_and(|permanent| permanent.controller == frame.controller)
-                }) else {
-                    return;
-                };
-                Some(source)
-            }
-            EffectDuration::WhileSourceOnBattlefield => frame.source_ref(),
-            // A token-creation replacement is ordered by the object that made it.
-            _ if matches!(modification, Modification::MultiplyTokens(_)) => frame.source_ref(),
-            _ => None,
-        };
+        let mut source_object = frame.source_ref();
+        if duration == EffectDuration::UntilSourceCastFromExile {
+            source_object = source_object
+                .filter(|source| self.state.zones.zone_of(*source) == Some(ZoneType::Exile));
+        }
         self.record_continuous(
             frame.source(),
             source_object,
@@ -2173,7 +2147,7 @@ impl Game {
                 };
                 let batch = if let Some(slots) = frame.slots(on) {
                     self.event_batch(
-                        EventBinding::None,
+                        EventBinding::CountersPut,
                         slots.filter_map(|slot| {
                             let Target::Permanent(id) = slot.target else {
                                 return None;
@@ -2192,7 +2166,7 @@ impl Game {
                 } else {
                     let count = self.effect_value(amount, frame);
                     self.event_batch(
-                        EventBinding::None,
+                        EventBinding::CountersPut,
                         self.selected_permanents(on, frame)
                             .into_iter()
                             .filter_map(|id| put(self.permanent_object(id)?, count)),
@@ -2376,7 +2350,7 @@ impl Game {
                 if selected.is_empty()
                     && *to == ZoneType::Library
                     && library_end.is_none()
-                    && *what == ObjectSelector::ExactSource
+                    && *what == ObjectSelector::This
                 {
                     if let Some(owner) = source.and_then(|object| self.object_owner(object)) {
                         self.shuffle_library(owner);
@@ -2515,8 +2489,9 @@ impl Game {
                 None
             }
             Effect::Tap { what } => {
+                self.break_simultaneous_batch();
                 for id in self.selected_permanents(what, frame) {
-                    self.tap_permanent(id, false);
+                    self.tap_in_batch(id, false);
                 }
                 None
             }
@@ -3788,15 +3763,25 @@ impl Game {
                 .decision(),
             ),
             Effect::WhenYouDo { x, program } => {
+                let source = frame.source_identity?;
                 let x = x.as_ref().map_or(frame.x, |x| self.effect_value(x, frame));
                 let departed = self.frame_departed_spell(frame).cloned();
                 // A spell's reflexive trigger has its card as its source.
                 let trigger = self.enqueue_inline_trigger(
-                    frame.source_identity?,
+                    source,
                     frame.controller,
                     InlineTrigger::new(TriggerEvent::Reflexive, program.clone()),
                     frame.context,
                 );
+                // CR 400.7e, 603.12: the reflexive trigger can follow a
+                // departure caused by the instruction it reacts to, not one
+                // that fired the enclosing ability.
+                trigger.follows_departure = source.reference().is_some_and(|source| {
+                    frame
+                        .moved_from
+                        .iter()
+                        .any(|departure| departure.object == source)
+                });
                 trigger.remembered = frame.remembered.clone();
                 trigger.departed_spell = departed;
                 trigger.kicked = frame.kicked;
@@ -4892,16 +4877,6 @@ impl Game {
                 .collect()
         };
         match what {
-            ObjectSelector::ExactSource => frame
-                .source_ref()
-                .and_then(|source| self.state.live(source))
-                .filter(|object| {
-                    self.state
-                        .permanent_of(*object)
-                        .is_none_or(|id| !self.is_phased_out(id))
-                })
-                .into_iter()
-                .collect(),
             ObjectSelector::This => self.source_objects(frame),
             targets @ (ObjectSelector::Target(_)
             | ObjectSelector::Targets(_)
@@ -5198,8 +5173,9 @@ impl Game {
     /// CR 400.7, 713. A departed permanent can become two cards. Each
     /// arrival remains identifiable only until its own next zone change.
     fn departure_arrivals(&self, departed: ObjectId) -> impl Iterator<Item = ObjectId> + '_ {
-        std::iter::once(departed)
-            .chain(self.object_lki(departed).and_then(|lki| lki.meld_partner))
+        self.object_lki(departed)
+            .into_iter()
+            .flat_map(|lki| std::iter::once(lki.object).chain(lki.meld_partner))
             .filter_map(|previous| self.state.zones.successor(previous))
             .filter(|arrival| {
                 matches!(
@@ -5209,15 +5185,21 @@ impl Game {
             })
     }
 
+    fn live_source_object(&self, source: ObjectId) -> Option<ObjectId> {
+        self.state.live(source).filter(|object| {
+            self.state
+                .permanent_of(*object)
+                .is_none_or(|id| !self.is_phased_out(id))
+        })
+    }
+
     fn source_objects(&self, frame: &EffectFrame) -> Vec<ObjectId> {
         match frame.source_ref() {
-            Some(source) => self.state.live(source).map_or_else(
-                || {
-                    self.object_lki(source)
-                        .map_or_else(Vec::new, |_| self.departure_arrivals(source).collect())
-                },
-                |object| vec![object],
-            ),
+            Some(source) => match self.live_source_object(source) {
+                Some(object) => vec![object],
+                None if frame.follows_departure => self.departure_arrivals(source).collect(),
+                None => Vec::new(),
+            },
             None => frame
                 .source()
                 .filter(|source| self.spell_on_stack(*source).is_some())
@@ -5436,13 +5418,20 @@ impl Game {
             }),
             Target::StackAbility(_) => self.stack_index_of(target).is_some_and(|index| {
                 let ability = &self.state.stack_objects[index];
+                let source = ability.source_object();
                 ability.ability_kind().is_some_and(|kind| {
                     spec.admits_ability(
                         controller,
                         ability.controller(),
                         kind,
                         ability.targets().len(),
-                    )
+                    ) && spec
+                        .abilities
+                        .as_ref()
+                        .and_then(|ability| ability.source.as_deref())
+                        .is_none_or(|predicate| {
+                            self.recorded_object_matches_predicate(source, predicate, asker)
+                        })
                 })
             }),
             Target::GraveyardCard(object) => {
@@ -5479,6 +5468,7 @@ impl Game {
         targeting: TargetingSource,
         x: i32,
         spent: &'a PaymentReceipt,
+        follows_departure: bool,
     ) -> impl Iterator<Item = Target> + 'a {
         let linked = self.linked_to_printed(source.object());
         self.target_candidates(&requirement.spec, targeting.controller, Some(linked))
@@ -5489,6 +5479,7 @@ impl Game {
                 Some(source),
                 x,
                 spent,
+                follows_departure,
             ))
     }
 
@@ -5501,6 +5492,7 @@ impl Game {
         source: AbilitySource,
         x: i32,
         spent: &PaymentReceipt,
+        follows_departure: bool,
     ) -> bool {
         self.target_clause_filter(
             requirement,
@@ -5509,6 +5501,7 @@ impl Game {
             Some(source),
             x,
             spent,
+            follows_departure,
         )(&target)
     }
 
@@ -5527,6 +5520,7 @@ impl Game {
             None,
             x,
             PaymentReceipt::none(),
+            false,
         )(&target)
     }
 
@@ -5538,6 +5532,7 @@ impl Game {
         source: Option<AbilitySource>,
         x: i32,
         spent: &'a PaymentReceipt,
+        follows_departure: bool,
     ) -> impl FnMut(&Target) -> bool + 'a {
         // Every candidate sees the same board. A later target choice or resolution
         // creates its own filter and reads the limit from that position.
@@ -5545,7 +5540,9 @@ impl Game {
         move |&target| {
             if !self.target_is_legal(target, &requirement.spec, &targeting, asker)
                 || (requirement.another
-                    && source.is_some_and(|source| self.target_is_source(target, source)))
+                    && source.is_some_and(|source| {
+                        self.target_is_source(target, source, follows_departure)
+                    }))
             {
                 return false;
             }
@@ -5560,7 +5557,12 @@ impl Game {
                 let limit = mana_value_limit.get_or_insert_with(|| {
                     let frame = EffectFrame {
                         spent: spent.clone(),
-                        ..EffectFrame::at_announcement(targeting.controller, source, x)
+                        ..EffectFrame::at_announcement(
+                            targeting.controller,
+                            source,
+                            x,
+                            follows_departure,
+                        )
                     };
                     self.effect_value_in(max, &frame, None, asker)
                 });
@@ -5570,18 +5572,22 @@ impl Game {
         }
     }
 
-    fn target_is_source(&self, target: Target, source: AbilitySource) -> bool {
+    fn target_is_source(
+        &self,
+        target: Target,
+        source: AbilitySource,
+        follows_departure: bool,
+    ) -> bool {
         match target {
             Target::Permanent(id) => self.permanent_object(id) == Some(source.object()),
             Target::ExiledCard(card) => card == source.object(),
             Target::GraveyardCard(card) => {
                 card == source.object()
-                    || source.reference().is_some_and(|object| {
-                        self.object_lki(object).is_some()
-                            && self
-                                .departure_arrivals(object)
+                    || follows_departure
+                        && source.reference().is_some_and(|object| {
+                            self.departure_arrivals(object)
                                 .any(|arrival| arrival == card)
-                    })
+                        })
             }
             _ => false,
         }

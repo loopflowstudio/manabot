@@ -115,30 +115,25 @@ fn noxious_gearhulk() -> CardDefinition {
             power: Some(5),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Menace]),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::enters(TriggerSubject::This),
-                program: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::another(TargetSpec::creature()),
-                    effects: vec![Effect::OptionalPayment {
-                        cost: PaymentCost::Mana(ManaCost::default()),
-                        if_paid: vec![
-                            Effect::destroy(ObjectSelector::Target(TargetSpec::creature())),
-                            // Its last known toughness, only if it was destroyed.
-                            Effect::If {
-                                condition: Condition::Moved,
-                                then: vec![Effect::gain_life(
-                                    ObjectSelector::Target(TargetSpec::creature())
-                                        .property(ObjectProperty::Toughness, Aggregate::Sum),
-                                )],
-                                otherwise: vec![],
-                            },
-                        ],
-                        if_declined: vec![],
-                    }],
-                }]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::another(TargetSpec::creature()),
+                effects: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::default()),
+                    if_paid: vec![
+                        Effect::destroy(ObjectSelector::Target(TargetSpec::creature())),
+                        // Its last known toughness, only if it was destroyed.
+                        Effect::If {
+                            condition: Condition::Moved,
+                            then: vec![Effect::gain_life(
+                                ObjectSelector::Target(TargetSpec::creature())
+                                    .property(ObjectProperty::Toughness, Aggregate::Sum),
+                            )],
+                            otherwise: vec![],
+                        },
+                    ],
+                    if_declined: vec![],
+                }],
+            }])],
             text_box: text_box.into(),
             ..Default::default()
         },

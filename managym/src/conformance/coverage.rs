@@ -1648,6 +1648,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                             whose, predicate, ..
                         },
                     to: DamageRecipientFilter::Player(Actor::Opponent),
+                    ..
                 } if !whose.controlled_by.is_opponent()
                     && !whose.owned_by.is_opponent()
                     && **predicate == CardPredicate::default() =>

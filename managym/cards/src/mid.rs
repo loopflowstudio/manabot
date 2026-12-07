@@ -150,7 +150,10 @@ fn bloodtithe_collector() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::enters(TriggerSubject::This),
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
+                },
                 intervening_if: opponent_lost_life(),
                 program: vec![Effect::ForPlayer {
                     player: PlayerSelector::EachOpponent,
@@ -252,6 +255,7 @@ fn eaten_alive() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::creature(),
                     another: false,
+                    attached_to_source: false,
                 }),
                 PaymentCost::Mana(ManaCost::parse("{3}{B}")),
             ]))],

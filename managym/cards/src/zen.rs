@@ -52,7 +52,10 @@ fn goblin_bushwhacker() -> CardDefinition {
             toughness: Some(1),
             additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{R}"))],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::enters(TriggerSubject::This),
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
+                },
                 intervening_if: Some(Condition::Kicked),
                 program: Effect::pump_and_grant_until_end_of_turn(
                     ObjectSelector::each_you_control(CardPredicate::creature()),
@@ -82,17 +85,15 @@ fn lotus_cobra() -> CardDefinition {
             subtypes: vec!["Snake".into()],
             power: Some(2),
             toughness: Some(1),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate {
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate {
                     card_type: Some(CardType::Land),
                     ..Default::default()
-                })),
-                program: vec![Effect::mana_choice(
+                }),
+                vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
-                )]
-                .into(),
-            }],
+                )],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -182,6 +183,7 @@ fn bloodchief_ascension() -> CardDefinition {
                         whose: Actor::Opponent,
                         predicate: CardPredicate::default(),
                         except_from: None,
+                        per: managym_state::ability::Per::Object,
                     },
                     program: vec![may(vec![
                         Effect::LoseLife {
@@ -222,7 +224,10 @@ fn valakut_the_molten_pinnacle() -> CardDefinition {
             }],
             abilities: vec![Ability::Triggered {
                 intervening_if: Some(Condition::at_least(other_mountains.count(), 5)),
-                condition: TriggerCondition::enters(TriggerSubject::you_control(mountain)),
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::you_control(mountain),
+                    per: managym_state::ability::Per::Object,
+                },
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::any_target()),
                     effects: vec![Effect::OptionalPayment {
@@ -461,7 +466,7 @@ power: Some(2),
 toughness: Some(2),
 additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{B}"))],
 abilities: vec![Ability::Triggered {
-condition: TriggerCondition::enters(TriggerSubject::This),
+condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This, per: managym_state::ability::Per::Object, },
 intervening_if: Some(Condition::Kicked),
 program: vec![Effect::ForPlayer { player: PlayerSelector::Target(Box::new(TargetSpec::player())), effects: vec![Effect::sacrifice(CardPredicate::creature())] }].into()
 }],

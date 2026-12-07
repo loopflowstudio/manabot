@@ -799,9 +799,10 @@ fn cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits() {
         ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(0, name));
     let trigger = Ability::Triggered {
         condition: TriggerCondition::OnceEachTurn {
-            condition: Box::new(TriggerCondition::enters(TriggerSubject::any(
-                CardPredicate::card_type(CardType::Land),
-            ))),
+            condition: Box::new(TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::any(CardPredicate::card_type(CardType::Land)),
+                per: managym::state::ability::Per::Object,
+            }),
         },
         intervening_if: None,
         program: vec![Effect::put_counters(
@@ -1463,7 +1464,10 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
     );
     dress.abilities = vec![
         Ability::Triggered {
-            condition: TriggerCondition::enters(TriggerSubject::This),
+            condition: TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::This,
+                per: managym::state::ability::Per::Object,
+            },
             intervening_if: None,
             program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
         },
@@ -2184,11 +2188,14 @@ fn cr_611_3c_entry_triggers_see_the_static_boost_immediately() {
             &mut s,
             watcher,
             Ability::Triggered {
-                condition: TriggerCondition::enters(TriggerSubject::any(CardPredicate {
-                    min_power: Some(min_power),
-                    max_power: Some(max_power),
-                    ..CardPredicate::creature()
-                })),
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::any(CardPredicate {
+                        min_power: Some(min_power),
+                        max_power: Some(max_power),
+                        ..CardPredicate::creature()
+                    }),
+                    per: managym::state::ability::Per::Object,
+                },
                 intervening_if: None,
                 program: vec![Effect::gain_life(life)].into(),
             },

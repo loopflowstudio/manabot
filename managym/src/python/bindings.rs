@@ -46,7 +46,8 @@ use crate::{
     flow::{
         search::DeterminizeError,
         state_edit::{
-            validate_edit_card, validate_edit_token, GameStateEdit, PermanentDestination,
+            validate_edit_card, validate_edit_card_name, validate_edit_token,
+            validate_move_card_zones, CardDestination, GameStateEdit, PermanentDestination,
             SourceZone,
         },
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
@@ -130,9 +131,6 @@ impl PyGameStateEdit {
                 literal(ready)?,
                 literal(tapped)?
             ),
-            // There is no Python constructor for the native conformance edit.
-            GameStateEdit::MoveCard { .. } => serde_json::to_string(&self.0)
-                .expect("native card edit serializes"),
             GameStateEdit::MoveToBattlefield {
                 player,
                 name,
@@ -149,6 +147,20 @@ impl PyGameStateEdit {
                 literal(ready)?,
                 literal(tapped)?,
                 literal(attached_to)?
+            ),
+            GameStateEdit::ClearHand { player } => {
+                format!("GameStateEdit.clear_hand({player})")
+            }
+            GameStateEdit::MoveCard {
+                player,
+                name,
+                to,
+                zone,
+            } => format!(
+                "GameStateEdit.move_card({player}, {}, to='{}', zone={})",
+                literal(name)?,
+                to.as_str(),
+                literal(&zone.map(SourceZone::as_str))?
             ),
         })
     }
@@ -247,6 +259,34 @@ impl PyGameStateEdit {
         Ok(Self(GameStateEdit::SetLife {
             player: Self::seat(player, "player")?,
             life,
+        }))
+    }
+
+    #[staticmethod]
+    fn clear_hand(player: isize) -> PyResult<Self> {
+        Ok(Self(GameStateEdit::ClearHand {
+            player: Self::seat(player, "player")?,
+        }))
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (player, name, to="hand", zone=None))]
+    fn move_card(player: isize, name: String, to: &str, zone: Option<&str>) -> PyResult<Self> {
+        let to = CardDestination::deserialize(StrDeserializer::<ValueError>::new(to))
+            .map_err(|err| map_agent_err(AgentError(format!("game state edits: {err}"))))?;
+        let zone = zone
+            .map(|zone| SourceZone::deserialize(StrDeserializer::<ValueError>::new(zone)))
+            .transpose()
+            .map_err(|err| {
+                map_agent_err(AgentError(format!("game state edits: invalid zone: {err}")))
+            })?;
+        validate_move_card_zones(to, zone).map_err(map_agent_err)?;
+        validate_edit_card_name(default_content_pack(), &name).map_err(map_agent_err)?;
+        Ok(Self(GameStateEdit::MoveCard {
+            player: Self::seat(player, "player")?,
+            name,
+            to,
+            zone,
         }))
     }
 }

@@ -327,6 +327,8 @@ pub struct EffectFrame {
         serialize_with = "crate::state::game_object::serialize_frame_source"
     )]
     pub source_identity: Option<crate::state::game_object::AbilitySource>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub follows_departure: bool,
     /// The player the effects resolve for ("you").
     pub controller: PlayerId,
     /// The spell or ability's controller when an instruction acts for a different player.
@@ -413,6 +415,10 @@ pub struct EffectFrame {
     /// (`Condition::WonFlip`, CR 705.2).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub won_flip: bool,
+    /// Whether the scope's latest `PutCounters` placed a counter
+    /// (`Condition::CountersPut`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub counters_put: bool,
     /// The permanent the resolving player chose for the instruction now
     /// running over a `Chosen` selector; cleared once it has run.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -507,9 +513,11 @@ impl EffectFrame {
         controller: PlayerId,
         source_identity: Option<AbilitySource>,
         x: i32,
+        follows_departure: bool,
     ) -> Self {
         Self {
             source_identity,
+            follows_departure,
             x,
             ..Self::new(controller, Vec::new())
         }
@@ -546,6 +554,7 @@ impl EffectFrame {
             inherited_from: None,
             source_transforms: 0,
             source_identity: None,
+            follows_departure: false,
             controller,
             resolving_controller: None,
             resolutions_this_turn: 0,
@@ -567,6 +576,7 @@ impl EffectFrame {
             selected_revealed: false,
             selected_library_top: false,
             won_flip: false,
+            counters_put: false,
             selected_from: None,
             moved: Vec::new(),
             moved_from: Arc::default(),
@@ -603,6 +613,7 @@ impl EffectFrame {
             inherited_from: self.inherited_from,
             source_transforms: self.source_transforms,
             source_identity: self.source_identity,
+            follows_departure: self.follows_departure,
             resolutions_this_turn: self.resolutions_this_turn,
             triggering_amount: self.triggering_amount,
             kicked: self.kicked,
@@ -2450,6 +2461,9 @@ impl Game {
             frame.moved_from = departures.into();
         }
         match batch.binding {
+            EventBinding::CountersPut => {
+                frame.counters_put = results.iter().any(|result| result.committed);
+            }
             EventBinding::None
             | EventBinding::Deaths
             | EventBinding::Combat
@@ -6167,6 +6181,7 @@ mod payment_tests {
             count: 3,
             predicate: CardPredicate::default(),
             another: false,
+            attached_to_source: false,
         });
         let names = ["Island", "Plains", "Swamp"];
         for board in [2, 3] {
@@ -6587,7 +6602,9 @@ mod source_scope_tests {
         let object = game.state.latest_objects().next().unwrap().0;
         let mut parent = EffectFrame::new(PlayerId(0), vec![]);
         parent.bind_source(Some(object), Some(object));
+        parent.follows_departure = true;
         let child = parent.child_scope(vec![]);
+        assert!(child.follows_departure);
         assert_eq!(
             child.source_identity,
             Some(AbilitySource::new(object, Some(object)))

@@ -123,11 +123,43 @@ fn wilt_leaf_enters_when_paying_an_opponents_ward_discard() {
 }
 
 #[test]
+fn dawnglow_infusion_counts_colors_in_the_whole_payment_as_one_life_gain() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{counters, top_spell},
+        play::{cast, choose_mode, resolve_top},
+    };
+    use managym::state::mana::Mana;
+
+    for (pool, life) in [("GGGRR", 24), ("GWWRR", 28)] {
+        let mut s = five_color_unfunded_setup(&["Dawnglow Infusion", "Ajani's Pridemate"]);
+        let pridemate = s.force_permanent_on_battlefield(0, "Ajani's Pridemate");
+        s.set_player_mana_pool(0, pool);
+        cast(&mut s, "Dawnglow Infusion");
+        choose_mode(&mut s, 4);
+        assert_eq!(top_spell(&s).x, 4);
+        assert_eq!(top_spell(&s).spent.amounts(), Mana::parse(pool).mana);
+        resolve_top(&mut s);
+        s.assert_life(0, life);
+        settle(&mut s);
+        assert_eq!(
+            counters(&s, pridemate),
+            1,
+            "one life-gain trigger for {pool}"
+        );
+    }
+}
+
+#[test]
 fn cr_707_10_dawnglow_infusion_copy_spent_no_mana() {
-    use crate::support::play::{cast, choose_mode, resolve_top, spend_named};
+    use crate::support::{
+        inspect::counters,
+        play::{cast, choose_mode, resolve_top, spend_named},
+    };
     use managym::state::stack_object::StackObject;
 
-    let mut s = five_color_setup(&["Dawnglow Infusion", "Fork"]);
+    let mut s = five_color_setup(&["Dawnglow Infusion", "Fork", "Ajani's Pridemate"]);
+    let pridemate = s.force_permanent_on_battlefield(0, "Ajani's Pridemate");
     s.set_player_mana_pool(0, "GW");
     cast(&mut s, "Dawnglow Infusion");
     choose_mode(&mut s, 1);
@@ -158,8 +190,15 @@ fn cr_707_10_dawnglow_infusion_copy_spent_no_mana() {
 
     resolve_top(&mut s);
     s.assert_life(0, 20);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "no life-gain trigger for the copy"
+    );
     resolve_top(&mut s);
     s.assert_life(0, 22);
+    settle(&mut s);
+    assert_eq!(counters(&s, pridemate), 1);
 }
 
 #[test]

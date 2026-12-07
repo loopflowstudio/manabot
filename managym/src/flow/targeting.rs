@@ -135,6 +135,7 @@ struct TargetContext<'a> {
     x: i32,
     spent: &'a PaymentReceipt,
     kicked: bool,
+    follows_departure: bool,
     producer: TargetProducer<'a>,
 }
 
@@ -146,6 +147,7 @@ impl<'a> TargetContext<'a> {
             x: i32::from(cast.x),
             spent: PaymentReceipt::none(),
             kicked: cast.kicked,
+            follows_departure: false,
             producer: TargetProducer::Spell { object, cast },
         }
     }
@@ -157,6 +159,7 @@ impl<'a> TargetContext<'a> {
             x: trigger.x,
             spent: &trigger.spent,
             kicked: trigger.kicked,
+            follows_departure: trigger.follows_departure,
             producer: TargetProducer::Trigger,
         }
     }
@@ -253,6 +256,7 @@ impl Game {
             x,
             spent: PaymentReceipt::none(),
             kicked: false,
+            follows_departure: false,
             producer: TargetProducer::Activation {
                 source,
                 index,
@@ -294,6 +298,7 @@ impl Game {
                 targeting,
                 context.x,
                 context.spent,
+                context.follows_departure,
             )
             .filter(|target| spell.is_none_or(|(object, _)| *target != Target::StackSpell(object)))
         };
@@ -518,6 +523,7 @@ impl Game {
                     .identity
                     .map(|source| AbilitySource::exact(source.object())),
                 context.x,
+                context.follows_departure,
             );
             self.effect_value(amount, &frame).max(0)
         });
@@ -933,7 +939,7 @@ impl Game {
                 .total_mana_value_at_most
                 .as_ref()
                 .is_none_or(|limit| {
-                    let frame = EffectFrame::at_announcement(controller, None, x);
+                    let frame = EffectFrame::at_announcement(controller, None, x, false);
                     let total: u32 = chosen
                         .clone()
                         .chain([target])

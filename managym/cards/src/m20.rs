@@ -73,18 +73,11 @@ fn agent_of_treachery() -> CardDefinition {
             power: Some(2),
             toughness: Some(3),
             abilities: vec![
-                Ability::Triggered {
-                    intervening_if: None,
-                    condition: TriggerCondition::enters(TriggerSubject::This),
-                    program: vec![Effect::GainControl {
-                        player: PlayerSelector::You,
-                        what: ObjectSelector::Target(TargetSpec::permanent(
-                            CardPredicate::default(),
-                        )),
-                        duration: EffectDuration::Indefinite,
-                    }]
-                    .into(),
-                },
+                Ability::enters(vec![Effect::GainControl {
+                    player: PlayerSelector::You,
+                    what: ObjectSelector::Target(TargetSpec::permanent(CardPredicate::default())),
+                    duration: EffectDuration::Indefinite,
+                }]),
                 Ability::Triggered {
                     intervening_if: Some(Condition::at_least(
                         ObjectSelector::each(ObjectClause {

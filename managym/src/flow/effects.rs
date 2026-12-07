@@ -60,29 +60,29 @@ impl Game {
         duration: EffectDuration,
     ) {
         // CR 611.2b: the effect cannot start if its duration has already ended.
-        let source_object = if duration == EffectDuration::WhileYouControlSource {
-            let Some(source) = source_object.filter(|source| {
-                self.lookup_current_permanent(*source)
-                    .ok()
-                    .and_then(|id| self.state.permanents[id].as_ref())
-                    .is_some_and(|permanent| permanent.controller == controller)
-            }) else {
-                return;
-            };
-            Some(source)
-        } else if duration == EffectDuration::WhileSourceOnBattlefield {
-            let Some(source) =
-                source_object.filter(|source| self.lookup_current_permanent(*source).is_ok())
-            else {
-                return;
-            };
-            Some(source)
-        } else if duration == EffectDuration::UntilSourceCastFromExile {
-            source_object
-        } else if matches!(modification, Modification::MultiplyTokens(_)) {
-            source_object.or(source)
-        } else {
-            None
+        let present_permanent = |object| {
+            self.lookup_current_permanent(object)
+                .ok()
+                .filter(|&id| !self.is_phased_out(id))
+                .map(|id| self.live_permanent(id))
+        };
+        let source_object = match duration {
+            EffectDuration::WhileYouControlSource | EffectDuration::WhileSourceOnBattlefield => {
+                let Some(permanent) = source_object.and_then(present_permanent) else {
+                    return;
+                };
+                if duration == EffectDuration::WhileYouControlSource
+                    && permanent.controller != controller
+                {
+                    return;
+                }
+                source_object
+            }
+            EffectDuration::UntilSourceCastFromExile => source_object,
+            _ if matches!(modification, Modification::MultiplyTokens(_)) => {
+                source_object.or(source)
+            }
+            _ => None,
         };
         let affected: Vec<Affected> = match duration {
             // CR 611.2b: an effect bound to a counter never starts on an
@@ -90,10 +90,7 @@ impl Game {
             EffectDuration::WhileAffectedHasCounter(kind) => affected
                 .into_iter()
                 .filter(|affected| match *affected {
-                    Affected::Object(object) => self
-                        .lookup_current_permanent(object)
-                        .ok()
-                        .and_then(|id| self.state.permanents[id].as_ref())
+                    Affected::Object(object) => present_permanent(object)
                         .is_some_and(|permanent| permanent.counter_count(kind) > 0),
                     _ => false,
                 })
@@ -138,6 +135,19 @@ impl Game {
         if let Some((power, toughness)) = pt_delta {
             self.presentation_pt_changed(&pt_objects, power, toughness);
         }
+        // CR 702.26f: a "for as long as" duration can't see a phased-out
+        // object. The duration ends rather than resuming at phase-in.
+        let ended_for_phasing = !phased_out.is_empty()
+            && self.end_effects(|effect| match effect.duration {
+                EffectDuration::WhileYouControlSource
+                | EffectDuration::WhileSourceOnBattlefield => effect
+                    .source_object
+                    .is_some_and(|id| phased_out.contains(&id)),
+                EffectDuration::WhileAffectedHasCounter(_) => {
+                    matches!(effect.affected, Affected::Object(id) if phased_out.contains(&id))
+                }
+                _ => false,
+            });
         // CR 506.4, 702.26b: a phased-out permanent leaves combat.
         for object in phased_out {
             if let Ok(id) = self.lookup_current_permanent(object) {
@@ -149,6 +159,8 @@ impl Game {
         }
         if changes_control {
             self.refresh_control_with(Some(false), None);
+        } else if ended_for_phasing {
+            self.refresh_control();
         }
     }
 
@@ -248,6 +260,15 @@ impl Game {
     pub fn doesnt_untap(&self, permanent_id: PermanentId) -> bool {
         self.permanent_has_modification(permanent_id, &Modification::DoesntUntap)
             || self.has_restriction(permanent_id, crate::state::card::Restriction::DoesntUntap)
+    }
+
+    /// "It can't become untapped."
+    pub fn cant_become_untapped(&self, permanent_id: PermanentId) -> bool {
+        self.permanent_has_modification(permanent_id, &Modification::CantBecomeUntapped)
+            || self.has_restriction(
+                permanent_id,
+                crate::state::card::Restriction::CantBecomeUntapped,
+            )
     }
 
     /// "Its activated abilities can't be activated this turn", mana

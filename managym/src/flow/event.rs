@@ -66,17 +66,6 @@ pub struct Death {
     pub controller: PlayerId,
 }
 
-/// One permanent that entered the battlefield in a simultaneous event: its
-/// battlefield arrival, origin zone (`None` for created tokens), and current
-/// controller after simultaneous entries settle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct BattlefieldEntry {
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub object: ObjectId,
-    pub from: Option<ZoneType>,
-    pub controller: PlayerId,
-}
-
 /// One block assignment in a simultaneous CR 509.3 event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct BlockAssignment {
@@ -382,12 +371,16 @@ pub enum GameEvent {
     DeathBatch {
         deaths: Vec<Death>,
     },
-    /// The permanents one simultaneous event put onto the battlefield, for
-    /// "whenever one or more ... enter" triggers (CR 603.2c). Derived on demand
-    /// in `drain_pending_events`.
-    EnterBatch {
-        entries: Vec<BattlefieldEntry>,
+    /// Every event one simultaneous commit emitted, for "one or more"
+    /// triggers (CR 603.2c) that fire once for the whole batch. Built by the
+    /// trigger drain; trigger-only.
+    Simultaneous {
+        events: Vec<GameEvent>,
     },
+    /// Ends the open simultaneous batch: events emitted after it are a
+    /// separate commit (CR 603.2c), e.g. two taps paid one after the other.
+    /// Trigger-only; the drain consumes it.
+    BatchBreak,
     /// One simultaneous state-based death batch in deterministic object order.
     PermanentsDied {
         objects: Vec<ObjectEventRef>,
@@ -475,7 +468,8 @@ pub enum EventKind {
     LoyaltyAbilityActivated,
     AbilityActivated,
     DeathBatch,
-    EnterBatch,
+    Simultaneous,
+    BatchBreak,
     CardsDiscarded,
     BlocksAssigned,
     CardCycled,
@@ -517,7 +511,8 @@ impl GameEvent {
             GameEvent::LoyaltyAbilityActivated { .. } => EventKind::LoyaltyAbilityActivated,
             GameEvent::AbilityActivated { .. } => EventKind::AbilityActivated,
             GameEvent::DeathBatch { .. } => EventKind::DeathBatch,
-            GameEvent::EnterBatch { .. } => EventKind::EnterBatch,
+            GameEvent::Simultaneous { .. } => EventKind::Simultaneous,
+            GameEvent::BatchBreak => EventKind::BatchBreak,
             GameEvent::CardDrawn { .. } => EventKind::CardDrawn,
             GameEvent::PermanentTapped { .. } => EventKind::PermanentTapped,
             GameEvent::PermanentUntapped { .. } => EventKind::PermanentUntapped,

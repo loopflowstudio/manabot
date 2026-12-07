@@ -42,7 +42,10 @@ fn storm_fleet_spy() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::enters(TriggerSubject::This),
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
+                },
                 intervening_if: Some(Condition::AttackedThisTurn),
                 program: vec![Effect::draw_cards(1.into())].into(),
             }],
@@ -126,14 +129,11 @@ fn pirate_s_cutlass() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{3}")),
             types: CardTypes::new([CardType::Artifact]),
             subtypes: vec!["Equipment".into()],
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::enters(TriggerSubject::This),
-                program: vec![Effect::attach(ObjectSelector::Target(
-                    TargetSpec::permanent_you_control(CardPredicate::subtype("Pirate")),
-                ))]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::attach(
+                ObjectSelector::Target(TargetSpec::permanent_you_control(CardPredicate::subtype(
+                    "Pirate",
+                ))),
+            )])],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
             statics: vec![StaticAbility::continuous(
                 StaticScope::Attached,

@@ -1,5 +1,5 @@
 //! SOS 1 stress boards: Opus copy doubling, deep graveyard exile, high-X
-//! reflexive MoveCounters, EnterBatch simultaneous tokens, twobrid Converge
+//! reflexive MoveCounters, Simultaneous batch tokens, twobrid Converge
 //! payment, and Infusion life-gain history invalidations.
 use super::{
     actions, advance_to, before_resolution, combat, first_action, follow, hob::distinct_cards,
@@ -22,7 +22,7 @@ pub(super) const STATES: &[(&str, &str)] = &[
     ),
     (
         "spiritcall-token-batch",
-        "4 Spiritcall Enthusiasts beside N Hare Apparents casting Hare Apparent; one simultaneous batch of N Rabbit tokens must emit 1 EnterBatch and queue 4 triggers",
+        "4 Spiritcall Enthusiasts beside N Hare Apparents casting Hare Apparent; one simultaneous batch of N Rabbit tokens must emit 1 Simultaneous batch and queue 4 triggers",
     ),
     (
         "archaic-twobrid-converge",

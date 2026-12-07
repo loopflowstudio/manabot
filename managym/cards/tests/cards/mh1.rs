@@ -254,6 +254,39 @@ fn fists_of_flame_counts_every_card_drawn_this_turn() {
     }
 }
 
+#[test]
+fn fists_of_flame_counts_draws_not_other_moves_and_locks_in_the_bonus() {
+    use crate::support::{
+        game::move_from_library,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = crate::support::game::five_color_setup(&["Fists of Flame", "Gray Ogre", "Opt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    move_from_library(&mut s, 0, "Forest", ZoneType::Hand);
+    let fists = cast(&mut s, "Fists of Flame");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+
+    let mut illegal = s.clone();
+    let ogre_card = crate::support::inspect::card_of(&illegal, ogre);
+    crate::support::game::move_card(&mut illegal, ogre_card, ZoneType::Exile);
+    let before = illegal.zone_size(0, ZoneType::Hand);
+    settle(&mut illegal);
+    illegal.assert_zone_size(0, ZoneType::Hand, before);
+    assert_eq!(
+        crate::support::inspect::zone_of(&illegal, fists),
+        Some(ZoneType::Graveyard)
+    );
+
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    cast(&mut s, "Opt");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+}
+
 /// Prismatic Vista taps, costs 1 life and is sacrificed to put a basic land
 /// onto the battlefield untapped.
 #[test]

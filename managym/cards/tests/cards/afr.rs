@@ -302,3 +302,34 @@ fn power_word_kill_cannot_target_a_changeling() {
     s.force_permanent_on_battlefield(1, "Gray Ogre");
     assert!(castable(&mut s, kill));
 }
+
+#[test]
+fn minsc_sets_new_base_power_below_pumps_and_counters() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, set_counters, until_end_of_turn},
+        play::{activate, choose_mode, pay_rest, settle},
+    };
+    use managym::state::{effect::Modification, game_object::Target, permanent::CounterKind};
+
+    let mut s = five_color_unfunded_setup(&["Minsc, Beloved Ranger", "Gray Ogre"]);
+    let minsc = s.force_permanent_on_battlefield(0, "Minsc, Beloved Ranger");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::SetBasePt {
+            power: Some(7),
+            toughness: Some(7),
+        },
+    );
+    until_end_of_turn(&mut s, ogre, Modification::pump(2, 3));
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(ogre).pt(), (10, 11));
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, minsc, 0);
+    choose_mode(&mut s, 4);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (7, 8));
+}

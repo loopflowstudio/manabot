@@ -843,7 +843,10 @@ fn cr_702_ward_counters_an_opponents_triggered_ability() {
         ogre,
         Ability::Triggered {
             intervening_if: None,
-            condition: TriggerCondition::enters(TriggerSubject::This),
+            condition: TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::This,
+                per: managym::state::ability::Per::Object,
+            },
             program: vec![Effect::deal_damage(
                 2,
                 ObjectSelector::Target(TargetSpec::creature()),

@@ -177,23 +177,19 @@ fn crawling_barrens() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{4}"),
                 effects: vec![
-                    Effect::put_counters(
-                        ObjectSelector::ExactSource,
-                        CounterKind::PlusOnePlusOne,
-                        2,
-                    ),
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 2),
                     Effect::choose_one(vec![
                         vec![
                             Effect::until_end_of_turn(
-                                ObjectSelector::ExactSource,
+                                ObjectSelector::This,
                                 Modification::BecomeCreature,
                             ),
                             Effect::until_end_of_turn(
-                                ObjectSelector::ExactSource,
+                                ObjectSelector::This,
                                 Modification::AddSubtypes(vec!["Elemental".into()]),
                             ),
                             Effect::until_end_of_turn(
-                                ObjectSelector::ExactSource,
+                                ObjectSelector::This,
                                 Modification::base_pt(Some(0), Some(0)),
                             ),
                         ],
@@ -254,7 +250,10 @@ fn nullpriest_of_oblivion() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Lifelink, Keyword::Menace]),
             additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{3}{B}"))],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::enters(TriggerSubject::This),
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
+                },
                 intervening_if: Some(Condition::Kicked),
                 program: vec![Effect::put_onto_battlefield(
                     ObjectSelector::Target(TargetSpec::graveyard_card_you_own(
