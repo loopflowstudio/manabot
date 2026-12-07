@@ -10653,6 +10653,39 @@ fn thunderbolts_conspiracy_returns_a_dead_villain_once() {
         .is_empty());
 }
 
+/// A stolen Villain that dies returns under its owner's control, not the
+/// thief's (CR 400.7 "under its owner's control").
+#[test]
+fn thunderbolts_conspiracy_returns_a_stolen_villain_to_its_owner() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast_owned, settle, spend_colorless},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Thunderbolts Conspiracy",
+        "Swordsman, Sharp Scoundrel",
+        "Act of Treason",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Thunderbolts Conspiracy");
+    let villain = s.force_permanent_on_battlefield(1, "Swordsman, Sharp Scoundrel");
+    cast_owned(&mut s, "Act of Treason");
+    assert!(s.choose_target(Target::Permanent(villain)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    cast_owned(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(villain)));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Swordsman, Sharp Scoundrel")
+        .is_empty());
+    let back = s.battlefield_permanents_named(1, "Swordsman, Sharp Scoundrel");
+    assert_eq!(back.len(), 1);
+    assert_eq!(counters_of(&s, back[0], CounterKind::Finality), 1);
+}
+
 /// Iron Man Armor attaches itself on entry for +2/+1 and flying, and its
 /// {2} ability animates it into a creature that grows with your artifacts.
 #[test]
