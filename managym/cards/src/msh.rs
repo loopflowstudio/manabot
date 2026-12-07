@@ -7947,7 +7947,10 @@ fn vision_quest() -> CardDefinition {
             name: "Vision Quest".into(),
             mana_cost: Some(ManaCost::parse("{X}{U}{R}")),
             types: sorcery(),
-            spell_effects: vec![library_then_graveyard],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![graveyard(1)],
+                vec![library_then_graveyard],
+            ])],
             text_box: "Search your library and/or graveyard for an artifact creature card with mana value X or less and put it onto the battlefield with X additional +1/+1 counters on it. If X is 4 or greater, it gains haste until end of turn. If you search your library this way, shuffle.".into(),
             ..Default::default()
         },
