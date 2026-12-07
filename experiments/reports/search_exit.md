@@ -27,10 +27,18 @@ the teacher online. We expect larger gains from either search-trained policy in
 the search screen than in raw play if the critic improves but the actor has not
 yet absorbed the same decisions.
 
-The throughput probe searches through complete games at each probability.
-Read roots per game and mean root position alongside split-half agreement and
-gap noise when choosing an operating point. A fast opening-only sample would
-not tell us the cost or reliability of labels across a match.
+The two-stage GPU probe separates teacher quality from packed throughput in one
+rental before matched training runs. Stage A evaluates candidate `SearchTeacher`
+settings (`rollouts` vs `worlds`, `beta`, pre-determinization `gate`, and
+depth-only vs end-of-turn horizon) on shared closed-deck warm `u1600` roots and
+disjoint fit/judge world blocks, ranking by game-clustered paired
+`held_out_q_gain` against the incumbent (gated roots score `0` and stay in the
+denominator). Stage B times finalists through real `search_exit_step` at fixed
+64-stream packing alongside per-cell process-tree RAM, CUDA peak VRAM, GPU
+utilization, and phase timings. Matched training launches only if the winning
+teacher beats the incumbent on both Stage B reproducible overrides per wall
+second and Stage A paired `held_out_q_gain > 2 × SE`, within the packed resource
+envelope.
 
 ## How to read the comparison
 
@@ -52,11 +60,13 @@ not tell us the cost or reliability of labels across a match.
   partly targets a search-mixed policy, so disagreement with raw play is not by
   itself a critic failure. Continuations hold the hidden hand fixed.
 - **Search strength is a screen.** Seed `79101` and warm each play open-deck
-  `flat_mirror` against their own raw policy and `native-v4` on deals 192–207
-  (budget 32, depth 12, beta 0.02). These 16 deals test search lift when full
-  decklists are available, not closed-deck strength. The training teacher also
-  sees the opponent's true decklist for determinization, unlike the student.
-  Hidden hands and libraries are not given to the student or teacher.
+  `flat_mirror` against their own raw policy and `native-v4` on deals 192–207,
+  built directly from the promoted `Config.teacher` settings (budget/worlds,
+  depth, turn horizon, gate, and `beta`) so teacher and evaluator cannot drift.
+  These 16 deals test search lift when full decklists are available, not
+  closed-deck strength. The training teacher also sees the opponent's true
+  decklist for determinization, unlike the student. Hidden hands and libraries
+  are not given to the student or teacher.
 
 The score tables come from the exact held tournaments. Pass the physical
 member folders relative to the source, including the launch prefix for grouped
@@ -85,11 +95,11 @@ useful if the search lift replicates and the training cost is practical.
 
 | Stage | Paid cap | Settled so far |
 | --- | ---: | ---: |
-| GPU throughput and numerical health probe | USD 2.00 | USD 0.00 |
+| GPU two-stage probe (quality + packed timing) | USD 3.50 | USD 0.00 |
 | Matched training | USD 11.00 | USD 0.00 |
 | Raw and search evaluations | USD 5.00 | USD 0.00 |
 | Value Lens | USD 1.00 | USD 0.00 |
-| Reserve | USD 6.00 | USD 0.00 |
+| Reserve | USD 4.50 | USD 0.00 |
 | Total | USD 25.00 | USD 0.00 |
 
 The Lens budgets 30,720 continuations before counting its opening games. Check

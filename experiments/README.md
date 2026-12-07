@@ -271,26 +271,61 @@ uv run python -m experiments.search_ladder summarize \
 
 ### Search Expert Iteration (ExIt) experiment
 
-Run the offline CPU fixtures for the three training arms and the throughput probe:
+Run the offline CPU fixtures for the three training arms and the two-stage
+probe, then quote the hosted GPU probe on `https://server.etude.gg` before
+spending:
 
 ```sh
+# Offline CPU fixtures (publishes fixture checkpoints and runs Stage A + B probe cells)
 uv run --no-sync etude smoke experiments/search_exit.py --step train --fixture --keep
 uv run --no-sync etude smoke experiments/search_exit.py --step train --probe --fixture --keep
+
+# Hosted GPU quote (checks Etude Resources packing and timed-rental USD caps without launching)
+doppler run -p manabot -c prd -- doppler run -p etude -c prd -- \
+  uv run etude launch experiments/search_exit.py --probe --quote
 ```
 
-The training fixtures publish policy checkpoints. The probe rewinds the same
-weights and Adam state for each cell and records metrics. For the GPU probe,
-budgets of 32–256 rollouts cross search probabilities of 0.1, 0.25, 0.5 and
-1.0, with 64, 32, 16 and 8 starting games respectively. Exclude the warmup row
-when comparing reproducible overrides per active second. Read roots per game,
-mean root position and paired gap standard error alongside throughput.
+The training fixtures publish policy checkpoints for `pure-rl`, `exit-pure`, and
+`exit-hybrid`. The `throughput-probe` job runs two decoupled stages inside one
+packed rental (`tla_trophy.DEFAULT_TRAINING_RESOURCES`: `10 GiB` VRAM, `9 GiB`
+RAM, `2` vCPUs):
 
-Full training uses the same warm `champion-u4000` u1600 weights and 9,000
-active seconds per slot across six runs on `rp-pro6000-s8`. Scope evaluation
-`--source` to that cohort. Each milestone seats the nearest checkpoint once all
-six lines have ended and covered it. The [loop guide](../docs/training-loop.md#search-expert-iteration-exit)
-explains the targets and clocks. The [study report](reports/search_exit.md#how-to-read-the-comparison)
-covers the raw and search panels, shared Value Lens pack, cost and readout command.
+- **Stage A (shared roots, shared worlds):** advances a 64-stream closed-deck
+  warm `u1600` cohort on raw actions (2 streams in fixtures), draws `64 + 32`
+  worlds per kept root (`4 + 2` in fixtures: 64 fit worlds sliced by each
+  candidate plus 32 disjoint judge worlds), and scores every prefix at both
+  `depth=12` and end-of-turn (`turn_horizon=1, depth=48`). Each `SearchTeacher`
+  candidate (`rollouts` vs `worlds`, `beta`, `gate`, horizon) is ranked by its
+  game-clustered paired `held_out_q_gain` difference against the incumbent
+  (roots skipped by `gate` score `0` and stay in the denominator), alongside
+  reproducible overrides, paired gap standard error, discarded prior mass, and
+  prefix overflow.
+- **Stage B (fixed-stream packed timing):** warms up and times finalist teachers
+  through real `search_exit_step` at fixed `search_streams=64` (rewinding
+  weights, EMA, and Adam per cell, plus a `search_streams=32` saturation check
+  on the top finalist). Exclude the warmup row when ranking finalists by
+  `reproducible_overrides / cell_wall_seconds`; inspect phase timings
+  (`determinization`, `load`, `step`, `encode`, `forward`, `gather`, `sample`,
+  `gate`, `live_step`, `learning`), per-cell peak process-tree RSS, CUDA peak
+  VRAM, and GPU utilization.
+
+Matched training launches only after the probe gate passes (beating the
+incumbent on both Stage B reproducible overrides per wall second and Stage A
+game-clustered paired `held_out_q_gain > 2 × SE` on the end-of-turn judge,
+inside `< 8 GiB` process-tree RAM and `< 9 GiB` VRAM with zero CUDA numerical
+errors). Promote the winning `SearchTeacher`, `target_beta`, and
+`search_probability` into `experiments/search_exit.py` defaults before running
+the six matched runs (9,000 active seconds each,
+`tla_trophy.DEFAULT_TRAINING_RESOURCES`, warm `champion-u4000` u1600 weights).
+Evaluation jobs (`raw_strength_job`, `value_lens_job`, and the open-deck
+`search_eval_jobs` screen derived from `Config.teacher`) request
+`tla_control.DEFAULT_EVAL_RESOURCES` (`6 GiB` VRAM, `6 GiB` RAM, `6` vCPUs).
+Scope evaluation `--source` to that cohort; each milestone seats the nearest
+checkpoint once all six lines have ended and covered it. The
+[loop guide](../docs/training-loop.md#search-expert-iteration-exit) explains
+`SearchTeacher`, gating, and clocks. The
+[study report](reports/search_exit.md#how-to-read-the-comparison) covers the raw
+and search panels, shared Value Lens pack, cost caps, and readout command.
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck
