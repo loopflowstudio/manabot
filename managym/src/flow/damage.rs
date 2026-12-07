@@ -8,12 +8,15 @@ use crate::{
         proposed_event::{EventResult, ProposedDamageTarget, ProposedEvent},
     },
     state::{
-        ability::DelayedExpiry,
+        ability::{DelayedExpiry, Whose},
         card::{Keyword, Keywords, StaticAbility},
         game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
+        predicate::CardPredicate,
     },
 };
+
+use super::statics::Asker;
 
 /// Life a lifelink source's damage gains its controller, committed by the
 /// damage's simultaneous batch.
@@ -337,6 +340,37 @@ impl Game {
                     .objects
                     .provenance(source)
                     .map(|(_, owner, _)| owner)
+            })
+    }
+
+    /// A damage source matches as it is or last existed, including the
+    /// controller and face of the spell that actually dealt the damage.
+    pub(super) fn damage_source_in_scope(
+        &self,
+        whose: Whose,
+        predicate: Option<&CardPredicate>,
+        you: PlayerId,
+        asker_source: ObjectId,
+        damage_source: ObjectId,
+    ) -> bool {
+        if whose.is_any() && predicate.is_none() {
+            return true;
+        }
+        self.source_controller(damage_source)
+            .is_some_and(|controller| {
+                whose.matches(you, controller, || {
+                    self.object_lki(damage_source)
+                        .map(|lki| lki.owner)
+                        .or_else(|| {
+                            self.state
+                                .objects
+                                .provenance(damage_source)
+                                .map(|(_, owner, _)| owner)
+                        })
+                })
+            })
+            && predicate.is_none_or(|predicate| {
+                self.spell_matches_predicate(damage_source, predicate, Asker::Source(asker_source))
             })
     }
 

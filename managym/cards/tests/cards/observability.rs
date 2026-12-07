@@ -3738,6 +3738,8 @@ fn adventure_learning_tokens_encode_damage_without_printed_identity() {
 
 #[test]
 fn object_replacements_project_whose_in_printed_programs() {
+    use managym::state::card::{DamageRecipient, DamageSource};
+
     for (name, variant, actor) in [
         ("Head of the Hunt", "ExileIfWouldDie", "Actor::Opponent"),
         (
@@ -3779,6 +3781,49 @@ fn object_replacements_project_whose_in_printed_programs() {
         let program = serde_json::to_value(effect).unwrap();
         assert!(program[variant].get("whose").is_none(), "{name}");
     }
+
+    for (name, variant) in [
+        ("Twinflame Tyrant", "DamageSource::Matching"),
+        ("Crystal Barricade", "DamageRecipient::Matching"),
+    ] {
+        let expected = [
+            (TokenKind::Variant, name_value(variant)),
+            (TokenKind::Field, name_value("whose")),
+            (TokenKind::Structure, name_value("Whose")),
+            (TokenKind::Field, name_value("controlled_by")),
+            (TokenKind::Variant, name_value("Actor::You")),
+            (TokenKind::Structure, name_value("/Whose")),
+        ];
+        assert!(
+            tokens_of(&card_definition(name))
+                .windows(expected.len())
+                .any(|w| w == expected),
+            "{name}"
+        );
+    }
+
+    assert_eq!(
+        serde_json::to_value(DamageSource::controlled_by(Actor::You)).unwrap(),
+        serde_json::to_value(DamageSource::matching(
+            Whose::controlled_by(Actor::You),
+            CardPredicate::default(),
+        ))
+        .unwrap(),
+    );
+    assert_eq!(
+        serde_json::to_value(DamageRecipient::player_or_their_permanents(Actor::You)).unwrap(),
+        serde_json::to_value(DamageRecipient::player_or_permanents(
+            Actor::You,
+            Whose::controlled_by(Actor::You),
+            CardPredicate::default(),
+            false,
+        ))
+        .unwrap(),
+    );
+    assert_eq!(
+        serde_json::to_value(DamageRecipient::player(Actor::You)).unwrap(),
+        serde_json::json!({ "Matching": { "players": "You" } }),
+    );
 }
 
 #[test]

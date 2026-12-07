@@ -16,7 +16,7 @@ use super::{
     statics::{Asker, Characteristics},
 };
 use crate::state::{
-    ability::{Actor, DayNight, EffectValue, LibraryEnd},
+    ability::{DayNight, EffectValue, LibraryEnd},
     card::{
         CardType, DamageRecipient, DamageSource, DamageTransform, EntryCopyScope, EntryScope,
         EntryUnless, GraveyardMover, Redirect, SpellProfile,
@@ -3241,7 +3241,6 @@ impl Game {
         let Some(affected_controller) = self.damage_target_controller(target) else {
             return Vec::new();
         };
-        let source_controller = damage_source.and_then(|id| self.source_controller(id));
         let mut out: Vec<_> = self
             .matching_replacements(None, |source, controller, effect| match effect {
                 ReplacementEffect::ModifyDamage {
@@ -3252,13 +3251,7 @@ impl Game {
                 } => {
                     kind.is_none_or(|c| c == combat)
                         && self.damage_transform_applies(transform, source, target)
-                        && self.damage_source_matches(
-                            dmg_source,
-                            controller,
-                            source,
-                            damage_source,
-                            source_controller,
-                        )
+                        && self.damage_source_matches(dmg_source, controller, source, damage_source)
                         && self.damage_recipient_matches(
                             recipient,
                             controller,
@@ -3284,8 +3277,8 @@ impl Game {
                             dealer,
                             effect,
                             ReplacementEffect::ModifyDamage {
-                                source: DamageSource::any(Actor::AnyPlayer),
-                                recipient: DamageRecipient::any(Actor::AnyPlayer),
+                                source: DamageSource::any(),
+                                recipient: DamageRecipient::any(),
                                 combat: None,
                                 transform: DamageTransform::PreventAll,
                             },
@@ -3307,8 +3300,8 @@ impl Game {
                         object,
                         effect,
                         ReplacementEffect::ModifyDamage {
-                            source: DamageSource::any(Actor::AnyPlayer),
-                            recipient: DamageRecipient::any(Actor::AnyPlayer),
+                            source: DamageSource::any(),
+                            recipient: DamageRecipient::any(),
                             combat: None,
                             transform: DamageTransform::Double,
                         },
@@ -3322,10 +3315,12 @@ impl Game {
         };
         let id = self.state.permanent_of(object).expect("live damage target");
         let view = self.layer_view(id);
+        let source_controller =
+            LazyCell::new(|| damage_source.and_then(|id| self.source_controller(id)));
         for (index, ability) in view.static_abilities.iter().enumerate() {
             if ability.protects_from(|quality| {
                 damage_source
-                    .zip(source_controller)
+                    .zip(*source_controller)
                     .is_some_and(|(source, controller)| {
                         self.targeting_source(controller, source).matches(quality)
                     })
@@ -3335,8 +3330,8 @@ impl Game {
                     index,
                     ability,
                     ReplacementEffect::ModifyDamage {
-                        source: DamageSource::any(Actor::AnyPlayer),
-                        recipient: DamageRecipient::any(Actor::AnyPlayer),
+                        source: DamageSource::any(),
+                        recipient: DamageRecipient::any(),
                         combat: None,
                         transform: DamageTransform::PreventAll,
                     },
@@ -3362,8 +3357,8 @@ impl Game {
                         object,
                         effect,
                         ReplacementEffect::ModifyDamage {
-                            source: DamageSource::any(Actor::AnyPlayer),
-                            recipient: DamageRecipient::any(Actor::AnyPlayer),
+                            source: DamageSource::any(),
+                            recipient: DamageRecipient::any(),
                             combat: None,
                             transform: DamageTransform::PreventAll,
                         },
@@ -3379,8 +3374,8 @@ impl Game {
                 &self.copiable_printed(object).replacement_effects,
                 0,
                 ReplacementEffect::ModifyDamage {
-                    source: DamageSource::any(Actor::AnyPlayer),
-                    recipient: DamageRecipient::this(),
+                    source: DamageSource::any(),
+                    recipient: DamageRecipient::This,
                     combat: None,
                     transform: DamageTransform::PreventAndRemoveCounters {
                         kind: CounterKind::Shield,
@@ -3661,26 +3656,28 @@ impl Game {
         controller: PlayerId,
         replacement_source: ObjectId,
         damage_source: Option<ObjectId>,
-        source_controller: Option<PlayerId>,
     ) -> bool {
-        if filter.this {
-            return damage_source == Some(replacement_source);
+        match filter {
+            DamageSource::This => damage_source == Some(replacement_source),
+            DamageSource::Attached => {
+                let host = self
+                    .state
+                    .permanent_of(replacement_source)
+                    .and_then(|id| self.attached_permanent(id))
+                    .and_then(|id| self.permanent_object(id));
+                damage_source.is_some() && damage_source == host
+            }
+            DamageSource::Matching { whose, predicate } => match damage_source {
+                Some(source) => self.damage_source_in_scope(
+                    *whose,
+                    predicate.as_deref(),
+                    controller,
+                    replacement_source,
+                    source,
+                ),
+                None => whose.is_any() && predicate.is_none(),
+            },
         }
-        if filter.attached {
-            let host = self
-                .state
-                .permanent_of(replacement_source)
-                .and_then(|id| self.attached_permanent(id))
-                .and_then(|id| self.permanent_object(id));
-            return damage_source.is_some() && damage_source == host;
-        }
-        (filter.by == Actor::AnyPlayer
-            || source_controller.is_some_and(|p| filter.by.includes(controller, p)))
-            && filter.predicate.as_ref().is_none_or(|predicate| {
-                damage_source.is_some_and(|dmg| {
-                    self.spell_matches_predicate(dmg, predicate, Asker::Source(replacement_source))
-                })
-            })
     }
 
     fn damage_recipient_matches(
@@ -3691,23 +3688,31 @@ impl Game {
         target: ProposedDamageTarget,
         affected_controller: PlayerId,
     ) -> bool {
-        if recipient.this {
-            return target == ProposedDamageTarget::Object(replacement_source);
-        }
-        recipient.by.includes(controller, affected_controller)
-            && match target {
-                ProposedDamageTarget::Player(_) => recipient.players,
+        match recipient {
+            DamageRecipient::This => target == ProposedDamageTarget::Object(replacement_source),
+            DamageRecipient::Matching {
+                players,
+                whose,
+                permanents,
+                another,
+            } => match target {
+                ProposedDamageTarget::Player(player) => {
+                    players.is_some_and(|actor| actor.includes(controller, player))
+                }
                 ProposedDamageTarget::Object(object) => {
-                    (!recipient.except_source || object != replacement_source)
-                        && recipient.permanents.as_ref().is_some_and(|predicate| {
-                            self.object_matches_predicate(
+                    (!another || object != replacement_source)
+                        && permanents.as_deref().is_some_and(|predicate| {
+                            whose.matches(controller, affected_controller, || {
+                                self.object_owner(object)
+                            }) && self.object_matches_predicate(
                                 object,
                                 predicate,
                                 Asker::Source(replacement_source),
                             )
                         })
                 }
-            }
+            },
+        }
     }
 
     /// Automatic and player-chosen replacements consume their identity together
@@ -4179,7 +4184,11 @@ mod tests {
 
     use crate::{
         flow::{event::GameEvent, game::Game},
-        state::{game_object::PlayerId, player::PlayerConfig, zone::ZoneType},
+        state::{
+            game_object::{ObjectId, PlayerId},
+            player::PlayerConfig,
+            zone::ZoneType,
+        },
     };
 
     use super::{
@@ -4201,6 +4210,24 @@ mod tests {
             .scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
             .expect("scenario ogre");
         (game, permanent)
+    }
+
+    fn enter_opponents_ogre(game: &mut Game, owner: PlayerId, controller: PlayerId) -> ObjectId {
+        let ogre = game
+            .library_from_top(owner)
+            .find(|&object| game.state[object].name == "Gray Ogre")
+            .unwrap();
+        game.move_object_with_entry(
+            game.latest_appearance(ogre).unwrap(),
+            ZoneType::Battlefield,
+            ZoneEntry {
+                controller: Some(controller),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .arrival
+        .id()
     }
 
     #[test]
@@ -4566,6 +4593,240 @@ mod tests {
     }
 
     #[test]
+    fn damage_source_and_recipient_whose_agree_with_triggers_on_live_and_departed_sources() {
+        use super::{
+            CardPredicate, CardType, DamageRecipient, DamageSource, DamageTransform,
+            ReplacementEffect,
+        };
+        use crate::state::ability::{
+            Ability, Actor, DamageKind, DamageRecipientFilter, Effect, Per, TriggerCondition,
+            TriggerSubject, Whose,
+        };
+
+        let you = PlayerId(0);
+        let opponent = PlayerId(1);
+        let deck = BTreeMap::from([
+            ("Gray Ogre".into(), 16),
+            ("Lightning Bolt".into(), 8),
+            ("Mountain".into(), 16),
+        ]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck),
+            ],
+            614_903,
+            false,
+        );
+        let watcher = game
+            .scenario_force_battlefield(you, "Gray Ogre", true)
+            .unwrap();
+        let watcher = game.permanent_object(watcher).unwrap();
+        let dealer = enter_opponents_ogre(&mut game, you, opponent);
+
+        let bolt = game
+            .library_from_top(you)
+            .find(|&object| game.state[object].name == "Lightning Bolt")
+            .unwrap();
+        let bolt = game
+            .push_spell_to_stack(
+                game.latest_appearance(bolt).unwrap(),
+                opponent,
+                vec![],
+                vec![],
+                Default::default(),
+            )
+            .unwrap()
+            .id();
+        let split = Whose {
+            controlled_by: Actor::Opponent,
+            owned_by: Actor::You,
+        };
+
+        for (source, card_type) in [(dealer, CardType::Creature), (bolt, CardType::Instant)] {
+            for departed in [false, true] {
+                let mut game = game.clone();
+                if departed {
+                    let appearance = game.latest_appearance(source).unwrap();
+                    let transition = game
+                        .move_appearance(appearance, ZoneType::Graveyard)
+                        .unwrap();
+                    assert_eq!(transition.departed.unwrap().id(), source);
+                }
+                for (whose, card_type, matches) in [
+                    (split, card_type, true),
+                    (
+                        Whose {
+                            owned_by: Actor::Opponent,
+                            ..split
+                        },
+                        card_type,
+                        false,
+                    ),
+                    (
+                        Whose {
+                            controlled_by: Actor::You,
+                            ..split
+                        },
+                        card_type,
+                        false,
+                    ),
+                    (split, CardType::Land, false),
+                ] {
+                    let mut game = game.clone();
+                    let predicate = CardPredicate {
+                        card_type: Some(card_type),
+                        ..Default::default()
+                    };
+                    game.state[watcher].replacement_effects =
+                        vec![ReplacementEffect::ModifyDamage {
+                            source: DamageSource::matching(whose, predicate.clone()),
+                            recipient: DamageRecipient::player(Actor::Opponent),
+                            combat: None,
+                            transform: DamageTransform::Double,
+                        }];
+                    game.state[watcher].abilities = vec![Ability::Triggered {
+                        condition: TriggerCondition::DealsDamage {
+                            kind: DamageKind::Any,
+                            source: TriggerSubject::Matching {
+                                whose,
+                                predicate: Box::new(predicate),
+                                another: false,
+                            },
+                            to: DamageRecipientFilter::Player(Actor::Opponent),
+                            per: Per::Object,
+                        },
+                        intervening_if: None,
+                        program: vec![Effect::gain_life(1)].into(),
+                    }];
+                    let life = game.state.players[1].life;
+                    assert!(game.apply_immediate_event(ProposedEvent::Damage {
+                        source: Some(source),
+                        target: ProposedDamageTarget::Player(opponent),
+                        combat: false,
+                        amount: 1,
+                    }));
+                    let context = (source, departed, whose, card_type);
+                    assert_eq!(
+                        life - game.state.players[1].life,
+                        if matches { 2 } else { 1 },
+                        "{context:?}"
+                    );
+                    assert_eq!(
+                        game.state
+                            .pending_triggers
+                            .iter()
+                            .any(|trigger| trigger.source_object() == watcher),
+                        matches,
+                        "{context:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn damage_source_and_recipient_whose_scope_players_and_permanents_independently() {
+        use super::{
+            CardPredicate, DamageRecipient, DamageSource, DamageTransform, ReplacementEffect,
+        };
+        use crate::state::ability::{Actor, Whose};
+
+        let (mut game, watcher) = game_with_ogre();
+        let you = PlayerId(0);
+        let opponent = PlayerId(1);
+        let watcher = game.permanent_object(watcher).unwrap();
+        let stolen = enter_opponents_ogre(&mut game, you, opponent);
+        let opposing = game.create_token("token.soldier", opponent).unwrap();
+        let opposing = game.permanent_object(opposing).unwrap();
+
+        let permanent = |id| ProposedDamageTarget::Object(id);
+        let player = |id| ProposedDamageTarget::Player(id);
+        let split = Whose {
+            controlled_by: Actor::Opponent,
+            owned_by: Actor::You,
+        };
+        for filter in [
+            DamageSource::This,
+            DamageSource::Attached,
+            DamageSource::controlled_by(Actor::You),
+            DamageSource::matching(Whose::ANY, CardPredicate::creature()),
+        ] {
+            assert!(
+                !game.damage_source_matches(&filter, you, watcher, None),
+                "{filter:?}"
+            );
+        }
+        let cases: [(DamageRecipient, &[(ProposedDamageTarget, bool)]); 4] = [
+            (
+                DamageRecipient::player(Actor::You),
+                &[(player(you), true), (permanent(watcher), false)],
+            ),
+            (
+                DamageRecipient::permanents(split, CardPredicate::creature(), false),
+                &[
+                    (permanent(stolen), true),
+                    (permanent(opposing), false),
+                    (permanent(watcher), false),
+                    (player(you), false),
+                ],
+            ),
+            (
+                DamageRecipient::permanents(
+                    Whose::owned_by(Actor::You),
+                    CardPredicate::creature(),
+                    true,
+                ),
+                &[(permanent(watcher), false), (permanent(stolen), true)],
+            ),
+            (
+                DamageRecipient::player_or_permanents(
+                    Actor::You,
+                    split,
+                    CardPredicate::creature(),
+                    false,
+                ),
+                &[
+                    (player(you), true),
+                    (player(opponent), false),
+                    (permanent(stolen), true),
+                ],
+            ),
+        ];
+        for (recipient, targets) in cases {
+            for &(target, matches) in targets {
+                let mut game = game.clone();
+                game.state.events.clear();
+                game.state[watcher].replacement_effects = vec![ReplacementEffect::ModifyDamage {
+                    source: DamageSource::any(),
+                    recipient: recipient.clone(),
+                    combat: None,
+                    transform: DamageTransform::Double,
+                }];
+                assert!(game.apply_immediate_event(ProposedEvent::Damage {
+                    source: None,
+                    target,
+                    combat: false,
+                    amount: 1,
+                }));
+                let amount = game
+                    .state
+                    .events
+                    .iter()
+                    .find_map(|event| match event {
+                        GameEvent::DamageDealt { amount, .. } => Some(*amount),
+                        _ => None,
+                    });
+                assert_eq!(
+                    amount,
+                    Some(if matches { 2 } else { 1 }),
+                    "{recipient:?} on {target:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn life_change_result_uses_the_applied_difference_at_the_storage_limit() {
         let (mut game, _) = game_with_ogre();
         let player = PlayerId(0);
@@ -4652,7 +4913,8 @@ mod tests {
 
     #[test]
     fn entry_and_other_replacement_choices_share_apnap_order() {
-        use super::{Actor, BatchProgress, Decision, ReplacementEffect};
+        use super::{BatchProgress, Decision, ReplacementEffect};
+        use crate::state::ability::Actor;
 
         let (mut game, permanent) = game_with_ogre();
         let active = game.active_player();
@@ -4712,11 +4974,14 @@ mod tests {
 
     #[test]
     fn meld_and_replacement_choices_share_apnap_order() {
-        use super::{Actor, Decision, EntryFace, ReplacementEffect};
+        use super::{Decision, EntryFace, ReplacementEffect};
         use crate::{
             cards::content_pack::default_content_pack,
             flow::decision::EffectFrame,
-            state::{ability::Whose, predicate::CardPredicate},
+            state::{
+                ability::{Actor, Whose},
+                predicate::CardPredicate,
+            },
         };
 
         const FIRST: &str = "Vanille, Cheerful l'Cie";
