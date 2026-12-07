@@ -1338,6 +1338,7 @@ fn public_facts_resolution_sacrifice_records_the_committed_board() {
                 count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
+                attached_to_source: false,
             }),
             if_paid: Vec::new(),
             if_declined: Vec::new(),

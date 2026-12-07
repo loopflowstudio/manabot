@@ -32,8 +32,7 @@ fn the_ever_changing_dane() -> CardDefinition {
                 costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     predicate: CardPredicate::creature(),
                     another: true,
-                    count: 1,
-                })],
+                    count: 1, attached_to_source: false, })],
                 effects: vec![Effect::BecomeCopy {
                     what: ObjectSelector::This,
                     of: ObjectSelector::Paid(How::Sacrificed),

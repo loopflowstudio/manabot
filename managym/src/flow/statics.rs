@@ -408,6 +408,8 @@ pub(super) struct PlayerPlayRules {
     pub cast_only_from_hand: bool,
     reuse_exhaust: bool,
     extra_power_up: u8,
+    /// Creatures that pay {T} costs as though they had haste, per source.
+    activation_haste: Vec<(CardPredicate, ObjectId)>,
     station_rules: Vec<(CardPredicate, ObjectId)>,
     pub play_permissions: Vec<StaticPlaySource>,
     pub spell_cost_modifiers: Vec<CostModifierSource>,
@@ -888,6 +890,9 @@ impl Game {
                         condition: condition.clone(),
                     }),
                     StaticAbility::ReuseExhaustOnceEachTurn => permissions.reuse_exhaust = true,
+                    StaticAbility::ActivateAbilitiesAsThoughHaste(predicate) => permissions
+                        .activation_haste
+                        .push((predicate.clone(), object_id)),
                     StaticAbility::ExtraPowerUpActivation => {
                         permissions.extra_power_up = permissions.extra_power_up.saturating_add(1)
                     }
@@ -2579,6 +2584,7 @@ impl Game {
             }
             Condition::Moved => frame.is_some_and(|frame| !frame.moved.is_empty()),
             Condition::WonFlip => frame.is_some_and(|frame| frame.won_flip),
+            Condition::CountersPut => frame.is_some_and(|frame| frame.counters_put),
             Condition::TargetControlledByYou => {
                 let Some(Target::Permanent(permanent_id)) =
                     frame.and_then(EffectFrame::primary_target)
@@ -2709,6 +2715,54 @@ impl Game {
                 .and_then(|grant| self.state.permanent_of(grant.grantor))
                 .and_then(|id| self.state.permanents[id].as_ref())
                 .is_some_and(|grantor| !grantor.tapped)
+    }
+
+    /// Whether a static grants `id` payment of {T} costs as though it had
+    /// haste (CR 302.6) on `board`.
+    pub(super) fn grants_activation_haste(
+        &self,
+        board: &LayerBoard,
+        id: PermanentId,
+        view: &Characteristics,
+    ) -> bool {
+        let controller = self.live_permanent(id).controller;
+        board.play_rules[controller.0]
+            .activation_haste
+            .iter()
+            .any(|(predicate, source)| {
+                let source =
+                    self.object_predicate_source(Asker::Source(*source), predicate, |id| {
+                        Some(board.view(id))
+                    });
+                matches_view(self, id, predicate, view, source)
+            })
+    }
+
+    /// Whether summoning sickness bars `id` from paying a {T} cost of an
+    /// activated ability (CR 302.6), read with `view` on `board`.
+    pub(super) fn summoning_sick_for_activation(
+        &self,
+        board: &LayerBoard,
+        id: PermanentId,
+        view: &Characteristics,
+    ) -> bool {
+        view.restricted_by_summoning_sickness() && !self.grants_activation_haste(board, id, view)
+    }
+
+    /// Whether the permanent can pay the {T} cost of an activated ability:
+    /// `permanent_can_tap`, except that a static may waive summoning sickness.
+    pub(crate) fn permanent_can_pay_tap_cost(&self, permanent_id: PermanentId) -> bool {
+        let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
+            return false;
+        };
+        if permanent.tapped {
+            return false;
+        }
+        !permanent.summoning_sick
+            || self.with_layer_board(|board| {
+                let view = board.view(permanent_id);
+                !self.summoning_sick_for_activation(board, permanent_id, view)
+            })
     }
 
     /// Whether the permanent can pay a {T} cost or attack (CR 302.6): it is

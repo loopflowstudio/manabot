@@ -32,6 +32,7 @@ fn goblin_bombardment() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::creature(),
                     another: false,
+                    attached_to_source: false,
                 })],
                 effects: vec![Effect::deal_damage(
                     1,

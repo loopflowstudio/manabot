@@ -76,16 +76,9 @@ fn embercleave() -> CardDefinition {
                     ],
                 ),
             ],
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                intervening_if: None,
-                program: vec![Effect::attach(ObjectSelector::Target(
-                    TargetSpec::creature_you_control(),
-                ))]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::attach(
+                ObjectSelector::Target(TargetSpec::creature_you_control()),
+            )])],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))],
             text_box: text_box.into(),
             ..Default::default()
@@ -219,23 +212,19 @@ fn the_great_henge() -> CardDefinition {
                 effects: vec![Effect::add_mana(Mana::parse("GG")), Effect::gain_life(2)],
                 ..Default::default()
             }],
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(
-                        CardPredicate::creature().and_not(CardPredicate::token()),
-                    ),
-                },
-                program: vec![
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(
+                    CardPredicate::creature().and_not(CardPredicate::token()),
+                ),
+                vec![
                     Effect::put_counters(
                         ObjectSelector::Triggering,
                         CounterKind::PlusOnePlusOne,
                         1,
                     ),
                     Effect::draw_cards(EffectValue::Fixed(1)),
-                ]
-                .into(),
-            }],
+                ],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -256,14 +245,11 @@ fn wildborn_preserver() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Flash, Keyword::Reach]),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(
-                        CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
-                    ),
-                },
-                program: vec![Effect::OptionalManaPaymentX {
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(
+                    CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
+                ),
+                vec![Effect::OptionalManaPaymentX {
                     if_paid: vec![Effect::WhenYouDo {
                         x: None,
                         program: vec![Effect::put_counters(
@@ -273,9 +259,8 @@ fn wildborn_preserver() -> CardDefinition {
                         )]
                         .into(),
                     }],
-                }]
-                .into(),
-            }],
+                }],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -451,38 +436,32 @@ fn charming_prince() -> CardDefinition {
             subtypes: vec!["Human".into(), "Noble".into()],
             power: Some(2),
             toughness: Some(2),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                intervening_if: None,
-                program: TriggerProgram::Modes(Modes {
-                    min: 0,
-                    unchosen: false,
-                    when_kicked: None,
-                    costs: Vec::new(),
-                    up_to: None,
-                    modes: vec![
-                        vec![Effect::Scry { count: 2 }],
-                        vec![Effect::gain_life(3)],
-                        vec![Effect::another_target(
-                            TargetSpec::permanent_you_own(CardPredicate::creature()),
-                            |spec| {
-                                vec![
-                                    Effect::exile(ObjectSelector::Target(spec)),
-                                    Effect::at_next_end_step(
-                                        ObjectSelector::Moved,
-                                        vec![Effect::put_onto_battlefield(
-                                            ObjectSelector::Remembered,
-                                            false,
-                                        )],
-                                    ),
-                                ]
-                            },
-                        )],
-                    ],
-                }),
-            }],
+            abilities: vec![Ability::enters(TriggerProgram::Modes(Modes {
+                min: 0,
+                unchosen: false,
+                when_kicked: None,
+                costs: Vec::new(),
+                up_to: None,
+                modes: vec![
+                    vec![Effect::Scry { count: 2 }],
+                    vec![Effect::gain_life(3)],
+                    vec![Effect::another_target(
+                        TargetSpec::permanent_you_own(CardPredicate::creature()),
+                        |spec| {
+                            vec![
+                                Effect::exile(ObjectSelector::Target(spec)),
+                                Effect::at_next_end_step(
+                                    ObjectSelector::Moved,
+                                    vec![Effect::put_onto_battlefield(
+                                        ObjectSelector::Remembered,
+                                        false,
+                                    )],
+                                ),
+                            ]
+                        },
+                    )],
+                ],
+            }))],
             text_box: text_box.into(),
             ..Default::default()
         },

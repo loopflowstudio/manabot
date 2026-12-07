@@ -1035,6 +1035,12 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(death.departed);
                 }
             }
+            GameEvent::Simultaneous { events } => {
+                for event in events {
+                    self.walk_game_event(event);
+                }
+            }
+            GameEvent::BatchBreak => {}
             GameEvent::PermanentTapped { permanent, .. }
             | GameEvent::PermanentUntapped { permanent }
             | GameEvent::CountersPut { permanent, .. }
@@ -1342,6 +1348,7 @@ impl<'a> ReferenceCensus<'a> {
             selected_revealed: _,
             selected_library_top: _,
             won_flip: _,
+            counters_put: _,
             chosen,
             created,
             amassed,
@@ -1546,6 +1553,7 @@ impl<'a> ReferenceCensus<'a> {
         }
         match binding {
             EventBinding::None
+            | EventBinding::CountersPut
             | EventBinding::Surveil
             | EventBinding::ThisWay
             | EventBinding::Milled

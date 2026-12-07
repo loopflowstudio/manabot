@@ -282,6 +282,15 @@ impl Game {
             || self.has_restriction(permanent_id, crate::state::card::Restriction::DoesntUntap)
     }
 
+    /// "It can't become untapped."
+    pub fn cant_become_untapped(&self, permanent_id: PermanentId) -> bool {
+        self.permanent_has_modification(permanent_id, &Modification::CantBecomeUntapped)
+            || self.has_restriction(
+                permanent_id,
+                crate::state::card::Restriction::CantBecomeUntapped,
+            )
+    }
+
     /// "Its activated abilities can't be activated this turn", mana
     /// abilities and fixed mana taps included.
     pub fn activations_prohibited(&self, permanent_id: PermanentId) -> bool {

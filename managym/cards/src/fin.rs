@@ -1142,28 +1142,21 @@ fn vanille() -> CardDefinition {
             power: Some(3),
             toughness: Some(2),
             abilities: vec![
-                Ability::Triggered {
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
+                Ability::enters(vec![
+                    Effect::MillCards {
+                        player: None,
+                        count: 2.into(),
+                        target: None,
                     },
-                    intervening_if: None,
-                    program: vec![
-                        Effect::MillCards {
-                            player: None,
-                            count: 2.into(),
-                            target: None,
-                        },
-                        Effect::select_cards(
-                            ObjectSelector::Zone(ZoneType::Graveyard),
-                            CardPredicate::permanent(),
-                            1,
-                            1.into(),
-                            vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                            vec![],
-                        ),
-                    ]
-                    .into(),
-                },
+                    Effect::select_cards(
+                        ObjectSelector::Zone(ZoneType::Graveyard),
+                        CardPredicate::permanent(),
+                        1,
+                        1.into(),
+                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                        vec![],
+                    ),
+                ]),
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::FirstMain, Actor::You),
                     intervening_if: Some(Condition::OwnsMeldPair {
@@ -1331,21 +1324,17 @@ fn sazh_s_chocobo() -> CardDefinition {
             subtypes: vec!["Bird".into()],
             power: Some(0),
             toughness: Some(1),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(CardPredicate {
-                        card_type: Some(CardType::Land),
-                        ..Default::default()
-                    }),
-                },
-                program: vec![Effect::put_counters(
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate {
+                    card_type: Some(CardType::Land),
+                    ..Default::default()
+                }),
+                vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
-                )]
-                .into(),
-            }],
+                )],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -1359,6 +1348,7 @@ fn gogo_master_of_mimicry() -> CardDefinition {
         abilities: Some(AbilityTarget {
             controller: Actor::You,
             kind: None,
+            ..AbilityTarget::default()
         }),
         ..TargetSpec::default()
     };
@@ -1864,12 +1854,9 @@ fn firion_wild_rose_warrior() -> CardDefinition {
                 condition: None,
                 keywords: Keywords::of(&[Keyword::Haste]),
             })],
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(equipment),
-                },
-                intervening_if: None,
-                program: vec![
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(equipment),
+                vec![
                     Effect::CreateTokenCopy {
                         count: EffectValue::Fixed(1),
                         of: ObjectSelector::Triggering,
@@ -1900,9 +1887,8 @@ fn firion_wild_rose_warrior() -> CardDefinition {
                         }]
                         .into(),
                     },
-                ]
-                .into(),
-            }],
+                ],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         }),
@@ -3236,6 +3222,7 @@ fn the_gold_saucer() -> CardDefinition {
                             predicate: CardPredicate::card_type(CardType::Artifact),
                             another: false,
                             count: 2,
+                            attached_to_source: false,
                         }),
                     ],
                     effects: vec![Effect::draw_cards(1.into())],
@@ -4941,6 +4928,7 @@ fn vaynes_treachery() -> CardDefinition {
                         ..Default::default()
                     },
                     another: false,
+                    attached_to_source: false,
                 },
             ))],
             text_box: text_box.into(),
@@ -4983,8 +4971,7 @@ fn chocobo_kick() -> CardDefinition {
                 SacrificeCost {
                     count: 1,
                     predicate: CardPredicate::card_type(CardType::Land),
-                    another: false,
-                },
+                    another: false, attached_to_source: false, },
             ))],
             text_box: text_box.into(),
             ..Default::default()
@@ -6207,6 +6194,7 @@ fn sidequest_catch_a_fish() -> CardDefinition {
                             predicate: CardPredicate::card_type(CardType::Artifact),
                             another: false,
                             count: 1,
+                            attached_to_source: false,
                         }),
                     ],
                     restrictions: ActivationRestrictions::sorcery(),
@@ -6340,6 +6328,7 @@ fn sidequest_hunt_the_mark() -> CardDefinition {
                     },
                     another: true,
                     count: 1,
+                    attached_to_source: false,
                 })],
                 effects: vec![
                     Effect::until_end_of_turn(
@@ -6425,6 +6414,7 @@ fn enters_or_attacks() -> TriggerCondition {
     TriggerCondition::AnyOf(vec![
         TriggerCondition::EntersTheBattlefield {
             subject: TriggerSubject::This,
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::attacks(TriggerSubject::This, Per::Object),
     ])
@@ -7032,6 +7022,7 @@ fn quina_qu_gourmet() -> CardDefinition {
                     predicate: CardPredicate::subtype("Frog"),
                     another: false,
                     count: 1,
+                    attached_to_source: false,
                 })],
                 effects: vec![Effect::put_counters(
                     ObjectSelector::This,
@@ -7675,8 +7666,7 @@ fn phantom_train() -> CardDefinition {
                         ],
                         ..Default::default()
                     },
-                    another: true,
-                })],
+                    another: true, attached_to_source: false, })],
                 effects: vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
                     Effect::until_end_of_turn(ObjectSelector::This, Modification::BecomeCreature),
@@ -7921,7 +7911,7 @@ fn the_earth_crystal() -> CardDefinition {
                 kind: Some(CounterKind::PlusOnePlusOne),
                 predicate: CardPredicate::creature(),
                 multiplier: 2,
-                additional: 0,
+                additional: 0, who: Actor::AnyPlayer
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{4}{G}{G}"),
@@ -8388,6 +8378,7 @@ fn lightning_army_of_one() -> CardDefinition {
                     kind: DamageKind::Combat,
                     source: TriggerSubject::This,
                     to: DamageRecipientFilter::Player(Actor::AnyPlayer),
+                    per: Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::ApplyContinuous {
@@ -8470,6 +8461,7 @@ fn combat_damage_to_player(effects: Vec<Effect>) -> Ability {
             kind: DamageKind::Combat,
             source: TriggerSubject::This,
             to: DamageRecipientFilter::Player(Actor::AnyPlayer),
+            per: Per::Object,
         },
         intervening_if: None,
         program: effects.into(),
@@ -9273,6 +9265,7 @@ fn ahriman() -> CardDefinition {
                     },
                     another: true,
                     count: 1,
+                    attached_to_source: false,
                 })],
                 effects: vec![Effect::draw_cards(1.into())],
                 ..Default::default()
@@ -9451,8 +9444,7 @@ fn louisoixs_sacrifice() -> CardDefinition {
                 PaymentCost::Sacrifice(SacrificeCost {
                     predicate: legendary_creature(),
                     another: false,
-                    count: 1,
-                }),
+                    count: 1, attached_to_source: false, }),
                 PaymentCost::Mana(ManaCost::parse("{2}")),
             ]))],
             spell_effects: vec![Effect::Counter {

@@ -569,6 +569,8 @@ pub enum Restriction {
     CantAttackOrBlock,
     /// CR 502.3.
     DoesntUntap,
+    /// CR 101.2, 122.1d: it can't become untapped by any means.
+    CantBecomeUntapped,
     /// No creature can be declared as its blocker (CR 509.1b).
     CantBeBlocked,
     /// "Can't be blocked by more than one creature" (CR 509.1b).
@@ -619,6 +621,12 @@ pub enum DamageTransform {
     /// (CR 614.9) that survives "damage can't be prevented" and applies only
     /// while the source is still on the battlefield.
     RedirectToSource,
+    /// "If a source would deal damage to a permanent, heal it first": the
+    /// permanent's previously marked damage is removed as the batch commits,
+    /// before that batch's own damage is marked (heal is not prevention,
+    /// so it still applies when damage can't be prevented). Applies only to
+    /// damage that is actually dealt (more than zero).
+    HealPriorDamage,
 }
 
 impl DamageTransform {
@@ -631,7 +639,7 @@ impl DamageTransform {
     pub fn prevents(&self) -> bool {
         match self {
             Self::Prevent(_) | Self::PreventAll | Self::PreventAndRemoveCounters { .. } => true,
-            Self::Double | Self::Add(_) | Self::RedirectToSource => false,
+            Self::Double | Self::Add(_) | Self::RedirectToSource | Self::HealPriorDamage => false,
         }
     }
 }
@@ -802,6 +810,9 @@ pub struct DamageSource {
     pub predicate: Option<CardPredicate>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub this: bool,
+    /// Damage dealt by the permanent the replacement's source is attached to.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attached: bool,
 }
 
 impl DamageSource {
@@ -810,6 +821,7 @@ impl DamageSource {
             by,
             predicate: None,
             this: false,
+            attached: false,
         }
     }
 
@@ -818,6 +830,7 @@ impl DamageSource {
             by,
             predicate: Some(predicate),
             this: false,
+            attached: false,
         }
     }
 
@@ -826,6 +839,17 @@ impl DamageSource {
             by: super::ability::Actor::AnyPlayer,
             predicate: None,
             this: true,
+            attached: false,
+        }
+    }
+
+    /// "Damage dealt by equipped creature" (the host of the replacement's source).
+    pub fn attached() -> Self {
+        Self {
+            by: super::ability::Actor::AnyPlayer,
+            predicate: None,
+            this: false,
+            attached: true,
         }
     }
 }
@@ -1028,6 +1052,11 @@ pub enum ReplacementEffect {
         predicate: CardPredicate,
         multiplier: i32,
         additional: i32,
+        /// Who must be putting the counters, relative to this effect's
+        /// controller ("if you would put counters"). Entry counters are put by
+        /// the entering permanent's controller (CR 122.6).
+        #[serde(default, skip_serializing_if = "Actor::is_any")]
+        who: Actor,
     },
     /// Replace a logical creation under your control, before any token enters
     /// (CR 616.1g). Entry and copy terms belong to every resulting token.
@@ -1305,6 +1334,21 @@ impl ActivatedAbilityDefinition {
             effects: vec![Effect::attach(ObjectSelector::Target(
                 TargetSpec::creature_you_control(),
             ))],
+            ..Default::default()
+        }
+    }
+
+    /// Equip {cost}: the equip target must also match `predicate` (CR 702.6a).
+    pub fn equip_matching(mana_cost: ManaCost, predicate: CardPredicate) -> Self {
+        let target = TargetSpec::permanent_you_control(CardPredicate {
+            card_type: Some(CardType::Creature),
+            ..predicate
+        });
+        Self {
+            equip: true,
+            restrictions: ActivationRestrictions::sorcery(),
+            mana_cost,
+            effects: vec![Effect::attach(ObjectSelector::Target(target))],
             ..Default::default()
         }
     }
@@ -1648,6 +1692,9 @@ pub struct SacrificeCost {
     pub count: usize,
     pub predicate: CardPredicate,
     pub another: bool,
+    /// Only permanents attached to the cost's source (CR 301.5c).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attached_to_source: bool,
 }
 
 fn sacrifices_one(count: &usize) -> bool {
@@ -2040,6 +2087,10 @@ pub enum StaticAbility {
     ReuseExhaustOnceEachTurn,
     /// You may activate each power-up ability of your permanents one more time (CR 702.193).
     ExtraPowerUpActivation,
+    /// Matching permanents you control may pay {T} costs of activated abilities
+    /// as though they had haste (CR 302.6). They still can't attack, and gain
+    /// no haste keyword.
+    ActivateAbilitiesAsThoughHaste(CardPredicate),
     HasChosenCreatureType,
     BeginOnBattlefield,
     /// "A deck can have any number of cards named [this card]." Functions

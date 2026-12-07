@@ -2213,8 +2213,7 @@ fn cloaked_cadet() -> CardDefinition {
                     condition: Box::new(TriggerCondition::PutsCountersOn {
                         who: Actor::AnyPlayer,
                         kind: Some(CounterKind::PlusOnePlusOne),
-                        subject: TriggerSubject::you_control(CardPredicate::subtype("Human")),
-                    }),
+                        subject: TriggerSubject::you_control(CardPredicate::subtype("Human")), per: managym_state::ability::Per::Object, }),
                 },
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             }],
@@ -2381,6 +2380,7 @@ fn geralf_visionary_stitcher() -> CardDefinition {
                             ..CardPredicate::nontoken()
                         },
                         another: true,
+                        attached_to_source: false,
                     }),
                 ],
                 effects: vec![Effect::create_sized_token(
@@ -2465,6 +2465,7 @@ fn catapult_fodder() -> CardDefinition {
                         count: 1,
                         predicate: CardPredicate::creature(),
                         another: true,
+                        attached_to_source: false,
                     }),
                 ],
                 effects: vec![Effect::LoseLife {
@@ -2594,6 +2595,7 @@ fn sacrifice_two_blood() -> PaymentCost {
         predicate: blood_token(),
         another: false,
         count: 2,
+        attached_to_source: false,
     })
 }
 
@@ -2967,6 +2969,7 @@ fn vampire_slayer() -> CardDefinition {
                     kind: DamageKind::Any,
                     source: TriggerSubject::This,
                     to: DamageRecipientFilter::Permanent(Box::new(TriggerSubject::any(vampire()))),
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::destroy(ObjectSelector::Triggering)].into(),
@@ -3491,6 +3494,7 @@ fn voldaren_bloodcaster() -> CardDefinition {
                     condition: TriggerCondition::WasCreated {
                         condition: Box::new(TriggerCondition::EntersTheBattlefield {
                             subject: TriggerSubject::you_control(blood_token()),
+                            per: managym_state::ability::Per::Object,
                         }),
                     },
                     intervening_if: Some(you_control_at_least(5, blood_token())),
@@ -3842,6 +3846,7 @@ fn anje_maid_of_dishonor() -> CardDefinition {
                         subject: TriggerSubject::ThisOr(Box::new(
                             TriggerSubject::another_you_control(vampire()),
                         )),
+                        per: managym_state::ability::Per::Object,
                     }),
                 },
                 intervening_if: None,
@@ -3856,6 +3861,7 @@ fn anje_maid_of_dishonor() -> CardDefinition {
                     },
                     another: true,
                     count: 1,
+                    attached_to_source: false,
                 })],
                 effects: vec![
                     Effect::LoseLife {
@@ -4081,6 +4087,7 @@ fn welcoming_vampire() -> CardDefinition {
                             max_power: Some(2),
                             ..CardPredicate::creature()
                         }),
+                        per: managym_state::ability::Per::Object,
                     }),
                 },
                 intervening_if: None,
@@ -5694,6 +5701,7 @@ fn spirit_on_enter_or_aura_target(subject: TriggerSubject) -> Ability {
         condition: TriggerCondition::AnyOf(vec![
             TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
+                per: managym_state::ability::Per::Object,
             },
             TriggerCondition::BecomesTargeted {
                 subject,
@@ -5905,6 +5913,7 @@ fn curse_of_hospitality() -> CardDefinition {
                     kind: DamageKind::Combat,
                     source: TriggerSubject::any(CardPredicate::creature()),
                     to: DamageRecipientFilter::EnchantedPlayer,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![
@@ -5966,8 +5975,7 @@ fn soulcipher_board() -> CardDefinition {
                 condition: TriggerCondition::PutIntoGraveyard {
                     whose: Actor::You,
                     predicate: CardPredicate::creature(),
-                    except_from: None,
-                },
+                    except_from: None, per: managym_state::ability::Per::Object, },
                 intervening_if: None,
                 program: vec![
                     Effect::remove_counter(ObjectSelector::This, CounterKind::Omen),
@@ -6784,6 +6792,7 @@ fn resistance_squad() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: Some(Condition::compare(
                     ObjectSelector::each_other_you_control(CardPredicate::subtype("Human")).count(),
@@ -7179,6 +7188,7 @@ fn enters_or_attacks(effects: Vec<Effect>) -> Ability {
         condition: TriggerCondition::AnyOf(vec![
             TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
+                per: managym_state::ability::Per::Object,
             },
             TriggerCondition::attacks(TriggerSubject::This, Per::Object),
         ]),
@@ -7296,8 +7306,7 @@ fn cemetery_desecrator() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::AnyOf(vec![
                     TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
+                        subject: TriggerSubject::This, per: managym_state::ability::Per::Object, },
                     TriggerCondition::dies(TriggerSubject::This),
                 ]),
                 intervening_if: None,
@@ -7709,6 +7718,7 @@ fn toxrill_the_corrosive() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::subtype("Slug"),
                     another: false,
+                    attached_to_source: false,
                 })],
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
@@ -7753,6 +7763,7 @@ fn grolnok_the_omnivore() -> CardDefinition {
                             whose: Actor::You,
                             predicate: CardPredicate::permanent(),
                             except_from: None,
+                            per: managym_state::ability::Per::Object,
                         }),
                     },
                     intervening_if: None,
@@ -8284,6 +8295,7 @@ fn biolume_egg() -> CardDefinition {
                     predicate: CardPredicate::subtype("Island"),
                     another: false,
                     count: 2,
+                    attached_to_source: false,
                 })],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
@@ -9088,6 +9100,7 @@ fn courier_bat() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: Some(Condition::this_turn_at_least(
                     PlayerSelector::You,
@@ -9436,6 +9449,7 @@ fn crawling_infestation() -> CardDefinition {
                                 whose: Actor::You,
                                 predicate: CardPredicate::creature(),
                                 except_from: None,
+                                per: managym_state::ability::Per::Object,
                             }),
                         }),
                     },
