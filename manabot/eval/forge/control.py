@@ -11,7 +11,15 @@ from manabot.eval.forge.protocol import SeatId
 from manabot.eval.forge.seats import EvaluationSeat, NativeChoice, heuristic_seat
 from manabot.eval.forge.translate import MAX_SUBDECISIONS, PublicIds, match_offers
 from manabot.infra.confidence import wilson_interval
-from managym import Action, ActionSpaceEnum, AgentError, Env, GameSetup, Observation
+from managym import (
+    Action,
+    ActionSpaceEnum,
+    AgentError,
+    Env,
+    GameSetup,
+    Observation,
+    StackObjectKindEnum,
+)
 from managym._managym import _build_external_position
 
 MAX_GAME_SECONDS = 120
@@ -128,8 +136,15 @@ class Decisions:
     rebuilt_offers: int = 0
     matched_offers: int = 0
     choices_agree: int = 0
+    stack_abilities_matched: int = 0
+    stack_abilities_mismatched: int = 0
+    stack_abilities_opaque: int = 0
     live_only: Counter[str] = field(default_factory=Counter)
     changed_inputs: Counter[str] = field(default_factory=Counter)
+
+    @property
+    def stack_abilities_resolved(self) -> int:
+        return self.stack_abilities_matched + self.stack_abilities_mismatched
 
     def compare(
         self,
@@ -160,12 +175,16 @@ class Decisions:
         self.rebuilt_offers += other.rebuilt_offers
         self.matched_offers += other.matched_offers
         self.choices_agree += other.choices_agree
+        self.stack_abilities_matched += other.stack_abilities_matched
+        self.stack_abilities_mismatched += other.stack_abilities_mismatched
+        self.stack_abilities_opaque += other.stack_abilities_opaque
         self.live_only.update(other.live_only)
         self.changed_inputs.update(other.changed_inputs)
 
     def receipt(self) -> dict:
         return {
             **vars(self),
+            "stack_abilities_resolved": self.stack_abilities_resolved,
             "live_only": dict(self.live_only),
             "changed_inputs": dict(self.changed_inputs),
         }
@@ -183,17 +202,47 @@ def _reconstructed_choice(
     kind = str(obs.action_space.action_space_type).rsplit(".", 1)[-1]
     counts.candidate += 1
     try:
-        branch, ids = _build_external_position(env, seed=projection_seed)
+        branch, ids, loss = _build_external_position(env, seed=projection_seed)
         rebuilt = branch.decision_observation()
     except AgentError as error:
         counts.live_only[f"{kind}: {error}"] += 1
         return live_slot
     _measure_input_loss(obs, rebuilt, counts)
+    _measure_stack_ability_agreement(obs, rebuilt, ids, loss.opaque_stack_ids, counts)
     joined = _join(env, obs, rebuilt, ids)
     rebuilt_slot = choose(branch, rebuilt, sample_seed)
     return counts.compare(
         obs, live_slot, rebuilt_slot, len(rebuilt.action_space.actions), joined
     )
+
+
+def _measure_stack_ability_agreement(
+    live: Observation,
+    rebuilt: Observation,
+    ids: PublicIds,
+    opaque_ids: Sequence[int],
+    counts: Decisions,
+) -> None:
+    opaque = set(opaque_ids)
+    counterparts = {item.stack_object_id: item for item in rebuilt.stack_objects}
+    for item in live.stack_objects:
+        if item.kind == StackObjectKindEnum.SPELL:
+            continue
+        stack_id = item.stack_object_id
+        if stack_id in opaque:
+            counts.stack_abilities_opaque += 1
+            continue
+        other = counterparts.get(ids["stack"].get(stack_id, -1))
+        if (
+            other is not None
+            and other.kind == item.kind
+            and other.source_card_registry_key == item.source_card_registry_key
+            and other.ability_index is not None
+            and other.ability_index == item.ability_index
+        ):
+            counts.stack_abilities_matched += 1
+        else:
+            counts.stack_abilities_mismatched += 1
 
 
 def _measure_input_loss(
@@ -233,12 +282,13 @@ def _declare(
     kind = obs.action_space.action_space_type
     declarations: dict[int, Declaration] = {}
     try:
-        branch, ids = _build_external_position(env, seed=projection_seed)
+        branch, ids, loss = _build_external_position(env, seed=projection_seed)
         row = branch.decision_observation()
     except AgentError:
         return declarations
     counts.combat_batches += 1
     _measure_input_loss(obs, row, counts)
+    _measure_stack_ability_agreement(obs, row, ids, loss.opaque_stack_ids, counts)
     refs = _focus_map(obs, row, ids)
     for _ in range(MAX_SUBDECISIONS):
         if row.game_over or row.action_space.action_space_type != kind:
@@ -413,6 +463,9 @@ def play_control(pairs: Sequence[ScheduledPair], policy: EvaluationSeat) -> dict
         "matched_terminal_deals": len(deltas),
         "rebuilt_minus_live_win_rate": sum(deltas) / len(deltas) if deltas else None,
         "action_agreement": rate(counts.choices_agree, counts.projected),
+        "rebuilt_stack_ability_agreement": rate(
+            counts.stack_abilities_matched, counts.stack_abilities_resolved
+        ),
         "legal_set_agreement": {
             "live_in_rebuilt": rate(counts.matched_offers, counts.live_offers),
             "rebuilt_in_live": rate(counts.matched_offers, counts.rebuilt_offers),
