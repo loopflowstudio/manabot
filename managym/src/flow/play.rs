@@ -342,6 +342,8 @@ impl Game {
         // CR 702.190a: sneak makes a spell castable as an instant during its
         // caster's declare blockers step; the alternative cost is then forced.
         if spell.sneak_cost().is_some()
+            && !cast.free
+            && !permission.is_some_and(|p| p.terms.cost.is_alternative())
             && !self.has_instant_timing_with_flash(
                 player,
                 object,
@@ -1656,8 +1658,11 @@ impl Game {
                 || !self.can_pay_cast(player, object, paid))
             .then_some(cast);
         }
-        // Sneak is forced by timing, never offered as a choice.
-        if cast.spell(&self.state[object]).sneak_cost().is_some() {
+        // Sneak is forced when it is the only timing; with flash or another
+        // timely permission it is an ordinary optional cost (CR 702.190a).
+        if cast.spell(&self.state[object]).sneak_cost().is_some()
+            && (cast.kicked || cast.free || !self.can_sneak(player))
+        {
             return Some(cast);
         }
         // A free-cast grant is the one alternative cost offered to a spell
@@ -1679,7 +1684,8 @@ impl Game {
         let optional = card.has_optional_cost()
             || card.bargain()
             || card.gift().is_some()
-            || card.teamwork().is_some();
+            || card.teamwork().is_some()
+            || card.sneak_cost().is_some();
         let modes_possible = |cast| {
             !matches!(
                 self.spell_mode_selection(player, object, cast, &[]),
