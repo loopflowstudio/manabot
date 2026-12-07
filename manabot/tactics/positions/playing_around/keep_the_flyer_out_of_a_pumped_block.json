@@ -1,0 +1,124 @@
+{
+  "name": "keep_the_flyer_out_of_a_pumped_block",
+  "category": "playing_around",
+  "note": "Chump the Archers with the Deserters and take two from the Enthusiasts, so Yip Yip! leaves you at one and Glider Kids flies in for lethal. Blocking with Glider Kids or taking the Archers' three wins only if villain holds the Plains.",
+  "decks": {
+    "hero": {
+      "Glider Kids": 1,
+      "Jeong Jeong's Deserters": 1,
+      "Plains": 38
+    },
+    "villain": {
+      "Avatar Enthusiasts": 1,
+      "Plains": 37,
+      "Yip Yip!": 1,
+      "Yuyan Archers": 1
+    }
+  },
+  "setup": {
+    "hero": {
+      "life": 5,
+      "battlefield": [
+        {
+          "name": "Glider Kids"
+        },
+        {
+          "name": "Jeong Jeong's Deserters"
+        }
+      ]
+    },
+    "villain": {
+      "life": 2,
+      "battlefield": [
+        {
+          "name": "Plains"
+        },
+        {
+          "name": "Avatar Enthusiasts"
+        },
+        {
+          "name": "Yuyan Archers"
+        }
+      ]
+    }
+  },
+  "villain_hidden_cards": 1,
+  "prelude": [
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "Yuyan Archers"
+    },
+    {
+      "kind": "attack",
+      "card": "Avatar Enthusiasts"
+    }
+  ],
+  "tactic_steps": 2,
+  "win": [
+    {
+      "kind": "block",
+      "card": "Jeong Jeong's Deserters",
+      "attacker": "Yuyan Archers"
+    },
+    {
+      "kind": "decline",
+      "card": "Glider Kids"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "Glider Kids"
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "block",
+        "card": "Jeong Jeong's Deserters",
+        "attacker": "Yuyan Archers"
+      },
+      {
+        "kind": "block",
+        "card": "Glider Kids",
+        "attacker": "Avatar Enthusiasts"
+      }
+    ],
+    [
+      {
+        "kind": "block",
+        "card": "Jeong Jeong's Deserters",
+        "attacker": "Avatar Enthusiasts"
+      },
+      {
+        "kind": "decline",
+        "card": "Glider Kids"
+      }
+    ],
+    [
+      {
+        "kind": "decline",
+        "card": "Jeong Jeong's Deserters"
+      },
+      {
+        "kind": "block",
+        "card": "Glider Kids",
+        "attacker": "Avatar Enthusiasts"
+      }
+    ]
+  ],
+  "win_by": 3
+}

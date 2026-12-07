@@ -1,0 +1,36 @@
+{
+  "name": "kill_the_supporting_four_power",
+  "category": "threat_assessment",
+  "note": "Burn the Raider to take both opposing attackers out of the race. Killing Tiger-Dillo leaves the Raider with lethal damage.",
+  "decks": {
+    "hero": {"Bumi Bash": 1, "Glider Kids": 1, "Mountain": 4, "Plains": 34},
+    "villain": {"Fire Nation Raider": 1, "Plains": 38, "Tiger-Dillo": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 2,
+      "hand": ["Bumi Bash"],
+      "battlefield": [{"name": "Glider Kids"}, {"name": "Mountain"}, {"name": "Mountain"}, {"name": "Mountain"}, {"name": "Mountain"}]
+    },
+    "villain": {
+      "life": 4,
+      "battlefield": [{"name": "Tiger-Dillo"}, {"name": "Fire Nation Raider"}]
+    }
+  },
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Bumi Bash"},
+    {"kind": "target", "side": "villain", "card": "Fire Nation Raider"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "Glider Kids"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "pass"}]
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Bumi Bash"}, {"kind": "target", "side": "villain", "card": "Tiger-Dillo"}]
+  ],
+  "win_by": 3
+}

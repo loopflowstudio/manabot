@@ -1,0 +1,44 @@
+{
+  "name": "sacrifice_in_response_to_lifelink",
+  "category": "stack",
+  "note": "Sacrifice the blocked Raider before Cat-Gator deals lifelink damage. Shoot the opponent to put them in range of the unblocked flyer.",
+  "decks": {
+    "hero": {"Fire Nation Raider": 1, "Glider Kids": 1, "Goblin Bombardment": 1, "Plains": 37},
+    "villain": {"Cat-Gator": 1, "Plains": 38, "Rough Rhino Cavalry": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "battlefield": [
+        {"name": "Fire Nation Raider"},
+        {"name": "Glider Kids", "counters": {"plus_one_plus_one": 1}},
+        {"name": "Goblin Bombardment"}
+      ]
+    },
+    "villain": {
+      "life": 4,
+      "battlefield": [
+        {"name": "Cat-Gator"},
+        {"name": "Rough Rhino Cavalry", "tapped": true}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "attack", "card": "Fire Nation Raider"},
+    {"kind": "pass"},
+    {"kind": "block", "card": "Cat-Gator", "attacker": "Fire Nation Raider"}
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "activate", "card": "Goblin Bombardment"},
+    {"kind": "target", "side": "villain", "player": true},
+    {"kind": "select", "card": "Fire Nation Raider"},
+    {"kind": "pass"}, {"kind": "pass"}
+  ],
+  "traps": [
+    [{"kind": "pass"}]
+  ],
+  "win_by": 1
+}

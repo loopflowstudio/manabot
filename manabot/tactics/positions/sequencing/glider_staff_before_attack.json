@@ -1,0 +1,32 @@
+{
+  "name": "glider_staff_before_attack",
+  "category": "sequencing",
+  "note": "Airbend the blocker with Glider Staff first, then equip a ground attacker to deliver lethal in the air.",
+  "decks": {
+    "hero": {"First-Time Flyer": 1, "Glider Staff": 1, "Plains": 37, "Water Tribe Rallier": 1},
+    "villain": {"Glider Kids": 1, "Plains": 37, "Serpent of the Pass": 2}
+  },
+  "setup": {
+    "hero": {
+      "hand": ["Glider Staff"],
+      "battlefield": [{"name": "Plains"}, {"name": "Plains"}, {"name": "Plains"}, {"name": "Plains"}, {"name": "Plains"}, {"name": "Water Tribe Rallier"}, {"name": "First-Time Flyer"}]
+    },
+    "villain": {
+      "battlefield": [{"name": "Glider Kids", "counters": {"plus_one_plus_one": 1}}, {"name": "Serpent of the Pass", "counters": {"plus_one_plus_one": 1}}, {"name": "Serpent of the Pass", "counters": {"plus_one_plus_one": 2}}],
+      "life": 4
+    }
+  },
+  "win": [
+    {"kind": "cast", "card": "Glider Staff"},
+    {"kind": "target", "side": "villain", "card": "Glider Kids"},
+    {"kind": "pass"},
+    {"kind": "activate", "card": "Glider Staff"},
+    {"kind": "target", "side": "hero", "card": "Water Tribe Rallier"},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "attack", "card": "Water Tribe Rallier"}
+  ],
+  "traps": [
+    [{"kind": "activate", "card": "Water Tribe Rallier"}]
+  ],
+  "win_by": 1
+}
