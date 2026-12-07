@@ -1707,6 +1707,33 @@ dealt combat damage by the source this turn. Cards in graveyards and exile
 have no controller and cannot match that restriction.
 [Catalog zone checks](../managym/cards/tests/cards/definitions.rs)
 
+### Source identity
+
+Use `ObjectSelector::This` for the source of a spell or ability. Arcanis the
+Omnipotent's activated ability returns Arcanis only if that permanent is still
+on the battlefield and phased in at resolution (CR 400.7, 702.26b).
+
+A trigger can follow its source to its immediate graveyard or exile arrival.
+The matched event determines this when the trigger fires.
+
+| Matched event | When the trigger follows its source |
+| --- | --- |
+| `Dies`, `LeavesTheBattlefield`, or `Sacrificed` | The source is among the objects that matched this occurrence (CR 400.7e). |
+| The same events on `TriggerSubject::Attached` | The source was an Aura. Avatar Destiny can return to hand if it went to the graveyard with its enchanted creature or in the subsequent state-based actions (CR 400.7f, 704.5m). |
+| Delayed `Leaves` | The watched object is the source, as with earthbend. |
+| Delayed `Whenever` | Its matched condition qualifies under the same rules. |
+| Reflexive `WhenYouDo` | The instruction it reacts to moved the source off the battlefield, as with Eden's self-sacrifice (CR 400.7e, 603.12). |
+
+Each occurrence binds its source independently. Cemetery Desecrator's death
+trigger excludes its own graveyard arrival with `Except::This`. Its entry
+trigger can exile that same card if Desecrator dies in response. Its reflexive
+trigger does not inherit the death trigger's binding. A second zone change ends
+the link to the first arrival.
+
+Use `Paid` for an exile cost and `Moved` or `Remembered` for an earlier
+instruction (CR 400.7j). Reading a property of `This`, such as power, can
+still use last known information after departure (CR 608.2h).
+
 ### Targets
 
 A [`TargetSpec`](../managym/state/src/ability.rs) can admit players, card
@@ -1764,10 +1791,10 @@ An ability's target clause admits its own source whenever the source matches
 `TargetSpec` and `TargetRequirement.another` is `false` (the default; CR 115,
 602.2b). Use `TargetRequirement::another(spec)` or `Effect::another_target`
 (setting `another: true`) when the rules text says "another target" or "other
-target". The flag excludes the source permanent or card—and its immediate
-graveyard successor when a source leaves the battlefield—from priority
-availability, target offers, retargeting (CR 115.7), and resolution
-re-validation (CR 608.2b).
+target". The flag excludes the source permanent or card—and, when a
+departure-following trigger's source left the battlefield (CR 400.7e, f), its
+immediate graveyard arrival—from priority availability, target offers,
+retargeting (CR 115.7), and resolution re-validation (CR 608.2b).
 
 ```rust
 // Deserter's Disciple: "Another target creature you control with power 2 or
@@ -2684,10 +2711,10 @@ crosses a zone change only as a field of it, with the rule that allows it:
 | Rule | What crosses | How |
 | --- | --- | --- |
 | CR 400.7d | a permanent knows how its spell was cast: that it was cast, the value of X and the mana spent | `CarryOver::cast` |
-| CR 400.7e, f | a zone-change trigger (dies, leaves the battlefield, an Aura put into the graveyard) finds the object in the public zone it moved to | `CardMoved.object_id` is the successor; `departed` names its exact pre-move appearance for LKI |
+| CR 400.7e, f | a zone-change trigger (dies, leaves the battlefield, an Aura put into the graveyard) finds the object in the public zone it moved to | `CardMoved.object_id` is the successor and `departed` names its pre-move appearance for LKI; triggers record whether they follow their source's departure at firing so `ObjectSelector::This` follows only qualifying occurrences ([Source identity](#source-identity)) |
 | CR 400.7g, h | a permission to cast a card, and the effect that granted it, find the spell on the stack | the grant holds the exact `ObjectId` in its permitted zone; casting returns the spell's `ObjectId`, and the spell records the zone it was cast from (`SpellOnStack.cast_from`) |
 | CR 400.7i | an effect that lets a land be played finds the land on the battlefield | the effect frame binds the arrivals when the entry batch completes, including after a replacement choice |
-| CR 400.7j | an effect or cost that moves an object to a public zone finds it there ("exile it, then return it", "if you do") | the arrival’s `ObjectId`, held by the effect frame (`Moved`, `CreatedThisWay`) or the exile link |
+| CR 400.7j | an effect or cost that moves an object to a public zone finds it there ("exile it, then return it", "if you do") | follow the arrival through a result binding (`Moved`, `CreatedThisWay`), an exile link, or `Paid(How::Exiled)` for an exile cost. `ObjectSelector::This` does not follow a move made by its own ability. |
 | CR 715.3d | resolving an Adventure can give its caster permission to cast the permanent spell from exile | the selected Adventure replacement grants access to the exact exile successor. Bilbo’s competing exile replacement creates no grant. |
 | [Tarkir: Dragonstorm release notes](https://magic.wizards.com/en/news/feature/tarkir-dragonstorm-release-notes) | an Omen uses its own characteristics while casting and on the stack | Vizier permits Twinmaw Stormbrood from the library. Charring Bite resolves into its owner’s library and shuffles it. A counter or loss of its only target sends it to the graveyard. |
 | CR 111.12, 608.3f | a copy of a permanent spell becomes a token | the new object's kind |

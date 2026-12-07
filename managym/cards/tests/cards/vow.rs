@@ -11148,6 +11148,29 @@ fn cemetery_illuminator_tests_the_cast_face_against_the_exiled_card_type() {
     }
 }
 
+#[test]
+fn cemetery_desecrator_can_exile_itself_on_entry_but_not_on_death() {
+    use crate::support::game::enter_battlefield;
+
+    let mut s = five_color_setup(&["Cemetery Desecrator"]);
+    let desecrator = enter_battlefield(&mut s, "Cemetery Desecrator");
+    let object = card_of(&s, desecrator);
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1, "entry trigger");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 2, "death above entry");
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        let arrival = now(&s, object);
+        select_card(&mut s, arrival);
+    }
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+}
+
 /// Dying, Desecrator exiles another card, never the card it became. "When
 /// you do" reads that card's mana value as X and must remove X counters
 /// across kinds.

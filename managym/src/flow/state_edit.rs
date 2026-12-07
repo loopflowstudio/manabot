@@ -40,6 +40,28 @@ pub enum PermanentDestination {
 pub enum CardDestination {
     Hand,
     Graveyard,
+    Exile,
+    LibraryBottom,
+}
+
+impl CardDestination {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Hand => "hand",
+            Self::Graveyard => "graveyard",
+            Self::Exile => "exile",
+            Self::LibraryBottom => "library_bottom",
+        }
+    }
+
+    fn zone_type(self) -> ZoneType {
+        match self {
+            Self::Hand => ZoneType::Hand,
+            Self::Graveyard => ZoneType::Graveyard,
+            Self::Exile => ZoneType::Exile,
+            Self::LibraryBottom => ZoneType::Library,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -102,12 +124,6 @@ pub enum GameStateEdit {
         ready: bool,
         tapped: bool,
     },
-    MoveCard {
-        player: usize,
-        name: String,
-        zone: Option<SourceZone>,
-        to: CardDestination,
-    },
     MoveToBattlefield {
         player: usize,
         name: String,
@@ -116,6 +132,15 @@ pub enum GameStateEdit {
         ready: bool,
         tapped: bool,
         attached_to: Option<i32>,
+    },
+    ClearHand {
+        player: usize,
+    },
+    MoveCard {
+        player: usize,
+        name: String,
+        zone: Option<SourceZone>,
+        to: CardDestination,
     },
 }
 
@@ -137,11 +162,7 @@ pub fn validate_edit_token(key: &str) -> Result<(), AgentError> {
     Ok(())
 }
 
-pub fn validate_edit_card(
-    pack: &ContentPack,
-    name: &str,
-    attached_to: Option<i32>,
-) -> Result<CardDefId, AgentError> {
+pub fn validate_edit_card_name(pack: &ContentPack, name: &str) -> Result<CardDefId, AgentError> {
     let definition = pack
         .definition_id(name)
         .ok_or_else(|| AgentError(format!("game state edits: unknown card {name:?}")))?;
@@ -151,7 +172,36 @@ pub fn validate_edit_card(
             "game state edits: {name:?} is not a front-face card"
         )));
     }
-    let card = &row.definition;
+    Ok(definition)
+}
+
+pub fn validate_move_card_zones(
+    to: CardDestination,
+    zone: Option<SourceZone>,
+) -> Result<(), AgentError> {
+    let same = matches!(
+        (to, zone),
+        (CardDestination::Hand, Some(SourceZone::Hand))
+            | (CardDestination::Graveyard, Some(SourceZone::Graveyard))
+            | (CardDestination::Exile, Some(SourceZone::Exile))
+    );
+    if same {
+        return Err(AgentError(format!(
+            "game state edits: cannot move a card from {} to {}",
+            to.as_str(),
+            to.as_str()
+        )));
+    }
+    Ok(())
+}
+
+pub fn validate_edit_card(
+    pack: &ContentPack,
+    name: &str,
+    attached_to: Option<i32>,
+) -> Result<CardDefId, AgentError> {
+    let definition = validate_edit_card_name(pack, name)?;
+    let card = &pack.row(definition).expect("registered card").definition;
     if card.types.is_instant_or_sorcery() {
         return Err(AgentError(format!(
             "game state edits: {name:?} cannot enter the battlefield"
@@ -364,53 +414,6 @@ impl Game {
                 let appearance = self.latest_appearance(token).expect("new token");
                 self.quiet_enter(appearance, controller, ready, tapped, None);
             }
-            GameStateEdit::MoveCard {
-                player,
-                ref name,
-                zone,
-                to,
-            } => {
-                let player = edit_player(player, seats)?;
-                let definition = default_content_pack().definition_id(name).ok_or_else(|| {
-                    AgentError(format!("game state edits: unknown card {name:?}"))
-                })?;
-                let destination = match to {
-                    CardDestination::Hand => ZoneType::Hand,
-                    CardDestination::Graveyard => ZoneType::Graveyard,
-                };
-                let card = self
-                    .edit_source_card(original, player, definition, zone)
-                    .ok_or_else(|| {
-                        AgentError(format!(
-                            "game state edits: no {name:?} for player {}",
-                            player.0
-                        ))
-                    })?;
-                if card.from != destination {
-                    // A move to a different zone cannot preserve the old hand's evidence.
-                    let card = SourceCard {
-                        preserve_hand_minimum: false,
-                        ..card
-                    };
-                    let from = card.from;
-                    let appearance = self.latest_appearance(card.object).expect("selected card");
-                    let known = self.quiet_depart(card, destination);
-                    let arrival = self
-                        .state
-                        .mint_appearance(appearance, player, destination, false)
-                        .arrival
-                        .into_id();
-                    let entered_definition = self.state[arrival].definition_id;
-                    if destination == ZoneType::Hand && known == Some(entered_definition) {
-                        *self
-                            .state
-                            .known_hand_mut(player)
-                            .entry(entered_definition)
-                            .or_default() += 1;
-                    }
-                    self.capture_object_move(arrival, Some(from), Some(destination), player);
-                }
-            }
             GameStateEdit::MoveToBattlefield {
                 player,
                 ref name,
@@ -443,6 +446,100 @@ impl Game {
                 let appearance = self.latest_appearance(object).expect("selected card");
                 self.quiet_depart(card, ZoneType::Battlefield);
                 self.quiet_enter(appearance, controller, ready, tapped, host);
+            }
+            GameStateEdit::ClearHand { player } => {
+                let player = edit_player(player, seats)?;
+                hand_refills.retain(|&seat| seat != player);
+                let hand: Vec<ObjectId> = self
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Hand, player)
+                    .to_vec();
+                for object in hand {
+                    let card = SourceCard {
+                        object,
+                        from: ZoneType::Hand,
+                        preserve_hand_minimum: false,
+                    };
+                    let appearance = self.latest_appearance(object).expect("hand card");
+                    self.quiet_depart(card, ZoneType::Library);
+                    let arrival = self
+                        .state
+                        .mint_appearance(appearance, player, ZoneType::Library, false)
+                        .arrival
+                        .into_id();
+                    self.state
+                        .zones
+                        .reposition(ZoneType::Library, player, arrival, 0);
+                    self.capture_object_move(
+                        arrival,
+                        Some(ZoneType::Hand),
+                        Some(ZoneType::Library),
+                        player,
+                    );
+                }
+                self.state.known_hand_mut(player).clear();
+            }
+            GameStateEdit::MoveCard {
+                player,
+                ref name,
+                to,
+                zone,
+            } => {
+                let player = edit_player(player, seats)?;
+                validate_move_card_zones(to, zone)?;
+                let definition = validate_edit_card_name(default_content_pack(), name)?;
+                let to_zone = to.zone_type();
+                let exclude = match to {
+                    CardDestination::Hand => Some(SourceZone::Hand),
+                    CardDestination::Graveyard => Some(SourceZone::Graveyard),
+                    CardDestination::Exile => Some(SourceZone::Exile),
+                    CardDestination::LibraryBottom => None,
+                };
+                let Some(card) =
+                    self.edit_source_card_excluding(original, player, definition, zone, exclude)
+                else {
+                    if zone.is_none()
+                        && exclude.is_some()
+                        && self
+                            .edit_source_card(original, player, definition, exclude)
+                            .is_some()
+                    {
+                        return Ok(());
+                    }
+                    return Err(AgentError(format!(
+                        "game state edits: no {name:?} in player {}'s {}",
+                        player.0,
+                        zone.map_or("library, hand, exile, or graveyard", SourceZone::as_str)
+                    )));
+                };
+                let object = card.object;
+                let from = card.from;
+                if zone.is_none() && from == ZoneType::Hand {
+                    hand_refills.push(player);
+                }
+                let appearance = self.latest_appearance(object).expect("selected card");
+                let known = self.quiet_depart(card, to_zone);
+                let arrival = self
+                    .state
+                    .mint_appearance(appearance, player, to_zone, false)
+                    .arrival
+                    .into_id();
+                if to == CardDestination::LibraryBottom {
+                    self.state
+                        .zones
+                        .reposition(ZoneType::Library, player, arrival, 0);
+                } else if to == CardDestination::Hand {
+                    let entered_definition = self.state[arrival].definition_id;
+                    if known == Some(entered_definition) {
+                        *self
+                            .state
+                            .known_hand_mut(player)
+                            .entry(entered_definition)
+                            .or_default() += 1;
+                    }
+                }
+                self.capture_object_move(arrival, Some(from), Some(to_zone), player);
             }
         }
         Ok(())
@@ -491,6 +588,17 @@ impl Game {
         definition: CardDefId,
         requested: Option<SourceZone>,
     ) -> Option<SourceCard> {
+        self.edit_source_card_excluding(original, player, definition, requested, None)
+    }
+
+    fn edit_source_card_excluding(
+        &self,
+        original: &Game,
+        player: PlayerId,
+        definition: CardDefId,
+        requested: Option<SourceZone>,
+        excluded: Option<SourceZone>,
+    ) -> Option<SourceCard> {
         use SourceZone::{Exile, Graveyard, Hand, Library};
 
         let mut fallback = None;
@@ -500,7 +608,9 @@ impl Game {
             (Exile, ZoneType::Exile),
             (Graveyard, ZoneType::Graveyard),
         ] {
-            if requested.is_some_and(|wanted| wanted != zone) {
+            if requested.is_some_and(|wanted| wanted != zone)
+                || excluded.is_some_and(|skip| skip == zone)
+            {
                 continue;
             }
             let objects = original.state.zones.zone_objects(from, player);

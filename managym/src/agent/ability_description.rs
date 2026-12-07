@@ -1733,7 +1733,6 @@ fn describe_selector(
     match selector {
         ObjectSelector::AllTargets => "all targets".into(),
         ObjectSelector::ClauseTarget(index) => format!("the targets of clause {}", index + 1),
-        ObjectSelector::ExactSource => "this object".into(),
         ObjectSelector::This => "this".into(),
         ObjectSelector::Affected => "the affected object".into(),
         ObjectSelector::Target(target) => target_description(target),

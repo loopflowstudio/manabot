@@ -11402,7 +11402,7 @@ fn zuko_conflicted() -> CardDefinition {
                         )]),
                         mode(vec![Effect::add_mana(Mana::parse("R"))]),
                         mode(vec![
-                            Effect::exile(ObjectSelector::ExactSource),
+                            Effect::exile(ObjectSelector::This),
                             Effect::Move {
                                 unrevealed: false,
                                 face_down: false,

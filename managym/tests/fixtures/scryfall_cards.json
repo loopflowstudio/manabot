@@ -3640,6 +3640,19 @@
       "Recruit"
     ]
   },
+  "179e954f-1d90-4ef4-b800-25845cc338e2": {
+    "id": "179e954f-1d90-4ef4-b800-25845cc338e2",
+    "set": "tmp",
+    "layout": "normal",
+    "name": "Goblin Bombardment",
+    "type_line": "Enchantment",
+    "mana_cost": "{1}{R}",
+    "colors": [
+      "R"
+    ],
+    "oracle_text": "Sacrifice a creature: This enchantment deals 1 damage to any target.",
+    "keywords": []
+  },
   "17ab958a-abc6-472e-ad6a-97c731d89c74": {
     "id": "17ab958a-abc6-472e-ad6a-97c731d89c74",
     "set": "tla",
@@ -6022,6 +6035,19 @@
     "oracle_text": "",
     "keywords": []
   },
+  "298a8e4c-2bcf-4302-bef8-f126fe865f08": {
+    "id": "298a8e4c-2bcf-4302-bef8-f126fe865f08",
+    "set": "m11",
+    "layout": "normal",
+    "name": "Diminish",
+    "type_line": "Instant",
+    "mana_cost": "{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "Target creature has base power and toughness 1/1 until end of turn.",
+    "keywords": []
+  },
   "2999e3b1-6510-42b2-9429-28c07a64a44f": {
     "id": "2999e3b1-6510-42b2-9429-28c07a64a44f",
     "set": "tdm",
@@ -6591,6 +6617,19 @@
       "Vigilance",
       "Ward"
     ]
+  },
+  "2d7643c0-b2db-478f-944e-b27b77bad3eb": {
+    "id": "2d7643c0-b2db-478f-944e-b27b77bad3eb",
+    "set": "scg",
+    "layout": "normal",
+    "name": "Stifle",
+    "type_line": "Instant",
+    "mana_cost": "{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "Counter target activated or triggered ability. (Mana abilities can't be targeted.)",
+    "keywords": []
   },
   "2d838feb-89f2-4cdb-a5ab-ec880f28d873": {
     "id": "2d838feb-89f2-4cdb-a5ab-ec880f28d873",
@@ -8110,6 +8149,19 @@
       "G"
     ],
     "oracle_text": "Target creature gets +2/+2 and gains reach until end of turn. Untap it.",
+    "keywords": []
+  },
+  "386ea9eb-abc1-4862-aa2d-8fb808d79490": {
+    "id": "386ea9eb-abc1-4862-aa2d-8fb808d79490",
+    "set": "lea",
+    "layout": "normal",
+    "name": "Swords to Plowshares",
+    "type_line": "Instant",
+    "mana_cost": "{W}",
+    "colors": [
+      "W"
+    ],
+    "oracle_text": "Exile target creature. Its controller gains life equal to its power.",
     "keywords": []
   },
   "38737f38-26bd-417c-b6b4-53f26e4e8044": {
@@ -10754,6 +10806,17 @@
     "keywords": [
       "Haste"
     ]
+  },
+  "477a1f53-5cdf-4b45-b584-2e36b31a3fdb": {
+    "id": "477a1f53-5cdf-4b45-b584-2e36b31a3fdb",
+    "set": "mmq",
+    "layout": "normal",
+    "name": "Rishadan Port",
+    "type_line": "Land",
+    "mana_cost": "",
+    "colors": [],
+    "oracle_text": "{T}: Add {C}.\n{1}, {T}: Tap target land.",
+    "keywords": []
   },
   "47abea4b-9848-48aa-bc1b-f04f4799e920": {
     "id": "47abea4b-9848-48aa-bc1b-f04f4799e920",
@@ -13825,6 +13888,21 @@
     "oracle_text": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nWhen this creature enters, return target instant or sorcery card from your graveyard to your hand.",
     "keywords": [
       "Prowess"
+    ]
+  },
+  "59e256c2-38df-4012-9308-ce17dd889e5f": {
+    "id": "59e256c2-38df-4012-9308-ce17dd889e5f",
+    "set": "ulg",
+    "layout": "normal",
+    "name": "Rancor",
+    "type_line": "Enchantment — Aura",
+    "mana_cost": "{G}",
+    "colors": [
+      "G"
+    ],
+    "oracle_text": "Enchant creature\nEnchanted creature gets +2/+0 and has trample.\nWhen this Aura is put into a graveyard from the battlefield, return it to its owner's hand.",
+    "keywords": [
+      "Enchant"
     ]
   },
   "5a501252-e722-4ebf-bcf7-f53a42745fa7": {
@@ -19371,6 +19449,21 @@
       }
     ]
   },
+  "7e689df7-b85d-4346-bee8-5e978b5cbbbc": {
+    "id": "7e689df7-b85d-4346-bee8-5e978b5cbbbc",
+    "set": "ons",
+    "layout": "normal",
+    "name": "Goblin Sharpshooter",
+    "type_line": "Creature — Goblin",
+    "mana_cost": "{2}{R}",
+    "colors": [
+      "R"
+    ],
+    "power": "1",
+    "toughness": "1",
+    "oracle_text": "This creature doesn't untap during your untap step.\nWhenever a creature dies, untap this creature.\n{T}: This creature deals 1 damage to any target.",
+    "keywords": []
+  },
   "7ebd7e38-b27c-4c6e-aaea-e8ee5ba5e5df": {
     "id": "7ebd7e38-b27c-4c6e-aaea-e8ee5ba5e5df",
     "set": "fra",
@@ -22364,6 +22457,19 @@
     "keywords": [
       "Flying"
     ]
+  },
+  "9213d580-7953-455f-abbe-99d3db2705cf": {
+    "id": "9213d580-7953-455f-abbe-99d3db2705cf",
+    "set": "mrd",
+    "layout": "normal",
+    "name": "Seething Song",
+    "type_line": "Instant",
+    "mana_cost": "{2}{R}",
+    "colors": [
+      "R"
+    ],
+    "oracle_text": "Add {R}{R}{R}{R}{R}.",
+    "keywords": []
   },
   "92409c3a-fb1a-4205-9fe1-0f5affc7b21d": {
     "id": "92409c3a-fb1a-4205-9fe1-0f5affc7b21d",
@@ -35774,6 +35880,19 @@
       "B"
     ],
     "oracle_text": "Return target creature card from your graveyard to the battlefield with two additional +1/+1 counters on it.",
+    "keywords": []
+  },
+  "ebb6664d-23ca-456e-9916-afcd6f26aa7f": {
+    "id": "ebb6664d-23ca-456e-9916-afcd6f26aa7f",
+    "set": "lea",
+    "layout": "normal",
+    "name": "Dark Ritual",
+    "type_line": "Instant",
+    "mana_cost": "{B}",
+    "colors": [
+      "B"
+    ],
+    "oracle_text": "Add {B}{B}{B}.",
     "keywords": []
   },
   "ebd12ac1-d1b2-4e22-9a17-8f3964294e35": {

@@ -2577,7 +2577,7 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                 .affected
                 .into_iter()
                 .for_each(|object| visit(object, self.permanent_of(object))),
-            ObjectSelector::This | ObjectSelector::ExactSource => source
+            ObjectSelector::This => source
                 .into_iter()
                 .for_each(|object| visit(object, self.permanent_of(object))),
             ObjectSelector::Attached => {

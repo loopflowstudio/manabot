@@ -42,6 +42,266 @@ enum Entry {
 }
 const ENTRIES: [Entry; 3] = [Entry::Spell, Entry::Activated, Entry::Triggered];
 
+#[test]
+fn this_selects_only_a_live_unphased_source_for_an_activation() {
+    let player = PlayerId(0);
+    let (mut game, _, _) = fixture(player);
+    stack(
+        &mut game,
+        Entry::Activated,
+        player,
+        vec![Effect::exile(ObjectSelector::This)],
+        vec![],
+        vec![],
+    );
+    let source = game.state.stack_objects[0].source_object();
+    let mut phased = game.clone();
+    phased.phase_out(
+        None,
+        player,
+        [phased
+            .affected_permanent(phased.lookup_current_permanent(source).unwrap())
+            .unwrap()],
+    );
+    phased.resolve_top_of_stack();
+    assert_eq!(
+        phased.state.zones.zone_of(source),
+        Some(ZoneType::Battlefield)
+    );
+
+    let graveyard = game.move_object(source, ZoneType::Graveyard);
+    game.resolve_top_of_stack();
+    assert_eq!(
+        game.state.zones.zone_of(graveyard),
+        Some(ZoneType::Graveyard)
+    );
+}
+
+#[test]
+fn this_does_not_follow_the_activations_sacrifice_cost() {
+    let mut game = preparation_position(&["Gray Ogre"]);
+    let player = game.active_player();
+    let source = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Sacrificed)],
+        effects: vec![Effect::exile(ObjectSelector::This)],
+        ..Default::default()
+    }];
+    game.publish_action_space(game.priority_action_space(player));
+    checked_command(
+        &mut game,
+        Action::ActivateAbility {
+            player,
+            permanent: source,
+            ability_index: 0,
+        },
+    );
+    assert_eq!(game.state.stack_objects.len(), 1);
+    let graveyard = game.state.now(object);
+    game.resolve_top_of_stack();
+    assert_eq!(
+        game.state.zones.zone_of(graveyard),
+        Some(ZoneType::Graveyard)
+    );
+}
+
+#[test]
+fn death_batch_follows_departure_only_if_the_source_matched() {
+    use crate::state::ability::{Ability, Per, TriggerCondition, TriggerSubject};
+
+    for matches_source in [false, true] {
+        let player = PlayerId(0);
+        let (mut game, source, _) = fixture(player);
+        let object = game.permanent_object(source).unwrap();
+        let another = TriggerSubject::another(CardPredicate::creature());
+        game.state[object].abilities = vec![Ability::Triggered {
+            condition: TriggerCondition::Dies {
+                subject: if matches_source {
+                    TriggerSubject::ThisOr(Box::new(another))
+                } else {
+                    another
+                },
+                per: Per::Batch,
+            },
+            intervening_if: None,
+            program: vec![Effect::exile(ObjectSelector::This)].into(),
+        }];
+        game.run_frame(super::EffectFrame::new(
+            player,
+            vec![Effect::destroy(ObjectSelector::each(
+                ObjectClause::creature(),
+            ))],
+        ));
+        assert!(game.flush_triggers().is_none());
+        assert_eq!(game.state.stack_objects.len(), 1);
+        game.resolve_top_of_stack();
+        assert_eq!(
+            game.state.zones.zone_of(game.state.now(object)),
+            Some(if matches_source {
+                ZoneType::Exile
+            } else {
+                ZoneType::Graveyard
+            })
+        );
+    }
+}
+
+#[test]
+fn this_or_dies_trigger_does_not_follow_departure_after_another_creature_dies() {
+    use crate::state::ability::{Ability, TriggerCondition, TriggerSubject};
+
+    let player = PlayerId(0);
+    let (mut game, source, other) = fixture(player);
+    let source = game.permanent_object(source).unwrap();
+    let other = game.permanent_object(other).unwrap();
+    game.state[source].abilities = vec![Ability::Triggered {
+        condition: TriggerCondition::dies(TriggerSubject::ThisOr(Box::new(
+            TriggerSubject::another(CardPredicate::creature()),
+        ))),
+        intervening_if: None,
+        program: vec![Effect::return_to_hand(ObjectSelector::This)].into(),
+    }];
+    game.move_object(other, ZoneType::Graveyard);
+    assert!(game.flush_triggers().is_none());
+    assert_eq!(game.state.stack_objects.len(), 1);
+    let exile = game.move_object(source, ZoneType::Exile);
+    game.resolve_top_of_stack();
+    assert_eq!(game.state.zones.zone_of(exile), Some(ZoneType::Exile));
+}
+
+#[test]
+fn delayed_whenever_can_follow_departure_but_end_step_cannot() {
+    use crate::flow::trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent};
+    use crate::state::{
+        ability::{TriggerCondition, TriggerSubject},
+        game_object::AbilitySource,
+    };
+
+    for follows_departure in [false, true] {
+        let player = PlayerId(0);
+        let (mut game, source, _) = fixture(player);
+        let source = game.permanent_object(source).unwrap();
+        game.add_delayed_trigger(DelayedTrigger {
+            source_identity: AbilitySource::exact(source),
+            controller: player,
+            event: if follows_departure {
+                DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::dies(
+                    TriggerSubject::This,
+                )))
+            } else {
+                DelayedTriggerEvent::EndStep { your_turn: false }
+            },
+            effects: DelayedEffects::new(vec![Effect::exile(ObjectSelector::This)]),
+            remembered: vec![],
+            frequency: DelayedFrequency::Once,
+            expiry: DelayedExpiry::Never,
+            x: 0,
+        });
+        let graveyard = game.move_object(source, ZoneType::Graveyard);
+        if !follows_departure {
+            game.emit(GameEvent::StepStarted {
+                step: StepKind::End,
+            });
+            game.process_game_events();
+        }
+        assert!(game.flush_triggers().is_none());
+        assert_eq!(game.state.stack_objects.len(), 1);
+        game.resolve_top_of_stack();
+        assert_eq!(
+            game.state.zones.zone_of(game.state.now(graveyard)),
+            Some(if follows_departure {
+                ZoneType::Exile
+            } else {
+                ZoneType::Graveyard
+            }),
+        );
+    }
+}
+
+#[test]
+fn reflexive_trigger_does_not_inherit_follows_departure() {
+    use crate::state::ability::{Ability, TriggerCondition, TriggerSubject};
+
+    let player = PlayerId(0);
+    let (mut game, source, _) = fixture(player);
+    let object = game.permanent_object(source).unwrap();
+    let controller = game.state[object].owner;
+    game.state[object].abilities = vec![Ability::Triggered {
+        condition: TriggerCondition::dies(TriggerSubject::This),
+        intervening_if: None,
+        program: vec![
+            Effect::gain_life(ObjectSelector::This.count()),
+            Effect::WhenYouDo {
+                x: None,
+                program: vec![Effect::exile(ObjectSelector::This)].into(),
+            },
+        ]
+        .into(),
+    }];
+    let life = game.state.players[controller.0].life;
+    let graveyard = game.move_object(object, ZoneType::Graveyard);
+    assert!(game.flush_triggers().is_none());
+    assert_eq!(game.state.stack_objects.len(), 1);
+    game.resolve_top_of_stack();
+    assert_eq!(game.state.players[controller.0].life, life + 1);
+    assert!(game.flush_triggers().is_none());
+    assert_eq!(game.state.stack_objects.len(), 1);
+    game.resolve_top_of_stack();
+    assert_eq!(
+        game.state.zones.zone_of(graveyard),
+        Some(ZoneType::Graveyard)
+    );
+}
+
+#[test]
+fn attached_death_trigger_follows_departure_for_auras_not_equipment() {
+    use crate::state::ability::{Ability, TriggerCondition, TriggerSubject};
+
+    for name in ["Angelic Destiny", "Goldvein Pick"] {
+        let mut game = preparation_position(&[name, "Gray Ogre"]);
+        let player = game.active_player();
+        let attachment = game.scenario_force_battlefield(player, name, true).unwrap();
+        let host = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        assert!(game.attach_permanent_to(attachment, host));
+        let source = game.permanent_object(attachment).unwrap();
+        game.state[source].abilities = vec![Ability::Triggered {
+            condition: TriggerCondition::dies(TriggerSubject::Attached),
+            intervening_if: None,
+            program: vec![Effect::return_to_hand(ObjectSelector::This)].into(),
+        }];
+        let host = game.permanent_object(host).unwrap();
+        if name == "Angelic Destiny" {
+            game.run_frame(super::EffectFrame::new(
+                player,
+                vec![Effect::destroy(ObjectSelector::each(
+                    ObjectClause::permanent(CardPredicate::default()),
+                ))],
+            ));
+        } else {
+            game.move_object(host, ZoneType::Graveyard);
+        }
+        assert!(game.flush_triggers().is_none());
+        assert_eq!(game.state.stack_objects.len(), 1);
+        if name == "Goldvein Pick" {
+            game.move_object(source, ZoneType::Graveyard);
+        }
+        game.resolve_top_of_stack();
+        assert_eq!(
+            game.state.zones.zone_of(game.state.now(source)),
+            Some(if name == "Angelic Destiny" {
+                ZoneType::Hand
+            } else {
+                ZoneType::Graveyard
+            }),
+        );
+    }
+}
+
 fn fixture(controller: PlayerId) -> (Game, PermanentId, PermanentId) {
     let deck = BTreeMap::from([
         ("Gray Ogre".into(), 12),
@@ -247,6 +507,7 @@ fn stack(
             })
         }
         Entry::Triggered => StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+            follows_departure: false,
             inherited_from: None,
             source_face: Some(game.state[source_object].copiable_definition()),
             kicked: false,
@@ -834,6 +1095,7 @@ fn counter_spell_cannot_affect_an_ability() {
     let source_object = game.state.permanents[source].as_ref().unwrap().object;
     let id = game.state.id_gen.next_id();
     game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+        follows_departure: false,
         inherited_from: None,
         source_face: Some(game.state[source_object].copiable_definition()),
         kicked: false,

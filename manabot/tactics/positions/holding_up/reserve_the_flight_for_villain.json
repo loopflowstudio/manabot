@@ -1,0 +1,146 @@
+{
+  "name": "reserve_the_flight_for_villain",
+  "category": "holding_up",
+  "note": "Leave a Plains for Fleeting Flight. The counter and lifelink keep you alive through trample, and prevention keeps the Gator alive to attack for four on the next turn.",
+  "decks": {
+    "hero": {
+      "Cat-Gator": 1,
+      "Fleeting Flight": 1,
+      "Plains": 36,
+      "Swamp": 1,
+      "Swiftfoot Boots": 1
+    },
+    "villain": {
+      "Forest": 39,
+      "War Mammoth": 1
+    }
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": [
+        "Fleeting Flight",
+        "Swiftfoot Boots"
+      ],
+      "battlefield": [
+        {
+          "name": "Cat-Gator"
+        },
+        {
+          "name": "Plains"
+        },
+        {
+          "name": "Swamp"
+        }
+      ]
+    },
+    "villain": {
+      "life": 4,
+      "battlefield": [
+        {
+          "name": "War Mammoth",
+          "counters": {
+            "plus_one_plus_one": 3
+          }
+        }
+      ]
+    }
+  },
+  "prelude": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    }
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "War Mammoth"
+    },
+    {
+      "kind": "cast",
+      "card": "Fleeting Flight"
+    },
+    {
+      "kind": "target",
+      "side": "hero",
+      "card": "Cat-Gator"
+    },
+    {
+      "kind": "block",
+      "card": "Cat-Gator",
+      "attacker": "War Mammoth"
+    },
+    {
+      "kind": "mode",
+      "mode": 6
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "cast",
+      "card": "Swiftfoot Boots"
+    },
+    {
+      "kind": "play_land",
+      "card": "Plains"
+    },
+    {
+      "kind": "activate",
+      "card": "Swiftfoot Boots"
+    },
+    {
+      "kind": "attack",
+      "card": "Cat-Gator"
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "cast",
+        "card": "Fleeting Flight"
+      }
+    ],
+    [
+      {
+        "kind": "cast",
+        "card": "Swiftfoot Boots"
+      }
+    ]
+  ],
+  "win_by": 3
+}

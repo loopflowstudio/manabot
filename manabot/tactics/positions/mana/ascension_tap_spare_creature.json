@@ -1,0 +1,37 @@
+{
+  "name": "ascension_tap_spare_creature",
+  "category": "mana",
+  "note": "Pay the waterbend cost with expendable permanents and keep the large creature ready to attack.",
+  "decks": {
+    "hero": {"First-Time Flyer": 1, "Island": 35, "Otter-Penguin": 1, "Walltop Sentries": 1, "Water Tribe Rallier": 1, "Waterbender Ascension": 1},
+    "villain": {"Plains": 38, "Serpent of the Pass": 2}
+  },
+  "setup": {
+    "hero": {
+      "battlefield": [{"name": "Island"}, {"name": "Waterbender Ascension"}, {"name": "Water Tribe Rallier", "counters": {"plus_one_plus_one": 3}}, {"name": "Otter-Penguin"}, {"name": "First-Time Flyer"}, {"name": "Walltop Sentries"}]
+    },
+    "villain": {
+      "battlefield": [{"name": "Serpent of the Pass", "counters": {"plus_one_plus_one": 1}}, {"name": "Serpent of the Pass", "counters": {"plus_one_plus_one": 2}}],
+      "life": 5
+    }
+  },
+  "prelude": [
+    {"kind": "activate", "card": "Waterbender Ascension"},
+    {"kind": "target", "side": "hero", "card": "Water Tribe Rallier"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "pay", "card": "First-Time Flyer"}],
+    [{"kind": "pay", "card": "Walltop Sentries"}]
+  ],
+  "win": [
+    {"kind": "pay", "card": "Otter-Penguin"},
+    {"kind": "pay", "card": "First-Time Flyer"},
+    {"kind": "pay", "card": "Walltop Sentries"},
+    {"kind": "pay"},
+    {"kind": "attack", "card": "Water Tribe Rallier"}
+  ],
+  "traps": [
+    [{"kind": "pay", "card": "Water Tribe Rallier"}]
+  ],
+  "win_by": 1
+}

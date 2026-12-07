@@ -1,0 +1,140 @@
+{
+  "name": "let_indestructibility_save_a_trade",
+  "category": "blocking",
+  "note": "Block the Raider with the Protectors before sacrificing them. Make the Reinforcements indestructible so they can survive Bumi and attack for lethal.",
+  "decks": {
+    "hero": {
+      "Earth Kingdom Protectors": 1,
+      "Plains": 38,
+      "White Lotus Reinforcements": 1
+    },
+    "villain": {
+      "Bumi, Unleashed": 1,
+      "Fire Nation Raider": 1,
+      "Plains": 38
+    }
+  },
+  "setup": {
+    "hero": {
+      "life": 3,
+      "battlefield": [
+        {
+          "name": "Earth Kingdom Protectors"
+        },
+        {
+          "name": "White Lotus Reinforcements"
+        }
+      ]
+    },
+    "villain": {
+      "life": 2,
+      "battlefield": [
+        {
+          "name": "Fire Nation Raider"
+        },
+        {
+          "name": "Bumi, Unleashed"
+        }
+      ]
+    }
+  },
+  "prelude": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "Bumi, Unleashed"
+    },
+    {
+      "kind": "attack",
+      "card": "Fire Nation Raider"
+    },
+    {
+      "kind": "pass"
+    }
+  ],
+  "tactic_steps": 2,
+  "win": [
+    {
+      "kind": "block",
+      "card": "White Lotus Reinforcements",
+      "attacker": "Bumi, Unleashed"
+    },
+    {
+      "kind": "block",
+      "card": "Earth Kingdom Protectors",
+      "attacker": "Fire Nation Raider"
+    },
+    {
+      "kind": "activate",
+      "card": "Earth Kingdom Protectors"
+    },
+    {
+      "kind": "mode",
+      "mode": 5
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "play_land",
+      "card": "Plains"
+    },
+    {
+      "kind": "attack",
+      "card": "White Lotus Reinforcements"
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "block",
+        "card": "White Lotus Reinforcements",
+        "attacker": "Fire Nation Raider"
+      }
+    ],
+    [
+      {
+        "kind": "decline"
+      }
+    ]
+  ],
+  "win_by": 3
+}

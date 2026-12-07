@@ -1,0 +1,45 @@
+{
+  "name": "deny_the_gun_its_reload",
+  "category": "threat_assessment",
+  "note": "Remove the tapped Sharpshooter before any creature dies. Spending the Bolt on another creature reloads the Sharpshooter and gives it lethal damage.",
+  "decks": {
+    "hero": {"Earth Kingdom Soldier": 1, "Glider Kids": 1, "Lightning Bolt": 1, "Mountain": 37},
+    "villain": {"Callous Inspector": 1, "Goblin Sharpshooter": 1, "Plains": 38}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Lightning Bolt"],
+      "battlefield": [
+        {"name": "Glider Kids", "counters": {"plus_one_plus_one": 2}},
+        {"name": "Earth Kingdom Soldier", "counters": {"plus_one_plus_one": 2}},
+        {"name": "Mountain"}
+      ]
+    },
+    "villain": {
+      "life": 8,
+      "battlefield": [
+        {"name": "Goblin Sharpshooter", "tapped": true},
+        {"name": "Callous Inspector"}
+      ]
+    }
+  },
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Lightning Bolt"},
+    {"kind": "target", "side": "villain", "card": "Goblin Sharpshooter"},
+    {"kind": "attack", "card": "Earth Kingdom Soldier"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "decline"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "pass"}]
+  ],
+  "traps": [
+    [
+      {"kind": "cast", "card": "Lightning Bolt"},
+      {"kind": "target", "card": "Callous Inspector", "side": "villain"}
+    ]
+  ],
+  "win_by": 3
+}

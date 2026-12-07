@@ -1644,7 +1644,7 @@ fn dominant_awakening(mana: &str, tap: bool) -> ActivatedAbilityDefinition {
 /// Saga that printed the chapter and no later appearance of its card.
 fn exile_and_return_front_face_up() -> Vec<Effect> {
     vec![
-        Effect::exile(ObjectSelector::ExactSource),
+        Effect::exile(ObjectSelector::This),
         Effect::move_to(ObjectSelector::Moved, ZoneType::Battlefield),
     ]
 }
@@ -1732,7 +1732,7 @@ fn clive_ifrits_dominant() -> CardDefinition {
         Effect::add_mana(Mana::parse("RRRR")),
         Effect::If {
             condition: Condition::at_least(
-                ObjectSelector::ExactSource
+                ObjectSelector::This
                     .property(ObjectProperty::Counters(CounterKind::Lore), Aggregate::Sum),
                 3,
             ),
@@ -1782,7 +1782,7 @@ fn clive_ifrits_dominant() -> CardDefinition {
                             ..TargetRequirement::another(foe.clone())
                         },
                         effects: vec![Effect::Fight {
-                            first: ObjectSelector::ExactSource,
+                            first: ObjectSelector::This,
                             second: ObjectSelector::Target(foe),
                         }],
                     }],

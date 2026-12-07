@@ -1,0 +1,44 @@
+{
+  "name": "use_the_sunbaked_source_exactly_once",
+  "category": "mana",
+  "note": "Take one point from the Canyon for white and leave the Mountain for Bolt. Tapping the Citadel for a color takes three life.",
+  "decks": {
+    "hero": {"Lightning Bolt": 1, "Mountain": 35, "Sunbaked Canyon": 1, "Tarnished Citadel": 1, "Water Tribe Rallier": 1, "Yip Yip!": 1},
+    "villain": {"Cat-Gator": 1, "Plains": 38, "Rough Rhino Cavalry": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 2,
+      "hand": ["Yip Yip!", "Lightning Bolt"],
+      "battlefield": [
+        {"name": "Water Tribe Rallier", "counters": {"plus_one_plus_one": 1}},
+        {"name": "Sunbaked Canyon"},
+        {"name": "Tarnished Citadel"},
+        {"name": "Mountain"}
+      ]
+    },
+    "villain": {
+      "life": 8,
+      "battlefield": [
+        {"name": "Cat-Gator"},
+        {"name": "Rough Rhino Cavalry", "tapped": true}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "cast", "card": "Yip Yip!"}
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "activate", "card": "Sunbaked Canyon"},
+    {"kind": "mode", "mode": 1},
+    {"kind": "cast", "card": "Lightning Bolt"},
+    {"kind": "target", "side": "villain", "player": true},
+    {"kind": "pay", "card": "Mountain"},
+    {"kind": "attack", "card": "Water Tribe Rallier"}
+  ],
+  "traps": [
+    [{"kind": "activate", "card": "Tarnished Citadel"}]
+  ],
+  "win_by": 1
+}

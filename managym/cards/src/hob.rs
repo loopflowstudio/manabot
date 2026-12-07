@@ -3733,7 +3733,7 @@ fn gandalf_wandering_wizard() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{6}"),
                 effects: vec![
-                    Effect::move_to(ObjectSelector::ExactSource, ZoneType::Library),
+                    Effect::move_to(ObjectSelector::This, ZoneType::Library),
                     Effect::DrawCards {
                         who: PlayerSelector::SourceOwner,
                         count: 3.into(),

@@ -1,15 +1,16 @@
 //! Secrets of Strixhaven.
 use super::enters_prepared;
-use managym_cards_shared::lightning_bolt_printed;
+use managym_cards_shared::{
+    lightning_bolt_printed, seething_song_printed, swords_to_plowshares_printed,
+};
 use managym_state::ability::Modes;
 use managym_state::ability::TriggerProgram;
 use managym_state::ability::{CompareOp, ObjectClause, PlayerQuantity};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, Condition, Effect, EffectValue, LibraryEnd, ObjectProperty,
-        ObjectSelector, PaymentCost, Per, PlayerSelector, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep,
+        Ability, Actor, Condition, Effect, EffectValue, LibraryEnd, ObjectSelector, PaymentCost,
+        Per, PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -113,7 +114,7 @@ fn blazing_firesinger() -> CardDefinition {
             subtypes: vec!["Dwarf".into(), "Bard".into()],
             power: Some(2),
             toughness: Some(3),
-            ..enters_prepared(seething_song())
+            ..enters_prepared(seething_song_printed())
         },
         ..Default::default()
     }
@@ -359,18 +360,6 @@ fn have_a_bite() -> PrintedCharacteristics {
             ),
             Effect::gain_life(1),
         ],
-        ..Default::default()
-    }
-}
-
-fn seething_song() -> PrintedCharacteristics {
-    let text = "Add {R}{R}{R}{R}{R}.";
-    PrintedCharacteristics {
-        name: "Seething Song".into(),
-        mana_cost: Some(ManaCost::parse("{2}{R}")),
-        types: CardTypes::new([CardType::Instant]),
-        text_box: text.into(),
-        spell_effects: vec![Effect::add_mana(Mana::parse("RRRRR"))],
         ..Default::default()
     }
 }
@@ -1076,20 +1065,9 @@ fn emeritus_of_truce() -> CardDefinition {
                     },
                 ].into(),
             }],
-            inset: Some(InsetSpell::Prepared(PrintedCharacteristics {
-                name: "Swords to Plowshares".into(),
-                mana_cost: Some(ManaCost::parse("{W}")),
-                types: CardTypes::new([CardType::Instant]),
-                text_box: "Exile target creature. Its controller gains life equal to its power.".into(),
-                spell_effects: vec![
-                    Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
-                    Effect::ForPlayer {
-                        player: PlayerSelector::TargetController,
-                        effects: vec![Effect::gain_life(ObjectSelector::Target(TargetSpec::creature()).property(ObjectProperty::Power, Aggregate::Sum))],
-                    },
-                ],
-                ..Default::default()
-            }.into())),
+            inset: Some(InsetSpell::Prepared(
+                swords_to_plowshares_printed().into(),
+            )),
             ..Default::default()
         },
         ..Default::default()

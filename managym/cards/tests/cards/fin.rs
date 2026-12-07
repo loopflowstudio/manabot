@@ -5417,6 +5417,7 @@ fn eden_mills_two_and_may_sacrifice_to_return_another_permanent_card() {
     let mut s = five_color_setup(&["Eden, Seat of the Sanctum", "Gray Ogre", "Lightning Bolt"]);
     let eden = s.force_permanent_on_battlefield(0, "Eden, Seat of the Sanctum");
     let eden_card = card_of(&s, eden);
+    let other_eden = plant_in_graveyard(&mut s, 0, "Eden, Seat of the Sanctum");
     let top = pin_top(&mut s, &["Gray Ogre", "Lightning Bolt"]);
     activate(&mut s, eden, 0);
     spend_colorless(&mut s);
@@ -5430,6 +5431,7 @@ fn eden_mills_two_and_may_sacrifice_to_return_another_permanent_card() {
         !targets.contains(&Target::GraveyardCard(eden_card)),
         "another"
     );
+    assert!(targets.contains(&Target::GraveyardCard(other_eden)));
     assert!(
         !targets.contains(&Target::GraveyardCard(now(&s, top[1]))),
         "permanent"

@@ -1,0 +1,35 @@
+{
+  "name": "use_waterskin_for_second_color",
+  "category": "mana",
+  "note": "Use blue from Bender\u2019s Waterskin for Boomerang Basics while leaving white mana for Yip Yip!.",
+  "decks": {
+    "hero": {"Bender's Waterskin": 1, "Boomerang Basics": 1, "Cat-Owl": 1, "First-Time Flyer": 1, "Plains": 34, "Water Tribe Rallier": 1, "Yip Yip!": 1},
+    "villain": {"Glider Kids": 1, "Plains": 38, "Serpent of the Pass": 1}
+  },
+  "setup": {
+    "hero": {
+      "hand": ["Boomerang Basics", "Water Tribe Rallier", "Yip Yip!"],
+      "battlefield": [{"name": "Plains"}, {"name": "Bender's Waterskin"}, {"name": "First-Time Flyer"}, {"name": "Cat-Owl"}]
+    },
+    "villain": {
+      "battlefield": [{"name": "Glider Kids", "counters": {"plus_one_plus_one": 1}}, {"name": "Serpent of the Pass", "counters": {"plus_one_plus_one": 1}}],
+      "life": 5
+    }
+  },
+  "allow_prefixes": [
+    [{"kind": "cast", "card": "Yip Yip!"}]
+  ],
+  "win": [
+    {"kind": "cast", "card": "Boomerang Basics"},
+    {"kind": "target", "side": "villain", "card": "Glider Kids"},
+    {"kind": "cast", "card": "Yip Yip!"},
+    {"kind": "target", "side": "hero", "card": "First-Time Flyer"},
+    {"kind": "attack", "card": "Cat-Owl"},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "target", "side": "hero", "card": "Bender's Waterskin"}
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Water Tribe Rallier"}]
+  ],
+  "win_by": 1
+}

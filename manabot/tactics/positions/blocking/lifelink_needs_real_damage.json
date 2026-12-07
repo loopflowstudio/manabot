@@ -1,0 +1,42 @@
+{
+  "name": "lifelink_needs_real_damage",
+  "category": "blocking",
+  "note": "Let the Gator deal combat damage to the Raider to gain three life. Take the air hit and win with the older flyer on the next turn.",
+  "decks": {
+    "hero": {"Cat-Gator": 1, "Glider Kids": 1, "Plains": 38},
+    "villain": {"Fire Nation Raider": 1, "Plains": 38, "Wind Drake": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 2,
+      "battlefield": [
+        {"name": "Cat-Gator"},
+        {"name": "Glider Kids", "tapped": true, "counters": {"plus_one_plus_one": 1}}
+      ]
+    },
+    "villain": {
+      "life": 3,
+      "battlefield": [
+        {"name": "Fire Nation Raider"},
+        {"name": "Wind Drake"}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "attack", "card": "Wind Drake"},
+    {"kind": "attack", "card": "Fire Nation Raider"}
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "block", "card": "Cat-Gator", "attacker": "Fire Nation Raider"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "Glider Kids"}
+  ],
+  "traps": [
+    [{"kind": "decline"}]
+  ],
+  "win_by": 3
+}
