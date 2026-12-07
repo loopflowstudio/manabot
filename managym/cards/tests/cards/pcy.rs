@@ -47,3 +47,20 @@ fn rhystic_study_trigger_resolves_before_the_spell_that_caused_it() {
     pass_until(&mut s, ActionSpaceKind::PayOrNot);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Stack));
 }
+
+/// Rhystic Study only watches opposing spells: its controller's own spell
+/// raises no payment prompt and draws nothing.
+#[test]
+fn rhystic_study_ignores_its_controllers_own_spell() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Rhystic Study", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Rhystic Study");
+    let ogre = cast(&mut s, "Gray Ogre");
+    let before = hand(&s, 0).len();
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+    assert_eq!(hand(&s, 0).len(), before, "no draw from our own Study");
+}

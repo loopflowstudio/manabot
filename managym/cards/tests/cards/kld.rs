@@ -1284,3 +1284,24 @@ fn smugglers_copter_crews_with_a_sick_creature_and_loots_on_attack() {
         }
     }
 }
+
+/// Crew 1 may be paid with a creature whose power exceeds the requirement
+/// (CR 702.122a): a power-3 creature crews Smuggler's Copter.
+#[test]
+fn smugglers_copter_may_be_overpaid_with_a_larger_crew() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::offered_cards,
+        play::{activate, select_card, settle},
+    };
+    let mut s = five_color_setup(&["Smuggler's Copter", "Gray Ogre"]);
+    let copter = s.force_permanent_on_battlefield(0, "Smuggler's Copter");
+    clear_summoning_sickness(&mut s, copter);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, copter, 0);
+    let offered = offered_cards(&s);
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+}

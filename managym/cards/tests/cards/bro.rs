@@ -767,7 +767,8 @@ fn loran_with_no_artifact_or_enchantment_enters_without_a_target() {
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(
-        s.battlefield_permanents_named(0, "Loran of the Third Path").len(),
+        s.battlefield_permanents_named(0, "Loran of the Third Path")
+            .len(),
         1
     );
     assert!(s.game().state.stack_objects.is_empty());
