@@ -250,6 +250,7 @@ fn wildborn_preserver() -> CardDefinition {
                     CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
                 ),
                 vec![Effect::OptionalManaPaymentX {
+                    max: None,
                     if_paid: vec![Effect::WhenYouDo {
                         x: None,
                         program: vec![Effect::put_counters(

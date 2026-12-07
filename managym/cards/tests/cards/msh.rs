@@ -7642,3 +7642,182 @@ fn settle_with_targets(s: &mut crate::support::game::Scenario, wanted: &[managym
     }
     settle(s);
 }
+
+/// Hawkeye's repeated payment is one choice of 0..=3 (never more than the
+/// three printed payments), and paying makes one reflexive trigger whose
+/// modes are bounded by the number of payments.
+#[test]
+fn hawkeye_offers_at_most_three_payments_and_one_reflexive_trigger() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::hand,
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Hawkeye, Master Marksman", "Gray Ogre", "Mountain"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    for _ in 0..5 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    s.game_mut().state.players[1].life = 20;
+    let hawkeye = s.force_permanent_on_battlefield(0, "Hawkeye, Master Marksman");
+    clear_summoning_sickness(&mut s, hawkeye);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, hawkeye);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(modes_offered(&s), [0, 1, 2, 3], "X never exceeds three");
+    let before = hand(&s, 0).len();
+    choose_mode(&mut s, 2);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(modes_offered(&s), [0, 1, 2]);
+    choose_mode(&mut s, 1);
+    // Modes are chosen in printed order, and no more than X of them.
+    assert_eq!(modes_offered(&s), [2]);
+    choose_mode(&mut s, 2);
+    settle_with_targets(&mut s, &[managym::state::game_object::Target::Player(PlayerId(1))]);
+    assert_eq!(s.game().state.players[1].life, 18);
+    assert_eq!(hand(&s, 0).len(), before + 1, "an empty hand discards nothing, then draws");
+}
+
+/// Declining the payment (X = 0) makes no reflexive trigger.
+#[test]
+fn hawkeye_declining_the_payment_makes_no_trigger() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Hawkeye, Master Marksman", "Mountain"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    let hawkeye = s.force_permanent_on_battlefield(0, "Hawkeye, Master Marksman");
+    clear_summoning_sickness(&mut s, hawkeye);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, hawkeye);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+    s.step_action(
+        s.action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .unwrap(),
+    );
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// Cosmic Cube: only a nonland card with mana value at most the greatest
+/// attacking power is offered from the six looked at; the rest go to the
+/// bottom and the opponent never sees the cards.
+#[test]
+fn cosmic_cube_offers_only_cards_within_the_greatest_attacking_power() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top},
+        inspect::{library, zone_of},
+        play::attack_with,
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Cosmic Cube", "Hill Giant", "Gray Ogre", "Craw Wurm", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Cosmic Cube");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, giant);
+    let top = pin_top(&mut s, &["Craw Wurm", "Forest", "Gray Ogre", "Hill Giant", "Forest", "Hill Giant"]);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, giant);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    // The six stay in the library, unrevealed, while chosen.
+    assert!(top.iter().all(|o| zone_of(&s, *o) == Some(ZoneType::Library)));
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered, [top[2]], "only Gray Ogre fits mana value <= 3");
+    let ogre = top[2];
+    choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre));
+    // The chosen card is exiled to be cast, and the cast is offered.
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Stack));
+    let bottom: Vec<_> = library(&s, 0).into_iter().take(5).collect();
+    assert_eq!(bottom.len(), 5);
+    assert!(top.iter().enumerate().all(|(i, o)| i == 2 || bottom.contains(o)));
+}
+
+/// Declining leaves all six on the bottom.
+#[test]
+fn cosmic_cube_declining_bottoms_all_six() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top},
+        inspect::library,
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Cosmic Cube", "Hill Giant", "Gray Ogre", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Cosmic Cube");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, giant);
+    let top = pin_top(&mut s, &["Gray Ogre", "Craw Wurm", "Craw Wurm", "Craw Wurm", "Craw Wurm", "Hill Giant"]);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, giant);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    let bottom: Vec<_> = library(&s, 0).into_iter().take(6).collect();
+    assert!(top.iter().all(|o| bottom.contains(o)));
+}
+
+/// Doom Reigns Supreme: the fifth counter exiles five opponent cards and
+/// allows at most two free casts.
+#[test]
+fn doom_reigns_supreme_casts_up_to_two_of_the_exiled_cards() {
+    use crate::support::{
+        game::{pin_library_top, set_counters},
+        inspect::zone_of,
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Doom Reigns Supreme", "Serpent Specialist", "Gray Ogre", "Hill Giant", "Forest"]);
+    let plan = s.force_permanent_on_battlefield(0, "Doom Reigns Supreme");
+    set_counters(&mut s, plan, CounterKind::Plan, 4);
+    let exiled = pin_library_top(&mut s, 1, &["Gray Ogre", "Hill Giant", "Forest", "Gray Ogre", "Hill Giant"]);
+    let life = s.life(1);
+    let villain = force_new_card_in_hand(&mut s, 0, "Serpent Specialist");
+    crate::support::game::move_card(&mut s, villain, ZoneType::Battlefield);
+    for _ in 0..12 {
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            break;
+        }
+        if s.choose_target(Target::Player(PlayerId(1))) {
+            continue;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.life(1), life - 1);
+    for object in &exiled {
+        assert_eq!(zone_of(&s, *object), Some(ZoneType::Exile));
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let offered = |s: &crate::support::game::Scenario| -> Vec<_> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect()
+    };
+    let first = offered(&s);
+    assert!(!first.contains(&exiled[2]), "lands cannot be cast");
+    let pick = first[0];
+    choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == pick));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect, "a second cast is offered");
+    let pick = offered(&s).into_iter().find(|o| *o != exiled[2]).unwrap();
+    choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == pick));
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect, "no third cast");
+}

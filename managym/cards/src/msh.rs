@@ -1,7 +1,7 @@
 //! Marvel Super Heroes.
 use managym_state::{
     ability::{
-        Ability, AbilityTarget, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition,
+        Ability, AbilityTarget, Actor, Aggregate, AttackSize, CastFrom, CastWindow, AttackedKind, CompareOp, Condition,
         CopyTargets, Effect, EffectValue, Except, LibraryEnd, Modes, TriggerProgram, ObjectClause, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
@@ -4975,6 +4975,9 @@ fn events_cards() -> Vec<CardDefinition> {
         kid_loki(),
         loki_god_of_mischief(),
         the_vision(),
+        cosmic_cube(),
+        doom_reigns_supreme(),
+        hawkeye_master_marksman(),
         the_ruinous_wrecking_crew(),
         heroic_feast(),
         red_guardian_super_soldier(),
@@ -5510,6 +5513,142 @@ fn the_vision() -> CardDefinition {
     );
     card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
     card
+}
+
+fn cosmic_cube() -> CardDefinition {
+    let bottom = || Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom);
+    let attackers = CardPredicate {
+        attacking: true,
+        ..CardPredicate::creature()
+    };
+    let greatest_power = ObjectSelector::each_you_control(attackers)
+        .property(ObjectProperty::Power, Aggregate::Max)
+        .non_negative();
+    // The chosen card is exiled only so it can be cast (CR 608.2g); if it is
+    // not cast it returns to the bottom with the rest.
+    let mut window = CastWindow::new(CastFrom::Exiled(ObjectSelector::Remembered)).free();
+    window.if_none_cast = vec![Effect::put_in_library(
+        ObjectSelector::Remembered,
+        LibraryEnd::BottomRandom,
+    )];
+    CardDefinition {
+        key: "msh.cosmic_cube",
+        scryfall_id: "d1cf1ead-fe91-4328-89ab-6d0bc9ff6cbe",
+        printed: PrintedCharacteristics {
+            name: "Cosmic Cube".into(),
+            mana_cost: Some(ManaCost::parse("{5}")),
+            types: CardTypes::new([CardType::Artifact]),
+            statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{2}")))],
+            abilities: vec![trigger(
+                TriggerCondition::attacks(TriggerSubject::you_control(CardPredicate::creature()), Per::Batch),
+                vec![Effect::SelectCards {
+                    from: ObjectSelector::LibraryTop(Box::new(6.into())),
+                    predicate: CardPredicate::nonland(),
+                    max_mana_value: Some(Box::new(greatest_power)),
+                    min: 0,
+                    max: 1.into(),
+                    may: true,
+                    distinct_names: false,
+                    random: false,
+                    effects: vec![
+                        bottom(),
+                        Effect::move_to(ObjectSelector::Selected, ZoneType::Exile),
+                        Effect::Remember { what: ObjectSelector::Moved },
+                        Effect::MayCast(window),
+                    ],
+                    if_declined: vec![bottom()],
+                }],
+            )],
+            text_box: "Ward {2}\nWhenever you attack, look at the top six cards of your library. You may cast a spell from among them with mana value less than or equal to the greatest power among attacking creatures you control without paying its mana cost. Put the rest on the bottom of your library in a random order.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn doom_reigns_supreme() -> CardDefinition {
+    let opponent = TargetSpec::opponent();
+    let mut window = CastWindow::new(CastFrom::Exiled(ObjectSelector::Remembered)).free();
+    window.max_casts = Some(2);
+    plan_enchantment(
+        "msh.doom_reigns_supreme",
+        "9b99894b-c774-45c2-9ee9-4d6a8e7522f5",
+        "Doom Reigns Supreme",
+        "{1}{B}",
+        Ability::when_enters(
+            TriggerSubject::you_control(CardPredicate::subtype("Villain")),
+            vec![
+                Effect::LoseLife { player: PlayerSelector::EachOpponent, amount: 1.into() },
+                Effect::gain_life(1),
+                plan_counter(),
+            ],
+        ),
+        5,
+        when_you_do(on_target(
+            opponent.clone(),
+            vec![
+                Effect::ForPlayer {
+                    player: PlayerSelector::Target(Box::new(opponent)),
+                    effects: vec![
+                        Effect::move_to(ObjectSelector::LibraryTop(Box::new(5.into())), ZoneType::Exile),
+                    ],
+                },
+                Effect::Remember { what: ObjectSelector::Moved },
+                Effect::MayCast(window),
+            ],
+        )),
+        "Whenever a Villain you control enters, each opponent loses 1 life and you gain 1 life. Put a plan counter on this enchantment.\nWhen the fifth plan counter is put on this enchantment, sacrifice it. When you do, target opponent exiles the top five cards of their library. You may cast up to two spells from among the exiled cards without paying their mana costs.",
+    )
+}
+
+fn hawkeye_master_marksman() -> CardDefinition {
+    let creature = TargetSpec::permanent(CardPredicate::creature());
+    let player = TargetSpec::player();
+    legendary_creature(
+        "msh.hawkeye_master_marksman",
+        "9991b684-0ae0-4aa4-8f22-a9c473f5d69c",
+        "Hawkeye, Master Marksman",
+        "{1}{R}",
+        &["Human", "Archer", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::FirstStrike]),
+            abilities: vec![trigger(
+                TriggerCondition::BecomesTapped {
+                    subject: TriggerSubject::This,
+                    toward: None,
+                    per: Per::Object,
+                    first_this_turn: false,
+                },
+                vec![Effect::OptionalManaPaymentX {
+                    max: Some(3),
+                    if_paid: vec![Effect::WhenYouDo {
+                        x: None,
+                        program: TriggerProgram::Modes(Modes {
+                            up_to: Some(EffectValue::X),
+                            modes: vec![
+                                vec![on_target(
+                                    creature.clone(),
+                                    vec![Effect::until_end_of_turn(
+                                        ObjectSelector::Target(creature),
+                                        Modification::CantBlock,
+                                    )],
+                                )],
+                                vec![on_target(
+                                    player.clone(),
+                                    vec![Effect::deal_damage(2, ObjectSelector::Target(player))],
+                                )],
+                                vec![Effect::discard(), Effect::draw_cards(1.into())],
+                            ],
+                            ..Default::default()
+                        }),
+                    }],
+                }],
+            )],
+            text_box: "Reach, first strike\nTrick Arrows \u{2014} Whenever Hawkeye becomes tapped, you may pay {1} up to three times. When you do, choose up to that many \u{2014}\n\u{2022} Net \u{2014} Target creature can't block this turn.\n\u{2022} Explosive \u{2014} Hawkeye deals 2 damage to target player.\n\u{2022} Boomerang \u{2014} Discard a card, then draw a card.".into(),
+            ..Default::default()
+        },
+    )
 }
 
 fn the_ruinous_wrecking_crew() -> CardDefinition {

@@ -1565,6 +1565,7 @@ fn effect_witnesses() -> Vec<Effect> {
             count: Some(4),
         },
         Effect::OptionalManaPaymentX {
+            max: None,
             if_paid: vec![Effect::discard()],
         },
         Effect::MayExileTriggeringWithSource,

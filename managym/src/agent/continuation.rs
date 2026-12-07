@@ -1721,6 +1721,7 @@ mod tests {
             frame,
             Some(Decision::ChoosePaymentX {
                 player: actor,
+                max: None,
                 if_paid: vec![],
             }),
         );
@@ -1900,6 +1901,7 @@ mod tests {
             },
             Decision::ChoosePaymentX {
                 player,
+                max: None,
                 if_paid: Vec::new(),
             },
             Decision::SearchNamed {

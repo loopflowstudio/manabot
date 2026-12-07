@@ -2188,6 +2188,7 @@ fn tester_of_the_tangential() -> CardDefinition {
                     condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                     intervening_if: None,
                     program: vec![Effect::OptionalManaPaymentX {
+                    max: None,
                         if_paid: vec![Effect::WhenYouDo {
                             x: None,
                             program: vec![Effect::another_target(

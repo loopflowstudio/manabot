@@ -4197,8 +4197,9 @@ impl Game {
                     });
                 self.search_and_exile_named(frame.controller, owner, name, None, false)
             }
-            Effect::OptionalManaPaymentX { if_paid } => Some(Decision::ChoosePaymentX {
+            Effect::OptionalManaPaymentX { max, if_paid } => Some(Decision::ChoosePaymentX {
                 player: frame.controller,
+                max: *max,
                 if_paid: if_paid.clone(),
             }),
             Effect::EachPlayerMay { effects } => Some(Decision::EachPlayerMay {
@@ -4796,7 +4797,9 @@ impl Game {
             predicate: window.predicate.clone(),
             below,
             budget,
-            remaining: (!window.any_number).then_some(1),
+            remaining: window
+                .max_casts
+                .or_else(|| (!window.any_number).then_some(1)),
             free: window.free,
             leave_stack: window.leave_stack,
             if_none_cast: window.if_none_cast.clone(),

@@ -2825,6 +2825,9 @@ pub struct CastWindow {
     /// controller during their own turn with a land play available.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub play_lands: bool,
+    /// "Up to N spells": the most casts offered. Unset, `any_number` decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_casts: Option<u8>,
 }
 
 impl CastWindow {
@@ -2840,6 +2843,7 @@ impl CastWindow {
             if_none_cast: Vec::new(),
             spending: None,
             play_lands: false,
+            max_casts: None,
         }
     }
 
@@ -3228,6 +3232,9 @@ pub enum Effect {
     /// Choose X and optionally pay that much generic mana during resolution.
     /// The paid branch reads X from the frame; `WhenYouDo` retains it.
     OptionalManaPaymentX {
+        /// "Pay {1} up to N times": the largest X offered.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max: Option<u8>,
         if_paid: Vec<Effect>,
     },
     /// "You may exile it": the card the triggering creature became in its
@@ -4866,7 +4873,9 @@ impl Effect {
                 if_declined: otherwise,
                 ..
             } => then.iter().chain(otherwise).any(test),
-            Self::OptionalManaPaymentX { if_paid: effects }
+            Self::OptionalManaPaymentX {
+                if_paid: effects, ..
+            }
             | Self::MayCast(CastWindow {
                 if_none_cast: effects,
                 ..
