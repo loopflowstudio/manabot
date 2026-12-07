@@ -1350,8 +1350,12 @@ checking a particular tap, the index subtracts it from its class. For a
 counted tap cost, eligible members of the same class share one check, and
 each tap can pay the counted cost or produce mana. Priority windows and
 exact search forks share each player's unreserved sources and their index.
-Rules writes invalidate the affected state's cache. Each payment applies
-its own reservations.
+On a board where every mana ability requires tapping its source, the scan
+also counts the most each permanent can contribute in mana or a waterbend
+tap. An independent payment that exceeds this total plus the ordinary mana
+pool can skip building the index. Saved mana outputs still count toward
+their caller's payment. Rules writes invalidate the affected state's cache.
+Each payment applies its own reservations.
 
 The matcher can prove a payment with the sources it understands. It can reject
 a payment only if its supply accounts for every way to fund it. For effects

@@ -1858,6 +1858,34 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
 }
 
 #[test]
+fn tap_ceiling_rejects_a_shortfall_before_indexing_and_keeps_the_boundary_payable() {
+    let player = PlayerId(0);
+    let mut game = payment_game(490, [("Mountain", 39), ("Gray Ogre", 1)]);
+    let [land, _] = ["Mountain", "Gray Ogre"]
+        .map(|name| game.scenario_force_battlefield(player, name, true).unwrap());
+    let object = game.permanent_object(land).unwrap();
+    game.state[object].mana_abilities = vec![ManaAbility {
+        mana: Mana::parse("RR"),
+    }];
+    // The land's two modes compete for the same tap. The Ogre can waterbend.
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::add_mana(Mana::parse("UUU"))],
+        ..Default::default()
+    }];
+    let pool = Mana::parse("W");
+    let payable = |cost, split| {
+        let owed = super::waterbend(&ManaCost::parse(cost), split);
+        game.payment_model(player, None)
+            .payable(super::PaymentQuery::new(&pool, &owed))
+    };
+    assert!(!payable("2UUUW", 1));
+    assert!(game.shared_payment_sources(player).supply.get().is_none());
+    assert!(payable("1UUUW", 1));
+    assert!(!payable("1RRUW", 1));
+}
+
+#[test]
 fn summoning_sick_sources_can_waterbend_or_pay_a_nontap_mana_cost() {
     let player = PlayerId(0);
     let mut game = payment_game(

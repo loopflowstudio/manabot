@@ -1904,8 +1904,35 @@ impl DirectTap<'_> {
 #[derive(Debug)]
 pub(super) struct ScannedSources {
     sources: Arc<Vec<ManaSource>>,
+    tap_ceiling: Option<u64>,
     supply: OnceLock<SupplyIndex>,
     fixed_supply: OnceLock<SupplyIndex>,
+}
+
+impl ScannedSources {
+    fn new(sources: Vec<ManaSource>) -> Self {
+        // A permanent can contribute its best mana output or one help tap.
+        // A non-tapping activation can produce more, even on a tapped source.
+        let tap_ceiling = sources.iter().try_fold(0, |total, source| {
+            let mut units = u64::from(source.waterbend);
+            if let Some(output) = &source.fixed {
+                units = units.max(u64::from(output.total()));
+            }
+            for ability in &source.abilities {
+                if !ability.tap_source {
+                    return None;
+                }
+                units = units.max(max_output(&ability.outputs));
+            }
+            Some(total + units)
+        });
+        Self {
+            sources: Arc::new(sources),
+            tap_ceiling,
+            supply: OnceLock::new(),
+            fixed_supply: OnceLock::new(),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -3010,6 +3037,13 @@ impl PaymentModel<'_> {
                         return Some(answer);
                     }
                 }
+                if self
+                    .unmodified_scan()
+                    .and_then(|scan| scan.tap_ceiling)
+                    .is_some_and(|ceiling| demand.exceeds_taps(query.pool, ceiling))
+                {
+                    return Some(false);
+                }
                 let [first, second] = query
                     .reservations
                     .map(|r| r.filter(|r| r.tap).map(|r| r.permanent));
@@ -3248,6 +3282,11 @@ impl PaymentModel<'_> {
         reserve_taps(&model, remaining, &candidates, &payable)
     }
 
+    fn unmodified_scan(&self) -> Option<&ScannedSources> {
+        self.scan
+            .filter(|base| Arc::ptr_eq(&base.sources, &self.sources))
+    }
+
     fn with_supply<T>(&self, policy: SourcePolicy, use_index: impl FnOnce(&SupplyIndex) -> T) -> T {
         let fixed = policy != SourcePolicy::All;
         let build = || {
@@ -3261,10 +3300,7 @@ impl PaymentModel<'_> {
                 SupplyIndex::all(&self.sources)
             }
         };
-        if let Some(base) = self
-            .scan
-            .filter(|base| Arc::ptr_eq(&base.sources, &self.sources))
-        {
+        if let Some(base) = self.unmodified_scan() {
             let supply = if fixed {
                 &base.fixed_supply
             } else {
@@ -3897,13 +3933,7 @@ impl Game {
             );
             return scan;
         }
-        slot.get_or_init(|| {
-            Arc::new(ScannedSources {
-                sources: Arc::new(self.payment_sources(player)),
-                supply: OnceLock::new(),
-                fixed_supply: OnceLock::new(),
-            })
-        })
+        slot.get_or_init(|| Arc::new(ScannedSources::new(self.payment_sources(player))))
     }
 
     /// Resolve the fixed payer-local suffixes through the actual event path,

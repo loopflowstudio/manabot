@@ -779,6 +779,16 @@ impl<'a> Demand<'a> {
         }
         None
     }
+
+    /// A saved production can still fund its caller. Leave it and classed
+    /// pools to the matcher so the shortfall check takes constant time.
+    pub(super) fn exceeds_taps(&self, pool: &Mana, ceiling: u64) -> bool {
+        let owed = u64::from(self.total);
+        self.outputs.is_none()
+            && ceiling < owed
+            && pool.classes.is_none()
+            && ceiling + u64::from(pool.total()) < owed
+    }
 }
 
 /// Capacitated bipartite max flow. The residual graph has a source, one node

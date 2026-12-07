@@ -850,7 +850,10 @@ fn direct_payment_leaves_searched_sources_and_obligations_to_the_search() {
 #[test]
 fn payment_query_prices_pending_output_after_its_fee() {
     let cache = std::cell::RefCell::new(super::PaymentCache::default());
+    let scan = super::ScannedSources::new(Vec::new());
     let mut model = PaymentModel {
+        scan: Some(&scan),
+        sources: scan.sources.clone(),
         cache: Some(&cache),
         ..forests(0)
     };
