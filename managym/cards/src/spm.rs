@@ -186,7 +186,6 @@ fn scarlet_spider_ben_reilly() -> CardDefinition {
     }
 }
 
-
 fn web_slinging_creature(
     key: &'static str,
     scryfall_id: &'static str,

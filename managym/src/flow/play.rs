@@ -789,7 +789,10 @@ impl Game {
             spell.cleave_cost().cloned()
         } else if let (true, Some((cost, _))) = (cast.kicked, spell.alternative_mana()) {
             Some(cost.clone())
-        } else if let (true, Some(cost)) = (cast.web_slinging == Some(true), self.web_slinging_cost(object, cast)) {
+        } else if let (true, Some(cost)) = (
+            cast.web_slinging == Some(true),
+            self.web_slinging_cost(object, cast),
+        ) {
             Some(cost)
         } else if let Some(permission) = permission {
             permission.mana_cost(spell)
