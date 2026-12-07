@@ -8,3 +8,11 @@ incumbent against native-v4 on fresh deals. Greedy u1868 isolates the effect of
 sharpening the policy. First-divergence buckets describe where trajectories split,
 and matched selective gates test whether those decision groups earn their cost.
 The total Etude spend cap is USD 20.
+
+## Run notes
+
+- The beta screen reserves six slots per population. RunPod reported no L40S
+  capacity on December 7, 2026. Etude quoted USD 6.05 for a six-slot Blackwell
+  pack with two hours and startup allowance. The six shards each reserve up to
+  USD 1.05 on Blackwell, for up to USD 12.60 across both populations. Later
+  waves are budgeted from settled launcher spend under the USD 20 cap.

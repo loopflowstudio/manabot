@@ -161,8 +161,8 @@ class Comparison:
 def comparisons(wave: str) -> tuple[Comparison, ...]:
     if wave == "beta":
         return (
-            *(Comparison(f"b{beta:g}", flat(beta), cap="0.25") for beta in BETAS),
-            Comparison("greedy", RAW_GREEDY, cap="0.15"),
+            *(Comparison(f"b{beta:g}", flat(beta)) for beta in BETAS),
+            Comparison("greedy", RAW_GREEDY),
         )
     if wave == "allocation":
         beta = float(os.environ["MANABOT_SEARCH_BETA"])
@@ -223,6 +223,11 @@ def jobs_for(
     ]
     corpus = population_input(population)
     environment = search_environment(corpus=corpus, extra_sources=(Path(__file__),))
+    # Etude prices the full two-hour reservation and startup across the six
+    # screen shards in a population, including the faster greedy control.
+    beta_cap = (
+        "1.05" if deployment.search_execution.placement == "rp-pro6000-s8" else "0.60"
+    )
     return [
         job
         for comparison in comparisons(wave)
@@ -239,7 +244,7 @@ def jobs_for(
             deal=partial(population_deal, population),
             corpus=corpus,
             max_hours=2,
-            max_usd=Decimal(comparison.cap),
+            max_usd=Decimal(beta_cap if wave == "beta" else comparison.cap),
         )
     ]
 
