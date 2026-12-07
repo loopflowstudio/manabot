@@ -143,7 +143,23 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             }
             return;
         }
-        "titania-bullseye-anyof" => "5BR".into(),
+        "titania-bullseye-anyof" => {
+            // Different counter totals keep all N sacrifices distinct in the offered actions.
+            let state = &mut *game.state;
+            let mut clues = 0;
+            for permanent in state.permanents.iter_mut().flatten() {
+                if state.objects[permanent.object.slot()]
+                    .subtypes
+                    .iter()
+                    .any(|s| s == "Clue")
+                {
+                    clues += 1;
+                    permanent.change_counters(CounterKind::PlusOnePlusOne, clues);
+                }
+            }
+            assert_eq!(clues as usize, recipe.size);
+            "5BR".into()
+        }
         _ => return,
     };
     env.fixture_game_mut().state.players[0]
@@ -359,6 +375,7 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Points {
             let ability = payment_alternatives(ability, false);
             let sacrifice = follow(&ability, &[("choice", 0)]);
             let discard = follow(&ability, &[("choice", 1)]);
+            assert!(sacrifice.action_count().unwrap() >= recipe.size);
             assert!(discard.action_count().unwrap() >= recipe.size);
             points.push(("activation-cost".into(), ability));
             points.push(("sacrifice".into(), sacrifice));
