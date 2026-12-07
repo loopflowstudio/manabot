@@ -124,9 +124,10 @@ fn web_slinging_returns_a_tapped_creature_for_the_alternative_cost() {
     let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
 
     cast_card(&mut s, spider);
-    while s.action_space().kind != ActionSpaceKind::Priority
-        && top_spell(&s).spent.total() == 0
-    {
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
         pay_rest(&mut s);
     }
     assert_eq!(top_spell(&s).spent.total(), 1);

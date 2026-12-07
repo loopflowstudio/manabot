@@ -1637,9 +1637,6 @@ impl Game {
             owed.push(CostComponent::ExileFromHand);
         }
         let card = cast.spell(&self.state[object]);
-        if cast.kicked && card.web_slinging().is_some() {
-            owed.push(CostComponent::ReturnToHand(web_slinging_return()));
-        }
         if cast.kicked && card.bargain() {
             owed.push(CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
         }
@@ -1663,11 +1660,17 @@ impl Game {
                 )
             });
         owed.extend(chosen);
+        // Web-slinging returns a creature tapped by now, possibly for this
+        // spell's own mana (CR 702.188a, 601.2h).
+        let web_slung = cast.kicked && card.web_slinging().is_some();
         let cost = self
             .effective_spell_cost(player, object, cast, Some(targets))
             .unwrap_or_default();
         let help = self.spell_help(player, object, cast, &cost);
         owed.push(CostComponent::Mana { cost, help });
+        if web_slung {
+            owed.push(CostComponent::ReturnToHand(web_slinging_return()));
+        }
         owed.extend(after_mana);
         owed
     }
@@ -1839,12 +1842,13 @@ impl Game {
         self.clear_staged_announced_actions();
         // The one router after the mana: with it spent, graveyard exiles are
         // chosen next, now that mana abilities are done (CR 601.2g), so they
-        // can take cards a mana ability put there (CR 601.2h); with nothing
+        // can take cards a mana ability put there (CR 601.2h), and web-slinging
+        // returns a creature the mana tapped; with nothing
         // left to choose, the payment completes.
         if !payment.owes_mana()
             && !matches!(
                 payment.owed.first(),
-                Some(CostComponent::ExileFromGraveyard { .. })
+                Some(CostComponent::ExileFromGraveyard { .. } | CostComponent::ReturnToHand(_))
             )
         {
             self.pending_choice = None;

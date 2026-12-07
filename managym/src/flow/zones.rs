@@ -169,13 +169,15 @@ impl Game {
         }
     }
 
-    /// Whether `player` controls a tapped creature (web-slinging, CR 702.188a).
+    /// Whether `player` controls a creature that is tapped, or can be tapped
+    /// for mana, by the time web-slinging returns it (CR 702.188a, 601.2h).
     pub(crate) fn has_tapped_creature(&self, player: PlayerId) -> bool {
         self.iter_battlefield_permanents(player).any(|id| {
             self.permanent_is_battlefield_creature(id)
-                && self.state.permanents[id]
+                && (self.state.permanents[id]
                     .as_ref()
                     .is_some_and(|permanent| permanent.tapped)
+                    || self.can_activate_mana_ability(player, id, 0))
         })
     }
 
