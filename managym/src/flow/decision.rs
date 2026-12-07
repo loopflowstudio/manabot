@@ -2712,7 +2712,12 @@ impl Game {
     pub(crate) fn suspended_decision_action_space(&self) -> Option<ActionSpace> {
         let suspended = self.state.suspended_decision.as_ref()?;
         let visible = self.visible_objects(self.decision_controller(suspended.decision.player()));
-        let source_focus = || visible.source_focus(suspended.frame.source());
+        let source_focus = || {
+            visible
+                .source_focus(suspended.frame.source())
+                .into_iter()
+                .collect()
+        };
         let entry_focus = |object| visible.focus_id(object).into_iter().collect();
         let space = match &suspended.decision {
             Decision::ChooseConniver {

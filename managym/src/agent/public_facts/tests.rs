@@ -1019,7 +1019,7 @@ fn packed_groups(game: &Game, viewer: PlayerId) -> PackedGroups {
         roles: slice.group_roles,
         offsets: slice.role_offsets,
         tables: rows
-            .tables
+            .into_tables()
             .into_iter()
             .map(|(name, table)| (name, table.offsets, table.values))
             .collect(),
