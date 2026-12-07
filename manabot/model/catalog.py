@@ -24,6 +24,7 @@ from manabot.infra.config import ModelConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.protocol import CheckpointReader
 from manabot.scene.checkpoint import read_scene_checkpoint
+from manabot.scene.config import SceneConfig
 import managym
 
 CheckpointSource = Literal["path", "runs", "tournament"]
@@ -60,7 +61,7 @@ class CheckpointSummary:
     policy_input_version: int | None = None
     policy_input: str | None = None
     search_reason: str | None = None
-    model_config: ModelConfig | None = None
+    model_config: ModelConfig | SceneConfig | None = None
 
     @property
     def compatible(self) -> bool:
@@ -134,6 +135,7 @@ def _inspect_cached(
             model_config = backend.read_policy(path).model
         else:
             scene = read_scene_checkpoint(Path(path), checkpoint)
+            model_config = scene.model
     except (
         ValueError,
         TypeError,

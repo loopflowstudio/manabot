@@ -1337,6 +1337,21 @@ impl Actor {
     }
 }
 
+/// Who may look at a face-down exiled card.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub enum ExileViewer {
+    #[default]
+    You,
+    /// Each player who controls the exiling appearance while the card is in exile (CR 702.75a, 406.3).
+    SourceController,
+}
+
+impl ExileViewer {
+    fn is_you(&self) -> bool {
+        *self == Self::You
+    }
+}
+
 /// Ownership and control restrictions relative to the ability's controller.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -2849,15 +2864,15 @@ impl CastWindow {
 pub enum CastFrom {
     Hand,
     Graveyard,
-    /// The exact exiled objects `what` names.
-    Exiled(ObjectSelector),
     /// The exact cards `what` names, still in a graveyard or in exile.
     Objects(ObjectSelector),
     /// Copies of the exiled cards `what` names, made in exile as the
     /// instruction begins (CR 707.12).
     CopiesOf(ObjectSelector),
-    /// Cards the caster owns exiled with this source's linked ability (CR 607).
-    ExiledWithSource,
+    /// Cards exiled with this source's linked ability (CR 607), filtered by owner.
+    ExiledWithSource {
+        owner: Actor,
+    },
     /// The top card of your library, which you look at; it stays if not cast.
     LibraryTop,
     /// The top card of each player's library, exiled.
@@ -3302,11 +3317,12 @@ pub enum Effect {
         until: PlayDuration,
         terms: Box<PlayTerms>,
     },
-    /// "You may look at that card for as long as it remains exiled": the
-    /// resolving player may look at each face-down exiled card `what` names
-    /// (CR 406.3), until it leaves exile, while `condition` holds for them.
+    /// Let the designated player look at each face-down exiled card `what`
+    /// names (CR 406.3), until it leaves exile, while `condition` holds.
     MayLookAtWhileExiled {
         what: ObjectSelector,
+        #[serde(skip_serializing_if = "ExileViewer::is_you")]
+        viewer: ExileViewer,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
@@ -4969,10 +4985,7 @@ impl Effect {
             | Effect::ShuffleIntoLibrary { what: selector, .. }
             | Effect::GrantPlay { what: selector, .. }
             | Effect::MayCast(CastWindow {
-                from:
-                    CastFrom::Exiled(selector)
-                    | CastFrom::Objects(selector)
-                    | CastFrom::CopiesOf(selector),
+                from: CastFrom::Objects(selector) | CastFrom::CopiesOf(selector),
                 ..
             })
             | Effect::Prepare { what: selector }
@@ -5906,9 +5919,8 @@ impl Effect {
         }
     }
 
-    /// "Exile [what] face down. You may look at that card for as long as it
-    /// remains exiled", linked to this permanent.
-    pub fn exile_face_down_to_look_at(what: ObjectSelector) -> Vec<Effect> {
+    /// Exile a card face down with this source and grant the printed look-at permission.
+    pub fn exile_face_down_to_look_at(what: ObjectSelector, viewer: ExileViewer) -> Vec<Effect> {
         vec![
             Effect::Move {
                 unrevealed: false,
@@ -5927,6 +5939,7 @@ impl Effect {
             },
             Effect::MayLookAtWhileExiled {
                 what: ObjectSelector::Moved,
+                viewer,
                 condition: None,
             },
         ]

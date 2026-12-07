@@ -1560,6 +1560,7 @@ fn gandalf_goblins_bane() -> CardDefinition {
             },
             Effect::MayLookAtWhileExiled {
                 what: ObjectSelector::Moved,
+                viewer: managym_state::ability::ExileViewer::You,
                 condition: Some(controls_a_wizard()),
             },
         ],
