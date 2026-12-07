@@ -77,6 +77,7 @@ has not been run, so typing the command again launches what is new.
 | [deck_belief](deck_belief.py) | closed-decklist deck-completion arms on TLA trophy pools | `uniform`, `trajectory`, `mix` (scratch encoder) and `uniform-frozen` (frozen w64 encoder), three seeds each on local CPU | [report](reports/deck_belief.md) | — |
 | [cross_set_deck_belief](cross_set_deck_belief.py) | zero-shot cross-set format × archetype deck belief across FDN, VOW, FRA, and TLA | `e0-tla-s0`–`s3` (primary fold) and `e0-{fdn,vow,fra}-s0`–`s1` (rotation), one target and optimizer seed per job | [report](reports/cross_set_deck_belief.md) | held-out IWAE, paired score tables, and archetype readout diagnostics |
 | [search_ladder](search_ladder.py) | matched-wall-time search evaluation and compute-scaling curves ([guide](../docs/evaluation.md#search-evaluation)) | — | calibrated open-deck TLA trophy deals against raw and native-v4 across pinned deployments | [leaderboard](reports/search_program.md) |
+| [search_exit](search_exit.py) | Search Expert Iteration (ExIt) vs continued pure RL at equal compute ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)) | `pure-rl`, `exit-pure`, and `exit-hybrid` from warm `champion-u4000` u1600, two seeds each | 64-deal closed-deck TLA H2H, vs warm start and `native-v4`, Value Lens, and `search_benchmark` `SCREEN` | equal-compute learning curves, paired H2H and behavioral breakdown |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
@@ -217,6 +218,39 @@ uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra evaluation python -m experimen
   that completed against both. It also renders the paired whole-deal
   bootstrap leaderboard tables (95% CIs, target compliance, and in-duel latency
   ratios) tracked in [`reports/search_program.md`](reports/search_program.md).
+
+### Search Expert Iteration (ExIt) experiment
+
+`experiments/search_exit.py` compares online Search Expert Iteration (`exit-pure`
+and `exit-hybrid`) against continued pure RL (`pure-rl`) at matched active
+GPU-seconds from our plateaued warm `w384l8` checkpoint
+(`g4_champion_credit/champion-u4000@65501` u1600) on closed-deck TLA trophy
+pools ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)):
+
+```sh
+ETUDE_TRACK_DIR="$(mktemp -d)" uv run --no-sync etude train experiments/search_exit.py --job exit-pure --smoke
+ETUDE_TRACK_DIR="$(mktemp -d)" uv run --no-sync etude train experiments/search_exit.py --job exit-hybrid --smoke
+ETUDE_TRACK_DIR="$(mktemp -d)" uv run --no-sync etude train experiments/search_exit.py --job pure-rl --smoke
+```
+
+- Each `--smoke` job runs at least one full iteration on CPU with closed-deck
+  `hypothesize_decklist` + batched `rollout_values` (`flat_mirror`, `beta=0.02`),
+  logs all three `CLOCKS` (`updates`, `learner_transitions`, `training_seconds`)
+  plus wall seconds, and writes a `load_policy`-admitted `.safetensors`
+  checkpoint.
+- Full training starts all three arms (2 seeds each: `79101`, `79102`) from the
+  same warm raw weights with fresh Adam (`warmup_updates=5`, constant hot
+  `lr=5e-5`) and packs all 6 jobs onto one shared `rp-pro6000-s8` to a matched
+  active compute budget (`max_training_seconds=9000.0`).
+- Evaluations run on `rp-l40s-s6` (never `mini-r2`): 64-deal closed-deck TLA
+  paired H2H across arms and against warm start and `native-v4` (selecting
+  checkpoints by nearest `training_seconds`), Real-Game Value Lens on a
+  128-root stratified held-out `RootPack`, and `search_benchmark` `SCREEN`
+  (16 open-deck deals) for post-ExIt search strength.
+- The search teacher determinizes with the opponent's true decklist while
+  keeping hands and libraries hidden (privileged over the closed-deck student),
+  and `exit-pure`'s critic estimates search-mixed policy values while
+  `exit-hybrid` zeros ExIt critic gradients so its shared critic stays on-policy.
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck

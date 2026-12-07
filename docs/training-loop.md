@@ -17,6 +17,8 @@ method; [training](training.md) explains running a recipe.
   [standard methods](#standard-methods-kept-local).
 - Mix fresh games with stored decision continuations:
   [snapshot-aware self-play](#snapshot-aware-self-play).
+- Distill batched closed-deck search targets online:
+  [Search Expert Iteration (ExIt)](#search-expert-iteration-exit).
 - Write your own loop: [a complete self-play loop](#a-complete-self-play-loop).
 
 ## The updates we maintain
@@ -40,6 +42,15 @@ around it. Its learning record selects the update; both live in
   with device work on the calling thread; the epoch joins its preparation
   worker even if an update fails. Use PPO as the baseline a new method must
   beat.
+- **Search-target distillation** (`SearchTarget`, `SearchTargetLearning`,
+  `update_search_target_iteration` in
+  `manabot.training.updates.search_target`): the Expert Iteration (ExIt) update.
+  Computes masked forward cross-entropy against a policy target derived at loss
+  time from stored per-world `values [worlds, actions]` via
+  `managym.search.regularized_update` at `target_beta`, plus cross-fitted scalar
+  value MSE blended with terminal outcomes (or disabled with `value_coef=0.0`
+  in hybrid ExIt+RL), `logit_z_loss`, and an optional reverse-KL magnet
+  ([Search Expert Iteration](#search-expert-iteration-exit)).
 
 Both updates run directly on PyTorch (`torch.Tensor`, `torch.device`,
 `Learner`, and `AdmittedRollout`). Pass a `Learner`
@@ -557,6 +568,156 @@ When a branch fails, its `GameAttempt` and `RecordedVectorEnv` failure record
 materialize branch `interventions` lazily so `manabot.training.state.game_errors`
 and `managym.replay` reproduce the failure cold after hot handles are closed.
 [Recovery](training.md#recovery)
+
+## Search Expert Iteration (ExIt)
+
+`manabot.training.loops.search_exit` runs online Expert Iteration over batched
+closed-deck search targets, either standalone (`hybrid_rl_steps=0`) or
+interleaved with canonical on-policy `self_play` steps (`hybrid_rl_steps > 0`).
+Both `manabot.training.updates.search_target` and
+`manabot.training.loops.search_exit` are internal modules off `PUBLIC_MODULES`.
+
+Run the three matched-compute arms locally on CPU with `--smoke` to verify
+closed-deck target generation, learning, clocks and checkpoint admission:
+
+```bash
+ETUDE_TRACK_DIR="$(mktemp -d)" uv run --no-sync etude train experiments/search_exit.py --job exit-pure --smoke
+ETUDE_TRACK_DIR="$(mktemp -d)" uv run --no-sync etude train experiments/search_exit.py --job exit-hybrid --smoke
+ETUDE_TRACK_DIR="$(mktemp -d)" uv run --no-sync etude train experiments/search_exit.py --job pure-rl --smoke
+```
+
+Each smoke finishes at least one full iteration on closed-deck games, logs
+`updates`, `learner_transitions` and `training_seconds` alongside cumulative
+wall seconds, and publishes a `load_policy`-admitted `.safetensors` checkpoint
+under `out/policies/`.
+
+A recipe configures `SearchExit` by wrapping a `SelfPlay` base configuration
+(decks, model, observation, optimizer/precision, checkpointing), a
+`LocalSearchConfig` (`manabot.sim.search.local_update_receipt`) for the search
+teacher, and the ExIt learning fields (`SearchTargetLearning` plus batch target
+size and hybrid interleaving):
+
+```python
+from etude.train.tracking import track
+
+from manabot.sim.search.local_update_receipt import LocalSearchConfig
+from manabot.training.loops.search_exit import SearchExit, search_exit
+from manabot.training.loops.self_play import CLOCKS
+from manabot.training.updates.search_target import SearchTargetLearning
+
+settings = SearchExit(
+    self_play=base_self_play,  # closed-deck SelfPlay with warm checkpoint and lr
+    search=LocalSearchConfig(
+        rollouts=64,
+        depth=12,
+        alpha=0.02,
+        beta=0.02,
+        prior_floor=0.01,
+        full_probability=0.25,
+    ),
+    target_learning=SearchTargetLearning(
+        target_beta=0.1,
+        outcome_blend=0.5,
+        value_coef=0.5,
+        logit_z_loss=1e-4,
+        tau=0.01,
+        epochs=2,
+    ),
+    batch_roots=2048,
+    hybrid_rl_steps=0,  # >0 interleaves k self_play.step updates per ExIt generation
+)
+
+with track(clocks=CLOCKS, config=config) as run:
+    search_exit(settings, run, updates=1000, max_training_seconds=9000.0)
+```
+
+### Closed-deck target generation
+
+Games run in one `managym.VectorEnv` with `decklists="closed"`. Each wave runs
+one batched policy forward through a resident `PolicyInference` scope
+(`eager_forward()` on `B=1` tails so `torch.compile` does not recompile for
+singleton batches). A slot is contested when `restrict_prior(prior, search.prior_floor)`
+leaves at least two actions and `prior.max() < 0.98`. Contested slots are
+selected for search with probability `search.full_probability` (playout-cap
+randomization); unsearched slots play the raw policy immediately and are not
+added to the search target batch (`LocalSearchConfig.cheap_worlds` is unused).
+
+Selected roots are snapshotted via `vector.snapshot_slots(mask)`, determinized
+with `env.hypothesize_decklist(env.known_decklist(viewer), true_opponent_deck, seed)`
+and `physical_search_worlds`, and evaluated together in one batched
+`managym.search.rollout_values(roots, ...)` call (`max(2, search.world_count(len(actions)))`
+worlds per searched root so split-half cross-fitting is always defined).
+`hypothesize_decklist` keeps `decklists_closed=True` on every search leaf so
+student observations and rollout leaves share the closed-deck observation
+contract with zero engine edits. Because `hypothesize_decklist` receives the
+opponent's true decklist while keeping hands and libraries hidden, the search
+teacher is privileged over the closed-deck student; report that limit whenever
+citing ExIt results and validate any win with belief-sampled decks before
+changing a standing default.
+
+Searched root observations are compacted via `ObservationBatch.gather` per wave
+so unsearched rows are freed immediately. Once `batch_roots` searched roots are
+collected, remaining in-flight games finish under the fast raw policy (no
+search) so every searched root receives its exact terminal outcome
+$z \in \{-1, 0, +1\}$. Searched roots step the acting-rule sample drawn from
+`regularized_update(restricted, pooled_q, uniform, alpha=search.alpha, beta=search.beta)`,
+so $z$ reflects the search-mixed policy rather than the raw student.
+
+### Loss, cross-fitting and hybrid interleaving
+
+Each searched root stores a `SearchTarget` record (`prior`, `actions`, per-world
+`values [worlds, actions]`, `played_action`, and terminal `outcome`) rather than
+a pre-baked policy distribution. `update_search_target_iteration` derives the
+distillation target $\pi^*$ at loss time from `values` using
+`regularized_update` at `target_learning.target_beta`, keeping the acting
+temperature (`search.beta`) separate from the distillation temperature
+(`target_beta`):
+
+- **Policy loss:** safe masked forward cross-entropy
+  $-\sum_{a \in M} \pi^*(a) \log \pi_\theta(a)$ over legal actions, plus
+  `logit_z_loss` ($\text{logsumexp}^2$) and an optional reverse-KL magnet
+  `tau * KL(pi_theta || action_type_uniform)`.
+- **Cross-fitted value target:** splits `values [worlds, actions]` into two
+  disjoint world halves $A$ and $B$ and computes
+  $v_{\text{search}} = \frac{1}{2}\sum_a \pi^*_A(a)\hat{Q}_B(a) + \frac{1}{2}\sum_a \pi^*_B(a)\hat{Q}_A(a)$
+  to avoid winner's-curse upward bias from selecting and scoring on the same
+  noisy rollouts, then blends
+  $v^* = (1 - \lambda_{\text{out}}) v_{\text{search}} + \lambda_{\text{out}} z$
+  for scalar MSE.
+- **Hybrid ExIt+RL (`hybrid_rl_steps > 0`):** shares one `Learner` and Adam
+  optimizer between ExIt generations and `hybrid_rl_steps` canonical
+  `self_play.step` updates. ExIt batches in hybrid mode run with
+  `value_coef=0.0` (zero critic gradient from search targets) so the shared
+  critic that feeds on-policy RL advantages estimates on-policy returns rather
+  than search-mixed values.
+
+### Active-time stopping, fallbacks and accounting
+
+Both `self_play(..., max_training_seconds=...)` and
+`search_exit(..., max_training_seconds=...)` accept an optional active-time stop
+(`float | None = None`). When set, the loop stops cleanly after the first
+completed iteration where `counts.training_seconds >= max_training_seconds` (or
+when `updates` is reached first) and publishes the final checkpoint.
+
+- **Equal-compute clocks:** `search_exit` declares the same `CLOCKS` (`updates`,
+  `learner_transitions`, `training_seconds`) as `self_play`. `training_seconds`
+  counts all active search generation, determinization, rollout inference,
+  completion play, and learning time, excluding setup and checkpoint I/O;
+  cumulative wall seconds are logged beside it (`coordinates/wall_seconds`) so
+  equal-compute studies can verify wall-to-active parity across arms.
+- **Equal thread allotment:** keep `rollout_values(threads=)` and stepping
+  threads matched to `pure-rl`'s `workers * threads` when comparing arms on the
+  same hardware slot.
+- **Fallbacks and errors:** a per-root `InfeasibleHypothesis`,
+  `SamplingExhausted`, `AgentError`, or `SearchError` during determinization or
+  world sampling falls back to the raw policy action, omits that root from the
+  ExIt target batch, and increments `exit/search_fallbacks`. Native game errors
+  follow `SelfPlay.game_errors` (`GameErrorPolicy`), and non-finite losses,
+  logits, or gradients raise `NumericalError` without masking.
+- **Checkpoints and resume:** Etude saves preserve weights, Adam state, EMA,
+  and cumulative `training_seconds` across preemptions. Checkpoints publish on
+  each loop's normal cadence; equal-time evaluations select the nearest
+  checkpoint by `training_seconds` and report its realized seconds.
 
 ## Write your own loop
 
