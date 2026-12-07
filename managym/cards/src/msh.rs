@@ -4975,6 +4975,8 @@ fn events_cards() -> Vec<CardDefinition> {
         kid_loki(),
         red_guardian_super_soldier(),
         captain_america_living_legend(),
+        avengers_assemble(),
+        iron_man_master_of_machines(),
         knight_of_wundagore(),
         misty_knight_hero_for_hire(),
         mockingbird_ace_agent(),
@@ -5467,6 +5469,67 @@ fn captain_america_living_legend() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn avengers_assemble() -> CardDefinition {
+    CardDefinition {
+        key: "msh.avengers_assemble",
+        scryfall_id: "bf736399-af74-4f52-9159-67ea67d0cf83",
+        printed: PrintedCharacteristics {
+            name: "Avengers Assemble!".into(),
+            mana_cost: Some(ManaCost::parse("{4}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            keywords: Keywords::of(&[Keyword::Flash]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::you_control(hero()),
+                None,
+                vec![Modification::pump(2, 2)],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
+                intervening_if: Some(Condition::AnyOf(vec![
+                    Condition::AttackedWithThisTurn(hero()),
+                    Condition::PermanentEnteredThisTurn(hero()),
+                ])),
+                program: vec![Effect::draw_cards(1.into())].into(),
+            }],
+            text_box: "Flash\nHeroes you control get +2/+2.\nAt the beginning of each end step, if you attacked with a Hero this turn or a Hero entered the battlefield under your control this turn, draw a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn iron_man_master_of_machines() -> CardDefinition {
+    let artifact = CardPredicate::card_type(CardType::Artifact);
+    let mut card = legendary_creature(
+        "msh.iron_man_master_of_machines",
+        "8f84ab0a-bf6e-4f28-9da8-998512a224ed",
+        "Iron Man, Master of Machines",
+        "{2}{U}{R}",
+        &["Human", "Hero"],
+        (1, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::ModifyPt {
+                    power: ObjectSelector::each_other_you_control(artifact.clone()).count(),
+                    toughness: 0.into(),
+                }],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: Some(Condition::PermanentEnteredThisTurn(artifact)),
+                program: vec![Effect::draw_cards(1.into())].into(),
+            }],
+            text_box: "Flying, vigilance\nIron Man gets +1/+0 for each other artifact you control.\nWhenever Iron Man attacks, if an artifact entered the battlefield under your control this turn, draw a card.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
 }
 
 fn red_guardian_super_soldier() -> CardDefinition {

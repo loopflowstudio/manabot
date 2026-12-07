@@ -1050,6 +1050,8 @@ impl ReadSet {
             Condition::SourceTapped => self.state.tapped = true,
             Condition::AttackedThisTurn
             | Condition::LandEnteredThisTurn
+            | Condition::PermanentEnteredThisTurn(_)
+            | Condition::AttackedWithThisTurn(_)
             | Condition::BentAllFourThisTurn
             | Condition::PermanentLeftThisTurn { .. }
             | Condition::WarpedThisTurn { .. }

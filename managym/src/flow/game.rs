@@ -1164,6 +1164,13 @@ impl TrackedState {
         history.cards_drawn
     }
 
+    /// Record a battlefield entry for "entered under your control this turn".
+    pub(crate) fn record_entered(&mut self, object: ObjectId, controller: PlayerId) {
+        self.note_write();
+        self.revisions.history += 1;
+        self.state.turn.entered_this_turn.push((object, controller));
+    }
+
     pub(crate) fn record_damage_dealt(&mut self, permanent: PermanentId) {
         self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {

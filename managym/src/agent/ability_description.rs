@@ -1039,6 +1039,14 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "you've cast {} this turn",
             with_indefinite_article(&predicate_description(predicate, "spell"))
         ),
+        Condition::PermanentEnteredThisTurn(predicate) => format!(
+            "{} entered the battlefield under your control this turn",
+            with_indefinite_article(&predicate_description(predicate, "permanent"))
+        ),
+        Condition::AttackedWithThisTurn(predicate) => format!(
+            "you attacked with {} this turn",
+            with_indefinite_article(&predicate_description(predicate, "creature"))
+        ),
         Condition::BentAllFourThisTurn => {
             "you've waterbent, earthbent, firebent and airbent this turn".into()
         }

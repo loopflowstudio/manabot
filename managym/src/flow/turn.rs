@@ -448,6 +448,15 @@ pub struct TurnState {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub graveyard_arrivals: Vec<(ObjectId, bool)>,
+    /// Each permanent that entered the battlefield this turn, as the exact
+    /// appearance and the controller it entered under (CR 400.7). Its
+    /// characteristics are read through the live object or its LKI
+    /// (CR 603.10a), so a creature that died since still counts.
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    pub entered_this_turn: Vec<(ObjectId, PlayerId)>,
 
     /// Positive damage one permanent dealt another this turn; combat damage
     /// to players is `combat_hit_sources`.
@@ -736,6 +745,7 @@ impl TurnState {
             combat_hit_sources: Vec::new(),
             history: Default::default(),
             graveyard_arrivals: Vec::new(),
+            entered_this_turn: Vec::new(),
             ability_resolutions_this_turn: BTreeMap::new(),
             ability_triggers_this_turn: BTreeMap::new(),
             extra_turns: Vec::new(),
@@ -951,6 +961,7 @@ impl TurnState {
         self.counters_put_this_turn.clear();
         let history = std::mem::take(&mut self.history);
         self.graveyard_arrivals.clear();
+        self.entered_this_turn.clear();
         let active_player = self.active_player;
         let casts = self.casts_mut();
         let previous = CompletedTurn {

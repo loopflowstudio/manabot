@@ -848,6 +848,14 @@ pub enum Condition {
     AttackedThisTurn,
     /// "if a land entered the battlefield under your control this turn".
     LandEnteredThisTurn,
+    /// "if a [quality] entered the battlefield under your control this
+    /// turn": judged on the permanent as it entered, or its LKI once gone
+    /// (CR 603.10a).
+    PermanentEnteredThisTurn(CardPredicate),
+    /// "if you attacked with a [quality] this turn": a creature put onto the
+    /// battlefield attacking was never declared and does not count
+    /// (CR 508.4). Judged on the attacker's LKI once it is gone.
+    AttackedWithThisTurn(CardPredicate),
     /// "if a [nonland] permanent [who] controlled left the battlefield this
     /// turn" (disappear, void): read from each matching player's turn
     /// history, counted under the controller it last had.
@@ -1275,6 +1283,8 @@ impl Condition {
             }
             Self::ControlsDistinctNamesAtLeast { predicate, .. }
             | Self::CastThisTurn(predicate)
+            | Self::PermanentEnteredThisTurn(predicate)
+            | Self::AttackedWithThisTurn(predicate)
             | Self::DealtCombatDamageBy {
                 source: predicate, ..
             } => Needs::predicate(predicate),

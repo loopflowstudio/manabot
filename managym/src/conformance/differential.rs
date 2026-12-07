@@ -63,6 +63,7 @@ struct HistoryFold {
     attacks: BTreeMap<ObjectId, u32>,
     counters_put: BTreeSet<(ObjectId, PlayerId, CounterKind)>,
     graveyard: Vec<(ObjectId, bool, Option<ObjectId>)>,
+    entered: Vec<(ObjectId, PlayerId)>,
 }
 
 fn equal<T: std::fmt::Debug + PartialEq + ?Sized>(
@@ -101,6 +102,7 @@ impl HistoryFold {
                     self.attacks.clear();
                     self.counters_put.clear();
                     self.graveyard.clear();
+                    self.entered.clear();
                 }
                 self.number = turn_number;
                 self.step = None;
@@ -214,6 +216,9 @@ impl HistoryFold {
                     partner = lki.meld_partner;
                 }
                 self.turn.entry_seen[controller.0] |= to == ZoneType::Battlefield;
+                if to == ZoneType::Battlefield {
+                    self.entered.push((object_id, controller));
+                }
                 history[controller.0].cards_discarded += u32::from(discarded);
                 if to == ZoneType::Graveyard {
                     self.graveyard.push((object_id, left, partner));
@@ -353,6 +358,7 @@ impl HistoryFold {
         )?;
         self.compare_combat_hits(game, &turn.combat_hit_sources)?;
         self.compare_graveyard(&turn.graveyard_arrivals)?;
+        equal("turn.entered_this_turn", &self.entered, &turn.entered_this_turn)?;
         let after_cleanup =
             self.step == Some(StepKind::Cleanup) && turn.turn_based_actions_complete;
         for (slot, permanent) in game.state.permanents.iter().enumerate() {
@@ -640,6 +646,10 @@ mod tests {
                     .turn
                     .counters_put_this_turn
                     .push((object, PlayerId(0), CounterKind::Lore));
+            }),
+            ("turn.entered_this_turn", |g| {
+                let object = g.state.permanents[PermanentId(0)].as_ref().unwrap().object;
+                g.state.turn.entered_this_turn.push((object, PlayerId(0)));
             }),
             ("turn.graveyard_arrivals", |g| {
                 let object = g.state.permanents[PermanentId(0)].as_ref().unwrap().object;

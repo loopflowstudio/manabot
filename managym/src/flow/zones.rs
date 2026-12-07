@@ -1565,6 +1565,7 @@ impl Game {
                     }
                 }));
             }
+            self.state.record_entered(object_id, holder);
             if is_land {
                 self.state.turn_history_mut(holder).land_entered = true;
             }

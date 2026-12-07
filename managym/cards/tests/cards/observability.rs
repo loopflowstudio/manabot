@@ -763,7 +763,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 14] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 57] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 58] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -774,6 +774,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 57] {
         casts,
         history,
         graveyard_arrivals: _,
+        entered_this_turn: _,
         ability_triggers_this_turn: _,
         attacks_this_turn: _,
         crewed_this_turn: _,
@@ -960,6 +961,10 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 57] {
         (
             "history.life_lost",
             Seen::Via("player_turn_state column 0"),
+        ),
+        (
+            "entered_this_turn",
+            Seen::Via("permanent column entered_this_turn while the permanent is on the battlefield"),
         ),
         (
             "graveyard_arrivals",
@@ -1980,6 +1985,8 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::AttackedThisTurn => "Condition::AttackedThisTurn",
         Condition::BentAllFourThisTurn => "Condition::BentAllFourThisTurn",
         Condition::LandEnteredThisTurn => "Condition::LandEnteredThisTurn",
+        Condition::PermanentEnteredThisTurn(_) => "Condition::PermanentEnteredThisTurn",
+        Condition::AttackedWithThisTurn(_) => "Condition::AttackedWithThisTurn",
         Condition::PermanentLeftThisTurn { .. } => "Condition::PermanentLeftThisTurn",
         Condition::WarpedThisTurn { .. } => "Condition::WarpedThisTurn",
         Condition::CastThisTurn(_) => "Condition::CastThisTurn",
@@ -2038,6 +2045,8 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::UnspentManaAtLeast { count: 3 },
         Condition::AttackedThisTurn,
         Condition::LandEnteredThisTurn,
+        Condition::PermanentEnteredThisTurn(CardPredicate::creature()),
+        Condition::AttackedWithThisTurn(CardPredicate::creature()),
         Condition::PermanentLeftThisTurn {
             who: Actor::You,
             nonland: false,

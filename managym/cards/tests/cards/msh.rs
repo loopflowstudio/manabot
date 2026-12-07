@@ -2,7 +2,7 @@
 
 use crate::support::{
     game::{five_color_unfunded_setup, force_new_card_in_hand},
-    inspect::{can_cast, card_of, has_action, tapped, top_spell},
+    inspect::{observed, can_cast, card_of, has_action, tapped, top_spell},
     play::{cast_card, choose, choose_mode, resolve_top, settle},
 };
 use managym::{
@@ -7392,4 +7392,86 @@ fn captain_america_ignores_a_second_attack_tap_in_one_turn() {
     attack_with(&mut s, ogre);
     settle(&mut s);
     assert!(tapped(&s, ogre), "already tapped once this turn");
+}
+
+/// Cards in player 0's hand once the game reaches `step` of their turn.
+fn hand_size_at_end_step(s: &mut crate::support::game::Scenario) -> usize {
+    s.advance_to_step(StepKind::End);
+    settle(s);
+    crate::support::inspect::hand(s, 0).len()
+}
+
+#[test]
+fn avengers_assemble_draws_after_a_hero_attacked() {
+    use crate::support::{game::{clear_summoning_sickness, five_color_setup}, play::attack_with};
+    let mut s = five_color_setup(&["Avengers Assemble!", "Misty Knight, Hero for Hire"]);
+    s.force_permanent_on_battlefield(0, "Avengers Assemble!");
+    let misty = s.force_permanent_on_battlefield(0, "Misty Knight, Hero for Hire");
+    clear_summoning_sickness(&mut s, misty);
+    let before = crate::support::inspect::hand(&s, 0).len();
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, misty);
+    assert_eq!(hand_size_at_end_step(&mut s), before + 1);
+}
+
+#[test]
+fn avengers_assemble_draws_after_a_hero_entered() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["Avengers Assemble!", "Misty Knight, Hero for Hire"]);
+    s.force_permanent_on_battlefield(0, "Avengers Assemble!");
+    let misty = force_new_card_in_hand(&mut s, 0, "Misty Knight, Hero for Hire");
+    s.set_player_mana_pool(0, "RR");
+    s.allow_priority_floats();
+    cast_card(&mut s, misty);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let permanent = crate::support::inspect::permanent_named(&s, "Misty Knight, Hero for Hire");
+    assert_eq!(s.game().state.permanents[permanent].as_ref().unwrap().controller, PlayerId(0));
+    let before = crate::support::inspect::hand(&s, 0).len();
+    assert_eq!(hand_size_at_end_step(&mut s), before + 1);
+}
+
+#[test]
+fn avengers_assemble_does_not_draw_without_a_hero() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["Avengers Assemble!", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Avengers Assemble!");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let before = crate::support::inspect::hand(&s, 0).len();
+    assert_eq!(hand_size_at_end_step(&mut s), before);
+}
+
+#[test]
+fn iron_man_gets_power_for_other_artifacts_and_draws_if_one_entered() {
+    use crate::support::{game::{clear_summoning_sickness, five_color_setup}, play::attack_with};
+    let mut s = five_color_setup(&["Iron Man, Master of Machines", "Sol Ring"]);
+    let iron_man = s.force_permanent_on_battlefield(0, "Iron Man, Master of Machines");
+    clear_summoning_sickness(&mut s, iron_man);
+    assert_eq!(observed(&s, iron_man).power, 1);
+    let staff = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    s.set_player_mana_pool(0, "R");
+    s.allow_priority_floats();
+    cast_card(&mut s, staff);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(observed(&s, iron_man).power, 2);
+    let before = crate::support::inspect::hand(&s, 0).len();
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, iron_man);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1);
+}
+
+#[test]
+fn iron_man_does_not_draw_when_no_artifact_entered_this_turn() {
+    use crate::support::{game::{clear_summoning_sickness, five_color_setup}, play::attack_with};
+    let mut s = five_color_setup(&["Iron Man, Master of Machines", "Sol Ring"]);
+    let iron_man = s.force_permanent_on_battlefield(0, "Iron Man, Master of Machines");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    clear_summoning_sickness(&mut s, iron_man);
+    let before = crate::support::inspect::hand(&s, 0).len();
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, iron_man);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before);
 }
