@@ -1336,7 +1336,8 @@ Bloom Tenders sharing a controller read one color union per layer board.
 An output restricted to matching permanents checks its predicate at each use.
 A sacrificed source keeps its entry choice for output that depends
 on its chosen color or type. An announced non-mana activated ability likewise
-keeps its finalized definition through X selection, targeting and payment: if
+keeps its finalized definition through X selection, then carries its
+substituted and reduced cost through targeting and payment: if
 paying its mana cost ends a static effect that granted it or shifts ability
 indices on the permanent, the announced ability still goes on the stack (card
 activations still verify the card remains in its activation zone).

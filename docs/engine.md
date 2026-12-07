@@ -2095,7 +2095,13 @@ CostModification::increase(
 
 Training Grounds reduces the cost of activated abilities of creatures you
 control by `{2}`, without reducing the mana in that cost below one mana
-(`{2}{U}` becomes `{U}`; `{2}` becomes `{1}`).
+(`{2}{U}` becomes `{U}`; `{2}` becomes `{1}`). When an ability's mana cost
+includes `{X}`, the reduction applies after `X` is chosen (CR 602.2b,
+601.2b, 601.2f): on a creature with an `{X}{B}{B}` activation, pooling
+`{3}{B}{B}` offers `X = 0` through `X = 5`, spends `{3}{B}{B}` when `X = 5`
+is chosen, and resolves with `X = 5` without reducing the colored pips. On
+an `{X}` activation, `X = 0` stays `{0}`, `X = 1` and `X = 2` floor at
+`{1}`, and `X = 3` costs `{1}`.
 
 ```rust
 CostModification::reduce_with_floor(CostSubject::activated(CardPredicate::creature()), 2, 1)
@@ -2154,7 +2160,12 @@ ActivatedAbilityDefinition {
   every applicable `Increase` first, then reductions — the object's own
   (`CostSubject::This`, including `ActivationRestrictions::power_up`), then
   battlefield reductions (each clamped by its `minimum_mana`), then
-  target-dependent reductions once targets are chosen. With Thalia, Guardian
+  target-dependent reductions once targets are chosen. Fixed-cost activated
+  abilities run untargeted reductions during characteristic finalization;
+  activated abilities with `{X}` in their mana cost keep their printed `{X}`
+  cost through finalization, substitute the chosen `X` first when `X` is
+  announced, and carry the reduced cost into targeting, payment preview and
+  payment so offers and paid receipts agree. With Thalia, Guardian
   of Thraben (`{1}` tax) and Geist of Saint Thalia (`{1}` generic reduction)
   on a `{R}` noncreature spell, `{R}` rises to `{1}{R}` and drops back to
   `{R}`; with Thalia and Aang, Master of Elements (`{W}{U}{B}{R}{G}`
