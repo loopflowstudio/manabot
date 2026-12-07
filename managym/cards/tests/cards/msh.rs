@@ -11776,7 +11776,7 @@ fn black_widow_declining_the_counter_lets_any_mana_cast_the_exiled_spell() {
 /// exiles all of it (the "until" exile ends at the empty library) and still
 /// offers the +1/+1 counter, since only the cast needs a nonland card.
 #[test]
-fn black_widow_all_lands_library_exiles_everything_and_offers_nothing() {
+fn black_widow_all_lands_library_exiles_everything_and_still_offers_the_counter() {
     use crate::support::{
         game::{clear_summoning_sickness, plant_in_graveyard},
         inspect::counters,
