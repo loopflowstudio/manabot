@@ -696,3 +696,88 @@ fn mayhem_obeys_timing_on_the_opponents_turn() {
         assert_eq!(castable(&mut s, gy), expect, "{card} on opponent's turn");
     }
 }
+
+/// Cost increases apply on top of the mayhem cost (CR 601.2f): with Thalia on
+/// the opponent's side, Electro's Bolt from the graveyard costs {2}{R}.
+#[test]
+fn mayhem_cost_pays_the_thalia_tax() {
+    use crate::support::{
+        game::{clear_hand, force_lands, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{cast_card, castable, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+    for (extra, expect) in [(0, false), (1, true)] {
+        let mut s = five_color_unfunded_setup(&[
+            "Thrill of Possibility",
+            "Electro's Bolt",
+            "Thalia, the Survivor",
+            "Gray Ogre",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        // Thrill costs {1}{R}; the bolt's mayhem cost is {1}{R}.
+        force_lands(&mut s, 0, "Mountain", 4 + extra);
+        clear_hand(&mut s, 0);
+        let thrill = force_new_card_in_hand(&mut s, 0, "Thrill of Possibility");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Electro's Bolt");
+        force_new_card_in_hand(&mut s, 0, "Mountain");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, thrill);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+        select_card(&mut s, bolt);
+        settle(&mut s);
+        s.force_permanent_on_battlefield(1, "Thalia, the Survivor");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let gy = s
+            .game()
+            .state
+            .zones
+            .latest()
+            .find(|&o| {
+                s.game().state[o].name == "Electro's Bolt"
+                    && zone_of(&s, o) == Some(ZoneType::Graveyard)
+            })
+            .expect("discarded bolt");
+        assert_eq!(castable(&mut s, gy), expect, "{extra} spare Mountain");
+    }
+}
+
+/// A mayhem cast resolves to the graveyard like any instant: the new object is
+/// a fresh card that was not discarded this turn, so it cannot be recast.
+#[test]
+fn mayhem_spell_is_not_castable_again_after_resolving() {
+    use crate::support::{
+        game::{clear_hand, force_lands, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{cast_card, castable, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+    let mut s =
+        five_color_unfunded_setup(&["Thrill of Possibility", "Electro's Bolt", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    force_lands(&mut s, 0, "Mountain", 6);
+    clear_hand(&mut s, 0);
+    let thrill = force_new_card_in_hand(&mut s, 0, "Thrill of Possibility");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Electro's Bolt");
+    force_new_card_in_hand(&mut s, 0, "Mountain");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, thrill);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    select_card(&mut s, bolt);
+    settle(&mut s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let find_bolt = |s: &crate::support::game::Scenario| {
+        s.game().state.zones.latest().find(|&o| {
+            s.game().state[o].name == "Electro's Bolt" && zone_of(s, o) == Some(ZoneType::Graveyard)
+        })
+    };
+    let gy = find_bolt(&s).expect("discarded bolt");
+    assert!(castable(&mut s, gy));
+    cast_card(&mut s, gy);
+    settle(&mut s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let again = find_bolt(&s).expect("bolt resolved to graveyard");
+    assert!(!castable(&mut s, again), "second cast needs a new discard");
+}
