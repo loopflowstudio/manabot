@@ -24,7 +24,7 @@ use crate::{
         action::AgentError,
         env::{Env, HandSnapshot},
         observation::Observation,
-        observation_encoder::{ActionOverflow, ObservationEncoderConfig},
+        observation_encoder::{ActionOverflow, ObservationEncodeError, ObservationEncoderConfig},
         observation_rows::PackedRows,
         player_policy::PlayerPolicy,
         rollout_pool::RolloutPool,
@@ -417,14 +417,12 @@ impl PyVectorEnv {
         let writer = PackedWriters::new(&layout.borrow(py), self.inner.slot_ranges());
         let (infos, outcomes, writes) = py
             .allow_threads(|| {
-                let (infos, outcomes) = self.inner.step_with_writer(
-                    &actions,
-                    None,
-                    |slot, obs, reward, done, cut| {
-                        writer.append(slot, |rows| Ok(rows.append(obs, &config)?))?;
-                        Ok::<_, ObservationWriteError>((reward, done, cut))
-                    },
-                )?;
+                let (infos, outcomes) =
+                    self.inner
+                        .step_packed(&actions, None, |slot, obs, reward, done, cut| {
+                            writer.append(slot, |rows| Ok(obs.append_to(rows, &config)?))?;
+                            Ok::<_, ObservationWriteError>((reward, done, cut))
+                        })?;
                 Ok((infos, outcomes, writer.finish()?))
             })
             .map_err(map_write_error)?;
@@ -564,7 +562,7 @@ impl PyVectorEnv {
         self.run_into_buffers(py, None, move |inner, write_buffers, config| {
             inner.scenario_naming_vocabulary_into(|index, obs| {
                 write_buffers
-                    .write_encoded_row(index, obs, 0.0, false, false, &config)
+                    .write_encoded_row(index, 0.0, false, false, |rows| rows.append(obs, &config))
                     .map_err(AgentError::from)
             })?;
             Ok(vec![InfoDict::new(); inner.len()])
@@ -692,12 +690,17 @@ impl PyVectorEnv {
                     }
                 }
             }
-            let (infos, _) = inner.step_with_writer(
+            let (infos, _) = inner.step_packed(
                 &actions,
                 active.as_deref(),
                 |env_index, obs, reward, terminated, truncated| {
-                    write_buffers
-                        .write_encoded_row(env_index, obs, reward, terminated, truncated, &config)
+                    write_buffers.write_encoded_row(
+                        env_index,
+                        reward,
+                        terminated,
+                        truncated,
+                        |rows| obs.append_to(rows, &config),
+                    )
                 },
             )?;
             Ok(infos)
@@ -856,12 +859,14 @@ impl PyVectorEnv {
             for index in 0..inner.len() {
                 buffers.write_step_state(index, 0.0, false, false)?;
             }
-            let infos = inner.step_isolated_with_writer(
+            let infos = inner.step_isolated_packed(
                 &actions,
                 &active,
                 recover_capacity,
                 |index, obs, reward, done, truncated| {
-                    buffers.write_encoded_row(index, obs, reward, done, truncated, &config)
+                    buffers.write_encoded_row(index, reward, done, truncated, |rows| {
+                        obs.append_to(rows, &config)
+                    })
                 },
             )?;
             Ok(infos)
@@ -871,7 +876,9 @@ impl PyVectorEnv {
     fn reset_seeds_into_buffers(&mut self, py: Python<'_>, seeds: Vec<u64>) -> PyResult<()> {
         self.run_into_buffers(py, None, move |inner, write_buffers, config| {
             inner.reset_seeds_with_writer(seeds, |index, obs, reward, terminated, truncated| {
-                write_buffers.write_encoded_row(index, obs, reward, terminated, truncated, &config)
+                write_buffers.write_encoded_row(index, reward, terminated, truncated, |rows| {
+                    rows.append(obs, &config)
+                })
             })
         })
     }
@@ -1411,7 +1418,9 @@ impl SendWriteBuffers<'_> {
         config: &ObservationEncoderConfig,
     ) -> Result<(), ObservationWriteError> {
         match obs {
-            Some(obs) => self.write_encoded_row(slot, obs, 0.0, terminal, false, config),
+            Some(obs) => {
+                self.write_encoded_row(slot, 0.0, terminal, false, |rows| rows.append(obs, config))
+            }
             None => self
                 .write_step_state(slot, 0.0, false, false)
                 .map_err(ObservationWriteError::from),
@@ -1434,15 +1443,14 @@ impl SendWriteBuffers<'_> {
     fn write_encoded_row(
         &self,
         env_index: usize,
-        observation: &Observation,
         reward: f64,
         terminated: bool,
         truncated: bool,
-        config: &ObservationEncoderConfig,
+        encode: impl FnOnce(&mut PackedRows) -> Result<(), ObservationEncodeError>,
     ) -> Result<(), ObservationWriteError> {
         if let Some(rows) = self.rows {
             let started = Instant::now();
-            let encoded = rows.append(env_index, |rows| Ok(rows.append(observation, config)?));
+            let encoded = rows.append(env_index, |rows| Ok(encode(rows)?));
             self.encoding_nanos
                 .fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
             encoded?;

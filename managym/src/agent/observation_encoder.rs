@@ -292,7 +292,7 @@ pub fn encode_rows(
     config: &ObservationEncoderConfig,
     out: &mut impl RowWriter,
 ) -> Result<(), ObservationEncodeError> {
-    encode_with_decklists(obs, config, out, |player| {
+    encode_with_decklists(obs, config, out, |_, player| {
         let maps = [
             &player.main_counts,
             &player.unseen_counts,
@@ -315,7 +315,7 @@ pub(super) fn encode_with_decklists(
     obs: &Observation,
     config: &ObservationEncoderConfig,
     out: &mut impl RowWriter,
-    decklist_rows: impl Fn(&PlayerData) -> DecklistRows,
+    mut decklist_rows: impl FnMut(usize, &PlayerData) -> DecklistRows,
 ) -> Result<(), ObservationEncodeError> {
     let layout = &config.layout;
     let limits = layout.limits;
@@ -552,7 +552,7 @@ pub(super) fn encode_with_decklists(
                 ],
             )?;
         }
-        let deck = decklist_rows(player);
+        let deck = decklist_rows(seat, player);
         check_capacity("decklist definitions", deck.len(), limits.cards_per_player)?;
         for (i, (definition, counts)) in deck.into_iter().enumerate() {
             let mut row = [Cell::ZERO; DECKLIST_DIM];

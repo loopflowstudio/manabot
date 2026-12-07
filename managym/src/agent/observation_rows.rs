@@ -13,6 +13,10 @@ use super::{
     },
     observation_layout::{ArrayLayout, PackedField, Storage},
 };
+use crate::{
+    flow::{event::GameEvent, game::Game},
+    state::game_object::PlayerId,
+};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -241,6 +245,53 @@ fn offset_overflow() -> ObservationEncodeError {
     ObservationEncodeError::Unrepresentable("observation batch exceeds int32 row offsets".into())
 }
 
+/// Viewer-safe projection awaiting a packed writer. Gameplay owns projection
+/// errors, while row capacity and rollback belong to the destination.
+pub struct ProjectedRows {
+    board: Observation,
+    decklists: [DecklistRows; 2],
+}
+
+impl ProjectedRows {
+    #[cfg(any(test, feature = "python", feature = "benchmark"))]
+    pub(super) fn acting(
+        game: &Game,
+        events: &[GameEvent],
+    ) -> Result<Self, super::action::AgentError> {
+        Self::project(game, game.agent_player(), events, true)
+    }
+
+    fn project(
+        game: &Game,
+        viewer: PlayerId,
+        events: &[GameEvent],
+        expose_actions: bool,
+    ) -> Result<Self, super::action::AgentError> {
+        let visible = game.visible_objects(viewer);
+        let board = Observation::project_board(&visible, events, expose_actions)?;
+        let decklists = [&board.agent, &board.opponent].map(|player| {
+            let mut rows = DecklistRows::new();
+            visit_decklist(&visible, player, |column, definition, count| {
+                rows.entry(definition).or_default()[column as usize] = count;
+            });
+            rows
+        });
+        Ok(Self { board, decklists })
+    }
+
+    pub fn append_to(
+        mut self,
+        rows: &mut PackedRows,
+        config: &ObservationEncoderConfig,
+    ) -> Result<(), ObservationEncodeError> {
+        rows.append_with(|out| {
+            encode_with_decklists(&self.board, config, out, |seat, _| {
+                std::mem::take(&mut self.decklists[seat])
+            })
+        })
+    }
+}
+
 impl PackedRows {
     pub fn new(arrays: &BTreeMap<String, ArrayLayout>) -> Self {
         Self {
@@ -312,21 +363,13 @@ impl PackedRows {
             ))
             .into());
         }
-        let visible = game.visible_objects(viewer);
-        let obs = Observation::project_board(
-            &visible,
+        ProjectedRows::project(
+            game,
+            viewer,
             &[],
             Observation::viewer_has_actions(game, viewer),
-        )?;
-        self.append_with(|out| {
-            encode_with_decklists(&obs, config, out, |player| {
-                let mut deck = DecklistRows::new();
-                visit_decklist(&visible, player, |column, definition, count| {
-                    deck.entry(definition).or_default()[column as usize] = count;
-                });
-                deck
-            })
-        })?;
+        )?
+        .append_to(self, config)?;
         Ok(())
     }
 

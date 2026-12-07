@@ -3359,8 +3359,8 @@ fn run(
                 }
                 "vector" => {
                     let result = vector
-                        .step_isolated_into(&[0], &[true], false, |_, obs, _, _, _| {
-                            buffer.lock().unwrap().append(obs, &config)?;
+                        .step_isolated_packed(&[0], &[true], false, |_, obs, _, _, _| {
+                            obs.append_to(&mut buffer.lock().unwrap(), &config)?;
                             Ok(())
                         })
                         .unwrap();
