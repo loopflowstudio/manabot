@@ -10876,6 +10876,33 @@ fn ultron_copies_a_noncreature_artifact_as_a_robot_villain() {
     assert_eq!(c.toughness, 2);
 }
 
+/// Ultron's trigger watches nontoken artifacts only: a Treasure token entering
+/// under its controller never offers the {2} copy.
+#[test]
+fn ultron_ignores_an_artifact_token_entering() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["Ultron, Artificial Malevolence"]);
+    s.force_permanent_on_battlefield(0, "Ultron, Artificial Malevolence");
+    let treasure = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    let name = s.game().characteristics(treasure).name.clone();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..4 {
+        let space = s.action_space();
+        assert!(
+            !space
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::PayCost { .. })),
+            "token must not offer Ultron's copy payment"
+        );
+        s.pass_priority();
+    }
+    assert_eq!(s.battlefield_permanents_named(0, &name).len(), 1);
+}
+
 /// Armor Wars I with no artifacts draws nothing, so opponents draw nothing
 /// either (CR 608.2d "if you do"); declining also gives opponents nothing.
 #[test]
