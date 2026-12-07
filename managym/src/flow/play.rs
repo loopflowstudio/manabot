@@ -1659,7 +1659,11 @@ impl Game {
     /// own, else one granted to it by `SpellsHave` ("each legendary spell you
     /// cast has web-slinging {G}{W}{U}", CR 702.188b). A grant never replaces
     /// another optional cost, since the kicked flag stands for one choice.
-    pub(crate) fn web_slinging_cost(&self, object: ObjectId, cast: CastChoices) -> Option<ManaCost> {
+    pub(crate) fn web_slinging_cost(
+        &self,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Option<ManaCost> {
         let spell = cast.spell(&self.state[object]);
         if let Some(cost) = spell.web_slinging() {
             return Some(cost.clone());

@@ -233,7 +233,9 @@ impl PaymentReceipt {
 
     /// Whether any object paid toward `toward`.
     pub fn paid_toward(&self, toward: Toward) -> bool {
-        self.contributions().iter().any(|paid| paid.toward == toward)
+        self.contributions()
+            .iter()
+            .any(|paid| paid.toward == toward)
     }
 
     /// The objects that paid by being `how`, toward any part of the cost, in

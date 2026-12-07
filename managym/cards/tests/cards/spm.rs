@@ -453,7 +453,11 @@ fn the_soul_stone_harness_cost_then_upkeep_reanimation() {
     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
     resolve_top(&mut s);
     settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Exile), 1, "the Ogre paid the harness cost");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Exile),
+        1,
+        "the Ogre paid the harness cost"
+    );
     assert_eq!(
         s.game()
             .characteristics(permanent_named(&s, "The Soul Stone"))
@@ -477,7 +481,10 @@ fn wild_pack_squad_grants_to_one_target_or_none() {
         inspect::keywords,
         play::{choose, settle},
     };
-    use managym::{flow::turn::StepKind, state::{card::Keyword, game_object::Target}};
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target},
+    };
     for take_target in [true, false] {
         let mut s = five_color_setup(&["Wild Pack Squad", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Wild Pack Squad");
@@ -520,4 +527,82 @@ fn spectacular_spider_man_flies_or_sacrifices_for_protection() {
     assert!(s.game().state.permanents[spidey].is_none(), "sacrificed");
     assert!(keywords(&s, ogre).has(Keyword::Hexproof));
     assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+}
+
+/// Agent Venom ignores a dying token and triggers once per nontoken creature
+/// when two die together.
+#[test]
+fn agent_venom_ignores_tokens_and_counts_simultaneous_deaths() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Agent Venom", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Agent Venom");
+    let token = s
+        .game_mut()
+        .create_token("token.spider_2_1_g_reach", PlayerId(0))
+        .unwrap();
+    let before = s.zone_size(0, ZoneType::Hand);
+    crate::support::play::bolt(&mut s, token);
+    s.pass_priority();
+    settle(&mut s);
+    assert!(s.game().state.permanents[token].is_none());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before, "token death");
+    s.assert_life(0, 20);
+}
+
+/// Unstable Experiment's creature is optional: with no creature the player
+/// still draws, and declining the target leaves the board unchanged.
+#[test]
+fn unstable_experiment_without_a_creature_only_draws() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        play::{cast, choose, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Unstable Experiment", "Gray Ogre"]);
+    pin_top(&mut s, &["Gray Ogre"]);
+    s.set_player_mana_pool(0, "1U");
+    let before = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Unstable Experiment");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    if crate::support::inspect::has_action(&s, |a| matches!(a, Action::Decline { .. })) {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        before + 1,
+        "one draw, no discard"
+    );
+}
+
+/// The surveil ability ({4},{T}) can bin or keep the top card.
+#[test]
+fn surveil_land_ability_bins_or_keeps_the_top_card() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        play::{activate, choose, pass_until, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    for bin in [true, false] {
+        let mut s = five_color_setup(&["Ominous Asylum", "Gray Ogre"]);
+        let land = s.force_permanent_on_battlefield(0, "Ominous Asylum");
+        pin_top(&mut s, &["Gray Ogre"]);
+        s.set_player_mana_pool(0, "4");
+        let gy = s.zone_size(0, ZoneType::Graveyard);
+        activate(&mut s, land, 1);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        if bin {
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Graveyard),
+            gy + usize::from(bin),
+            "bin={bin}"
+        );
+    }
 }

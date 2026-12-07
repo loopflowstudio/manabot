@@ -1669,7 +1669,10 @@ impl Game {
         let help = self.spell_help(player, object, cast, &cost);
         owed.push(CostComponent::Mana { cost, help });
         if web_slung {
-            owed.push(CostComponent::ReturnToHand(web_slinging_return(), Toward::WebSlinging));
+            owed.push(CostComponent::ReturnToHand(
+                web_slinging_return(),
+                Toward::WebSlinging,
+            ));
         }
         owed.extend(after_mana);
         owed
@@ -2745,7 +2748,8 @@ impl Game {
         payment: &Payment,
         component: &CostComponent,
     ) -> Vec<ObjectId> {
-        if let CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) = component {
+        if let CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) = component
+        {
             return self
                 .sacrifice_payment_choices(player, payment, cost, None)
                 .filter_map(|permanent| self.permanent_object(permanent))

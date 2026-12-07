@@ -1177,7 +1177,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         },
         Condition::Kicked => "it was kicked".into(),
         Condition::PaidToward(Toward::WebSlinging) => "it was cast using web-slinging".into(),
-        Condition::PaidToward(toward) => format!("it paid a {} cost", format!("{toward:?}").to_lowercase()),
+        Condition::PaidToward(toward) => {
+            format!("it paid a {} cost", format!("{toward:?}").to_lowercase())
+        }
         Condition::AllTargetsLegal => "all targets are still legal".into(),
         Condition::TargetMatches(predicate) => format!(
             "that target is a {}",

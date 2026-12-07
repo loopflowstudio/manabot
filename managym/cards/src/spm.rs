@@ -1,14 +1,14 @@
 //! Marvel’s Spider-Man.
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Per, Condition, Effect, LibraryEnd, ObjectClause,
-        ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, StackAbilityKind,
+        Ability, Actor, Aggregate, CompareOp, Condition, Effect, LibraryEnd, ObjectClause,
+        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector, StackAbilityKind,
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
-        CardType, CardTypes, Keyword, Keywords, EntryScope, PrintedCharacteristics,
-        ManaAbility, ReplacementEffect, StaticAbility, StaticScope,
+        CardType, CardTypes, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+        ReplacementEffect, StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::{Color, Mana, ManaCost},
@@ -623,7 +623,10 @@ fn the_soul_stone() -> CardDefinition {
         intervening_if: None,
         program: vec![Effect::TargetClause {
             requirement: TargetRequirement::one(target.clone()),
-            effects: vec![Effect::put_onto_battlefield(ObjectSelector::Target(target), false)],
+            effects: vec![Effect::put_onto_battlefield(
+                ObjectSelector::Target(target),
+                false,
+            )],
         }]
         .into(),
     };
@@ -925,7 +928,9 @@ fn agent_venom() -> CardDefinition {
 }
 
 fn ezekiel_sims_spider_totem() -> CardDefinition {
-    let target = TargetSpec::from(ObjectClause::permanent_you_control(CardPredicate::subtype("Spider")));
+    let target = TargetSpec::from(ObjectClause::permanent_you_control(CardPredicate::subtype(
+        "Spider",
+    )));
     CardDefinition {
         key: "spm.ezekiel_sims_spider_totem",
         scryfall_id: "bb7c3ae2-6b01-4472-8bd1-9a7456401ddc",
