@@ -110,6 +110,17 @@ turn cycle to cost more on late turns. The panels reuse the allocation
 screen deals, so strength still needs fresh confirmation. Per-shard caps
 allow up to USD 8.40 on Blackwell within the USD 20 study cap.
 
+Fresh confirmation holds β = 0.05, 32 worlds per retained offer and the
+end-of-turn cutoff with a 48-ply cap. It covers 32 new deals per set
+(TLA `404..435`, FDN `224..255`) and uses sampled u1868 and native-v4 as
+anchors. Greedy u1868, 96 total rollouts at β = 0.02, and 32 worlds at
+β = 0.02 play both anchors. Sampled u1868 also plays native-v4 to measure
+paired lift and first-divergence buckets. We expect end-of-turn to improve
+over sampled u1868. The most uncertain comparison is against the two
+β = 0.02 controls because the screen chose the winner on only 32 deals.
+Pool the fresh sets for the headline and show both set scores. The study
+cap remains USD 20. The first six-shard L40S pack has a USD 3.00 cap.
+
 ## Run notes
 
 - The beta screen reserves six slots per population. RunPod reported no L40S
@@ -155,6 +166,8 @@ allow up to USD 8.40 on Blackwell within the USD 20 study cap.
   truncations. Etude confirmed rental release and reported an estimated
   USD 1.86 for the finished pack. After both releases, Etude showed USD 5.46
   estimated for the study to date, with zero reserved of the USD 20 cap.
+- The direct horizon duels use frozen revision `b40fdc55bb`. Etude admitted
+  all eight shards on a shared Blackwell at a USD 6.05 quote.
 
 | Candidate | TLA held run | FDN held run |
 | --- | --- | --- |
@@ -175,3 +188,10 @@ allow up to USD 8.40 on Blackwell within the USD 20 study cap.
 | End of turn | `evals-6c0685f32458` | `evals-8b7a63234b87` |
 | Full turn cycle | `evals-37ac7a317dbf` | `evals-fa0549bb99e2` |
 | Mirror tree | `evals-805997e473a0` | `evals-f1c8b065cdf9` |
+
+| Direct horizon duel | TLA held run | FDN held run |
+| --- | --- | --- |
+| End of turn vs depth 12 | `evals-205e7885d827` | `evals-54a85b31c692` |
+| End of turn vs depth 24 | `evals-76cf572b772f` | `evals-187740e31cb0` |
+| Full turn cycle vs depth 12 | `evals-14720a8a302a` | `evals-61345acdbb00` |
+| Full turn cycle vs depth 24 | `evals-92793a7d80f0` | `evals-1b3ad87d5225` |
