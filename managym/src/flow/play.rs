@@ -1640,7 +1640,9 @@ impl Game {
         };
         // CR 118.9a: a free cast cannot also take an alternative cost.
         let card = cast.spell(&self.state[object]);
-        let alternative = self.other_alternative_available(player, object, cast);
+        let permission = self.cast_play_permission(object, cast);
+        let alternative =
+            self.other_alternative_available(player, object, cast, permission.as_ref());
         let optional = card.has_optional_cost()
             || card.bargain()
             || card.gift().is_some()
@@ -1718,17 +1720,7 @@ impl Game {
     /// Whether `player` may choose to web-sling `object` now: it has a
     /// web-slinging cost, no free or alternative-cost permission supplies
     /// the price, and a creature can be returned.
-    pub(crate) fn web_slinging_offered(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: CastChoices,
-    ) -> bool {
-        let permission = self.cast_play_permission(object, cast);
-        self.web_slinging_offered_with_permission(player, object, cast, permission.as_ref())
-    }
-
-    fn web_slinging_offered_with_permission(
+    pub(super) fn web_slinging_offered(
         &self,
         player: PlayerId,
         object: ObjectId,
@@ -1784,13 +1776,17 @@ impl Game {
         cast: CastChoices,
     ) -> Option<ManaCost> {
         let spell = cast.spell(&self.state[object]);
-        if let Some(cost) = spell.web_slinging() {
-            return Some(cost.clone());
+        let has_costs = !spell.additional_costs.is_empty();
+        if has_costs {
+            if let Some(cost) = spell.web_slinging() {
+                return Some(cost.clone());
+            }
         }
-        if spell.exile_alternative().is_some()
-            || spell.alternative_mana().is_some()
-            || spell.flash_surcharge().is_some()
-            || !self.with_layer_board(|board| board.static_kinds.spells_have)
+        if !self.with_layer_board(|board| board.static_kinds.spells_have)
+            || (has_costs
+                && (spell.exile_alternative().is_some()
+                    || spell.alternative_mana().is_some()
+                    || spell.flash_surcharge().is_some()))
         {
             return None;
         }
@@ -1813,7 +1809,7 @@ impl Game {
     }
 
     /// Whether `object` has an alternative cost `player` may choose now:
-    /// web-slinging, or another alternative (`other_alternative_available`).
+    /// web-slinging, an exile alternative, or conditional alternative mana.
     fn alternative_cost_available_with_permission(
         &self,
         player: PlayerId,
@@ -1821,23 +1817,13 @@ impl Game {
         cast: CastChoices,
         permission: Option<&PlayPermission<'_>>,
     ) -> bool {
-        self.web_slinging_offered_with_permission(player, object, cast, permission)
-            || self.other_alternative_available_with_permission(player, object, cast, permission)
+        self.web_slinging_offered(player, object, cast, permission)
+            || self.other_alternative_available(player, object, cast, permission)
     }
 
     /// An exile alternative, or alternative mana whose condition holds,
     /// which the kicked flag answers.
-    pub(crate) fn other_alternative_available(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: CastChoices,
-    ) -> bool {
-        let permission = self.cast_play_permission(object, cast);
-        self.other_alternative_available_with_permission(player, object, cast, permission.as_ref())
-    }
-
-    fn other_alternative_available_with_permission(
+    pub(super) fn other_alternative_available(
         &self,
         player: PlayerId,
         object: ObjectId,
@@ -1848,6 +1834,9 @@ impl Game {
             return false;
         }
         let card = cast.spell(&self.state[object]);
+        if card.additional_costs.is_empty() {
+            return false;
+        }
         card.exile_alternative().is_some()
             || card
                 .alternative_mana()

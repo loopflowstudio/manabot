@@ -112,7 +112,7 @@ fn web_slinging_returns_a_tapped_creature_for_the_alternative_cost() {
     };
     use managym::agent::action::ActionSpaceKind;
     let mut s =
-        five_color_unfunded_setup(&["Spider-Man, Web-Slinger", "Gray Ogre", "Spider-Sense"]);
+        five_color_unfunded_setup(&["Spider-Man, Web-Slinger", "Gray Ogre", "Peter Parker"]);
     s.force_permanent_on_battlefield(0, "Plains");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let spider = force_new_card_in_hand(&mut s, 0, "Spider-Man, Web-Slinger");
@@ -124,6 +124,14 @@ fn web_slinging_returns_a_tapped_creature_for_the_alternative_cost() {
     assert!(can_cast(&s, spider), "web-slinging for {{W}}");
     let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
 
+    let peter = s.force_permanent_on_battlefield(0, "Peter Parker");
+    s.game_mut()
+        .transform_permanent(peter, managym::flow::zones::TransformCause::Instruction);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_cast(&s, spider),
+        "granting {{G}}{{W}}{{U}} keeps the printed {{W}} payable"
+    );
     cast_card(&mut s, spider);
     for _ in 0..4 {
         if s.action_space().kind == ActionSpaceKind::Priority {

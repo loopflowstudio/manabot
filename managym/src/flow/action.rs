@@ -1318,7 +1318,8 @@ impl Game {
                 .ok()?;
         }
 
-        if let Some(rule) = cast.spell(&self.state[object]).spell_modes() {
+        let spell = cast.spell(&self.state[object]);
+        if let Some(rule) = spell.spell_modes() {
             // For a choose-one tier, the first targetable, payable bullet
             // proves both mode legality and price. If pricing moves the spell,
             // preserve the separate mode check on its original board.
@@ -1342,7 +1343,15 @@ impl Game {
         if let Some(cost) = self.payable_spell_cost(player, object, cast, None) {
             return Some(cost.mana_value);
         }
-        ((self.other_alternative_available(player, object, cast)
+        if cast.free
+            || (spell.additional_costs.is_empty()
+                && !self.with_layer_board(|board| board.static_kinds.spells_have))
+        {
+            return None;
+        }
+        let permission = self.cast_play_permission(object, cast);
+        let permission = permission.as_ref();
+        ((self.other_alternative_available(player, object, cast, permission)
             && self.can_pay_cast(
                 player,
                 object,
@@ -1351,7 +1360,7 @@ impl Game {
                     ..cast
                 },
             ))
-            || (self.web_slinging_offered(player, object, cast)
+            || (self.web_slinging_offered(player, object, cast, permission)
                 && self.can_pay_cast(
                     player,
                     object,
