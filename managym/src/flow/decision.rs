@@ -5210,55 +5210,50 @@ impl Game {
         self.run_frame(frame);
     }
 
-    /// One more counter of each kind already on `target` (CR 122.1), put by
-    /// `by`: what proliferate gives each chosen object and what
-    /// `Effect::AddCounterOfEachKind` gives its target.
+    /// Put one more counter of each existing kind on the targets in one batch.
     pub(super) fn one_more_of_each_counter_kind(
         &self,
-        target: Target,
+        targets: impl IntoIterator<Item = Target>,
         by: PlayerId,
-    ) -> Vec<super::proposed_event::ProposedEvent> {
-        use super::proposed_event::{CounterProvenance, EventCause, ProposedEvent};
+    ) -> EventBatch {
+        use super::proposed_event::{CounterProvenance, EventCause};
 
-        match target {
-            Target::Player(seat) => self.state.players[seat.0]
-                .counters
-                .iter()
-                .map(|(kind, _)| ProposedEvent::PlayerCounterChange {
-                    player: seat,
-                    kind,
-                    delta: 1,
-                })
-                .collect(),
-            Target::Permanent(id) => self.state.permanents[id]
-                .as_ref()
-                .map(|permanent| {
-                    permanent
-                        .counters
-                        .iter()
-                        .map(|(kind, _)| ProposedEvent::CounterChange {
-                            target: permanent.object,
-                            provenance: CounterProvenance::new(EventCause::Effect),
+        let mut events = Vec::new();
+        for target in targets {
+            match target {
+                Target::Player(seat) => {
+                    events.extend(self.state.players[seat.0].counters.iter().map(|(kind, _)| {
+                        ProposedEvent::PlayerCounterChange {
+                            player: seat,
                             kind,
                             delta: 1,
-                            by: Some(by),
-                        })
-                        .collect()
-                })
-                .unwrap_or_default(),
-            _ => unreachable!("only players and permanents hold counters"),
+                        }
+                    }));
+                }
+                Target::Permanent(id) => {
+                    if let Some(permanent) = &self.state.permanents[id] {
+                        events.extend(permanent.counters.iter().map(|(kind, _)| {
+                            ProposedEvent::CounterChange {
+                                target: permanent.object,
+                                provenance: CounterProvenance::new(EventCause::Effect),
+                                kind,
+                                delta: 1,
+                                by: Some(by),
+                            }
+                        }));
+                    }
+                }
+                _ => unreachable!("only players and permanents hold counters"),
+            }
         }
+        self.event_batch(EventBinding::None, events)
     }
 
     fn finish_proliferate(&mut self, mut suspended: SuspendedResolution) {
         let Decision::Proliferate { player, chosen, .. } = suspended.decision else {
             unreachable!("proliferate decision")
         };
-        let events = chosen
-            .into_iter()
-            .flat_map(|target| self.one_more_of_each_counter_kind(target, player))
-            .collect::<Vec<_>>();
-        suspended.frame.batch = Some(self.event_batch(EventBinding::None, events));
+        suspended.frame.batch = Some(self.one_more_of_each_counter_kind(chosen, player));
         self.run_frame(suspended.frame);
     }
 

@@ -4506,22 +4506,19 @@ impl Game {
                 })
             }
             Effect::AddCounterOfEachKind { what } => {
-                let targets: Vec<Target> = match frame.slots(what) {
-                    Some(slots) => slots
+                let batch = if let Some(slots) = frame.slots(what) {
+                    let targets = slots
                         .map(|slot| slot.target)
-                        .filter(|target| self.target_is_present(*target))
-                        .collect(),
-                    None => self
+                        .filter(|target| self.target_is_present(*target));
+                    self.one_more_of_each_counter_kind(targets, frame.controller)
+                } else {
+                    let targets = self
                         .selected_permanents(what, frame)
                         .into_iter()
-                        .map(Target::Permanent)
-                        .collect(),
+                        .map(Target::Permanent);
+                    self.one_more_of_each_counter_kind(targets, frame.controller)
                 };
-                let events: Vec<_> = targets
-                    .into_iter()
-                    .flat_map(|target| self.one_more_of_each_counter_kind(target, frame.controller))
-                    .collect();
-                frame.batch = Some(self.event_batch(EventBinding::None, events));
+                frame.batch = Some(batch);
                 None
             }
             Effect::Surveil { count } => {
