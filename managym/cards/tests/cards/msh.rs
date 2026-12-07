@@ -11490,6 +11490,46 @@ fn spider_man_to_the_rescue_taps_himself_to_shield_another_creature() {
     assert!(s.game().state.permanents[spider].as_ref().unwrap().tapped);
 }
 
+/// Each player's chosen creature card enters under its owner's control
+/// (CR 110.2), and the exchanged creatures return to their owners' hands.
+#[test]
+fn worlds_within_worlds_puts_each_players_creature_under_its_owner() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        play::{cast, select_card},
+    };
+    let mut s = five_color_setup(&["Worlds Within Worlds", "Gray Ogre", "Typhoid Rats"]);
+    enter_battlefield(&mut s, "Gray Ogre");
+    let mine = force_new_card_in_hand(&mut s, 0, "Typhoid Rats");
+    let theirs = force_new_card_in_hand(&mut s, 1, "Typhoid Rats");
+    cast(&mut s, "Worlds Within Worlds");
+    crate::support::play::spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, mine);
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == theirs))
+    {
+        select_card(&mut s, theirs);
+    }
+    settle(&mut s);
+    let rats: Vec<_> = s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .filter(|p| s.game().state[p.object].name == "Typhoid Rats")
+        .map(|p| (p.controller, s.game().state[p.object].owner))
+        .collect();
+    assert_eq!(rats.len(), 2, "both players' creature cards entered");
+    assert!(
+        rats.iter().all(|(controller, owner)| controller == owner),
+        "each enters under its owner: {rats:?}"
+    );
+}
+
 /// A scenario with Baron Helmut Zemo ready to attack and `graveyard` in his
 /// controller's graveyard.
 fn zemo_scenario(graveyard: &[&str]) -> (Table, managym::state::game_object::PermanentId) {

@@ -5880,7 +5880,7 @@ fn worlds_within_worlds() -> CardDefinition {
                     min: 0.into(),
                     max: None,
                     max_total_power: None,
-                    effects: vec![Effect::put_onto_battlefield(ObjectSelector::Selected, false)],
+                    effects: vec![Effect::return_to_owner(ObjectSelector::Selected, false, None)],
                 },
                 Effect::return_to_hand(ObjectSelector::Remembered),
                 Effect::exile(ObjectSelector::This),

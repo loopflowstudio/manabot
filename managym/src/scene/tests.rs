@@ -2064,3 +2064,30 @@ fn brynhildr_scene_carries_put_lore_counter_on_source() {
         "Scene carries put_lore_counter_on_source when a lore counter was put on the Saga this turn"
     );
 }
+
+/// A World War Hulk free-cast grant asks one yes-or-no cost choice whose
+/// two answers price the spell at `{0}` and at its full mana cost.
+#[test]
+fn scene_reads_the_free_cast_choice_with_both_prices() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["World War Hulk", "Gray Ogre"]);
+    game.state.players[player.0]
+        .mana_pool
+        .add(&Mana::parse("3GG"), None);
+    let hulk = hand_card(&mut game, player, "World War Hulk");
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { object, .. } if *object == hulk));
+    while !game.stack_is_empty() {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    game.state.players[player.0]
+        .mana_pool
+        .add(&Mana::parse("2R"), None);
+    let ogre = hand_card(&mut game, player, "Gray Ogre");
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { object, .. } if *object == ogre));
+    let scene = project(&game).unwrap().admit().unwrap();
+    let literals: Vec<_> = offers(&scene).map(|offer| offer.literal.clone()).collect();
+    assert_eq!(literals.len(), 2, "pay or decline");
+    assert_ne!(literals[0], literals[1], "free and full prices differ");
+}
