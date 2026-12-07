@@ -17,6 +17,7 @@ use crate::{
         cast_permission::PlayRoute,
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
+        mana::{fixed_output, scale_mana_choices},
         payment::{CostComponent, Operation, Payment, TapPayment, TapPip},
         statics::{CastProhibition, LayerBoard, PlayerPlayRules},
     },
@@ -264,11 +265,8 @@ impl Game {
                 if ability.is_simple_mana_tap() {
                     let name = self.observed_object_name(self.permanent_object(*permanent)?);
                     let factor = self.tap_multiplier(*player, *permanent);
-                    let choices: Vec<_> = ability
-                        .mana_choices()?
-                        .iter()
-                        .map(|choice| choice.times(factor))
-                        .collect();
+                    let mut choices = ability.mana_choices()?;
+                    scale_mana_choices(&mut choices, factor);
                     return Some(format!(
                         "Tap {name} for {}",
                         mana_choices_description(&choices)
@@ -340,8 +338,8 @@ impl Game {
                     ) =>
             {
                 let name = self.observed_object_name(self.permanent_object(*permanent)?);
-                let output = crate::flow::mana::fixed_output(&self.characteristics(*permanent))
-                    .times(self.tap_multiplier(*player, *permanent));
+                let mut output = fixed_output(&self.characteristics(*permanent));
+                output.scale(self.tap_multiplier(*player, *permanent));
                 Some(format!("Tap {name} for {}", mana_description(&output)))
             }
             Action::TurnFaceUp { object, .. } => Some(format!(

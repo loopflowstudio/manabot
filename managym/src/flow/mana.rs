@@ -4053,8 +4053,7 @@ impl Game {
                         if tap_source {
                             let bonuses = self.tap_bonuses(&triggers, player, permanent);
                             automatic = bonuses.is_empty() && !ability.mana_tap_needs_decision();
-                            let factor = *multiplier;
-                            outputs = outputs.iter().map(|output| output.times(factor)).collect();
+                            scale_mana_choices(&mut outputs, *multiplier);
                             outputs = production_alternatives(outputs, &bonuses);
                         }
                         let chosen = self.mana_cost_choice(&board, player, permanent, ability);
@@ -4343,7 +4342,7 @@ impl Game {
                     if source.is_some() && activation.tap_source {
                         let bonuses = self.tap_bonuses(&self.mana_triggers(), player, *permanent);
                         let factor = self.tap_multiplier(player, *permanent);
-                        outputs = outputs.iter().map(|output| output.times(factor)).collect();
+                        scale_mana_choices(&mut outputs, factor);
                         outputs = production_alternatives(outputs, &bonuses);
                     }
                     result.extend(
@@ -5801,12 +5800,9 @@ impl Game {
         // A ManaChoice retains the output, not the ability index. If the
         // source could have paid an additional cost for these modes, ask.
         let mut candidates = view.activated_abilities.iter().filter(|ability| {
-            ability.mana_choices().is_some_and(|printed| {
-                printed.len() == choices.len()
-                    && printed
-                        .iter()
-                        .zip(choices)
-                        .all(|(printed, scaled)| &printed.times(tapped.multiplier) == scaled)
+            ability.mana_choices().is_some_and(|mut printed| {
+                scale_mana_choices(&mut printed, tapped.multiplier);
+                printed == *choices
             })
         });
         if !candidates
@@ -6368,9 +6364,7 @@ impl Game {
         // reads what the tap actually produces.
         let mut choices = self.upfront_mana_outputs(player, source, &output, chosen.as_deref());
         if let Some(tapped) = &tapped {
-            for choice in &mut choices {
-                *choice = choice.times(tapped.multiplier);
-            }
+            scale_mana_choices(&mut choices, tapped.multiplier);
         }
         let caller = SuspendedResolution {
             frame: caller,
@@ -6407,7 +6401,7 @@ impl Game {
         let permanent = tap.permanent;
         let activation = tap.activated_index;
         let prescaled = tap.output.is_some();
-        let produced = tap
+        let mut produced = tap
             .output
             .unwrap_or_else(|| fixed_output(&self.characteristics(permanent)));
         let source = self
@@ -6434,11 +6428,9 @@ impl Game {
         let origin = self.mana_origin(source);
         let tapped = self.tapped_for_mana(player, permanent);
         // A witness's activation output already carries the multiplier.
-        let produced = if prescaled {
-            produced
-        } else {
-            produced.times(tapped.multiplier)
-        };
+        if !prescaled {
+            produced.scale(tapped.multiplier);
+        }
         self.state
             .mana_pool_mut(player)
             .add(&produced, Some(origin));
@@ -6453,7 +6445,8 @@ impl Game {
         multiplier: u8,
         bonuses: &[TriggeredManaOutput],
     ) -> (Option<Mana>, Option<ManaActivation>) {
-        let output = fixed_output(view).times(multiplier);
+        let mut output = fixed_output(view);
+        output.scale(multiplier);
         if bonuses.is_empty() {
             return (Some(output), None);
         }
@@ -7558,6 +7551,14 @@ impl AutomaticTap {
             permanent,
             output: None,
             activated_index: None,
+        }
+    }
+}
+
+pub(super) fn scale_mana_choices(choices: &mut [Mana], factor: u8) {
+    if factor != 1 {
+        for choice in choices {
+            choice.scale(factor);
         }
     }
 }

@@ -1439,14 +1439,21 @@ impl Mana {
         }
     }
 
-    /// This production `times` over, restrictions and spend riders kept on
-    /// every copy (CR 614.1).
-    pub fn times(&self, times: u8) -> Mana {
-        let mut total = Mana::default();
-        for _ in 0..times {
-            total.add(self);
+    /// Multiply production within each class and color (CR 614.1).
+    pub fn scale(&mut self, factor: u8) {
+        match factor {
+            0 => *self = Self::default(),
+            1 => {}
+            _ => {
+                let scale = |amount: u8| amount.saturating_mul(factor);
+                self.mana = self.mana.map(scale);
+                if let Some(classes) = &mut self.classes {
+                    for (_, amounts) in classes.iter_mut() {
+                        *amounts = amounts.map(scale);
+                    }
+                }
+            }
         }
-        total
     }
 
     /// Per class and color, the larger of the two (an optimistic bound).
@@ -2105,6 +2112,30 @@ mod tests {
         assert!(Mana::parse("RRRC").can_pay(&any_color.with_x(0)));
         let any_type = cost.spent_as(ManaSpending::AnyType);
         assert!(red.can_pay(&any_type.with_x(0)));
+    }
+
+    #[test]
+    fn scaling_production_matches_adding_each_class_and_color() {
+        use super::{ManaExpiry, SpendEffect};
+
+        let mut production = Mana::parse("WUUBRRG200");
+        production.add(&Mana::restricted_to(
+            ManaRestriction::spell(["Lesson"]),
+            [4, 0, 0, 0, 200, 0],
+        ));
+        let rider = SpendEffect::CreatureEntersWithPlusOneCounter {
+            without_subtype: "Human".into(),
+        };
+        production.add(
+            &Mana::of_class(rider.into(), [100, 0, 3, 0, 0, 0]).with_expiry(ManaExpiry::EndOfTurn),
+        );
+        let mut repeated = Mana::default();
+        for factor in 0..=u8::MAX {
+            let mut scaled = production.clone();
+            scaled.scale(factor);
+            assert_eq!(scaled, repeated, "factor {factor}");
+            repeated.add(&production);
+        }
     }
 
     /// A color holds at most 255 mana. Joining two pools or turning a pool
