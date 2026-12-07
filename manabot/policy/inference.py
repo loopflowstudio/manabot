@@ -14,7 +14,6 @@ from manabot.policy.admission import Spec, native_rows
 from manabot.policy.prepare import AttentionLayout, FactLayout, Prepared, prepare
 from manabot.policy.protocol import BackendName
 from manabot.policy.spans import PolicyObservation
-from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.sim.registration import EvalPrecision
 
@@ -139,9 +138,6 @@ class V11Policy(CriticPolicy, Protocol):
 class ScenePolicy(CriticPolicy, Protocol):
     @property
     def observation_space(self) -> SceneSpace: ...
-
-    @property
-    def config(self) -> SceneConfig: ...
 
 
 @dataclass(frozen=True)

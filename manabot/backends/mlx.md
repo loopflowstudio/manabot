@@ -10,10 +10,7 @@ keep them resident in `manabot.eval.agents.PolicyCache`. Academy sessions use
 the same inference backend to read policy logits and critic values (and v11
 search).
 
-Training, belief and hand-prediction models run on PyTorch ([backends](README.md)). Model changes
-land in PyTorch (`manabot/backends/torch/policy.py`, `manabot/backends/torch/scene_policy.py`);
-changes that should evaluate on Metal also land in the MLX forward
-(`manabot/backends/mlx/policy.py`, `manabot/backends/mlx/scene_policy.py`).
+Training, belief and hand-prediction models use PyTorch. [Backend guide](README.md)
 
 ## Quickstart
 
@@ -24,8 +21,7 @@ uv sync --extra mlx
 ```
 
 On Apple Silicon, managed and standalone vector evaluations select MLX for
-supported v11 and Scene checkpoints and use `bf16` by default at width ≥ 160
-(v11 `hidden_dim >= 160` or Scene `width >= 160`).
+supported v11 and Scene checkpoints and use `bf16` by default at width ≥ 160.
 Standalone vector evaluation defaults to two workers when there are enough
 games to fill both vectors. Fetch the held-out trophy corpus and play two
 deals with a saved Scene checkpoint on MLX `bf16` (or pass `--random-width 160`
@@ -49,49 +45,31 @@ Pass `--profile-inference` to write per-phase forward timings (`prepare`,
 describes Etude's worker pool and CLI options.
 [Etude evaluation](../../docs/evaluation.md#etude-evaluation)
 
-The fixed-weight evaluators prepare observations on the host with NumPy and
-Rust and run the cached MLX policy on Metal:
+Both evaluators accept host-prepared batches. Use the loader for the
+checkpoint's input family.
 
 ```python
 from pathlib import Path
 
 from manabot.backends.inference import load_evaluator, load_scene_evaluator
 
-# v11 checkpoint
-score = load_evaluator(Path(".runs/example/self-play-raw.safetensors"), "bf16", device="mlx")
-batch = score.prepare(obs_batch)
-logits = score(batch)                        # float32 [B, A], illegal entries -inf
-logits, values = score.forward(batch)        # plus critic values float32 [B]
+v11 = load_evaluator(Path("v11.safetensors"), "bf16", device="mlx")
+scene = load_scene_evaluator(Path("scene.safetensors"), "bf16", device="mlx")
 
-# Scene checkpoint
-scene = load_scene_evaluator(Path(".runs/example/scene-w160l8.safetensors"), "bf16", device="mlx")
-scene_batch = scene.prepare(scene_rows)
-logits = scene(scene_batch)                  # float32 [B, A], illegal entries -inf
-logits, values = scene.forward(scene_batch)  # plus signed-outcome values float32 [B]
+batch = scene.prepare(scene_rows)  # v11.prepare(obs_batch) for v11 observations
+logits = scene(batch)              # float32 [B, A], illegal entries -inf
+logits, values = scene.forward(batch)  # also return acting-viewer values [B]
 ```
-
-Calling the evaluator directly (`score(batch)` / `scene(scene_batch)`) skips
-critic computation and returns float32 logits `[B, A]` with illegal entries set
-to `-inf`. `forward(batch)` returns acting-viewer critic values alongside the
-logits (used by v11 search and Academy value readouts).
 
 ## Install and boundaries
 
-The `mlx` extra installs only on macOS with Apple Silicon:
-
-```sh
-uv sync --extra mlx
-```
-
-Without it, `resolve("mlx")` raises `ImportError` naming the `mlx` extra, and
-`agent_loader.mlx_available()` returns `False` so automatic device selection
-falls back to Torch MPS or CPU. `manabot/backends/mlx/` is the only package
-that imports `mlx` (`tests/test_package_boundaries.py` enforces this).
+The `mlx` extra installs only on macOS with Apple Silicon. Without it,
+`resolve("mlx")` raises `ImportError` naming the extra, and
+`agent_loader.mlx_available()` returns `False` so automatic selection falls
+back to Torch MPS or CPU. Only `manabot/backends/mlx/` imports `mlx`.
 
 ## Supported checkpoints and fallback
 
-The MLX forward loads portable `.safetensors` v11 `ActorCritic` checkpoints and
-`.safetensors` `ScenePolicy` checkpoints.
 Older PyTorch v11 `.pt` checkpoints must be converted before use with MLX
 ([convert an older `.pt` checkpoint](README.md#convert-an-older-pt-checkpoint)):
 
@@ -113,20 +91,10 @@ MLX supports these v11 `ModelConfig` features:
   `belief_hidden_zone_vocab_size`), and `decision_memory` (`gru` with serving
   fold and `transformer`, 1 or 4 summaries).
 
-MLX supports these `SceneConfig` checkpoints across standalone vector
-evaluation, managed Etude waves, mixed Scene-vs-v11 paired deals,
-`head_to_head`, `eval_throughput`, and Academy sessions:
-
-- all three program encoders (`transformer` with `program_encoder="rope_qk_norm"`,
-  `gru`, and `separate-gru`);
-- both node layouts (`card_frames=False` and `card_frames=True`) and
-  learned-word vocabulary rebinding;
-- signed-outcome scalar critic (skipped when only logits are requested).
-
-Scene checkpoints do not support search (`supports_search=False`), legacy `.pt`
-or pre-`card_content`/pre-`rope_qk_norm` Scene checkpoints are refused with
-`UnsupportedPolicy` on both Torch and MLX, and `manabot.tactics` remains v11
-Torch CPU.
+Scene evaluation and Academy play support both card-frame layouts and all
+three program encoders (`gru`, `separate-gru`, and `transformer` with
+`rope_qk_norm`). Scene requires the printed-program checkpoint architecture.
+Paired deals can mix Scene and v11. Search and tactics require v11.
 
 `manabot.backends.inference.MLX_MODEL_FIELDS` declares the set of v11
 `ModelConfig` fields the MLX forward implements. A test in
@@ -142,10 +110,6 @@ support decision.
   `ModelConfig` field.
 
 ## Surface and layout mapping
-
-`manabot/backends/mlx/` consists of eight forward-only modules (`__init__.py`,
-`arrays.py`, `checkpoint.py`, `decision_memory.py`, `gru.py`,
-`object_attention.py`, `policy.py`, `scene_policy.py`):
 
 - **`MLXBackend`** exposes `name`, `precision`, `gpu_available()`,
   `clear_allocator_cache()` (invoked by `PolicyCache` on eviction), and
@@ -174,9 +138,8 @@ verifies a strict 1-to-1 match on keys and shapes before installing weights:
   `weight_hh_l0`, `bias_ih_l0`, `bias_hh_l0`) to the same attributes.
 - **Containers:** PyTorch `nn.Sequential` indices `N` map to `layers.N`
   (including Scene `projection`, `mlp`, `score`, and `value` modules).
-- **Scene vocabulary rebinding:** `scene_mlx_parameters` rebinds `words.weight`
-  to the active Scene vocabulary via `rebind_embeddings` before shape and key
-  verification.
+- **Scene vocabulary:** Torch and MLX bind `words.weight` by word key,
+  preserving learned rows and assigning zero vectors to new words.
 - **Value parameters:** v11 `value_token` participates in object self-attention
   and can affect policy logits. Both v11 and Scene skip their value readout and
   head when a caller requests logits only.
@@ -246,7 +209,7 @@ program encoders, both `card_frames` layouts, vocabulary rebinding, and
 bucketed compilation).
 
 ```sh
-uv run --extra dev --extra evaluation --extra mlx python -m pytest \
+uv run --extra dev --extra mlx python -m pytest \
   tests/model/test_mlx_backend.py tests/model/test_scene_vector.py \
   tests/eval/test_etude_agents.py -q
 ```

@@ -1,7 +1,5 @@
 """Load synchronous host forwards for registered checkpoint seats."""
 
-from pathlib import Path
-
 from etude.checkpoints import CheckpointRef
 
 from manabot.backends.inference import (
@@ -20,19 +18,9 @@ from manabot.backends.inference import (
     validate_eval_precision as validate_eval_precision,
 )
 from manabot.infra.profiler import ForwardMetrics, Profiler
-from manabot.policy.checkpoint import NotAContainer, read_metadata
 from manabot.policy.inference import Evaluator, InferenceLayout
-from manabot.scene.checkpoint import scene_family
+from manabot.scene.checkpoint import scene_metadata
 from manabot.sim.registration import EvalPrecision
-
-
-def checkpoint_uses_scene(path: Path) -> bool:
-    """Identify the input family from the header without loading tensor payloads."""
-    try:
-        record = read_metadata(path)
-    except NotAContainer:
-        return False
-    return scene_family(record)
 
 
 def peak_cuda_reserved_bytes(device: EvalTarget) -> int | None:
@@ -53,9 +41,8 @@ def load_with_precision(
     metrics: ForwardMetrics | None = None,
 ) -> Evaluator:
     path = checkpoint.path
-    scene = checkpoint_uses_scene(path)
     target = select_device(device, checkpoints=(path,))
-    if scene:
+    if scene_metadata(path) is not None:
         return load_scene_evaluator(
             path, precision, device=target, profiler=profiler, metrics=metrics
         )

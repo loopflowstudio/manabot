@@ -328,10 +328,10 @@ def load_scene_evaluator(
 ) -> PolicyEvaluator[ScenePolicy]:
     if precision is not None:
         validate_eval_precision(device, precision)
+    checkpoint = read_scene_checkpoint(path, read_metadata(path))
+    precision = precision or resolve_eval_precision(device, checkpoint.model)
     profiler = profiler if profiler is not None else Profiler(enabled=False)
     if device == "mlx":
-        checkpoint = read_scene_checkpoint(path, read_metadata(path))
-        precision = precision or resolve_eval_precision(device, checkpoint.model)
         backend = resolve(
             "mlx", precision="bfloat16" if precision == "bf16" else "float32"
         )
@@ -340,9 +340,8 @@ def load_scene_evaluator(
     else:
         from manabot.backends.torch import placement
 
-        precision = precision or "float32"
         model, run = placement.load_forward(
-            path, precision, device, scene=True, profiler=profiler, metrics=metrics
+            checkpoint, precision, device, profiler=profiler, metrics=metrics
         )
 
     def project(rows: PolicyRows) -> Prepared[np.ndarray]:

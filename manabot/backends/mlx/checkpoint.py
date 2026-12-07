@@ -22,20 +22,16 @@ from manabot.env.observation import ObservationSpace
 from manabot.model.world import validate_policy_input
 from manabot.policy.checkpoint import (
     GRUS,
-    NotAContainer,
     ParameterArrays,
     PolicyCheckpoint,
     read_container,
-    read_metadata,
     restore_value_semantic,
 )
 from manabot.policy.protocol import Precision
 from manabot.scene.checkpoint import (
     SceneCheckpoint,
-    SceneVocabulary,
     read_scene_checkpoint,
-    rebind_embeddings,
-    scene_family,
+    scene_metadata,
 )
 from manabot.scene.rows import SceneSpace
 
@@ -58,6 +54,8 @@ _QKV = ("query", "key", "value")
 
 def mlx_names(canonical: str) -> tuple[str, ...]:
     """Native leaves of a canonical parameter, in packed tensor order."""
+    if canonical in _SCENE_GRU:
+        return (_SCENE_GRU[canonical],)
     prefix, _, leaf = canonical.rpartition(".")
     if prefix in GRUS:
         if leaf not in _GRU:
@@ -121,28 +119,11 @@ def assemble(
     return policy
 
 
-def scene_mlx_parameters(
-    checkpoint: SceneCheckpoint, current: SceneVocabulary
-) -> dict[str, np.ndarray]:
-    parameters = {}
-    for name, tensor in checkpoint.parameters.items():
-        leaf = _SCENE_GRU.get(name, _SEQUENTIAL.sub(r"\1\2.layers.\3.", name))
-        if leaf in parameters:
-            raise KeyError(f"two tensors map to {leaf}")
-        parameters[leaf] = tensor
-    if "words.weight" in parameters:
-        parameters["words.weight"] = rebind_embeddings(
-            checkpoint.vocabulary.words, current.words, parameters["words.weight"]
-        )
-    return parameters
-
-
 def assemble_scene(
     checkpoint: SceneCheckpoint, *, precision: Precision | None = None
 ) -> MLXScenePolicy:
     policy = MLXScenePolicy(checkpoint.model, checkpoint.space, precision=precision)
-    current = SceneVocabulary.from_vocabulary(policy.vocabulary)
-    _install(policy, scene_mlx_parameters(checkpoint, current))
+    _install(policy, mlx_parameters(checkpoint.bound_parameters(policy.vocabulary)))
     policy.world_binding = checkpoint.world_binding
     return policy
 
@@ -188,13 +169,8 @@ class MLXBackend:
     ) -> tuple[MLXActorCritic, ObservationSpace] | tuple[MLXScenePolicy, SceneSpace]:
         if isinstance(path, (str, Path)):
             target = Path(path)
-            try:
-                record = read_metadata(target)
-            except NotAContainer:
-                pass  # The v11 reader gives the portable checkpoint conversion remedy.
-            else:
-                if scene_family(record):
-                    path = read_scene_checkpoint(target, record)
+            if (record := scene_metadata(target)) is not None:
+                path = read_scene_checkpoint(target, record)
         if isinstance(path, SceneCheckpoint):
             scene_policy = assemble_scene(path, precision=self.precision)
             scene_policy.prepare_inference()

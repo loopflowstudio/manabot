@@ -68,18 +68,11 @@ backend:
 | `hand_prediction.py`, `hand_prediction_fit.py` | closed-decklist `OpponentHandPredictor` inference/checkpointing and `HandPredictionTrainer` co-training |
 | `bot.py`, `decision_memory_probe.py`, `verify_decision_memory.py` | single-observation evaluation (`evaluate_observation`) and decision-memory probes |
 
-`manabot/backends/mlx/` holds eight forward-only Metal inference files
-(`__init__.py`, `arrays.py`, `checkpoint.py`, `decision_memory.py`, `gru.py`,
-`object_attention.py`, `policy.py`, `scene_policy.py`). Backends never import
-each other (`tests/test_package_boundaries.py` enforces it).
-
-Model changes land in PyTorch (`manabot/backends/torch/policy.py`,
-`manabot/backends/torch/scene_policy.py`); if a new `ModelConfig` field or
-Scene architecture change should evaluate on Metal, implement it in
-`manabot/backends/mlx/policy.py` or `manabot/backends/mlx/scene_policy.py` as
-well. A test in `tests/eval/test_etude_agents.py` requires every `ModelConfig`
-field to be classified as either MLX-supported or Torch-only (falling back to
-MPS on Mac auto-selection).
+Each backend implements v11 in `policy.py` and Scene in `scene_policy.py`.
+Model changes start in Torch. Implement the corresponding MLX forward for
+Metal support. Package boundary tests keep the backends independent, and
+`tests/eval/test_etude_agents.py` requires an MLX support decision for each
+v11 `ModelConfig` field.
 
 The `v3-parity-rerun` job in `experiments/tla_compile.py` compares compiled and
 eager CUDA forwards on the same captured Torch update. `torch/capture.py`

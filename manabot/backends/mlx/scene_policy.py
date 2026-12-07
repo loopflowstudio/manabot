@@ -82,13 +82,6 @@ def _message_weights(
     return (weight * mx.rsqrt(mx.maximum(degree[group], 1)))[:, None]
 
 
-def _rotate(projection: mx.array, cos: mx.array, sin: mx.array) -> mx.array:
-    first, second = mx.split(projection.astype(mx.float32), 2, axis=-1)
-    return mx.concatenate(
-        (first * cos - second * sin, second * cos + first * sin), axis=-1
-    ).astype(projection.dtype)
-
-
 class SceneAttention(nn.Module):
     def __init__(self, width: int, heads: int) -> None:
         super().__init__()
@@ -101,7 +94,7 @@ class SceneAttention(nn.Module):
         self,
         tokens: mx.array,
         mask: mx.array,
-        rope: tuple[mx.array, mx.array] | None = None,
+        rope: nn.RoPE | None = None,
     ) -> mx.array:
         batch, length, width = tokens.shape
         packed = self.qkv(self.attention_norm(tokens))
@@ -111,7 +104,7 @@ class SceneAttention(nn.Module):
         )
         q, k = qk_rms_norm(q, k, 1.3)
         if rope is not None:
-            q, k = _rotate(q, *rope), _rotate(k, *rope)
+            q, k = rope(q), rope(k)
         attention = mx.fast.scaled_dot_product_attention(
             q, k, v, scale=q.shape[-1] ** -0.5, mask=mask
         )
@@ -123,13 +116,12 @@ class SceneAttention(nn.Module):
 class ProgramBlock(SceneAttention):
     def __init__(self, width: int, heads: int) -> None:
         super().__init__(width, heads)
+        self.rope = nn.RoPE(width // heads)
         self.mlp_norm = nn.LayerNorm(width)
         self.mlp = _mlp(width, 2 * width, width)
 
-    def __call__(
-        self, tokens: mx.array, mask: mx.array, rope: tuple[mx.array, mx.array]
-    ) -> mx.array:
-        tokens = tokens + self.attend(tokens, mask, rope)
+    def __call__(self, tokens: mx.array, mask: mx.array) -> mx.array:
+        tokens = tokens + self.attend(tokens, mask, self.rope)
         return tokens + self.mlp(self.mlp_norm(tokens))
 
 
@@ -191,10 +183,6 @@ class MLXScenePolicy(nn.Module):
         if config.encoder == "transformer":
             self.transformer = [ProgramBlock(width, heads) for _ in range(2)]
             self.program_norm = nn.LayerNorm(width)
-            head_width = width // heads
-            self._rope_frequencies = 10000.0 ** (
-                -mx.arange(0, head_width, 2, dtype=mx.float32) / head_width
-            )
         else:
             self.gru = PackedGRU(width, width)
         self.columns = [
@@ -255,12 +243,8 @@ class MLXScenePolicy(nn.Module):
             rows = schedule.offsets[selected, None] + positions
             hidden = packed[_indices(np.where(live, rows, 0))]
             mask = mx.array(live[:, None, None, :])
-            angles = (
-                mx.arange(width, dtype=mx.float32)[:, None] * self._rope_frequencies
-            )
-            rope = (mx.cos(angles), mx.sin(angles))
             for block in self.transformer:
-                hidden = block(hidden, mask, rope)
+                hidden = block(hidden, mask)
             hidden = self.program_norm(hidden).reshape(-1, hidden.shape[-1])
             tokens[_indices(schedule.gather[rows[live]])] = hidden[
                 _indices(np.flatnonzero(live))
