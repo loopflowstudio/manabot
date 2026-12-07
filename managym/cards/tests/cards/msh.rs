@@ -6773,3 +6773,60 @@ fn robot_domination_pays_robots_when_destroyed_in_response_to_the_third_counter(
         3
     );
 }
+
+/// CR 701.26 + Frozen in Ice: an untap effect (Evil's Thrall) cannot untap the
+/// enchanted creature, and the Aura strips its mana ability.
+#[test]
+fn frozen_in_ice_refuses_untap_effects_and_strips_abilities() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent,
+        play::{cast, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Frozen in Ice", "Evil's Thrall", "Llanowar Elves"]);
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    cast(&mut s, "Frozen in Ice");
+    assert!(s.choose_target(Target::Permanent(elves)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, elves));
+    assert!(s.game().characteristics(elves).activated_abilities.is_empty());
+    cast(&mut s, "Evil's Thrall");
+    assert!(s.choose_target(Target::Permanent(elves)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent(&s, elves).controller, PlayerId(0));
+    assert!(tapped(&s, elves), "the untap instruction is refused");
+}
+
+/// Spider-Woman's tap lock ends when she changes control (CR 611.2b): the
+/// opponent steals her with Evil's Thrall and the locked Ogre untaps.
+#[test]
+fn spider_woman_lock_ends_when_she_changes_control() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent,
+        play::{enter_until_target, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Spider-Woman, Secret Agent", "Gray Ogre", "Evil's Thrall"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, "Spider-Woman, Secret Agent");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    let spider = s.battlefield_permanents_named(0, "Spider-Woman, Secret Agent")[0];
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(tapped(&s, ogre), "locked through its controller's untap step");
+    let thrall = force_new_card_in_hand(&mut s, 1, "Evil's Thrall");
+    s.set_player_mana_pool(1, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, thrall);
+    assert!(s.choose_target(Target::Permanent(spider)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent(&s, spider).controller, PlayerId(1));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!tapped(&s, ogre), "the lock ended with the control change");
+}
