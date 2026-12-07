@@ -2058,7 +2058,15 @@ Effect::GrantPlay {
   its controller cast the exiled card during their turn with flash and mana
   of any type. Prepared follows the source's current controller.
   `WhileSourceFunctions` also requires a phased-in source with its abilities.
-  `FaceDownExile` controls who can see a face-down card.
+  `FaceDownExile` controls who can see a face-down exiled card via
+  `Effect::MayLookAtWhileExiled`: `ExileViewer::You` fixes permission to the
+  resolving player (such as Jacob Hauken), while `ExileViewer::SourceController`
+  (Hideaway, CR 702.75a, authored with `Effect::exile_face_down_hideaway`)
+  resolves to the exiling permanent's current controller on every read—so a
+  player who gains control of Clive's Hideaway sees the face-down card, the
+  former controller loses physical visibility (keeping only what they already
+  saw in memory), and neither player can look once the permanent leaves the
+  battlefield.
 - **Faces and costs.** `FrontOnly` excludes Adventures, Omens, back faces and
   cleaved casts. `TransformedBack` admits the back face of a transforming
   card. Only `PlayCost::Normal` allows another alternative cost, including
@@ -2069,8 +2077,33 @@ Effect::GrantPlay {
   that grants a later cast from exile. Use
   `PlayTerms::flashback(PlayCost::OwnManaCost)` to grant flashback at the
   spell's mana cost. The public `flashback` flag on a grant or stack spell
-  records exile on leaving the stack. Resolution-time casting uses
+  records exile on leaving the stack.
+- **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
+  `CastFrom::Objects(ObjectSelector)` is the single path for exact cards still
+  in exile or a graveyard—such as Chandra, Torch of Defiance exiling the top
+  card with `ObjectSelector::Moved` or Quistis targeting a graveyard card—and
+  Scene and text execution views read each offered card's live zone directly.
+  `CastFrom::ExiledWithSource { owner }` filters linked exiled cards (CR 607)
+  by owner relative to the casting player: `Actor::You` for "cards you own
+  exiled with this" (Boiling Rock Rioter) and `Actor::AnyPlayer` for "the
+  exiled card" regardless of owner (Clive's Hideaway).
+
+```rust
+Effect::MayCast(CastWindow {
+    play_lands: true,
+    any_number: true,
+    ..CastWindow::new(CastFrom::ExiledWithSource {
+        owner: Actor::AnyPlayer,
+    })
+    .free()
+})
+```
+
+Paired with `Effect::exile_face_down_hideaway`, a player who steals Clive's
+Hideaway and controls four legendary creatures sees the face-down card and can
+play it even though the opponent owns it.
+[Chandra, Torch of Defiance](../managym/cards/src/kld.rs) · [Boiling Rock Rioter](../managym/cards/src/tla.rs) · [Clive's Hideaway](../managym/cards/src/fin.rs)
 
 ### Cost modifications
 
@@ -2803,8 +2836,9 @@ price when it is already determined. Chandra, Torch of Defiance's decline
 offer shows the two damage dealt to each opponent. Bilbo, Thief in the Night
 offers Spew Flame at its reduced price and keeps the exile replacement
 visible through targeting, payment, and stacking. Boiling Rock Rioter
-offers only eligible Allies linked to the Rioter whose attack triggered the
-cast, even if another Rioter has exiled its own Allies. Declining Bilbo's or
+offers only eligible Allies owned by its current controller and linked to the
+Rioter whose attack triggered the cast, even if another Rioter has exiled its
+own Allies or control of the Rioter changed. Declining Bilbo's or
 the Rioter's offer leaves the card in the zone it would have been cast from.
 
 Volcanic Torrent’s cascade stops at the first nonland card with mana value
@@ -3664,6 +3698,12 @@ For Deadly Precision, Scene shows the choice of an added {4} or a sacrifice
 before the caster chooses a target. If the caster chooses the sacrifice cost,
 the payment prompt points to each eligible artifact or creature. The chosen
 permanent stays reserved on the battlefield until the casting cost is paid.
+Return-to-hand costs reserve chosen permanents on the battlefield the same way.
+When a sacrifice or return-to-hand cost requires more than one permanent, Scene
+and text payment views report how many remain (`sacrifices remaining` /
+`returns remaining`) and link each reserved permanent to the announced spell or
+ability (`sacrificed` / `returned`) until the payment completes; once returned,
+hidden cards in hand are not linked on the stack.
 
 For Countersculpt, Scene shows the choice of beholding a Jace or paying
 {1} before targeting. The behold prompt distinguishes choosing a Jace on
