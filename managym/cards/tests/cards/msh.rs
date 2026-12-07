@@ -10756,3 +10756,40 @@ fn ultron_copies_a_noncreature_artifact_as_a_robot_villain() {
     assert!(c.subtypes.iter().any(|t| t == "Villain"));
     assert_eq!(c.toughness, 2);
 }
+
+/// Armor Wars I with no artifacts draws nothing, so opponents draw nothing
+/// either (CR 608.2d "if you do"); declining also gives opponents nothing.
+#[test]
+fn armor_wars_chapter_one_with_no_artifacts_or_declined_gives_opponents_nothing() {
+    use crate::support::{game::five_color_setup, inspect::hand, play::enter_and_settle};
+    let mut s = five_color_setup(&["Armor Wars", "Gray Ogre"]);
+    let before = (hand(&s, 0).len(), hand(&s, 1).len());
+    enter_and_settle(&mut s, "Armor Wars");
+    assert_eq!(hand(&s, 0).len(), before.0, "zero artifacts, zero cards");
+    assert_eq!(hand(&s, 1).len(), before.1, "opponents draw only if you did");
+}
+
+/// Armor Wars II is an until-end-of-turn effect: it survives the Saga's
+/// departure and stacks, then ends at cleanup.
+#[test]
+fn armor_wars_chapter_two_outlives_the_saga_and_expires_at_cleanup() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{castable, enter_and_settle},
+    };
+    let mut s = five_color_setup(&["Armor Wars", "Sol Ring"]);
+    enter_and_settle(&mut s, "Armor Wars");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "");
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    assert!(castable(&mut s, ring), "chapter II applies");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.set_player_mana_pool(0, "");
+    assert!(
+        !castable(&mut s, ring),
+        "the discount ended at the previous cleanup"
+    );
+}

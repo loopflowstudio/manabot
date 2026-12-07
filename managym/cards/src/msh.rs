@@ -8543,12 +8543,17 @@ fn shuri_wakandan_inventor() -> CardDefinition {
 }
 
 fn ultron_artificial_malevolence() -> CardDefinition {
-    let copy = |exceptions| Effect::CreateTokenCopy {
+    let copy = || Effect::CreateTokenCopy {
         count: 1.into(),
         of: ObjectSelector::Triggering,
-        exceptions,
+        exceptions: Vec::new(),
         tapped: false,
         tapped_and_attacking: false,
+    };
+    // The token is copied as it is, then becomes a creature afterwards, so it
+    // never enters as a creature and the animation is not copiable.
+    let not_a_creature = || {
+        ObjectSelector::CreatedThisWay.matching(CardPredicate::excluding(CardPredicate::creature()))
     };
     let artifact = CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::token());
     let mut card = legendary_creature(
@@ -8563,18 +8568,25 @@ fn ultron_artificial_malevolence() -> CardDefinition {
                 TriggerSubject::another_you_control(artifact),
                 vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{2}")),
-                    if_paid: vec![Effect::If {
-                        condition: Condition::TriggeringMatches(CardPredicate::creature()),
-                        then: vec![copy(Vec::new())],
-                        otherwise: vec![copy(vec![
-                            CopyException::AddTypes(vec![CardType::Creature]),
-                            CopyException::AddSubtypes(vec!["Robot".into(), "Villain".into()]),
-                            CopyException::SetBasePt {
+                    if_paid: vec![
+                        copy(),
+                        Effect::indefinitely(
+                            not_a_creature(),
+                            Modification::AddSubtypes(vec!["Robot".into(), "Villain".into()]),
+                        ),
+                        Effect::indefinitely(
+                            not_a_creature(),
+                            Modification::SetBasePt {
                                 power: Some(2.into()),
                                 toughness: Some(2.into()),
                             },
-                        ])],
-                    }],
+                        ),
+                        // Last: the other two clauses select what is not yet a creature.
+                        Effect::indefinitely(
+                            not_a_creature(),
+                            Modification::AddTypes(vec![CardType::Creature]),
+                        ),
+                    ],
                     if_declined: Vec::new(),
                 }],
             )],
