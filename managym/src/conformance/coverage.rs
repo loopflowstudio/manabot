@@ -2736,7 +2736,7 @@ mod tests {
     }
 
     #[test]
-    fn coverage_followups_reach_staged_programs() {
+    fn coverage_resolves_staged_programs_and_land_mana() {
         let cards = [
             ("hob.thranduil_the_elvenking", AbilityKind::Triggered, 0),
             ("ori.elemental_bond", AbilityKind::Triggered, 0),
@@ -2795,6 +2795,12 @@ mod tests {
             ("sos.harmonized_trio", AbilityKind::Prepared, 0),
             ("sos.skycoach_conductor", AbilityKind::Prepared, 0),
             ("sos.tam_observant_sequencer", AbilityKind::Prepared, 0),
+            ("lea.plains", AbilityKind::Mana, 0),
+            ("rtr.azorius_guildgate", AbilityKind::Activated, 0),
+            ("jou.temple_of_epiphany", AbilityKind::Activated, 0),
+            ("jou.temple_of_malady", AbilityKind::Activated, 0),
+            ("tla.abandoned_air_temple", AbilityKind::Mana, 0),
+            ("fin.crossroads_village", AbilityKind::Activated, 0),
         ];
         let root = std::env::temp_dir().join(format!("coverage-followups-{}", std::process::id()));
         let report = root.join("coverage.json");
@@ -2825,7 +2831,10 @@ mod tests {
                 })
             })
             .collect();
-        assert!(missing.is_empty(), "{missing:?}");
+        assert!(
+            missing.is_empty(),
+            "unresolved printed abilities: {missing:?}"
+        );
     }
 
     #[test]

@@ -322,16 +322,26 @@ fn coverage_cli_repeats_a_set_and_preserves_the_card_row_across_scopes() {
     let set = run("--sets", "jou");
     assert_eq!(set["not_run"], serde_json::json!([]));
     assert_eq!(set, run("--sets", "jou"));
-    let key = "jou.dictate_of_kruphix";
-    let row = set["cards"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|row| row["definition"] == key)
-        .unwrap();
-    assert_eq!(row["abilities"][0]["status"], "resolved");
-    let single = run("--cards", key);
-    assert_eq!(*row, single["cards"][0]);
+    let set_row = |key: &str| {
+        set["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["definition"] == key)
+            .unwrap_or_else(|| panic!("missing {key} in jou coverage report"))
+    };
+    assert_eq!(
+        set_row("jou.dictate_of_kruphix")["abilities"][0]["status"],
+        "resolved"
+    );
+    for key in [
+        "jou.dictate_of_kruphix",
+        "jou.temple_of_epiphany",
+        "jou.temple_of_malady",
+    ] {
+        let single = run("--cards", key);
+        assert_eq!(set_row(key), &single["cards"][0], "{key}");
+    }
 
     // Garruk enters with loyalty from the rules and resolves a printed
     // activation. Only the activation has a printed coverage coordinate.
